@@ -1,9 +1,10 @@
-import { Badge, Button, Card, KpiCard } from './ui'
+import { useEffect, useState } from 'react'
+import { Badge, Card, KpiCard } from './ui'
 import { useAppContext } from '../app-context'
 import { activities, adminNavigationItems, enrolmentData, facultyData, moduleKpis, moduleRows, navigationItems, type Permission, type RoleName } from '../data'
+import { demoDataChangedEvent, readModuleRows } from '../demo-store'
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronDown, ChevronRight, ClipboardList, CreditCard, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, MoreHorizontal, Plus, ShieldCheck, UsersRound, Zap } from 'lucide-react'
-import toast from 'react-hot-toast'
+import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, CircleHelp, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UsersRound, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 type RoleWorkspaceConfig = {
@@ -12,6 +13,61 @@ type RoleWorkspaceConfig = {
   metrics: Array<{ label: string; value: string; detail: string; icon: typeof UsersRound; tone: 'blue' | 'teal' | 'purple' | 'amber' }>
   queue: Array<{ label: string; status: string }>
   actions: Array<{ label: string; href: string; permission: Permission; icon: typeof Plus }>
+}
+
+const dashboardPrioritySources = [
+  { area: 'Admissions', href: '/admissions/application-pipeline' },
+  { area: 'Finance', href: '/finance/reconciliation' },
+  { area: 'Registration', href: '/registration/approvals' },
+  { area: 'Assessments', href: '/examinations/marks-entry' },
+  { area: 'Graduation', href: '/graduation' },
+] as const
+
+const dashboardPriorityAreas: PriorityArea[] = ['All areas', ...dashboardPrioritySources.map((source) => source.area)]
+const activityRoutes: Record<string, string> = {
+  'New application received': '/admissions/application-pipeline',
+  'Payment reconciled': '/finance/reconciliation',
+  'Results awaiting review': '/examinations/marks-entry',
+  'Graduation list exported': '/graduation',
+}
+
+type PriorityArea = typeof dashboardPrioritySources[number]['area'] | 'All areas'
+type DashboardPriority = { id: string; area: Exclude<PriorityArea, 'All areas'>; href: string; label: string; detail: string; status: string }
+
+function readDashboardPriorities(): DashboardPriority[] {
+  return dashboardPrioritySources.flatMap(({ area, href }) =>
+    readModuleRows(href, moduleRows[href] ?? [])
+      .filter((row) => /needs attention|pending|missing|under review|unmatched|overdue|failed|draft/i.test(row.status ?? ''))
+      .map((row, index) => ({
+        id: `${href}:${row.reference || index}`,
+        area,
+        href,
+        label: row.applicant || row.reference || 'Untitled item',
+        detail: row.programme || row.intake || '',
+        status: row.status || 'Review',
+      })),
+  ).sort((left, right) => priorityRank(left.status) - priorityRank(right.status))
+}
+
+function priorityRank(status: string) {
+  if (/needs attention|missing|unmatched|overdue|failed/i.test(status)) return 0
+  if (/pending/i.test(status)) return 1
+  return 2
+}
+
+function badgeTone(status: string): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
+  if (/needs attention|missing|unmatched|overdue|failed/i.test(status)) return 'danger'
+  if (/pending|under review|draft/i.test(status)) return 'warning'
+  if (/ready|approved|active|complete|registered/i.test(status)) return 'success'
+  return 'info'
+}
+
+function isPriorityArea(value: string): value is PriorityArea {
+  return dashboardPriorityAreas.some((area) => area === value)
+}
+
+function isTrendWindow(value: number): value is 3 | 6 | 12 {
+  return value === 3 || value === 6 || value === 12
 }
 
 const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
@@ -135,8 +191,31 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
 export function Dashboard() {
   const { role, can } = useAppContext()
   const roleWorkspace = roleWorkspaces[role] ?? (role === 'Super Administrator' ? undefined : buildRoleWorkspace(role, can))
+  const [trendMonths, setTrendMonths] = useState<3 | 6 | 12>(12)
+  const [priorityArea, setPriorityArea] = useState<PriorityArea>('All areas')
+  const [priorities, setPriorities] = useState(readDashboardPriorities)
+  const [systemRows, setSystemRows] = useState(() => readModuleRows('/administration', moduleRows['/administration'] ?? []))
+
+  useEffect(() => {
+    const refresh = () => {
+      setPriorities(readDashboardPriorities())
+      setSystemRows(readModuleRows('/administration', moduleRows['/administration'] ?? []))
+    }
+    window.addEventListener(demoDataChangedEvent, refresh)
+    return () => window.removeEventListener(demoDataChangedEvent, refresh)
+  }, [])
+
   if (roleWorkspace) return <RoleDashboard role={role} config={roleWorkspace} />
+  const trend = enrolmentData.slice(-trendMonths)
+  const visiblePriorities = priorities
+    .filter((item) => priorityArea === 'All areas' || item.area === priorityArea)
+    .slice(0, 6)
   return <>
+    <div className="dashboard-data-note"><CircleHelp size={15} /><span>Preview data only: headline metrics, charts and activity are illustrative 2025 figures; priority queues and platform records use seeded data plus changes saved in this browser.</span></div>
+    <div className="dashboard-controls">
+      <div><strong>Institution-wide overview</strong><span>Monitor performance and review priority work.</span></div>
+      <label>Trend window<select value={trendMonths} onChange={(event) => { const value = Number(event.target.value); if (isTrendWindow(value)) setTrendMonths(value) }}><option value={3}>Last 3 months</option><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option></select></label>
+    </div>
     <section className="stats-grid">
       <KpiCard label="Total students" value="2,846" change="12.8%" tone="blue" icon={UsersRound} detail="vs. last academic year" />
       <KpiCard label="Fees collected" value="UGX 4.82B" change="8.4%" tone="teal" icon={CreditCard} detail="of UGX 6.1B billed" />
@@ -145,9 +224,9 @@ export function Dashboard() {
     </section>
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card">
-        <div className="card-header"><div><h2>Enrolment movement</h2><p>Active students and new applications over the last 12 months</p></div><button className="card-menu" aria-label="Chart options"><MoreHorizontal size={18} /></button></div>
-        <div className="legend-row"><span><i className="legend-dot legend-blue" /> Active students</span><span><i className="legend-dot legend-teal" /> Applications</span><span className="chart-period">2025 <ChevronDown size={14} /></span></div>
-        <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={enrolmentData} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
+        <div className="card-header"><div><h2>Enrolment movement</h2><p>Active students and applications · illustrative 2025 trend</p></div></div>
+        <div className="legend-row"><span><i className="legend-dot legend-blue" /> Active students</span><span><i className="legend-dot legend-teal" /> Applications</span><span className="chart-period">{trend[0].month}–{trend[trend.length - 1].month} 2025</span></div>
+        <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id="studentFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient>
             <linearGradient id="appFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--secondary)" stopOpacity={0.16} /><stop offset="100%" stopColor="var(--secondary)" stopOpacity={0} /></linearGradient>
@@ -161,14 +240,34 @@ export function Dashboard() {
         </AreaChart></ResponsiveContainer></div>
       </Card>
       <Card className="chart-card faculty-card">
-        <div className="card-header"><div><h2>Students by faculty</h2><p>Current active enrolment</p></div><button className="card-menu" aria-label="Chart options"><MoreHorizontal size={18} /></button></div>
+        <div className="card-header"><div><h2>Students by faculty</h2><p>Illustrative share of active enrolment</p></div></div>
         <div className="donut-area"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={facultyData} innerRadius={65} outerRadius={92} paddingAngle={3} dataKey="value" stroke="none">{facultyData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value) => `${value}%`} contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 12 }} /></PieChart></ResponsiveContainer><div className="donut-center"><strong>2,846</strong><span>students</span></div></div>
         <div className="faculty-legend">{facultyData.map((entry) => <div key={entry.name}><span><i style={{ background: entry.color }} />{entry.name}</span><strong>{entry.value}%</strong></div>)}</div>
       </Card>
     </section>
+    <section className="dashboard-grid dashboard-grid-operations">
+      <Card className="priority-card">
+        <div className="card-header dashboard-priority-header"><div><h2>Priority work</h2><p>Showing {visiblePriorities.length} of {priorities.length} flagged sample records</p></div><label>Focus area<select value={priorityArea} onChange={(event) => { const value = event.target.value; if (isPriorityArea(value)) setPriorityArea(value) }}><option>All areas</option>{dashboardPrioritySources.map((source) => <option key={source.area}>{source.area}</option>)}</select></label></div>
+        <div className="priority-list">{visiblePriorities.length ? visiblePriorities.map((item) => <Link className="priority-row" key={item.id} to={item.href}>
+          <span className="priority-area">{item.area}</span><span className="priority-copy"><strong>{item.label}</strong><small>{item.detail}</small></span><Badge tone={badgeTone(item.status)}>{item.status}</Badge><ChevronRight size={16} className="priority-chevron" />
+        </Link>) : <div className="dashboard-empty-state">No flagged preview records in this area.</div>}</div>
+      </Card>
+      <Card className="platform-card">
+        <div className="card-header"><div><h2>Platform oversight</h2><p>Local administration preview records</p></div><Database size={18} className="header-icon" /></div>
+        <div className="platform-health-list">{systemRows.map((row) => <Link className="platform-health-row" key={row.reference} to="/administration">
+          <span><strong>{row.applicant}</strong><small>{row.intake}</small></span><b>{row.programme}</b><Badge tone={badgeTone(row.status)}>{row.status}</Badge>
+        </Link>)}</div>
+        <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>
+      </Card>
+    </section>
     <section className="dashboard-grid dashboard-grid-bottom">
-      <Card className="activity-card"><div className="card-header"><div><h2>Today at a glance</h2><p>Recent activity across your workspace</p></div><Button variant="ghost" size="sm">View all <ExternalLink size={14} /></Button></div><div className="activity-list">{activities.map((item) => { const Icon = item.icon; return <div className="activity-item" key={item.title}><div className={`activity-icon activity-${item.tone}`}><Icon size={16} /></div><div className="activity-copy"><strong>{item.title}</strong><span>{item.detail}</span></div><time>{item.time}</time></div> })}</div></Card>
-      <Card className="quick-card"><div className="card-header"><div><h2>Quick actions</h2><p>Common tasks for this role</p></div><Zap size={18} className="quick-bolt" /></div><div className="quick-actions"><QuickAction label="Add student record" icon={Plus} /><QuickAction label="Review applications" icon={ClipboardList} count="24" /><QuickAction label="Export a report" icon={Download} /><QuickAction label="Manage access" icon={ShieldCheck} /></div></Card>
+      <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Illustrative activity feed</p></div><Link to="/administration" className="ui-button ui-button-ghost ui-button-sm">View activity log <ExternalLink size={14} /></Link></div><div className="activity-list">{activities.map((item) => { const Icon = item.icon; return <Link className="activity-item" key={item.title} to={activityRoutes[item.title] ?? '/administration'}><div className={`activity-icon activity-${item.tone}`}><Icon size={16} /></div><div className="activity-copy"><strong>{item.title}</strong><span>{item.detail}</span><small>Sample activity</small></div></Link> })}</div></Card>
+      <Card className="quick-card"><div className="card-header"><div><h2>Quick links</h2><p>Common Super Administrator destinations</p></div><Zap size={18} className="quick-bolt" /></div><div className="quick-actions">
+        <QuickAction label="Student records" href="/students" icon={UsersRound} />
+        <QuickAction label="Application pipeline" href="/admissions/application-pipeline" icon={ClipboardList} />
+        <QuickAction label="Reports & analytics" href="/reports" icon={Download} />
+        <QuickAction label="Users & access" href="/users" icon={ShieldCheck} />
+      </div></Card>
     </section>
   </>
 }
@@ -204,6 +303,6 @@ function RoleDashboard({ role, config }: { role: RoleName; config: RoleWorkspace
   </>
 }
 
-function QuickAction({ label, icon: Icon, count }: { label: string; icon: typeof Plus; count?: string }) {
-  return <button className="quick-action" onClick={() => toast.success(`${label} is ready to connect to your workflow.`)}><span className="quick-icon"><Icon size={16} /></span><span>{label}</span>{count && <Badge tone="warning">{count}</Badge>}<ChevronRight size={15} className="ms-auto" /></button>
+function QuickAction({ label, href, icon: Icon }: { label: string; href: string; icon: typeof Plus }) {
+  return <Link className="quick-action" to={href}><span className="quick-icon"><Icon size={16} /></span><span>{label}</span><ChevronRight size={15} className="ms-auto" /></Link>
 }

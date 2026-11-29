@@ -88,7 +88,7 @@ function Shell() {
   const { role, mode, setMode } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
-  const currentMeta = location.pathname === '/' ? { eyebrow: 'Institution overview', title: 'Good morning, Sarah', description: 'Here is what needs your attention across the institution today.' } : pageMeta[location.pathname] ?? pageMeta['/students']
+  const currentMeta = location.pathname === '/' ? { eyebrow: 'Institution overview', title: `${getGreeting()}, Sarah`, description: 'Here is what needs your attention across the institution today.' } : pageMeta[location.pathname] ?? pageMeta['/students']
 
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
     <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />
@@ -104,12 +104,19 @@ function Shell() {
         </div>
       </header>
       <div className="content-wrap">
-        <div className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`}><div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i /> Live data preview</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div></div>
+        <div className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`}><div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? ' Demo data' : ' Live data preview'}</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div></div>
         <RouteTransitionLoader />
         <RoutesOutlet />
       </div>
     </main>
   </div>
+}
+
+function getGreeting() {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
 }
 
 function AdmissionsRoute() {
