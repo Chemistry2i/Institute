@@ -1,0 +1,181 @@
+package com.server.TIMS.admissions.api;
+
+import com.server.TIMS.admissions.application.AdmissionsService;
+import com.server.TIMS.admissions.domain.AdmissionStage;
+import jakarta.validation.Valid;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.file.Files;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/admissions")
+public class AdmissionsController {
+    private final AdmissionsService admissionsService;
+
+    public AdmissionsController(AdmissionsService admissionsService) {
+        this.admissionsService = admissionsService;
+    }
+
+    @GetMapping("/catalog/programmes")
+    public java.util.List<AdmissionsDtos.ProgrammeOption> programmes() {
+        return admissionsService.publicProgrammes();
+    }
+
+    @GetMapping("/catalog/intakes")
+    public java.util.List<AdmissionsDtos.IntakeResponse> openIntakes() {
+        return admissionsService.publicIntakes();
+    }
+
+    @PostMapping("/applications")
+    public ResponseEntity<AdmissionsDtos.ApplicationCreatedResponse> submit(
+        @Valid @RequestBody AdmissionsDtos.ApplicationSubmissionRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(admissionsService.submit(request));
+    }
+
+    @GetMapping("/portal/application")
+    public AdmissionsDtos.ApplicationResponse applicantApplication(
+        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
+        return admissionsService.applicantApplication(reference, token);
+    }
+
+    @PostMapping("/portal/documents/{documentId}")
+    public AdmissionsDtos.DocumentResponse uploadDocument(@PathVariable UUID documentId,
+        @RequestHeader("X-Applicant-Token") String token, @RequestParam("file") MultipartFile file) {
+        return admissionsService.uploadApplicantDocument(documentId, token, file);
+    }
+
+    @PostMapping("/portal/offer-response")
+    public AdmissionsDtos.ApplicationResponse respondToOffer(@RequestHeader("X-Applicant-Token") String token,
+        @Valid @RequestBody AdmissionsDtos.OfferResponseRequest request) {
+        return admissionsService.applicantOfferResponse(request, token);
+    }
+
+    @GetMapping("/applications")
+    @PreAuthorize("hasAuthority('admissions:read')")
+    public Page<AdmissionsDtos.ApplicationResponse> search(
+        @RequestParam(required = false) String query,
+        @RequestParam(required = false) AdmissionStage stage,
+        @RequestParam(required = false) String intake,
+        @RequestParam(required = false) UUID programmeId,
+        @RequestParam(required = false) String queue,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size) {
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
+        return admissionsService.search(query, stage, intake, programmeId,
+            queue, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+    }
+
+    @GetMapping("/applications/{id}")
+    @PreAuthorize("hasAuthority('admissions:read')")
+    public AdmissionsDtos.ApplicationResponse application(@PathVariable UUID id) {
+        return admissionsService.application(id);
+    }
+
+    @PostMapping("/applications/{id}/review")
+    @PreAuthorize("hasAuthority('admissions:review')")
+    public AdmissionsDtos.ApplicationResponse review(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.ReviewRequest request, java.security.Principal principal) {
+        return admissionsService.review(id, request, principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/notes")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:documents:verify')")
+    public AdmissionsDtos.ApplicationResponse recordNote(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.NoteRequest request, java.security.Principal principal) {
+        return admissionsService.recordNote(id, request.note(), principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/offer")
+    @PreAuthorize("hasAuthority('admissions:offer')")
+    public AdmissionsDtos.ApplicationResponse issueOffer(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.OfferRequest request, java.security.Principal principal) {
+        return admissionsService.offerAction(id, request, principal.getName());
+    }
+
+    @PatchMapping("/applications/{id}/documents/{documentId}")
+    @PreAuthorize("hasAuthority('admissions:documents:verify')")
+    public AdmissionsDtos.ApplicationResponse updateDocument(@PathVariable UUID id, @PathVariable UUID documentId,
+        @Valid @RequestBody AdmissionsDtos.DocumentStatusRequest request, java.security.Principal principal) {
+        return admissionsService.updateDocument(id, documentId, request, principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/documents/{documentId}/file")
+    @PreAuthorize("hasAuthority('admissions:documents:verify')")
+    public AdmissionsDtos.ApplicationResponse uploadStaffDocument(@PathVariable UUID id, @PathVariable UUID documentId,
+        @RequestParam("file") MultipartFile file, java.security.Principal principal) {
+        return admissionsService.uploadStaffDocument(id, documentId, file, principal.getName());
+    }
+
+    @GetMapping("/applications/{id}/documents/{documentId}/file")
+    @PreAuthorize("hasAuthority('admissions:documents:verify')")
+    public ResponseEntity<Resource> documentFile(@PathVariable UUID id, @PathVariable UUID documentId) throws java.io.IOException {
+        var path = admissionsService.documentPath(id, documentId);
+        Resource resource = new FileSystemResource(path);
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .contentLength(Files.size(path))
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(path.getFileName().toString()).build().toString())
+            .body(resource);
+    }
+
+    @PatchMapping("/applications/{id}/clearance")
+    @PreAuthorize("hasAuthority('admissions:matriculate')")
+    public AdmissionsDtos.ApplicationResponse updateClearance(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.ClearanceRequest request, java.security.Principal principal) {
+        return admissionsService.updateClearance(id, request, principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/matriculate")
+    @PreAuthorize("hasAuthority('admissions:matriculate')")
+    public AdmissionsDtos.ApplicationResponse matriculate(@PathVariable UUID id, java.security.Principal principal) {
+        return admissionsService.matriculate(id, principal.getName());
+    }
+
+    @GetMapping("/intakes")
+    @PreAuthorize("hasAuthority('admissions:intake:manage')")
+    public java.util.List<AdmissionsDtos.IntakeResponse> intakes() {
+        return admissionsService.intakes();
+    }
+
+    @PostMapping("/intakes")
+    @PreAuthorize("hasAuthority('admissions:intake:manage')")
+    public ResponseEntity<AdmissionsDtos.IntakeResponse> createIntake(
+        @Valid @RequestBody AdmissionsDtos.IntakeRequest request, java.security.Principal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(admissionsService.createIntake(request, principal.getName()));
+    }
+
+    @PutMapping("/intakes/{id}")
+    @PreAuthorize("hasAuthority('admissions:intake:manage')")
+    public AdmissionsDtos.IntakeResponse updateIntake(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.IntakeRequest request, java.security.Principal principal) {
+        return admissionsService.updateIntake(id, request, principal.getName());
+    }
+
+    @GetMapping("/reports/summary")
+    @PreAuthorize("hasAuthority('admissions:report')")
+    public AdmissionsDtos.SummaryResponse summary() {
+        return admissionsService.summary();
+    }
+}

@@ -444,6 +444,33 @@ npm run dev
 
 *These are the proposed local development addresses; actual ports depend on your configuration.*
 
+### Admissions API setup
+
+The admissions workflow is served by the Spring Boot application in `server/`. For local development, the API defaults to an in-memory H2 database and Hibernate-managed schema. No admissions catalog records are seeded; first create active academic programmes, then sign in as an administrator and configure an open intake with programme seat targets.
+
+Start the backend from the repository root:
+
+```bash
+cd server
+BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
+BOOTSTRAP_ADMIN_PASSWORD='use-a-unique-local-password' \
+./mvnw spring-boot:run
+```
+
+In another terminal, start the frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The frontend runs at `http://localhost:3000` and proxies `/api/v1` to the backend at `http://localhost:8080`. For a persistent MySQL deployment, configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `JWT_SECRET`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `ADMISSIONS_DOCUMENT_DIRECTORY`. Use a unique random JWT secret and strong bootstrap password; do not use development defaults in production. Flyway migrations are present; enable them with `FLYWAY_ENABLED=true` for a deployment that uses the migration-managed schema, and configure an appropriate `DDL_AUTO` value such as `validate`.
+
+Applicants can submit up to six distinct programme choices in priority order. Applicant tracking and document actions require the access token returned at submission. Staff workflow and intake/report APIs require a backend-authenticated staff account with the corresponding admissions permissions. Uploaded files are stored outside the database in the configured private document directory; production deployments should use durable, access-controlled storage and malware scanning.
+
+The API persists applications, choices, academic results, documents, history, intakes, and capacity targets. Email delivery, rate limiting, reviewer assignment/scoring, resumable drafts, and production object storage are not yet implemented.
+
 ## 🇺🇬 Uganda-Focused Capabilities
 
 The platform is designed with the Ugandan tertiary education environment in mind.

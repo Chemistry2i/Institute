@@ -41,13 +41,28 @@ public class BootstrapData {
             Map.entry("registration:write", "Manage course registrations"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
-            Map.entry("reports:read", "Read institutional reports")
+            Map.entry("reports:read", "Read institutional reports"),
+            Map.entry("admissions:read", "Read admissions applications"),
+            Map.entry("admissions:review", "Review and screen admissions applications"),
+            Map.entry("admissions:documents:verify", "Verify admissions documents"),
+            Map.entry("admissions:offer", "Issue and manage admission offers"),
+            Map.entry("admissions:matriculate", "Clear and matriculate accepted applicants"),
+            Map.entry("admissions:intake:manage", "Manage admissions intakes"),
+            Map.entry("admissions:report", "Read admissions reports")
         );
         permissionDefinitions.forEach((code, description) -> permissions.findById(code).orElseGet(() -> permissions.save(new Permission(code, description))));
 
         Role administrator = roles.findById("SUPER_ADMINISTRATOR").orElseGet(() -> roles.save(new Role("SUPER_ADMINISTRATOR", "Full system administration")));
         administrator.getPermissions().addAll(permissions.findAll());
         roles.save(administrator);
+
+        Role admissionsOfficer = roles.findById("ADMISSIONS_OFFICER")
+            .orElseGet(() -> roles.save(new Role("ADMISSIONS_OFFICER", "Admissions processing and review")));
+        admissionsOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "admissions:read", "admissions:review", "admissions:documents:verify",
+            "admissions:offer", "admissions:matriculate", "admissions:report"
+        )));
+        roles.save(admissionsOfficer);
 
         if (!adminEmail.isBlank() && !adminPassword.isBlank() && !users.existsByEmailIgnoreCase(adminEmail)) {
             UserAccount admin = new UserAccount(adminEmail.toLowerCase(), passwordEncoder.encode(adminPassword), "System", "Administrator", null);

@@ -46,8 +46,9 @@ import { ModuleLanding, OperationalModuleRoute } from './components/OperationalM
 import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentInformation, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
-import { AdmissionsOverview, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
+import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { UsersRolesPage } from './components/UsersRolesPage'
+import { admissionsApi, hasStaffToken, saveStaffToken } from './admissions-api'
 import {
   admissionsItems,
   attendanceItems,
@@ -76,10 +77,28 @@ function App() {
 
 function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
-  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); toast.success('Demo sign-in successful.'); navigate('/') }
-  return <div className="login-page"><div className="login-brand"><div className="brand-mark"><span>T</span><i /></div><div><div className="brand-name">TIMS<span>admin</span></div><div className="brand-caption">Institution operations</div></div></div><div className="login-layout"><section className="login-aside"><div className="eyebrow">Tertiary institution management</div><h1>Keep the semester moving.</h1><p>A calm, governed operating layer for admissions, academics, finance, student services, and institutional decisions.</p><div className="login-aside-list"><div><span><ShieldCheck size={15} /></span><div><strong>Permission-led by design</strong><small>Roles and access stay visible at every step.</small></div></div><div><span><Zap size={15} /></span><div><strong>One institutional view</strong><small>Connect academic and operational work in one place.</small></div></div><div><span><Building2 size={15} /></span><div><strong>Built for your campus</strong><small>Configure identity, periods, policies, and colour tokens.</small></div></div></div><div className="login-aside-foot"><span>Peculiar Metropolitan Institute</span><span>© 2025 TIMS Admin</span></div></section><section className="login-card"><div className="login-card-heading"><div className="login-icon"><LockKeyhole size={19} /></div><div><h2>Sign in to TIMS</h2><p>Use your institutional account to continue.</p></div></div><form onSubmit={submit} className="login-form"><label>Institutional email<div className="login-input"><Mail size={16} /><input type="email" defaultValue="sarah.nansubuga@mmi.ac.ug" placeholder="name@institution.ac.ug" required /></div></label><label>Password<div className="login-input"><LockKeyhole size={16} /><input type={showPassword ? 'text' : 'password'} defaultValue="password" placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="login-options"><label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Remember this device</span></label><button type="button" className="login-link" onClick={() => toast.success('Password recovery workflow opened.')}>Forgot password?</button></div><Button className="login-submit" type="submit">Sign in <ArrowRight size={15} /></Button></form><div className="login-demo-note"><CircleHelp size={15} /><span>Frontend demo mode: sign-in is simulated and no credentials are stored.</span></div></section></div></div>
+  const [busy, setBusy] = useState(false)
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (busy) return
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    try {
+      const response = await admissionsApi.login(String(form.get('email')), String(form.get('password')))
+      saveStaffToken(response.accessToken, remember)
+      toast.success('Signed in successfully.')
+      const destination = (location.state as { from?: string } | null)?.from
+      navigate(destination?.startsWith('/') ? destination : '/', { replace: true })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Sign-in failed. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="login-page"><div className="login-brand"><div className="brand-mark"><span>T</span><i /></div><div><div className="brand-name">TIMS<span>admin</span></div><div className="brand-caption">Institution operations</div></div></div><div className="login-layout"><section className="login-aside"><div className="eyebrow">Tertiary institution management</div><h1>Keep the semester moving.</h1><p>A calm, governed operating layer for admissions, academics, finance, student services, and institutional decisions.</p><div className="login-aside-list"><div><span><ShieldCheck size={15} /></span><div><strong>Permission-led by design</strong><small>Roles and access stay visible at every step.</small></div></div><div><span><Zap size={15} /></span><div><strong>One institutional view</strong><small>Connect academic and operational work in one place.</small></div></div><div><span><Building2 size={15} /></span><div><strong>Built for your campus</strong><small>Configure identity, periods, policies, and colour tokens.</small></div></div></div><div className="login-aside-foot"><span>Peculiar Metropolitan Institute</span><span>© 2025 TIMS Admin</span></div></section><section className="login-card"><div className="login-card-heading"><div className="login-icon"><LockKeyhole size={19} /></div><div><h2>Sign in to TIMS</h2><p>Use your institutional account to continue.</p></div></div><form onSubmit={submit} className="login-form"><label>Institutional email<div className="login-input"><Mail size={16} /><input name="email" type="email" autoComplete="username" placeholder="name@institution.ac.ug" required /></div></label><label>Password<div className="login-input"><LockKeyhole size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="login-options"><label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember((event.target as HTMLInputElement).checked)} /> <span>Remember this device</span></label><button type="button" className="login-link" onClick={() => toast.error('Password recovery is not configured yet.')}>Forgot password?</button></div><Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}</Button></form><div className="login-demo-note"><CircleHelp size={15} /><span>Sign-in is verified by the TIMS backend. An administrator must provision your account.</span></div></section></div></div>
 }
 
 function Shell() {
@@ -122,8 +141,11 @@ function getGreeting() {
 function AdmissionsRoute() {
   const { pathname } = useLocation()
 
-  if (pathname === '/admissions') return <AdmissionsOverview />
   if (pathname === '/admissions/online-application') return <OnlineApplicationPage />
+  if (!hasStaffToken()) return <Navigate to="/login" state={{ from: pathname }} replace />
+  if (pathname === '/admissions') return <AdmissionsOverview />
+  if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
+  if (pathname === '/admissions/reports') return <AdmissionsReportsPage />
   if (['/admissions/application-pipeline', '/admissions/applicant-review', '/admissions/document-verification', '/admissions/offers-decisions', '/admissions/matriculation'].includes(pathname)) return <AdmissionsWorkflowPage path={pathname} />
   return <ModuleWorkspace path={pathname} />
 }
