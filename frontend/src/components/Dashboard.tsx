@@ -137,7 +137,6 @@ export function Dashboard() {
   const roleWorkspace = roleWorkspaces[role] ?? (role === 'Super Administrator' ? undefined : buildRoleWorkspace(role, can))
   if (roleWorkspace) return <RoleDashboard role={role} config={roleWorkspace} />
   return <>
-    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>RBAC preview active</strong><span>You are viewing the workspace as <b>{role}</b>. Permissions are ready to connect to your authentication service.</span></div><button className="role-banner-link">View access matrix <ExternalLink size={14} /></button></div>
     <section className="stats-grid">
       <KpiCard label="Total students" value="2,846" change="12.8%" tone="blue" icon={UsersRound} detail="vs. last academic year" />
       <KpiCard label="Fees collected" value="UGX 4.82B" change="8.4%" tone="teal" icon={CreditCard} detail="of UGX 6.1B billed" />

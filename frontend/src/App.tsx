@@ -104,7 +104,7 @@ function Shell() {
         </div>
       </header>
       <div className="content-wrap">
-        <div className="page-intro"><div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i /> Live data preview</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div></div>
+        <div className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`}><div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i /> Live data preview</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div></div>
         <RouteTransitionLoader />
         <RoutesOutlet />
       </div>
