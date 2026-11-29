@@ -5,9 +5,9 @@ import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
 import { Badge, Button, Card, EmptyState, KpiCard } from './ui'
-import { ModalShell } from './ModuleWorkspace'
+import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 
-type ProfileTab = 'overview' | 'documents'
+type ProfileTab = 'overview' | 'personal' | 'documents' | 'history'
 
 function isStudentRecord(value: unknown): value is StudentRecord {
   if (!value || typeof value !== 'object') return false
@@ -206,20 +206,24 @@ export function StudentInformation() {
 
 function StudentProfileDialog({ student, profile, onClose }: { student: StudentRecord; profile: StudentProfileData | undefined; onClose: () => void }) {
   const [tab, setTab] = useState<ProfileTab>('overview')
+  const dialogRef = useRef<HTMLElement>(null)
+  useModalAccessibility(dialogRef, onClose)
   if (!profile) return null
 
   return <div className="modal-backdrop student-profile-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="student-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="student-profile-title">
+    <section ref={dialogRef} tabIndex={-1} className="student-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="student-profile-title" aria-describedby="student-profile-description">
       <header className="student-profile-header">
-        <div className="student-profile-heading"><div className="student-profile-avatar">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</div><div><div className="eyebrow">Student profile</div><h2 id="student-profile-title">{student.name}</h2><p>{student.id} <span>·</span> {student.programme}</p></div></div>
+        <div className="student-profile-heading"><div className="student-profile-avatar">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</div><div><div className="eyebrow">Student profile</div><h2 id="student-profile-title">{student.name}</h2><p id="student-profile-description">{student.id} <span>·</span> {student.programme}</p></div></div>
         <button className="modal-close" onClick={onClose} aria-label="Close student profile"><X size={18} /></button>
       </header>
       <div className="student-profile-summary"><StudentStatusBadge status={student.status} /><span><GraduationCap size={14} /> {student.year}</span><span><Building2 size={14} /> {profile.campus}</span><span className={student.balance === 'UGX 0' ? 'balance-clear' : ''}>Balance: {student.balance}</span></div>
       <div className="student-profile-tabs" role="tablist" aria-label="Student profile sections">
-        <button type="button" role="tab" aria-selected={tab === 'overview'} className={tab === 'overview' ? 'active' : ''} onClick={() => setTab('overview')}>Profile overview</button>
-        <button type="button" role="tab" aria-selected={tab === 'documents'} className={tab === 'documents' ? 'active' : ''} onClick={() => setTab('documents')}>Documents <span>{profile.documents.length}</span></button>
+        <button type="button" role="tab" aria-controls="student-profile-overview" aria-selected={tab === 'overview'} className={tab === 'overview' ? 'active' : ''} onClick={() => setTab('overview')}><GraduationCap size={14} />Overview</button>
+        <button type="button" role="tab" aria-controls="student-profile-personal" aria-selected={tab === 'personal'} className={tab === 'personal' ? 'active' : ''} onClick={() => setTab('personal')}><UserRound size={14} />Personal</button>
+        <button type="button" role="tab" aria-controls="student-profile-documents" aria-selected={tab === 'documents'} className={tab === 'documents' ? 'active' : ''} onClick={() => setTab('documents')}><FileText size={14} />Documents <span>{profile.documents.length}</span></button>
+        <button type="button" role="tab" aria-controls="student-profile-history" aria-selected={tab === 'history'} className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}><CalendarDays size={14} />History <span>{profile.statusHistory.length}</span></button>
       </div>
-      {tab === 'overview' ? <div className="student-profile-content">
+      {tab === 'overview' ? <div id="student-profile-overview" role="tabpanel" className="student-profile-content">
         <section className="student-profile-section"><div className="student-section-heading"><GraduationCap size={16} /><h3>Academic placement</h3></div><dl className="student-detail-grid">
           <ProfileField label="Programme">{student.programme}</ProfileField><ProfileField label="Faculty">{profile.faculty}</ProfileField><ProfileField label="Department">{profile.department}</ProfileField><ProfileField label="Campus">{profile.campus}</ProfileField><ProfileField label="Current year">{student.year}</ProfileField><ProfileField label="Academic period">{profile.semester}</ProfileField><ProfileField label="Intake">{profile.intake}</ProfileField><ProfileField label="Student status"><StudentStatusBadge status={student.status} /></ProfileField>
         </dl></section>
@@ -228,14 +232,15 @@ function StudentProfileDialog({ student, profile, onClose }: { student: StudentR
           {(profile.secondChoiceProgramme || profile.studyMode) && <dl className="student-detail-grid student-admission-education">{profile.secondChoiceProgramme && <ProfileField label="Second-choice programme">{profile.secondChoiceProgramme}</ProfileField>}{profile.studyMode && <ProfileField label="Study mode">{profile.studyMode}</ProfileField>}</dl>}
           {profile.academicResults && profile.academicResults.length > 0 && <div className="student-admission-results">{profile.academicResults.map((result) => <div key={`${result.subject}-${result.grade}`}><strong>{result.subject}</strong><span>{result.grade}</span><small>{result.examinationBody}</small></div>)}</div>}
         </section> : null}
+      </div> : tab === 'personal' ? <div id="student-profile-personal" role="tabpanel" className="student-profile-content">
         <section className="student-profile-section"><div className="student-section-heading"><UserRound size={16} /><h3>Personal & contact details</h3></div><dl className="student-detail-grid">
           <ProfileField label="First name">{profile.firstName || 'Not provided'}</ProfileField><ProfileField label="Middle name">{profile.middleName || 'Not provided'}</ProfileField><ProfileField label="Last name">{profile.lastName || 'Not provided'}</ProfileField><ProfileField label="Email"><a href={`mailto:${profile.email}`}><Mail size={13} />{profile.email}</a></ProfileField><ProfileField label="Phone"><a href={`tel:${profile.phone}`}><Phone size={13} />{profile.phone}</a></ProfileField><ProfileField label="Date of birth">{profile.dateOfBirth}</ProfileField><ProfileField label="Gender">{profile.gender}</ProfileField><ProfileField label="Nationality">{profile.nationality ?? 'Not provided'}</ProfileField><ProfileField label="District">{profile.district || 'Not provided'}</ProfileField><ProfileField label="Location"><span><MapPin size={13} />{profile.location || profile.address || 'Not provided'}</span></ProfileField>
         </dl></section>
         <section className="student-profile-section"><div className="student-section-heading"><UsersRound size={16} /><h3>Next of kin & emergency contact</h3></div><dl className="student-detail-grid">
           <ProfileField label="First name">{profile.nextOfKin.firstName || 'Not provided'}</ProfileField><ProfileField label="Middle name">{profile.nextOfKin.middleName || 'Not provided'}</ProfileField><ProfileField label="Last name">{profile.nextOfKin.lastName || 'Not provided'}</ProfileField><ProfileField label="Relationship">{profile.nextOfKin.relationship}</ProfileField><ProfileField label="Phone"><a href={`tel:${profile.nextOfKin.phone}`}><Phone size={13} />{profile.nextOfKin.phone}</a></ProfileField><ProfileField label="Email"><a href={`mailto:${profile.nextOfKin.email}`}><Mail size={13} />{profile.nextOfKin.email}</a></ProfileField>
         </dl></section>
-        <section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div><ol className="student-status-timeline">{profile.statusHistory.map((entry) => <li key={`${entry.date}-${entry.detail}`}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.status} /><time>{entry.date}</time></div><p>{entry.detail}</p></div></li>)}</ol></section>
-      </div> : <div className="student-profile-content"><section className="student-profile-section student-documents-section"><div className="student-section-heading"><FileText size={16} /><h3>Student documents</h3><span>{profile.documents.length} records</span></div><div className="student-document-list">{profile.documents.map((document) => <div className="student-document-row" key={document.name}><span className="student-document-icon"><FileText size={16} /></span><span className="student-document-copy"><strong>{document.name}</strong><small>Updated {document.updated}</small></span><DocumentStatus status={document.status} /></div>)}</div></section></div>}
+      </div> : tab === 'documents' ? <div id="student-profile-documents" role="tabpanel" className="student-profile-content"><section className="student-profile-section student-documents-section"><div className="student-section-heading"><FileText size={16} /><h3>Student documents</h3><span>{profile.documents.length} records</span></div>{profile.documents.length ? <div className="student-document-list">{profile.documents.map((document) => <div className="student-document-row" key={document.name}><span className="student-document-icon"><FileText size={16} /></span><span className="student-document-copy"><strong>{document.name}</strong><small>Updated {document.updated}</small></span><DocumentStatus status={document.status} /></div>)}</div> : <p className="application-details-empty">No student documents are recorded.</p>}</section></div>
+        : <div id="student-profile-history" role="tabpanel" className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div>{profile.statusHistory.length ? <ol className="student-status-timeline">{profile.statusHistory.map((entry) => <li key={`${entry.date}-${entry.detail}`}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.status} /><time>{entry.date}</time></div><p>{entry.detail}</p></div></li>)}</ol> : <p className="application-details-empty">No status history is available.</p>}</section></div>}
       <footer className="student-profile-footer"><span>Last activity: {student.lastSeen}</span><Button variant="outline" size="sm" onClick={onClose}>Close profile</Button></footer>
     </section>
   </div>

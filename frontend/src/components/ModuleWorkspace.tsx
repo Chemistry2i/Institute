@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { Archive, Award, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, CircleHelp, Clock, CreditCard, Download, Eye, FileText, Filter, GraduationCap, Hash, Landmark, Layers, Link2, Mail, MapPin, MoreHorizontal, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { Archive, Award, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, CircleHelp, Clock, CreditCard, Download, Eye, FileText, Filter, GraduationCap, Hash, Landmark, Layers, Link2, Mail, MapPin, MoreHorizontal, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, KpiSkeleton, Skeleton, TableSkeleton } from './ui'
 import { adminNavigationItems, moduleIcons, moduleKpis, moduleRows, navigationItems, pageMeta } from '../data'
@@ -479,7 +479,48 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export function ModalShell({ title, description, children, onClose, footer, className = '' }: { title: string; description: string; children: ReactNode; onClose: () => void; footer: ReactNode; className?: string }) {
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><div className={`workflow-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby="workflow-modal-title"><div className="workflow-modal-head"><div><div className="eyebrow">Frontend workflow</div><h2 id="workflow-modal-title">{title}</h2><p>{description}</p></div><button className="modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></div><div className="workflow-modal-body">{children}</div><div className="workflow-modal-foot">{footer}</div></div></div>
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+  useModalAccessibility(dialogRef, onClose)
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><div ref={dialogRef} tabIndex={-1} className={`workflow-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}><div className="workflow-modal-head"><div><div className="eyebrow">Frontend workflow</div><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><button className="modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></div><div className="workflow-modal-body">{children}</div><div className="workflow-modal-foot">{footer}</div></div></div>
+}
+
+export function useModalAccessibility<T extends HTMLElement>(dialogRef: { current: T | null }, onClose: () => void) {
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose }, [onClose])
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const firstFocusable = dialog.querySelector<HTMLElement>('[autofocus], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
+    ;(firstFocusable ?? dialog).focus()
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'))
+        .filter((element) => element.offsetWidth > 0 || element.offsetHeight > 0)
+      if (!focusable.length) {
+        event.preventDefault()
+        dialog.focus()
+      } else if (event.shiftKey && document.activeElement === focusable[0]) {
+        event.preventDefault()
+        focusable[focusable.length - 1].focus()
+      } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        event.preventDefault()
+        focusable[0].focus()
+      }
+    }
+    dialog.addEventListener('keydown', handleKeyDown)
+    return () => {
+      dialog.removeEventListener('keydown', handleKeyDown)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [dialogRef])
 }
 
 type FieldOption = { value: string; label: string }
@@ -569,29 +610,58 @@ function DetailModal({ row, fields, requiredFields, getFieldOptions, formatField
     }
     onSave({ ...row, ...draft })
   }
-  const footer = <><Button variant="danger" onClick={() => onDelete(row.reference)}><Archive size={14} />Delete</Button><Button variant="ghost" onClick={onClose}>Close</Button>{editing ? <Button onClick={save}><Check size={14} />Save changes</Button> : <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={14} />Edit record</Button>}</>
+  const footer = <><Button variant="ghost" className="detail-delete-action" onClick={() => onDelete(row.reference)}><Archive size={14} />Delete</Button><Button variant="ghost" onClick={onClose}>Close</Button>{editing ? <Button onClick={save}><Check size={14} />Save changes</Button> : <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={14} />Edit record</Button>}</>
   if (fields && entity) {
     return <ModalShell title={draft.applicant ?? draft.reference} description={`Review the ${entity} record. Changes are saved to this browser’s preview.`} onClose={onClose} footer={footer} className="academic-structure-detail-modal">
       <div className="academic-detail-summary">
         <div className="academic-detail-entity-icon">{getAcademicEntityIcon(entity)}</div>
         <div className="academic-detail-summary-copy"><span>{entity}</span><strong>{draft.applicant || 'Untitled record'}</strong><small>Record code: {draft.reference || 'Not assigned'}</small></div>
-        <div className="academic-detail-summary-status"><StatusBadge status={draft.status ?? 'Draft'} /></div>
+        <div className="academic-detail-summary-status">{editing
+          ? <AcademicFieldControl field={fields.find((field) => field.key === 'status') ?? { key: 'status', label: 'Status', type: 'text' }} value={draft.status ?? ''} options={getFieldOptions(fields.find((field) => field.key === 'status') ?? { key: 'status', label: 'Status', type: 'text' }, draft)} onChange={(value) => update('status', value)} showLabel={false} />
+          : <StatusBadge status={draft.status ?? 'Draft'} />}</div>
       </div>
-      <div className="academic-detail-grid">{fields.filter((field) => field.key !== 'reference').map((field) => <div className={`academic-detail-card${field.type === 'textarea' || field.multiple ? ' academic-detail-card-wide' : ''}`} key={field.key}>
-        <div className="academic-detail-card-label"><span className="academic-detail-field-icon">{getAcademicFieldIcon(field.key)}</span>{field.label}</div>
-        <div className="academic-detail-card-value">{editing
-          ? <AcademicFieldControl field={field} value={draft[field.key] ?? ''} options={getFieldOptions(field, draft)} onChange={(value) => update(field.key, value)} disabled={field.key === 'reference'} showLabel={false} />
-          : field.key === 'status' ? <StatusBadge status={draft[field.key] ?? ''} /> : formatFieldValue(field.key, draft[field.key] ?? '')}</div>
-      </div>)}</div>
+      {groupAcademicDetailFields(fields.filter((field) => field.key !== 'reference' && field.key !== 'status')).map((section) => <section className="academic-detail-section" key={section.title}>
+        <h3><span>{section.icon}</span>{section.title}</h3>
+        <div className="academic-detail-grid">{section.fields.map((field) => <div className={`academic-detail-card${field.type === 'textarea' || field.multiple ? ' academic-detail-card-wide' : ''}`} key={field.key}>
+          <div className="academic-detail-card-label"><span className="academic-detail-field-icon">{getAcademicFieldIcon(field.key)}</span>{field.label}</div>
+          <div className="academic-detail-card-value">{editing
+            ? <AcademicFieldControl field={field} value={draft[field.key] ?? ''} options={getFieldOptions(field, draft)} onChange={(value) => update(field.key, value)} showLabel={false} />
+            : formatFieldValue(field.key, draft[field.key] ?? '')}</div>
+        </div>)}</div>
+      </section>)}
     </ModalShell>
   }
-  return <ModalShell title={draft.applicant ?? draft.reference} description={`Review and edit the local preview record ${draft.reference}.`} onClose={onClose} footer={footer}>
-    <div className="detail-list">{Object.keys(draft).map((key) => {
-      return <div className="detail-row" key={key}><span>{key[0].toUpperCase() + key.slice(1)}</span><strong>{editing
-        ? <input value={draft[key] ?? ''} onChange={(event) => update(key, event.target.value)} disabled={key === 'reference'} required={key === 'applicant'} />
-        : key === 'status' ? <StatusBadge status={draft[key] ?? ''} /> : draft[key]}</strong></div>
-    })}</div>
+  return <ModalShell title={draft.applicant ?? draft.reference} description={`Review and edit the local preview record ${draft.reference}.`} onClose={onClose} footer={footer} className="generic-detail-modal">
+    <div className="generic-detail-summary"><span className="academic-detail-entity-icon"><FileText size={20} /></span><span><strong>{draft.applicant || 'Untitled record'}</strong><small>Record code: {draft.reference || 'Not assigned'}</small></span>{draft.status && <StatusBadge status={draft.status} />}</div>
+    <div className="generic-detail-grid">{Object.keys(draft).filter((key) => key !== 'reference').map((key) => <div className="academic-detail-card" key={key}><div className="academic-detail-card-label"><span className="academic-detail-field-icon">{getAcademicFieldIcon(key)}</span>{key === 'status' ? 'Status' : key[0].toUpperCase() + key.slice(1)}</div><div className="academic-detail-card-value">{editing
+      ? key === 'status' ? <select value={draft[key] ?? ''} onChange={(event) => update(key, event.target.value)}><option>Draft</option><option>Active</option><option>Archived</option></select> : <input value={draft[key] ?? ''} onChange={(event) => update(key, event.target.value)} required={key === 'applicant'} />
+      : key === 'status' ? <StatusBadge status={draft[key] ?? ''} /> : draft[key] || '—'}</div></div>)}</div>
   </ModalShell>
+}
+
+function groupAcademicDetailFields(fields: AcademicFieldConfig[]) {
+  const sections: Array<{ title: string; icon: ReactNode; fields: AcademicFieldConfig[] }> = []
+  const sectionFor = (key: string) => {
+    if (['country', 'district', 'location', 'address'].includes(key) || key === 'office') return 'Location'
+    if (['contactEmail', 'contactPhone', 'website', 'dean', 'head'].includes(key)) return 'Contacts & leadership'
+    if (['registrationNumber', 'accreditationReference', 'approvedBy'].includes(key)) return 'Accreditation & approval'
+    if (['description', 'progression', 'gradeBands', 'classificationRules'].includes(key)) return 'Description & rules'
+    if (['startDate', 'endDate', 'registrationStart', 'registrationEnd', 'teachingStart', 'teachingEnd', 'examinationStart', 'examinationEnd'].includes(key)) return 'Academic dates'
+    if (['creditUnits', 'totalCredits', 'yearLevel', 'semester', 'courseType', 'prerequisites', 'durationYears', 'studyMode', 'minimumScore', 'maximumScore', 'passMark'].includes(key)) return 'Academic details'
+    if (['parentInstitution', 'institution', 'campus', 'faculty', 'department', 'programme', 'effectiveYear', 'parentPeriod', 'courseUnits'].includes(key)) return 'Academic structure'
+    return 'Record details'
+  }
+  const iconFor = (title: string) => title === 'Location' ? <MapPin size={15} /> : title === 'Contacts & leadership' ? <UsersRound size={15} /> : title.includes('Approval') ? <ShieldCheck size={15} /> : title.includes('dates') ? <CalendarDays size={15} /> : title.includes('Academic structure') ? <Building2 size={15} /> : title.includes('Academic details') ? <GraduationCap size={15} /> : <FileText size={15} />
+  fields.forEach((field) => {
+    const title = sectionFor(field.key)
+    let section = sections.find((item) => item.title === title)
+    if (!section) {
+      section = { title, icon: iconFor(title), fields: [] }
+      sections.push(section)
+    }
+    section.fields.push(field)
+  })
+  return sections
 }
 
 function getAcademicEntityIcon(entity: string) {
