@@ -1,0 +1,134 @@
+package com.server.TIMS.examinations.application;
+import com.server.TIMS.academic.domain.GradeBand;
+import com.server.TIMS.academic.domain.GradingScale;
+import com.server.TIMS.academic.repository.GradeBandRepository;
+import com.server.TIMS.academic.repository.GradingScaleRepository;
+import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.examinations.api.ExaminationDtos;
+import com.server.TIMS.examinations.domain.*;
+import com.server.TIMS.examinations.repository.*;
+import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.teaching.repository.CourseOfferingRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.math.*;
+import java.util.*;
+@Service
+public class ExaminationService {
+ private final AssessmentComponentRepository components;
+ private final AssessmentMarkRepository marks;
+ private final CourseResultRepository results;
+ private final ResultCorrectionRepository corrections;
+ private final CourseOfferingRepository offerings;
+ private final StudentRepository students;
+ private final GradingScaleRepository scales;
+ private final GradeBandRepository bands;
+ private final AcademicPeriodRepository periods;
+ private final AuditService audit;
+ public ExaminationService(AssessmentComponentRepository components,AssessmentMarkRepository marks,CourseResultRepository results,
+                           ResultCorrectionRepository corrections,CourseOfferingRepository offerings,StudentRepository students,
+                           GradingScaleRepository scales,GradeBandRepository bands,AcademicPeriodRepository periods,AuditService audit){
+  this.components=components;this.marks=marks;this.results=results;this.corrections=corrections;this.offerings=offerings;
+  this.students=students;this.scales=scales;this.bands=bands;this.periods=periods;this.audit=audit;
+ }
+ @Transactional(readOnly=true) public List<ExaminationDtos.ComponentResponse> components(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return components.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::component).toList();}
+ @Transactional public ExaminationDtos.ComponentResponse createComponent(ExaminationDtos.ComponentRequest request){
+  UUID institution=TenantContext.requireInstitutionId();
+  offerings.findByIdAndInstitutionId(request.offeringId(),institution).filter(r->r.isActive()).orElseThrow(()->new IllegalArgumentException("Active course offering not found"));
+  if(request.weight().compareTo(BigDecimal.ZERO)<=0||request.maximumScore().compareTo(BigDecimal.ZERO)<=0)throw new IllegalArgumentException("Weight and maximum score must be positive");
+  if(components.existsByInstitutionIdAndOfferingIdAndCodeIgnoreCase(institution,request.offeringId(),request.code().trim()))throw new IllegalArgumentException("Assessment component code is already in use");
+  BigDecimal total=components.findAllByInstitutionIdAndOfferingId(institution,request.offeringId()).stream().map(AssessmentComponent::getWeight).reduce(BigDecimal.ZERO,BigDecimal::add).add(request.weight());
+  if(total.compareTo(new BigDecimal("100"))>0)throw new IllegalArgumentException("Assessment weights cannot exceed 100%");
+  AssessmentComponent row=new AssessmentComponent(request.offeringId(),request.code().trim(),request.name().trim(),request.weight(),request.maximumScore());row.assignInstitutionId(institution);components.save(row);
+  audit.record(null,"CREATE","ASSESSMENT_COMPONENT",row.getId().toString(),"Assessment component created");return component(row);
+ }
+ @Transactional public ExaminationDtos.MarkResponse recordMark(UUID componentId,ExaminationDtos.MarkRequest request){
+  UUID institution=TenantContext.requireInstitutionId();
+  AssessmentComponent component=components.findByIdAndInstitutionId(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  if(request.score().compareTo(BigDecimal.ZERO)<0||request.score().compareTo(component.getMaximumScore())>0)throw new IllegalArgumentException("Mark is outside the component maximum");
+  students.findByIdAndInstitutionId(request.studentId(),institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
+  AssessmentMark row=marks.findByInstitutionIdAndComponentIdAndStudentId(institution,componentId,request.studentId()).orElse(null);
+  if(row==null){row=new AssessmentMark(componentId,request.studentId(),request.score(),null);row.assignInstitutionId(institution);marks.save(row);}
+  else row.setScore(request.score());
+  audit.record(null,"RECORD","ASSESSMENT_MARK",row.getId().toString(),"Assessment mark recorded");return mark(row);
+ }
+ @Transactional(readOnly=true) public List<ExaminationDtos.MarkResponse> marks(UUID componentId){UUID institution=TenantContext.requireInstitutionId();return marks.findAllByInstitutionIdAndComponentId(institution,componentId).stream().map(this::mark).toList();}
+ @Transactional public ExaminationDtos.MarkResponse submitMark(UUID markId){
+  UUID institution=TenantContext.requireInstitutionId();
+  AssessmentMark row=marks.findByIdAndInstitutionId(markId,institution).orElseThrow(()->new IllegalArgumentException("Assessment mark not found"));row.submit();
+  audit.record(null,"SUBMIT","ASSESSMENT_MARK",markId.toString(),"Assessment mark submitted");return mark(row);
+ }
+ @Transactional public ExaminationDtos.ComponentResponse submitComponent(UUID componentId){
+  UUID institution=TenantContext.requireInstitutionId();
+  AssessmentComponent row=components.findByIdAndInstitutionId(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  row.submit();audit.record(null,"SUBMIT","ASSESSMENT_COMPONENT",componentId.toString(),"Assessment component submitted");
+  return component(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse calculateResult(ExaminationDtos.ResultRequest request){
+  UUID institution=TenantContext.requireInstitutionId();
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(request.offeringId(),institution).filter(r->r.isActive()).orElseThrow(()->new IllegalArgumentException("Course offering not found"));
+  students.findByIdAndInstitutionId(request.studentId(),institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
+  GradingScale scale=scales.findByIdAndInstitutionId(request.gradingScaleId(),institution).filter(GradingScale::isActive).orElseThrow(()->new IllegalArgumentException("Active grading scale not found"));
+  com.server.TIMS.academic.domain.AcademicPeriod period=periods.findByIdAndInstitutionId(offering.getAcademicPeriodId(),institution).orElseThrow(()->new IllegalArgumentException("Academic period not found"));
+  if(scale.getEffectiveFrom().isAfter(period.getStartsOn())||(scale.getEffectiveTo()!=null&&scale.getEffectiveTo().isBefore(period.getStartsOn())))throw new IllegalArgumentException("Grading scale is not effective for this academic period");
+  List<AssessmentComponent> componentRows=components.findAllByInstitutionIdAndOfferingId(institution,request.offeringId());
+  if(componentRows.isEmpty())throw new IllegalArgumentException("No assessment components configured");
+  BigDecimal componentWeight=componentRows.stream().map(AssessmentComponent::getWeight).reduce(BigDecimal.ZERO,BigDecimal::add);
+  if(componentWeight.compareTo(new BigDecimal("100"))!=0)throw new IllegalArgumentException("Assessment weights must total 100%");
+  BigDecimal total=BigDecimal.ZERO;
+  for(AssessmentComponent component:componentRows){
+   AssessmentMark mark=marks.findByInstitutionIdAndComponentIdAndStudentId(institution,component.getId(),request.studentId()).orElseThrow(()->new IllegalArgumentException("Missing mark for "+component.getName()));
+   if(mark.getStatus()!=MarkStatus.SUBMITTED&&mark.getStatus()!=MarkStatus.APPROVED)throw new IllegalArgumentException("All marks must be submitted before calculation");
+   BigDecimal normalized=mark.getScore().divide(component.getMaximumScore(),12,RoundingMode.HALF_UP).multiply(new BigDecimal("100"));
+   total=total.add(normalized.multiply(component.getWeight()).divide(new BigDecimal("100"),6,RoundingMode.HALF_UP));
+  }
+  total=total.setScale(3,RoundingMode.HALF_UP);
+  if(total.compareTo(scale.getMinimumScore())<0||total.compareTo(scale.getMaximumScore())>0)throw new IllegalArgumentException("Calculated result is outside grading scale range");
+  GradeBand band=bands.findAllByInstitutionIdAndGradingScaleId(institution,scale.getId()).stream().filter(row->total.compareTo(row.getMinimumScore())>=0&&total.compareTo(row.getMaximumScore())<=0).findFirst().orElseThrow(()->new IllegalArgumentException("No grade band matches the calculated score"));
+  CourseResult row=results.findByInstitutionIdAndOfferingIdAndStudentId(institution,request.offeringId(),request.studentId()).orElse(null);
+  if(row!=null){throw new IllegalArgumentException("A course result already exists; use the correction workflow");}
+  row=new CourseResult(request.offeringId(),request.studentId(),scale.getId(),total,band.getGrade(),band.getGradePoints(),band.isPassGrade());row.assignInstitutionId(institution);results.save(row);
+  audit.record(null,"CALCULATE","COURSE_RESULT",row.getId().toString(),"Course result calculated using grading scale "+scale.getCode());return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse moderate(UUID id,ExaminationDtos.ModerationDecision decision){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  if(!decision.approved()){audit.record(null,"REJECT_MODERATION","COURSE_RESULT",id.toString(),"Course result returned from moderation");return result(row);}
+  row.moderate();audit.record(null,"MODERATE","COURSE_RESULT",id.toString(),"Course result moderated");return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse approve(UUID id){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);row.approve();audit.record(null,"APPROVE","COURSE_RESULT",id.toString(),"Course result approved");return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse publish(UUID id){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);row.publish();audit.record(null,"PUBLISH","COURSE_RESULT",id.toString(),"Course result published");return result(row);
+ }
+ @Transactional(readOnly=true) public List<ExaminationDtos.ResultResponse> offeringResults(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return results.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::result).toList();}
+ @Transactional(readOnly=true) public ExaminationDtos.TranscriptResponse transcript(UUID studentId){
+  UUID institution=TenantContext.requireInstitutionId();students.findByIdAndInstitutionId(studentId,institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
+  List<ExaminationDtos.ResultResponse> published=results.findAllByInstitutionIdAndStudentIdAndStatus(institution,studentId,ResultStatus.PUBLISHED).stream().map(this::result).toList();
+  BigDecimal average=published.isEmpty()?BigDecimal.ZERO:published.stream().map(ExaminationDtos.ResultResponse::gradePoints).filter(Objects::nonNull).map(v->v).reduce(BigDecimal.ZERO,BigDecimal::add).divide(new BigDecimal(Math.max(1,published.size())),3,RoundingMode.HALF_UP);
+  boolean pass=published.isEmpty()?false:published.stream().allMatch(ExaminationDtos.ResultResponse::passStatus);
+  return new ExaminationDtos.TranscriptResponse(studentId,average,average,pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE",published);
+ }
+ @Transactional public ExaminationDtos.CorrectionResponse requestCorrection(ExaminationDtos.CorrectionRequest request){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(request.courseResultId(),institution);
+  if(row.getStatus()!=ResultStatus.PUBLISHED)throw new IllegalArgumentException("Only published results can be corrected");
+  ResultCorrection correction=new ResultCorrection(row.getId(),request.reason().trim(),row.getTotalScore(),request.newTotal());correction.assignInstitutionId(institution);corrections.save(correction);
+  audit.record(null,"REQUEST_CORRECTION","COURSE_RESULT",row.getId().toString(),"Published result correction requested");return correction(correction);
+ }
+ @Transactional(readOnly=true) public List<ExaminationDtos.CorrectionResponse> pendingCorrections(){UUID institution=TenantContext.requireInstitutionId();return corrections.findAllByInstitutionIdAndStatus(institution,CorrectionStatus.PENDING).stream().map(this::correction).toList();}
+ @Transactional public ExaminationDtos.CorrectionResponse decideCorrection(UUID id,boolean approved){
+  UUID institution=TenantContext.requireInstitutionId();ResultCorrection correction=corrections.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Correction not found"));
+  if(approved){CourseResult row=resultRequired(correction.getCourseResultId(),institution);GradingScale scale=scales.findByIdAndInstitutionId(row.getGradingScaleId(),institution).orElseThrow(()->new IllegalArgumentException("Grading scale not found"));
+   GradeBand band=bands.findAllByInstitutionIdAndGradingScaleId(institution,scale.getId()).stream().filter(r->correction.getNewTotal().compareTo(r.getMinimumScore())>=0&&correction.getNewTotal().compareTo(r.getMaximumScore())<=0).findFirst().orElseThrow(()->new IllegalArgumentException("Corrected score is outside a grade band"));
+   row.applyCorrection(correction.getNewTotal(),band.getGrade(),band.getGradePoints(),band.isPassGrade());correction.approve();}
+  else correction.reject();
+  audit.record(null,approved?"APPROVE_CORRECTION":"REJECT_CORRECTION","COURSE_RESULT",correction.getCourseResultId().toString(),"Published result correction reviewed");return correction(correction);
+ }
+ private CourseResult resultRequired(UUID id,UUID institution){return results.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Course result not found"));}
+ private ExaminationDtos.ComponentResponse component(AssessmentComponent r){return new ExaminationDtos.ComponentResponse(r.getId(),r.getOfferingId(),r.getCode(),r.getName(),r.getWeight(),r.getMaximumScore(),r.getStatus());}
+ private ExaminationDtos.MarkResponse mark(AssessmentMark r){return new ExaminationDtos.MarkResponse(r.getId(),r.getComponentId(),r.getStudentId(),r.getScore(),r.getStatus());}
+ private ExaminationDtos.ResultResponse result(CourseResult r){return new ExaminationDtos.ResultResponse(r.getId(),r.getOfferingId(),r.getStudentId(),r.getGradingScaleId(),r.getTotalScore(),r.getGrade(),r.getGradePoints(),r.isPassStatus(),r.getStatus());}
+ private ExaminationDtos.CorrectionResponse correction(ResultCorrection r){return new ExaminationDtos.CorrectionResponse(r.getId(),r.getCourseResultId(),r.getReason(),r.getPreviousTotal(),r.getNewTotal(),r.getStatus());}
+}

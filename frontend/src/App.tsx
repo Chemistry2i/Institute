@@ -53,6 +53,7 @@ import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
+import { LiveExaminations } from './components/LiveExaminations'
 import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
 import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffToken, type ApiCurrentUser } from './admissions-api'
 import {
@@ -426,7 +427,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
     <Route path="/reports" element={<LiveReportsOverview />} />
     <Route path="/registration/*" element={location.pathname === '/registration' ? <OperationalModuleRoute basePath="/registration" items={registrationItems} /> : <LiveRegistrationControls />} />
-    <Route path="/examinations/*" element={<OperationalModuleRoute basePath="/examinations" items={examinationItems} />} />
+    <Route path="/examinations/*" element={location.pathname === '/examinations' ? <OperationalModuleRoute basePath="/examinations" items={examinationItems} /> : <LiveExaminations path={location.pathname} />} />
     <Route path="/finance/*" element={<OperationalModuleRoute basePath="/finance" items={financeItems} />} />
     <Route path="/timetabling/*" element={location.pathname === '/timetabling' ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} /> : <LiveTimetabling path={location.pathname} />} />
     <Route path="/attendance/*" element={location.pathname === '/attendance' ? <OperationalModuleRoute basePath="/attendance" items={attendanceItems} /> : <LiveAttendance path={location.pathname} />} />

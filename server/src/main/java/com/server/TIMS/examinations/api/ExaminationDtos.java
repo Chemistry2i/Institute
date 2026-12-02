@@ -1,0 +1,19 @@
+package com.server.TIMS.examinations.api;
+import com.server.TIMS.examinations.domain.*;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.util.*;
+public final class ExaminationDtos {
+    public record ComponentRequest(@NotBlank @Size(max=24) String code,@NotBlank @Size(max=150) String name,
+                                   @NotNull UUID offeringId,@NotNull BigDecimal weight,@NotNull BigDecimal maximumScore){}
+    public record ComponentResponse(UUID id,UUID offeringId,String code,String name,BigDecimal weight,BigDecimal maximumScore,AssessmentStatus status){}
+    public record MarkRequest(@NotNull UUID studentId,@NotNull BigDecimal score){}
+    public record MarkResponse(UUID id,UUID componentId,UUID studentId,BigDecimal score,MarkStatus status){}
+    public record ResultRequest(@NotNull UUID offeringId,@NotNull UUID studentId,@NotNull UUID gradingScaleId){}
+    public record ResultResponse(UUID id,UUID offeringId,UUID studentId,UUID gradingScaleId,BigDecimal totalScore,
+                                 String grade,BigDecimal gradePoints,boolean passStatus,ResultStatus status){}
+    public record ModerationDecision(@Size(max=500) String note,@NotNull Boolean approved){}
+    public record CorrectionRequest(@NotNull UUID courseResultId,@NotBlank @Size(max=500) String reason,@NotNull BigDecimal newTotal){}
+    public record CorrectionResponse(UUID id,UUID courseResultId,String reason,BigDecimal previousTotal,BigDecimal newTotal,CorrectionStatus status){}
+    public record TranscriptResponse(UUID studentId,BigDecimal gpa,BigDecimal cgpa,String progression,List<ResultResponse> publishedResults){}
+}

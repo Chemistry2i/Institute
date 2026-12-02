@@ -1,0 +1,35 @@
+package com.server.TIMS.examinations.domain;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
+import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+@Entity @Table(name="course_results")
+public class CourseResult extends InstitutionScopedEntity {
+    @Column(name="offering_id",nullable=false,length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID offeringId;
+    @Column(name="student_id",nullable=false,length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID studentId;
+    @Column(name="grading_scale_id",nullable=false,length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID gradingScaleId;
+    @Column(name="total_score",nullable=false,precision=7,scale=3) private BigDecimal totalScore;
+    @Column(nullable=false,length=10) private String grade;
+    @Column(name="grade_points",precision=5,scale=3) private BigDecimal gradePoints;
+    @Column(name="pass_status",nullable=false) private boolean passStatus;
+    @Enumerated(EnumType.STRING) @Column(nullable=false,length=20) private ResultStatus status=ResultStatus.DRAFT;
+    @Column(name="moderated_by",length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID moderatedBy;
+    @Column(name="moderated_at") private LocalDateTime moderatedAt;
+    @Column(name="approved_by",length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID approvedBy;
+    @Column(name="approved_at") private LocalDateTime approvedAt;
+    @Column(name="published_at") private LocalDateTime publishedAt;
+    protected CourseResult(){}
+    public CourseResult(UUID offeringId,UUID studentId,UUID gradingScaleId,BigDecimal totalScore,String grade,BigDecimal gradePoints,boolean passStatus){
+        this.offeringId=offeringId;this.studentId=studentId;this.gradingScaleId=gradingScaleId;this.totalScore=totalScore;this.grade=grade;this.gradePoints=gradePoints;this.passStatus=passStatus;
+    }
+    public UUID getOfferingId(){return offeringId;} public UUID getStudentId(){return studentId;} public UUID getGradingScaleId(){return gradingScaleId;}
+    public BigDecimal getTotalScore(){return totalScore;} public String getGrade(){return grade;} public BigDecimal getGradePoints(){return gradePoints;}
+    public boolean isPassStatus(){return passStatus;} public ResultStatus getStatus(){return status;}
+    public void moderate(){if(status!=ResultStatus.DRAFT)throw new IllegalArgumentException("Only draft results can be moderated");status=ResultStatus.MODERATED;moderatedAt=LocalDateTime.now();}
+    public void approve(){if(status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only moderated results can be approved");status=ResultStatus.APPROVED;approvedAt=LocalDateTime.now();}
+    public void publish(){if(status!=ResultStatus.APPROVED)throw new IllegalArgumentException("Only approved results can be published");status=ResultStatus.PUBLISHED;publishedAt=LocalDateTime.now();}
+    public void applyCorrection(BigDecimal total,String grade,BigDecimal points,boolean passed){if(status!=ResultStatus.PUBLISHED)throw new IllegalArgumentException("Correction is only available after publication");this.totalScore=total;this.grade=grade;this.gradePoints=points;this.passStatus=passed;}
+}

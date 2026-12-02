@@ -91,6 +91,11 @@ export type ApiOffering = { id: string; courseUnitId: string; academicPeriodId: 
 export type ApiTeachingSession = { id: string; offeringId: string; roomId: string; lecturerId: string | null; sessionDate: string; startsAt: string; endsAt: string; sessionType: 'LECTURE'|'TUTORIAL'|'LAB'|'SEMINAR'; status: 'SCHEDULED'|'CANCELLED'|'COMPLETED' }
 export type ApiAttendance = { id: string; teachingSessionId: string; studentId: string; status: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE' }
 export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED' }
+export type ApiAssessmentComponent = { id: string; offeringId: string; code: string; name: string; weight: number; maximumScore: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED' }
+export type ApiAssessmentMark = { id: string; componentId: string; studentId: string; score: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED' }
+export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED' }
+export type ApiResultCorrection = { id:string; courseResultId:string; reason:string; previousTotal:number; newTotal:number; status:'PENDING'|'APPROVED'|'REJECTED' }
+export type ApiTranscript = { studentId:string; gpa:number; cgpa:number; progression:string; publishedResults:ApiCourseResult[] }
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiIntake = {
   id: string
@@ -462,6 +467,51 @@ export const admissionsApi = {
   },
   approveCourseDrop(registrationId: string) {
     return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/approve-drop`, { method: 'POST' })
+  },
+  examinationComponents(offeringId: string) {
+    return request<ApiAssessmentComponent[]>(`/examinations/components?offeringId=${encodeURIComponent(offeringId)}`)
+  },
+  createAssessmentComponent(payload: { code:string; name:string; offeringId:string; weight:number; maximumScore:number }) {
+    return request<ApiAssessmentComponent>('/examinations/components', { method:'POST', body:JSON.stringify(payload) })
+  },
+  submitAssessmentComponent(id:string) {
+    return request<ApiAssessmentComponent>(`/examinations/components/${encodeURIComponent(id)}/submit`, { method:'POST' })
+  },
+  assessmentMarks(componentId:string) {
+    return request<ApiAssessmentMark[]>(`/examinations/components/${encodeURIComponent(componentId)}/marks`)
+  },
+  recordAssessmentMark(componentId:string, studentId:string, score:number) {
+    return request<ApiAssessmentMark>(`/examinations/components/${encodeURIComponent(componentId)}/marks`, { method:'POST', body:JSON.stringify({studentId,score}) })
+  },
+  submitAssessmentMark(id:string) {
+    return request<ApiAssessmentMark>(`/examinations/marks/${encodeURIComponent(id)}/submit`, { method:'POST' })
+  },
+  calculateCourseResult(payload:{ offeringId:string; studentId:string; gradingScaleId:string }) {
+    return request<ApiCourseResult>('/examinations/results/calculate', { method:'POST', body:JSON.stringify(payload) })
+  },
+  offeringResults(offeringId:string) {
+    return request<ApiCourseResult[]>(`/examinations/offerings/${encodeURIComponent(offeringId)}/results`)
+  },
+  moderateCourseResult(id:string, approved:boolean, note='') {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/moderate`, { method:'POST', body:JSON.stringify({approved,note}) })
+  },
+  approveCourseResult(id:string) {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/approve`, { method:'POST' })
+  },
+  publishCourseResult(id:string) {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/publish`, { method:'POST' })
+  },
+  studentTranscript(studentId:string) {
+    return request<ApiTranscript>(`/examinations/students/${encodeURIComponent(studentId)}/transcript`)
+  },
+  resultCorrections() {
+    return request<ApiResultCorrection[]>('/examinations/corrections')
+  },
+  requestResultCorrection(courseResultId:string, reason:string, newTotal:number) {
+    return request<ApiResultCorrection>('/examinations/corrections', { method:'POST', body:JSON.stringify({courseResultId,reason,newTotal}) })
+  },
+  decideResultCorrection(id:string, approved:boolean) {
+    return request<ApiResultCorrection>(`/examinations/corrections/${encodeURIComponent(id)}/decision?approved=${approved}`, { method:'POST' })
   },
   students(query = '', status: ApiStudentStatus | '', page = 0, size = 25, sort = 'studentNumber,asc') {
     const params = new URLSearchParams({ page: String(page), size: String(size), sort })
