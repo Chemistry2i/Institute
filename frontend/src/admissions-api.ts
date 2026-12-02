@@ -36,6 +36,8 @@ export type ApiAcademicPeriod = {
   startsOn: string
   endsOn: string
   active: boolean
+  registrationOpensOn: string | null
+  registrationClosesOn: string | null
 }
 export type ApiCampus = { id: string; code: string; name: string; location: string | null; active: boolean }
 export type ApiCurriculumItem = {
@@ -84,6 +86,12 @@ export type ApiGradingScale = {
   active: boolean
   bands: ApiGradeBand[]
 }
+export type ApiRoom = { id: string; code: string; name: string; location: string | null; capacity: number; active: boolean }
+export type ApiOffering = { id: string; courseUnitId: string; academicPeriodId: string; programmeId: string; cohort: string | null; capacity: number; assignedStaffId: string | null; active: boolean }
+export type ApiTeachingSession = { id: string; offeringId: string; roomId: string; lecturerId: string | null; sessionDate: string; startsAt: string; endsAt: string; sessionType: 'LECTURE'|'TUTORIAL'|'LAB'|'SEMINAR'; status: 'SCHEDULED'|'CANCELLED'|'COMPLETED' }
+export type ApiAttendance = { id: string; teachingSessionId: string; studentId: string; status: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE' }
+export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED' }
+export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiIntake = {
   id: string
   name: string
@@ -352,7 +360,7 @@ export const admissionsApi = {
   academicPeriods() {
     return request<ApiAcademicPeriod[]>('/academics/periods')
   },
-  createAcademicPeriod(payload: { academicYear: string; semester: ApiAcademicPeriod['semester']; startsOn: string; endsOn: string; active: boolean }) {
+  createAcademicPeriod(payload: { academicYear: string; semester: ApiAcademicPeriod['semester']; startsOn: string; endsOn: string; active: boolean; registrationOpensOn?: string; registrationClosesOn?: string }) {
     return request<ApiAcademicPeriod>('/academics/periods', { method: 'POST', body: JSON.stringify(payload) })
   },
   activateAcademicPeriod(id: string) {
@@ -415,6 +423,45 @@ export const admissionsApi = {
       method: 'PATCH',
       body: JSON.stringify({ active }),
     })
+  },
+  teachingRooms() { return request<ApiRoom[]>('/teaching/rooms') },
+  createTeachingRoom(payload: { code: string; name: string; location?: string; capacity: number; active: boolean }) {
+    return request<ApiRoom>('/teaching/rooms', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  teachingOfferings(academicPeriodId: string) {
+    return request<ApiOffering[]>(`/teaching/offerings?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
+  },
+  createTeachingOffering(payload: { courseUnitId: string; academicPeriodId: string; programmeId: string; cohort?: string; capacity: number; assignedStaffId?: string }) {
+    return request<ApiOffering>('/teaching/offerings', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  teachingSessions(date: string) {
+    return request<ApiTeachingSession[]>(`/teaching/sessions?date=${encodeURIComponent(date)}`)
+  },
+  createTeachingSession(payload: { offeringId: string; roomId: string; lecturerId?: string; sessionDate: string; startsAt: string; endsAt: string; sessionType: ApiTeachingSession['sessionType'] }) {
+    return request<ApiTeachingSession>('/teaching/sessions', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  sessionAttendance(sessionId: string) { return request<ApiAttendance[]>(`/teaching/sessions/${encodeURIComponent(sessionId)}/attendance`) },
+  recordAttendance(sessionId: string, studentId: string, status: ApiAttendance['status']) {
+    return request<ApiAttendance>(`/teaching/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'POST', body: JSON.stringify({ studentId, status }) })
+  },
+  attendanceCorrections() { return request<ApiAttendanceCorrection[]>('/teaching/attendance/corrections') },
+  requestAttendanceCorrection(attendanceRecordId: string, requestedStatus: ApiAttendance['status'], reason: string) {
+    return request<ApiAttendanceCorrection>('/teaching/attendance/corrections', { method: 'POST', body: JSON.stringify({ attendanceRecordId, requestedStatus, reason }) })
+  },
+  decideAttendanceCorrection(id: string, approved: boolean, note: string) {
+    return request<ApiAttendanceCorrection>(`/teaching/attendance/corrections/${encodeURIComponent(id)}/decision`, { method: 'POST', body: JSON.stringify({ approved, note }) })
+  },
+  registerCourse(payload: { studentId: string; courseUnitId: string; academicPeriodId: string; offeringId?: string }) {
+    return request<ApiCourseRegistration>('/registrations', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  studentRegistrations(studentId: string, academicPeriodId: string) {
+    return request<ApiCourseRegistration[]>(`/registrations/students/${encodeURIComponent(studentId)}?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
+  },
+  requestCourseDrop(registrationId: string) {
+    return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/request-drop`, { method: 'POST' })
+  },
+  approveCourseDrop(registrationId: string) {
+    return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/approve-drop`, { method: 'POST' })
   },
   students(query = '', status: ApiStudentStatus | '', page = 0, size = 25, sort = 'studentNumber,asc') {
     const params = new URLSearchParams({ page: String(page), size: String(size), sort })

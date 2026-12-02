@@ -27,8 +27,14 @@ public final class AcademicDtos {
                                       @Positive int creditUnits, @NotNull UUID programmeId) {}
     public record CourseResponse(UUID id, String code, String title, int creditUnits, UUID programmeId, boolean active) {}
     public record CreatePeriodRequest(@NotBlank @Size(min = 4, max = 9) String academicYear, @NotNull Semester semester,
-                                      @NotNull LocalDate startsOn, @NotNull LocalDate endsOn, boolean active) {}
-    public record PeriodResponse(UUID id, String academicYear, Semester semester, LocalDate startsOn, LocalDate endsOn, boolean active) {}
+                                      @NotNull LocalDate startsOn, @NotNull LocalDate endsOn, boolean active,
+                                      LocalDate registrationOpensOn, LocalDate registrationClosesOn) {
+        public CreatePeriodRequest(String academicYear, Semester semester, LocalDate startsOn, LocalDate endsOn, boolean active) {
+            this(academicYear, semester, startsOn, endsOn, active, null, null);
+        }
+    }
+    public record PeriodResponse(UUID id, String academicYear, Semester semester, LocalDate startsOn, LocalDate endsOn,
+                                 boolean active, LocalDate registrationOpensOn, LocalDate registrationClosesOn) {}
     public record AcademicUnitRequest(@NotNull AcademicUnitType type, @NotBlank @Size(max = 24) String code,
                                       @NotBlank @Size(max = 120) String name, UUID parentUnitId) {}
     public record AcademicUnitUpdateRequest(@NotBlank @Size(max = 120) String name, UUID parentUnitId) {}

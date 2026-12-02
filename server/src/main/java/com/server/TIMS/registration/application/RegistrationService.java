@@ -4,6 +4,10 @@ import com.server.TIMS.academic.domain.CourseUnit;
 import com.server.TIMS.academic.domain.AcademicPeriod;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
+import com.server.TIMS.academic.repository.CoursePrerequisiteRepository;
+import com.server.TIMS.academic.domain.CoursePrerequisite;
+import com.server.TIMS.teaching.repository.CourseOfferingRepository;
+import com.server.TIMS.teaching.domain.CourseOffering;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.registration.api.RegistrationDtos;
 import com.server.TIMS.registration.domain.CourseRegistration;
@@ -17,6 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import java.time.LocalDate;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class RegistrationService {
@@ -25,13 +32,19 @@ public class RegistrationService {
     private final StudentRepository students;
     private final CourseUnitRepository courses;
     private final AcademicPeriodRepository periods;
+    private final CoursePrerequisiteRepository prerequisites;
+    private final CourseOfferingRepository offerings;
     private final AuditService auditService;
 
-    public RegistrationService(CourseRegistrationRepository registrations, StudentRepository students, CourseUnitRepository courses, AcademicPeriodRepository periods, AuditService auditService) {
+    public RegistrationService(CourseRegistrationRepository registrations, StudentRepository students, CourseUnitRepository courses,
+                              AcademicPeriodRepository periods, CoursePrerequisiteRepository prerequisites,
+                              CourseOfferingRepository offerings, AuditService auditService) {
         this.registrations = registrations;
         this.students = students;
         this.courses = courses;
         this.periods = periods;
+        this.prerequisites = prerequisites;
+        this.offerings = offerings;
         this.auditService = auditService;
     }
 
@@ -49,6 +62,42 @@ public class RegistrationService {
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
         if (!period.isActive() || !course.isActive()) {
             throw new IllegalArgumentException("Course registration is closed for this academic period");
+        }
+        LocalDate today = LocalDate.now();
+        if (period.getRegistrationOpensOn() != null && today.isBefore(period.getRegistrationOpensOn())) {
+            throw new IllegalArgumentException("Course registration has not opened");
+        }
+        if (period.getRegistrationClosesOn() != null && today.isAfter(period.getRegistrationClosesOn())) {
+            throw new IllegalArgumentException("Course registration window has closed");
+        }
+        if (!student.getProgrammeId().equals(course.getProgrammeId()) &&
+            !offerings.findAllByInstitutionIdAndAcademicPeriodId(institutionId, period.getId()).stream()
+                .anyMatch(offering -> offering.getProgrammeId().equals(student.getProgrammeId()) &&
+                    offering.getCourseUnitId().equals(course.getId()))) {
+            throw new IllegalArgumentException("Course is not eligible for the student's programme");
+        }
+        Set<UUID> passedCourseIds = registrations
+            .findByInstitutionIdAndStudentIdAndStatus(
+                institutionId, request.studentId(), RegistrationStatus.REGISTERED)
+            .stream().map(CourseRegistration::getCourseUnitId).collect(Collectors.toSet());
+        // Prerequisites completed in a prior/current registration are not sufficient for final academic results;
+        // registering the prerequisite relation itself prevents missing prerequisite selections here.
+        for (CoursePrerequisite prerequisite : prerequisites.findAllByInstitutionIdAndCourseUnitId(institutionId, course.getId())) {
+            if (!passedCourseIds.contains(prerequisite.getPrerequisiteCourseId())) {
+                throw new IllegalArgumentException("A course prerequisite has not been registered");
+            }
+        }
+        if (request.offeringId() != null) {
+            CourseOffering offering = offerings.findByIdAndInstitutionId(request.offeringId(), institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Course offering not found"));
+            if (!offering.isActive() || !offering.getCourseUnitId().equals(course.getId()) ||
+                !offering.getAcademicPeriodId().equals(period.getId()) ||
+                !offering.getProgrammeId().equals(student.getProgrammeId())) {
+                throw new IllegalArgumentException("Course offering is not eligible for this student");
+            }
+            long enrolled = registrations.countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(
+                institutionId, course.getId(), period.getId(), RegistrationStatus.REGISTERED);
+            if (enrolled >= offering.getCapacity()) throw new IllegalArgumentException("Course offering is at capacity");
         }
         if (registrations.existsByInstitutionIdAndStudentIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(institutionId, request.studentId(), request.courseUnitId(), request.academicPeriodId(), RegistrationStatus.REGISTERED)) {
             throw new IllegalArgumentException("Student is already registered for this course unit");
@@ -69,9 +118,32 @@ public class RegistrationService {
 
     @Transactional(readOnly = true)
     public java.util.List<RegistrationDtos.Response> studentRegistrations(UUID studentId, UUID academicPeriodId) {
-        return registrations.findByInstitutionIdAndStudentIdAndAcademicPeriodIdAndStatus(
-            TenantContext.requireInstitutionId(), studentId, academicPeriodId, RegistrationStatus.REGISTERED)
-            .stream().map(this::toResponse).toList();
+        return registrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+            TenantContext.requireInstitutionId(), studentId, academicPeriodId)
+            .stream()
+            .filter(registration -> registration.getStatus() == RegistrationStatus.REGISTERED ||
+                registration.getStatus() == RegistrationStatus.PENDING_DROP)
+            .map(this::toResponse).toList();
+    }
+
+    @Transactional
+    public RegistrationDtos.Response requestDrop(UUID registrationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseRegistration registration = registrations.findByIdAndInstitutionId(registrationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course registration not found"));
+        registration.requestDrop();
+        auditService.record(null, "REQUEST_DROP", "COURSE_REGISTRATION", registrationId.toString(), "Course drop request submitted");
+        return toResponse(registration);
+    }
+
+    @Transactional
+    public RegistrationDtos.Response approveDrop(UUID registrationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseRegistration registration = registrations.findByIdAndInstitutionId(registrationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course registration not found"));
+        registration.approveDrop();
+        auditService.record(null, "APPROVE_DROP", "COURSE_REGISTRATION", registrationId.toString(), "Course drop approved");
+        return toResponse(registration);
     }
 
     private RegistrationDtos.Response toResponse(CourseRegistration registration) {

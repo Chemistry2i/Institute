@@ -34,4 +34,16 @@ public class RegistrationController {
     public List<RegistrationDtos.Response> studentRegistrations(@PathVariable UUID studentId, @RequestParam UUID academicPeriodId) {
         return registrationService.studentRegistrations(studentId, academicPeriodId);
     }
+
+    @PostMapping("/{id}/request-drop")
+    @PreAuthorize("hasAuthority('registration:write')")
+    public RegistrationDtos.Response requestDrop(@PathVariable UUID id) {
+        return registrationService.requestDrop(id);
+    }
+
+    @PostMapping("/{id}/approve-drop")
+    @PreAuthorize("hasAuthority('registration:write')")
+    public RegistrationDtos.Response approveDrop(@PathVariable UUID id) {
+        return registrationService.approveDrop(id);
+    }
 }

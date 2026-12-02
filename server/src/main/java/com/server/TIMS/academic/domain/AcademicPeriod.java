@@ -30,6 +30,12 @@ public class AcademicPeriod extends InstitutionScopedEntity {
     @Column(nullable = false)
     private boolean active;
 
+    @Column(name = "registration_opens_on")
+    private LocalDate registrationOpensOn;
+
+    @Column(name = "registration_closes_on")
+    private LocalDate registrationClosesOn;
+
     protected AcademicPeriod() {
     }
 
@@ -49,6 +55,15 @@ public class AcademicPeriod extends InstitutionScopedEntity {
     public LocalDate getStartsOn() { return startsOn; }
     public LocalDate getEndsOn() { return endsOn; }
     public boolean isActive() { return active; }
+    public LocalDate getRegistrationOpensOn() { return registrationOpensOn; }
+    public LocalDate getRegistrationClosesOn() { return registrationClosesOn; }
+    public void setRegistrationWindow(LocalDate opensOn, LocalDate closesOn) {
+        if (opensOn != null && closesOn != null && closesOn.isBefore(opensOn)) {
+            throw new IllegalArgumentException("Registration close date must not be before its open date");
+        }
+        this.registrationOpensOn = opensOn;
+        this.registrationClosesOn = closesOn;
+    }
     public void activate() { this.active = true; }
     public void deactivate() { this.active = false; }
 }

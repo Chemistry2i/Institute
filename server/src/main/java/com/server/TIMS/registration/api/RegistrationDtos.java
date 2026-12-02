@@ -8,6 +8,11 @@ import java.util.UUID;
 public final class RegistrationDtos {
     private RegistrationDtos() {}
 
-    public record CreateRequest(@NotNull UUID studentId, @NotNull UUID courseUnitId, @NotNull UUID academicPeriodId) {}
+    public record CreateRequest(@NotNull UUID studentId, @NotNull UUID courseUnitId, @NotNull UUID academicPeriodId,
+                                UUID offeringId) {
+        public CreateRequest(UUID studentId, UUID courseUnitId, UUID academicPeriodId) {
+            this(studentId, courseUnitId, academicPeriodId, null);
+        }
+    }
     public record Response(UUID id, UUID studentId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status) {}
 }

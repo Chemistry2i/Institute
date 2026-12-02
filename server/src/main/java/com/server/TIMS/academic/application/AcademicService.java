@@ -103,6 +103,7 @@ public class AcademicService {
         }
         if (request.active()) periods.findAllByInstitutionIdAndActiveTrue(institutionId).forEach(AcademicPeriod::deactivate);
         AcademicPeriod period = new AcademicPeriod(request.academicYear(), request.semester(), request.startsOn(), request.endsOn(), request.active());
+        period.setRegistrationWindow(request.registrationOpensOn(), request.registrationClosesOn());
         period.assignInstitutionId(institutionId);
         periods.save(period);
         auditService.record(null, "CREATE", "ACADEMIC_PERIOD", period.getId().toString(), "Academic period created");
@@ -136,7 +137,9 @@ public class AcademicService {
     }
 
     private AcademicDtos.PeriodResponse toResponse(AcademicPeriod period) {
-        return new AcademicDtos.PeriodResponse(period.getId(), period.getAcademicYear(), period.getSemester(), period.getStartsOn(), period.getEndsOn(), period.isActive());
+        return new AcademicDtos.PeriodResponse(period.getId(), period.getAcademicYear(), period.getSemester(),
+            period.getStartsOn(), period.getEndsOn(), period.isActive(),
+            period.getRegistrationOpensOn(), period.getRegistrationClosesOn());
     }
 
     private String facultyName(UUID institutionId, UUID departmentId, String legacyFaculty) {

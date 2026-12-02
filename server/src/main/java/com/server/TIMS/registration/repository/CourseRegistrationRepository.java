@@ -5,9 +5,14 @@ import com.server.TIMS.registration.domain.RegistrationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface CourseRegistrationRepository extends JpaRepository<CourseRegistration, UUID> {
     boolean existsByInstitutionIdAndStudentIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID studentId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID studentId, UUID academicPeriodId, RegistrationStatus status);
+    Optional<CourseRegistration> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    List<CourseRegistration> findByInstitutionIdAndStudentIdAndStatus(UUID institutionId, UUID studentId, RegistrationStatus status);
+    List<CourseRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId, UUID studentId, UUID academicPeriodId);
+    long countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);
 }

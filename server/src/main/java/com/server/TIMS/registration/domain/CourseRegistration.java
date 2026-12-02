@@ -43,4 +43,6 @@ public class CourseRegistration extends InstitutionScopedEntity {
     public UUID getCourseUnitId() { return courseUnitId; }
     public UUID getAcademicPeriodId() { return academicPeriodId; }
     public RegistrationStatus getStatus() { return status; }
+    public void requestDrop() { if (status != RegistrationStatus.REGISTERED) throw new IllegalArgumentException("Only a registered course can be dropped"); status = RegistrationStatus.PENDING_DROP; }
+    public void approveDrop() { if (status != RegistrationStatus.PENDING_DROP) throw new IllegalArgumentException("Course is not awaiting drop approval"); status = RegistrationStatus.DROPPED; }
 }
