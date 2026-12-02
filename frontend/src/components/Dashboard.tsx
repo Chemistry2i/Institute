@@ -13,7 +13,9 @@ type RoleWorkspaceConfig = {
   description: string
   metrics: Array<{ label: string; value: string; detail: string; icon: typeof UsersRound; tone: 'blue' | 'teal' | 'purple' | 'amber' }>
   queue: Array<{ label: string; status: string }>
+  queueMessage?: string
   actions: Array<{ label: string; href: string; permission: Permission; icon: typeof Plus }>
+  actionsMessage?: string
 }
 
 const dashboardPrioritySources = [
@@ -190,36 +192,61 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
 }
 
 function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, report: ApiInstitutionReport | null): RoleWorkspaceConfig {
-  if (!report) return { ...config, queue: [{ label: 'Live work queue', status: 'Unavailable' }] }
-  const metrics = config.metrics.map((metric) => ({ ...metric }))
-  if (role === 'Student') {
-    metrics[0] = { ...metrics[0], value: `${report.registeredStudents}`, detail: 'Registered course records' }
-    metrics[1] = { ...metrics[1], value: `${report.overdueLoans}`, detail: 'Outstanding library items' }
-    metrics[2] = { ...metrics[2], value: `${report.invoices}`, detail: 'Current finance invoices' }
-    metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published course results' }
-  } else if (role === 'Admissions Officer') {
-    metrics[0] = { ...metrics[0], value: `${report.applications}`, detail: 'Current institution-wide applications' }
-    metrics[1] = { ...metrics[1], value: `${Object.values(report.admissionsByStage).reduce((sum, count) => sum + count, 0)}`, detail: 'Admissions-stage records' }
-  } else if (role === 'Academic Registrar') {
-    metrics[0] = { ...metrics[0], value: `${report.registeredStudents}`, detail: 'Students with course registrations' }
-    metrics[1] = { ...metrics[1], value: `${report.activeStudents}`, detail: 'Active student accounts' }
-  } else if (role === 'Finance Officer') {
-    metrics[1] = { ...metrics[1], value: `${report.invoices}`, detail: 'Posted or draft finance invoices' }
-  } else if (role === 'Examination Officer') {
-    metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published tenant results' }
-  } else {
-    metrics[0] = { ...metrics[0], value: `${report.students}`, detail: 'Tenant student records' }
-    metrics[1] = { ...metrics[1], value: `${report.activeStudents}`, detail: 'Active student accounts' }
-    metrics[2] = { ...metrics[2], value: `${report.staff}`, detail: 'Tenant staff accounts' }
-    metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published course results' }
+  const personalScopeRoles: RoleName[] = ['Student', 'Parent / Sponsor', 'Lecturer', 'Class Tutor']
+  const metrics = config.metrics.map((metric) => ({
+    ...metric,
+    value: '—',
+    detail: 'No actor-scoped API is available yet',
+  }))
+  if (!report || personalScopeRoles.includes(role)) {
+    return {
+      ...config,
+      metrics,
+      queue: [],
+      actions: [],
+      queueMessage: role === 'Student'
+        ? 'Your courses, attendance, marks, and account require a verified student-account link.'
+        : role === 'Parent / Sponsor'
+          ? 'Linked-student records require an approved relationship and consent.'
+          : role === 'Lecturer'
+            ? 'Assigned classes, attendance, and marks require lecturer-scoped assignments.'
+            : role === 'Class Tutor'
+              ? 'Tutor groups and support queues require tutor-scoped assignments.'
+              : 'Institution metrics could not be loaded.',
+      actionsMessage: role === 'Student'
+        ? 'Student self-service pages are not connected to a verified student account yet.'
+        : role === 'Parent / Sponsor'
+          ? 'Sponsor pages are unavailable until a student relationship and consent are verified.'
+          : role === 'Lecturer'
+            ? 'Teaching actions will appear when assigned-offering permissions are enforced by the server.'
+            : role === 'Class Tutor'
+              ? 'Tutor actions will appear when assigned-student permissions are enforced by the server.'
+              : 'No permitted actions are available.',
+    }
   }
-  const queue = [
-    { label: 'Applications', status: `${report.applications} live records` },
-    { label: 'Finance invoices', status: `${report.invoices} live records` },
-    { label: 'Overdue library loans', status: `${report.overdueLoans} live records` },
-    { label: 'Notification failures', status: `${report.failedNotifications} live failures` },
-  ]
-  return { ...config, metrics, queue }
+
+  const queue: RoleWorkspaceConfig['queue'] = []
+  if (role === 'Admissions Officer') {
+    metrics[0] = { ...metrics[0], label: 'Applications', value: `${report.applications}`, detail: 'Institution total · all intakes' }
+    const stages = Object.entries(report.admissionsByStage)
+    if (stages.length) {
+      queue.push(...stages.map(([stage, count]) => ({ label: `Applications · ${stage.replaceAll('_', ' ').toLowerCase()}`, status: `${count} institution-wide` })))
+    }
+  } else if (role === 'Academic Registrar') {
+    metrics[0] = { ...metrics[0], label: 'Registered students', value: `${report.registeredStudents}`, detail: 'Institution total' }
+    metrics[1] = { ...metrics[1], label: 'Active students', value: `${report.activeStudents}`, detail: 'Institution total' }
+  } else if (role === 'Finance Officer') {
+    metrics[0] = { ...metrics[0], label: 'Invoices', value: `${report.invoices}`, detail: 'Institution total · not a ledger balance' }
+    metrics[1] = { ...metrics[1], label: 'Failed notifications', value: `${report.failedNotifications}`, detail: 'Institution total · delivery queue' }
+  } else if (role === 'Examination Officer') {
+    metrics[0] = { ...metrics[0], label: 'Published results', value: `${report.publishedResults}`, detail: 'Institution total' }
+  } else {
+    metrics[0] = { ...metrics[0], label: 'Students', value: `${report.students}`, detail: 'Institution total' }
+    metrics[1] = { ...metrics[1], label: 'Active students', value: `${report.activeStudents}`, detail: 'Institution total' }
+    metrics[2] = { ...metrics[2], label: 'Staff', value: `${report.staff}`, detail: 'Institution total' }
+    metrics[3] = { ...metrics[3], label: 'Published results', value: `${report.publishedResults}`, detail: 'Institution total' }
+  }
+  return { ...config, metrics, queue, queueMessage: 'Personal work queues are not included in the institution totals API.' }
 }
 
 export function Dashboard() {
@@ -243,6 +270,12 @@ export function Dashboard() {
   }, [])
 
   useEffect(() => {
+    if (role === 'Student' || role === 'Parent / Sponsor' || !can('reports.view')) {
+      setInstitutionReport(null)
+      setInstitutionReportError('')
+      setInstitutionReportLoading(false)
+      return
+    }
     let active = true
     setInstitutionReportLoading(true)
     setInstitutionReportError('')
@@ -251,12 +284,12 @@ export function Dashboard() {
       .catch((error) => { if (active) setInstitutionReportError(error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.') })
       .finally(() => { if (active) setInstitutionReportLoading(false) })
     return () => { active = false }
-  }, [role])
+  }, [can, role])
 
   if (roleWorkspace) {
     const liveConfig = applyLiveRoleMetrics(role, roleWorkspace, institutionReport)
     return <>
-      {institutionReportLoading && <div className="dashboard-empty-state" role="status">Loading live role metrics…</div>}
+      {institutionReportLoading && <div className="dashboard-empty-state" role="status">Loading institution-scoped totals…</div>}
       {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
       <RoleDashboard role={role} config={liveConfig} />
     </>
@@ -348,11 +381,11 @@ function RoleDashboard({ role, config }: { role: RoleName; config: RoleWorkspace
   const { can } = useAppContext()
   const actions = config.actions.filter((action) => can(action.permission))
   return <>
-    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · live institution metrics and permission-filtered actions</span></div></div>
+    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · actor-owned metrics appear only when the server can verify their scope</span></div></div>
     <section className="stats-grid">{config.metrics.map((metric) => <KpiCard key={metric.label} {...metric} />)}</section>
     <section className="dashboard-grid dashboard-grid-bottom role-dashboard-grid">
-      <Card className="activity-card"><div className="card-header"><div><h2>Priority work</h2><p>Items for this role to review</p></div><ShieldCheck size={18} className="header-icon" /></div><div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div></Card>
-      <Card className="quick-card"><div className="card-header"><div><h2>Role actions</h2><p>Available in this workspace</p></div><Zap size={18} className="quick-bolt" /></div><div className="quick-actions">{actions.map((action) => { const ActionIcon = action.icon; return <Link className="quick-action" key={action.href} to={action.href}><span className="quick-icon"><ActionIcon size={16} /></span><span>{action.label}</span><ChevronRight size={15} className="ms-auto" /></Link> })}</div></Card>
+      <Card className="activity-card"><div className="card-header"><div><h2>Role work queue</h2><p>Server-scoped work, not demo tasks</p></div><ShieldCheck size={18} className="header-icon" /></div>{config.queue.length ? <div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div> : <div className="dashboard-empty-state">{config.queueMessage ?? 'No role-scoped queue data is available yet.'}</div>}</Card>
+      <Card className="quick-card"><div className="card-header"><div><h2>Role actions</h2><p>Available in this workspace</p></div><Zap size={18} className="quick-bolt" /></div>{actions.length ? <div className="quick-actions">{actions.map((action) => { const ActionIcon = action.icon; return <Link className="quick-action" key={action.href} to={action.href}><span className="quick-icon"><ActionIcon size={16} /></span><span>{action.label}</span><ChevronRight size={15} className="ms-auto" /></Link> })}</div> : <div className="dashboard-empty-state">{config.actionsMessage ?? 'No role actions are available yet.'}</div>}</Card>
     </section>
   </>
 }

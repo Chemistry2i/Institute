@@ -20,6 +20,18 @@ This replaces the earlier roadmap with an implementation-accurate gap list. A li
 
 ## Missing UI features
 
+### Actor-specific dashboard sequencing
+
+Role workspaces must reflect each actor's actual responsibility, not just renamed institution-wide figures:
+
+- Students: view only their own registration, attendance, published marks, balance, documents, and notices.
+- Lecturers: manage only assigned offerings, record attendance, enter/submit marks, and track moderation status.
+- Tutors: work assigned tutor groups and their attendance/support follow-ups.
+- Parents/sponsors: view only explicitly linked students after relationship consent is recorded.
+- Operational staff: see institution-scoped queues relevant to their role (admissions stages, finance approvals, moderation/publication, etc.).
+
+The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Implement verified account-to-student/relationship links and assignment-scoped endpoints before marking actor-specific dashboard metrics or queues complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
+
 ### 1. Replace remaining role dashboard preview metrics
 
 - [ ] Move Student dashboard metrics to server data: registered courses, attendance, account balance, and published results
@@ -231,13 +243,13 @@ This replaces the earlier roadmap with an implementation-accurate gap list. A li
 
 ## Suggested next implementation order
 
-1. Live role dashboards and live faculty/time-series chart data
-2. Staff contracts, leave, credentials, and workload
-3. Permission CRUD and audited role management
-4. Jobs/import/notification operations page
-5. Student and parent/sponsor self-service
-6. Persistent scholarships, accommodation, welfare, internship, quality, and procurement
-7. Real notification delivery providers and templates
-8. Finance provider callbacks and library fine integration
-9. Scheduled reports and export generation
-10. Digital-signature and document-verification integration
+1. Link student identities to accounts and model sponsor relationships/consent; add lecturer and tutor assignment scopes
+2. Add authenticated self-service/assigned-work APIs for registration, attendance, marks/results, finance statements, and support queues
+3. Build actor-specific dashboards and sidebar routes from those scoped APIs; retain explicit unavailable states until each endpoint is ready
+4. Staff contracts, leave, credentials, workload, and staff account activation history
+5. Permission administration UI, audited role assignment history, and privileged-role approval
+6. Jobs/import/notification operations page with durable job and delivery APIs
+7. Persistent domain workflows for scholarships, accommodation, welfare, internship, quality, and procurement
+8. Real notification delivery providers, templates, preferences, and scheduling
+9. Finance provider callbacks, library fine integration, and report reconciliation
+10. Scheduled reports/exports, then digital-signature and document-verification integration
