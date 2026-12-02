@@ -86,7 +86,9 @@ public class ExaminationService {
   }
   total=total.setScale(3,RoundingMode.HALF_UP);
   if(total.compareTo(scale.getMinimumScore())<0||total.compareTo(scale.getMaximumScore())>0)throw new IllegalArgumentException("Calculated result is outside grading scale range");
-  GradeBand band=bands.findAllByInstitutionIdAndGradingScaleId(institution,scale.getId()).stream().filter(row->total.compareTo(row.getMinimumScore())>=0&&total.compareTo(row.getMaximumScore())<=0).findFirst().orElseThrow(()->new IllegalArgumentException("No grade band matches the calculated score"));
+  final UUID gradingScaleId=scale.getId();
+  final BigDecimal calculatedTotal=total;
+  GradeBand band=bands.findAllByInstitutionIdAndGradingScaleId(institution,gradingScaleId).stream().filter(row->calculatedTotal.compareTo(row.getMinimumScore())>=0&&calculatedTotal.compareTo(row.getMaximumScore())<=0).findFirst().orElseThrow(()->new IllegalArgumentException("No grade band matches the calculated score"));
   CourseResult row=results.findByInstitutionIdAndOfferingIdAndStudentId(institution,request.offeringId(),request.studentId()).orElse(null);
   if(row!=null){throw new IllegalArgumentException("A course result already exists; use the correction workflow");}
   row=new CourseResult(request.offeringId(),request.studentId(),scale.getId(),total,band.getGrade(),band.getGradePoints(),band.isPassGrade());row.assignInstitutionId(institution);results.save(row);

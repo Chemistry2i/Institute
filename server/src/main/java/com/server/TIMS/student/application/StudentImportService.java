@@ -87,7 +87,8 @@ public class StudentImportService {
         }
         if (rows.size() < 2) throw new IllegalArgumentException("The CSV must include a header and at least one student row");
         if (rows.size() > MAX_ROWS + 1) throw new IllegalArgumentException("Import no more than 500 students per batch");
-        List<String> headers = rows.get(0).stream().map(String::trim).map(value -> value.toLowerCase(Locale.ROOT)).toList();
+        List<String> headers = java.util.Arrays.stream(rows.get(0))
+            .map(String::trim).map(value -> value.toLowerCase(Locale.ROOT)).toList();
         List<Integer> indexes = new ArrayList<>();
         for (String header : HEADERS) {
             int index = headers.indexOf(header.toLowerCase(Locale.ROOT));

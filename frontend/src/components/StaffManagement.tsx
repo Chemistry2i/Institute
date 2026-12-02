@@ -12,7 +12,7 @@ import { Badge, Button, Card, TablePagination } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 function statusLabel(status: ApiStaffEmploymentStatus) {
-  return status.replace(/_/g, ' ').toLower()
+  return status.replace(/_/g, ' ').toLowerCase()
 }
 
 export function StaffManagement() {

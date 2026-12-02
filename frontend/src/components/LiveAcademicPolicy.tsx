@@ -6,6 +6,7 @@ import { useAppContext } from '../app-context'
 import {
   admissionsApi,
   type ApiAcademicProgramme,
+  type ApiAcademicCourse,
   type ApiCampus,
   type ApiCurriculum,
   type ApiGradingScale,

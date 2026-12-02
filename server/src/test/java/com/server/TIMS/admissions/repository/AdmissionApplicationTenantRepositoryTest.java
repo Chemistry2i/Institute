@@ -2,6 +2,8 @@ package com.server.TIMS.admissions.repository;
 
 import com.server.TIMS.admissions.domain.AdmissionApplication;
 import com.server.TIMS.admissions.domain.AdmissionDocumentStatus;
+import com.server.TIMS.academic.domain.Programme;
+import com.server.TIMS.academic.repository.ProgrammeRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -16,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AdmissionApplicationTenantRepositoryTest {
     @Autowired
     private AdmissionApplicationRepository applications;
+    @Autowired
+    private ProgrammeRepository programmes;
 
     @Test
     void lookupAndSearchOnlyReturnApplicationsForTheRequestedInstitution() {
@@ -23,6 +27,10 @@ class AdmissionApplicationTenantRepositoryTest {
         UUID secondInstitutionId = UUID.randomUUID();
         AdmissionApplication firstApplication = application("APP-2026-001", "Alex", firstInstitutionId);
         AdmissionApplication secondApplication = application("APP-2026-002", "Alex", secondInstitutionId);
+        Programme firstProgramme = new Programme("P001", "Computing", "Computing", 4, 120);
+        firstProgramme.assignInstitutionId(firstInstitutionId);
+        programmes.saveAndFlush(firstProgramme);
+        firstApplication.addChoice(firstProgramme, 1);
         applications.saveAndFlush(firstApplication);
         applications.saveAndFlush(secondApplication);
 

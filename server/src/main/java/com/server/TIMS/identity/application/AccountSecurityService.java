@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,13 +46,13 @@ public class AccountSecurityService {
     private final RoleRepository roles;
     private final AuthActionTokenRepository tokens;
     private final PasswordEncoder passwordEncoder;
-    private final JavaMailSender mailSender;
+    private final ObjectProvider<JavaMailSender> mailSender;
     private final AuditService auditService;
     private final String frontendBaseUrl;
     private final String mailFrom;
 
     public AccountSecurityService(UserAccountRepository users, RoleRepository roles, AuthActionTokenRepository tokens,
-                                  PasswordEncoder passwordEncoder, JavaMailSender mailSender, AuditService auditService,
+                                  PasswordEncoder passwordEncoder, ObjectProvider<JavaMailSender> mailSender, AuditService auditService,
                                   @Value("${app.auth.frontend-base-url:http://localhost:3000}") String frontendBaseUrl,
                                   @Value("${app.mail.from:no-reply@tims.local}") String mailFrom) {
         this.users = users;
@@ -271,7 +272,9 @@ public class AccountSecurityService {
         message.setSubject(subject);
         message.setText(body);
         try {
-            mailSender.send(message);
+            JavaMailSender sender = mailSender.getIfAvailable();
+            if (sender == null) throw new IllegalStateException("SMTP mail delivery is not configured");
+            sender.send(message);
         } catch (MailException exception) {
             throw new IllegalStateException("Authentication email could not be delivered. Check the SMTP configuration.", exception);
         }

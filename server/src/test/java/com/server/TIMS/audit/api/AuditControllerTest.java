@@ -13,6 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,6 @@ class AuditControllerTest {
         AuditController controller = new AuditController(events);
         controller.search("login", 0, 25);
 
-        verify(events).search(institutionId, "login", org.mockito.ArgumentMatchers.any(Pageable.class));
+        verify(events).search(eq(institutionId), eq("login"), any(Pageable.class));
     }
 }

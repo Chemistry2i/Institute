@@ -226,20 +226,18 @@ public class DocumentTemplateService {
 
     @Transactional(readOnly = true)
     public Path issuedFile(UUID issueId) {
-            UUID institutionId = TenantContext.requireInstitutionId();
-            IssuedDocument issued = issuedDocuments.findByIdAndInstitutionId(issueId, institutionId)
-                .orElseThrow(() -> new IllegalArgumentException("Issued document not found"));
-            if (issued.getStorageKey() == null) {
-                throw new IllegalArgumentException("Issued PDF is not stored");
-            }
-            return documentStorage.resolve(issued.getStorageKey());
+        UUID institutionId = TenantContext.requireInstitutionId();
+        IssuedDocument issued = issuedDocuments.findByIdAndInstitutionId(issueId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Issued document not found"));
+        if (issued.getStorageKey() == null) {
+            throw new IllegalArgumentException("Issued PDF is not stored");
+        }
+        return documentStorage.resolve(issued.getStorageKey());
     }
-        }
 
-        private UUID currentActorId() {
-            var authentication = SecurityContextHolder.getContext().getAuthentication();
-            return authentication != null && authentication.getPrincipal() instanceof com.server.TIMS.security.TenantUserDetails user
-                ? user.getUserId() : null;
-        }
+    private UUID currentActorId() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getPrincipal() instanceof com.server.TIMS.security.TenantUserDetails user
+            ? user.getUserId() : null;
     }
 }
