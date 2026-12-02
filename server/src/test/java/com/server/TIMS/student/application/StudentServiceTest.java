@@ -3,6 +3,8 @@ package com.server.TIMS.student.application;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.identity.domain.UserAccount;
+import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
@@ -27,6 +29,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class StudentServiceTest {
@@ -80,15 +83,76 @@ class StudentServiceTest {
         assertThat(request.getStatus()).isEqualTo(StudentLifecycleStatus.APPROVED);
     }
 
+    @Test
+    void linksOnlyAnActiveVerifiedSameInstitutionAccountWithMatchingEmail() {
+        UUID institutionId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        setActor(institutionId, actorId);
+        Student student = new Student("STU-3", "Alex", "Student", "alex@example.test", UUID.randomUUID(), 2025);
+        student.assignInstitutionId(institutionId);
+        UserAccount account = mock(UserAccount.class);
+        when(account.getId()).thenReturn(accountId);
+        when(account.getEmail()).thenReturn("alex@example.test");
+        when(account.isActive()).thenReturn(true);
+        when(account.isEmailVerified()).thenReturn(true);
+        StudentRepository students = mock(StudentRepository.class);
+        UserAccountRepository accounts = mock(UserAccountRepository.class);
+        AuditService audit = mock(AuditService.class);
+        when(students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)).thenReturn(Optional.of(student));
+        when(accounts.findByIdAndInstitutionId(accountId, institutionId)).thenReturn(Optional.of(account));
+        when(accounts.findByEmailIgnoreCaseAndInstitutionId("alex@example.test", institutionId)).thenReturn(Optional.of(account));
+        StudentService service = service(students, mock(StudentLifecycleRequestRepository.class),
+            mock(AcademicPeriodRepository.class), accounts, audit);
+
+        service.linkAccount(studentId, new com.server.TIMS.student.api.StudentDtos.AccountLinkRequest(accountId, "Verified against student record"));
+
+        assertThat(student.getAccountId()).isEqualTo(accountId);
+        verify(audit).record(actorId, "LINK_ACCOUNT", "STUDENT", studentId.toString(),
+            "Verified account " + accountId + " linked. Reason: Verified against student record");
+    }
+
+    @Test
+    void rejectsLinkingAnAccountWithDifferentEmail() {
+        UUID institutionId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        setActor(institutionId, UUID.randomUUID());
+        Student student = new Student("STU-4", "Alex", "Student", "alex@example.test", UUID.randomUUID(), 2025);
+        UserAccount account = mock(UserAccount.class);
+        when(account.getEmail()).thenReturn("other@example.test");
+        when(account.isActive()).thenReturn(true);
+        when(account.isEmailVerified()).thenReturn(true);
+        StudentRepository students = mock(StudentRepository.class);
+        UserAccountRepository accounts = mock(UserAccountRepository.class);
+        when(students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)).thenReturn(Optional.of(student));
+        when(accounts.findByIdAndInstitutionId(accountId, institutionId)).thenReturn(Optional.of(account));
+        StudentService service = service(students, mock(StudentLifecycleRequestRepository.class),
+            mock(AcademicPeriodRepository.class), accounts, mock(AuditService.class));
+
+        assertThatThrownBy(() -> service.linkAccount(studentId,
+            new com.server.TIMS.student.api.StudentDtos.AccountLinkRequest(accountId, "Validated identity")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Student and account email addresses must match");
+        assertThat(student.getAccountId()).isNull();
+    }
+
     private StudentService service(StudentRepository students, StudentLifecycleRequestRepository requests) {
         return service(students, requests, mock(AcademicPeriodRepository.class));
     }
 
     private StudentService service(StudentRepository students, StudentLifecycleRequestRepository requests,
                                    AcademicPeriodRepository periods) {
+        return service(students, requests, periods, mock(UserAccountRepository.class), mock(AuditService.class));
+    }
+
+    private StudentService service(StudentRepository students, StudentLifecycleRequestRepository requests,
+                                   AcademicPeriodRepository periods, UserAccountRepository accounts,
+                                   AuditService audit) {
         return new StudentService(students, mock(ProgrammeRepository.class), periods,
             mock(CourseRegistrationRepository.class), requests, mock(StudentStatusHistoryRepository.class),
-            mock(AuditService.class));
+            audit, accounts);
     }
 
     private void setActor(UUID institutionId, UUID userId) {

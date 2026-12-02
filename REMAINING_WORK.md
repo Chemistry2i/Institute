@@ -164,7 +164,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ### Parent/sponsor and student self-service
 
-- [ ] Student identity-to-user relationship
+- [x] Student identity-to-user relationship with explicit, audited link/unlink, active verified account, exact email match, and tenant constraints
 - [ ] Parent/sponsor relationship and consent model
 - [ ] Student profile update workflow
 - [ ] Student registration/result/statement read APIs
@@ -243,7 +243,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ## Suggested next implementation order
 
-1. Link student identities to accounts and model sponsor relationships/consent; add lecturer and tutor assignment scopes
+1. Model sponsor relationships/consent and add lecturer/tutor assignment scopes; student account linking is now in place
 2. Add authenticated self-service/assigned-work APIs for registration, attendance, marks/results, finance statements, and support queues
 3. Build actor-specific dashboards and sidebar routes from those scoped APIs; retain explicit unavailable states until each endpoint is ready
 4. Staff contracts, leave, credentials, workload, and staff account activation history

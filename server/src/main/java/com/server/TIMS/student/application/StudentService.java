@@ -3,6 +3,8 @@ package com.server.TIMS.student.application;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.identity.domain.UserAccount;
+import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.registration.domain.RegistrationStatus;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
@@ -36,11 +38,13 @@ public class StudentService {
     private final StudentLifecycleRequestRepository lifecycleRequests;
     private final StudentStatusHistoryRepository statusHistory;
     private final AuditService auditService;
+    private final UserAccountRepository userAccounts;
 
     public StudentService(StudentRepository students, ProgrammeRepository programmes,
                           AcademicPeriodRepository periods, CourseRegistrationRepository registrations,
                           StudentLifecycleRequestRepository lifecycleRequests,
-                          StudentStatusHistoryRepository statusHistory, AuditService auditService) {
+                          StudentStatusHistoryRepository statusHistory, AuditService auditService,
+                          UserAccountRepository userAccounts) {
         this.students = students;
         this.programmes = programmes;
         this.periods = periods;
@@ -48,6 +52,7 @@ public class StudentService {
         this.lifecycleRequests = lifecycleRequests;
         this.statusHistory = statusHistory;
         this.auditService = auditService;
+        this.userAccounts = userAccounts;
     }
 
     @Transactional
@@ -98,6 +103,7 @@ public class StudentService {
         if (status != StudentStatus.ACTIVE && status != StudentStatus.ON_HOLD) {
             throw new IllegalArgumentException("Graduation, withdrawal, completion, deferment, and transfer must use the lifecycle approval workflow");
         }
+
         if (student.getStatus() != StudentStatus.ACTIVE && student.getStatus() != StudentStatus.ON_HOLD) {
             throw new IllegalArgumentException("This student's status can only be changed through an approved lifecycle request");
         }
@@ -112,6 +118,60 @@ public class StudentService {
                 "Student status changed from " + previousStatus + " to " + status);
         }
         return toResponse(student);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentDtos.AccountCandidateResponse> accountCandidates(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        if (student.getAccountId() != null) return List.of();
+        return userAccounts.findByEmailIgnoreCaseAndInstitutionId(student.getEmail(), institutionId)
+            .filter(account -> account.isActive() && account.isEmailVerified())
+            .filter(account -> !students.existsByInstitutionIdAndAccountId(institutionId, account.getId()))
+            .map(account -> List.of(new StudentDtos.AccountCandidateResponse(account.getId(), account.getEmail(),
+                account.getFirstName(), account.getLastName())))
+            .orElseGet(List::of);
+    }
+
+    @Transactional
+    public StudentDtos.AccountLinkResponse linkAccount(UUID studentId, StudentDtos.AccountLinkRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Student student = students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        UserAccount account = userAccounts.findByIdAndInstitutionId(request.accountId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Account not found in this institution"));
+        if (student.getAccountId() != null) {
+            throw new IllegalArgumentException("Student already has a linked account");
+        }
+        if (!account.isActive() || !account.isEmailVerified()) {
+            throw new IllegalArgumentException("Only active accounts with verified email can be linked");
+        }
+        if (!student.getEmail().equalsIgnoreCase(account.getEmail())) {
+            throw new IllegalArgumentException("Student and account email addresses must match");
+        }
+        if (students.existsByInstitutionIdAndAccountId(institutionId, account.getId())) {
+            throw new IllegalArgumentException("Account is already linked to a student");
+        }
+        student.linkAccount(account.getId());
+        auditService.record(actorId, "LINK_ACCOUNT", "STUDENT", studentId.toString(),
+            "Verified account " + account.getId() + " linked. Reason: " + request.reason().trim());
+        return new StudentDtos.AccountLinkResponse(studentId, account.getId(), account.getEmail(), "LINKED");
+    }
+
+    @Transactional
+    public StudentDtos.AccountLinkResponse unlinkAccount(UUID studentId, StudentDtos.AccountUnlinkRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Student student = students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        UUID accountId = student.getAccountId();
+        if (accountId == null) throw new IllegalArgumentException("Student has no linked account");
+        student.unlinkAccount();
+        auditService.record(actorId, "UNLINK_ACCOUNT", "STUDENT", studentId.toString(),
+            "Account " + accountId + " unlinked. Reason: " + request.reason().trim());
+        return new StudentDtos.AccountLinkResponse(studentId, accountId, student.getEmail(), "UNLINKED");
     }
 
     @Transactional(readOnly = true)
@@ -320,7 +380,7 @@ public class StudentService {
     private StudentDtos.Response toResponse(Student student) {
         return new StudentDtos.Response(student.getId(), student.getStudentNumber(), student.getFirstName(),
             student.getLastName(), student.getEmail(), student.getProgrammeId(), student.getAdmissionYear(),
-            student.getStatus());
+            student.getStatus(), student.getAccountId() != null);
     }
 
     private String clean(String value) {

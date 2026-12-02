@@ -29,6 +29,7 @@ export type Permission =
   | 'admissions.view'
   | 'students.view'
   | 'students.manage'
+  | 'student:account:link'
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
   | 'academics.view'
@@ -394,7 +395,7 @@ export const roles: RoleTemplate[] = [
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
-      .concat('finance.approve', 'students.manage', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
+      .concat('finance.approve', 'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
         'communications.read', 'communications.write'),
   },
   {
@@ -423,7 +424,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'SR',
     description: 'Manage student contact records and submit lifecycle requests.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'students.view', 'students.manage', 'academics.view', 'reports.view'],
+    permissions: ['dashboard.view', 'students.view', 'students.manage', 'student:account:link', 'academics.view', 'reports.view'],
   },
   {
     name: 'Student Lifecycle Approver',

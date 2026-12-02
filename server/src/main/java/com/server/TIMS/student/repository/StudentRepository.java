@@ -21,6 +21,8 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     Optional<Student> findByIdAndInstitutionIdForUpdate(@Param("id") UUID id, @Param("institutionId") UUID institutionId);
     boolean existsByInstitutionIdAndStudentNumberIgnoreCase(UUID institutionId, String studentNumber);
     boolean existsByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
+    boolean existsByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);
+    Optional<Student> findByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);
     long countByInstitutionId(UUID institutionId);
     Page<Student> findAllByInstitutionId(UUID institutionId, Pageable pageable);
     Page<Student> findAllByInstitutionIdAndStatus(UUID institutionId, StudentStatus status, Pageable pageable);

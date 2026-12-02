@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, Upload, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
-import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
+import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Button, Card, KpiCard, SortableTableHeader, TablePagination, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -58,6 +58,11 @@ export function LiveStudentDirectory() {
   const [reloadKey, setReloadKey] = useState(0)
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [linkingStudent, setLinkingStudent] = useState<ApiStudent | null>(null)
+  const [accountCandidate, setAccountCandidate] = useState<ApiStudentAccountCandidate | null>(null)
+  const [accountCandidateLoading, setAccountCandidateLoading] = useState(false)
+  const [accountCandidateError, setAccountCandidateError] = useState('')
+  const [linkingAccount, setLinkingAccount] = useState(false)
   const [importPreview, setImportPreview] = useState<ApiStudentImportBatch | null>(null)
   const [importHistory, setImportHistory] = useState<ApiStudentImportBatch[]>([])
   const [importing, setImporting] = useState(false)
@@ -231,6 +236,55 @@ export function LiveStudentDirectory() {
     }
   }
 
+  const openAccountLink = async (student: ApiStudent) => {
+    setLinkingStudent(student)
+    setAccountCandidate(null)
+    setAccountCandidateError('')
+    if (student.accountLinked) return
+    setAccountCandidateLoading(true)
+    try {
+      const candidates = await admissionsApi.studentAccountCandidates(student.id)
+      if (candidates.length > 1) throw new Error('More than one account matched this student; contact an administrator.')
+      setAccountCandidate(candidates[0] ?? null)
+    } catch (error) {
+      setAccountCandidateError(error instanceof Error ? error.message : 'Account candidates could not be loaded.')
+    } finally {
+      setAccountCandidateLoading(false)
+    }
+  }
+
+  const linkStudentAccount = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!linkingStudent || !accountCandidate || linkingAccount) return
+    const form = new FormData(event.currentTarget)
+    const reason = String(form.get('reason') ?? '').trim()
+    if (!reason) return
+    setLinkingAccount(true)
+    try {
+      await admissionsApi.linkStudentAccount(linkingStudent.id, accountCandidate.id, reason)
+      toast.success(`Verified account linked to ${studentName(linkingStudent)}.`)
+      setLinkingStudent(null)
+      refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Student account could not be linked.')
+    } finally {
+      setLinkingAccount(false)
+    }
+  }
+
+  const unlinkStudentAccount = async (student: ApiStudent) => {
+    const reason = window.prompt(`Reason for unlinking ${studentName(student)}'s account:`)?.trim()
+    if (!reason) return
+    if (!window.confirm(`Unlink the verified account ${student.email} from ${studentName(student)}?`)) return
+    try {
+      await admissionsApi.unlinkStudentAccount(student.id, reason)
+      toast.success(`Account unlinked from ${studentName(student)}.`)
+      refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Student account could not be unlinked.')
+    }
+  }
+
   const updateSelectedStatus = async () => {
     if (!bulkStatus || selectedIds.length === 0) return
     if (!bulkStudentStatuses.some((option) => option.value === bulkStatus)) return
@@ -310,7 +364,7 @@ export function LiveStudentDirectory() {
     </div>}
 
     {loadError && <Card className="permission-empty" role="alert"><h2>Student records unavailable</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
-    {loading && <TableSkeleton rows={6} columns={7} label="Loading live student records" />}
+    {loading && <TableSkeleton rows={6} columns={can('student:account:link') ? 8 : 7} label="Loading live student records" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{total} matching server records</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
       <div className="table-responsive" role="region" aria-label="Live student directory" tabIndex={0}><table className="data-table student-table">
@@ -322,6 +376,7 @@ export function LiveStudentDirectory() {
           <th scope="col">Email</th><th scope="col">Programme</th>
           <SortableTableHeader label="Admission year" sortKey="admissionYear" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
           <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
+          {can('student:account:link') && <th scope="col">Account access</th>}
         </tr></thead>
         <tbody>{students.length ? students.map((student) => <tr key={student.id}>
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedIds.includes(student.id)} onChange={() => toggleStudent(student.id)} aria-label={`Select ${studentName(student)}`} /></td>
@@ -331,10 +386,26 @@ export function LiveStudentDirectory() {
           <td>{programmeNames.get(student.programmeId) ?? 'Programme unavailable'}</td>
           <td>{student.admissionYear}</td>
           <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
-        </tr>) : <tr><td colSpan={7}><div className="table-empty-state"><strong>No student records found.</strong><span>Try another search or clear the status filter.</span></div></td></tr>}</tbody>
+          {can('student:account:link') && <td>{student.accountLinked
+            ? <Button type="button" size="sm" variant="outline" onClick={() => void unlinkStudentAccount(student)}>Unlink account</Button>
+            : <Button type="button" size="sm" variant="outline" onClick={() => void openAccountLink(student)}>Link account</Button>}</td>}
+        </tr>) : <tr><td colSpan={can('student:account:link') ? 8 : 7}><div className="table-empty-state"><strong>No student records found.</strong><span>Try another search or clear the status filter.</span></div></td></tr>}</tbody>
       </table></div>
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={(nextPage) => { setPage(nextPage); setSelectedIds([]) }} onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }} label="Student directory pages" />}
     </Card>}
+
+    {linkingStudent && <ModalShell title="Link student account" description="Only an active, verified account in this institution with the exact student email can be linked." onClose={() => !linkingAccount && setLinkingStudent(null)} footer={<><Button type="button" variant="ghost" disabled={linkingAccount} onClick={() => setLinkingStudent(null)}>Cancel</Button>{accountCandidate && <Button type="submit" form="student-account-link-form" loading={linkingAccount} disabled={linkingAccount}>{linkingAccount ? 'Linking…' : 'Confirm account link'}</Button>}</>}>
+      <p><strong>{studentName(linkingStudent)}</strong> · {linkingStudent.studentNumber} · {linkingStudent.email}</p>
+      {accountCandidateLoading && <p role="status">Checking for a verified matching account…</p>}
+      {accountCandidateError && <p role="alert">{accountCandidateError}</p>}
+      {!accountCandidateLoading && !accountCandidateError && !accountCandidate && <p role="status">No active, verified account with this exact email was found in the institution. Create or verify the account first.</p>}
+      {accountCandidate && <>
+        <div className="settings-muted-copy"><strong>Matching verified account</strong><p>{accountCandidate.firstName} {accountCandidate.lastName} · {accountCandidate.email}</p></div>
+        <form id="student-account-link-form" className="modal-form-grid" onSubmit={(event) => void linkStudentAccount(event)}>
+          <label>Reason for linking<input name="reason" maxLength={1000} required /></label>
+        </form>
+      </>}
+    </ModalShell>}
 
     {createOpen && <ModalShell title="Add student" description="Create a student record in the TIMS backend." onClose={() => !creating && setCreateOpen(false)} footer={<><Button type="button" variant="ghost" disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="live-student-create-form" loading={creating} disabled={creating}>{creating ? 'Creating…' : 'Create student'}</Button></>}>
       <form id="live-student-create-form" className="modal-form-grid" onSubmit={(event) => void createStudent(event)}>

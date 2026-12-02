@@ -216,7 +216,9 @@ export type ApiStudent = {
   programmeId: string
   admissionYear: number
   status: ApiStudentStatus
+  accountLinked: boolean
 }
+export type ApiStudentAccountCandidate = { id:string; email:string; firstName:string; lastName:string }
 export type ApiStudentProfile = {
   studentId:string; studentNumber:string; firstName:string; lastName:string; email:string
   phone:string|null; dateOfBirth:string|null; gender:string|null; address:string|null
@@ -762,6 +764,19 @@ export const admissionsApi = {
     })
   },
   studentProfile(id:string) { return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`) },
+  studentAccountCandidates(id:string) {
+    return request<ApiStudentAccountCandidate[]>(`/students/${encodeURIComponent(id)}/account-candidates`)
+  },
+  linkStudentAccount(id:string, accountId:string, reason:string) {
+    return request<{studentId:string;accountId:string;email:string;action:string}>(`/students/${encodeURIComponent(id)}/account`, {
+      method:'PATCH', body:JSON.stringify({accountId, reason}),
+    })
+  },
+  unlinkStudentAccount(id:string, reason:string) {
+    return request<{studentId:string;accountId:string;email:string;action:string}>(`/students/${encodeURIComponent(id)}/account/unlink`, {
+      method:'POST', body:JSON.stringify({reason}),
+    })
+  },
   updateStudentProfile(id:string,payload:Omit<ApiStudentProfile,'studentId'|'studentNumber'|'firstName'|'lastName'|'email'>) {
     return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`,{method:'PUT',body:JSON.stringify(payload)})
   },

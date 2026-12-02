@@ -15,6 +15,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByRoles_Name(String roleName);
     Optional<UserAccount> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    Optional<UserAccount> findByEmailIgnoreCaseAndInstitutionId(String email, UUID institutionId);
     Page<UserAccount> findAllByInstitutionId(UUID institutionId, Pageable pageable);
     long countByInstitutionId(UUID institutionId);
 

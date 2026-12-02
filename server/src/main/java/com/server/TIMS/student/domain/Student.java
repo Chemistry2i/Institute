@@ -7,6 +7,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -31,6 +33,10 @@ public class Student extends InstitutionScopedEntity {
 
     @Column(name = "programme_id", nullable = false, length = 36)
     private UUID programmeId;
+
+    @Column(name = "account_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID accountId;
 
     @Column(name = "admission_year", nullable = false)
     private int admissionYear;
@@ -80,6 +86,7 @@ public class Student extends InstitutionScopedEntity {
     public String getLastName() { return lastName; }
     public String getEmail() { return email; }
     public UUID getProgrammeId() { return programmeId; }
+    public UUID getAccountId() { return accountId; }
     public int getAdmissionYear() { return admissionYear; }
     public StudentStatus getStatus() { return status; }
     public String getPhone() { return phone; }
@@ -97,6 +104,16 @@ public class Student extends InstitutionScopedEntity {
 
     public void changeProgramme(UUID programmeId) {
         this.programmeId = programmeId;
+    }
+
+    public void linkAccount(UUID accountId) {
+        if (this.accountId != null) throw new IllegalStateException("Student already has a linked account");
+        this.accountId = java.util.Objects.requireNonNull(accountId, "accountId");
+    }
+
+    public void unlinkAccount() {
+        if (this.accountId == null) throw new IllegalStateException("Student has no linked account");
+        this.accountId = null;
     }
 
     public void updateProfile(String phone, LocalDate dateOfBirth, String gender, String address,

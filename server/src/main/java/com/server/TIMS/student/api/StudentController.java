@@ -48,6 +48,26 @@ public class StudentController {
         return studentService.changeStatus(id, request.status(), request.reason());
     }
 
+    @GetMapping("/{id}/account-candidates")
+    @PreAuthorize("hasAuthority('student:account:link')")
+    public java.util.List<StudentDtos.AccountCandidateResponse> accountCandidates(@PathVariable UUID id) {
+        return studentService.accountCandidates(id);
+    }
+
+    @PatchMapping("/{id}/account")
+    @PreAuthorize("hasAuthority('student:account:link')")
+    public StudentDtos.AccountLinkResponse linkAccount(@PathVariable UUID id,
+                                                       @Valid @RequestBody StudentDtos.AccountLinkRequest request) {
+        return studentService.linkAccount(id, request);
+    }
+
+    @PostMapping("/{id}/account/unlink")
+    @PreAuthorize("hasAuthority('student:account:link')")
+    public StudentDtos.AccountLinkResponse unlinkAccount(@PathVariable UUID id,
+                                                         @Valid @RequestBody StudentDtos.AccountUnlinkRequest request) {
+        return studentService.unlinkAccount(id, request);
+    }
+
     @GetMapping("/{id}/profile")
     @PreAuthorize("hasAuthority('student:read')")
     public StudentDtos.ProfileResponse profile(@PathVariable UUID id) {
