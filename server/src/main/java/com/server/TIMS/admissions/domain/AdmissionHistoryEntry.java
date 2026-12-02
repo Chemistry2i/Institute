@@ -1,19 +1,21 @@
 package com.server.TIMS.admissions.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "admission_history")
-public class AdmissionHistoryEntry extends BaseEntity {
+public class AdmissionHistoryEntry extends InstitutionScopedEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "application_id", nullable = false)
     private AdmissionApplication application;
@@ -28,6 +30,7 @@ public class AdmissionHistoryEntry extends BaseEntity {
     private String actorType;
 
     @Column(name = "actor_user_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID actorUserId;
 
     @Column(name = "occurred_at", nullable = false)
@@ -43,6 +46,9 @@ public class AdmissionHistoryEntry extends BaseEntity {
         this.stage = stage.name();
         this.actorType = actorType;
         this.actorUserId = actorUserId;
+        if (application.getInstitutionId() != null) {
+            assignInstitutionId(application.getInstitutionId());
+        }
     }
 
     public String getMessage() { return message; }

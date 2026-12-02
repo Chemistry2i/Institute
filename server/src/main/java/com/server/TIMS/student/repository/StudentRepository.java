@@ -1,16 +1,40 @@
 package com.server.TIMS.student.repository;
 
 import com.server.TIMS.student.domain.Student;
+import com.server.TIMS.student.domain.StudentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.UUID;
 
 public interface StudentRepository extends JpaRepository<Student, UUID> {
-    Optional<Student> findByStudentNumberIgnoreCase(String studentNumber);
-    boolean existsByStudentNumberIgnoreCase(String studentNumber);
-    boolean existsByEmailIgnoreCase(String email);
-    Page<Student> findByStudentNumberContainingIgnoreCaseOrFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(String studentNumber, String firstName, String lastName, Pageable pageable);
+    Optional<Student> findByStudentNumberIgnoreCaseAndInstitutionId(String studentNumber, UUID institutionId);
+    Optional<Student> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    boolean existsByInstitutionIdAndStudentNumberIgnoreCase(UUID institutionId, String studentNumber);
+    boolean existsByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
+    Page<Student> findAllByInstitutionId(UUID institutionId, Pageable pageable);
+    Page<Student> findAllByInstitutionIdAndStatus(UUID institutionId, StudentStatus status, Pageable pageable);
+    @Query("""
+        select student from Student student
+        where student.institutionId = :institutionId
+          and (lower(student.studentNumber) like lower(concat('%', :query, '%'))
+            or lower(student.firstName) like lower(concat('%', :query, '%'))
+            or lower(student.lastName) like lower(concat('%', :query, '%')))
+        """)
+    Page<Student> search(@Param("institutionId") UUID institutionId, @Param("query") String query, Pageable pageable);
+
+    @Query("""
+        select student from Student student
+        where student.institutionId = :institutionId
+          and student.status = :status
+          and (lower(student.studentNumber) like lower(concat('%', :query, '%'))
+            or lower(student.firstName) like lower(concat('%', :query, '%'))
+            or lower(student.lastName) like lower(concat('%', :query, '%')))
+        """)
+    Page<Student> searchByStatus(@Param("institutionId") UUID institutionId, @Param("status") StudentStatus status,
+                                 @Param("query") String query, Pageable pageable);
 }

@@ -5,8 +5,10 @@ import com.server.TIMS.identity.api.AuthDtos;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.JwtService;
+import com.server.TIMS.security.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +40,7 @@ public class AuthService {
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
         authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.email(), request.password()));
         UserAccount user = users.findByEmailIgnoreCase(request.email()).orElseThrow();
+        requireSelectedInstitution(user);
         if (user.isMfaEnabled()) {
             String challengeToken = accountSecurityService.createLoginMfaChallenge(user);
             Set<String> methods = new LinkedHashSet<>();
@@ -52,7 +55,14 @@ public class AuthService {
     @Transactional
     public AuthDtos.LoginResponse verifyMfa(AuthDtos.MfaVerifyRequest request) {
         UserAccount user = accountSecurityService.completeLoginMfa(request.challengeToken(), request.method(), request.code());
+        requireSelectedInstitution(user);
         return authenticatedResponse(user);
+    }
+
+    private void requireSelectedInstitution(UserAccount user) {
+        if (!TenantContext.requireInstitutionId().equals(user.getInstitutionId())) {
+            throw new BadCredentialsException("Invalid credentials");
+        }
     }
 
     private AuthDtos.LoginResponse authenticatedResponse(UserAccount user) {

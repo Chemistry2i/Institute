@@ -1,18 +1,22 @@
 package com.server.TIMS.student.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.util.UUID;
 
 @Entity
-@Table(name = "students")
-public class Student extends BaseEntity {
-    @Column(name = "student_number", nullable = false, unique = true, length = 30)
+@Table(name = "students", uniqueConstraints = {
+    @UniqueConstraint(name = "uq_students_institution_number", columnNames = {"institution_id", "student_number"}),
+    @UniqueConstraint(name = "uq_students_institution_email", columnNames = {"institution_id", "email"})
+})
+public class Student extends InstitutionScopedEntity {
+    @Column(name = "student_number", nullable = false, length = 30)
     private String studentNumber;
 
     @Column(name = "first_name", nullable = false, length = 80)
@@ -21,7 +25,7 @@ public class Student extends BaseEntity {
     @Column(name = "last_name", nullable = false, length = 80)
     private String lastName;
 
-    @Column(nullable = false, unique = true, length = 180)
+    @Column(nullable = false, length = 180)
     private String email;
 
     @Column(name = "programme_id", nullable = false, length = 36)

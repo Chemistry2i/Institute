@@ -239,6 +239,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [selected, setSelected] = useState<Application | null>(null)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
@@ -429,26 +430,72 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       toast.error(error instanceof Error ? error.message : 'The applicant could not be matriculated.')
     }
   }
-  const exportApplications = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), applications: filtered }, null, 2)], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${path.split('/').pop()}-applications.json`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
-    toast.success(`${filtered.length} applications on this page exported.`)
-  }
-  const exportApplicationsCsv = () => {
-    downloadCsv(`${path.split('/').pop()}-applications.csv`,
-      ['Reference', 'Applicant', 'Email', 'Phone', 'Programme', 'Intake', 'Stage', 'Verified documents', 'Required documents'],
-      filtered.map((app) => [
-        app.id, app.name, app.email, app.phone, app.programme, app.intake, app.stage,
-        app.documents.filter((document) => document.required && document.status === 'Verified').length,
-        app.documents.filter((document) => document.required).length,
-      ]))
-    toast.success(`${filtered.length} applications on this page exported as CSV.`)
+  const exportApplications = async (format: 'csv' | 'json') => {
+    setExporting(true)
+    try {
+      const filters = {
+        stage: isPipeline && stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
+        intake: isPipeline && intakeFilter !== 'All' ? intakeFilter : undefined,
+        programmeId: isPipeline && programmeFilter !== 'All'
+          ? catalogProgrammes.find((programme) => programme.name === programmeFilter)?.id
+          : undefined,
+        queue: path === '/admissions/applicant-review' ? 'REVIEW'
+          : path === '/admissions/document-verification' ? 'DOCUMENTS'
+            : path === '/admissions/offers-decisions' ? 'OFFERS'
+              : path === '/admissions/matriculation' ? 'MATRICULATION' : undefined,
+      }
+      const firstPage = await admissionsApi.searchApplications(searchTerm, 0, 200, filters)
+      const allRecords = [...firstPage.content]
+      for (let nextPage = 1; nextPage < firstPage.totalPages; nextPage += 1) {
+        const response = await admissionsApi.searchApplications(searchTerm, nextPage, 200, filters)
+        allRecords.push(...response.content)
+      }
+      const matchingApplications = allRecords.map(applicationFromApi).filter((app) => {
+        if (!matchesPipelineSearch(app)) return false
+        if (isPipeline && intakeFilter !== 'All' && app.intake !== intakeFilter) return false
+        if (isPipeline && programmeFilter !== 'All' && app.programme !== programmeFilter) return false
+        if (isPipeline && stageFilter !== 'All' && app.stage !== stageFilter) return false
+        if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
+        if (path === '/admissions/document-verification') return hasOutstandingDocuments(app) || app.stage === 'Documents pending'
+        if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'].includes(app.stage)
+        if (path === '/admissions/matriculation') return ['Accepted', 'Enrolled'].includes(app.stage)
+        return true
+      })
+      if (format === 'json') {
+        const exportedApplications = matchingApplications.map((app) => ({
+          reference: app.id,
+          applicant: app.name,
+          email: app.email,
+          phone: app.phone,
+          programme: app.programme,
+          intake: app.intake,
+          stage: app.stage,
+          verifiedRequiredDocuments: app.documents.filter((document) => document.required && document.status === 'Verified').length,
+          requiredDocuments: app.documents.filter((document) => document.required).length,
+        }))
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), applications: exportedApplications }, null, 2)], { type: 'application/json' }))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${path.split('/').pop()}-applications.json`
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      } else {
+        downloadCsv(`${path.split('/').pop()}-applications.csv`,
+          ['Reference', 'Applicant', 'Email', 'Phone', 'Programme', 'Intake', 'Stage', 'Verified documents', 'Required documents'],
+          matchingApplications.map((app) => [
+            app.id, app.name, app.email, app.phone, app.programme, app.intake, app.stage,
+            app.documents.filter((document) => document.required && document.status === 'Verified').length,
+            app.documents.filter((document) => document.required).length,
+          ]))
+      }
+      toast.success(`${matchingApplications.length} matching applications exported.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Application export failed.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   return <>
@@ -474,8 +521,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
         {path === '/admissions/offers-decisions' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
-        <Button type="button" variant="outline" size="sm" onClick={exportApplicationsCsv}><Download size={14} /> Export page CSV</Button>
-        <Button type="button" variant="outline" size="sm" onClick={exportApplications}><Download size={14} /> Export page JSON</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || exporting} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : 'Export all CSV'}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || exporting} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : 'Export all JSON'}</Button>
         {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/admissions/online-application')}><Plus size={14} /> Open applicant portal</Button>}
       </div>
     </div>

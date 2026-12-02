@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { jsPDF } from 'jspdf'
+import Papa from 'papaparse'
+import * as XLSX from 'xlsx'
+import toast from 'react-hot-toast'
+import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
+import { downloadCsv } from '../csv'
+import { Badge, Button, Card, ErrorState, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+
+const pageSize = 25
+const libraryTabs = [
+  { label: 'Overview', href: '/library', icon: Library },
+  { label: 'Catalogue', href: '/library/catalogue', icon: BookOpen },
+  { label: 'Circulation', href: '/library/circulation', icon: RefreshCw },
+  { label: 'Overdue & fines', href: '/library/overdue', icon: FileText },
+  { label: 'Clearances', href: '/library/clearances', icon: ShieldCheck },
+]
+
+export function LiveLibrary() {
+  const { pathname } = useLocation()
+  const [summary, setSummary] = useState<ApiLibrarySummary | null>(null)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    if (pathname !== '/library' && pathname !== '/library/') return
+    void admissionsApi.librarySummary().then((data) => { setSummary(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason)))
+  }, [pathname, refreshKey])
+
+  const activeTab = pathname === '/library/overdue' ? '/library/circulation' : pathname
+  const isOverview = pathname === '/library' || pathname === '/library/'
+  return <section className="live-library-page">
+    <header className="live-module-heading">
+      <div><span className="eyebrow">Campus services</span><h1>Library & circulation</h1><p>Manage the catalogue, loans, overdue items, and student clearance.</p></div>
+      <Button variant="outline" onClick={() => { setError(''); setRefreshKey((value) => value + 1) }}><RefreshCw size={15} /> Refresh</Button>
+    </header>
+    <nav className="live-module-tabs" aria-label="Library workflows">
+      {libraryTabs.map(({ label, href, icon: Icon }) => <Link key={href} to={href} className={activeTab === href ? 'live-module-tab active' : 'live-module-tab'}><Icon size={15} />{label}</Link>)}
+      <Link to="/administration/document-templates" className="live-module-tab"><FileText size={15} />Official documents</Link>
+    </nav>
+    {isOverview && error ? <ErrorState title="Could not load library summary" description={error} onRetry={() => setRefreshKey((value) => value + 1)} /> :
+      pathname === '/library/catalogue' ? <CataloguePage /> :
+        pathname === '/library/circulation' || pathname === '/library/overdue' ? <CirculationPage overdueOnly={pathname === '/library/overdue'} /> :
+          pathname === '/library/clearances' ? <ClearancesPage /> :
+            <LibraryOverview summary={summary} />}
+  </section>
+}
+
+function LibraryOverview({ summary }: { summary: ApiLibrarySummary | null }) {
+  return <div className="live-library-overview">
+    <div className="library-stat-grid">
+      {[
+        ['Catalogue titles', summary?.catalogueTitles, 'Bibliographic records'],
+        ['Available copies', summary?.availableCopies, 'Ready for checkout'],
+        ['Active loans', summary?.activeLoans, 'Currently on loan'],
+        ['Overdue loans', summary?.overdueLoans, 'Require follow-up'],
+      ].map(([label, value, detail]) => <Card className="library-stat" key={String(label)}><span>{label}</span><strong>{value ?? <Skeleton className="skeleton-value" />}</strong><small>{detail}</small></Card>)}
+    </div>
+    <Card className="library-notice"><BookOpen size={19} /><div><strong>Circulation policy</strong><p>Standard loans are 14 days with one renewal. Overdue days are tracked, but a fine schedule and payment integration must be configured before monetary fines can be assessed.</p></div></Card>
+    <div className="live-library-shortcuts">{libraryTabs.slice(1).map(({ label, href, icon: Icon }) => <Link key={href} to={href}><Icon size={17} /><strong>{label}</strong><span>Open workflow →</span></Link>)}</div>
+  </div>
+}
+
+function CataloguePage() {
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
+  const [result, setResult] = useState<ApiPage<ApiLibraryCatalogue> | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [showForm, setShowForm] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [selectedId, setSelectedId] = useState('')
+  const load = () => admissionsApi.libraryCatalogue(query, page, pageSize).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason)))
+  useEffect(() => { void load() }, [query, page, refreshKey])
+
+  const exportRows = async (format: 'csv' | 'xlsx') => {
+    setBusy(true)
+    try {
+      const all = await fetchAllPages((currentPage) => admissionsApi.libraryCatalogue(query, currentPage, 100))
+      const rows = all.map(({ title, author, isbn, publisher, subject, publicationYear, availableCopies }) => ({
+        title, author, isbn: isbn ?? '', publisher: publisher ?? '', subject: subject ?? '',
+        publicationYear: publicationYear ?? '', availableCopies,
+      }))
+      if (format === 'csv') downloadCsv('library-catalogue.csv', Object.keys(rows[0] ?? { title: '', author: '', isbn: '', publisher: '', subject: '', publicationYear: '', availableCopies: '' }), rows.map((row) => Object.values(row)))
+      else {
+        const sheet = XLSX.utils.json_to_sheet(rows)
+        const workbook = XLSX.utils.book_new()
+        XLSX.utils.book_append_sheet(workbook, sheet, 'Catalogue')
+        XLSX.writeFile(workbook, 'library-catalogue.xlsx')
+      }
+    } catch (reason) { toast.error(messageOf(reason)) } finally { setBusy(false) }
+  }
+
+  return <div>
+    <div className="live-list-toolbar">
+      <label className="live-search"><Search size={15} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search title, author, ISBN" /></label>
+      <div className="live-toolbar-actions">
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> CSV</Button>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Excel</Button>
+        <label className="ui-button ui-button-outline ui-button-sm live-upload-button"><FilePlus2 size={14} /> Import CSV / Excel<input type="file" accept=".csv,.xlsx,.xls" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importCatalogue(file, () => setRefreshKey((value) => value + 1)); event.currentTarget.value = '' }} /></label>
+        <Button size="sm" onClick={() => setShowForm((value) => !value)}><FilePlus2 size={14} /> Add title</Button>
+        <Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
+      </div>
+    </div>
+    {showForm && <CatalogueCreateForm onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); setRefreshKey((value) => value + 1) }} />}
+    {error ? <ErrorState title="Could not load catalogue" description={error} onRetry={() => setRefreshKey((value) => value + 1)} /> :
+      !result ? <TableSkeleton rows={5} columns={5} label="Loading catalogue" /> :
+        <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title / author</th><th>ISBN</th><th>Subject</th><th>Available</th><th>Copies</th></tr></thead><tbody>
+          {result.content.length === 0 ? <TableEmptyRow colSpan={5} message="No catalogue titles match this search." /> : result.content.map((item) => <CatalogueRow key={item.id} item={item} selected={selectedId === item.id} onSelect={() => setSelectedId(selectedId === item.id ? '' : item.id)} onChanged={() => setRefreshKey((value) => value + 1)} />)}
+        </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} /></Card>}
+  </div>
+}
+
+function CatalogueCreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    try {
+      await admissionsApi.createLibraryTitle({
+        title: String(form.get('title')), author: String(form.get('author')),
+        isbn: String(form.get('isbn') || ''), subject: String(form.get('subject') || ''),
+        publicationYear: form.get('publicationYear') ? Number(form.get('publicationYear')) : undefined,
+      })
+      toast.success('Catalogue title created.')
+      onCreated()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <Card className="live-form-card"><form onSubmit={submit}><div className="live-form-heading"><strong>Add catalogue title</strong><Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
+    <div className="live-form-grid"><Field label="Title" name="title" required /><Field label="Author" name="author" required /><Field label="ISBN" name="isbn" /><Field label="Subject" name="subject" /><Field label="Publication year" name="publicationYear" type="number" /></div>
+    {error && <p className="live-form-error">{error}</p>}<Button type="submit" loading={busy}>Save title</Button>
+  </form></Card>
+}
+
+function CatalogueRow({ item, selected, onSelect, onChanged }: { item: ApiLibraryCatalogue; selected: boolean; onSelect: () => void; onChanged: () => void }) {
+  return <>
+    <tr><td><strong>{item.title}</strong><small>{item.author}{item.publisher ? ` · ${item.publisher}` : ''}</small></td><td>{item.isbn || '—'}</td><td>{item.subject || '—'}</td><td><Badge tone={item.availableCopies ? 'success' : 'warning'}>{item.availableCopies} available</Badge></td><td><Button variant="outline" size="sm" onClick={onSelect}>{selected ? 'Hide' : 'Manage copies'}</Button></td></tr>
+    {selected && <tr><td colSpan={5}><CopiesPanel item={item} onChanged={onChanged} /></td></tr>}
+  </>
+}
+
+function CopiesPanel({ item, onChanged }: { item: ApiLibraryCatalogue; onChanged: () => void }) {
+  const [copies, setCopies] = useState<ApiLibraryCopy[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void admissionsApi.libraryCopies(item.id, 0, 100).then((data) => setCopies(data.content)).catch((reason: unknown) => setError(messageOf(reason))) }, [item.id])
+  const add = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true)
+    try {
+      const copy = await admissionsApi.addLibraryCopy(item.id, { barcode: String(form.get('barcode')), location: String(form.get('location')) })
+      setCopies((current) => [...current, copy])
+      formElement.reset()
+      onChanged()
+      toast.success('Copy added.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <div className="library-copies-panel"><strong>Physical copies · {item.title}</strong>
+    {error && <p className="live-form-error">{error}</p>}
+    {copies.map((copy) => <span className="library-copy-chip" key={copy.id}>{copy.barcode} · {copy.location}
+      <select aria-label={`Status for copy ${copy.barcode}`} value={copy.status} disabled={copy.status === 'ON_LOAN'} onChange={async (event) => {
+        const status = event.target.value as ApiLibraryCopy['status']
+        try {
+          const updated = await admissionsApi.changeLibraryCopyStatus(copy.id, status)
+          setCopies((current) => current.map((row) => row.id === updated.id ? updated : row))
+          onChanged()
+        } catch (reason) { setError(messageOf(reason)) }
+      }}>{(copy.status === 'ON_LOAN' ? ['ON_LOAN'] : ['AVAILABLE', 'LOST', 'REPAIR']).map((status) => <option value={status} key={status}>{status.replace('_', ' ')}</option>)}</select></span>)}
+    {copies.length === 0 && !error && <small>No physical copies have been registered.</small>}
+    <form className="library-inline-form" onSubmit={add}><input name="barcode" placeholder="Barcode" required maxLength={50} /><input name="location" placeholder="Shelf / location" required maxLength={100} /><Button size="sm" type="submit" loading={busy}>Add copy</Button></form>
+  </div>
+}
+
+function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
+  const [result, setResult] = useState<ApiPage<ApiLibraryLoan> | null>(null)
+  const [page, setPage] = useState(0)
+  const [studentNumber, setStudentNumber] = useState('')
+  const [barcode, setBarcode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => { void admissionsApi.libraryLoans(page, pageSize, overdueOnly).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page, overdueOnly])
+  const visibleLoans = useMemo(() => result?.content ?? [], [result])
+  const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await admissionsApi.checkoutLibraryCopy({ barcode, studentNumber })
+      setStudentNumber(''); setBarcode('')
+      setRefreshKey((value) => value + 1)
+      toast.success('Book checked out for 14 days.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const mutateLoan = async (loan: ApiLibraryLoan, action: 'return' | 'renew') => {
+    setBusy(true)
+    try {
+      if (action === 'return') await admissionsApi.returnLibraryLoan(loan.id)
+      else await admissionsApi.renewLibraryLoan(loan.id)
+      setRefreshKey((value) => value + 1)
+      toast.success(action === 'return' ? 'Book returned.' : 'Loan renewed.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <div>
+    {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={checkout}><div><strong>Check out a copy</strong><small>Student number and physical copy barcode are required.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><input value={barcode} onChange={(event) => setBarcode(event.target.value)} placeholder="Copy barcode" required /><Button type="submit" loading={busy}>Check out</Button></form></Card>}
+    {error && <ErrorState title="Library action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
+    {!result ? <TableSkeleton rows={5} columns={6} label="Loading circulation records" /> :
+      <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{overdueOnly ? 'Overdue days are tracked; monetary fines require an institution policy and finance integration.' : 'Open loans, due dates, and borrower actions.'}</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Book / copy</th><th>Borrower</th><th>Issued</th><th>Due</th><th>Overdue days</th>{!overdueOnly && <th>Actions</th>}</tr></thead><tbody>
+          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 5 : 6} message={overdueOnly ? 'No overdue loans.' : 'No active loans.'} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
+        </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} />
+      </Card>}
+  </div>
+}
+
+function ClearancesPage() {
+  const [studentNumber, setStudentNumber] = useState('')
+  const [rows, setRows] = useState<ApiLibraryClearance[] | null>(null)
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => { void admissionsApi.libraryClearances(page, pageSize).then((data) => { setRows(data.content); setTotal(data.totalElements); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page])
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const result = await admissionsApi.checkLibraryClearance(studentNumber)
+      setStudentNumber('')
+      toast.success(`Library clearance: ${result.status.toLowerCase()}`)
+      setRefreshKey((value) => value + 1)
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <div>
+    <Card className="live-form-card"><form className="library-checkout-form" onSubmit={submit}><div><strong>Check student clearance</strong><small>Checks for currently unreturned library items and records the result.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy}><ShieldCheck size={14} /> Check clearance</Button></form></Card>
+    {error && <ErrorState title="Could not process clearance" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
+    {!rows ? <TableSkeleton rows={5} columns={4} label="Loading clearance history" /> :
+      <Card className="live-table-card"><div className="live-table-heading"><div><h2>Clearance history</h2><p>Each check is retained for audit and follow-up.</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Result</th><th>Reason</th><th>Checked</th></tr></thead><tbody>{rows.length === 0 ? <TableEmptyRow colSpan={4} message="No clearance checks have been recorded." /> : rows.map((row) => <tr key={row.id}><td><strong>{row.studentName}</strong><small>{row.studentNumber}</small></td><td><Badge tone={row.status === 'CLEARED' ? 'success' : 'warning'}>{row.status}</Badge></td><td>{row.reason}</td><td>{new Date(row.checkedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
+        <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
+      </Card>}
+  </div>
+}
+
+const templateDefaults = {
+  templateKey: 'STUDENT-STATUS',
+  name: 'Student status letter',
+  documentTitle: 'OFFICIAL STUDENT STATUS LETTER',
+  institutionName: 'Institution name',
+  institutionAddress: '',
+  logoUrl: null,
+  headerText: 'Registrar’s Office',
+  bodyText: 'To whom it may concern,\n\nThis letter confirms that {{studentName}} (student number {{studentNumber}}) is registered with our institution.\n\nIssued on {{issuedDate}}. Reference: {{documentReference}}.',
+  signatureLabel: 'Registrar',
+  footerText: 'This document was issued electronically by the institution.',
+}
+
+export function OfficialDocumentTemplates() {
+  const [templates, setTemplates] = useState<ApiDocumentTemplate[] | null>(null)
+  const [issued, setIssued] = useState<ApiIssuedDocument[] | null>(null)
+  const [editing, setEditing] = useState<Partial<ApiDocumentTemplate>>(templateDefaults)
+  const [activeTemplateId, setActiveTemplateId] = useState('')
+  const [studentNumber, setStudentNumber] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    void Promise.all([admissionsApi.documentTemplates(), admissionsApi.issuedDocuments()])
+      .then(([templatePage, issuedPage]) => { setTemplates(templatePage.content); setIssued(issuedPage.content); setError('') })
+      .catch((reason: unknown) => setError(messageOf(reason)))
+  }, [refreshKey])
+  const selectedTemplate = templates?.find((template) => template.id === activeTemplateId)
+  const previewTemplate = editing.bodyText !== undefined ? editing : selectedTemplate ?? templateDefaults
+
+  const saveDraft = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const payload = templatePayload(editing)
+      const saved = activeTemplateId
+        ? await admissionsApi.updateDocumentTemplate(activeTemplateId, payload)
+        : await admissionsApi.createDocumentTemplate(payload)
+      setActiveTemplateId(saved.id)
+      setEditing(saved)
+      setRefreshKey((value) => value + 1)
+      toast.success('Draft saved.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const publish = async () => {
+    if (!activeTemplateId) return
+    setBusy(true)
+    try {
+      await admissionsApi.publishDocumentTemplate(activeTemplateId)
+      setRefreshKey((value) => value + 1)
+      toast.success('Template version published and locked.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const issue = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!selectedTemplate || selectedTemplate.status !== 'PUBLISHED') return
+    setBusy(true)
+    try {
+      const document = await admissionsApi.issueDocument(selectedTemplate.id, studentNumber)
+      createOfficialPdf(document)
+      setStudentNumber('')
+      setRefreshKey((value) => value + 1)
+      toast.success(`Issued ${document.reference}; PDF downloaded.`)
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+
+  return <section className="live-library-page official-documents-page">
+    <header className="live-module-heading"><div><span className="eyebrow">Institution administration</span><h1>Official document templates</h1><p>Design branded, versioned templates and issue traceable student documents.</p></div><Button variant="outline" onClick={() => window.print()}><Printer size={15} /> Print preview</Button></header>
+    {error && <ErrorState title="Document action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
+    <div className="document-workspace">
+      <Card className="document-editor">
+        <div className="live-table-heading"><div><h2>Template designer</h2><p>Use placeholders: {'{{studentName}}'}, {'{{studentNumber}}'}, {'{{issuedDate}}'}, {'{{documentReference}}'}.</p></div><Button variant="outline" size="sm" onClick={() => { const current = templates?.find((template) => template.id === activeTemplateId); setActiveTemplateId(''); setEditing(current ?? templateDefaults) }}>New version</Button></div>
+        <label className="document-select-label">Saved templates<select value={activeTemplateId} onChange={(event) => { const id = event.target.value; setActiveTemplateId(id); const template = templates?.find((row) => row.id === id); if (template) setEditing(template) }}><option value="">New template / version</option>{templates?.map((template) => <option key={template.id} value={template.id}>{template.name} · v{template.version} · {template.status}</option>)}</select></label>
+        <form className="document-form" onSubmit={saveDraft}>
+          <div className="live-form-grid"><Field label="Template key" value={editing.templateKey ?? ''} disabled={Boolean(selectedTemplate)} onChange={(value) => setEditing((current) => ({ ...current, templateKey: value }))} required /><Field label="Template name" value={editing.name ?? ''} onChange={(value) => setEditing((current) => ({ ...current, name: value }))} required /><Field label="Document title" value={editing.documentTitle ?? ''} onChange={(value) => setEditing((current) => ({ ...current, documentTitle: value }))} required /><Field label="Institution name" value={editing.institutionName ?? ''} onChange={(value) => setEditing((current) => ({ ...current, institutionName: value }))} required /><Field label="Address / contact" value={editing.institutionAddress ?? ''} onChange={(value) => setEditing((current) => ({ ...current, institutionAddress: value }))} /><Field label="Header line" value={editing.headerText ?? ''} onChange={(value) => setEditing((current) => ({ ...current, headerText: value }))} /><Field label="Signature label" value={editing.signatureLabel ?? ''} onChange={(value) => setEditing((current) => ({ ...current, signatureLabel: value }))} required /><Field label="Footer line" value={editing.footerText ?? ''} onChange={(value) => setEditing((current) => ({ ...current, footerText: value }))} /></div>
+          <label className="document-body-label">Document body<textarea value={editing.bodyText ?? ''} onChange={(event) => setEditing((current) => ({ ...current, bodyText: event.target.value }))} rows={8} required maxLength={10000} /></label>
+          <div className="document-editor-actions">{(!selectedTemplate || selectedTemplate.status === 'DRAFT') && <Button type="submit" loading={busy}>Save draft</Button>}{selectedTemplate?.status === 'DRAFT' && <Button type="button" variant="outline" disabled={busy} onClick={() => void publish()}>Publish version</Button>}</div>
+        </form>
+      </Card>
+      <div className="document-preview-column">
+        <DocumentPreview template={previewTemplate} studentName="Sample Student" studentNumber="STU-0001" reference="DOC-PREVIEW" />
+        <Card className="document-issue-card"><form onSubmit={issue}><strong>Issue official PDF</strong><p>Select a published version, enter the student number, and generate a logged PDF.</p><select value={activeTemplateId} onChange={(event) => setActiveTemplateId(event.target.value)} required><option value="">Select published template</option>{templates?.filter((template) => template.status === 'PUBLISHED').map((template) => <option key={template.id} value={template.id}>{template.name} · v{template.version}</option>)}</select><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy} disabled={!selectedTemplate || selectedTemplate.status !== 'PUBLISHED'}><FileText size={14} /> Issue and download PDF</Button></form></Card>
+      </div>
+    </div>
+    <Card className="live-table-card document-issued-table"><div className="live-table-heading"><div><h2>Issued document register</h2><p>Issuance records are stored with the published template version and student identity snapshot.</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print register</Button></div>
+      {!issued ? <TableSkeleton rows={4} columns={4} label="Loading issued documents" /> : <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Document</th><th>Student</th><th>Issued</th><th>PDF</th></tr></thead><tbody>{issued.length === 0 ? <TableEmptyRow colSpan={5} message="No official documents have been issued." /> : issued.map((document) => <tr key={document.id}><td>{document.reference}</td><td>{document.templateName} · v{document.templateVersion}</td><td>{document.studentName}<small>{document.studentNumber}</small></td><td>{new Date(document.issuedAt).toLocaleString()}</td><td><Button size="sm" variant="outline" onClick={() => createOfficialPdf(document)}><ArrowDownToLine size={13} /> Download</Button></td></tr>)}</tbody></table></div>}
+    </Card>
+  </section>
+}
+
+function DocumentPreview({ template, studentName, studentNumber, reference }: { template: Partial<ApiDocumentTemplate>; studentName: string; studentNumber: string; reference: string }) {
+  const body = renderBody(template.bodyText ?? '', { studentName, studentNumber, issuedDate: new Date().toLocaleDateString(), documentReference: reference })
+  return <article className="official-document-preview">
+    <header><span className="document-monogram">{(template.institutionName ?? 'IN').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span><div><strong>{template.institutionName || 'Institution name'}</strong><small>{template.institutionAddress || 'Institution address and contact'}</small><small>{template.headerText || 'Office / department'}</small></div></header>
+    <div className="document-rule" /><div className="document-reference-line">REFERENCE: {reference}</div><h2>{template.documentTitle || 'OFFICIAL DOCUMENT TITLE'}</h2>
+    <div className="document-preview-body">{body.split('\n').map((line, index) => <p key={index}>{line || '\u00a0'}</p>)}</div>
+    <div className="document-signature"><span /><strong>{template.signatureLabel || 'Authorized signatory'}</strong></div>
+    <footer>{template.footerText || 'Official institution document'}<span>Page 1 of 1</span></footer>
+  </article>
+}
+
+function createOfficialPdf(issue: ApiIssuedDocument) {
+  const template = issue.template
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const width = doc.internal.pageSize.getWidth()
+  const margin = 20
+  const body = renderBody(template.bodyText, {
+    studentName: issue.studentName,
+    studentNumber: issue.studentNumber,
+    issuedDate: new Date(issue.issuedAt).toLocaleDateString(),
+    documentReference: issue.reference,
+  })
+  doc.setFillColor(23, 74, 132)
+  doc.roundedRect(margin, 17, 15, 15, 3, 3, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.text(template.institutionName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase(), margin + 7.5, 26.5, { align: 'center' })
+  doc.setTextColor(31, 48, 67)
+  doc.setFontSize(15)
+  doc.text(template.institutionName, margin + 21, 22)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  if (template.institutionAddress) doc.text(template.institutionAddress, margin + 21, 28)
+  if (template.headerText) doc.text(template.headerText, margin + 21, 33)
+  doc.setDrawColor(22, 133, 107)
+  doc.setLineWidth(1)
+  doc.line(margin, 39, width - margin, 39)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9)
+  doc.text(`REFERENCE: ${issue.reference}`, margin, 49)
+  doc.setFontSize(15)
+  const titleLines = doc.splitTextToSize(template.documentTitle, width - margin * 2)
+  doc.text(titleLines, margin, 60)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(11)
+  const lines = doc.splitTextToSize(body, width - margin * 2)
+  const lineHeight = 6.5
+  let cursorY = 60 + titleLines.length * 7 + 10
+  for (const line of lines) {
+    if (cursorY > 255) {
+      doc.addPage()
+      cursorY = 25
+    }
+    doc.text(line, margin, cursorY)
+    cursorY += lineHeight
+  }
+  let signatureY = cursorY + 18
+  if (signatureY > 263) {
+    doc.addPage()
+    signatureY = 40
+  }
+  doc.setDrawColor(130, 145, 160)
+  doc.line(margin, signatureY, margin + 65, signatureY)
+  doc.setFontSize(10)
+  doc.text(template.signatureLabel, margin, signatureY + 6)
+  doc.setFontSize(8)
+  doc.setTextColor(90, 105, 120)
+  const pageCount = doc.internal.getNumberOfPages()
+  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+    doc.setPage(pageNumber)
+    doc.text(template.footerText || 'Official institution document', margin, 282)
+    doc.text(`${issue.reference} · Page ${pageNumber} of ${pageCount}`, width - margin, 282, { align: 'right' })
+  }
+  doc.save(`${issue.reference}.pdf`)
+}
+
+function renderBody(template: string, values: Record<string, string>) {
+  return template.replace(/\{\{(studentName|studentNumber|issuedDate|documentReference)\}\}/g, (_match, key: string) => values[key] ?? '')
+}
+
+async function importCatalogue(file: File, onImported: () => void) {
+  try {
+    const rows = await (file.name.toLowerCase().endsWith('.csv')
+      ? new Promise<Record<string, unknown>[]>((resolve, reject) => Papa.parse<Record<string, unknown>>(file, {
+        header: true, skipEmptyLines: true, transformHeader: (header) => header.trim().toLowerCase(),
+        complete: (result) => result.errors.length ? reject(new Error(result.errors[0].message)) : resolve(result.data),
+      }))
+      : file.arrayBuffer().then((buffer) => {
+        const workbook = XLSX.read(buffer, { type: 'array' })
+        const sheet = workbook.Sheets[workbook.SheetNames[0]]
+        return XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' }).map((row) =>
+          Object.fromEntries(Object.entries(row).map(([key, value]) => [key.trim().toLowerCase(), value])))
+      }))
+    if (!rows.length || rows.length > 500) throw new Error('Choose a file with 1 to 500 catalogue rows.')
+    const normalized = rows.map((row, index) => {
+      const title = String(row.title ?? '').trim()
+      const author = String(row.author ?? '').trim()
+      if (!title || !author) throw new Error(`Row ${index + 2} must include title and author.`)
+      const publicationYear = row.publicationyear ? Number(row.publicationyear) : undefined
+      if (publicationYear !== undefined && (!Number.isInteger(publicationYear) || publicationYear < 1000 || publicationYear > 9999)) {
+        throw new Error(`Row ${index + 2} has an invalid publication year.`)
+      }
+      const barcodes = String(row.barcodes ?? row.barcode ?? '').split(/[;,]/).map((value) => value.trim()).filter(Boolean)
+      return { title, author, isbn: String(row.isbn ?? '').trim(), subject: String(row.subject ?? '').trim(),
+        publisher: String(row.publisher ?? '').trim(), publicationYear,
+        barcodes, location: String(row.location ?? 'Main Library').trim() }
+    })
+    const allBarcodes = normalized.flatMap((row) => row.barcodes.map((barcode) => barcode.toLowerCase()))
+    if (new Set(allBarcodes).size !== allBarcodes.length) throw new Error('The import contains duplicate barcodes.')
+    let titles = 0
+    let copies = 0
+    const failures: string[] = []
+    for (let index = 0; index < normalized.length; index++) {
+      const row = normalized[index]
+      try {
+        const item = await admissionsApi.createLibraryTitle(row)
+        titles++
+        for (const barcode of row.barcodes) {
+          await admissionsApi.addLibraryCopy(item.id, { barcode, location: row.location })
+          copies++
+        }
+      } catch (reason) {
+        failures.push(`Row ${index + 2}: ${messageOf(reason)}`)
+      }
+    }
+    onImported()
+    const summary = `${titles} titles and ${copies} copies imported${failures.length ? `; ${failures.length} row(s) need review: ${failures.slice(0, 3).join(' | ')}` : '.'}`
+    if (failures.length) toast.error(summary)
+    else toast.success(summary)
+  } catch (reason) {
+    toast.error(messageOf(reason))
+  }
+}
+
+async function fetchAllPages<T>(load: (page: number) => Promise<ApiPage<T>>) {
+  const first = await load(0)
+  const rows = [...first.content]
+  for (let page = 1; page < first.totalPages; page++) rows.push(...(await load(page)).content)
+  return rows
+}
+
+function templatePayload(template: Partial<ApiDocumentTemplate>): Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'> {
+  return {
+    templateKey: template.templateKey ?? templateDefaults.templateKey,
+    name: template.name ?? templateDefaults.name,
+    documentTitle: template.documentTitle ?? templateDefaults.documentTitle,
+    institutionName: template.institutionName ?? templateDefaults.institutionName,
+    institutionAddress: template.institutionAddress ?? null,
+    logoUrl: template.logoUrl ?? null,
+    headerText: template.headerText ?? null,
+    bodyText: template.bodyText ?? templateDefaults.bodyText,
+    signatureLabel: template.signatureLabel ?? templateDefaults.signatureLabel,
+    footerText: template.footerText ?? null,
+  }
+}
+
+function Field({ label, name, value, onChange, required, disabled, type = 'text' }: {
+  label: string; name?: string; value?: string; onChange?: (value: string) => void; required?: boolean; disabled?: boolean; type?: string
+}) {
+  return <label className="live-field">{label}<input name={name} type={type} value={value} onChange={onChange ? (event) => onChange(event.target.value) : undefined} required={required} disabled={disabled} /></label>
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : 'The request could not be completed.'
+}

@@ -1,19 +1,22 @@
 package com.server.TIMS.operations.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
-@Table(name = "operational_records")
-public class OperationalRecord extends BaseEntity {
+@Table(name = "operational_records", uniqueConstraints = @UniqueConstraint(
+    name = "uq_operational_records_institution_module_reference",
+    columnNames = {"institution_id", "module", "reference"}))
+public class OperationalRecord extends InstitutionScopedEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private OperationalModule module;

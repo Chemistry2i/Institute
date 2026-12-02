@@ -4,8 +4,8 @@ import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
-import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -23,12 +23,18 @@ class RegistrationServiceTest {
         CourseUnitRepository courses = mock(CourseUnitRepository.class);
         AcademicPeriodRepository periods = mock(AcademicPeriodRepository.class);
         UUID studentId = UUID.randomUUID();
-        when(students.findById(studentId)).thenReturn(Optional.empty());
+        UUID institutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        when(students.findByIdAndInstitutionId(studentId, institutionId)).thenReturn(Optional.empty());
 
         RegistrationService service = new RegistrationService(registrations, students, courses, periods, mock(AuditService.class));
 
-        assertThatThrownBy(() -> service.register(new com.server.TIMS.registration.api.RegistrationDtos.CreateRequest(studentId, UUID.randomUUID(), UUID.randomUUID())))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Student not found");
+        try {
+            assertThatThrownBy(() -> service.register(new com.server.TIMS.registration.api.RegistrationDtos.CreateRequest(studentId, UUID.randomUUID(), UUID.randomUUID())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Student not found");
+        } finally {
+            TenantContext.clear();
+        }
     }
 }

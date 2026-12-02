@@ -1,18 +1,20 @@
 package com.server.TIMS.academic.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.util.UUID;
 
 @Entity
-@Table(name = "course_units")
-public class CourseUnit extends BaseEntity {
-    @Column(nullable = false, unique = true, length = 20)
+@Table(name = "course_units", uniqueConstraints = @UniqueConstraint(
+    name = "uq_course_units_institution_code", columnNames = {"institution_id", "code"}))
+public class CourseUnit extends InstitutionScopedEntity {
+    @Column(nullable = false, length = 20)
     private String code;
 
     @Column(nullable = false, length = 150)

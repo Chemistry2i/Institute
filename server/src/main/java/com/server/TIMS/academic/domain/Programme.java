@@ -1,14 +1,16 @@
 package com.server.TIMS.academic.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "programmes")
-public class Programme extends BaseEntity {
-    @Column(nullable = false, unique = true, length = 20)
+@Table(name = "programmes", uniqueConstraints = @UniqueConstraint(
+    name = "uq_programmes_institution_code", columnNames = {"institution_id", "code"}))
+public class Programme extends InstitutionScopedEntity {
+    @Column(nullable = false, length = 20)
     private String code;
 
     @Column(nullable = false, length = 150)

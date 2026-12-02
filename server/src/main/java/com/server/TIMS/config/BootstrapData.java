@@ -6,6 +6,8 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.PermissionRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.institution.domain.Institution;
+import com.server.TIMS.institution.repository.InstitutionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
@@ -19,15 +21,17 @@ import java.util.Map;
 public class BootstrapData {
     @Bean
     CommandLineRunner seedIdentity(RoleRepository roles, PermissionRepository permissions,
-                                   UserAccountRepository users, PasswordEncoder passwordEncoder,
+                                   UserAccountRepository users, InstitutionRepository institutions,
+                                   PasswordEncoder passwordEncoder,
                                    @Value("${app.bootstrap.admin-email:}") String adminEmail,
                                    @Value("${app.bootstrap.admin-password:}") String adminPassword) {
-        return args -> seed(roles, permissions, users, passwordEncoder, adminEmail, adminPassword);
+        return args -> seed(roles, permissions, users, institutions, passwordEncoder, adminEmail, adminPassword);
     }
 
     @Transactional
     void seed(RoleRepository roles, PermissionRepository permissions, UserAccountRepository users,
-              PasswordEncoder passwordEncoder, String adminEmail, String adminPassword) {
+              InstitutionRepository institutions, PasswordEncoder passwordEncoder, String adminEmail,
+              String adminPassword) {
         Map<String, String> permissionDefinitions = Map.ofEntries(
             Map.entry("institution:read", "Read institution configuration"),
             Map.entry("institution:write", "Manage institution configuration"),
@@ -48,7 +52,11 @@ public class BootstrapData {
             Map.entry("admissions:offer", "Issue and manage admission offers"),
             Map.entry("admissions:matriculate", "Clear and matriculate accepted applicants"),
             Map.entry("admissions:intake:manage", "Manage admissions intakes"),
-            Map.entry("admissions:report", "Read admissions reports")
+            Map.entry("admissions:report", "Read admissions reports"),
+            Map.entry("library:read", "Read library catalogue and circulation"),
+            Map.entry("library:write", "Manage library catalogue, loans, and clearances"),
+            Map.entry("documents:read", "Read official document templates and issue history"),
+            Map.entry("documents:write", "Manage and issue official documents")
         );
         permissionDefinitions.forEach((code, description) -> permissions.findById(code).orElseGet(() -> permissions.save(new Permission(code, description))));
 
@@ -64,6 +72,16 @@ public class BootstrapData {
         )));
         roles.save(admissionsOfficer);
 
+        Role librarian = roles.findById("LIBRARIAN")
+            .orElseGet(() -> roles.save(new Role("LIBRARIAN", "Library catalogue and circulation")));
+        librarian.getPermissions().addAll(permissions.findAllById(java.util.List.of("library:read", "library:write")));
+        roles.save(librarian);
+
+        Role documentOfficer = roles.findById("DOCUMENT_OFFICER")
+            .orElseGet(() -> roles.save(new Role("DOCUMENT_OFFICER", "Official document templates and issuance")));
+        documentOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of("documents:read", "documents:write")));
+        roles.save(documentOfficer);
+
         if (adminEmail.isBlank() && adminPassword.isBlank()) {
             if (!users.existsByRoles_Name("SUPER_ADMINISTRATOR")) {
                 throw new IllegalStateException("No Super Administrator exists. Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD before starting the backend.");
@@ -73,10 +91,18 @@ public class BootstrapData {
         if (adminEmail.isBlank() || adminPassword.isBlank()) {
             throw new IllegalStateException("Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD to provision the Super Administrator");
         }
+        Institution institution = institutions.findByCodeIgnoreCase("MMI").orElseGet(() -> {
+            if (institutions.count() > 0) {
+                throw new IllegalStateException("The initial MMI institution is missing from this database");
+            }
+            return institutions.save(new Institution("Peculiar Metropolitan Institute", "MMI",
+                "Africa/Kampala", "UGX"));
+        });
         if (!adminEmail.isBlank()) {
             UserAccount admin = users.findByEmailIgnoreCase(adminEmail.trim())
                 .orElseGet(() -> new UserAccount(adminEmail.trim().toLowerCase(),
-                    passwordEncoder.encode(adminPassword), "System", "Administrator", null));
+                    passwordEncoder.encode(adminPassword), "System", "Administrator", institution.getId()));
+            admin.assignInstitutionId(institution.getId());
             admin.getRoles().add(administrator);
             users.save(admin);
         }

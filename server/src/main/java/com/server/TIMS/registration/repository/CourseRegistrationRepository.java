@@ -8,6 +8,6 @@ import java.util.List;
 import java.util.UUID;
 
 public interface CourseRegistrationRepository extends JpaRepository<CourseRegistration, UUID> {
-    boolean existsByStudentIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID studentId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);
-    List<CourseRegistration> findByStudentIdAndAcademicPeriodIdAndStatus(UUID studentId, UUID academicPeriodId, RegistrationStatus status);
+    boolean existsByInstitutionIdAndStudentIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID studentId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);
+    List<CourseRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID studentId, UUID academicPeriodId, RegistrationStatus status);
 }

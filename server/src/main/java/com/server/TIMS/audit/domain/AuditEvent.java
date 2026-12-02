@@ -1,17 +1,20 @@
 package com.server.TIMS.audit.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "audit_events")
-public class AuditEvent extends BaseEntity {
+public class AuditEvent extends InstitutionScopedEntity {
     @Column(name = "actor_user_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID actorUserId;
 
     @Column(nullable = false, length = 80)

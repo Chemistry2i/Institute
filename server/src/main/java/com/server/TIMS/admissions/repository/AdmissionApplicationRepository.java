@@ -3,8 +3,10 @@ package com.server.TIMS.admissions.repository;
 import com.server.TIMS.admissions.domain.AdmissionApplication;
 import com.server.TIMS.admissions.domain.AdmissionDocumentStatus;
 import com.server.TIMS.admissions.domain.AdmissionStage;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -15,13 +17,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AdmissionApplicationRepository extends JpaRepository<AdmissionApplication, UUID>, JpaSpecificationExecutor<AdmissionApplication> {
-    Optional<AdmissionApplication> findByReference(String reference);
-    boolean existsByReference(String reference);
+    Optional<AdmissionApplication> findByReferenceAndInstitutionId(String reference, UUID institutionId);
+    Optional<AdmissionApplication> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    boolean existsByInstitutionIdAndReference(UUID institutionId, String reference);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select application from AdmissionApplication application where application.id = :id and application.institutionId = :institutionId")
+    Optional<AdmissionApplication> findForUpdateByIdAndInstitutionId(@Param("id") UUID id,
+                                                                      @Param("institutionId") UUID institutionId);
 
     @Query("""
         select distinct application from AdmissionApplication application
         left join application.choices choice
-        where (:query is null or
+        where application.institutionId = :institutionId
+          and (:query is null or
             lower(application.reference) like lower(concat('%', :query, '%')) or
             lower(application.firstName) like lower(concat('%', :query, '%')) or
             lower(application.lastName) like lower(concat('%', :query, '%')) or
@@ -49,15 +58,16 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                 com.server.TIMS.admissions.domain.AdmissionStage.ACCEPTED,
                 com.server.TIMS.admissions.domain.AdmissionStage.ENROLLED)))
         """)
-    Page<AdmissionApplication> search(@Param("query") String query, @Param("stage") AdmissionStage stage,
+    Page<AdmissionApplication> search(@Param("institutionId") UUID institutionId,
+                                     @Param("query") String query, @Param("stage") AdmissionStage stage,
                                      @Param("intake") String intake, @Param("programmeId") UUID programmeId,
                                      @Param("queue") String queue,
                                      @Param("verifiedStatus") AdmissionDocumentStatus verifiedStatus, Pageable pageable);
 
-    long countByStage(AdmissionStage stage);
-    long countByIntake(String intake);
-    List<AdmissionApplication> findAllByOrderByCreatedAtDesc();
+    long countByInstitutionIdAndStage(UUID institutionId, AdmissionStage stage);
+    long countByInstitutionIdAndIntake(UUID institutionId, String intake);
+    List<AdmissionApplication> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
 
-    @Query("select count(distinct application.id) from AdmissionApplication application join application.choices choice where application.intake = :intake and choice.programme.id = :programmeId")
-    long countByIntakeAndProgramme(@Param("intake") String intake, @Param("programmeId") UUID programmeId);
+    @Query("select count(distinct application.id) from AdmissionApplication application join application.choices choice where application.institutionId = :institutionId and application.intake = :intake and choice.programme.id = :programmeId")
+    long countByIntakeAndProgramme(@Param("institutionId") UUID institutionId, @Param("intake") String intake, @Param("programmeId") UUID programmeId);
 }

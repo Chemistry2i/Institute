@@ -1,7 +1,7 @@
 package com.server.TIMS.admissions.domain;
 
 import com.server.TIMS.academic.domain.Programme;
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -15,7 +15,7 @@ import jakarta.persistence.UniqueConstraint;
     @UniqueConstraint(name = "uq_admission_choice_priority", columnNames = {"application_id", "priority"}),
     @UniqueConstraint(name = "uq_admission_choice_programme", columnNames = {"application_id", "programme_id"})
 })
-public class AdmissionProgrammeChoice extends BaseEntity {
+public class AdmissionProgrammeChoice extends InstitutionScopedEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "application_id", nullable = false)
     private AdmissionApplication application;
@@ -34,6 +34,9 @@ public class AdmissionProgrammeChoice extends BaseEntity {
         this.application = application;
         this.programme = programme;
         this.priority = priority;
+        if (application.getInstitutionId() != null) {
+            assignInstitutionId(application.getInstitutionId());
+        }
     }
 
     public Programme getProgramme() { return programme; }

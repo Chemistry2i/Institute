@@ -9,6 +9,7 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.AuthActionTokenRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.security.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,7 +73,7 @@ public class AccountSecurityService {
         Role role = roles.findById(request.roleName())
             .orElseThrow(() -> new IllegalArgumentException("The selected role does not exist"));
         UserAccount user = new UserAccount(email, passwordEncoder.encode(createOpaqueToken()),
-            request.firstName().trim(), request.lastName().trim(), null);
+            request.firstName().trim(), request.lastName().trim(), TenantContext.requireInstitutionId());
         user.invite();
         user.getRoles().add(role);
         users.save(user);
@@ -130,6 +131,7 @@ public class AccountSecurityService {
     @Transactional
     public void sendLoginEmailCode(String challengeToken) {
         AuthActionToken challenge = usableToken(challengeToken, AuthActionPurpose.MFA_CHALLENGE);
+        requireCurrentInstitution(challenge.getUser());
         if (!challenge.getUser().isMfaEmailEnabled()) {
             throw new IllegalArgumentException("Email verification is not enabled for this account");
         }
@@ -143,6 +145,7 @@ public class AccountSecurityService {
     public UserAccount completeLoginMfa(String challengeToken, String method, String code) {
         AuthActionToken challenge = usableToken(challengeToken, AuthActionPurpose.MFA_CHALLENGE);
         UserAccount user = challenge.getUser();
+        requireCurrentInstitution(user);
         boolean valid = switch (method.toUpperCase(Locale.ROOT)) {
             case "EMAIL" -> user.isMfaEmailEnabled() && challenge.getCodeHash() != null
                 && matchesHash(code, challenge.getCodeHash());
@@ -243,6 +246,12 @@ public class AccountSecurityService {
     private UserAccount userByEmail(String email) {
         return users.findByEmailIgnoreCase(email)
             .orElseThrow(() -> new IllegalArgumentException("User account not found"));
+    }
+
+    private void requireCurrentInstitution(UserAccount user) {
+        if (!TenantContext.requireInstitutionId().equals(user.getInstitutionId())) {
+            throw new IllegalArgumentException("The authentication challenge is invalid or has expired");
+        }
     }
 
     private UUID actorId(String email) {

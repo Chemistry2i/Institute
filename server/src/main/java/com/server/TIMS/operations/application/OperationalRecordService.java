@@ -6,6 +6,7 @@ import com.server.TIMS.operations.domain.OperationalModule;
 import com.server.TIMS.operations.domain.OperationalRecord;
 import com.server.TIMS.operations.domain.OperationalStatus;
 import com.server.TIMS.operations.repository.OperationalRecordRepository;
+import com.server.TIMS.security.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,25 +28,32 @@ public class OperationalRecordService {
 
     @Transactional
     public OperationalDtos.Response create(OperationalModule module, OperationalDtos.CreateRequest request) {
-        if (records.existsByModuleAndReferenceIgnoreCase(module, request.reference())) {
+        var institutionId = TenantContext.requireInstitutionId();
+        if (records.existsByInstitutionIdAndModuleAndReferenceIgnoreCase(institutionId, module, request.reference())) {
             throw new IllegalArgumentException("Reference is already in use for this module");
         }
-        OperationalRecord record = records.save(new OperationalRecord(module, request.reference(), request.title(), request.subject(), request.context(), request.status(), request.amount()));
+        OperationalRecord record = new OperationalRecord(module, request.reference(), request.title(), request.subject(), request.context(), request.status(), request.amount());
+        record.assignInstitutionId(institutionId);
+        records.save(record);
         auditService.record(null, "CREATE", module.name(), record.getId().toString(), "Operational record created");
         return toResponse(record);
     }
 
     @Transactional(readOnly = true)
     public Page<OperationalDtos.Response> search(OperationalModule module, String query, Pageable pageable) {
+        var institutionId = TenantContext.requireInstitutionId();
         if (query == null || query.isBlank()) {
-            return records.findAll((root, criteriaQuery, criteriaBuilder) -> criteriaBuilder.equal(root.get("module"), module), pageable).map(this::toResponse);
+            return records.findAll((root, criteriaQuery, criteriaBuilder) -> criteriaBuilder.and(
+                criteriaBuilder.equal(root.get("institutionId"), institutionId),
+                criteriaBuilder.equal(root.get("module"), module)), pageable).map(this::toResponse);
         }
-        return records.findByModuleAndReferenceContainingIgnoreCaseOrModuleAndTitleContainingIgnoreCaseOrModuleAndSubjectContainingIgnoreCase(module, query, module, query, module, query, pageable).map(this::toResponse);
+        return records.search(institutionId, module, query, pageable).map(this::toResponse);
     }
 
     @Transactional
     public OperationalDtos.Response changeStatus(UUID id, OperationalStatus status) {
-        OperationalRecord record = records.findById(id).orElseThrow(() -> new IllegalArgumentException("Operational record not found"));
+        OperationalRecord record = records.findByIdAndInstitutionId(id, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Operational record not found"));
         record.changeStatus(status);
         auditService.record(null, "STATUS_CHANGE", record.getModule().name(), id.toString(), "Operational status changed to " + status);
         return toResponse(record);
@@ -53,11 +61,12 @@ public class OperationalRecordService {
 
     @Transactional(readOnly = true)
     public List<OperationalDtos.Summary> summaries() {
+        var institutionId = TenantContext.requireInstitutionId();
         return Arrays.stream(OperationalModule.values()).map(module -> new OperationalDtos.Summary(
             module,
-            records.countByModule(module),
-            records.countByModuleAndStatus(module, OperationalStatus.NEEDS_ATTENTION),
-            records.countByModuleAndStatus(module, OperationalStatus.APPROVED) + records.countByModuleAndStatus(module, OperationalStatus.PUBLISHED)
+            records.countByInstitutionIdAndModule(institutionId, module),
+            records.countByInstitutionIdAndModuleAndStatus(institutionId, module, OperationalStatus.NEEDS_ATTENTION),
+            records.countByInstitutionIdAndModuleAndStatus(institutionId, module, OperationalStatus.APPROVED) + records.countByInstitutionIdAndModuleAndStatus(institutionId, module, OperationalStatus.PUBLISHED)
         )).toList();
     }
 

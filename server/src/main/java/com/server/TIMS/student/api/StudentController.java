@@ -1,6 +1,7 @@
 package com.server.TIMS.student.api;
 
 import com.server.TIMS.student.application.StudentService;
+import com.server.TIMS.student.domain.StudentStatus;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,8 +34,10 @@ public class StudentController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('student:read')")
-    public Page<StudentDtos.Response> search(@RequestParam(required = false) String query, Pageable pageable) {
-        return studentService.search(query, pageable);
+    public Page<StudentDtos.Response> search(@RequestParam(required = false) String query,
+                                             @RequestParam(required = false) StudentStatus status,
+                                             Pageable pageable) {
+        return studentService.search(query, status, pageable);
     }
 
     @PatchMapping("/{id}/status")

@@ -48,12 +48,16 @@ import { ModuleLanding, OperationalModuleRoute } from './components/OperationalM
 import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentInformation, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
+import { LiveStudentDirectory } from './components/LiveStudentDirectory'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { UsersRolesPage } from './components/UsersRolesPage'
+import { LiveReportsOverview } from './components/LiveReportsOverview'
+import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
 import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffToken, type ApiCurrentUser } from './admissions-api'
 import {
   admissionsItems,
   attendanceItems,
+  administrationItems,
   examinationItems,
   financeItems,
   genericOperationalGroups,
@@ -403,7 +407,7 @@ function StudentManagementRoute() {
     { label: 'Lifecycle', href: '/students/lifecycle' },
     { label: 'Documents', href: '/students/documents' },
   ]} />
-  if (pathname === '/students/directory') return <StudentInformation />
+  if (pathname === '/students/directory') return <LiveStudentDirectory />
   if (pathname === '/students/placement') return <StudentPlacementPage />
   if (pathname === '/students/lifecycle') return <StudentLifecyclePage />
   if (pathname === '/students/documents') return <StudentDocumentsPage />
@@ -419,12 +423,18 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
+    <Route path="/reports" element={<LiveReportsOverview />} />
     <Route path="/registration/*" element={<OperationalModuleRoute basePath="/registration" items={registrationItems} />} />
     <Route path="/examinations/*" element={<OperationalModuleRoute basePath="/examinations" items={examinationItems} />} />
     <Route path="/finance/*" element={<OperationalModuleRoute basePath="/finance" items={financeItems} />} />
     <Route path="/timetabling/*" element={<OperationalModuleRoute basePath="/timetabling" items={timetablingItems} />} />
     <Route path="/attendance/*" element={<OperationalModuleRoute basePath="/attendance" items={attendanceItems} />} />
-    {genericOperationalGroups.map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
+    <Route path="/library/*" element={<LiveLibrary />} />
+    <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
+      ? <OfficialDocumentTemplates />
+      : <OperationalModuleRoute basePath="/administration" items={administrationItems} />} />
+    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration')
+      .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
     <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />
     <Route path="/settings/*" element={<SettingsWorkspace />} />

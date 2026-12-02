@@ -6,11 +6,14 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.PermissionRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.institution.domain.Institution;
+import com.server.TIMS.institution.repository.InstitutionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +36,7 @@ class BootstrapDataTest {
         RoleRepository roles = mock(RoleRepository.class);
         PermissionRepository permissions = mock(PermissionRepository.class);
         UserAccountRepository users = mock(UserAccountRepository.class);
+        InstitutionRepository institutions = mock(InstitutionRepository.class);
         PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
         List<Permission> allPermissions = List.of(
             new Permission("institution:write", "Manage institution"),
@@ -40,6 +44,9 @@ class BootstrapDataTest {
             new Permission("admissions:offer", "Issue offers")
         );
         UserAccount configuredAccount = new UserAccount("admin@example.org", "existing-hash", "Admin", "User", null);
+        Institution institution = mock(Institution.class);
+        UUID institutionId = UUID.randomUUID();
+        when(institution.getId()).thenReturn(institutionId);
 
         when(permissions.findById(anyString())).thenReturn(Optional.empty());
         when(permissions.save(any(Permission.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -49,13 +56,16 @@ class BootstrapDataTest {
         when(roles.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(users.findByEmailIgnoreCase("admin@example.org")).thenReturn(Optional.of(configuredAccount));
         when(users.save(any(UserAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(institutions.findByCodeIgnoreCase("MMI")).thenReturn(Optional.of(institution));
 
-        new BootstrapData().seed(roles, permissions, users, passwordEncoder, "admin@example.org", "local-password");
+        new BootstrapData().seed(roles, permissions, users, institutions, passwordEncoder,
+            "admin@example.org", "local-password");
 
         assertThat(configuredAccount.getRoles()).anySatisfy(role -> {
             assertThat(role.getName()).isEqualTo("SUPER_ADMINISTRATOR");
             assertThat(role.getPermissions()).containsAll(allPermissions);
         });
+        assertThat(configuredAccount.getInstitutionId()).isEqualTo(institutionId);
     }
 
     @Test
@@ -63,7 +73,10 @@ class BootstrapDataTest {
         RoleRepository roles = mock(RoleRepository.class);
         PermissionRepository permissions = mock(PermissionRepository.class);
         UserAccountRepository users = mock(UserAccountRepository.class);
+        InstitutionRepository institutions = mock(InstitutionRepository.class);
         PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        Institution institution = mock(Institution.class);
+        when(institution.getId()).thenReturn(UUID.randomUUID());
         when(permissions.findById(anyString())).thenReturn(Optional.empty());
         when(permissions.save(any(Permission.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(permissions.findAll()).thenReturn(List.of());
@@ -73,8 +86,10 @@ class BootstrapDataTest {
         when(passwordEncoder.encode("strong-password")).thenReturn("encoded-password");
         when(users.findByEmailIgnoreCase("new-admin@example.org")).thenReturn(Optional.empty());
         when(users.save(any(UserAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(institutions.findByCodeIgnoreCase("MMI")).thenReturn(Optional.of(institution));
 
-        new BootstrapData().seed(roles, permissions, users, passwordEncoder, "new-admin@example.org", "strong-password");
+        new BootstrapData().seed(roles, permissions, users, institutions, passwordEncoder,
+            "new-admin@example.org", "strong-password");
 
         verify(passwordEncoder).encode("strong-password");
         verify(users).save(any(UserAccount.class));
@@ -93,7 +108,8 @@ class BootstrapDataTest {
         when(roles.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(users.existsByRoles_Name("SUPER_ADMINISTRATOR")).thenReturn(false);
 
-        assertThatThrownBy(() -> new BootstrapData().seed(roles, permissions, users, mock(PasswordEncoder.class), "", ""))
+        assertThatThrownBy(() -> new BootstrapData().seed(roles, permissions, users, mock(InstitutionRepository.class),
+            mock(PasswordEncoder.class), "", ""))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("No Super Administrator exists");
     }

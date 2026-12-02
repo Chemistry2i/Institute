@@ -1,20 +1,22 @@
 package com.server.TIMS.admissions.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "admission_intakes")
-public class AdmissionIntake extends BaseEntity {
-    @Column(nullable = false, unique = true, length = 80)
+@Table(name = "admission_intakes", uniqueConstraints = @UniqueConstraint(
+    name = "uq_admission_intakes_institution_name", columnNames = {"institution_id", "name"}))
+public class AdmissionIntake extends InstitutionScopedEntity {
+    @Column(nullable = false, length = 80)
     private String name;
 
     @Column(name = "opens_on", nullable = false)

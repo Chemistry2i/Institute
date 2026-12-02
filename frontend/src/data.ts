@@ -347,6 +347,7 @@ export const administrationItems = [
   { label: 'Audit log', href: '/administration/audit-log', icon: ClipboardList, description: 'Inspect privileged actions with actor, timestamp, and resource context.' },
   { label: 'Jobs & integrations', href: '/administration/jobs-integrations', icon: ArrowRightLeft, description: 'Monitor background jobs, connector health, retries, and failures.' },
   { label: 'Imports & data quality', href: '/administration/imports', icon: FileText, description: 'Validate import batches and resolve data quality exceptions.' },
+  { label: 'Official document templates', href: '/administration/document-templates', icon: FileText, description: 'Design, publish, and issue versioned institutional PDFs.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
 export const genericOperationalGroups = [

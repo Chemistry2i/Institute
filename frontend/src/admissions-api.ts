@@ -1,4 +1,5 @@
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
+const institutionCode = import.meta.env.VITE_INSTITUTION_CODE ?? 'MMI'
 const staffTokenKey = 'tims-auth-access-token'
 export const applicantTokenKey = 'tims-applicant-access-token'
 export const applicantReferenceKey = 'tims-applicant-reference'
@@ -74,9 +75,84 @@ export type ApiCurrentUser = {
   roles: string[]
   institutionId: string | null
 }
+export type ApiStudentStatus = 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
+export type ApiStudent = {
+  id: string
+  studentNumber: string
+  firstName: string
+  lastName: string
+  email: string
+  programmeId: string
+  admissionYear: number
+  status: ApiStudentStatus
+}
+export type ApiOperationalSummary = {
+  module: string
+  total: number
+  needsAttention: number
+  approvedOrPublished: number
+}
+export type ApiLibraryCatalogue = {
+  id: string
+  title: string
+  author: string
+  isbn: string | null
+  publisher: string | null
+  subject: string | null
+  publicationYear: number | null
+  availableCopies: number
+}
+export type ApiLibraryCopy = { id: string; catalogueItemId: string; barcode: string; location: string; status: 'AVAILABLE' | 'ON_LOAN' | 'LOST' | 'REPAIR' }
+export type ApiLibraryLoan = {
+  id: string
+  barcode: string
+  title: string
+  studentNumber: string
+  studentName: string
+  issuedAt: string
+  dueOn: string
+  renewalCount: number
+  overdueDays: number
+}
+export type ApiLibraryClearance = { id: string; studentNumber: string; studentName: string; status: string; reason: string; checkedAt: string }
+export type ApiLibrarySummary = { catalogueTitles: number; availableCopies: number; activeLoans: number; overdueLoans: number }
+export type ApiDocumentTemplate = {
+  id: string
+  templateKey: string
+  version: number
+  name: string
+  documentTitle: string
+  institutionName: string
+  institutionAddress: string | null
+  logoUrl: string | null
+  headerText: string | null
+  bodyText: string
+  signatureLabel: string
+  footerText: string | null
+  status: 'DRAFT' | 'PUBLISHED'
+}
+export type ApiIssuedDocument = {
+  id: string
+  reference: string
+  templateId: string
+  templateName: string
+  templateVersion: number
+  studentId: string
+  studentNumber: string
+  studentName: string
+  issuedAt: string
+  template: ApiDocumentTemplate
+}
+
+function pageParams(page: number, size: number, sort?: string) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) })
+  if (sort) params.set('sort', sort)
+  return params
+}
 
 async function request<T>(path: string, init: RequestInit = {}, options: { applicantToken?: string; omitStaffToken?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers)
+  headers.set('X-Institution-Code', institutionCode)
   if (!(init.body instanceof FormData) && init.body !== undefined) headers.set('Content-Type', 'application/json')
   if (options.applicantToken) headers.set('X-Applicant-Token', options.applicantToken)
   const staffToken = options.omitStaffToken ? null : getStaffToken()
@@ -164,6 +240,31 @@ export const admissionsApi = {
   currentUser() {
     return request<ApiCurrentUser>('/auth/me')
   },
+  students(query = '', status: ApiStudentStatus | '', page = 0, size = 25, sort = 'studentNumber,asc') {
+    const params = new URLSearchParams({ page: String(page), size: String(size), sort })
+    if (query.trim()) params.set('query', query.trim())
+    if (status) params.set('status', status)
+    return request<ApiPage<ApiStudent>>(`/students?${params}`)
+  },
+  createStudent(student: {
+    studentNumber: string
+    firstName: string
+    lastName: string
+    email: string
+    programmeId: string
+    admissionYear: number
+  }) {
+    return request<ApiStudent>('/students', {
+      method: 'POST',
+      body: JSON.stringify(student),
+    })
+  },
+  changeStudentStatus(id: string, status: ApiStudentStatus) {
+    return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    })
+  },
   catalog() {
     return Promise.all([
       request<ApiProgramme[]>('/admissions/catalog/programmes', {}, { omitStaffToken: true }),
@@ -241,6 +342,7 @@ export const admissionsApi = {
   },
   async downloadStaffDocument(id: string, documentId: string) {
     const headers = new Headers()
+    headers.set('X-Institution-Code', institutionCode)
     const staffToken = getStaffToken()
     if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
     const response = await fetch(
@@ -274,6 +376,67 @@ export const admissionsApi = {
   },
   summary() {
     return request<ApiAdmissionsSummary>('/admissions/reports/summary')
+  },
+  operationalSummaries() {
+    return request<ApiOperationalSummary[]>('/reports/operational')
+  },
+  librarySummary() {
+    return request<ApiLibrarySummary>('/library/summary')
+  },
+  libraryCatalogue(query = '', page = 0, size = 25) {
+    const params = pageParams(page, size, 'title,asc')
+    if (query.trim()) params.set('query', query.trim())
+    return request<ApiPage<ApiLibraryCatalogue>>(`/library/catalogue?${params}`)
+  },
+  createLibraryTitle(payload: { title: string; author: string; isbn?: string; publisher?: string; subject?: string; publicationYear?: number }) {
+    return request<ApiLibraryCatalogue>('/library/catalogue', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  libraryCopies(catalogueId: string, page = 0, size = 50) {
+    return request<ApiPage<ApiLibraryCopy>>(`/library/catalogue/${encodeURIComponent(catalogueId)}/copies?${pageParams(page, size)}`)
+  },
+  addLibraryCopy(catalogueId: string, payload: { barcode: string; location: string }) {
+    return request<ApiLibraryCopy>(`/library/catalogue/${encodeURIComponent(catalogueId)}/copies`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  changeLibraryCopyStatus(id: string, status: ApiLibraryCopy['status']) {
+    return request<ApiLibraryCopy>(`/library/copies/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })
+  },
+  libraryLoans(page = 0, size = 25, overdue = false) {
+    const params = pageParams(page, size, 'dueOn,asc')
+    if (overdue) params.set('overdue', 'true')
+    return request<ApiPage<ApiLibraryLoan>>(`/library/loans?${params}`)
+  },
+  checkoutLibraryCopy(payload: { barcode: string; studentNumber: string }) {
+    return request<ApiLibraryLoan>('/library/loans', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  returnLibraryLoan(id: string) {
+    return request<ApiLibraryLoan>(`/library/loans/${encodeURIComponent(id)}/return`, { method: 'POST' })
+  },
+  renewLibraryLoan(id: string) {
+    return request<ApiLibraryLoan>(`/library/loans/${encodeURIComponent(id)}/renew`, { method: 'POST' })
+  },
+  libraryClearances(page = 0, size = 50) {
+    return request<ApiPage<ApiLibraryClearance>>(`/library/clearances?${pageParams(page, size, 'checkedAt,desc')}`)
+  },
+  checkLibraryClearance(studentNumber: string) {
+    return request<ApiLibraryClearance>('/library/clearances', { method: 'POST', body: JSON.stringify({ studentNumber }) })
+  },
+  documentTemplates(page = 0, size = 100) {
+    return request<ApiPage<ApiDocumentTemplate>>(`/documents/templates?${pageParams(page, size, 'templateKey,asc')}`)
+  },
+  createDocumentTemplate(payload: Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'>) {
+    return request<ApiDocumentTemplate>('/documents/templates', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateDocumentTemplate(id: string, payload: Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'>) {
+    return request<ApiDocumentTemplate>(`/documents/templates/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  publishDocumentTemplate(id: string) {
+    return request<{ id: string; status: string }>(`/documents/templates/${encodeURIComponent(id)}/publish`, { method: 'POST' })
+  },
+  issueDocument(templateId: string, studentNumber: string) {
+    return request<ApiIssuedDocument>('/documents/issued', { method: 'POST', body: JSON.stringify({ templateId, studentNumber }) })
+  },
+  issuedDocuments(page = 0, size = 50) {
+    return request<ApiPage<ApiIssuedDocument>>(`/documents/issued?${pageParams(page, size, 'issuedAt,desc')}`)
   },
 }
 

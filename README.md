@@ -211,6 +211,9 @@ Permissions should be configurable rather than permanently tied to role names.
 | Zod | Form and data validation |
 | Axios | HTTP communication |
 | SweetAlert2 | Alerts and confirmations |
+| jsPDF | Browser-generated official PDF documents |
+| SheetJS (`xlsx`) | Catalogue spreadsheet import and export |
+| Papa Parse | Catalogue CSV imports |
 
 ### Backend
 
@@ -426,6 +429,7 @@ Create a `.env` file:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8080/api/v1
+VITE_INSTITUTION_CODE=MMI
 ```
 
 Start the development server:
@@ -468,7 +472,21 @@ npm install
 npm run dev
 ```
 
-The frontend runs at `http://localhost:3000` and proxies `/api/v1` to the backend at `http://localhost:8080`. For a persistent MySQL deployment, configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `JWT_SECRET`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `ADMISSIONS_DOCUMENT_DIRECTORY`. Use a unique random JWT secret and strong bootstrap password; do not use development defaults in production. Flyway migrations are present; enable them with `FLYWAY_ENABLED=true` for a deployment that uses the migration-managed schema, and configure an appropriate `DDL_AUTO` value such as `validate`.
+The frontend runs at `http://localhost:3000` and proxies `/api/v1` to the backend at `http://localhost:8080`. `VITE_INSTITUTION_CODE` selects the tenant for public admissions and sign-in; authenticated staff requests use the tenant assigned to their account. For a persistent MySQL deployment, configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `JWT_SECRET`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `ADMISSIONS_DOCUMENT_DIRECTORY`. Use a unique random JWT secret and strong bootstrap password; do not use development defaults in production. For a new empty database, enable Flyway with `FLYWAY_ENABLED=true` and set `DDL_AUTO=validate`. Do not simply enable Flyway on an existing non-Flyway database: back it up, confirm its schema matches migrations V1–V7, and baseline it at version 7 before applying V8–V10. V8 assigns existing application data and user accounts to the initial MMI institution; V9 adds institution-consistent foreign keys for relationships between tenant-owned records; V10 adds the library catalogue/circulation and official-document tables. The initial institution’s name, timezone, and currency can be updated later through institution settings.
+
+### Current end-to-end workflows
+
+1. **Tenant and staff setup:** configure `VITE_INSTITUTION_CODE`, apply the database migrations using the safe procedure above, provision the first administrator, then invite staff and grant only the permissions needed for their work. Staff tenant scope comes from their account; public requests use the configured institution code.
+2. **Academic setup:** create programmes, course units, and academic periods using the persistent academic APIs.
+3. **Admissions:** an applicant selects an open intake and programme choices, submits an application, then tracks it and uploads documents using the applicant access token. Admissions staff review applications, verify required documents, issue an offer, and record enrollment clearance. The applicant accepts or declines the offer; eligible accepted applicants can then be matriculated into a student record.
+4. **Student records:** `/students/directory` reads, searches, filters, sorts, creates, and updates status on backend student records. CSV imports validate against active programme codes and create records individually; successful rows are not rolled back if a later row fails. CSV and JSON exports include all server pages matching the current search and status filters. Other student subpages still need persistent APIs.
+5. **Student registration:** staff can register an active student in an active course and period and view that student's registrations. Registration currently enforces duplicate and 30-credit checks; broader institutional policies are not implemented yet.
+6. **Library:** `/library/catalogue` manages bibliographic titles and physical copies; circulation supports 14-day loans, a single renewal, returns, overdue tracking, and clearance checks. CSV and Excel imports accept `title` and `author`, plus optional `isbn`, `publisher`, `subject`, `publicationYear`, `barcode`/`barcodes`, and `location` columns. Imports are capped at 500 rows and report partial failures; exports include all matching catalogue pages. Overdue fees are not calculated until an institution configures a fine schedule and finance integration.
+7. **Official documents:** `/administration/document-templates` supports editable drafts, immutable published versions, student-specific issuance, an audit register, print, and browser-generated branded PDFs with a reference, signature area, and footer. Supported placeholders are `{{studentName}}`, `{{studentNumber}}`, `{{issuedDate}}`, and `{{documentReference}}`.
+8. **Reporting and export:** admissions application exports include all matching server pages. The `/reports` overview reads live admissions totals and generic operational-record summaries; the latter are not full finance, attendance, or academic-outcome reports.
+9. **Release workflow:** validate a backup and migration plan in staging, apply migrations, run tenant-isolation and permission tests, exercise applicant-to-matriculation, registration, library, and document issuance flows, check restore procedures, then deploy and monitor.
+
+The workflow is **not yet complete across all modules**. Faculties/departments/curricula/grading, full student lifecycle, add/drop and approval policies, teaching/assessment, finance, campus services, detailed reporting, and several administration workflows still need persistent APIs, connected screens, and end-to-end tests. Library fine payments are not integrated with finance, and PDFs are rendered in the browser rather than digitally signed by the server. Migration V10 is authored but has not been applied to any database.
 
 Docker Compose integration is disabled by default. To use the bundled MySQL service instead of an existing local server, set `DOCKER_COMPOSE_ENABLED=true`; it publishes container port `3306` on host port `3306` for Spring Boot readiness and JDBC connection discovery. This development mapping is exposed on host interfaces; do not use it with the sample credentials on an untrusted network.
 

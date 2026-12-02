@@ -1,17 +1,19 @@
 package com.server.TIMS.academic.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "academic_periods")
-public class AcademicPeriod extends BaseEntity {
+@Table(name = "academic_periods", uniqueConstraints = @UniqueConstraint(
+    name = "uq_academic_periods_institution_period", columnNames = {"institution_id", "academic_year", "semester"}))
+public class AcademicPeriod extends InstitutionScopedEntity {
     @Column(name = "academic_year", nullable = false, length = 9)
     private String academicYear;
 

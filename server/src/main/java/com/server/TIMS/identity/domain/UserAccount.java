@@ -29,7 +29,7 @@ public class UserAccount extends BaseEntity {
     @Column(name = "last_name", nullable = false, length = 80)
     private String lastName;
 
-    @Column(name = "institution_id", length = 36)
+    @Column(name = "institution_id", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private java.util.UUID institutionId;
 
@@ -76,6 +76,14 @@ public class UserAccount extends BaseEntity {
     public boolean isMfaTotpEnabled() { return mfaTotpEnabled; }
     public String getTotpSecret() { return totpSecret; }
     public Set<Role> getRoles() { return roles; }
+
+    public void assignInstitutionId(java.util.UUID institutionId) {
+        java.util.Objects.requireNonNull(institutionId, "institutionId");
+        if (this.institutionId != null && !this.institutionId.equals(institutionId)) {
+            throw new IllegalStateException("A user account cannot be reassigned to another institution");
+        }
+        this.institutionId = institutionId;
+    }
 
     public boolean isMfaEnabled() {
         return mfaEmailEnabled || mfaTotpEnabled;

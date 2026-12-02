@@ -1,0 +1,45 @@
+package com.server.TIMS.admissions.repository;
+
+import com.server.TIMS.admissions.domain.AdmissionApplication;
+import com.server.TIMS.admissions.domain.AdmissionDocumentStatus;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.data.domain.PageRequest;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest
+class AdmissionApplicationTenantRepositoryTest {
+    @Autowired
+    private AdmissionApplicationRepository applications;
+
+    @Test
+    void lookupAndSearchOnlyReturnApplicationsForTheRequestedInstitution() {
+        UUID firstInstitutionId = UUID.randomUUID();
+        UUID secondInstitutionId = UUID.randomUUID();
+        AdmissionApplication firstApplication = application("APP-2026-001", "Alex", firstInstitutionId);
+        AdmissionApplication secondApplication = application("APP-2026-002", "Alex", secondInstitutionId);
+        applications.saveAndFlush(firstApplication);
+        applications.saveAndFlush(secondApplication);
+
+        assertThat(applications.findByIdAndInstitutionId(secondApplication.getId(), firstInstitutionId))
+            .isEmpty();
+        assertThat(applications.search(firstInstitutionId, "Alex", null, null, null, null,
+            AdmissionDocumentStatus.VERIFIED, PageRequest.of(0, 10)).getContent())
+            .extracting(AdmissionApplication::getId)
+            .containsExactly(firstApplication.getId());
+    }
+
+    private AdmissionApplication application(String reference, String firstName, UUID institutionId) {
+        AdmissionApplication application = new AdmissionApplication(
+            reference, "token-hash", firstName, null, "Doe", reference + "@example.org", "+256700000000",
+            LocalDate.of(2000, 1, 1), "OTHER", "Ugandan", null, "Kampala", "Pat", null, "Doe",
+            "Parent", "+256700000001", null, "Previous School", "A-Level", 2024, "August 2026", "DAY");
+        application.assignInstitutionId(institutionId);
+        return application;
+    }
+}

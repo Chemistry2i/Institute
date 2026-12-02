@@ -3,7 +3,6 @@ package com.server.TIMS.security;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -28,11 +27,7 @@ public class UserAccountDetailsService implements UserDetailsService {
             Stream.of(new SimpleGrantedAuthority("ROLE_" + role.getName())),
             role.getPermissions().stream().map(permission -> new SimpleGrantedAuthority(permission.getCode()))
         )).toList();
-        return User.withUsername(account.getEmail())
-            .password(account.getPasswordHash())
-            .authorities(authorities)
-            .disabled(!account.isActive())
-            .build();
+        return TenantUserDetails.from(account, authorities);
     }
 
     public UserDetails loadById(UUID userId) throws UsernameNotFoundException {

@@ -5,6 +5,7 @@ import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -19,13 +20,20 @@ class AcademicServiceTest {
         ProgrammeRepository programmes = mock(ProgrammeRepository.class);
         CourseUnitRepository courses = mock(CourseUnitRepository.class);
         AcademicPeriodRepository periods = mock(AcademicPeriodRepository.class);
-        when(programmes.existsById(org.mockito.ArgumentMatchers.any())).thenReturn(false);
+        UUID institutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        when(programmes.findByIdAndInstitutionId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(institutionId)))
+            .thenReturn(java.util.Optional.empty());
 
         AcademicService service = new AcademicService(programmes, courses, periods, mock(AuditService.class));
         var request = new AcademicDtos.CreateCourseRequest("CSC 101", "Introduction to Computing", 4, UUID.randomUUID());
 
-        assertThatThrownBy(() -> service.createCourse(request))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Programme not found");
+        try {
+            assertThatThrownBy(() -> service.createCourse(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Programme not found");
+        } finally {
+            TenantContext.clear();
+        }
     }
 }

@@ -7,4 +7,6 @@ import java.util.UUID;
 
 public interface InstitutionRepository extends JpaRepository<Institution, UUID> {
     boolean existsByCodeIgnoreCase(String code);
+    java.util.Optional<Institution> findByCodeIgnoreCase(String code);
+    java.util.Optional<Institution> findByCodeIgnoreCaseAndActiveTrue(String code);
 }

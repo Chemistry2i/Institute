@@ -4,7 +4,9 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.security.JwtService;
+import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.AuthenticationManager;
 
 import java.util.Optional;
@@ -23,18 +25,50 @@ class AuthServiceTest {
         JwtService jwtService = mock(JwtService.class);
         AuditService auditService = mock(AuditService.class);
         AccountSecurityService accountSecurityService = mock(AccountSecurityService.class);
-        UserAccount user = new UserAccount("admin@example.com", "hash", "System", "Admin", null);
-        UUID userId = user.getId();
+        UUID institutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        UUID userId = UUID.randomUUID();
+        UserAccount user = mock(UserAccount.class);
+        when(user.getId()).thenReturn(userId);
+        when(user.getEmail()).thenReturn("admin@example.com");
+        when(user.getInstitutionId()).thenReturn(institutionId);
         when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         when(jwtService.issue(userId, "admin@example.com")).thenReturn("token");
 
         AuthService service = new AuthService(authenticationManager, users, jwtService, auditService,
             accountSecurityService, java.time.Duration.ofMinutes(15));
-        var response = service.login(new com.server.TIMS.identity.api.AuthDtos.LoginRequest("admin@example.com", "password"));
+        com.server.TIMS.identity.api.AuthDtos.LoginResponse response;
+        try {
+            response = service.login(new com.server.TIMS.identity.api.AuthDtos.LoginRequest("admin@example.com", "password"));
+        } finally {
+            TenantContext.clear();
+        }
 
         assertThat(response.accessToken()).isEqualTo("token");
         assertThat(response.tokenType()).isEqualTo("Bearer");
         assertThat(response.expiresInSeconds()).isEqualTo(900);
         org.mockito.Mockito.verify(authenticationManager).authenticate(any());
+    }
+
+    @Test
+    void rejectsLoginWhenSelectedInstitutionDoesNotOwnTheAccount() {
+        AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        UUID selectedInstitutionId = UUID.randomUUID();
+        UUID accountInstitutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(selectedInstitutionId);
+        UserAccount user = new UserAccount("admin@example.com", "hash", "System", "Admin", accountInstitutionId);
+        when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
+        AuthService service = new AuthService(authenticationManager, users, mock(JwtService.class),
+            mock(AuditService.class), mock(AccountSecurityService.class), java.time.Duration.ofMinutes(15));
+
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                service.login(new com.server.TIMS.identity.api.AuthDtos.LoginRequest("admin@example.com", "password")))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessage("Invalid credentials");
+        } finally {
+            TenantContext.clear();
+        }
     }
 }

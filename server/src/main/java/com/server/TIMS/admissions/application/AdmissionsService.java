@@ -14,6 +14,7 @@ import com.server.TIMS.admissions.repository.AdmissionApplicationRepository;
 import com.server.TIMS.admissions.repository.AdmissionDocumentRepository;
 import com.server.TIMS.admissions.repository.AdmissionIntakeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.student.domain.Student;
@@ -62,7 +63,7 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.ProgrammeOption> publicProgrammes() {
-        return programmes.findAll().stream().filter(Programme::isActive)
+        return programmes.findAllByInstitutionId(TenantContext.requireInstitutionId()).stream().filter(Programme::isActive)
             .map(programme -> new AdmissionsDtos.ProgrammeOption(programme.getId(), programme.getCode(), programme.getName(), programme.getFaculty()))
             .toList();
     }
@@ -70,20 +71,22 @@ public class AdmissionsService {
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.IntakeResponse> publicIntakes() {
         LocalDate today = LocalDate.now();
-        return intakes.findByActiveTrueAndOpensOnLessThanEqualAndClosesOnGreaterThanEqualOrderByOpensOnAsc(today, today)
+        return intakes.findByInstitutionIdAndActiveTrueAndOpensOnLessThanEqualAndClosesOnGreaterThanEqualOrderByOpensOnAsc(
+            TenantContext.requireInstitutionId(), today, today)
             .stream().map(this::toResponse).toList();
     }
 
     @Transactional
     public AdmissionsDtos.ApplicationCreatedResponse submit(AdmissionsDtos.ApplicationSubmissionRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
         LocalDate today = LocalDate.now();
-        boolean intakeOpen = intakes.findByActiveTrueAndOpensOnLessThanEqualAndClosesOnGreaterThanEqualOrderByOpensOnAsc(today, today)
+        boolean intakeOpen = intakes.findByInstitutionIdAndActiveTrueAndOpensOnLessThanEqualAndClosesOnGreaterThanEqualOrderByOpensOnAsc(institutionId, today, today)
             .stream().anyMatch(intake -> intake.getName().equals(request.intake()));
         if (!intakeOpen) throw new IllegalArgumentException("The selected admissions intake is not open");
         if (request.programmeChoices().stream().distinct().count() != request.programmeChoices().size()) {
             throw new IllegalArgumentException("Programme choices must be unique");
         }
-        List<Programme> choices = request.programmeChoices().stream().map(id -> programmes.findById(id)
+        List<Programme> choices = request.programmeChoices().stream().map(id -> programmes.findByIdAndInstitutionId(id, institutionId)
             .filter(Programme::isActive).orElseThrow(() -> new IllegalArgumentException("A selected programme is not available"))).toList();
 
         String accessToken = createToken();
@@ -96,6 +99,7 @@ public class AdmissionsService {
             request.previousInstitution().trim(), request.qualification().trim(), request.completionYear(),
             request.intake().trim(), request.studyMode().trim()
         );
+        application.assignInstitutionId(institutionId);
         for (int index = 0; index < choices.size(); index++) application.addChoice(choices.get(index), index + 1);
         request.academicResults().forEach(result -> application.addAcademicResult(
             result.subject().trim(), result.grade().trim(), result.examinationBody().trim()));
@@ -109,7 +113,7 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public AdmissionsDtos.ApplicationResponse applicantApplication(String reference, String token) {
-        AdmissionApplication application = applications.findByReference(reference)
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
         return toResponse(application);
@@ -156,7 +160,7 @@ public class AdmissionsService {
 
     @Transactional
     public AdmissionsDtos.ApplicationResponse applicantOfferResponse(AdmissionsDtos.OfferResponseRequest request, String token) {
-        AdmissionApplication application = applications.findByReference(request.reference())
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(request.reference(), TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
         if (application.getStage() != AdmissionStage.OFFER_ISSUED) throw new IllegalArgumentException("There is no active offer to respond to");
@@ -174,7 +178,7 @@ public class AdmissionsService {
     @Transactional(readOnly = true)
     public Page<AdmissionsDtos.ApplicationResponse> search(String query, AdmissionStage stage, String intake,
                                                             UUID programmeId, String queue, Pageable pageable) {
-        return applications.search(blankToNull(query), stage, blankToNull(intake), programmeId,
+        return applications.search(TenantContext.requireInstitutionId(), blankToNull(query), stage, blankToNull(intake), programmeId,
             blankToNull(queue), AdmissionDocumentStatus.VERIFIED, pageable).map(this::toResponse);
     }
 
@@ -279,19 +283,26 @@ public class AdmissionsService {
 
     @Transactional
     public AdmissionsDtos.ApplicationResponse matriculate(UUID id, String actorEmail) {
-        AdmissionApplication application = findApplication(id);
+        AdmissionApplication application = applications.findForUpdateByIdAndInstitutionId(id, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
+        if (application.getStage() == AdmissionStage.ENROLLED && application.getStudentId() != null) {
+            return toResponse(application);
+        }
         boolean requiredDocumentsVerified = application.getDocuments().stream()
             .filter(AdmissionDocument::isRequired).allMatch(document -> document.getStatus() == AdmissionDocumentStatus.VERIFIED);
         if (application.getStage() != AdmissionStage.ACCEPTED || !application.isIdentityVerified()
             || !application.isFeesCleared() || !requiredDocumentsVerified || application.getOfferedChoice() == null) {
             throw new IllegalArgumentException("Identity, fees, offer acceptance, and every required document must be cleared before enrollment");
         }
-        if (students.existsByEmailIgnoreCase(application.getEmail())) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, application.getEmail())) {
             throw new IllegalArgumentException("A student record already exists for this applicant email");
         }
         String studentNumber = "STU-" + LocalDate.now().getYear() + "-" + application.getReference().substring(application.getReference().length() - 12);
-        Student student = students.save(new Student(studentNumber, application.getFirstName(), application.getLastName(),
-            application.getEmail(), application.getOfferedChoice().getProgramme().getId(), LocalDate.now().getYear()));
+        Student student = new Student(studentNumber, application.getFirstName(), application.getLastName(),
+            application.getEmail(), application.getOfferedChoice().getProgramme().getId(), LocalDate.now().getYear());
+        student.assignInstitutionId(institutionId);
+        students.save(student);
         application.setStudentId(student.getId());
         application.changeStage(AdmissionStage.ENROLLED);
         application.record("Matriculated as " + studentNumber, "STAFF", actorId(actorEmail));
@@ -302,8 +313,10 @@ public class AdmissionsService {
 
     @Transactional
     public AdmissionsDtos.IntakeResponse createIntake(AdmissionsDtos.IntakeRequest request, String actorEmail) {
-        if (intakes.existsByNameIgnoreCase(request.name().trim())) throw new IllegalArgumentException("An intake with that name already exists");
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (intakes.existsByInstitutionIdAndNameIgnoreCase(institutionId, request.name().trim())) throw new IllegalArgumentException("An intake with that name already exists");
         AdmissionIntake intake = new AdmissionIntake(request.name().trim(), request.opensOn(), request.closesOn(), request.active());
+        intake.assignInstitutionId(institutionId);
         addIntakeCapacities(intake, request.programmeCapacities());
         intakes.save(intake);
         auditService.record(actorId(actorEmail), "CREATE", "ADMISSION_INTAKE", intake.getId().toString(), intake.getName());
@@ -312,9 +325,10 @@ public class AdmissionsService {
 
     @Transactional
     public AdmissionsDtos.IntakeResponse updateIntake(UUID id, AdmissionsDtos.IntakeRequest request, String actorEmail) {
-        AdmissionIntake intake = intakes.findById(id).orElseThrow(() -> new IllegalArgumentException("Admissions intake not found"));
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionIntake intake = intakes.findByIdAndInstitutionId(id, institutionId).orElseThrow(() -> new IllegalArgumentException("Admissions intake not found"));
         String normalizedName = request.name().trim();
-        if (intakes.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
+        if (intakes.existsByInstitutionIdAndNameIgnoreCaseAndIdNot(institutionId, normalizedName, id)) {
             throw new IllegalArgumentException("An intake with that name already exists");
         }
         intake.update(normalizedName, request.opensOn(), request.closesOn(), request.active());
@@ -325,11 +339,12 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.IntakeResponse> intakes() {
-        return intakes.findAllByOrderByOpensOnDesc().stream().map(this::toResponse).toList();
+        return intakes.findAllByInstitutionIdOrderByOpensOnDesc(TenantContext.requireInstitutionId()).stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public Path documentPath(UUID applicationId, UUID documentId) {
+        findApplication(applicationId);
         AdmissionDocument document = documents.findByIdAndApplicationId(documentId, applicationId)
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
         if (document.getStorageKey() == null) throw new IllegalArgumentException("No file is attached to this document");
@@ -338,20 +353,22 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public AdmissionsDtos.SummaryResponse summary() {
-        List<AdmissionApplication> all = applications.findAllByOrderByCreatedAtDesc();
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<AdmissionApplication> all = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId);
         List<AdmissionsDtos.StageCount> stageCounts = java.util.Arrays.stream(AdmissionStage.values())
-            .map(stage -> new AdmissionsDtos.StageCount(stage, applications.countByStage(stage))).toList();
+            .map(stage -> new AdmissionsDtos.StageCount(stage, applications.countByInstitutionIdAndStage(institutionId, stage))).toList();
         List<AdmissionsDtos.IntakeCount> intakeCounts = all.stream().map(AdmissionApplication::getIntake).distinct()
-            .sorted().map(intake -> new AdmissionsDtos.IntakeCount(intake, applications.countByIntake(intake))).toList();
+            .sorted().map(intake -> new AdmissionsDtos.IntakeCount(intake, applications.countByInstitutionIdAndIntake(institutionId, intake))).toList();
         return new AdmissionsDtos.SummaryResponse(all.size(), stageCounts, intakeCounts);
     }
 
     private AdmissionApplication findApplication(UUID id) {
-        return applications.findById(id).orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
+        return applications.findByIdAndInstitutionId(id, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
     }
 
     private AdmissionApplication documentApplication(AdmissionDocument document) {
-        return applications.findById(document.getApplicationId()).orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
+        return findApplication(document.getApplicationId());
     }
 
     private void verifyApplicantToken(AdmissionApplication application, String token) {
@@ -382,7 +399,7 @@ public class AdmissionsService {
             byte[] random = new byte[6];
             RANDOM.nextBytes(random);
             reference = "APP-" + LocalDate.now().getYear() + "-" + HexFormat.of().formatHex(random).toUpperCase();
-        } while (applications.existsByReference(reference));
+        } while (applications.existsByInstitutionIdAndReference(TenantContext.requireInstitutionId(), reference));
         return reference;
     }
 
@@ -409,7 +426,7 @@ public class AdmissionsService {
             throw new IllegalArgumentException("A programme can only have one capacity entry per intake");
         }
         for (AdmissionsDtos.IntakeCapacityRequest capacity : capacities) {
-            Programme programme = programmes.findById(capacity.programmeId()).filter(Programme::isActive)
+            Programme programme = programmes.findByIdAndInstitutionId(capacity.programmeId(), TenantContext.requireInstitutionId()).filter(Programme::isActive)
                 .orElseThrow(() -> new IllegalArgumentException("A capacity programme is not available"));
             intake.addProgrammeCapacity(programme, capacity.seatCapacity());
         }
@@ -459,7 +476,7 @@ public class AdmissionsService {
             intake.getClosesOn(), intake.isActive(), intake.getProgrammeCapacities().stream()
                 .map(capacity -> new AdmissionsDtos.IntakeCapacityResponse(capacity.getProgramme().getId(),
                     capacity.getProgramme().getCode(), capacity.getProgramme().getName(), capacity.getSeatCapacity(),
-                    applications.countByIntakeAndProgramme(intake.getName(), capacity.getProgramme().getId())))
+                        applications.countByIntakeAndProgramme(TenantContext.requireInstitutionId(), intake.getName(), capacity.getProgramme().getId())))
                 .toList());
     }
 }

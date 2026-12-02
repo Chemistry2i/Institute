@@ -1,6 +1,6 @@
 package com.server.TIMS.registration.domain;
 
-import com.server.TIMS.common.domain.BaseEntity;
+import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,7 +13,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "course_registrations")
-public class CourseRegistration extends BaseEntity {
+public class CourseRegistration extends InstitutionScopedEntity {
     @Column(name = "student_id", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID studentId;
