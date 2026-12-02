@@ -5,6 +5,8 @@ import com.server.TIMS.finance.application.FinanceService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class StudentFinanceSelfService {
     private final CurrentStudentProvider currentStudent;
@@ -21,5 +23,10 @@ public class StudentFinanceSelfService {
             throw new IllegalArgumentException("Currency must be a three-letter uppercase code");
         }
         return finance.statement(currentStudent.currentStudent().getId(), currency);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FinanceDtos.PaymentResponse> myReceipts() {
+        return finance.payments(currentStudent.currentStudent().getId());
     }
 }

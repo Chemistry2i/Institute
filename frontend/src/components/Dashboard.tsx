@@ -203,6 +203,7 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
       ? [
         { label: 'Review my registrations', href: '/student/registrations', permission: 'student:self:read', icon: BookOpenIcon },
         { label: 'View my published results', href: '/student/results', permission: 'student:self:read', icon: GraduationCap },
+        { label: 'View my finance statement', href: '/student/finance', permission: 'finance:self:read', icon: CreditCard },
         { label: 'Update my profile', href: '/student/profile', permission: 'student:self:profile:read', icon: UserRound },
         { label: 'Manage notification preferences', href: '/student/notifications', permission: 'communications:self:preferences', icon: ShieldCheck },
       ]
@@ -222,7 +223,7 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
               ? 'Tutor groups and support queues require tutor-scoped assignments.'
               : 'Institution metrics could not be loaded.',
       actionsMessage: role === 'Student'
-        ? 'Review registrations and published results, update your profile, or manage email notification preferences.'
+        ? 'Review registrations and published results, check your finance statement, update your profile, or manage email notification preferences.'
         : role === 'Parent / Sponsor'
           ? 'Sponsor pages are unavailable until a student relationship and consent are verified.'
           : role === 'Lecturer'

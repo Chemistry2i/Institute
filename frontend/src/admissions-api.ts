@@ -707,6 +707,9 @@ export const admissionsApi = {
   myFinanceStatement(currency:string) {
     return request<ApiAccountStatement>(`/students/me/finance-statement?currency=${encodeURIComponent(currency)}`)
   },
+  myFinanceReceipts() {
+    return request<ApiPayment[]>('/students/me/finance-receipts')
+  },
   createFinanceAdjustment(payload:{studentId:string;currency:string;amount:number;type:'CREDIT'|'DEBIT';reason:string;idempotencyKey:string}) {
     return request<ApiAdjustment>('/finance/adjustments',{method:'POST',body:JSON.stringify(payload)})
   },

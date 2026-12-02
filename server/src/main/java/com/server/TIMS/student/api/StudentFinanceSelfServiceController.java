@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/students/me")
 public class StudentFinanceSelfServiceController {
@@ -21,5 +23,11 @@ public class StudentFinanceSelfServiceController {
     @PreAuthorize("hasAuthority('finance:self:read')")
     public FinanceDtos.AccountStatement statement(@RequestParam String currency) {
         return selfService.myStatement(currency);
+    }
+
+    @GetMapping("/finance-receipts")
+    @PreAuthorize("hasAuthority('finance:self:read')")
+    public List<FinanceDtos.PaymentResponse> receipts() {
+        return selfService.myReceipts();
     }
 }

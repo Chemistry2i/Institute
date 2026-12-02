@@ -42,4 +42,17 @@ class StudentFinanceSelfServiceTest {
             .hasMessage("Currency must be a three-letter uppercase code");
         verifyNoInteractions(currentStudent, finance);
     }
+
+    @Test
+    void readsReceiptsForTheLinkedStudent() {
+        UUID studentId = UUID.randomUUID();
+        Student student = mock(Student.class);
+        when(currentStudent.currentStudent()).thenReturn(student);
+        when(student.getId()).thenReturn(studentId);
+        List<FinanceDtos.PaymentResponse> receipts = List.of();
+        when(finance.payments(studentId)).thenReturn(receipts);
+
+        assertThat(selfService.myReceipts()).isSameAs(receipts);
+        verify(finance).payments(studentId);
+    }
 }

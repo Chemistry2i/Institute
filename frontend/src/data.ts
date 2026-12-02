@@ -34,6 +34,7 @@ export type Permission =
   | 'student:self:profile:read'
   | 'student:self:profile:write'
   | 'student:self:read'
+  | 'finance:self:read'
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
   | 'documents:self:request'
@@ -199,6 +200,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
   { label: 'My registrations', href: '/student/registrations', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
+  { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My profile', href: '/student/profile', icon: UserRound, permission: 'student:self:profile:read' },
   { label: 'Notification preferences', href: '/student/notifications', icon: Bell, permission: 'communications:self:preferences' },
 ]
@@ -631,6 +633,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/profile': { eyebrow: 'My account', title: 'Student profile', description: 'Update your contact and next-of-kin details while reviewing your verified identity information.' },
   '/student/registrations': { eyebrow: 'My studies', title: 'Course registration history', description: 'Review your course registrations and their status across academic periods.' },
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
+  '/student/finance': { eyebrow: 'My account', title: 'Finance statement and receipts', description: 'Review your account balance, posted activity, and recorded payment receipts.' },
   '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose whether institutional email notifications may be queued for your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },
