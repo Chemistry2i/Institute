@@ -247,6 +247,7 @@ export type ApiAuditEvent = {
 export type ApiInstitutionReport = {
   students:number; activeStudents:number; applications:number; invoices:number; overdueLoans:number
   queuedNotifications:number; failedNotifications:number; sentNotifications:number
+  staff:number; registeredStudents:number; publishedResults:number
   admissionsByStage:Record<string, number>
 }
 export type ApiNotification = {

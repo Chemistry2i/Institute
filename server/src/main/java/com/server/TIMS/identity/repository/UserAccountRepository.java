@@ -16,6 +16,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     boolean existsByRoles_Name(String roleName);
     Optional<UserAccount> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Page<UserAccount> findAllByInstitutionId(UUID institutionId, Pageable pageable);
+    long countByInstitutionId(UUID institutionId);
 
     @Query("""
         select user from UserAccount user

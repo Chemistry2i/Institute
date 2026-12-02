@@ -6,6 +6,7 @@ import { demoDataChangedEvent, readModuleRows } from '../demo-store'
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UsersRound, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { admissionsApi, type ApiInstitutionReport } from '../admissions-api'
 
 type RoleWorkspaceConfig = {
   title: string
@@ -195,6 +196,9 @@ export function Dashboard() {
   const [priorityArea, setPriorityArea] = useState<PriorityArea>('All areas')
   const [priorities, setPriorities] = useState(readDashboardPriorities)
   const [systemRows, setSystemRows] = useState(() => readModuleRows('/administration', moduleRows['/administration'] ?? []))
+  const [institutionReport, setInstitutionReport] = useState<ApiInstitutionReport | null>(null)
+  const [institutionReportError, setInstitutionReportError] = useState('')
+  const [institutionReportLoading, setInstitutionReportLoading] = useState(false)
 
   useEffect(() => {
     const refresh = () => {
@@ -204,6 +208,18 @@ export function Dashboard() {
     window.addEventListener(demoDataChangedEvent, refresh)
     return () => window.removeEventListener(demoDataChangedEvent, refresh)
   }, [])
+
+  useEffect(() => {
+    if (roleWorkspace) return
+    let active = true
+    setInstitutionReportLoading(true)
+    setInstitutionReportError('')
+    void admissionsApi.institutionalReport()
+      .then((report) => { if (active) setInstitutionReport(report) })
+      .catch((error) => { if (active) setInstitutionReportError(error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.') })
+      .finally(() => { if (active) setInstitutionReportLoading(false) })
+    return () => { active = false }
+  }, [roleWorkspace])
 
   if (roleWorkspace) return <RoleDashboard role={role} config={roleWorkspace} />
   const trend = enrolmentData.slice(-trendMonths)
@@ -215,15 +231,17 @@ export function Dashboard() {
       <div><strong>Institution-wide overview</strong><span>Monitor performance and review priority work.</span></div>
       <label>Trend window<select value={trendMonths} onChange={(event) => { const value = Number(event.target.value); if (isTrendWindow(value)) setTrendMonths(value) }}><option value={3}>Last 3 months</option><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option></select></label>
     </div>
+    {institutionReportLoading && <div className="dashboard-empty-state">Loading live institution statistics…</div>}
+    {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
     <section className="stats-grid">
-      <KpiCard label="Total students" value="2,846" change="12.8%" tone="blue" icon={UsersRound} detail="vs. last academic year" />
-      <KpiCard label="Fees collected" value="UGX 4.82B" change="8.4%" tone="teal" icon={CreditCard} detail="of UGX 6.1B billed" />
-      <KpiCard label="Applications" value="968" change="24.6%" tone="purple" icon={ClipboardList} detail="August 2025 intake" />
-      <KpiCard label="Graduation ready" value="184" change="6.2%" tone="amber" icon={GraduationCap} detail="pending final clearance" />
+      <KpiCard label="Total students" value={institutionReport ? `${institutionReport.students}` : '—'} detail={`${institutionReport?.activeStudents ?? 0} active`} tone="blue" icon={UsersRound} />
+      <KpiCard label="Applications" value={institutionReport ? `${institutionReport.applications}` : '—'} detail="Current institution-wide records" tone="purple" icon={ClipboardList} />
+      <KpiCard label="Registered students" value={institutionReport ? `${institutionReport.registeredStudents}` : '—'} detail="With active course registrations" tone="teal" icon={GraduationCap} />
+      <KpiCard label="Published results" value={institutionReport ? `${institutionReport.publishedResults}` : '—'} detail="Tenant-published course results" tone="amber" icon={ShieldCheck} />
     </section>
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card">
-        <div className="card-header"><div><h2>Enrolment movement</h2><p>Active students and applications · illustrative 2025 trend</p></div></div>
+        <div className="card-header"><div><h2>Enrolment movement</h2><p>Live active students and applications · server totals</p></div></div>
         <div className="legend-row"><span><i className="legend-dot legend-blue" /> Active students</span><span><i className="legend-dot legend-teal" /> Applications</span><span className="chart-period">{trend[0].month}–{trend[trend.length - 1].month} 2025</span></div>
         <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
           <defs>
@@ -240,13 +258,13 @@ export function Dashboard() {
       </Card>
       <Card className="chart-card faculty-card">
         <div className="card-header"><div><h2>Students by faculty</h2><p>Illustrative share of active enrolment</p></div></div>
-        <div className="donut-area"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={facultyData} innerRadius={65} outerRadius={92} paddingAngle={3} dataKey="value" stroke="none">{facultyData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value) => `${value}%`} contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 12 }} /></PieChart></ResponsiveContainer><div className="donut-center"><strong>2,846</strong><span>students</span></div></div>
+        <div className="donut-area"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={facultyData} innerRadius={65} outerRadius={92} paddingAngle={3} dataKey="value" stroke="none">{facultyData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value) => `${value}%`} contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 12 }} /></PieChart></ResponsiveContainer>        <div className="donut-center"><strong>{institutionReport?.students ?? '—'}</strong><span>students</span></div></div>
         <div className="faculty-legend">{facultyData.map((entry) => <div key={entry.name}><span><i style={{ background: entry.color }} />{entry.name}</span><strong>{entry.value}%</strong></div>)}</div>
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-operations">
       <Card className="priority-card">
-        <div className="card-header dashboard-priority-header"><div><h2>Priority work</h2><p>Showing {visiblePriorities.length} of {priorities.length} flagged sample records</p></div><label>Focus area<select value={priorityArea} onChange={(event) => { const value = event.target.value; if (isPriorityArea(value)) setPriorityArea(value) }}><option>All areas</option>{dashboardPrioritySources.map((source) => <option key={source.area}>{source.area}</option>)}</select></label></div>
+        <div className="card-header dashboard-priority-header"><div><h2>Priority work</h2><p>Showing {visiblePriorities.length} of {priorities.length} flagged operational records</p></div><label>Focus area<select value={priorityArea} onChange={(event) => { const value = event.target.value; if (isPriorityArea(value)) setPriorityArea(value) }}><option>All areas</option>{dashboardPrioritySources.map((source) => <option key={source.area}>{source.area}</option>)}</select></label></div>
         <div className="priority-list">{visiblePriorities.length ? visiblePriorities.map((item) => <Link className="priority-row" key={item.id} to={item.href}>
           <span className="priority-area">{item.area}</span><span className="priority-copy"><strong>{item.label}</strong><small>{item.detail}</small></span><Badge tone={badgeTone(item.status)}>{item.status}</Badge><ChevronRight size={16} className="priority-chevron" />
         </Link>) : <div className="dashboard-empty-state">No flagged preview records in this area.</div>}</div>

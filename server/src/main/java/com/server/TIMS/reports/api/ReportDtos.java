@@ -7,5 +7,6 @@ public final class ReportDtos {
 
     public record Summary(long students, long activeStudents, long applications, long invoices,
                           long overdueLoans, long queuedNotifications, long failedNotifications,
-                          long sentNotifications, Map<String, Long> admissionsByStage) {}
+                          long sentNotifications, long staff, long registeredStudents,
+                          long publishedResults, Map<String, Long> admissionsByStage) {}
 }
