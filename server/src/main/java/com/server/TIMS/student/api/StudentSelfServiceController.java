@@ -27,6 +27,12 @@ public class StudentSelfServiceController {
         return selfService.myRegistrations(academicPeriodId);
     }
 
+    @GetMapping("/registration-history")
+    @PreAuthorize("hasAuthority('student:self:read')")
+    public List<RegistrationDtos.StudentHistoryResponse> registrationHistory() {
+        return selfService.myRegistrationHistory();
+    }
+
     @GetMapping("/transcript")
     @PreAuthorize("hasAuthority('student:self:read')")
     public ExaminationDtos.TranscriptResponse transcript() {

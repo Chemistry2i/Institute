@@ -22,6 +22,7 @@ public interface CourseRegistrationRepository extends JpaRepository<CourseRegist
     long countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndOfferingIdIsNullAndStatus(
         UUID institutionId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);
     Optional<CourseRegistration> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    List<CourseRegistration> findAllByInstitutionIdAndStudentId(UUID institutionId, UUID studentId);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndStatus(UUID institutionId, UUID studentId, RegistrationStatus status);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId, UUID studentId, UUID academicPeriodId);
     long countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);

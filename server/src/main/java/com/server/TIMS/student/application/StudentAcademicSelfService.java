@@ -30,6 +30,11 @@ public class StudentAcademicSelfService {
     }
 
     @Transactional(readOnly = true)
+    public List<RegistrationDtos.StudentHistoryResponse> myRegistrationHistory() {
+        return registrations.studentRegistrationHistory(currentStudent.currentStudent().getId());
+    }
+
+    @Transactional(readOnly = true)
     public ExaminationDtos.TranscriptResponse myTranscript() {
         return examinations.transcript(currentStudent.currentStudent().getId());
     }

@@ -134,6 +134,11 @@ export type ApiStaffHistory = {
 export type ApiPermission = { code:string; description:string }
 export type ApiRoleTemplate = { name:string; description:string; permissionCodes:string[] }
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
+export type ApiStudentRegistrationHistory = {
+  id: string; courseCode: string; courseTitle: string; creditUnits: number
+  academicYear: string; semester: 'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'
+  status: ApiCourseRegistration['status']
+}
 export type ApiIntake = {
   id: string
   name: string
@@ -608,6 +613,9 @@ export const admissionsApi = {
   },
   myRegistrations(academicPeriodId: string) {
     return request<ApiCourseRegistration[]>(`/students/me/registrations?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
+  },
+  myRegistrationHistory() {
+    return request<ApiStudentRegistrationHistory[]>('/students/me/registration-history')
   },
   requestCourseDrop(registrationId: string) {
     return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/request-drop`, { method: 'POST' })

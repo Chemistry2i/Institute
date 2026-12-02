@@ -33,6 +33,7 @@ export type Permission =
   | 'student:account:link'
   | 'student:self:profile:read'
   | 'student:self:profile:write'
+  | 'student:self:read'
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
   | 'documents:self:request'
@@ -196,6 +197,7 @@ export const navigationItems: NavigationItem[] = [
 
 export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'My registrations', href: '/student/registrations', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My profile', href: '/student/profile', icon: UserRound, permission: 'student:self:profile:read' },
   { label: 'Notification preferences', href: '/student/notifications', icon: Bell, permission: 'communications:self:preferences' },
 ]
@@ -477,7 +479,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'ST',
     description: 'Personal registration, learning, results, finance, and support access.',
     color: '#64748B',
-    permissions: ['dashboard.view', 'registration.view', 'examinations.view', 'finance.view',
+    permissions: ['dashboard.view', 'student:self:read',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
       'communications:self:preferences'],
   },
@@ -626,6 +628,7 @@ export const facultyData = [
 export const pageMeta: Record<string, { eyebrow: string; title: string; description: string }> = {
   '/profile': { eyebrow: 'Account', title: 'My profile', description: 'Review your signed-in account details and assigned access roles.' },
   '/student/profile': { eyebrow: 'My account', title: 'Student profile', description: 'Update your contact and next-of-kin details while reviewing your verified identity information.' },
+  '/student/registrations': { eyebrow: 'My studies', title: 'Course registration history', description: 'Review your course registrations and their status across academic periods.' },
   '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose whether institutional email notifications may be queued for your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },

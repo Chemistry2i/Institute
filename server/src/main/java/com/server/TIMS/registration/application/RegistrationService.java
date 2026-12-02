@@ -148,6 +148,21 @@ public class RegistrationService {
             .map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<RegistrationDtos.StudentHistoryResponse> studentRegistrationHistory(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return registrations.findAllByInstitutionIdAndStudentId(institutionId, studentId).stream()
+            .map(registration -> {
+                CourseUnit course = courses.findByIdAndInstitutionId(registration.getCourseUnitId(), institutionId)
+                    .orElseThrow(() -> new IllegalStateException("Registered course unit is unavailable"));
+                AcademicPeriod period = periods.findByIdAndInstitutionId(registration.getAcademicPeriodId(), institutionId)
+                    .orElseThrow(() -> new IllegalStateException("Registration academic period is unavailable"));
+                return new RegistrationDtos.StudentHistoryResponse(registration.getId(), course.getCode(),
+                    course.getTitle(), course.getCreditUnits(), period.getAcademicYear(),
+                    period.getSemester().name(), registration.getStatus());
+            }).toList();
+    }
+
     @Transactional
     public RegistrationDtos.Response requestDrop(UUID registrationId) {
         UUID institutionId = TenantContext.requireInstitutionId();
