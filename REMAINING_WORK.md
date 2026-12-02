@@ -94,7 +94,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 - [x] View consented linked students and their relationship status
 - [x] Read-only student academic summary with consent-scoped registration history and published results
-- [ ] Student balance and payment history
+- [x] Consent-scoped student balance and payment history
 - [ ] Sponsorship ledger and receipts
 - [x] Student-initiated sponsor requests, consent, decline, and revocation
 

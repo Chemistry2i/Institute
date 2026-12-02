@@ -276,6 +276,16 @@ export type ApiSponsorAcademicSummary = {
   registrationHistory: ApiStudentRegistrationHistory[]
   transcript: ApiStudentTranscript
 }
+export type ApiSponsorFinanceSummary = {
+  studentId: string
+  studentNumber: string
+  firstName: string
+  lastName: string
+  relationshipType: ApiSponsorRelationshipType
+  consentedAt: string
+  statement: ApiAccountStatement
+  receipts: ApiPayment[]
+}
 export type ApiStudentLifecycleRequest = {
   id:string; studentId:string; studentNumber:string; studentName:string; type:ApiStudentLifecycleType
   targetProgrammeId:string|null; effectiveOn:string; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'
@@ -898,6 +908,11 @@ export const admissionsApi = {
   sponsoredStudentAcademicSummary(studentId: string) {
     return request<ApiSponsorAcademicSummary>(
       `/sponsors/me/students/${encodeURIComponent(studentId)}/academic-summary`,
+    )
+  },
+  sponsoredStudentFinanceSummary(studentId: string, currency = 'UGX') {
+    return request<ApiSponsorFinanceSummary>(
+      `/sponsors/me/students/${encodeURIComponent(studentId)}/finance-summary?currency=${encodeURIComponent(currency)}`,
     )
   },
   studentAccountCandidates(id:string) {

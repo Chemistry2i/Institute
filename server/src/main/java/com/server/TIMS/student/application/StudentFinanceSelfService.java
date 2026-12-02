@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class StudentFinanceSelfService {
@@ -19,14 +20,27 @@ public class StudentFinanceSelfService {
 
     @Transactional(readOnly = true)
     public FinanceDtos.AccountStatement myStatement(String currency) {
-        if (currency == null || !currency.matches("[A-Z]{3}")) {
-            throw new IllegalArgumentException("Currency must be a three-letter uppercase code");
-        }
-        return finance.statement(currentStudent.currentStudent().getId(), currency);
+        requireCurrency(currency);
+        return statementForStudent(currentStudent.currentStudent().getId(), currency);
+    }
+
+    FinanceDtos.AccountStatement statementForStudent(UUID studentId, String currency) {
+        requireCurrency(currency);
+        return finance.statement(studentId, currency);
     }
 
     @Transactional(readOnly = true)
     public List<FinanceDtos.PaymentResponse> myReceipts() {
-        return finance.payments(currentStudent.currentStudent().getId());
+        return receiptsForStudent(currentStudent.currentStudent().getId());
+    }
+
+    List<FinanceDtos.PaymentResponse> receiptsForStudent(UUID studentId) {
+        return finance.payments(studentId);
+    }
+
+    private void requireCurrency(String currency) {
+        if (currency == null || !currency.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Currency must be a three-letter uppercase code");
+        }
     }
 }

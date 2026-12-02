@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Award, GraduationCap, ShieldCheck, UsersRound } from 'lucide-react'
+import { Award, CreditCard, GraduationCap, ReceiptText, ShieldCheck, UsersRound } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import {
   admissionsApi,
   type ApiSponsorAcademicSummary,
   type ApiSponsorConsentStatus,
+  type ApiSponsorFinanceSummary,
   type ApiSponsorRelationship,
   type ApiSponsorRelationshipType,
   type ApiSponsoredStudent,
 } from '../admissions-api'
-import { Badge, Button, Card, KpiCard, Skeleton } from './ui'
+import { Badge, Button, Card, EmptyState, KpiCard, Skeleton } from './ui'
 
 type SponsorDecision = 'DECLINE' | 'REVOKE'
 
@@ -282,7 +283,7 @@ export function SponsorStudentsPage() {
     </div></div>
     {students.length ? <div className="table-responsive">
       <table className="data-table">
-        <thead><tr><th>Student</th><th>Student number</th><th>Relationship</th><th>Consent recorded</th><th>Status</th><th>Academic record</th></tr></thead>
+        <thead><tr><th>Student</th><th>Student number</th><th>Relationship</th><th>Consent recorded</th><th>Status</th><th>Academic record</th><th>Finance</th></tr></thead>
         <tbody>{students.map((student) => <tr key={student.relationshipId}>
           <td><strong>{student.firstName} {student.lastName}</strong></td>
           <td>{student.studentNumber}</td>
@@ -292,6 +293,10 @@ export function SponsorStudentsPage() {
           <td><Link className="ui-button ui-button-outline ui-button-sm"
             to={`/sponsor/students/${encodeURIComponent(student.studentId)}/academic-summary`}>
             <GraduationCap size={14} /> View summary
+          </Link></td>
+          <td><Link className="ui-button ui-button-outline ui-button-sm"
+            to={`/sponsor/students/${encodeURIComponent(student.studentId)}/finance-summary`}>
+            <CreditCard size={14} /> View finance
           </Link></td>
         </tr>)}</tbody>
       </table>
@@ -417,6 +422,125 @@ export function SponsorStudentAcademicSummaryPage() {
           </tr>)}</tbody>
         </table>
       </div> : <div className="dashboard-empty-state">No published results are available.</div>}
+    </Card>
+  </>
+}
+
+export function SponsorStudentFinanceSummaryPage() {
+  const { studentId = '' } = useParams()
+  const [currency, setCurrency] = useState('UGX')
+  const [currencyInput, setCurrencyInput] = useState('UGX')
+  const [summary, setSummary] = useState<ApiSponsorFinanceSummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.sponsoredStudentFinanceSummary(studentId, currency)
+      .then((response) => { if (active) setSummary(response) })
+      .catch((failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : 'Student finance records could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [studentId, currency, reloadKey])
+
+  const loadStatement = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setCurrency(currencyInput.trim().toUpperCase())
+    setReloadKey((key) => key + 1)
+  }
+
+  if (loading) {
+    return <Card className="settings-card" role="status" aria-label="Loading student finance summary">
+      <Skeleton className="skeleton-profile-heading" />
+      <Skeleton className="skeleton-profile-line" />
+      <Skeleton className="skeleton-profile-line" />
+    </Card>
+  }
+
+  if (error || !summary) {
+    return <Card className="permission-empty" role="alert">
+      <div className="permission-empty-icon"><CreditCard size={24} /></div>
+      <h2>Student finance records unavailable</h2>
+      <p>{error || 'The student finance records could not be loaded.'}</p>
+      <div className="settings-actions">
+        <Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button>
+        <Link className="ui-button ui-button-ghost" to="/sponsor/students">Back to linked students</Link>
+      </div>
+    </Card>
+  }
+
+  const entries = [...summary.statement.entries].sort((left, right) =>
+    right.postedAt.localeCompare(left.postedAt),
+  )
+  const receipts = [...summary.receipts].sort((left, right) =>
+    right.receivedAt.localeCompare(left.receivedAt),
+  )
+
+  return <>
+    <div className="settings-actions sponsor-summary-back">
+      <Link className="ui-button ui-button-ghost" to="/sponsor/students">Back to linked students</Link>
+    </div>
+    <Card className="settings-card">
+      <div className="settings-card-heading">
+        <div><div className="eyebrow">Consented finance records</div>
+          <h2>{summary.firstName} {summary.lastName}</h2>
+          <p>{summary.studentNumber} · {relationshipLabels[summary.relationshipType]} · Read-only access</p>
+        </div>
+        <span className="settings-preview-mark"><CreditCard size={18} /></span>
+      </div>
+      <form className="settings-actions" onSubmit={loadStatement}>
+        <label className="live-field"><span>Statement currency</span>
+          <input value={currencyInput} onChange={(event) => setCurrencyInput(event.target.value.toUpperCase())}
+            maxLength={3} pattern="[A-Z]{3}" required aria-label="Statement currency" />
+        </label>
+        <Button type="submit" variant="outline">Refresh statement</Button>
+      </form>
+    </Card>
+    <section className="stats-grid">
+      <KpiCard label={`Account balance · ${summary.statement.currency}`}
+        value={`${summary.statement.balance.toLocaleString()} ${summary.statement.currency}`}
+        detail="Positive balances are amounts due; negative balances are credits."
+        tone="blue" icon={CreditCard} />
+      <KpiCard label="Payment receipts" value={`${receipts.length}`}
+        detail="Recorded payments linked to this student account"
+        tone="teal" icon={ReceiptText} />
+    </section>
+    <Card className="module-table-card">
+      <div className="card-header"><div><h2>Account activity</h2><p>Posted entries in {summary.statement.currency}.</p></div></div>
+      {entries.length ? <div className="table-responsive">
+        <table className="data-table" aria-label="Consented student finance statement">
+          <thead><tr><th>Posted</th><th>Type</th><th>Description</th><th>Amount</th></tr></thead>
+          <tbody>{entries.map((entry) => <tr key={entry.id}>
+            <td><time dateTime={entry.postedAt}>{new Date(entry.postedAt).toLocaleString()}</time></td>
+            <td><Badge tone={entry.entryType === 'DEBIT' ? 'warning' : 'success'}>{entry.entryType}</Badge></td>
+            <td>{entry.description}</td>
+            <td>{entry.amount.toLocaleString()} {entry.currency}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <EmptyState title="No account activity yet"
+        description={`There are no posted ledger entries in ${summary.statement.currency}.`} />}
+    </Card>
+    <Card className="module-table-card">
+      <div className="card-header"><div><h2>Payment history</h2><p>Receipts recorded against this student account.</p></div></div>
+      {receipts.length ? <div className="table-responsive">
+        <table className="data-table" aria-label="Consented student payment history">
+          <thead><tr><th>Reference</th><th>Received</th><th>Method</th><th>Amount</th><th>Unapplied</th><th>Status</th></tr></thead>
+          <tbody>{receipts.map((receipt) => <tr key={receipt.id}>
+            <td><strong>{receipt.paymentReference}</strong></td>
+            <td><time dateTime={receipt.receivedAt}>{new Date(receipt.receivedAt).toLocaleString()}</time></td>
+            <td>{receipt.paymentMethod}</td>
+            <td>{receipt.amount.toLocaleString()} {receipt.currency}</td>
+            <td>{receipt.unappliedAmount.toLocaleString()} {receipt.currency}</td>
+            <td><Badge tone={receipt.reversed ? 'danger' : 'success'}>{receipt.reversed ? 'Reversed' : 'Recorded'}</Badge></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <EmptyState title="No payment receipts yet"
+        description="Recorded payments linked to this student account will appear here." />}
     </Card>
   </>
 }

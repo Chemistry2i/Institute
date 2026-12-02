@@ -26,16 +26,19 @@ public class SponsorRelationshipService {
     private final UserAccountRepository userAccounts;
     private final AuditService auditService;
     private final StudentAcademicSelfService academicSelfService;
+    private final StudentFinanceSelfService financeSelfService;
 
     public SponsorRelationshipService(StudentRepository students,
                                       StudentSponsorRelationshipRepository relationships,
                                       UserAccountRepository userAccounts, AuditService auditService,
-                                      StudentAcademicSelfService academicSelfService) {
+                                      StudentAcademicSelfService academicSelfService,
+                                      StudentFinanceSelfService financeSelfService) {
         this.students = students;
         this.relationships = relationships;
         this.userAccounts = userAccounts;
         this.auditService = auditService;
         this.academicSelfService = academicSelfService;
+        this.financeSelfService = financeSelfService;
     }
 
     @Transactional
@@ -167,11 +170,7 @@ public class SponsorRelationshipService {
     @Transactional(readOnly = true)
     public SponsorRelationshipDtos.AcademicSummaryResponse academicSummaryForCurrentSponsor(UUID studentId) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        UUID sponsorId = actor().getUserId();
-        StudentSponsorRelationship relationship = relationships
-            .findByInstitutionIdAndStudentIdAndSponsorAccountId(institutionId, studentId, sponsorId)
-            .filter(row -> row.getConsentStatus() == SponsorConsentStatus.CONSENTED)
-            .orElseThrow(() -> new IllegalArgumentException("Consented sponsor relationship not found"));
+        StudentSponsorRelationship relationship = currentSponsorRelationship(studentId, institutionId);
         Student student = students.findByIdAndInstitutionId(studentId, institutionId)
             .orElseThrow(() -> new IllegalStateException("Sponsor relationship references a missing student"));
 
@@ -180,6 +179,29 @@ public class SponsorRelationshipService {
             relationship.getRelationshipType(), relationship.getConsentedAt(),
             academicSelfService.registrationHistoryForStudent(studentId),
             academicSelfService.transcriptForStudent(studentId));
+    }
+
+    @Transactional(readOnly = true)
+    public SponsorRelationshipDtos.FinanceSummaryResponse financeSummaryForCurrentSponsor(
+        UUID studentId, String currency) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        StudentSponsorRelationship relationship = currentSponsorRelationship(studentId, institutionId);
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Sponsor relationship references a missing student"));
+
+        return new SponsorRelationshipDtos.FinanceSummaryResponse(
+            student.getId(), student.getStudentNumber(), student.getFirstName(), student.getLastName(),
+            relationship.getRelationshipType(), relationship.getConsentedAt(),
+            financeSelfService.statementForStudent(studentId, currency),
+            financeSelfService.receiptsForStudent(studentId));
+    }
+
+    private StudentSponsorRelationship currentSponsorRelationship(UUID studentId, UUID institutionId) {
+        UUID sponsorId = actor().getUserId();
+        return relationships.findByInstitutionIdAndStudentIdAndSponsorAccountId(
+                institutionId, studentId, sponsorId)
+            .filter(row -> row.getConsentStatus() == SponsorConsentStatus.CONSENTED)
+            .orElseThrow(() -> new IllegalArgumentException("Consented sponsor relationship not found"));
     }
 
     private Student currentStudent(UUID institutionId) {

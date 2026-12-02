@@ -1,5 +1,6 @@
 package com.server.TIMS.student.api;
 
+import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.registration.api.RegistrationDtos;
 import com.server.TIMS.student.domain.SponsorConsentStatus;
 import com.server.TIMS.student.domain.SponsorRelationshipType;
@@ -40,4 +41,9 @@ public final class SponsorRelationshipDtos {
                                           SponsorRelationshipType relationshipType, Instant consentedAt,
                                           List<RegistrationDtos.StudentHistoryResponse> registrationHistory,
                                           StudentAcademicDtos.TranscriptResponse transcript) {}
+
+    public record FinanceSummaryResponse(UUID studentId, String studentNumber, String firstName, String lastName,
+                                         SponsorRelationshipType relationshipType, Instant consentedAt,
+                                         FinanceDtos.AccountStatement statement,
+                                         List<FinanceDtos.PaymentResponse> receipts) {}
 }

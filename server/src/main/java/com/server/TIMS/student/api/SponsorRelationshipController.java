@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -66,5 +67,12 @@ public class SponsorRelationshipController {
     @PreAuthorize("hasAuthority('student:sponsor:self:read')")
     public SponsorRelationshipDtos.AcademicSummaryResponse academicSummary(@PathVariable UUID studentId) {
         return sponsorRelationships.academicSummaryForCurrentSponsor(studentId);
+    }
+
+    @GetMapping("/sponsors/me/students/{studentId}/finance-summary")
+    @PreAuthorize("hasAuthority('student:sponsor:self:read')")
+    public SponsorRelationshipDtos.FinanceSummaryResponse financeSummary(
+        @PathVariable UUID studentId, @RequestParam(defaultValue = "UGX") String currency) {
+        return sponsorRelationships.financeSummaryForCurrentSponsor(studentId, currency);
     }
 }
