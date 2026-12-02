@@ -61,6 +61,7 @@ public class BootstrapData {
             Map.entry("registration:read", "Read course registrations"),
             Map.entry("registration:write", "Manage course registrations"),
             Map.entry("finance:read", "Read invoices, payments, and student accounts"),
+            Map.entry("finance:self:read", "Read the authenticated student's own finance statement"),
             Map.entry("finance:write", "Manage billing, payment allocation, refunds, and reconciliation"),
             Map.entry("finance:approve", "Approve financial adjustments, refunds, and payment reversals"),
             Map.entry("operations:read", "Read operational module records"),
@@ -108,7 +109,8 @@ public class BootstrapData {
 
         Role student = roles.findById("STUDENT")
             .orElseGet(() -> roles.save(new Role("STUDENT", "Student self-service academic records")));
-        student.getPermissions().addAll(permissions.findAllById(java.util.List.of("student:self:read")));
+        student.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("student:self:read", "finance:self:read")));
         roles.save(student);
 
         Role auditor = roles.findById("AUDITOR")

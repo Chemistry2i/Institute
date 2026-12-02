@@ -664,6 +664,9 @@ export const admissionsApi = {
   financeStatement(studentId:string,currency:string) {
     return request<ApiAccountStatement>(`/finance/students/${encodeURIComponent(studentId)}/statement?currency=${encodeURIComponent(currency)}`)
   },
+  myFinanceStatement(currency:string) {
+    return request<ApiAccountStatement>(`/students/me/finance-statement?currency=${encodeURIComponent(currency)}`)
+  },
   createFinanceAdjustment(payload:{studentId:string;currency:string;amount:number;type:'CREDIT'|'DEBIT';reason:string;idempotencyKey:string}) {
     return request<ApiAdjustment>('/finance/adjustments',{method:'POST',body:JSON.stringify(payload)})
   },
