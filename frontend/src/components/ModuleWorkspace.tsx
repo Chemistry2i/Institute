@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { Archive, Award, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, CircleHelp, Clock, CreditCard, Download, Eye, FileText, Filter, GraduationCap, Hash, Landmark, Layers, Link2, Mail, MapPin, MoreHorizontal, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
+import { Archive, Award, BookOpen, Building2, CalendarDays, Check, CircleAlert, CircleHelp, Clock, CreditCard, Download, Eye, FileText, Filter, GraduationCap, Hash, Landmark, Layers, Link2, Mail, MapPin, MoreHorizontal, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, KpiSkeleton, Skeleton, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, sortTableRows, type TableSortDirection } from './ui'
 import { adminNavigationItems, moduleIcons, moduleKpis, moduleRows, navigationItems, pageMeta } from '../data'
 import { useAppContext } from '../app-context'
 import { addMatriculatedStudent, readModuleRows, writeModuleRows, type DemoRow } from '../demo-store'
+import { downloadCsv } from '../csv'
 
 type ModuleRow = DemoRow
 type ModalMode = 'create' | 'filters' | 'detail' | null
@@ -224,7 +226,7 @@ function loadAcademicRows(path: string, fallback: ModuleRow[]) {
   })
 }
 
-export function ModuleWorkspace({ path, loading = false }: { path: string; loading?: boolean }) {
+export function ModuleWorkspace({ path }: { path: string }) {
   const meta = pageMeta[path]
   const Icon = moduleIcons[path]
   const academicConfig = academicWorkspaceConfigs[path]
@@ -254,22 +256,23 @@ export function ModuleWorkspace({ path, loading = false }: { path: string; loadi
     : [...navigationItems, ...adminNavigationItems].find((item) => path === item.href || path.startsWith(`${item.href}/`))?.permission
   const [modal, setModal] = useState<ModalMode>(null)
   const [selectedRow, setSelectedRow] = useState<ModuleRow | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<ModuleRow | null>(null)
   const [selectedReferences, setSelectedReferences] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState('reference')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [bulkStatus, setBulkStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const selectAllRef = useRef<HTMLInputElement>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
-  const pageSize = 10
   const searchTerm = search.trim().toLowerCase()
-  const filteredRows = rows.filter((row) => {
+  const matchingRows = rows.filter((row) => {
     const matchesSearch = Object.values(row).some((value) => value.toLowerCase().includes(searchTerm))
     return matchesSearch && (statusFilter === 'All statuses' || row.status === statusFilter)
   })
+  const filteredRows = sortTableRows(matchingRows, (row) => row[sortKey], sortDirection)
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize))
   const currentPage = Math.min(page, pageCount - 1)
   const pageRows = filteredRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
@@ -309,6 +312,9 @@ export function ModuleWorkspace({ path, loading = false }: { path: string; loadi
     setSearch('')
     setStatusFilter('All statuses')
     setPage(0)
+    setPageSize(10)
+    setSortKey('reference')
+    setSortDirection('ascending')
   }, [path])
   useEffect(() => setPage(0), [search, statusFilter])
   useEffect(() => {
@@ -324,6 +330,14 @@ export function ModuleWorkspace({ path, loading = false }: { path: string; loadi
     setSelectedReferences((current) => allRowsSelected
       ? current.filter((reference) => !pageReferences.includes(reference))
       : [...new Set([...current, ...pageReferences])])
+  }
+  const sortBy = (key: string) => {
+    if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setSortKey(key)
+      setSortDirection('ascending')
+    }
+    setPage(0)
   }
 
   const persistRows = (nextRows: ModuleRow[]) => {
@@ -359,32 +373,16 @@ export function ModuleWorkspace({ path, loading = false }: { path: string; loadi
     setModal(null)
   }
 
-  const deleteRecord = (reference: string) => {
-    if (academicConfig) {
-      setDeleteTarget(rows.find((row) => row.reference === reference) ?? null)
-      setModal(null)
-      return
-    }
-    if (!window.confirm(`Delete record ${reference} from this preview?`)) return
-    if (persistRows(rows.filter((row) => row.reference !== reference))) {
-      setModal(null)
-      toast.success('Record removed from this preview.')
-    }
-  }
-
   const exportRows = (records: ModuleRow[]) => {
     const content = JSON.stringify({ module: path, exportedAt: new Date().toISOString(), records }, null, 2)
     downloadJson(`${path.split('/').filter(Boolean).join('-') || 'module'}-records.json`, content)
     toast.success(`${records.length} records exported.`)
   }
-  const confirmDeleteRecord = () => {
-    if (!deleteTarget) return
-    if (persistRows(rows.filter((row) => row.reference !== deleteTarget.reference))) {
-      toast.success(`${academicConfig?.entity ?? meta.title.toLowerCase()} removed from this preview.`)
-      setDeleteTarget(null)
-      setSelectedRow(null)
-      setModal(null)
-    }
+  const exportRowsCsv = (records: ModuleRow[]) => {
+    const headers = tableFields.map((key) => academicLabels?.[key] ?? (key === 'reference' ? 'Reference' : key[0].toUpperCase() + key.slice(1)))
+    downloadCsv(`${path.split('/').filter(Boolean).join('-') || 'module'}-records.csv`, headers,
+      records.map((row) => tableFields.map((key) => formatFieldValue(key, row[key] ?? ''))))
+    toast.success(`${records.length} records exported as CSV.`)
   }
   const toggleAcademicStatus = (row: ModuleRow) => {
     const status = (row.status ?? '').toLowerCase() === 'active' ? 'Archived' : 'Active'
@@ -428,19 +426,8 @@ export function ModuleWorkspace({ path, loading = false }: { path: string; loadi
     }
   }
 
-  const refreshData = () => {
-    setError(null)
-    setRefreshing(true)
-    window.setTimeout(() => setRefreshing(false), 500)
-  }
-
   if (permission && !can(permission)) return <PermissionEmpty />
-  if (loading || refreshing) return <>
-    <div className="stats-grid module-kpi-strip" aria-label={`Loading ${meta.title} metrics`}>{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</div>
-    <div className="module-toolbar" aria-hidden="true"><Skeleton className="skeleton-search" /><div className="toolbar-actions"><Skeleton className="skeleton-toolbar-button" /><Skeleton className="skeleton-toolbar-button" /></div></div>
-    <TableSkeleton label={`Loading ${meta.title.toLowerCase()}`} />
-  </>
-  if (error) return <ErrorState title={`${meta.title} unavailable`} description={error} onRetry={refreshData} />
+  if (error) return <ErrorState title={`${meta.title} unavailable`} description={error} onRetry={() => { persistRows(rows) }} />
   const openDetails = (row: ModuleRow) => {
     setSelectedRow(row)
     setModal('detail')
@@ -456,20 +443,22 @@ export function ModuleWorkspace({ path, loading = false }: { path: string; loadi
         <Button variant="outline" size="sm" onClick={() => setModal('filters')}><Filter size={15} /> Filters</Button>
         <Button variant="outline" size="sm" onClick={() => importInputRef.current?.click()}><Plus size={15} /> Import</Button>
         <input ref={importInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importRows(event)} aria-label={`Import ${meta.title} JSON file`} />
-        <Button size="sm" onClick={() => exportRows(filteredRows)}><Download size={15} /> Export</Button>
+        <Button variant="outline" size="sm" onClick={() => exportRowsCsv(filteredRows)}><Download size={15} /> Export CSV</Button>
+        <Button size="sm" onClick={() => exportRows(filteredRows)}><Download size={15} /> Export JSON</Button>
         <Button size="sm" onClick={() => setModal('create')}><Plus size={15} /> {academicConfig?.action ?? 'New record'}</Button>
       </div>
     </div>
-    {selectedCount > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedCount} selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}><option value="">Choose status</option>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><Button variant="outline" size="sm" disabled={!bulkStatus} onClick={updateSelectedStatus}>Apply</Button><Button variant="outline" size="sm" onClick={() => exportRows(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected</Button><Button variant="ghost" size="sm" onClick={() => setSelectedReferences([])}>Clear selection</Button></div>}
+    {selectedCount > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedCount} selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}><option value="">Choose status</option>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><Button variant="outline" size="sm" disabled={!bulkStatus} onClick={updateSelectedStatus}>Apply</Button><Button variant="outline" size="sm" onClick={() => exportRowsCsv(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected CSV</Button><Button variant="outline" size="sm" onClick={() => exportRows(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected JSON</Button><Button variant="ghost" size="sm" onClick={() => setSelectedReferences([])}>Clear selection</Button></div>}
     <Card className="module-table-card">
       <div className="table-card-head"><div className="module-title"><div className="module-title-icon"><Icon size={19} /></div><div><h2>{meta.title}</h2><p>{rows.length} records · {filteredRows.length} matching filters</p></div></div><button className="card-menu" aria-label="More options" onClick={() => setModal('filters')}><MoreHorizontal size={18} /></button></div>
-      {filteredRows.length ? <><div className="table-responsive"><table className="data-table"><thead><tr><th className="bulk-select-cell"><input ref={selectAllRef} type="checkbox" checked={allRowsSelected} onChange={toggleAllRows} aria-label={`Select all records on page ${currentPage + 1}`} /></th>{tableFields.map((header) => <th key={header}>{academicLabels?.[header] ?? (header === 'reference' ? 'Reference' : header[0].toUpperCase() + header.slice(1))}</th>)}<th>Actions</th></tr></thead><tbody>{pageRows.map((row) => <tr key={row.reference}><td className="bulk-select-cell"><input type="checkbox" checked={selectedReferences.includes(row.reference)} onChange={() => toggleRowSelection(row.reference)} aria-label={`Select ${row.reference}`} /></td>{tableFields.map((key) => { const value = row[key] ?? ''; return <td key={key}>{key === 'status' ? <StatusBadge status={value} /> : key === 'applicant' ? <div className="table-person"><span className="table-avatar">{value.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><strong>{value}</strong></div> : <span className={key === 'reference' ? 'reference-code' : ''}>{formatFieldValue(key, value)}</span>}</td> })}<td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => openDetails(row)}><Eye size={12} />View / edit</button>{academicConfig && <button type="button" className="student-action-button" onClick={() => toggleAcademicStatus(row)}>{(row.status ?? '').toLowerCase() === 'active' ? <><Archive size={12} />Archive</> : <><Check size={12} />Activate</>}</button>}</div></td></tr>)}</tbody></table></div>
-      <div className="table-footer"><span>Showing {filteredRows.length ? currentPage * pageSize + 1 : 0}–{Math.min((currentPage + 1) * pageSize, filteredRows.length)} of {filteredRows.length} matching records</span><div className="pagination"><button aria-label="Previous page" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={15} /></button>{Array.from({ length: pageCount }, (_, index) => <button key={index} className={index === currentPage ? 'page-active' : ''} aria-current={index === currentPage ? 'page' : undefined} onClick={() => setPage(index)}>{index + 1}</button>)}<button aria-label="Next page" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}><ChevronRight size={15} /></button></div></div></> : <EmptyState title="No matching records" description="Try another search or clear the selected status filter." actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter('All statuses') }} />}
+      <div className="table-responsive" role="region" aria-label={`${meta.title} records`} tabIndex={0}><table className="data-table"><caption className="visually-hidden">{meta.title} records</caption><thead><tr><th scope="col" className="bulk-select-cell"><input ref={selectAllRef} type="checkbox" checked={allRowsSelected} onChange={toggleAllRows} aria-label={`Select all records on page ${currentPage + 1}`} /></th>{tableFields.map((header) => <SortableTableHeader key={header} label={academicLabels?.[header] ?? (header === 'reference' ? 'Reference' : header[0].toUpperCase() + header.slice(1))} sortKey={header} activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />)}<th scope="col">Actions</th></tr></thead><tbody>{pageRows.length > 0 ? pageRows.map((row) => <tr key={row.reference}><td className="bulk-select-cell"><input type="checkbox" checked={selectedReferences.includes(row.reference)} onChange={() => toggleRowSelection(row.reference)} aria-label={`Select ${row.reference}`} /></td>{tableFields.map((key) => { const value = row[key] ?? ''; return <td key={key}>{key === 'status' ? <StatusBadge status={value} /> : key === 'applicant' ? <div className="table-person"><span className="table-avatar">{value.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><strong>{value}</strong></div> : <span className={key === 'reference' ? 'reference-code' : ''}>{formatFieldValue(key, value)}</span>}</td> })}<td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => openDetails(row)}><Eye size={12} />View / edit</button>{academicConfig && <button type="button" className="student-action-button" onClick={() => toggleAcademicStatus(row)}>{(row.status ?? '').toLowerCase() === 'active' ? <><Archive size={12} />Archive</> : <><Check size={12} />Activate</>}</button>}</div></td></tr>) : <TableEmptyRow colSpan={tableFields.length + 2} message={rows.length > 0 ? 'No matching records found.' : 'No records found.'} actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter('All statuses') }} />}</tbody></table></div>
+      {filteredRows.length > 0 && <TablePagination page={currentPage} pageSize={pageSize} total={filteredRows.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label={`${meta.title} pages`} />}
     </Card>
-    {modal === 'create' && <FormModal meta={meta} academicConfig={academicConfig} getFieldOptions={getFieldOptions} onClose={() => setModal(null)} onCreate={createRecord} />}
-    {modal === 'filters' && <FilterModal statuses={statusOptions} status={statusFilter} onApply={setStatusFilter} onClose={() => setModal(null)} />}
-    {modal === 'detail' && selectedRow && <DetailModal row={selectedRow} fields={academicFields} requiredFields={academicFields?.filter((field) => field.required).map((field) => field.key)} getFieldOptions={getFieldOptions} formatFieldValue={formatFieldValue} entity={academicConfig?.entity} onClose={() => setModal(null)} onSave={updateRecord} onDelete={deleteRecord} />}
-    {deleteTarget && <ModalShell title={`Delete ${academicConfig?.entity ?? 'record'}?`} description={`This will remove ${deleteTarget.applicant} (${deleteTarget.reference}) from this browser’s preview.`} onClose={() => { setDeleteTarget(null); if (selectedRow) setModal('detail') }} footer={<><Button variant="ghost" onClick={() => { setDeleteTarget(null); if (selectedRow) setModal('detail') }}>Cancel</Button><Button variant="danger" onClick={confirmDeleteRecord}><Archive size={14} />Delete permanently</Button></>}><div className="modal-info"><CircleAlert size={15} /><span>This action only affects the local demo record and cannot be undone.</span></div></ModalShell>}
+    <AnimatePresence mode="wait">
+      {modal === 'create' && <FormModal key="create" meta={meta} academicConfig={academicConfig} getFieldOptions={getFieldOptions} onClose={() => setModal(null)} onCreate={createRecord} />}
+      {modal === 'filters' && <FilterModal key="filters" statuses={statusOptions} status={statusFilter} onApply={setStatusFilter} onClose={() => setModal(null)} />}
+      {modal === 'detail' && selectedRow && <DetailModal key={`detail-${selectedRow.reference}`} row={selectedRow} fields={academicFields} requiredFields={academicFields?.filter((field) => field.required).map((field) => field.key)} getFieldOptions={getFieldOptions} formatFieldValue={formatFieldValue} entity={academicConfig?.entity} onClose={() => setModal(null)} onSave={updateRecord} />}
+    </AnimatePresence>
   </>
 }
 
@@ -483,7 +472,7 @@ export function ModalShell({ title, description, children, onClose, footer, clas
   const titleId = useId()
   const descriptionId = useId()
   useModalAccessibility(dialogRef, onClose)
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><div ref={dialogRef} tabIndex={-1} className={`workflow-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}><div className="workflow-modal-head"><div><div className="eyebrow">Frontend workflow</div><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><button className="modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></div><div className="workflow-modal-body">{children}</div><div className="workflow-modal-foot">{footer}</div></div></div>
+  return <motion.div className="modal-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><motion.div ref={dialogRef} tabIndex={-1} className={`workflow-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ duration: 0.2, ease: 'easeOut' }}><div className="workflow-modal-head"><div><div className="eyebrow">Frontend workflow</div><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><button className="modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></div><div className="workflow-modal-body">{children}</div><div className="workflow-modal-foot">{footer}</div></motion.div></motion.div>
 }
 
 export function useModalAccessibility<T extends HTMLElement>(dialogRef: { current: T | null }, onClose: () => void) {
@@ -595,7 +584,7 @@ export function FilterModal({ onClose, statuses, status, onApply }: { onClose: (
   return <ModalShell title="Filter workspace" description="Filter the current local record set by status. Use search for other fields." onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={() => { onApply(selectedStatus); onClose() }}>Apply filters</Button></>}><div className="modal-form-grid"><label>Status<select value={selectedStatus} onChange={(event) => setSelectedStatus(event.target.value)}><option>All statuses</option>{statuses.map((item) => <option key={item}>{item}</option>)}</select></label></div></ModalShell>
 }
 
-function DetailModal({ row, fields, requiredFields, getFieldOptions, formatFieldValue, entity, onClose, onSave, onDelete }: { row: ModuleRow; fields?: AcademicFieldConfig[]; requiredFields?: string[]; getFieldOptions: (field: AcademicFieldConfig, values: ModuleRow) => FieldOption[]; formatFieldValue: (key: string, value: string) => string; entity?: string; onClose: () => void; onSave: (row: ModuleRow) => void; onDelete: (reference: string) => void }) {
+function DetailModal({ row, fields, requiredFields, getFieldOptions, formatFieldValue, entity, onClose, onSave }: { row: ModuleRow; fields?: AcademicFieldConfig[]; requiredFields?: string[]; getFieldOptions: (field: AcademicFieldConfig, values: ModuleRow) => FieldOption[]; formatFieldValue: (key: string, value: string) => string; entity?: string; onClose: () => void; onSave: (row: ModuleRow) => void }) {
   const [draft, setDraft] = useState<ModuleRow>(() => fields ? Object.fromEntries(fields.map((field) => [field.key, row[field.key] ?? ''])) : row)
   const [editing, setEditing] = useState(false)
   const update = (key: string, value: string) => setDraft((current) => {
@@ -610,7 +599,7 @@ function DetailModal({ row, fields, requiredFields, getFieldOptions, formatField
     }
     onSave({ ...row, ...draft })
   }
-  const footer = <><Button variant="ghost" className="detail-delete-action" onClick={() => onDelete(row.reference)}><Archive size={14} />Delete</Button><Button variant="ghost" onClick={onClose}>Close</Button>{editing ? <Button onClick={save}><Check size={14} />Save changes</Button> : <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={14} />Edit record</Button>}</>
+  const footer = <><Button variant="ghost" onClick={onClose}>Close</Button>{editing ? <Button onClick={save}><Check size={14} />Save changes</Button> : <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={14} />Edit record</Button>}</>
   if (fields && entity) {
     return <ModalShell title={draft.applicant ?? draft.reference} description={`Review the ${entity} record. Changes are saved to this browser’s preview.`} onClose={onClose} footer={footer} className="academic-structure-detail-modal">
       <div className="academic-detail-summary">

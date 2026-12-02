@@ -5,7 +5,7 @@ import Swal from 'sweetalert2'
 import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors } from '../app-context'
 import { adminNavigationItems, institutionDefaults, navigationItems, roles, type Permission, type RoleName } from '../data'
-import { Badge, Button, Card } from './ui'
+import { Badge, Button, Card, Skeleton } from './ui'
 import { admissionsApi, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -202,7 +202,6 @@ function InstitutionIdentitySettings() {
     ...current,
     campuses: [...current.campuses, { id: `campus-${Date.now()}`, name: '', location: '', active: true }],
   }))
-  const removeCampus = (id: string) => setDraft((current) => ({ ...current, campuses: current.campuses.filter((campus) => campus.id !== id) }))
   const [logoError, setLogoError] = useState('')
   const replaceLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -236,7 +235,7 @@ function InstitutionIdentitySettings() {
       <label>Currency<select value={draft.currency} onChange={(event) => update('currency', event.target.value)}><option value="UGX">UGX · Ugandan Shilling</option><option value="KES">KES · Kenyan Shilling</option><option value="USD">USD · US Dollar</option></select></label>
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Campuses</h3><p>Manage campus locations used throughout institutional workflows.</p></div><Button variant="outline" size="sm" onClick={addCampus}>Add campus</Button></div>
-      <div className="settings-campus-list">{draft.campuses.map((campus) => <div className="settings-campus-row" key={campus.id}><label>Campus name<input value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} /></label><label>Location<input value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} /></label><label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label><Button variant="ghost" size="sm" onClick={() => removeCampus(campus.id)}>Remove</Button></div>)}</div>
+      <div className="settings-campus-list">{draft.campuses.map((campus) => <div className="settings-campus-row" key={campus.id}><label>Campus name<input value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} /></label><label>Location<input value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} /></label><label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label></div>)}</div>
     </div>
     <div className="settings-info-grid">
       <div><span>Institution type</span><strong>{institutionDefaults.type}</strong></div>
@@ -282,7 +281,6 @@ function AcademicCalendarSettings() {
   })
   const addTerm = () => setDraft((current) => ({ ...current, terms: [...current.terms, { id: `term-${Date.now()}`, name: '', start: '', end: '', registrationOpen: '', registrationDeadline: '', addDropDeadline: '', examinationStart: '', resultsDeadline: '' }] }))
   const updateTerm = (id: string, key: string, value: string) => setDraft((current) => ({ ...current, terms: current.terms.map((term) => term.id === id ? { ...term, [key]: value } : term) }))
-  const removeTerm = (id: string) => setDraft((current) => ({ ...current, terms: current.terms.filter((term) => term.id !== id), activeTermId: current.activeTermId === id ? '' : current.activeTermId }))
   const addHoliday = () => setDraft((current) => ({ ...current, holidays: [...current.holidays, { id: `holiday-${Date.now()}`, name: '', date: '' }] }))
   const validate = (value: typeof draft) => {
     if (!/^\d{4}\/\d{2}$/.test(value.academicYear)) return 'Academic year must use the YYYY/YY format.'
@@ -302,7 +300,7 @@ function AcademicCalendarSettings() {
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Academic terms</h3><p>Term dates are checked for invalid ranges and overlaps before saving.</p></div><Button variant="outline" size="sm" onClick={addTerm}>Add term</Button></div>
       <div className="settings-term-list">{draft.terms.map((term) => <div className="settings-term-card" key={term.id}>
-        <div className="settings-term-heading"><label>Term name<input value={term.name} onChange={(event) => updateTerm(term.id, 'name', event.target.value)} /></label><Button variant="ghost" size="sm" onClick={() => removeTerm(term.id)}>Remove term</Button></div>
+        <div className="settings-term-heading"><label>Term name<input value={term.name} onChange={(event) => updateTerm(term.id, 'name', event.target.value)} /></label></div>
         <div className="identity-fields">
           <label>Start date<input type="date" value={term.start} onChange={(event) => updateTerm(term.id, 'start', event.target.value)} /></label><label>End date<input type="date" value={term.end} onChange={(event) => updateTerm(term.id, 'end', event.target.value)} /></label>
           <label>Registration opens<input type="date" value={term.registrationOpen} onChange={(event) => updateTerm(term.id, 'registrationOpen', event.target.value)} /></label><label>Registration deadline<input type="date" value={term.registrationDeadline} onChange={(event) => updateTerm(term.id, 'registrationDeadline', event.target.value)} /></label>
@@ -312,7 +310,7 @@ function AcademicCalendarSettings() {
       </div>)}</div>
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Holidays</h3><p>Institution-wide dates are shown on calendar previews.</p></div><Button variant="outline" size="sm" onClick={addHoliday}>Add holiday</Button></div>
-      <div className="settings-holiday-list">{draft.holidays.map((holiday) => <div className="settings-holiday-row" key={holiday.id}><label>Holiday<input value={holiday.name} onChange={(event) => setDraft((current) => ({ ...current, holidays: current.holidays.map((item) => item.id === holiday.id ? { ...item, name: event.target.value } : item) }))} /></label><label>Date<input type="date" value={holiday.date} onChange={(event) => setDraft((current) => ({ ...current, holidays: current.holidays.map((item) => item.id === holiday.id ? { ...item, date: event.target.value } : item) }))} /></label><Button variant="ghost" size="sm" onClick={() => setDraft((current) => ({ ...current, holidays: current.holidays.filter((item) => item.id !== holiday.id) }))}>Remove</Button></div>)}</div>
+      <div className="settings-holiday-list">{draft.holidays.map((holiday) => <div className="settings-holiday-row" key={holiday.id}><label>Holiday<input value={holiday.name} onChange={(event) => setDraft((current) => ({ ...current, holidays: current.holidays.map((item) => item.id === holiday.id ? { ...item, name: event.target.value } : item) }))} /></label><label>Date<input type="date" value={holiday.date} onChange={(event) => setDraft((current) => ({ ...current, holidays: current.holidays.map((item) => item.id === holiday.id ? { ...item, date: event.target.value } : item) }))} /></label></div>)}</div>
     </div>
     <div className="settings-footnote"><CalendarDays size={15} /><span>Calendar values are saved locally for this preview and will be ready for the academic calendar API.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
@@ -481,8 +479,9 @@ function AccountMfaSettings() {
 
   return <div className="settings-section account-mfa-section">
     <div className="settings-section-heading"><div><h3>Account multi-factor authentication</h3><p>Enable email codes, an authenticator app, or both as alternate sign-in methods.</p></div></div>
-    {error && <div className="settings-form-message settings-form-error" role="alert">{error}</div>}
-    {!status ? <p role="status">Loading account security…</p> : <>
+    {status && error && <div className="settings-form-message settings-form-error" role="alert">{error}</div>}
+    {!status && error ? <div className="settings-form-message settings-form-error" role="alert"><span>{error}</span><Button type="button" variant="outline" size="sm" onClick={() => void refresh().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Could not load account security.'))}>Retry</Button></div>
+      : !status ? <div className="mfa-loading-skeleton" role="status" aria-label="Loading account security" aria-busy="true"><Skeleton className="skeleton-form-line" /><Skeleton className="skeleton-form-line" /></div> : <>
       {!status.emailVerified && <div className="settings-form-message settings-form-error">Verify your email address before enrolling in MFA.</div>}
       <div className="settings-toggle-list">
         <div className="settings-toggle-row"><span><strong>Email verification codes</strong><small>{status.emailMfaEnabled ? 'Enabled as a sign-in verification option.' : 'Send a one-time sign-in code to your verified email.'}</small></span>{status.emailMfaEnabled ? <Button type="button" variant="outline" disabled={busy} onClick={() => void runAction(() => admissionsApi.disableEmailMfa(), 'Email verification disabled.')}>Disable</Button> : <Button type="button" variant="outline" disabled={busy || !status.emailVerified || Boolean(setupChallenge)} onClick={() => void beginEmailSetup()}>{setupChallenge ? 'Code sent' : 'Set up email codes'}</Button>}</div>
@@ -645,10 +644,8 @@ function BackupSettings() {
       }
       const entries = parsed.entries as Record<string, string>
       const settingCount = Object.keys(entries).length
-      const result = await Swal.fire({ title: 'Restore settings backup?', text: `This file contains ${settingCount} settings values from ${parsed.exportedAt ?? 'an unknown date'}. Current local settings will be replaced and the page will reload.`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Restore backup', cancelButtonText: 'Cancel', confirmButtonColor: '#174A84' })
+      const result = await Swal.fire({ title: 'Restore settings backup?', text: `This file contains ${settingCount} settings values from ${parsed.exportedAt ?? 'an unknown date'}. Matching values will be updated; settings not included in the backup will be kept.`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Restore backup', cancelButtonText: 'Cancel', confirmButtonColor: '#174A84' })
       if (!result.isConfirmed) return
-      const allowedKeys = Object.keys(localStorage).filter((key) => key.startsWith('tims-settings-') && key !== 'tims-settings-backup-history' || key === 'tims-colors' || key === 'tims-mode')
-      for (const key of allowedKeys) localStorage.removeItem(key)
       for (const [key, value] of Object.entries(entries)) {
         if ((key.startsWith('tims-settings-') && key !== 'tims-settings-backup-history') || key === 'tims-colors' || key === 'tims-mode') localStorage.setItem(key, value)
       }
@@ -660,18 +657,12 @@ function BackupSettings() {
     }
   }
 
-  const removeSnapshot = (id: string) => {
-    const nextHistory = history.filter((snapshot) => snapshot.id !== id)
-    setHistory(nextHistory)
-    localStorage.setItem('tims-settings-backup-history', JSON.stringify(nextHistory))
-  }
-
   return <SettingsPanel eyebrow="Data protection" title="Backups & restore" description="Export local settings, configure a preview schedule, and restore an approved JSON backup.">
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Automated backup policy</h3><p>Schedule and retention controls are saved locally for this frontend preview.</p></div></div><div className="settings-toggle-list"><label className="settings-toggle-row"><span><strong>Enable scheduled backups</strong><small>Record the desired schedule for the future backup service.</small></span><input type="checkbox" checked={draft.automated} onChange={(event) => setDraft((current) => ({ ...current, automated: event.target.checked }))} /></label></div><div className="identity-fields"><label>Frequency<select value={draft.frequency} onChange={(event) => setDraft((current) => ({ ...current, frequency: event.target.value }))}><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label><label>Retain copies<input type="number" min="1" max="100" value={draft.retainCount} onChange={(event) => setDraft((current) => ({ ...current, retainCount: Number(event.target.value) }))} /></label></div><label className="settings-inline-toggle"><input type="checkbox" checked={draft.includeDrafts} onChange={(event) => setDraft((current) => ({ ...current, includeDrafts: event.target.checked }))} /> Include unsaved local drafts</label></div>
     <div className="settings-backup-actions"><Button onClick={() => void createBackup()} loading={creating}><DatabaseBackup size={15} /> Download settings backup</Button><label className="settings-upload-button"><FileCheck2 size={14} /> Restore from JSON<input type="file" accept="application/json,.json" onChange={(event) => void restoreBackup(event)} /></label></div>
     {backupMessage && <div className="settings-form-message" role="status">{backupMessage}</div>}
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Backup history</h3><p>History is local to this browser and does not contain the backup file itself.</p></div></div>{history.length ? <div className="settings-backup-history">{history.map((snapshot) => <div className="settings-backup-row" key={snapshot.id}><div><strong>{snapshot.filename}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {(snapshot.size / 1024).toFixed(1)} KB</small></div><Button variant="ghost" size="sm" onClick={() => removeSnapshot(snapshot.id)}>Remove</Button></div>)}</div> : <p className="settings-muted-copy">No settings backups have been created in this browser.</p>}</div>
+    <div className="settings-section"><div className="settings-section-heading"><div><h3>Backup history</h3><p>History is local to this browser and does not contain the backup file itself.</p></div></div>{history.length ? <div className="settings-backup-history">{history.map((snapshot) => <div className="settings-backup-row" key={snapshot.id}><div><strong>{snapshot.filename}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {(snapshot.size / 1024).toFixed(1)} KB</small></div></div>)}</div> : <p className="settings-muted-copy">No settings backups have been created in this browser.</p>}</div>
     <div className="settings-footnote"><CircleHelp size={15} /><span>This exports TIMS settings and theme preferences only. It does not back up student, finance, or academic records; those require secured server-side backup services.</span></div>
   </SettingsPanel>
 }

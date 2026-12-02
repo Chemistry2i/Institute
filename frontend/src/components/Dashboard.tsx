@@ -4,7 +4,7 @@ import { useAppContext } from '../app-context'
 import { activities, adminNavigationItems, enrolmentData, facultyData, moduleKpis, moduleRows, navigationItems, type Permission, type RoleName } from '../data'
 import { demoDataChangedEvent, readModuleRows } from '../demo-store'
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, CircleHelp, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UsersRound, Zap } from 'lucide-react'
+import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UsersRound, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 type RoleWorkspaceConfig = {
@@ -211,7 +211,6 @@ export function Dashboard() {
     .filter((item) => priorityArea === 'All areas' || item.area === priorityArea)
     .slice(0, 6)
   return <>
-    <div className="dashboard-data-note"><CircleHelp size={15} /><span>Preview data only: headline metrics, charts and activity are illustrative 2025 figures; priority queues and platform records use seeded data plus changes saved in this browser.</span></div>
     <div className="dashboard-controls">
       <div><strong>Institution-wide overview</strong><span>Monitor performance and review priority work.</span></div>
       <label>Trend window<select value={trendMonths} onChange={(event) => { const value = Number(event.target.value); if (isTrendWindow(value)) setTrendMonths(value) }}><option value={3}>Last 3 months</option><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option></select></label>

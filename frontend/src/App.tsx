@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
 import Swal from 'sweetalert2'
 import {
@@ -38,7 +39,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { Badge, Button, Card, KpiCard, LoadingSpinner } from './components/ui'
+import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
 import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './app-context'
 import { Dashboard } from './components/Dashboard'
 import { AcademicStructureRoute } from './components/AcademicStructure'
@@ -73,13 +74,31 @@ const defaultInstitutionLogo = '/institution-logo.svg'
 const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInstitutionLogo
 
 function App() {
-  return <BrowserRouter><AppProvider><Routes>
-    <Route path="/login" element={hasStaffToken() ? <Navigate to="/" replace /> : <LoginPage />} />
-    <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
-    <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
-    <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
-    <Route path="/*" element={<Shell />} />
-  </Routes><Toaster position="bottom-right" toastOptions={{ duration: 3200, style: { fontFamily: 'Poppins, sans-serif', borderRadius: '12px' } }} /></AppProvider></BrowserRouter>
+  return <BrowserRouter><AppProvider><MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="bottom-right" toastOptions={{ duration: 3200, style: { fontFamily: 'Poppins, sans-serif', borderRadius: '12px' } }} /></AppProvider></BrowserRouter>
+}
+
+function AppRouteTransitions() {
+  const location = useLocation()
+  const isAuthRoute = ['/login', '/forgot-password', '/reset-password', '/activate'].includes(location.pathname)
+  const routeKey = isAuthRoute ? location.pathname : 'workspace'
+  return <AnimatePresence mode="wait" initial={false}>
+    <motion.div
+      key={routeKey}
+      className="app-route-frame"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+    >
+      <Routes location={location}>
+        <Route path="/login" element={hasStaffToken() ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
+        <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
+        <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
+        <Route path="/*" element={<Shell />} />
+      </Routes>
+    </motion.div>
+  </AnimatePresence>
 }
 
 function LoginPage() {
@@ -141,14 +160,23 @@ function LoginPage() {
       setBusy(false)
     }
   }
-  return <div className="login-page">
-    <div className="login-brand"><img className="login-brand-logo" src={institutionLogo} alt="Institution logo" onError={(event) => { if (event.currentTarget.src !== new URL(defaultInstitutionLogo, window.location.origin).href) event.currentTarget.src = defaultInstitutionLogo }} /><div><div className="brand-name">Peculiar Metropolitan Institute</div><div className="brand-caption">TIMS · Institution operations</div></div></div>
+  return <motion.div className="login-page" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: 'easeOut' }}>
     <div className="login-layout">
-      <section className="login-aside"><div className="eyebrow">Tertiary institution management</div><h1>Keep the semester moving.</h1><p>A calm, governed operating layer for admissions, academics, finance, student services, and institutional decisions.</p><div className="login-aside-list"><div><span><ShieldCheck size={15} /></span><div><strong>Permission-led by design</strong><small>Roles and access stay visible at every step.</small></div></div><div><span><Zap size={15} /></span><div><strong>One institutional view</strong><small>Connect academic and operational work in one place.</small></div></div><div><span><Building2 size={15} /></span><div><strong>Built for your campus</strong><small>Configure identity, periods, policies, and colour tokens.</small></div></div></div><div className="login-aside-foot"><span>Peculiar Metropolitan Institute</span><span>© 2025 TIMS Admin</span></div></section>
+      <section className="login-aside">
+        <div className="login-aside-eyebrow"><span className="login-aside-dot" /> CAMPUS OPERATIONS</div>
+        <h1>One campus.<br />Everything in sync.</h1>
+        <p>Keep admissions, academics, and student services moving in one dependable workspace.</p>
+        <div className="login-aside-list">
+          <div><span><ShieldCheck size={17} /></span><div><strong>Protected access</strong><small>Role-based tools for every team.</small></div></div>
+          <div><span><Zap size={17} /></span><div><strong>Connected workflows</strong><small>From application through graduation.</small></div></div>
+        </div>
+      </section>
       <section className="login-card">
         <img className="login-card-logo" src={institutionLogo} alt="Institution logo" onError={(event) => { if (event.currentTarget.src !== new URL(defaultInstitutionLogo, window.location.origin).href) event.currentTarget.src = defaultInstitutionLogo }} />
+        <AnimatePresence mode="wait">
+        <motion.div key={challengeToken ? 'mfa-step' : 'credentials-step'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
         {!challengeToken ? <>
-          <div className="login-card-heading"><div className="login-icon"><LockKeyhole size={19} /></div><div><h2>Sign in to TIMS</h2><p>Use your institutional account to continue.</p></div></div>
+          <div className="login-card-heading"><div><h2>Sign in to TIMS</h2><p>Use your institutional account to continue.</p></div></div>
           <form onSubmit={submit} className="login-form"><label>Institutional email<div className="login-input"><Mail size={16} /><input name="email" type="email" autoComplete="username" placeholder="name@institution.ac.ug" required /></div></label><label>Password<div className="login-input"><LockKeyhole size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="login-options"><label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Remember this device</span></label><button type="button" className="login-link" onClick={() => navigate('/forgot-password')}>Forgot password?</button></div><Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}</Button></form>
           <div className="login-demo-note"><CircleHelp size={15} /><span>Sign-in is verified by the TIMS backend. An administrator must invite you to activate your account.</span></div>
         </> : <>
@@ -158,9 +186,11 @@ function LoginPage() {
           <form className="login-form" onSubmit={verifyMfa}><label>6-digit verification code<div className="login-input"><ShieldCheck size={16} /><input value={mfaCode} onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required /></div></label><Button className="login-submit" type="submit" disabled={busy || (mfaMethod === 'EMAIL' && !emailCodeSent)}>{busy ? 'Verifying…' : 'Verify and sign in'}</Button></form>
           <button className="login-link auth-back-link" type="button" onClick={() => { setChallengeToken(''); setMfaCode(''); setEmailCodeSent(false) }}>Back to sign in</button>
         </>}
+        </motion.div>
+        </AnimatePresence>
       </section>
     </div>
-  </div>
+  </motion.div>
 }
 
 function finishSignIn(navigate: ReturnType<typeof useNavigate>, routeState: unknown) {
@@ -199,9 +229,9 @@ function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
       setBusy(false)
     }
   }
-  return <div className="login-page auth-flow-page"><section className="login-card">
+  return <motion.div className="login-page auth-flow-page" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}><section className="login-card">
     <img className="login-card-logo" src={institutionLogo} alt="Institution logo" onError={(event) => { if (event.currentTarget.src !== new URL(defaultInstitutionLogo, window.location.origin).href) event.currentTarget.src = defaultInstitutionLogo }} />
-    <div className="login-card-heading"><div className="login-icon"><LockKeyhole size={19} /></div><div><h2>{title}</h2><p>{mode === 'forgot' ? 'Enter your email and we’ll send instructions if an account matches.' : 'Use a strong password with at least 12 characters.'}</p></div></div>
+    <div className="login-card-heading"><div><h2>{title}</h2><p>{mode === 'forgot' ? 'Enter your email and we’ll send instructions if an account matches.' : 'Use a strong password with at least 12 characters.'}</p></div></div>
     {mode !== 'forgot' && !token ? <p className="auth-flow-error" role="alert">This link is missing its security token. Open the complete link from your email.</p> : <form onSubmit={submit} className="login-form">
       {mode === 'forgot' ? <label>Institutional email<div className="login-input"><Mail size={16} /><input type="email" name="email" autoComplete="email" required /></div></label> : <>
         <label>New password<div className="login-input"><LockKeyhole size={16} /><input type="password" name="password" minLength={12} maxLength={128} autoComplete="new-password" required /></div></label>
@@ -210,7 +240,7 @@ function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
       <Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'forgot' ? 'Send reset link' : mode === 'activate' ? 'Activate account' : 'Reset password'}</Button>
     </form>}
     <button className="login-link auth-back-link" type="button" onClick={() => navigate('/login')}>Back to sign in</button>
-  </section></div>
+  </section></motion.div>
 }
 
 function Shell() {
@@ -222,7 +252,7 @@ function Shell() {
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicApplicantRoute = location.pathname === '/admissions/online-application'
-  const currentMeta = location.pathname === '/' ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${currentUser.firstName}` : ''}`, description: 'Here is what needs your attention across the institution today.' } : pageMeta[location.pathname] ?? pageMeta['/students']
+  const currentMeta = location.pathname === '/' ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' } : pageMeta[location.pathname] ?? pageMeta['/students']
 
   useEffect(() => {
     if (!hasStaffToken()) return
@@ -283,7 +313,11 @@ function Shell() {
         </div>
       </header>
       <div className="content-wrap">
-        <div className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`}><div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? ' Demo data' : ' Live data preview'}</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div></div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
+            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? ' Demo data' : ' Live data preview'}</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div>
+          </motion.div>
+        </AnimatePresence>
         <RouteTransitionLoader />
         <RoutesOutlet currentUser={currentUser} profileError={profileError} />
       </div>
@@ -319,14 +353,16 @@ function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentU
     <button className="header-user" type="button" aria-label="Open profile menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
       <span className="mini-avatar">{initials}</span><span className="header-profile-name">{fullName}</span><ChevronDown size={14} />
     </button>
-    {open && <div className="header-profile-menu" aria-label="Account options">
+    <AnimatePresence>
+    {open && <motion.div className="header-profile-menu" aria-label="Account options" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.14, ease: 'easeOut' }}>
       <div className="header-profile-summary"><span className="header-profile-avatar">{initials}</span><span><strong>{fullName}</strong><small>{currentUser?.email ?? 'Loading account details…'}</small><em>{roleName}</em></span></div>
       <div className="header-profile-divider" />
       <button type="button" onClick={() => { setOpen(false); navigate('/profile') }}><UserRound size={15} />My profile</button>
       <button type="button" onClick={() => { setOpen(false); navigate('/settings') }}><Settings2 size={15} />Settings</button>
       <div className="header-profile-divider" />
       <button type="button" className="header-profile-logout" onClick={() => { setOpen(false); onLogout() }}><LogOut size={15} />Log out</button>
-    </div>}
+    </motion.div>}
+    </AnimatePresence>
   </div>
 }
 
@@ -376,7 +412,9 @@ function StudentManagementRoute() {
 }
 
 function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUser | null; profileError: string }) {
-  return <div className="route-content"><Routes>
+  const location = useLocation()
+  return <AnimatePresence mode="wait">
+    <motion.div key={location.pathname} className="route-content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.2, ease: 'easeOut' }}><Routes location={location}>
     <Route path="/" element={<Dashboard />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
@@ -391,11 +429,14 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />
     <Route path="/settings/*" element={<SettingsWorkspace />} />
     <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes></div>
+  </Routes></motion.div>
+  </AnimatePresence>
 }
 
 function ProfilePage({ user, error }: { user: ApiCurrentUser | null; error: string }) {
-  if (!user) return <Card className="profile-page-card"><p>{error || 'Loading your profile…'}</p></Card>
+  if (!user) return <Card className="profile-page-card" aria-busy={!error}>{error
+    ? <div role="alert"><h2>Profile unavailable</h2><p>{error}</p></div>
+    : <div className="profile-page-skeleton" role="status" aria-label="Loading your profile"><Skeleton className="skeleton-profile-avatar" /><div><Skeleton className="skeleton-profile-heading" /><Skeleton className="skeleton-profile-line" /></div></div>}</Card>
   return <Card className="profile-page-card">
     <div className="profile-page-heading">
       <span className="profile-page-avatar">{`${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase()}</span>
@@ -421,10 +462,11 @@ function RouteTransitionLoader() {
 
   if (!loading) return null
 
-  return <div className="route-transition-loader" role="status" aria-live="polite">
-    <div className="route-transition-card">
-      <LoadingSpinner size="md" label="Loading module" />
-      <span>Loading module…</span>
+  return <div className="route-transition-loader" role="status" aria-label="Loading page" aria-live="polite" aria-busy="true">
+    <div className="route-transition-card" aria-hidden="true">
+      <Skeleton className="route-transition-heading" />
+      <Skeleton className="route-transition-line" />
+      <Skeleton className="route-transition-line route-transition-line-short" />
     </div>
   </div>
 }

@@ -446,18 +446,19 @@ npm run dev
 
 ### Admissions API setup
 
-The admissions workflow is served by the Spring Boot application in `server/`. For local development, the API defaults to an in-memory H2 database and Hibernate-managed schema. No admissions catalog records are seeded; first create active academic programmes, then sign in as an administrator and configure an open intake with programme seat targets.
+The admissions workflow is served by the Spring Boot application in `server/`. The backend defaults to a local MySQL database named `TIMS` at `localhost:3306`, using the `root` account; provide its password through `DB_PASSWORD` in your local environment. Create the database before startup. Hibernate manages the schema by default. No admissions catalog records are seeded; first create active academic programmes, then sign in as an administrator and configure an open intake with programme seat targets.
 
 Start the backend from the repository root, supplying the initial Super Administrator credentials. Choose your own strong password; these are environment variables, not defaults embedded in the code:
 
 ```bash
 cd server
+DB_PASSWORD='set-your-local-mysql-password' \
 BOOTSTRAP_ADMIN_EMAIL=you@example.org \
 BOOTSTRAP_ADMIN_PASSWORD='replace-with-a-unique-strong-password' \
 ./mvnw spring-boot:run
 ```
 
-On its first run, the backend initializer creates this account and grants it every seeded system permission. If the email already belongs to an account, that account is promoted without changing its password. With a persistent database, later starts can omit both bootstrap variables. The default H2 database is in-memory, so it resets on every backend restart and requires the bootstrap variables each time. Starting a fresh database without them fails with a clear setup error instead of leaving the system without a login. Never use a real or production password in a committed file.
+On its first run, the backend initializer creates this account and grants it every seeded system permission. If the email already belongs to an account, that account is promoted without changing its password. After the Super Administrator exists in the persistent database, later starts can omit both bootstrap variables. Starting a fresh database without them fails with a clear setup error instead of leaving the system without a login. Never use a real or production password in a committed file.
 
 In another terminal, start the frontend:
 
@@ -468,6 +469,12 @@ npm run dev
 ```
 
 The frontend runs at `http://localhost:3000` and proxies `/api/v1` to the backend at `http://localhost:8080`. For a persistent MySQL deployment, configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `JWT_SECRET`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `ADMISSIONS_DOCUMENT_DIRECTORY`. Use a unique random JWT secret and strong bootstrap password; do not use development defaults in production. Flyway migrations are present; enable them with `FLYWAY_ENABLED=true` for a deployment that uses the migration-managed schema, and configure an appropriate `DDL_AUTO` value such as `validate`.
+
+Docker Compose integration is disabled by default. To use the bundled MySQL service instead of an existing local server, set `DOCKER_COMPOSE_ENABLED=true`; it publishes container port `3306` on host port `3306` for Spring Boot readiness and JDBC connection discovery. This development mapping is exposed on host interfaces; do not use it with the sample credentials on an untrusted network.
+
+For another local MySQL database or user, leave Compose disabled and set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `DB_DRIVER=com.mysql.cj.jdbc.Driver` in the backend's environment. Supply `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` there as well to seed or promote the Super Administrator. Keep passwords in your local environment or secret manager, not in source files.
+
+Datadog metrics export is disabled by default, so local startup does not require a monitoring API key. To enable it in an environment configured for Datadog, set `DATADOG_METRICS_ENABLED=true` and provide `MANAGEMENT_DATADOG_METRICS_EXPORT_API_KEY` through the environment or a secret manager.
 
 On startup, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the Super Administrator, or to grant the Super Administrator role to the configured existing account. The role is assigned every permission seeded by the application, including admissions management. The existing account's password is not overwritten. Keep these values in your environment or secret manager; do not commit credentials.
 

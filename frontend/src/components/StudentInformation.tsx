@@ -1,13 +1,32 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { ArrowRightLeft, BadgeCheck, Building2, CalendarDays, Check, CircleAlert, CircleCheck, CirclePause, ClipboardCheck, Download, Eye, FileText, Filter, GraduationCap, Mail, MapPin, Phone, Plus, Search, ShieldCheck, Upload, UserRound, UsersRound, X } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
-import { Badge, Button, Card, EmptyState, KpiCard } from './ui'
+import { downloadCsv } from '../csv'
+import { Badge, Button, Card, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 
 type ProfileTab = 'overview' | 'personal' | 'documents' | 'history'
+const studentSortKeys: Array<keyof StudentRecord> = ['id', 'name', 'programme', 'year', 'status', 'balance', 'lastSeen']
+type PlacementRow = Pick<StudentRecord, 'id' | 'name' | 'programme' | 'year' | 'status'> & { campus: string; faculty: string }
+type PlacementSortKey = keyof PlacementRow
+type LifecycleCase = { id: string; student: string; type: string; status: 'Pending' | 'In review' | 'Approved' | 'Rejected'; submitted: string; approver: string; note: string }
+type LifecycleSortKey = keyof Pick<LifecycleCase, 'id' | 'student' | 'type' | 'status' | 'submitted' | 'approver'>
+type StudentDocumentRow = { id: string; student: string; name: string; status: 'Verified' | 'Pending' | 'Received'; updated: string; owner: string }
+type DocumentSortKey = keyof StudentDocumentRow
+const placementSortKeys: PlacementSortKey[] = ['id', 'name', 'programme', 'campus', 'faculty', 'year', 'status']
+const lifecycleSortKeys: LifecycleSortKey[] = ['id', 'student', 'type', 'submitted', 'status', 'approver']
+const documentSortKeys: DocumentSortKey[] = ['id', 'student', 'name', 'owner', 'updated', 'status']
+
+function isStudentSortKey(key: string): key is keyof StudentRecord {
+  return studentSortKeys.some((sortKey) => sortKey === key)
+}
+function isPlacementSortKey(key: string): key is PlacementSortKey { return placementSortKeys.some((sortKey) => sortKey === key) }
+function isLifecycleSortKey(key: string): key is LifecycleSortKey { return lifecycleSortKeys.some((sortKey) => sortKey === key) }
+function isDocumentSortKey(key: string): key is DocumentSortKey { return documentSortKeys.some((sortKey) => sortKey === key) }
 
 function isStudentRecord(value: unknown): value is StudentRecord {
   if (!value || typeof value !== 'object') return false
@@ -44,8 +63,10 @@ function downloadStudentJson(filename: string, value: unknown) {
   const link = document.createElement('a')
   link.href = url
   link.download = filename
+  document.body.appendChild(link)
   link.click()
-  URL.revokeObjectURL(url)
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 export function StudentInformation() {
@@ -54,6 +75,10 @@ export function StudentInformation() {
   const [profiles, setProfiles] = useState(readStudentProfiles)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
+  const [sortKey, setSortKey] = useState<keyof StudentRecord>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [selectedStudent, setSelectedStudent] = useState<StudentRecord | null>(null)
   const [statusActionStudent, setStatusActionStudent] = useState<StudentRecord | null>(null)
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([])
@@ -62,32 +87,53 @@ export function StudentInformation() {
   const selectAllRef = useRef<HTMLInputElement>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
 
-  if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to student records. Switch the RBAC preview role or ask an administrator to grant access.</p></Card>
-
   const normalizedSearch = search.trim().toLowerCase()
-  const visibleRecords = records.filter((student) => {
+  const matchingRecords = records.filter((student) => {
     const matchesSearch = `${student.id} ${student.name} ${student.programme}`.toLowerCase().includes(normalizedSearch)
     return matchesSearch && (statusFilter === 'All statuses' || student.status === statusFilter)
   })
+  const visibleRecords = sortTableRows(matchingRecords, (student) => student[sortKey], sortDirection)
+  const pageCount = Math.max(1, Math.ceil(visibleRecords.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const pageRecords = visibleRecords.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const countForStatus = (status: StudentRecord['status']) => records.filter((student) => student.status === status).length
   const selectedVisibleStudents = visibleRecords.filter((student) => selectedStudentIds.includes(student.id))
-  const allVisibleStudentsSelected = visibleRecords.length > 0 && selectedVisibleStudents.length === visibleRecords.length
+  const allPageStudentsSelected = pageRecords.length > 0 && pageRecords.every((student) => selectedStudentIds.includes(student.id))
   useEffect(() => {
-    if (selectAllRef.current) selectAllRef.current.indeterminate = selectedVisibleStudents.length > 0 && !allVisibleStudentsSelected
-  }, [selectedVisibleStudents.length, allVisibleStudentsSelected])
+    const selectedOnPage = pageRecords.filter((student) => selectedStudentIds.includes(student.id)).length
+    if (selectAllRef.current) selectAllRef.current.indeterminate = selectedOnPage > 0 && !allPageStudentsSelected
+  }, [pageRecords, selectedStudentIds, allPageStudentsSelected])
+  useEffect(() => setPage(0), [search, statusFilter])
+  if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to student records. Switch the RBAC preview role or ask an administrator to grant access.</p></Card>
+
   const toggleStudentSelection = (studentId: string) => setSelectedStudentIds((current) => current.includes(studentId)
     ? current.filter((selectedId) => selectedId !== studentId)
     : [...current, studentId])
   const toggleAllVisibleStudents = () => {
-    const visibleIds = new Set(visibleRecords.map((student) => student.id))
-    setSelectedStudentIds((current) => allVisibleStudentsSelected
-      ? current.filter((studentId) => !visibleIds.has(studentId))
-      : [...new Set([...current, ...visibleIds])])
+    const pageIds = new Set(pageRecords.map((student) => student.id))
+    setSelectedStudentIds((current) => allPageStudentsSelected
+      ? current.filter((studentId) => !pageIds.has(studentId))
+      : [...new Set([...current, ...pageIds])])
+  }
+  const sortBy = (key: string) => {
+    if (!isStudentSortKey(key)) return
+    if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setSortKey(key)
+      setSortDirection('ascending')
+    }
+    setPage(0)
   }
   const exportStudents = (selectedOnly: boolean) => {
     const recordsToExport = selectedOnly ? selectedVisibleStudents : visibleRecords
     downloadStudentJson('student-directory.json', { exportedAt: new Date().toISOString(), students: recordsToExport })
     toast.success(`${recordsToExport.length} student records exported.`)
+  }
+  const exportStudentsCsv = (selectedOnly: boolean) => {
+    const recordsToExport = selectedOnly ? selectedVisibleStudents : visibleRecords
+    downloadCsv('student-directory.csv', ['Student ID', 'Name', 'Programme', 'Year', 'Status', 'Account balance', 'Last activity'],
+      recordsToExport.map((student) => [student.id, student.name, student.programme, student.year, student.status, student.balance, student.lastSeen]))
+    toast.success(`${recordsToExport.length} student records exported as CSV.`)
   }
   const applyBulkStatus = () => {
     if (!bulkStatus || selectedVisibleStudents.length === 0) return
@@ -174,33 +220,37 @@ export function StudentInformation() {
         <label className="student-status-filter"><Filter size={15} /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by student status"><option>All statuses</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label>
         <input ref={importInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importStudents(event)} aria-label="Import student records JSON file" />
         <Button type="button" variant="outline" size="sm" onClick={() => importInputRef.current?.click()}><Upload size={14} /> Import records</Button>
-        <Button variant="outline" size="sm" onClick={() => exportStudents(false)}><Download size={14} /> Export</Button>
+        <Button variant="outline" size="sm" onClick={() => exportStudentsCsv(false)}><Download size={14} /> Export CSV</Button>
+        <Button variant="outline" size="sm" onClick={() => exportStudents(false)}><Download size={14} /> Export JSON</Button>
         <Button size="sm" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add student</Button>
       </div>
     </div>
-    {selectedVisibleStudents.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedVisibleStudents.length} students selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as StudentRecord['status'] | '')}><option value="">Choose status</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label><Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={applyBulkStatus}><Check size={14} /> Apply</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudents(true)}><Download size={14} /> Export selected</Button><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedStudentIds([])}><X size={14} /> Clear selection</Button></div>}
+    {selectedVisibleStudents.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedVisibleStudents.length} students selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as StudentRecord['status'] | '')}><option value="">Choose status</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label><Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={applyBulkStatus}><Check size={14} /> Apply</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudentsCsv(true)}><Download size={14} /> Export selected CSV</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudents(true)}><Download size={14} /> Export selected JSON</Button><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedStudentIds([])}><X size={14} /> Clear selection</Button></div>}
 
-    {visibleRecords.length === 0 ? <EmptyState title="No student records found" description="The current filters do not match any students. Clear the search or adjust the status filter to continue." actionLabel="Clear filters" onAction={clearFilters} /> : <Card className="module-table-card student-directory-card">
+    <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{visibleRecords.length} of {records.length} student records</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2>        <p>{visibleRecords.length} of {records.length} student records</p></div></div>
         <span className="student-directory-hint">Select rows for bulk actions</span>
       </div>
-      <div className="table-responsive"><table className="data-table student-table">
-        <thead><tr><th className="bulk-select-cell"><input ref={selectAllRef} type="checkbox" checked={allVisibleStudentsSelected} onChange={toggleAllVisibleStudents} aria-label="Select all visible students" /></th><th>Student</th><th>Programme</th><th>Year</th><th>Status</th><th>Account balance</th><th>Last activity</th><th aria-label="Actions" /></tr></thead>
-        <tbody>{visibleRecords.map((student) => <tr key={student.id}>
+      <div className="table-responsive" role="region" aria-label="Student directory records" tabIndex={0}><table className="data-table student-table">
+        <caption className="visually-hidden">Student directory records</caption>
+        <thead><tr><th scope="col" className="bulk-select-cell"><input ref={selectAllRef} type="checkbox" checked={allPageStudentsSelected} onChange={toggleAllVisibleStudents} aria-label={`Select all students on page ${currentPage + 1}`} /></th><SortableTableHeader label="Student" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} className="student-primary-column" /><SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Year" sortKey="year" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Account balance" sortKey="balance" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Last activity" sortKey="lastSeen" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col" aria-label="Actions" /></tr></thead>
+        <tbody>{pageRecords.length > 0 ? pageRecords.map((student) => <tr key={student.id}>
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedStudentIds.includes(student.id)} onChange={() => toggleStudentSelection(student.id)} aria-label={`Select ${student.name}`} /></td>
-          <td><div className="table-person"><span className="table-avatar table-avatar-photo">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><button type="button" className="student-name-link" onClick={() => setSelectedStudent(student)}>{student.name}</button><small>{student.id}</small></div></div></td>
+          <td className="student-primary-column"><div className="table-person"><span className="table-avatar table-avatar-photo">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><button type="button" className="student-name-link" onClick={() => setSelectedStudent(student)}>{student.name}</button><small>{student.id}</small></div></div></td>
           <td>{student.programme}</td><td>{student.year}</td><td><StudentStatusBadge status={student.status} /></td>
           <td className={student.balance === 'UGX 0' ? 'balance-clear' : ''}>{student.balance}</td><td>{student.lastSeen}</td>
           <td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelectedStudent(student)}><Eye size={12} />View</button><button type="button" className="student-action-button" onClick={() => setStatusActionStudent(student)}><ShieldCheck size={12} />Status</button><button type="button" className="student-action-button" onClick={() => exportSingleStudent(student)}><Download size={12} />Export</button></div></td>
-        </tr>)}</tbody>
+        </tr>) : <TableEmptyRow colSpan={8} message="No student records found." actionLabel="Clear filters" onAction={clearFilters} />}</tbody>
       </table></div>
-      <div className="table-footer"><span>Showing {visibleRecords.length} of {records.length} preview records</span></div>
-    </Card>}
+      {visibleRecords.length > 0 && <TablePagination page={currentPage} pageSize={pageSize} total={visibleRecords.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Student directory pages" />}
+    </Card>
 
-    {selectedStudent && <StudentProfileDialog student={selectedStudent} profile={profiles[selectedStudent.id]} onClose={() => setSelectedStudent(null)} />}
-    {statusActionStudent && <StudentStatusModal student={statusActionStudent} currentStatus={statusActionStudent.status} onClose={() => setStatusActionStudent(null)} onSave={(status) => updateStudentStatus(statusActionStudent, status)} />}
-    {createOpen && <StudentCreateModal onClose={() => setCreateOpen(false)} onCreate={addStudent} />}
+    <AnimatePresence>
+      {selectedStudent && <StudentProfileDialog key={selectedStudent.id} student={selectedStudent} profile={profiles[selectedStudent.id]} onClose={() => setSelectedStudent(null)} />}
+      {statusActionStudent && <StudentStatusModal key={`status-${statusActionStudent.id}`} student={statusActionStudent} currentStatus={statusActionStudent.status} onClose={() => setStatusActionStudent(null)} onSave={(status) => updateStudentStatus(statusActionStudent, status)} />}
+      {createOpen && <StudentCreateModal key="create-student" onClose={() => setCreateOpen(false)} onCreate={addStudent} />}
+    </AnimatePresence>
   </>
 }
 
@@ -210,8 +260,8 @@ function StudentProfileDialog({ student, profile, onClose }: { student: StudentR
   useModalAccessibility(dialogRef, onClose)
   if (!profile) return null
 
-  return <div className="modal-backdrop student-profile-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section ref={dialogRef} tabIndex={-1} className="student-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="student-profile-title" aria-describedby="student-profile-description">
+  return <motion.div className="modal-backdrop student-profile-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <motion.section ref={dialogRef} tabIndex={-1} className="student-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="student-profile-title" aria-describedby="student-profile-description" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
       <header className="student-profile-header">
         <div className="student-profile-heading"><div className="student-profile-avatar">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</div><div><div className="eyebrow">Student profile</div><h2 id="student-profile-title">{student.name}</h2><p id="student-profile-description">{student.id} <span>·</span> {student.programme}</p></div></div>
         <button className="modal-close" onClick={onClose} aria-label="Close student profile"><X size={18} /></button>
@@ -242,8 +292,8 @@ function StudentProfileDialog({ student, profile, onClose }: { student: StudentR
       </div> : tab === 'documents' ? <div id="student-profile-documents" role="tabpanel" className="student-profile-content"><section className="student-profile-section student-documents-section"><div className="student-section-heading"><FileText size={16} /><h3>Student documents</h3><span>{profile.documents.length} records</span></div>{profile.documents.length ? <div className="student-document-list">{profile.documents.map((document) => <div className="student-document-row" key={document.name}><span className="student-document-icon"><FileText size={16} /></span><span className="student-document-copy"><strong>{document.name}</strong><small>Updated {document.updated}</small></span><DocumentStatus status={document.status} /></div>)}</div> : <p className="application-details-empty">No student documents are recorded.</p>}</section></div>
         : <div id="student-profile-history" role="tabpanel" className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div>{profile.statusHistory.length ? <ol className="student-status-timeline">{profile.statusHistory.map((entry) => <li key={`${entry.date}-${entry.detail}`}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.status} /><time>{entry.date}</time></div><p>{entry.detail}</p></div></li>)}</ol> : <p className="application-details-empty">No status history is available.</p>}</section></div>}
       <footer className="student-profile-footer"><span>Last activity: {student.lastSeen}</span><Button variant="outline" size="sm" onClick={onClose}>Close profile</Button></footer>
-    </section>
-  </div>
+    </motion.section>
+  </motion.div>
 }
 
 function ProfileField({ label, children }: { label: string; children: ReactNode }) {
@@ -339,7 +389,7 @@ function StudentStatusModal({ student, currentStatus, onClose, onSave }: { stude
 
 export function StudentPlacementPage() {
   const { can } = useAppContext()
-  const [rows, setRows] = useState(() => readStudentRecords().slice(0, 8).map((student, index) => ({
+  const [rows, setRows] = useState<PlacementRow[]>(() => readStudentRecords().slice(0, 8).map((student, index) => ({
     id: student.id,
     name: student.name,
     programme: student.programme,
@@ -348,7 +398,12 @@ export function StudentPlacementPage() {
     year: student.year,
     status: student.status,
   })))
+  const [search, setSearch] = useState('')
+  const [sortKey, setSortKey] = useState<PlacementSortKey>('name')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [selected, setSelected] = useState<null | (typeof rows)[number]>(null)
+  const matchingRows = rows.filter((row) => `${row.id} ${row.name} ${row.programme} ${row.campus} ${row.faculty}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const filteredRows = sortTableRows(matchingRows, (row) => row[sortKey], sortDirection)
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to student placement and status workflows.</p></Card>
 
@@ -356,6 +411,23 @@ export function StudentPlacementPage() {
     setRows((current) => current.map((row) => row.id === student.id ? { ...row, campus, faculty } : row))
     toast.success(`${student.name} assigned to ${faculty} at ${campus}.`)
     setSelected(null)
+  }
+  const exportPlacements = () => {
+    downloadCsv('student-placement-preview.csv', ['Student ID', 'Name', 'Programme', 'Campus', 'Faculty', 'Year', 'Status'],
+      filteredRows.map((row) => [row.id, row.name, row.programme, row.campus, row.faculty, row.year, row.status]))
+    toast.success(`${filteredRows.length} placement records exported as CSV.`)
+  }
+  const reviewNext = () => {
+    const next = filteredRows.find((row) => row.status === 'On hold') ?? filteredRows[0]
+    if (next) setSelected(next)
+  }
+  const sortBy = (key: string) => {
+    if (!isPlacementSortKey(key)) return
+    if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setSortKey(key)
+      setSortDirection('ascending')
+    }
   }
 
   return <>
@@ -367,33 +439,34 @@ export function StudentPlacementPage() {
     </section>
 
     <div className="module-toolbar student-toolbar">
-      <div className="toolbar-search"><Search size={16} /><input value="" readOnly placeholder="Search placement records" aria-label="Search placement records" /></div>
+      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, programme, campus, or faculty" aria-label="Search placement records" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => toast.success('Placement export is ready for integration.')}><Download size={14} />Export</Button>
-        <Button type="button" size="sm" onClick={() => toast.success('Placement review workflow activated.')}><ClipboardCheck size={14} />Review queue</Button>
+        <Button type="button" variant="outline" size="sm" onClick={exportPlacements}><Download size={14} />Export CSV</Button>
+        <Button type="button" size="sm" disabled={filteredRows.length === 0} onClick={reviewNext}><ClipboardCheck size={14} />Review next</Button>
       </div>
     </div>
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><MapPin size={19} /></div><div><h2>Placement & status</h2><p>{rows.length} students in the placement pipeline</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><MapPin size={19} /></div><div><h2>Placement & status</h2><p>{filteredRows.length} of {rows.length} preview records</p></div></div>
         <span className="student-directory-hint">Faculty assignments</span>
       </div>
-      <div className="table-responsive">
+      <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
         <table className="data-table student-table">
+          <caption className="visually-hidden">Student placement records</caption>
           <thead>
             <tr>
-              <th>Student</th>
-              <th>Programme</th>
-              <th>Campus</th>
-              <th>Faculty</th>
-              <th>Year</th>
-              <th>Status</th>
-              <th aria-label="Actions" />
+              <SortableTableHeader label="Student" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <SortableTableHeader label="Campus" sortKey="campus" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <SortableTableHeader label="Year" sortKey="year" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <th scope="col" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => <tr key={row.id}>
+            {filteredRows.length > 0 ? filteredRows.map((row) => <tr key={row.id}>
               <td><div className="table-person"><span className="table-avatar table-avatar-photo">{row.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><strong>{row.name}</strong><small>{row.id}</small></div></div></td>
               <td>{row.programme}</td>
               <td>{row.campus}</td>
@@ -401,10 +474,11 @@ export function StudentPlacementPage() {
               <td>{row.year}</td>
               <td><StudentStatusBadge status={row.status} /></td>
               <td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(row)}><MapPin size={12} />Assign</button></div></td>
-            </tr>)}
+            </tr>) : <TableEmptyRow colSpan={7} message="No placement records found." />}
           </tbody>
         </table>
       </div>
+      <p className="preview-data-note">Placement changes are saved in this browser preview; they are not yet sent to the server.</p>
     </Card>
 
     {selected && <PlacementAssignmentModal student={selected} onClose={() => setSelected(null)} onSave={assignPlacement} />}
@@ -413,12 +487,17 @@ export function StudentPlacementPage() {
 
 export function StudentLifecyclePage() {
   const { can } = useAppContext()
-  const [cases, setCases] = useState([
+  const [search, setSearch] = useState('')
+  const [sortKey, setSortKey] = useState<LifecycleSortKey>('submitted')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
+  const [cases, setCases] = useState<LifecycleCase[]>([
     { id: 'LIF-2041', student: 'Aisha Kato', type: 'Transfer', status: 'Pending', submitted: '14 Aug 2025', approver: 'Academic Registrar', note: 'Transfer from BSc Economics to BSc Computer Science.' },
     { id: 'LIF-2042', student: 'Daniel Muwonge', type: 'Leave of absence', status: 'In review', submitted: '11 Aug 2025', approver: 'Student Affairs', note: 'Medical leave request for Semester II 2025.' },
     { id: 'LIF-2043', student: 'Faith Namukasa', type: 'Withdrawal', status: 'Approved', submitted: '08 Aug 2025', approver: 'Institution Head', note: 'Formal withdrawal approved after finance clearance.' },
   ])
   const [selected, setSelected] = useState<null | (typeof cases)[number]>(null)
+  const matchingCases = cases.filter((entry) => `${entry.id} ${entry.student} ${entry.type} ${entry.status} ${entry.approver}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const filteredCases = sortTableRows(matchingCases, (entry) => sortKey === 'submitted' ? Date.parse(entry.submitted) : entry[sortKey], sortDirection)
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to lifecycle management and approvals.</p></Card>
 
@@ -426,6 +505,19 @@ export function StudentLifecyclePage() {
     setCases((current) => current.map((entry) => entry.id === id ? { ...entry, status: nextStatus } : entry))
     toast.success(`Case ${id} updated to ${nextStatus}.`)
     setSelected(null)
+  }
+  const exportCases = () => {
+    downloadCsv('student-lifecycle-preview.csv', ['Case', 'Student', 'Type', 'Status', 'Submitted', 'Approver', 'Note'],
+      filteredCases.map((entry) => [entry.id, entry.student, entry.type, entry.status, entry.submitted, entry.approver, entry.note]))
+    toast.success(`${filteredCases.length} lifecycle records exported as CSV.`)
+  }
+  const sortBy = (key: string) => {
+    if (!isLifecycleSortKey(key)) return
+    if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setSortKey(key)
+      setSortDirection('ascending')
+    }
   }
 
   return <>
@@ -437,26 +529,28 @@ export function StudentLifecyclePage() {
     </section>
 
     <div className="module-toolbar student-toolbar">
-      <div className="toolbar-search"><Search size={16} /><input value="" readOnly placeholder="Search lifecycle cases" aria-label="Search lifecycle cases" /></div>
+      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases, students, type, or approver" aria-label="Search lifecycle cases" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => toast.success('Lifecycle export is ready for the approval queue.')}><Download size={14} />Export review</Button>
-        <Button type="button" size="sm" onClick={() => toast.success('New case intake queue opened.')}><Plus size={14} />New request</Button>
+        <Button type="button" variant="outline" size="sm" onClick={exportCases}><Download size={14} />Export CSV</Button>
+        <Button type="button" size="sm" disabled title="Request intake is not connected to the admissions API."><Plus size={14} />New request unavailable</Button>
       </div>
     </div>
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><ArrowRightLeft size={19} /></div><div><h2>Lifecycle requests</h2><p>{cases.length} requests in the review pipeline</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><ArrowRightLeft size={19} /></div><div><h2>Lifecycle requests</h2><p>{filteredCases.length} of {cases.length} preview requests</p></div></div>
         <span className="student-directory-hint">Approval actions</span>
       </div>
-      <div className="table-responsive">
+      <div className="table-responsive" role="region" aria-label="Student lifecycle requests" tabIndex={0}>
         <table className="data-table student-table">
+          <caption className="visually-hidden">Student lifecycle requests</caption>
           <thead>
-            <tr><th>Case</th><th>Student</th><th>Type</th><th>Submitted</th><th>Status</th><th>Approver</th><th aria-label="Actions" /></tr>
+            <tr><SortableTableHeader label="Case" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Submitted" sortKey="submitted" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Approver" sortKey="approver" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col" aria-label="Actions" /></tr>
           </thead>
-          <tbody>{cases.map((entry) => <tr key={entry.id}><td className="reference-code">{entry.id}</td><td>{entry.student}</td><td>{entry.type}</td><td>{entry.submitted}</td><td><StudentStatusBadge status={entry.status === 'Approved' ? 'Active' : entry.status === 'Rejected' ? 'On hold' : entry.status} /></td><td>{entry.approver}</td><td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(entry)}><ClipboardCheck size={12} />Review</button></div></td></tr>)}</tbody>
+          <tbody>{filteredCases.length > 0 ? filteredCases.map((entry) => <tr key={entry.id}><td className="reference-code">{entry.id}</td><td>{entry.student}</td><td>{entry.type}</td><td>{entry.submitted}</td><td><StudentStatusBadge status={entry.status === 'Approved' ? 'Active' : entry.status === 'Rejected' ? 'On hold' : entry.status} /></td><td>{entry.approver}</td><td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(entry)}><ClipboardCheck size={12} />Review</button></div></td></tr>) : <TableEmptyRow colSpan={7} message="No lifecycle requests found." />}</tbody>
         </table>
       </div>
+      <p className="preview-data-note">Lifecycle requests are sample records. New request intake requires a server workflow.</p>
     </Card>
 
     {selected && <LifecycleReviewModal caseData={selected} onClose={() => setSelected(null)} onDecision={updateCase} />}
@@ -465,12 +559,17 @@ export function StudentLifecyclePage() {
 
 export function StudentDocumentsPage() {
   const { can } = useAppContext()
-  const [documents, setDocuments] = useState([
+  const [search, setSearch] = useState('')
+  const [sortKey, setSortKey] = useState<DocumentSortKey>('student')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
+  const [documents, setDocuments] = useState<StudentDocumentRow[]>([
     { id: 'DOC-101', student: 'Aisha Kato', name: 'Identity document', status: 'Verified', updated: '12 Aug 2025', owner: 'Admissions' },
     { id: 'DOC-102', student: 'Daniel Muwonge', name: 'Academic transcript', status: 'Pending', updated: '08 Aug 2025', owner: 'Registry' },
     { id: 'DOC-103', student: 'Faith Namukasa', name: 'Finance clearance', status: 'Received', updated: '05 Aug 2025', owner: 'Accounts' },
   ])
   const [selected, setSelected] = useState<null | (typeof documents)[number]>(null)
+  const matchingDocuments = documents.filter((item) => `${item.id} ${item.student} ${item.name} ${item.owner} ${item.status}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const filteredDocuments = sortTableRows(matchingDocuments, (item) => sortKey === 'updated' ? Date.parse(item.updated) : item[sortKey], sortDirection)
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to document verification workflows.</p></Card>
 
@@ -478,6 +577,19 @@ export function StudentDocumentsPage() {
     setDocuments((current) => current.map((item) => item.id === id ? { ...item, status: nextStatus, updated: new Date().toLocaleDateString('en-GB') } : item))
     toast.success(`Document ${id} marked as ${nextStatus}.`)
     setSelected(null)
+  }
+  const exportDocuments = () => {
+    downloadCsv('student-documents-preview.csv', ['Document ID', 'Student', 'Document', 'Owner', 'Updated', 'Status'],
+      filteredDocuments.map((item) => [item.id, item.student, item.name, item.owner, item.updated, item.status]))
+    toast.success(`${filteredDocuments.length} document records exported as CSV.`)
+  }
+  const sortBy = (key: string) => {
+    if (!isDocumentSortKey(key)) return
+    if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else {
+      setSortKey(key)
+      setSortDirection('ascending')
+    }
   }
 
   return <>
@@ -489,26 +601,28 @@ export function StudentDocumentsPage() {
     </section>
 
     <div className="module-toolbar student-toolbar">
-      <div className="toolbar-search"><Search size={16} /><input value="" readOnly placeholder="Search documents" aria-label="Search documents" /></div>
+      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, document, owner, or status" aria-label="Search documents" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => toast.success('Verification report exported.')}><Download size={14} />Export review</Button>
-        <Button type="button" size="sm" onClick={() => toast.success('Upload workflow opened.')}><Upload size={14} />Upload file</Button>
+        <Button type="button" variant="outline" size="sm" onClick={exportDocuments}><Download size={14} />Export CSV</Button>
+        <Button type="button" size="sm" disabled title="Document upload is not connected to the admissions API."><Upload size={14} />Upload unavailable</Button>
       </div>
     </div>
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><FileText size={19} /></div><div><h2>Documents & verification</h2><p>{documents.length} records across student workflow</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><FileText size={19} /></div><div><h2>Documents & verification</h2><p>{filteredDocuments.length} of {documents.length} preview records</p></div></div>
         <span className="student-directory-hint">Verification queue</span>
       </div>
-      <div className="table-responsive">
+      <div className="table-responsive" role="region" aria-label="Student documents" tabIndex={0}>
         <table className="data-table student-table">
+          <caption className="visually-hidden">Student documents and verification status</caption>
           <thead>
-            <tr><th>Student</th><th>Document</th><th>Owner</th><th>Updated</th><th>Status</th><th aria-label="Actions" /></tr>
+            <tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Document" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Owner" sortKey="owner" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Updated" sortKey="updated" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col" aria-label="Actions" /></tr>
           </thead>
-          <tbody>{documents.map((item) => <tr key={item.id}><td>{item.student}</td><td>{item.name}</td><td>{item.owner}</td><td>{item.updated}</td><td><DocumentStatus status={item.status as StudentProfileData['documents'][number]['status']} /></td><td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(item)}><Eye size={12} />Review</button></div></td></tr>)}</tbody>
+          <tbody>{filteredDocuments.length > 0 ? filteredDocuments.map((item) => <tr key={item.id}><td>{item.student}</td><td>{item.name}</td><td>{item.owner}</td><td>{item.updated}</td><td><DocumentStatus status={item.status as StudentProfileData['documents'][number]['status']} /></td><td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(item)}><Eye size={12} />Review</button></div></td></tr>) : <TableEmptyRow colSpan={6} message="No documents found." />}</tbody>
         </table>
       </div>
+      <p className="preview-data-note">Document statuses are sample records; uploads require a server-side document endpoint.</p>
     </Card>
 
     {selected && <DocumentReviewModal document={selected} onClose={() => setSelected(null)} onStatusUpdate={updateDocument} />}
