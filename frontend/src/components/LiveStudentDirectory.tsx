@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, Upload, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
-import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentStatus } from '../admissions-api'
+import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Button, Card, KpiCard, SortableTableHeader, TablePagination, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -17,23 +17,6 @@ const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
 const editableStudentStatuses: Array<{ value: ApiStudentStatus; label: string }> = studentStatuses
   .filter((status) => status.value === 'ACTIVE' || status.value === 'ON_HOLD')
 const bulkStudentStatuses = editableStudentStatuses.filter((status) => status.value === 'ON_HOLD')
-
-type ImportStudent = {
-  studentNumber: string
-  firstName: string
-  lastName: string
-  email: string
-  programmeId: string
-  programmeCode: string
-  admissionYear: number
-  rowNumber: number
-}
-
-type ImportPreview = {
-  valid: ImportStudent[]
-  errors: string[]
-  result?: { created: number; errors: string[] }
-}
 
 const importHeaders = ['studentNumber', 'firstName', 'lastName', 'email', 'programmeCode', 'admissionYear']
 
@@ -56,45 +39,6 @@ function downloadJson(filename: string, value: unknown) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function parseCsv(text: string) {
-  const rows: string[][] = []
-  let row: string[] = []
-  let cell = ''
-  let quoted = false
-  const input = text.replace(/^\uFEFF/, '')
-
-  for (let index = 0; index < input.length; index += 1) {
-    const character = input[index]
-    if (quoted) {
-      if (character === '"' && input[index + 1] === '"') {
-        cell += '"'
-        index += 1
-      } else if (character === '"') {
-        quoted = false
-      } else {
-        cell += character
-      }
-    } else if (character === '"' && cell.length === 0) {
-      quoted = true
-    } else if (character === ',') {
-      row.push(cell)
-      cell = ''
-    } else if (character === '\n' || character === '\r') {
-      if (character === '\r' && input[index + 1] === '\n') index += 1
-      row.push(cell)
-      if (row.some((value) => value.trim())) rows.push(row)
-      row = []
-      cell = ''
-    } else {
-      cell += character
-    }
-  }
-  if (quoted) throw new Error('The CSV file contains an unclosed quoted field.')
-  row.push(cell)
-  if (row.some((value) => value.trim())) rows.push(row)
-  return rows
-}
-
 export function LiveStudentDirectory() {
   const { can } = useAppContext()
   const [students, setStudents] = useState<ApiStudent[]>([])
@@ -114,7 +58,8 @@ export function LiveStudentDirectory() {
   const [reloadKey, setReloadKey] = useState(0)
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
+  const [importPreview, setImportPreview] = useState<ApiStudentImportBatch | null>(null)
+  const [importHistory, setImportHistory] = useState<ApiStudentImportBatch[]>([])
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
 
@@ -161,6 +106,13 @@ export function LiveStudentDirectory() {
     })
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (!can('students.view')) return
+    void admissionsApi.studentImportBatches()
+      .then((batches) => setImportHistory(batches))
+      .catch((error) => toast.error(error instanceof Error ? error.message : 'Import history could not be loaded.'))
+  }, [reloadKey, can])
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to student records.</p></Card>
 
@@ -227,47 +179,9 @@ export function LiveStudentDirectory() {
     if (!file) return
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const rows = parseCsv(await file.text())
-      if (rows.length < 2) throw new Error('The CSV must include a header and at least one student row.')
-      if (rows.length > 501) throw new Error('Import no more than 500 students per batch.')
-      const headers = rows[0].map((header) => header.trim().toLowerCase())
-      const columnIndexes = importHeaders.map((header) => headers.indexOf(header.toLowerCase()))
-      const missingHeaders = importHeaders.filter((_, index) => columnIndexes[index] < 0)
-      if (missingHeaders.length) throw new Error(`Missing required columns: ${missingHeaders.join(', ')}.`)
-      if (!programmes.length) throw new Error('Programme records must load before importing students.')
-
-      const programmesByCode = new Map(programmes.map((programme) => [programme.code.toLowerCase(), programme]))
-      const seenNumbers = new Set<string>()
-      const seenEmails = new Set<string>()
-      const valid: ImportStudent[] = []
-      const errors: string[] = []
-      rows.slice(1).forEach((row, index) => {
-        const rowNumber = index + 2
-        const value = (header: string) => row[columnIndexes[importHeaders.indexOf(header)]]?.trim() ?? ''
-        const studentNumber = value('studentNumber')
-        const firstName = value('firstName')
-        const lastName = value('lastName')
-        const email = value('email')
-        const programmeCode = value('programmeCode')
-        const admissionYearText = value('admissionYear')
-        const programme = programmesByCode.get(programmeCode.toLowerCase())
-        const admissionYear = Number(admissionYearText)
-        const rowErrors: string[] = []
-        if (!studentNumber || !firstName || !lastName || !email || !programmeCode || !admissionYearText) rowErrors.push('required values are missing')
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) rowErrors.push('email is invalid')
-        if (admissionYearText && (!Number.isInteger(admissionYear) || admissionYear < 1900 || admissionYear > new Date().getFullYear() + 1)) rowErrors.push('admission year is invalid')
-        if (!programme) rowErrors.push(`programme code "${programmeCode}" was not found`)
-        if (studentNumber && seenNumbers.has(studentNumber.toLowerCase())) rowErrors.push('student number is duplicated in this file')
-        if (email && seenEmails.has(email.toLowerCase())) rowErrors.push('email is duplicated in this file')
-        if (studentNumber) seenNumbers.add(studentNumber.toLowerCase())
-        if (email) seenEmails.add(email.toLowerCase())
-        if (rowErrors.length) {
-          errors.push(`Row ${rowNumber}: ${rowErrors.join('; ')}.`)
-          return
-        }
-        valid.push({ studentNumber, firstName, lastName, email, programmeId: programme!.id, programmeCode, admissionYear, rowNumber })
-      })
-      setImportPreview({ valid, errors })
+      const batch = await admissionsApi.previewStudentImport(file, crypto.randomUUID())
+      setImportPreview(batch)
+      setImportHistory((current) => [batch, ...current.filter((item) => item.id !== batch.id)])
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The CSV file could not be read.')
       setImportPreview(null)
@@ -277,30 +191,23 @@ export function LiveStudentDirectory() {
   }
 
   const commitImport = async () => {
-    if (!importPreview?.valid.length || importing) return
+    if (!importPreview || importing) return
     setImporting(true)
-    let created = 0
-    const errors = [...importPreview.errors]
-    for (const student of importPreview.valid) {
-      try {
-        await admissionsApi.createStudent({
-          studentNumber: student.studentNumber,
-          firstName: student.firstName,
-          lastName: student.lastName,
-          email: student.email,
-          programmeId: student.programmeId,
-          admissionYear: student.admissionYear,
-        })
-        created += 1
-      } catch (error) {
-        errors.push(`Row ${student.rowNumber} (${student.studentNumber}): ${error instanceof Error ? error.message : 'Could not create record.'}`)
+    try {
+      const result = await admissionsApi.commitStudentImport(importPreview.id)
+      setImportPreview(result)
+      setImportHistory((current) => [result, ...current.filter((item) => item.id !== result.id)])
+      if (result.createdRows) refresh()
+      if (result.failedRows || result.rejectedRows) {
+        toast.error(`${result.createdRows} imported; ${result.rejectedRows + result.failedRows} row(s) need attention.`)
+      } else {
+        toast.success(`${result.createdRows} students imported.`)
       }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The student import could not be committed.')
+    } finally {
+      setImporting(false)
     }
-    setImporting(false)
-    setImportPreview({ ...importPreview, result: { created, errors } })
-    if (created) refresh()
-    if (errors.length) toast.error(`${created} students imported; ${errors.length} row(s) need attention.`)
-    else toast.success(`${created} students imported.`)
   }
 
   const updateStudentStatus = async (student: ApiStudent, status: ApiStudentStatus) => {
@@ -440,13 +347,17 @@ export function LiveStudentDirectory() {
       </form>
     </ModalShell>}
 
-    {importPreview && <ModalShell title="Import student CSV" description="Review validation before creating records. The backend saves valid rows individually; completed rows are not rolled back if a later row fails." onClose={() => !importing && setImportPreview(null)} footer={<><Button type="button" variant="ghost" disabled={importing} onClick={() => setImportPreview(null)}>Close</Button>{!importPreview.result && <Button type="button" disabled={!importPreview.valid.length || importing} onClick={() => void commitImport()}>{importing ? 'Importing…' : `Import ${importPreview.valid.length} valid students`}</Button>}</>}>
-      {importPreview.result && <p role="status">{importPreview.result.created} student records created.</p>}
-      <p>{importPreview.valid.length} valid row(s) ready; {importPreview.errors.length} row(s) need correction.</p>
-      {importPreview.errors.length > 0 && <div className="import-validation-errors" role="alert"><strong>Rows requiring attention</strong><ul>{importPreview.errors.map((error) => <li key={error}>{error}</li>)}</ul></div>}
-      {importPreview.valid.length > 0 && <div className="table-responsive"><table className="data-table"><thead><tr><th>Row</th><th>Student number</th><th>Name</th><th>Programme</th><th>Year</th></tr></thead><tbody>{importPreview.valid.slice(0, 8).map((student) => <tr key={student.rowNumber}><td>{student.rowNumber}</td><td>{student.studentNumber}</td><td>{student.firstName} {student.lastName}</td><td>{student.programmeCode}</td><td>{student.admissionYear}</td></tr>)}</tbody></table>{importPreview.valid.length > 8 && <small>Showing the first 8 valid rows.</small>}</div>}
-      {!importPreview.result && <p className="settings-muted-copy">The importer requires studentNumber, firstName, lastName, email, programmeCode, and admissionYear columns. Use the downloadable CSV template.</p>}
-      {importPreview.result?.errors.length ? <div className="import-validation-errors" role="alert"><strong>Import results</strong><ul>{importPreview.result.errors.map((error) => <li key={error}>{error}</li>)}</ul></div> : null}
+    {importPreview && <ModalShell title="Import student CSV" description="Review validation before creating records. The server stores this batch and processes rows independently." onClose={() => !importing && setImportPreview(null)} footer={<>
+      <Button type="button" variant="ghost" disabled={importing} onClick={() => setImportPreview(null)}>Close</Button>
+      {importPreview.status === 'PREVIEWED' && <Button type="button" disabled={!importPreview.validRows || importing} onClick={() => void commitImport()}>{importing ? 'Importing…' : `Import ${importPreview.validRows} valid students`}</Button>}
+      {(importPreview.status === 'FAILED' || importPreview.status === 'PARTIALLY_IMPORTED') && importPreview.failedRows > 0 && <Button type="button" disabled={importing} onClick={() => void commitImport()}>{importing ? 'Retrying…' : `Retry ${importPreview.failedRows} failed rows`}</Button>}
+    </>}>
+      <p role="status">{importPreview.createdRows} student records created; {importPreview.validRows} valid; {importPreview.rejectedRows} rejected; {importPreview.failedRows} failed.</p>
+      <p>{importPreview.sourceFileName} · Batch {importPreview.id.slice(0, 8)} · {importPreview.status.toLowerCase()}</p>
+      {importPreview.items.filter((item) => item.status !== 'PENDING' && item.status !== 'CREATED').length > 0 && <div className="import-validation-errors" role="alert"><strong>Rows requiring attention</strong><ul>{importPreview.items.filter((item) => item.status !== 'PENDING' && item.status !== 'CREATED').slice(0, 30).map((item) => <li key={item.id}>Row {item.rowNumber}: {item.errorMessage ?? item.status}</li>)}</ul></div>}
+      {importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 0 && <div className="table-responsive"><table className="data-table"><thead><tr><th>Row</th><th>Student number</th><th>Name</th><th>Email</th><th>Programme</th><th>Year</th><th>Status</th></tr></thead><tbody>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').slice(0, 8).map((item) => <tr key={item.id}><td>{item.rowNumber}</td><td>{item.studentNumber}</td><td>{item.firstName} {item.lastName}</td><td>{item.email}</td><td>{item.programmeCode}</td><td>{item.admissionYear}</td><td>{item.status.toLowerCase()}</td></tr>)}</tbody></table>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 8 && <small>Showing the first 8 processable rows.</small>}</div>}
+      {importPreview.status === 'PREVIEWED' && <p className="settings-muted-copy">The importer requires studentNumber, firstName, lastName, email, programmeCode, and admissionYear columns. Use the downloadable CSV template.</p>}
+      {importHistory.length > 0 && <div className="settings-muted-copy"><strong>Recent import batches</strong><ul>{importHistory.slice(0, 5).map((batch) => <li key={batch.id}>{batch.sourceFileName}: {batch.status.toLowerCase()} — {batch.createdRows} created, {batch.rejectedRows} rejected, {batch.failedRows} failed</li>)}</ul></div>}
     </ModalShell>}
   </>
 }

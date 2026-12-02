@@ -104,6 +104,17 @@ export type ApiAccountStatement = { studentId:string; currency:string; balance:n
 export type ApiRefund = { id:string; studentId:string; currency:string; amount:number; reason:string; status:'PENDING'|'APPROVED'|'REJECTED' }
 export type ApiAdjustment = { id:string; studentId:string; currency:string; amount:number; type:'CREDIT'|'DEBIT'; reason:string; status:'PENDING'|'APPROVED'|'REJECTED' }
 export type ApiReconciliationBatch = { id:string; idempotencyKey:string; currency:string; items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}> }
+export type ApiStudentImportItem = {
+  id:string; rowNumber:number; studentNumber:string|null; firstName:string|null; lastName:string|null
+  email:string|null; programmeCode:string|null; admissionYear:number|null
+  status:'PENDING'|'CREATED'|'REJECTED'|'FAILED'; errorMessage:string|null; studentId:string|null
+}
+export type ApiStudentImportBatch = {
+  id:string; idempotencyKey:string; sourceFileName:string
+  status:'PREVIEWED'|'PARTIALLY_IMPORTED'|'COMPLETED'|'FAILED'
+  createdAt:string; completedAt:string|null; totalRows:number; validRows:number; createdRows:number
+  rejectedRows:number; failedRows:number; items:ApiStudentImportItem[]
+}
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiIntake = {
   id: string
@@ -615,6 +626,28 @@ export const admissionsApi = {
       method: 'POST',
       body: JSON.stringify(student),
     })
+  },
+  previewStudentImport(file: File, idempotencyKey: string) {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('idempotencyKey', idempotencyKey)
+    return request<ApiStudentImportBatch>('/students/imports/preview', {
+      method: 'POST',
+      body: form,
+    })
+  },
+  commitStudentImport(batchId: string) {
+    return request<ApiStudentImportBatch>(`/students/imports/${encodeURIComponent(batchId)}/commit`, {
+      method: 'POST',
+    })
+  },
+  retryStudentImport(batchId: string) {
+    return request<ApiStudentImportBatch>(`/students/imports/${encodeURIComponent(batchId)}/retry`, {
+      method: 'POST',
+    })
+  },
+  studentImportBatches() {
+    return request<ApiStudentImportBatch[]>('/students/imports')
   },
   changeStudentStatus(id: string, status: ApiStudentStatus, reason: string) {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {
