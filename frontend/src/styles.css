@@ -224,6 +224,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .live-field-full { grid-column: 1 / -1; }
 .decision-reason-form { display: grid; gap: 8px; min-width: 230px; margin-top: 9px; }
 .decision-reason-form .settings-actions { justify-content: flex-start; padding-top: 0; }
+.sponsor-summary-back { justify-content: flex-start; padding-top: 0; }
 .live-field input:focus, .live-field select:focus, .library-inline-form input:focus, .library-checkout-form input:focus, .document-form textarea:focus { border-color: var(--primary); }
 .live-field textarea:focus { border-color: var(--primary); }
 .live-field input:disabled { opacity: .6; }

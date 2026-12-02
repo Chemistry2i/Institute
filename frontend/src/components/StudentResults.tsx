@@ -4,11 +4,11 @@ import { admissionsApi, type ApiStudentTranscript } from '../admissions-api'
 import { Badge, Button, Card, EmptyState, KpiCard, Skeleton } from './ui'
 
 function semesterLabel(semester: ApiStudentTranscript['publishedResults'][number]['semester']) {
-  return semester.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
+  return semester.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 function progressionLabel(progression: string) {
-  return progression.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
+  return progression.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 export function StudentResultsPage() {

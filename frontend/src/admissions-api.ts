@@ -266,6 +266,16 @@ export type ApiSponsoredStudent = {
   relationshipType: ApiSponsorRelationshipType
   consentedAt: string
 }
+export type ApiSponsorAcademicSummary = {
+  studentId: string
+  studentNumber: string
+  firstName: string
+  lastName: string
+  relationshipType: ApiSponsorRelationshipType
+  consentedAt: string
+  registrationHistory: ApiStudentRegistrationHistory[]
+  transcript: ApiStudentTranscript
+}
 export type ApiStudentLifecycleRequest = {
   id:string; studentId:string; studentNumber:string; studentName:string; type:ApiStudentLifecycleType
   targetProgrammeId:string|null; effectiveOn:string; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'
@@ -884,6 +894,11 @@ export const admissionsApi = {
   },
   mySponsoredStudents() {
     return request<ApiSponsoredStudent[]>('/sponsors/me/students')
+  },
+  sponsoredStudentAcademicSummary(studentId: string) {
+    return request<ApiSponsorAcademicSummary>(
+      `/sponsors/me/students/${encodeURIComponent(studentId)}/academic-summary`,
+    )
   },
   studentAccountCandidates(id:string) {
     return request<ApiStudentAccountCandidate[]>(`/students/${encodeURIComponent(id)}/account-candidates`)

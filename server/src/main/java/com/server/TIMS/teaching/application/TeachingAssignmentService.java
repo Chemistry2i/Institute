@@ -15,6 +15,7 @@ import com.server.TIMS.teaching.api.TeachingDtos;
 import com.server.TIMS.teaching.domain.CourseOffering;
 import com.server.TIMS.teaching.domain.AttendanceRecord;
 import com.server.TIMS.teaching.domain.TeachingSession;
+import com.server.TIMS.teaching.domain.TeachingSessionStatus;
 import com.server.TIMS.teaching.domain.TutorGroupAssignment;
 import com.server.TIMS.teaching.repository.AttendanceRecordRepository;
 import com.server.TIMS.teaching.repository.CourseOfferingRepository;
@@ -95,7 +96,7 @@ public class TeachingAssignmentService {
         UUID institutionId = TenantContext.requireInstitutionId();
         staffAuthorization.requireCurrentStaffRole(institutionId, "LECTURER");
         UUID lecturerId = staffAuthorization.currentUser(institutionId).getUserId();
-        requireAssignedSession(sessionId, institutionId, lecturerId);
+        requireAssignedSession(sessionId, institutionId, lecturerId, false);
         return attendance.findAllByInstitutionIdAndTeachingSessionId(institutionId, sessionId)
             .stream()
             .map(row -> new TeachingDtos.AttendanceResponse(

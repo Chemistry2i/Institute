@@ -48,7 +48,11 @@ public class StudentAcademicSelfService {
 
     @Transactional(readOnly = true)
     public List<RegistrationDtos.StudentHistoryResponse> myRegistrationHistory() {
-        return registrations.studentRegistrationHistory(currentStudent.currentStudent().getId());
+        return registrationHistoryForStudent(currentStudent.currentStudent().getId());
+    }
+
+    List<RegistrationDtos.StudentHistoryResponse> registrationHistoryForStudent(UUID studentId) {
+        return registrations.studentRegistrationHistory(studentId);
     }
 
     @Transactional(readOnly = true)
@@ -68,9 +72,12 @@ public class StudentAcademicSelfService {
 
     @Transactional(readOnly = true)
     public StudentAcademicDtos.TranscriptResponse myTranscript() {
+        return transcriptForStudent(currentStudent.currentStudent().getId());
+    }
+
+    StudentAcademicDtos.TranscriptResponse transcriptForStudent(UUID studentId) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        ExaminationDtos.TranscriptResponse transcript =
-            examinations.transcript(currentStudent.currentStudent().getId());
+        ExaminationDtos.TranscriptResponse transcript = examinations.transcript(studentId);
         List<StudentAcademicDtos.PublishedResult> results = transcript.publishedResults().stream()
             .map(result -> {
                 CourseOffering offering = offerings.findByIdAndInstitutionId(result.offeringId(), institutionId)

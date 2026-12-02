@@ -93,7 +93,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 ### 6. Parent/sponsor UI
 
 - [x] View consented linked students and their relationship status
-- [ ] Read-only student academic summary
+- [x] Read-only student academic summary with consent-scoped registration history and published results
 - [ ] Student balance and payment history
 - [ ] Sponsorship ledger and receipts
 - [x] Student-initiated sponsor requests, consent, decline, and revocation

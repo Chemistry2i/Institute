@@ -15,7 +15,7 @@ const statusDetails: Record<ApiStudentRegistrationHistory['status'], {
 }
 
 function semesterLabel(semester: ApiStudentRegistrationHistory['semester']) {
-  return semester.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
+  return semester.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 export function StudentRegistrationsPage() {

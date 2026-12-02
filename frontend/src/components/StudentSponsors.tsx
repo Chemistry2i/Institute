@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ShieldCheck, UsersRound } from 'lucide-react'
+import { Award, GraduationCap, ShieldCheck, UsersRound } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
 import {
   admissionsApi,
+  type ApiSponsorAcademicSummary,
   type ApiSponsorConsentStatus,
   type ApiSponsorRelationship,
   type ApiSponsorRelationshipType,
   type ApiSponsoredStudent,
 } from '../admissions-api'
-import { Badge, Button, Card, Skeleton } from './ui'
+import { Badge, Button, Card, KpiCard, Skeleton } from './ui'
 
 type SponsorDecision = 'DECLINE' | 'REVOKE'
 
@@ -26,6 +28,16 @@ const statusDetails: Record<ApiSponsorConsentStatus, {
   CONSENTED: { label: 'Consented', tone: 'success' },
   DECLINED: { label: 'Declined', tone: 'neutral' },
   REVOKED: { label: 'Revoked', tone: 'neutral' },
+}
+
+const registrationStatusDetails: Record<ApiSponsorAcademicSummary['registrationHistory'][number]['status'], {
+  label: string
+  tone: 'success' | 'warning' | 'neutral'
+}> = {
+  REGISTERED: { label: 'Registered', tone: 'success' },
+  PENDING_ADD: { label: 'Pending add', tone: 'warning' },
+  PENDING_DROP: { label: 'Pending drop', tone: 'warning' },
+  DROPPED: { label: 'Dropped', tone: 'neutral' },
 }
 
 function isSponsorRelationshipType(value: string): value is ApiSponsorRelationshipType {
@@ -270,15 +282,141 @@ export function SponsorStudentsPage() {
     </div></div>
     {students.length ? <div className="table-responsive">
       <table className="data-table">
-        <thead><tr><th>Student</th><th>Student number</th><th>Relationship</th><th>Consent recorded</th><th>Status</th></tr></thead>
+        <thead><tr><th>Student</th><th>Student number</th><th>Relationship</th><th>Consent recorded</th><th>Status</th><th>Academic record</th></tr></thead>
         <tbody>{students.map((student) => <tr key={student.relationshipId}>
           <td><strong>{student.firstName} {student.lastName}</strong></td>
           <td>{student.studentNumber}</td>
           <td>{relationshipLabels[student.relationshipType]}</td>
           <td>{formatDate(student.consentedAt)}</td>
           <td><Badge tone="success">Consented</Badge></td>
+          <td><Link className="ui-button ui-button-outline ui-button-sm"
+            to={`/sponsor/students/${encodeURIComponent(student.studentId)}/academic-summary`}>
+            <GraduationCap size={14} /> View summary
+          </Link></td>
         </tr>)}</tbody>
       </table>
     </div> : <div className="dashboard-empty-state">No students have an active consented relationship with this account. A student must initiate the request and record consent before their information appears here.</div>}
   </Card>
+}
+
+function semesterLabel(semester: ApiSponsorAcademicSummary['transcript']['publishedResults'][number]['semester']) {
+  return semester.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+export function SponsorStudentAcademicSummaryPage() {
+  const { studentId = '' } = useParams()
+  const [summary, setSummary] = useState<ApiSponsorAcademicSummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.sponsoredStudentAcademicSummary(studentId)
+      .then((response) => { if (active) setSummary(response) })
+      .catch((failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : 'The student academic summary could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [studentId, reloadKey])
+
+  if (loading) {
+    return <Card className="settings-card" role="status" aria-label="Loading student academic summary">
+      <Skeleton className="skeleton-profile-heading" />
+      <Skeleton className="skeleton-profile-line" />
+      <Skeleton className="skeleton-profile-line" />
+    </Card>
+  }
+
+  if (error || !summary) {
+    return <Card className="permission-empty" role="alert">
+      <div className="permission-empty-icon"><GraduationCap size={24} /></div>
+      <h2>Academic summary unavailable</h2>
+      <p>{error || 'The student academic summary could not be loaded.'}</p>
+      <div className="settings-actions">
+        <Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button>
+        <Link className="ui-button ui-button-ghost" to="/sponsor/students">Back to linked students</Link>
+      </div>
+    </Card>
+  }
+
+  const hasResults = summary.transcript.publishedResults.length > 0
+  const results = [...summary.transcript.publishedResults].sort((left, right) =>
+    right.academicYear.localeCompare(left.academicYear)
+    || right.semester.localeCompare(left.semester)
+    || left.courseCode.localeCompare(right.courseCode),
+  )
+  const registrations = [...summary.registrationHistory].sort((left, right) =>
+    right.academicYear.localeCompare(left.academicYear)
+    || right.semester.localeCompare(left.semester)
+    || left.courseCode.localeCompare(right.courseCode),
+  )
+
+  return <>
+    <div className="settings-actions sponsor-summary-back">
+      <Link className="ui-button ui-button-ghost" to="/sponsor/students">Back to linked students</Link>
+    </div>
+    <Card className="settings-card">
+      <div className="settings-card-heading">
+        <div><div className="eyebrow">Consented academic record</div>
+          <h2>{summary.firstName} {summary.lastName}</h2>
+          <p>{summary.studentNumber} · {relationshipLabels[summary.relationshipType]} · Consent recorded {formatDate(summary.consentedAt)}</p>
+        </div>
+        <span className="settings-preview-mark"><ShieldCheck size={18} /></span>
+      </div>
+    </Card>
+    <section className="stats-grid">
+      <KpiCard label="GPA" value={hasResults ? summary.transcript.gpa.toFixed(2) : '—'}
+        detail={hasResults ? 'Grade point average' : 'No results published'}
+        tone="blue" icon={Award} />
+      <KpiCard label="CGPA" value={hasResults ? summary.transcript.cgpa.toFixed(2) : '—'}
+        detail={hasResults ? 'Cumulative grade point average' : 'No results published'}
+        tone="teal" icon={GraduationCap} />
+      <KpiCard label="Published results" value={`${summary.transcript.publishedResults.length}`}
+        detail="Official results only" tone="purple" icon={Award} />
+      <KpiCard label="Progression" value={hasResults ? summary.transcript.progression.replace(/_/g, ' ') : '—'}
+        detail={hasResults ? 'Based on published results' : 'Awaiting published results'}
+        tone="amber" icon={GraduationCap} />
+    </section>
+    <Card className="module-table-card">
+      <div className="card-header"><div><h2>Registration history</h2><p>Course registrations and their current recorded statuses.</p></div></div>
+      {registrations.length ? <div className="table-responsive">
+        <table className="data-table">
+          <thead><tr><th>Academic period</th><th>Course</th><th>Credits</th><th>Status</th></tr></thead>
+          <tbody>{registrations.map((registration) => {
+            const status = registrationStatusDetails[registration.status]
+            return <tr key={registration.id}>
+              <td>{registration.academicYear} · {semesterLabel(registration.semester)}</td>
+              <td><div className="table-person"><span className="table-avatar"><GraduationCap size={14} /></span>
+                <div><strong>{registration.courseCode}</strong><small>{registration.courseTitle}</small></div>
+              </div></td>
+              <td>{registration.creditUnits}</td>
+              <td><Badge tone={status.tone}>{status.label}</Badge></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div> : <div className="dashboard-empty-state">No course registration history is available.</div>}
+    </Card>
+    <Card className="module-table-card">
+      <div className="card-header"><div><h2>Published transcript</h2><p>Only officially published results are included.</p></div></div>
+      {results.length ? <div className="table-responsive">
+        <table className="data-table">
+          <thead><tr><th>Academic period</th><th>Course</th><th>Grade</th><th>Total score</th><th>Grade points</th><th>Outcome</th></tr></thead>
+          <tbody>{results.map((result) => <tr key={result.id}>
+            <td>{result.academicYear} · {semesterLabel(result.semester)}</td>
+            <td><div className="table-person"><span className="table-avatar"><GraduationCap size={14} /></span>
+              <div><strong>{result.courseCode}</strong><small>{result.courseTitle}</small></div>
+            </div></td>
+            <td><strong>{result.grade}</strong></td>
+            <td>{result.totalScore.toFixed(2)}</td>
+            <td>{result.gradePoints?.toFixed(2) ?? '—'}</td>
+            <td><Badge tone={result.passStatus ? 'success' : 'danger'}>{result.passStatus ? 'Pass' : 'Fail'}</Badge></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <div className="dashboard-empty-state">No published results are available.</div>}
+    </Card>
+  </>
 }

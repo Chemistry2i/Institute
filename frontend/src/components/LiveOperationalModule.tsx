@@ -47,15 +47,15 @@ export function LiveOperationalModule({ path, title }: Props) {
     </div>
     {creating && <Card className="live-form-card"><CreateOperationalRecord path={path} onCreated={(record) => { setRecords((current) => [record, ...current]); setCreating(false); toast.success('Operational record created.') }} /></Card>}
     {loading && <div className="dashboard-empty-state" role="status">Loading live records…</div>}
-    {error && <ErrorState title="Could not load records" message={error} onRetry={() => void load()} />}
+    {error && <ErrorState title="Could not load records" description={error} onRetry={() => void load()} />}
     {!loading && !error && <section className="live-table-card">
       <div className="table-wrapper"><table>
         <thead><tr><th>Reference</th><th>Title</th><th>Subject</th><th>Context</th><th>Status</th><th>Updated</th>{can('operations:write') && <th>Action</th>}</tr></thead>
         <tbody>
-          {records.length === 0 ? <TableEmptyRow colSpan={can('operations:write') ? 7 : 6} title="No operational records" detail="There are no server records for this work area yet." /> :
+          {records.length === 0 ? <TableEmptyRow colSpan={can('operations:write') ? 7 : 6} message="No operational records. There are no server records for this work area yet." /> :
             records.map((record) => <tr key={record.id}>
               <td>{record.reference}</td><td><strong>{record.title}</strong></td><td>{record.subject}</td><td>{record.context || '—'}</td>
-              <td><Badge tone={record.status === 'NEEDS_ATTENTION' || record.status === 'REJECTED' ? 'danger' : record.status === 'APPROVED' || record.status === 'PUBLISHED' ? 'success' : 'neutral'}>{record.status.replaceAll('_', ' ')}</Badge></td>
+              <td><Badge tone={record.status === 'NEEDS_ATTENTION' || record.status === 'REJECTED' ? 'danger' : record.status === 'APPROVED' || record.status === 'PUBLISHED' ? 'success' : 'neutral'}>{record.status.replace(/_/g, ' ')}</Badge></td>
               <td>{new Date(record.createdAt).toLocaleDateString()}</td>
               {can('operations:write') && <td><select
                 value={record.status}
@@ -72,7 +72,7 @@ export function LiveOperationalModule({ path, title }: Props) {
                     toast.error(caught instanceof Error ? caught.message : 'Status update failed.')
                   } finally { setBusyId('') }
                 }}
-              >{statuses.map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></td>}
+              >{statuses.map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}</select></td>}
             </tr>)}
         </tbody>
       </table></div>
@@ -107,7 +107,7 @@ function CreateOperationalRecord({ path, onCreated }: { path: string; onCreated:
     <label>Title<input name="title" required maxLength={180} /></label>
     <label>Subject<input name="subject" required maxLength={180} /></label>
     <label>Context<input name="context" maxLength={180} /></label>
-    <label>Status<select name="status" defaultValue="DRAFT">{statuses.map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></label>
+    <label>Status<select name="status" defaultValue="DRAFT">{statuses.map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}</select></label>
     <label>Amount (optional)<input name="amount" type="number" min="0" step="0.01" /></label>
     <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Create record'}</Button>
   </form>

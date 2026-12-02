@@ -49,7 +49,11 @@ import { StudentFinancePage } from './components/StudentFinance'
 import { StudentOfficialDocumentsPage } from './components/StudentOfficialDocuments'
 import { StudentDocumentUploadsPage } from './components/StudentDocumentUploads'
 import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
-import { StudentSponsorRelationshipsPage, SponsorStudentsPage } from './components/StudentSponsors'
+import {
+  StudentSponsorRelationshipsPage,
+  SponsorStudentAcademicSummaryPage,
+  SponsorStudentsPage,
+} from './components/StudentSponsors'
 import { AcademicStructureRoute } from './components/AcademicStructure'
 import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
 import { ModuleLanding, OperationalModuleRoute } from './components/OperationalModule'
@@ -268,7 +272,12 @@ function Shell() {
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicApplicantRoute = location.pathname === '/admissions/online-application'
-  const currentMeta = location.pathname === '/' ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' } : pageMeta[location.pathname] ?? pageMeta['/students']
+  const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
+  const currentMeta = location.pathname === '/'
+    ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' }
+    : isSponsorAcademicSummary
+      ? { eyebrow: 'Sponsor access', title: 'Student academic summary', description: 'Review academic records shared by a student through an active consented relationship.' }
+      : pageMeta[location.pathname] ?? pageMeta['/students']
 
   useEffect(() => {
     if (!hasStaffToken()) return
@@ -439,6 +448,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/student/uploads" element={<StudentDocumentUploadsPage />} />
     <Route path="/student/sponsors" element={<StudentSponsorRelationshipsPage />} />
     <Route path="/sponsor/students" element={<SponsorStudentsPage />} />
+    <Route path="/sponsor/students/:studentId/academic-summary" element={<SponsorStudentAcademicSummaryPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />

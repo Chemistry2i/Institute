@@ -25,14 +25,17 @@ public class SponsorRelationshipService {
     private final StudentSponsorRelationshipRepository relationships;
     private final UserAccountRepository userAccounts;
     private final AuditService auditService;
+    private final StudentAcademicSelfService academicSelfService;
 
     public SponsorRelationshipService(StudentRepository students,
                                       StudentSponsorRelationshipRepository relationships,
-                                      UserAccountRepository userAccounts, AuditService auditService) {
+                                      UserAccountRepository userAccounts, AuditService auditService,
+                                      StudentAcademicSelfService academicSelfService) {
         this.students = students;
         this.relationships = relationships;
         this.userAccounts = userAccounts;
         this.auditService = auditService;
+        this.academicSelfService = academicSelfService;
     }
 
     @Transactional
@@ -159,6 +162,24 @@ public class SponsorRelationshipService {
                     relationship.getConsentedAt());
             })
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SponsorRelationshipDtos.AcademicSummaryResponse academicSummaryForCurrentSponsor(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID sponsorId = actor().getUserId();
+        StudentSponsorRelationship relationship = relationships
+            .findByInstitutionIdAndStudentIdAndSponsorAccountId(institutionId, studentId, sponsorId)
+            .filter(row -> row.getConsentStatus() == SponsorConsentStatus.CONSENTED)
+            .orElseThrow(() -> new IllegalArgumentException("Consented sponsor relationship not found"));
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Sponsor relationship references a missing student"));
+
+        return new SponsorRelationshipDtos.AcademicSummaryResponse(
+            student.getId(), student.getStudentNumber(), student.getFirstName(), student.getLastName(),
+            relationship.getRelationshipType(), relationship.getConsentedAt(),
+            academicSelfService.registrationHistoryForStudent(studentId),
+            academicSelfService.transcriptForStudent(studentId));
     }
 
     private Student currentStudent(UUID institutionId) {

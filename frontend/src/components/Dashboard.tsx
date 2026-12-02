@@ -246,7 +246,7 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
     metrics[0] = { ...metrics[0], label: 'Applications', value: `${report.applications}`, detail: 'Institution total · all intakes' }
     const stages = Object.entries(report.admissionsByStage)
     if (stages.length) {
-      queue.push(...stages.map(([stage, count]) => ({ label: `Applications · ${stage.replaceAll('_', ' ').toLowerCase()}`, status: `${count} institution-wide` })))
+      queue.push(...stages.map(([stage, count]) => ({ label: `Applications · ${stage.replace(/_/g, ' ').toLowerCase()}`, status: `${count} institution-wide` })))
     }
   } else if (role === 'Academic Registrar') {
     metrics[0] = { ...metrics[0], label: 'Registered students', value: `${report.registeredStudents}`, detail: 'Institution total' }
@@ -340,7 +340,7 @@ export function Dashboard() {
           <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 12 }} />
           <Area type="monotone" dataKey="students" stroke="var(--primary)" strokeWidth={2.5} fill="url(#studentFill)" />
           <Area type="monotone" dataKey="applications" stroke="var(--secondary)" strokeWidth={2.5} fill="url(#appFill)" />
-        </AreaChart></ResponsiveContainer></div>
+        </AreaChart></ResponsiveContainer> : <div className="dashboard-empty-state">Live enrolment totals are unavailable.</div>}</div>
       </Card>
       <Card className="chart-card faculty-card">
         <div className="card-header"><div><h2>Students by faculty</h2><p>Faculty totals are not exposed by the current report API</p></div></div>

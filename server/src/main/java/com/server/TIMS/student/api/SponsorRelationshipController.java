@@ -61,4 +61,10 @@ public class SponsorRelationshipController {
     public List<SponsorRelationshipDtos.SponsoredStudentResponse> sponsoredStudents() {
         return sponsorRelationships.forCurrentSponsor();
     }
+
+    @GetMapping("/sponsors/me/students/{studentId}/academic-summary")
+    @PreAuthorize("hasAuthority('student:sponsor:self:read')")
+    public SponsorRelationshipDtos.AcademicSummaryResponse academicSummary(@PathVariable UUID studentId) {
+        return sponsorRelationships.academicSummaryForCurrentSponsor(studentId);
+    }
 }

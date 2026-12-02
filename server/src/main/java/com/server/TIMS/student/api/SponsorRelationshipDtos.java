@@ -1,5 +1,6 @@
 package com.server.TIMS.student.api;
 
+import com.server.TIMS.registration.api.RegistrationDtos;
 import com.server.TIMS.student.domain.SponsorConsentStatus;
 import com.server.TIMS.student.domain.SponsorRelationshipType;
 import jakarta.validation.constraints.Email;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class SponsorRelationshipDtos {
@@ -33,4 +35,9 @@ public final class SponsorRelationshipDtos {
     public record SponsoredStudentResponse(UUID relationshipId, UUID studentId, String studentNumber,
                                            String firstName, String lastName, UUID programmeId,
                                            SponsorRelationshipType relationshipType, Instant consentedAt) {}
+
+    public record AcademicSummaryResponse(UUID studentId, String studentNumber, String firstName, String lastName,
+                                          SponsorRelationshipType relationshipType, Instant consentedAt,
+                                          List<RegistrationDtos.StudentHistoryResponse> registrationHistory,
+                                          StudentAcademicDtos.TranscriptResponse transcript) {}
 }
