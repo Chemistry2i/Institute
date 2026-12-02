@@ -191,6 +191,27 @@ The platform supports configurable roles and permissions, including:
 
 Permissions should be configurable rather than permanently tied to role names.
 
+## Production operations baseline
+
+- Run migrations with `FLYWAY_ENABLED=true` only after a successful backup and staging rehearsal.
+- Use a unique production `JWT_SECRET` of at least 32 characters and set `SPRING_PROFILES_ACTIVE=prod`.
+- Set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` through secrets management.
+- Keep document storage on durable mounted storage and include it in backup and restore drills.
+- Back up MySQL and document storage together, then rehearse restore and integrity verification.
+- `/api/v1/actuator/health` and `/api/v1/actuator/health/liveness` are the platform liveness checks.
+- Tenant context and server authorization must be tested for every privileged read/write operation.
+- Retain audit events for identity, role, lifecycle, finance, marks, document, and administrative changes.
+- Notification delivery failures should remain visible and retryable; no delivery result may be silently discarded.
+
+Example migration command:
+
+```bash
+cd server
+mvn flyway:migrate
+```
+
+Do not run migrations or destructive database commands without an approved backup and staging rehearsal.
+
 ## 🛠️ Technology Stack
 
 ### Frontend
@@ -486,7 +507,7 @@ The frontend runs at `http://localhost:3000` and proxies `/api/v1` to the backen
 8. **Reporting and export:** admissions application exports include all matching server pages. The `/reports` overview reads live admissions totals and generic operational-record summaries; the latter are not full finance, attendance, or academic-outcome reports.
 9. **Release workflow:** validate a backup and migration plan in staging, apply migrations, run tenant-isolation and permission tests, exercise applicant-to-matriculation, registration, library, and document issuance flows, check restore procedures, then deploy and monitor.
 
-The workflow is **not yet complete across all modules**. The V11 migration is authored but has not been applied to any database. Curriculum versions, prerequisites, grading configuration, course offerings, teaching, assessments, result moderation/publication, full student lifecycle, add/drop and approval policies, finance, campus services, detailed reporting, and several administration workflows still need persistent APIs, connected screens, and end-to-end tests. Institution/campus management remains a separate unfinished workflow. Library fine payments are not integrated with finance, and PDFs are rendered in the browser rather than digitally signed by the server.
+The workflow is **not yet complete across all modules**. The V11 migration is authored but has not been applied to any database. Curriculum versions, prerequisites, grading configuration, course offerings, teaching, assessments, result moderation/publication, full student lifecycle, add/drop and approval policies, finance, campus services, detailed reporting, and several administration workflows still need persistent APIs, connected screens, and end-to-end tests. Institution/campus management remains a separate unfinished workflow. Library fine payments are not integrated with finance, and PDFs are rendered in the browser rather than digitally signed by the server. See the [remaining implementation roadmap](REMAINING_WORK.md) for prioritized work and acceptance criteria.
 
 Docker Compose integration is disabled by default. To use the bundled MySQL service instead of an existing local server, set `DOCKER_COMPOSE_ENABLED=true`; it publishes container port `3306` on host port `3306` for Spring Boot readiness and JDBC connection discovery. This development mapping is exposed on host interfaces; do not use it with the sample credentials on an untrusted network.
 
