@@ -30,7 +30,7 @@ Role workspaces must reflect each actor's actual responsibility, not just rename
 - Parents/sponsors: view only explicitly linked students after relationship consent is recorded.
 - Operational staff: see institution-scoped queues relevant to their role (admissions stages, finance approvals, moderation/publication, etc.).
 
-The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Student/sponsor identity links and lecturer/tutor assignment scopes are in place; lecturer attendance/mark actions and tutor attendance/follow-ups are now scoped. Student self-service registration, published results, finance, and documents still need scoped APIs before those dashboard metrics can be marked complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
+The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Student/sponsor identity links and lecturer/tutor assignment scopes are in place; lecturer attendance/mark actions, tutor attendance/follow-ups, and student-owned registration/published-result reads are now scoped. Student finance, documents, and other dashboard metrics still need scoped APIs before they can be marked complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
 
 ### 1. Replace remaining role dashboard preview metrics
 
@@ -168,8 +168,9 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Parent/sponsor relationship and consent APIs with explicit student consent, decline, revocation, and tenant-scoped sponsor views
 - [ ] Parent/sponsor relationship management and consent UI
 - [ ] Notify students when a sponsor consent request is created
+- [x] Student-owned registration list and published results/transcript read APIs scoped to the linked account
+- [ ] Student finance statement API scoped to the linked account
 - [ ] Student profile update workflow
-- [ ] Student registration/result/statement read APIs
 - [ ] Student official-document request workflow
 - [ ] Recipient notification preferences
 
@@ -254,7 +255,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ## Suggested next implementation order
 
-1. Add authenticated self-service/assigned-work APIs for registration, attendance, marks/results, finance statements, and support queues
+1. Add remaining authenticated self-service APIs for finance statements, documents, and notification preferences
 2. Build actor-specific dashboards and sidebar routes from those scoped APIs; retain explicit unavailable states until each endpoint is ready
 3. Staff contracts, leave, credentials, workload, and staff account activation history
 4. Permission administration UI, audited role assignment history, and privileged-role approval

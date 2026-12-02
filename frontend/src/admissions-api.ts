@@ -582,6 +582,9 @@ export const admissionsApi = {
   studentRegistrations(studentId: string, academicPeriodId: string) {
     return request<ApiCourseRegistration[]>(`/registrations/students/${encodeURIComponent(studentId)}?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
   },
+  myRegistrations(academicPeriodId: string) {
+    return request<ApiCourseRegistration[]>(`/students/me/registrations?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
+  },
   requestCourseDrop(registrationId: string) {
     return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/request-drop`, { method: 'POST' })
   },
@@ -623,6 +626,9 @@ export const admissionsApi = {
   },
   studentTranscript(studentId:string) {
     return request<ApiTranscript>(`/examinations/students/${encodeURIComponent(studentId)}/transcript`)
+  },
+  myTranscript() {
+    return request<ApiTranscript>('/students/me/transcript')
   },
   resultCorrections() {
     return request<ApiResultCorrection[]>('/examinations/corrections')
