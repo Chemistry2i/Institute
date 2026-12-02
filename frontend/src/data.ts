@@ -54,6 +54,7 @@ export type Permission =
   | 'communications.view'
   | 'communications.read'
   | 'communications.write'
+  | 'communications:self:preferences'
   | 'quality.view'
   | 'procurement.view'
   | 'administration.manage'
@@ -470,7 +471,8 @@ export const roles: RoleTemplate[] = [
     description: 'Personal registration, learning, results, finance, and support access.',
     color: '#64748B',
     permissions: ['dashboard.view', 'registration.view', 'examinations.view', 'finance.view',
-      'documents:self:request', 'student:self:profile:read', 'student:self:profile:write'],
+      'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
+      'communications:self:preferences'],
   },
 ]
 

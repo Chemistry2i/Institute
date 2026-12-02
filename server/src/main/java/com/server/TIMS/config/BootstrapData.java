@@ -82,7 +82,8 @@ public class BootstrapData {
             Map.entry("documents:write", "Manage and issue official documents"),
             Map.entry("documents:self:request", "Request and read the authenticated student's official documents"),
             Map.entry("communications:read", "Read notifications and communications"),
-            Map.entry("communications:write", "Create and retry notifications")
+            Map.entry("communications:write", "Create and retry notifications"),
+            Map.entry("communications:self:preferences", "Manage the authenticated student's notification preferences")
         );
         permissionDefinitions.forEach((code, description) -> permissions.findById(code).orElseGet(() -> permissions.save(new Permission(code, description))));
 
@@ -114,7 +115,7 @@ public class BootstrapData {
             .orElseGet(() -> roles.save(new Role("STUDENT", "Student self-service academic, profile, and account records")));
         student.getPermissions().addAll(permissions.findAllById(
             java.util.List.of("student:self:read", "student:self:profile:read", "student:self:profile:write",
-                "finance:self:read", "documents:self:request")));
+                "finance:self:read", "documents:self:request", "communications:self:preferences")));
         roles.save(student);
 
         Role auditor = roles.findById("AUDITOR")

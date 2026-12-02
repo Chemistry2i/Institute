@@ -271,6 +271,9 @@ export type ApiNotification = {
   status:'QUEUE'|'SENT'|'FAILED'; attemptCount:number; lastError:string|null
   nextAttemptAt:string|null; sentAt:string|null; createdAt:string
 }
+export type ApiNotificationPreferences = {
+  recipientUserId:string; emailEnabled:boolean; updatedAt:string|null
+}
 export type ApiLibraryCatalogue = {
   id: string
   title: string
@@ -1002,6 +1005,13 @@ export const admissionsApi = {
   },
   retryNotification(id:string) {
     return request<ApiNotification>(`/notifications/${encodeURIComponent(id)}/retry`,{method:'POST'})
+  },
+  myNotificationPreferences() {
+    return request<ApiNotificationPreferences>('/students/me/notification-preferences')
+  },
+  updateMyNotificationPreferences(payload:{emailEnabled:boolean}) {
+    return request<ApiNotificationPreferences>('/students/me/notification-preferences',
+      {method:'PUT',body:JSON.stringify(payload)})
   },
   librarySummary() {
     return request<ApiLibrarySummary>('/library/summary')

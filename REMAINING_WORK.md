@@ -172,7 +172,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Student finance statement API scoped to the linked account
 - [x] Student official-document request API scoped to the linked account, with staff review and student-only issued-file access
 - [x] Student-owned contact and next-of-kin profile read/update APIs with tenant/account ownership checks
-- [ ] Recipient notification preferences
+- [x] Student email notification preference API with tenant-scoped ownership and notification queue/retry enforcement
 
 ### Teaching assignment scopes
 
@@ -255,8 +255,8 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ## Suggested next implementation order
 
-1. Add remaining authenticated self-service APIs for profile updates and notification preferences
-2. Build actor-specific dashboards and sidebar routes from those scoped APIs; retain explicit unavailable states until each endpoint is ready
+1. Build actor-specific dashboards and sidebar routes from the scoped APIs; retain explicit unavailable states until each endpoint is ready
+2. Finish student self-service UI for registrations/results, finance, official document requests, profile updates, and notification preferences
 3. Staff contracts, leave, credentials, workload, and staff account activation history
 4. Permission administration UI, audited role assignment history, and privileged-role approval
 5. Jobs/import/notification operations page with durable job and delivery APIs
