@@ -1,0 +1,67 @@
+package com.server.TIMS.identity.api;
+
+import com.server.TIMS.identity.application.StaffService;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/staff")
+public class StaffController {
+    private final StaffService staffService;
+
+    public StaffController(StaffService staffService) {
+        this.staffService = staffService;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAuthority('staff:read')")
+    public Page<StaffDtos.Response> search(@RequestParam(required = false) String query,
+                                            @RequestParam(defaultValue = "0") int page,
+                                            @RequestParam(defaultValue = "25") int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
+        }
+        return staffService.search(query, PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "firstName")));
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffDtos.Response create(@Valid @RequestBody StaffDtos.CreateRequest request) {
+        return staffService.create(request);
+    }
+
+    @PutMapping("/{accountId}")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffDtos.Response update(@PathVariable UUID accountId,
+                                     @Valid @RequestBody StaffDtos.UpdateRequest request) {
+        return staffService.update(accountId, request);
+    }
+
+    @PatchMapping("/{accountId}/status")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffDtos.Response changeStatus(@PathVariable UUID accountId,
+                                           @Valid @RequestBody StaffDtos.AccountStatusRequest request) {
+        return staffService.changeStatus(accountId, request);
+    }
+
+    @GetMapping("/{accountId}/status-history")
+    @PreAuthorize("hasAuthority('staff:read')")
+    public List<StaffDtos.HistoryResponse> statusHistory(@PathVariable UUID accountId) {
+        return staffService.statusHistory(accountId);
+    }
+}

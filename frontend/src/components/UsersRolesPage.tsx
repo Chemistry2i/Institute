@@ -24,6 +24,7 @@ const permissionLabels: Record<Permission, string> = {
   'learning.view': 'Manage learning resources',
   'library.view': 'Manage library services',
   'staff.view': 'Manage staff and HR',
+  'staff.manage': 'Manage staff profiles, roles, and account status',
   'accommodation.view': 'Manage residences and accommodation',
   'internship.view': 'Manage internships and research',
   'welfare.view': 'Manage restricted student support',
@@ -41,6 +42,7 @@ const allPermissions = [...navigationItems, ...adminNavigationItems,
   { label: 'Manage student lifecycle', href: '/students/lifecycle', icon: UsersRound, permission: 'students.manage' as const },
   { label: 'Approve student lifecycle', href: '/students/lifecycle', icon: ShieldCheck, permission: 'students.lifecycle.approve' as const },
   { label: 'Verify student documents', href: '/students/documents', icon: FileText, permission: 'students.documents.verify' as const },
+  { label: 'Manage staff and employment status', href: '/staff', icon: UsersRound, permission: 'staff.manage' as const },
   { label: 'Approve financial actions', href: '/finance/refunds', icon: ShieldCheck, permission: 'finance.approve' as const },
 ]
 

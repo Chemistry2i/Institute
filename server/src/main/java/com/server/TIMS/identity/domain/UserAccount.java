@@ -100,6 +100,16 @@ public class UserAccount extends BaseEntity {
         this.emailVerified = true;
     }
 
+    public void deactivate() {
+        this.active = false;
+    }
+
+    public void reactivate(String encodedPassword) {
+        this.passwordHash = encodedPassword;
+        this.active = true;
+        this.emailVerified = true;
+    }
+
     public void changePassword(String encodedPassword) {
         this.passwordHash = encodedPassword;
     }

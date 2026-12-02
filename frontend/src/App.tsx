@@ -53,6 +53,7 @@ import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
+import { StaffManagement } from './components/StaffManagement'
 import { LiveExaminations } from './components/LiveExaminations'
 import { LiveFinance } from './components/LiveFinance'
 import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
@@ -432,10 +433,11 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/timetabling/*" element={location.pathname === '/timetabling' ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} /> : <LiveTimetabling path={location.pathname} />} />
     <Route path="/attendance/*" element={location.pathname === '/attendance' ? <OperationalModuleRoute basePath="/attendance" items={attendanceItems} /> : <LiveAttendance path={location.pathname} />} />
     <Route path="/library/*" element={<LiveLibrary />} />
+    <Route path="/staff/*" element={<StaffManagement />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
       ? <OfficialDocumentTemplates />
       : <OperationalModuleRoute basePath="/administration" items={administrationItems} />} />
-    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration')
+    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
     <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />

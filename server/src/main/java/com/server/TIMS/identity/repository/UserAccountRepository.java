@@ -5,9 +5,26 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
     Optional<UserAccount> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByRoles_Name(String roleName);
+    Optional<UserAccount> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    Page<UserAccount> findAllByInstitutionId(UUID institutionId, Pageable pageable);
+
+    @Query("""
+        select user from UserAccount user
+        where user.institutionId = :institutionId
+          and (:query is null or
+            lower(user.email) like lower(concat('%', :query, '%')) or
+            lower(user.firstName) like lower(concat('%', :query, '%')) or
+            lower(user.lastName) like lower(concat('%', :query, '%')))
+        """)
+    Page<UserAccount> searchByInstitution(@Param("institutionId") UUID institutionId,
+                                           @Param("query") String query, Pageable pageable);
 }

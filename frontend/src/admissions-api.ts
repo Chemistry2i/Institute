@@ -115,6 +115,17 @@ export type ApiStudentImportBatch = {
   createdAt:string; completedAt:string|null; totalRows:number; validRows:number; createdRows:number
   rejectedRows:number; failedRows:number; items:ApiStudentImportItem[]
 }
+export type ApiStaffEmploymentStatus = 'ACTIVE'|'ON_LEAVE'|'SUSPENDED'|'TERMINATED'
+export type ApiStaff = {
+  id:string; employeeNumber:string; email:string; firstName:string; lastName:string
+  jobTitle:string; department:string|null; employmentType:string
+  employmentStatus:ApiStaffEmploymentStatus; startDate:string; endDate:string|null
+  phone:string|null; accountActive:boolean; roles:string[]
+}
+export type ApiStaffHistory = {
+  id:string; previousStatus:ApiStaffEmploymentStatus|null; newStatus:ApiStaffEmploymentStatus
+  reason:string; actorUserId:string; changedAt:string
+}
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiIntake = {
   id: string
@@ -648,6 +659,32 @@ export const admissionsApi = {
   },
   studentImportBatches() {
     return request<ApiStudentImportBatch[]>('/students/imports')
+  },
+  staff(query = '', page = 0, size = 25) {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    if (query.trim()) params.set('query', query.trim())
+    return request<ApiPage<ApiStaff>>(`/staff?${params}`)
+  },
+  createStaff(payload: {
+    employeeNumber:string; firstName:string; lastName:string; email:string
+    jobTitle:string; department?:string; employmentType:string
+    startDate:string; phone?:string; roleNames:string[]
+  }) {
+    return request<ApiStaff>('/staff', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateStaff(id: string, payload: {
+    jobTitle:string; department?:string; employmentType:string; phone?:string; roleNames:string[]
+  }) {
+    return request<ApiStaff>(`/staff/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  changeStaffStatus(id: string, status: ApiStaffEmploymentStatus, reason: string, endDate?: string) {
+    return request<ApiStaff>(`/staff/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, reason, endDate: endDate || null }),
+    })
+  },
+  staffStatusHistory(id: string) {
+    return request<ApiStaffHistory[]>(`/staff/${encodeURIComponent(id)}/status-history`)
   },
   changeStudentStatus(id: string, status: ApiStudentStatus, reason: string) {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {

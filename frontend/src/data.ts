@@ -42,6 +42,7 @@ export type Permission =
   | 'learning.view'
   | 'library.view'
   | 'staff.view'
+  | 'staff.manage'
   | 'accommodation.view'
   | 'internship.view'
   | 'welfare.view'
@@ -387,7 +388,7 @@ export const roles: RoleTemplate[] = [
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
-      .concat('finance.approve', 'students.manage', 'students.lifecycle.approve', 'students.documents.verify'),
+      .concat('finance.approve', 'students.manage', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage'),
   },
   {
     name: 'ICT Administrator',
@@ -472,7 +473,7 @@ roles.push(
   { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'examinations.view', 'reports.view'] },
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
   { name: 'Scholarship Officer', shortName: 'SO', description: 'Scholarship applications, awards, sponsor balances, and allocations.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
-  { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'reports.view'] },
+  { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'staff.manage', 'reports.view', 'users.manage'] },
   { name: 'Librarian', shortName: 'LB', description: 'Catalogue, circulation, overdue records, fines, and clearance.', color: '#92400E', permissions: ['dashboard.view', 'library.view', 'reports.view'] },
   { name: 'Accommodation Officer', shortName: 'HA', description: 'Hostels, rooms, bed allocations, check-in, and occupancy.', color: '#9A3412', permissions: ['dashboard.view', 'accommodation.view', 'finance.view', 'reports.view'] },
   { name: 'Internship Coordinator', shortName: 'IC', description: 'Placements, supervisors, logbooks, and completion records.', color: '#6D28D9', permissions: ['dashboard.view', 'students.view', 'internship.view', 'reports.view'] },
