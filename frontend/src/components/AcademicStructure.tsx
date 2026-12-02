@@ -6,6 +6,7 @@ import { useAppContext } from '../app-context'
 import { Card, KpiCard } from './ui'
 import { ModuleOverviewCharts } from './ModuleOverviewCharts'
 import { ModuleWorkspace } from './ModuleWorkspace'
+import { LiveAcademicStructure } from './LiveAcademicStructure'
 
 const areaGroups = [
   { title: 'Institution & organisation', hrefs: ['/academics/institutions', '/academics/faculties', '/academics/departments'] },
@@ -50,7 +51,11 @@ export function AcademicStructureNav({ item, items, collapsed, onNavigate }: {
 
 export function AcademicStructureRoute() {
   const { pathname } = useLocation()
-  return pathname === '/academics' ? <AcademicStructureOverview /> : <ModuleWorkspace path={pathname} />
+  if (pathname === '/academics') return <AcademicStructureOverview />
+  if (['/academics/faculties', '/academics/departments', '/academics/programmes', '/academics/courses', '/academics/calendar'].includes(pathname)) {
+    return <LiveAcademicStructure path={pathname} />
+  }
+  return <ModuleWorkspace path={pathname} />
 }
 
 function AcademicStructureOverview() {

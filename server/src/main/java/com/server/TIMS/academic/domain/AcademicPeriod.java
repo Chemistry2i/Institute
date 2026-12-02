@@ -49,4 +49,6 @@ public class AcademicPeriod extends InstitutionScopedEntity {
     public LocalDate getStartsOn() { return startsOn; }
     public LocalDate getEndsOn() { return endsOn; }
     public boolean isActive() { return active; }
+    public void activate() { this.active = true; }
+    public void deactivate() { this.active = false; }
 }

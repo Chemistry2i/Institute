@@ -11,4 +11,5 @@ public interface AcademicPeriodRepository extends JpaRepository<AcademicPeriod, 
     boolean existsByInstitutionIdAndAcademicYearAndSemester(UUID institutionId, String academicYear, Semester semester);
     java.util.Optional<AcademicPeriod> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<AcademicPeriod> findAllByInstitutionId(UUID institutionId);
+    List<AcademicPeriod> findAllByInstitutionIdAndActiveTrue(UUID institutionId);
 }

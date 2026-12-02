@@ -2,9 +2,12 @@ package com.server.TIMS.academic.application;
 
 import com.server.TIMS.academic.api.AcademicDtos;
 import com.server.TIMS.academic.domain.AcademicPeriod;
+import com.server.TIMS.academic.domain.AcademicUnit;
+import com.server.TIMS.academic.domain.AcademicUnitType;
 import com.server.TIMS.academic.domain.CourseUnit;
 import com.server.TIMS.academic.domain.Programme;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.academic.repository.AcademicUnitRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
@@ -20,25 +23,45 @@ public class AcademicService {
     private final ProgrammeRepository programmes;
     private final CourseUnitRepository courses;
     private final AcademicPeriodRepository periods;
+    private final AcademicUnitRepository units;
     private final AuditService auditService;
 
-    public AcademicService(ProgrammeRepository programmes, CourseUnitRepository courses, AcademicPeriodRepository periods, AuditService auditService) {
+    public AcademicService(ProgrammeRepository programmes, CourseUnitRepository courses, AcademicPeriodRepository periods,
+                           AcademicUnitRepository units, AuditService auditService) {
         this.programmes = programmes;
         this.courses = courses;
         this.periods = periods;
+        this.units = units;
         this.auditService = auditService;
     }
 
     @Transactional
     public AcademicDtos.ProgrammeResponse createProgramme(AcademicDtos.CreateProgrammeRequest request) {
         var institutionId = TenantContext.requireInstitutionId();
-        if (programmes.existsByInstitutionIdAndCodeIgnoreCase(institutionId, request.code())) {
+        String code = request.code().trim();
+        if (programmes.existsByInstitutionIdAndCodeIgnoreCase(institutionId, code)) {
             throw new IllegalArgumentException("Programme code is already in use");
         }
-        Programme programme = new Programme(request.code(), request.name(), request.faculty(), request.durationYears(), request.totalCredits());
+        String faculty = facultyName(institutionId, request.departmentId(), request.faculty());
+        Programme programme = new Programme(code, request.name().trim(), faculty, request.durationYears(),
+            request.totalCredits(), request.departmentId());
         programme.assignInstitutionId(institutionId);
         programmes.save(programme);
         auditService.record(null, "CREATE", "PROGRAMME", programme.getId().toString(), "Programme created");
+        return toResponse(programme);
+    }
+
+    @Transactional
+    public AcademicDtos.ProgrammeResponse updateProgramme(UUID id, AcademicDtos.CreateProgrammeRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Programme programme = programmes.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
+        if (!programme.getCode().equalsIgnoreCase(request.code().trim())) {
+            throw new IllegalArgumentException("Programme codes cannot be changed");
+        }
+        String faculty = facultyName(institutionId, request.departmentId(), request.faculty());
+        programme.update(request.name().trim(), faculty, request.durationYears(), request.totalCredits(), request.departmentId());
+        auditService.record(null, "UPDATE", "PROGRAMME", id.toString(), "Programme updated");
         return toResponse(programme);
     }
 
@@ -50,13 +73,14 @@ public class AcademicService {
     @Transactional
     public AcademicDtos.CourseResponse createCourse(AcademicDtos.CreateCourseRequest request) {
         var institutionId = TenantContext.requireInstitutionId();
-        if (courses.existsByInstitutionIdAndCodeIgnoreCase(institutionId, request.code())) {
+        String code = request.code().trim();
+        if (courses.existsByInstitutionIdAndCodeIgnoreCase(institutionId, code)) {
             throw new IllegalArgumentException("Course unit code is already in use");
         }
-        if (programmes.findByIdAndInstitutionId(request.programmeId(), institutionId).isEmpty()) {
-            throw new IllegalArgumentException("Programme not found");
-        }
-        CourseUnit course = new CourseUnit(request.code(), request.title(), request.creditUnits(), request.programmeId());
+        Programme programme = programmes.findByIdAndInstitutionId(request.programmeId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
+        if (!programme.isActive()) throw new IllegalArgumentException("Programme is inactive");
+        CourseUnit course = new CourseUnit(code, request.title().trim(), request.creditUnits(), request.programmeId());
         course.assignInstitutionId(institutionId);
         courses.save(course);
         auditService.record(null, "CREATE", "COURSE_UNIT", course.getId().toString(), "Course unit created");
@@ -77,10 +101,22 @@ public class AcademicService {
         if (periods.existsByInstitutionIdAndAcademicYearAndSemester(institutionId, request.academicYear(), request.semester())) {
             throw new IllegalArgumentException("Academic period already exists");
         }
+        if (request.active()) periods.findAllByInstitutionIdAndActiveTrue(institutionId).forEach(AcademicPeriod::deactivate);
         AcademicPeriod period = new AcademicPeriod(request.academicYear(), request.semester(), request.startsOn(), request.endsOn(), request.active());
         period.assignInstitutionId(institutionId);
         periods.save(period);
         auditService.record(null, "CREATE", "ACADEMIC_PERIOD", period.getId().toString(), "Academic period created");
+        return toResponse(period);
+    }
+
+    @Transactional
+    public AcademicDtos.PeriodResponse activatePeriod(UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AcademicPeriod period = periods.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        periods.findAllByInstitutionIdAndActiveTrue(institutionId).forEach(AcademicPeriod::deactivate);
+        period.activate();
+        auditService.record(null, "ACTIVATE", "ACADEMIC_PERIOD", id.toString(), "Academic period activated");
         return toResponse(period);
     }
 
@@ -90,7 +126,9 @@ public class AcademicService {
     }
 
     private AcademicDtos.ProgrammeResponse toResponse(Programme programme) {
-        return new AcademicDtos.ProgrammeResponse(programme.getId(), programme.getCode(), programme.getName(), programme.getFaculty(), programme.getDurationYears(), programme.getTotalCredits(), programme.isActive());
+        return new AcademicDtos.ProgrammeResponse(programme.getId(), programme.getCode(), programme.getName(),
+            programme.getFaculty(), programme.getDepartmentId(), programme.getDurationYears(),
+            programme.getTotalCredits(), programme.isActive());
     }
 
     private AcademicDtos.CourseResponse toResponse(CourseUnit course) {
@@ -99,5 +137,26 @@ public class AcademicService {
 
     private AcademicDtos.PeriodResponse toResponse(AcademicPeriod period) {
         return new AcademicDtos.PeriodResponse(period.getId(), period.getAcademicYear(), period.getSemester(), period.getStartsOn(), period.getEndsOn(), period.isActive());
+    }
+
+    private String facultyName(UUID institutionId, UUID departmentId, String legacyFaculty) {
+        if (departmentId == null) {
+            if (legacyFaculty == null || legacyFaculty.isBlank()) {
+                throw new IllegalArgumentException("Select a department or provide the existing faculty name");
+            }
+            return legacyFaculty.trim();
+        }
+        AcademicUnit department = units.findByIdAndInstitutionId(departmentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Department not found"));
+        if (department.getType() != AcademicUnitType.DEPARTMENT || !department.isActive()) {
+            throw new IllegalArgumentException("Select an active department");
+        }
+        AcademicUnit parent = units.findByIdAndInstitutionId(department.getParentUnitId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Department parent not found"));
+        if (parent.getType() == AcademicUnitType.FACULTY) return parent.getName();
+        return units.findByIdAndInstitutionId(parent.getParentUnitId(), institutionId)
+            .filter(unit -> unit.getType() == AcademicUnitType.FACULTY && unit.isActive())
+            .map(AcademicUnit::getName)
+            .orElseThrow(() -> new IllegalArgumentException("Department must belong to an active faculty or school"));
     }
 }

@@ -184,8 +184,8 @@ export const studentManagementItems = [
 export const academicStructureItems = [
   { label: 'Overview', href: '/academics', icon: LayoutDashboard, description: 'See the complete academic setup and how its parts connect.' },
   { label: 'Institutions & campuses', href: '/academics/institutions', icon: Building2, description: 'Institution profile, locations, and campuses.' },
-  { label: 'Faculties & schools', href: '/academics/faculties', icon: Landmark, description: 'Academic divisions and the departments they oversee.' },
-  { label: 'Departments', href: '/academics/departments', icon: Network, description: 'Department ownership and academic organisation.' },
+  { label: 'Faculties & schools', href: '/academics/faculties', icon: Landmark, description: 'Create institution-scoped faculties and schools.' },
+  { label: 'Departments', href: '/academics/departments', icon: Network, description: 'Create departments under a faculty or school.' },
   { label: 'Programmes', href: '/academics/programmes', icon: GraduationCap, description: 'Awards, duration, and programme ownership.' },
   { label: 'Course units', href: '/academics/courses', icon: BookOpenText, description: 'Course codes, levels, and credit units.' },
   { label: 'Curriculum & credit units', href: '/academics/curricula', icon: ListTree, description: 'Programme course plans and progression requirements.' },

@@ -1,10 +1,15 @@
 package com.server.TIMS.academic.api;
 
 import com.server.TIMS.academic.application.AcademicService;
+import com.server.TIMS.academic.application.AcademicUnitService;
+import com.server.TIMS.academic.domain.AcademicUnitType;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,15 +22,24 @@ import java.util.UUID;
 @RequestMapping("/academics")
 public class AcademicController {
     private final AcademicService academicService;
+    private final AcademicUnitService academicUnitService;
 
-    public AcademicController(AcademicService academicService) {
+    public AcademicController(AcademicService academicService, AcademicUnitService academicUnitService) {
         this.academicService = academicService;
+        this.academicUnitService = academicUnitService;
     }
 
     @PostMapping("/programmes")
     @PreAuthorize("hasAuthority('academic:write')")
     public AcademicDtos.ProgrammeResponse createProgramme(@Valid @RequestBody AcademicDtos.CreateProgrammeRequest request) {
         return academicService.createProgramme(request);
+    }
+
+    @PutMapping("/programmes/{id}")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.ProgrammeResponse updateProgramme(@PathVariable UUID id,
+                                                           @Valid @RequestBody AcademicDtos.CreateProgrammeRequest request) {
+        return academicService.updateProgramme(id, request);
     }
 
     @GetMapping("/programmes")
@@ -56,5 +70,39 @@ public class AcademicController {
     @PreAuthorize("hasAuthority('academic:read')")
     public List<AcademicDtos.PeriodResponse> periods() {
         return academicService.periods();
+    }
+
+    @PostMapping("/periods/{id}/activate")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.PeriodResponse activatePeriod(@PathVariable UUID id) {
+        return academicService.activatePeriod(id);
+    }
+
+    @GetMapping("/academic-units")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public List<AcademicDtos.AcademicUnitResponse> academicUnits(
+        @RequestParam(required = false) AcademicUnitType type) {
+        return academicUnitService.list(type);
+    }
+
+    @PostMapping("/academic-units")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.AcademicUnitResponse createAcademicUnit(
+        @Valid @RequestBody AcademicDtos.AcademicUnitRequest request) {
+        return academicUnitService.create(request);
+    }
+
+    @PutMapping("/academic-units/{id}")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.AcademicUnitResponse updateAcademicUnit(
+        @PathVariable UUID id, @Valid @RequestBody AcademicDtos.AcademicUnitUpdateRequest request) {
+        return academicUnitService.update(id, request);
+    }
+
+    @PatchMapping("/academic-units/{id}/status")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.AcademicUnitResponse changeAcademicUnitStatus(
+        @PathVariable UUID id, @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
+        return academicUnitService.changeStatus(id, request.active());
     }
 }

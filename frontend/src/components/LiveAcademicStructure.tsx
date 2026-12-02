@@ -1,0 +1,339 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { BookOpenText, Building2, CalendarDays, GraduationCap, Plus, RefreshCw } from 'lucide-react'
+import { useAppContext } from '../app-context'
+import {
+  admissionsApi,
+  type ApiAcademicCourse,
+  type ApiAcademicPeriod,
+  type ApiAcademicProgramme,
+  type ApiAcademicUnit,
+} from '../admissions-api'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+
+const academicTabs = [
+  { label: 'Faculties & schools', href: '/academics/faculties', icon: Building2 },
+  { label: 'Departments', href: '/academics/departments', icon: Building2 },
+  { label: 'Programmes', href: '/academics/programmes', icon: GraduationCap },
+  { label: 'Course units', href: '/academics/courses', icon: BookOpenText },
+  { label: 'Calendar', href: '/academics/calendar', icon: CalendarDays },
+]
+
+const headings: Record<string, { title: string; description: string }> = {
+  '/academics/faculties': { title: 'Faculties & schools', description: 'Organize academic units under institution-owned faculties and schools.' },
+  '/academics/departments': { title: 'Departments', description: 'Create departments under a faculty or school and manage their active status.' },
+  '/academics/programmes': { title: 'Programmes', description: 'Maintain awards and assign each programme to its responsible department.' },
+  '/academics/courses': { title: 'Course units', description: 'Maintain course units and connect each one to a programme.' },
+  '/academics/calendar': { title: 'Academic calendar', description: 'Create academic periods and designate one active period for institutional workflows.' },
+}
+
+type Props = { path: string }
+
+export function LiveAcademicStructure({ path }: Props) {
+  const { can } = useAppContext()
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
+  const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
+  const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const heading = headings[path] ?? { title: 'Academic structure', description: 'Manage institution academic records.' }
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    const load = async () => {
+      try {
+        if (path === '/academics/faculties' || path === '/academics/departments') {
+          const result = await admissionsApi.academicUnits()
+          if (active) setUnits(result)
+        } else if (path === '/academics/programmes') {
+          const [unitRows, programmeRows] = await Promise.all([admissionsApi.academicUnits(), admissionsApi.academicProgrammes()])
+          if (active) { setUnits(unitRows); setProgrammes(programmeRows) }
+        } else if (path === '/academics/courses') {
+          const [programmeRows, courseRows] = await Promise.all([admissionsApi.academicProgrammes(), admissionsApi.academicCourses()])
+          if (active) { setProgrammes(programmeRows); setCourses(courseRows) }
+        } else if (path === '/academics/calendar') {
+          const result = await admissionsApi.academicPeriods()
+          if (active) setPeriods(result)
+        }
+      } catch (reason) {
+        if (active) setError(messageOf(reason))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [path, refreshKey])
+
+  const refresh = () => setRefreshKey((value) => value + 1)
+  if (!can('academics.view')) return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to academic structure.</p></Card>
+
+  return <section className="live-academic-page">
+    <header className="live-module-heading">
+      <div><span className="eyebrow">Academic structure</span><h1>{heading.title}</h1><p>{heading.description}</p></div>
+      <Button variant="outline" onClick={refresh}><RefreshCw size={15} /> Refresh</Button>
+    </header>
+    <nav className="live-module-tabs" aria-label="Academic structure workflows">
+      {academicTabs.map(({ label, href, icon: Icon }) => <Link key={href} to={href} className={path === href ? 'live-module-tab active' : 'live-module-tab'}><Icon size={15} />{label}</Link>)}
+    </nav>
+    {error ? <ErrorState title="Academic data could not be loaded" description={error} onRetry={refresh} /> :
+      path === '/academics/faculties' ? <UnitPage kind="faculty" units={units} loading={loading} onChanged={refresh} /> :
+        path === '/academics/departments' ? <UnitPage kind="department" units={units} loading={loading} onChanged={refresh} /> :
+          path === '/academics/programmes' ? <ProgrammePage units={units} programmes={programmes} loading={loading} onChanged={refresh} /> :
+            path === '/academics/courses' ? <CoursePage programmes={programmes} courses={courses} loading={loading} onChanged={refresh} /> :
+              path === '/academics/calendar' ? <PeriodPage periods={periods} loading={loading} onChanged={refresh} /> : null}
+  </section>
+}
+
+function UnitPage({ kind, units, loading, onChanged }: {
+  kind: 'faculty' | 'department'
+  units: ApiAcademicUnit[]
+  loading: boolean
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [unitType, setUnitType] = useState<'FACULTY' | 'SCHOOL'>('FACULTY')
+  const parents = units.filter((unit) => unit.active && (unit.type === 'FACULTY' || unit.type === 'SCHOOL'))
+  const rows = kind === 'faculty'
+    ? units.filter((unit) => unit.type === 'FACULTY' || unit.type === 'SCHOOL')
+    : units.filter((unit) => unit.type === 'DEPARTMENT')
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const type = kind === 'department' ? 'DEPARTMENT' : String(form.get('type')) as 'FACULTY' | 'SCHOOL'
+    const parentUnitId = type === 'FACULTY' ? undefined : String(form.get('parentUnitId') || '')
+    setBusy(true)
+    setError('')
+    try {
+      await admissionsApi.createAcademicUnit({
+        type,
+        code: String(form.get('code')).trim(),
+        name: String(form.get('name')).trim(),
+        ...(parentUnitId ? { parentUnitId } : {}),
+      })
+      formElement.reset()
+      setUnitType('FACULTY')
+      toast.success(`${type === 'DEPARTMENT' ? 'Department' : type.toLowerCase()} created.`)
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+
+  const changeStatus = async (unit: ApiAcademicUnit) => {
+    setBusy(true)
+    setError('')
+    try {
+      await admissionsApi.changeAcademicUnitStatus(unit.id, !unit.active)
+      toast.success(`${unit.name} ${unit.active ? 'deactivated' : 'activated'}.`)
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+
+  return <>
+    <Card className="live-form-card">
+      <form onSubmit={submit}>
+        <div className="live-form-heading"><strong>Add {kind === 'department' ? 'department' : 'faculty or school'}</strong></div>
+        <div className="live-form-grid">
+          {kind === 'faculty' && <label className="live-field"><span>Unit type</span><select name="type" value={unitType} onChange={(event) => setUnitType(event.target.value as 'FACULTY' | 'SCHOOL')}><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option></select></label>}
+          <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
+          <label className="live-field"><span>Name</span><input name="name" required maxLength={120} /></label>
+          {kind === 'department' && <label className="live-field"><span>Faculty or school</span><select name="parentUnitId" required defaultValue=""><option value="" disabled>Select a parent unit</option>{parents.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
+          {kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
+        </div>
+        {error && <p className="live-form-error">{error}</p>}
+        <Button type="submit" loading={busy}><Plus size={14} /> Create unit</Button>
+      </form>
+    </Card>
+    {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic units" /> :
+      <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Unit</th><th>Type</th><th>Parent</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={5} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
+          rows.map((unit) => <tr key={unit.id}><td><strong>{unit.name}</strong><small>{unit.code}</small></td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><Button size="sm" variant="outline" disabled={busy} onClick={() => void changeStatus(unit)}>{unit.active ? 'Deactivate' : 'Activate'}</Button></td></tr>)}</tbody>
+      </table></div></Card>}
+  </>
+}
+
+function ProgrammePage({ units, programmes, loading, onChanged }: {
+  units: ApiAcademicUnit[]
+  programmes: ApiAcademicProgramme[]
+  loading: boolean
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const departments = units.filter((unit) => unit.type === 'DEPARTMENT' && unit.active)
+  const create = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.createAcademicProgramme({
+        code: String(form.get('code')).trim(), name: String(form.get('name')).trim(),
+        departmentId: String(form.get('departmentId')), durationYears: Number(form.get('durationYears')),
+        totalCredits: Number(form.get('totalCredits')),
+      })
+      formElement.reset()
+      toast.success('Programme created and assigned to its department.')
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <>
+    <Card className="live-form-card"><form onSubmit={create}><div className="live-form-heading"><strong>Add programme</strong></div>
+      <div className="live-form-grid">
+        <label className="live-field"><span>Programme code</span><input name="code" required maxLength={20} /></label>
+        <label className="live-field"><span>Programme name</span><input name="name" required maxLength={150} /></label>
+        <label className="live-field"><span>Department</span><select name="departmentId" required defaultValue=""><option value="" disabled>Select a department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}{unit.parentName ? ` · ${unit.parentName}` : ''}</option>)}</select></label>
+        <label className="live-field"><span>Duration (years)</span><input name="durationYears" type="number" min="1" required /></label>
+        <label className="live-field"><span>Total credits</span><input name="totalCredits" type="number" min="1" required /></label>
+      </div>
+      {departments.length === 0 && <p className="live-form-hint">Create an active department before adding a programme.</p>}
+      {error && <p className="live-form-error">{error}</p>}
+      <Button type="submit" loading={busy} disabled={departments.length === 0}><Plus size={14} /> Create programme</Button>
+    </form></Card>
+    {loading ? <TableSkeleton rows={5} columns={6} label="Loading programmes" /> :
+      <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Programme</th><th>Faculty</th><th>Department</th><th>Duration</th><th>Credits</th><th>Status</th></tr></thead>
+        <tbody>{programmes.length === 0 ? <TableEmptyRow colSpan={6} message="No academic programmes have been created." /> :
+          programmes.map((programme) => <ProgrammeRow key={programme.id} programme={programme} departments={departments} onChanged={onChanged} />)}</tbody>
+      </table></div></Card>}
+  </>
+}
+
+function ProgrammeRow({ programme, departments, onChanged }: {
+  programme: ApiAcademicProgramme
+  departments: ApiAcademicUnit[]
+  onChanged: () => void
+}) {
+  const [departmentId, setDepartmentId] = useState(programme.departmentId ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const assign = async () => {
+    if (!departmentId) return
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.updateAcademicProgramme(programme.id, {
+        code: programme.code, name: programme.name, faculty: programme.faculty, departmentId,
+        durationYears: programme.durationYears, totalCredits: programme.totalCredits,
+      })
+      toast.success(`${programme.code} assigned to a department.`)
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <tr>
+    <td><strong>{programme.name}</strong><small>{programme.code}</small></td>
+    <td>{programme.faculty}</td>
+    <td><div className="academic-assignment-control"><select aria-label={`Department for ${programme.code}`} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select>{departmentId !== programme.departmentId && <Button size="sm" variant="outline" loading={busy} onClick={() => void assign()}>Save</Button>}</div>{error && <small className="live-form-error">{error}</small>}</td>
+    <td>{programme.durationYears} years</td><td>{programme.totalCredits}</td><td><Badge tone={programme.active ? 'success' : 'neutral'}>{programme.active ? 'Active' : 'Inactive'}</Badge></td>
+  </tr>
+}
+
+function CoursePage({ programmes, courses, loading, onChanged }: {
+  programmes: ApiAcademicProgramme[]
+  courses: ApiAcademicCourse[]
+  loading: boolean
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const activeProgrammes = programmes.filter((programme) => programme.active)
+  const create = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.createAcademicCourse({
+        code: String(form.get('code')).trim(), title: String(form.get('title')).trim(),
+        creditUnits: Number(form.get('creditUnits')), programmeId: String(form.get('programmeId')),
+      })
+      formElement.reset()
+      toast.success('Course unit created.')
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const programmeName = (id: string) => programmes.find((programme) => programme.id === id)?.name ?? 'Unknown programme'
+  return <>
+    <Card className="live-form-card"><form onSubmit={create}><div className="live-form-heading"><strong>Add course unit</strong></div>
+      <div className="live-form-grid">
+        <label className="live-field"><span>Course code</span><input name="code" required maxLength={20} /></label>
+        <label className="live-field"><span>Course title</span><input name="title" required maxLength={150} /></label>
+        <label className="live-field"><span>Credit units</span><input name="creditUnits" type="number" min="1" required /></label>
+        <label className="live-field"><span>Programme</span><select name="programmeId" required defaultValue=""><option value="" disabled>Select a programme</option>{activeProgrammes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+      </div>
+      {activeProgrammes.length === 0 && <p className="live-form-hint">Create or activate a programme before adding course units.</p>}
+      {error && <p className="live-form-error">{error}</p>}
+      <Button type="submit" loading={busy} disabled={activeProgrammes.length === 0}><Plus size={14} /> Create course unit</Button>
+    </form></Card>
+    {loading ? <TableSkeleton rows={5} columns={5} label="Loading course units" /> :
+      <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Course unit</th><th>Programme</th><th>Credits</th><th>Status</th></tr></thead>
+        <tbody>{courses.length === 0 ? <TableEmptyRow colSpan={4} message="No course units have been created." /> :
+          courses.map((course) => <tr key={course.id}><td><strong>{course.title}</strong><small>{course.code}</small></td><td>{programmeName(course.programmeId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody>
+      </table></div></Card>}
+  </>
+}
+
+function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPeriod[]; loading: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const create = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.createAcademicPeriod({
+        academicYear: String(form.get('academicYear')).trim(),
+        semester: String(form.get('semester')) as ApiAcademicPeriod['semester'],
+        startsOn: String(form.get('startsOn')), endsOn: String(form.get('endsOn')),
+        active: form.get('active') === 'on',
+      })
+      formElement.reset()
+      toast.success('Academic period created.')
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const activate = async (period: ApiAcademicPeriod) => {
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.activateAcademicPeriod(period.id)
+      toast.success(`${period.academicYear} ${semesterLabel(period.semester)} is now active.`)
+      onChanged()
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  return <>
+    <Card className="live-form-card"><form onSubmit={create}><div className="live-form-heading"><strong>Add academic period</strong></div>
+      <div className="live-form-grid">
+        <label className="live-field"><span>Academic year</span><input name="academicYear" required minLength={4} maxLength={9} placeholder="2025/2026" /></label>
+        <label className="live-field"><span>Semester</span><select name="semester" defaultValue="SEMESTER_ONE"><option value="SEMESTER_ONE">Semester one</option><option value="SEMESTER_TWO">Semester two</option><option value="SUMMER">Summer</option></select></label>
+        <label className="live-field"><span>Starts on</span><input name="startsOn" type="date" required /></label>
+        <label className="live-field"><span>Ends on</span><input name="endsOn" type="date" required /></label>
+      </div>
+      <label className="live-checkbox"><input type="checkbox" name="active" defaultChecked /> Set this as the active academic period</label>
+      {error && <p className="live-form-error">{error}</p>}
+      <Button type="submit" loading={busy}><Plus size={14} /> Create period</Button>
+    </form></Card>
+    {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic periods" /> :
+      <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Academic year</th><th>Semester</th><th>Dates</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{periods.length === 0 ? <TableEmptyRow colSpan={5} message="No academic periods have been configured." /> :
+          periods.map((period) => <tr key={period.id}><td><strong>{period.academicYear}</strong></td><td>{semesterLabel(period.semester)}</td><td>{period.startsOn} – {period.endsOn}</td><td><Badge tone={period.active ? 'success' : 'neutral'}>{period.active ? 'Active' : 'Inactive'}</Badge></td><td>{!period.active && <Button size="sm" variant="outline" disabled={busy} onClick={() => void activate(period)}>Make active</Button>}</td></tr>)}</tbody>
+      </table></div></Card>}
+  </>
+}
+
+function semesterLabel(semester: ApiAcademicPeriod['semester']) {
+  return semester === 'SUMMER' ? 'Summer' : semester === 'SEMESTER_ONE' ? 'Semester one' : 'Semester two'
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : 'The academic workflow could not be completed.'
+}

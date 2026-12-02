@@ -5,6 +5,38 @@ export const applicantTokenKey = 'tims-applicant-access-token'
 export const applicantReferenceKey = 'tims-applicant-reference'
 
 export type ApiProgramme = { id: string; code: string; name: string; faculty: string }
+export type ApiAcademicUnitType = 'FACULTY' | 'SCHOOL' | 'DEPARTMENT'
+export type ApiAcademicUnit = {
+  id: string
+  type: ApiAcademicUnitType
+  code: string
+  name: string
+  parentUnitId: string | null
+  parentName: string | null
+  active: boolean
+}
+export type ApiAcademicProgramme = ApiProgramme & {
+  departmentId: string | null
+  durationYears: number
+  totalCredits: number
+  active: boolean
+}
+export type ApiAcademicCourse = {
+  id: string
+  code: string
+  title: string
+  creditUnits: number
+  programmeId: string
+  active: boolean
+}
+export type ApiAcademicPeriod = {
+  id: string
+  academicYear: string
+  semester: 'SEMESTER_ONE' | 'SEMESTER_TWO' | 'SUMMER'
+  startsOn: string
+  endsOn: string
+  active: boolean
+}
 export type ApiIntake = {
   id: string
   name: string
@@ -239,6 +271,45 @@ export const admissionsApi = {
   },
   currentUser() {
     return request<ApiCurrentUser>('/auth/me')
+  },
+  academicUnits(type?: ApiAcademicUnitType) {
+    const params = new URLSearchParams()
+    if (type) params.set('type', type)
+    const query = params.toString()
+    return request<ApiAcademicUnit[]>(`/academics/academic-units${query ? `?${query}` : ''}`)
+  },
+  createAcademicUnit(payload: { type: ApiAcademicUnitType; code: string; name: string; parentUnitId?: string }) {
+    return request<ApiAcademicUnit>('/academics/academic-units', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateAcademicUnit(id: string, payload: { name: string; parentUnitId?: string }) {
+    return request<ApiAcademicUnit>(`/academics/academic-units/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  changeAcademicUnitStatus(id: string, active: boolean) {
+    return request<ApiAcademicUnit>(`/academics/academic-units/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) })
+  },
+  academicProgrammes() {
+    return request<ApiAcademicProgramme[]>('/academics/programmes')
+  },
+  createAcademicProgramme(payload: { code: string; name: string; faculty?: string; departmentId: string; durationYears: number; totalCredits: number }) {
+    return request<ApiAcademicProgramme>('/academics/programmes', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateAcademicProgramme(id: string, payload: { code: string; name: string; faculty?: string; departmentId: string; durationYears: number; totalCredits: number }) {
+    return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  academicCourses() {
+    return request<ApiAcademicCourse[]>('/academics/courses')
+  },
+  createAcademicCourse(payload: { code: string; title: string; creditUnits: number; programmeId: string }) {
+    return request<ApiAcademicCourse>('/academics/courses', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  academicPeriods() {
+    return request<ApiAcademicPeriod[]>('/academics/periods')
+  },
+  createAcademicPeriod(payload: { academicYear: string; semester: ApiAcademicPeriod['semester']; startsOn: string; endsOn: string; active: boolean }) {
+    return request<ApiAcademicPeriod>('/academics/periods', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  activateAcademicPeriod(id: string) {
+    return request<ApiAcademicPeriod>(`/academics/periods/${encodeURIComponent(id)}/activate`, { method: 'POST' })
   },
   students(query = '', status: ApiStudentStatus | '', page = 0, size = 25, sort = 'studentNumber,asc') {
     const params = new URLSearchParams({ page: String(page), size: String(size), sort })

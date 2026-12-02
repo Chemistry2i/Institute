@@ -151,7 +151,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .profile-page-card { padding: 17px; }
   .profile-page-details > div { grid-template-columns: 1fr; gap: 4px; }
 }
-.live-library-page { display: grid; gap: 18px; }
+.live-library-page, .live-academic-page { display: grid; gap: 18px; }
 .live-module-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
 .live-module-heading h1 { margin: 4px 0 5px; color: var(--ink); font-size: 24px; letter-spacing: -.5px; }
 .live-module-heading p { margin: 0; color: var(--muted); font-size: 11px; }
@@ -190,9 +190,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .live-form-heading { margin-bottom: 13px; color: var(--ink); font-size: 12px; }
 .live-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
 .live-field, .document-body-label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
-.live-field input, .library-inline-form input, .library-checkout-form input, .document-form textarea, .document-select-label select, .document-issue-card input, .document-issue-card select { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; outline: none; background: var(--surface); color: var(--ink); font: inherit; font-size: 10px; }
-.live-field input:focus, .library-inline-form input:focus, .library-checkout-form input:focus, .document-form textarea:focus { border-color: var(--primary); }
+.live-field input, .live-field select, .library-inline-form input, .library-checkout-form input, .document-form textarea, .document-select-label select, .document-issue-card input, .document-issue-card select { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; outline: none; background: var(--surface); color: var(--ink); font: inherit; font-size: 10px; }
+.live-field input:focus, .live-field select:focus, .library-inline-form input:focus, .library-checkout-form input:focus, .document-form textarea:focus { border-color: var(--primary); }
 .live-field input:disabled { opacity: .6; }
+.live-field small { color: var(--muted); font-size: 8px; }
+.live-checkbox { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: 10px; }
+.live-form-hint { color: var(--muted); font-size: 10px; }
+.academic-assignment-control { display: flex; align-items: center; gap: 6px; min-width: 220px; }
+.academic-assignment-control select { min-width: 0; min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 9px; }
 .live-form-error { color: var(--danger); font-size: 10px; }
 .library-copies-panel { display: grid; gap: 9px; padding: 9px 4px; }
 .library-copies-panel > strong { color: var(--ink); font-size: 10px; }

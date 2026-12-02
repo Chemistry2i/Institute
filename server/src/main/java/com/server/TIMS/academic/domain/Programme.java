@@ -5,6 +5,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.util.UUID;
 
 @Entity
 @Table(name = "programmes", uniqueConstraints = @UniqueConstraint(
@@ -19,6 +23,10 @@ public class Programme extends InstitutionScopedEntity {
     @Column(nullable = false, length = 100)
     private String faculty;
 
+    @Column(name = "department_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID departmentId;
+
     @Column(name = "duration_years", nullable = false)
     private int durationYears;
 
@@ -32,17 +40,31 @@ public class Programme extends InstitutionScopedEntity {
     }
 
     public Programme(String code, String name, String faculty, int durationYears, int totalCredits) {
+        this(code, name, faculty, durationYears, totalCredits, null);
+    }
+
+    public Programme(String code, String name, String faculty, int durationYears, int totalCredits, UUID departmentId) {
         this.code = code;
         this.name = name;
         this.faculty = faculty;
         this.durationYears = durationYears;
         this.totalCredits = totalCredits;
+        this.departmentId = departmentId;
     }
 
     public String getCode() { return code; }
     public String getName() { return name; }
     public String getFaculty() { return faculty; }
+    public UUID getDepartmentId() { return departmentId; }
     public int getDurationYears() { return durationYears; }
     public int getTotalCredits() { return totalCredits; }
     public boolean isActive() { return active; }
+
+    public void update(String name, String faculty, int durationYears, int totalCredits, UUID departmentId) {
+        this.name = name;
+        this.faculty = faculty;
+        this.durationYears = durationYears;
+        this.totalCredits = totalCredits;
+        this.departmentId = departmentId;
+    }
 }
