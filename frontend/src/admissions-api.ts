@@ -40,6 +40,11 @@ export type ApiAcademicPeriod = {
   registrationClosesOn: string | null
 }
 export type ApiCampus = { id: string; code: string; name: string; location: string | null; active: boolean }
+export type ApiInstitution = {
+  id:string; name:string; code:string; timezone:string; currency:string; active:boolean
+  shortName:string|null; location:string|null; email:string|null; phone:string|null
+  address:string|null; locale:string|null
+}
 export type ApiCurriculumItem = {
   id: string
   courseUnitId: string
@@ -437,6 +442,18 @@ export const admissionsApi = {
   },
   campuses() {
     return request<ApiCampus[]>('/institutions/campuses')
+  },
+  currentInstitution() {
+    return request<ApiInstitution>('/institutions/current')
+  },
+  updateInstitution(id: string, payload: {
+    name:string; shortName?:string; location?:string; email?:string; phone?:string
+    address?:string; locale?:string; timezone:string; currency:string
+  }) {
+    return request<ApiInstitution>(`/institutions/${encodeURIComponent(id)}`, {
+      method:'PUT',
+      body:JSON.stringify(payload),
+    })
   },
   createCampus(payload: { code: string; name: string; location?: string; active: boolean }) {
     return request<ApiCampus>('/institutions/campuses', { method: 'POST', body: JSON.stringify(payload) })

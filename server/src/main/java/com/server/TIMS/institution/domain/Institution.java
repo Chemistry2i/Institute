@@ -20,6 +20,24 @@ public class Institution extends BaseEntity {
     @Column(nullable = false, length = 3)
     private String currency;
 
+    @Column(name = "short_name", length = 30)
+    private String shortName;
+
+    @Column(length = 200)
+    private String location;
+
+    @Column(length = 180)
+    private String email;
+
+    @Column(length = 40)
+    private String phone;
+
+    @Column(length = 300)
+    private String address;
+
+    @Column(length = 10)
+    private String locale;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -38,10 +56,23 @@ public class Institution extends BaseEntity {
     public String getTimezone() { return timezone; }
     public String getCurrency() { return currency; }
     public boolean isActive() { return active; }
+    public String getShortName() { return shortName; }
+    public String getLocation() { return location; }
+    public String getEmail() { return email; }
+    public String getPhone() { return phone; }
+    public String getAddress() { return address; }
+    public String getLocale() { return locale; }
 
-    public void update(String name, String timezone, String currency) {
+    public void update(String name, String timezone, String currency, String shortName,
+                       String location, String email, String phone, String address, String locale) {
         this.name = name;
         this.timezone = timezone;
         this.currency = currency;
+        this.shortName = shortName;
+        this.location = location;
+        this.email = email;
+        this.phone = phone;
+        this.address = address;
+        this.locale = locale;
     }
 }

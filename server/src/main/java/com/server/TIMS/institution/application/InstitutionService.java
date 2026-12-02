@@ -10,6 +10,7 @@ import com.server.TIMS.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.ZoneId;
 import java.util.UUID;
 import java.util.List;
 
@@ -47,8 +48,19 @@ public class InstitutionService {
     public InstitutionDtos.Response update(UUID id, InstitutionDtos.UpdateRequest request) {
         requireCurrentInstitution(id);
         Institution institution = institutions.findById(id).orElseThrow(() -> new IllegalArgumentException("Institution not found"));
-        institution.update(request.name(), request.timezone(), request.currency());
+        validateSettings(request.timezone(), request.currency(), request.locale());
+        institution.update(request.name().trim(), request.timezone().trim(), request.currency().trim().toUpperCase(),
+            clean(request.shortName()), clean(request.location()), clean(request.email()), clean(request.phone()),
+            clean(request.address()), clean(request.locale()));
+        auditService.record(null, "UPDATE", "INSTITUTION", id.toString(), "Institution settings updated");
         return toResponse(institution);
+    }
+
+    @Transactional(readOnly = true)
+    public InstitutionDtos.Response current() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return institutions.findById(institutionId).map(this::toResponse)
+            .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
     }
 
     private void requireCurrentInstitution(UUID id) {
@@ -58,7 +70,10 @@ public class InstitutionService {
     }
 
     private InstitutionDtos.Response toResponse(Institution institution) {
-        return new InstitutionDtos.Response(institution.getId(), institution.getName(), institution.getCode(), institution.getTimezone(), institution.getCurrency(), institution.isActive());
+        return new InstitutionDtos.Response(institution.getId(), institution.getName(), institution.getCode(),
+            institution.getTimezone(), institution.getCurrency(), institution.isActive(),
+            institution.getShortName(), institution.getLocation(), institution.getEmail(),
+            institution.getPhone(), institution.getAddress(), institution.getLocale());
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +85,9 @@ public class InstitutionService {
     @Transactional
     public InstitutionDtos.CampusResponse createCampus(InstitutionDtos.CampusRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        if (request.location() == null || request.location().isBlank()) {
+            throw new IllegalArgumentException("Campus location is required");
+        }
         if (campuses.existsByInstitutionIdAndCodeIgnoreCase(institutionId, request.code().trim())) {
             throw new IllegalArgumentException("Campus code is already in use");
         }
@@ -84,12 +102,19 @@ public class InstitutionService {
     @Transactional
     public InstitutionDtos.CampusResponse updateCampus(UUID id, InstitutionDtos.CampusRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        if (request.location() == null || request.location().isBlank()) {
+            throw new IllegalArgumentException("Campus location is required");
+        }
         Campus campus = campuses.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Campus not found"));
         if (!campus.getCode().equalsIgnoreCase(request.code().trim())) {
             throw new IllegalArgumentException("Campus codes cannot be changed");
         }
         campus.update(request.name().trim(), request.location());
+        if (!request.active() && campuses.findAllByInstitutionId(institutionId).stream()
+            .filter(Campus::isActive).count() == 1 && campus.isActive()) {
+            throw new IllegalArgumentException("At least one campus must remain active");
+        }
         campus.setActive(request.active());
         auditService.record(null, "UPDATE", "CAMPUS", id.toString(), "Campus updated");
         return toCampusResponse(campus);
@@ -98,5 +123,24 @@ public class InstitutionService {
     private InstitutionDtos.CampusResponse toCampusResponse(Campus campus) {
         return new InstitutionDtos.CampusResponse(campus.getId(), campus.getCode(), campus.getName(),
             campus.getLocation(), campus.isActive());
+    }
+
+    private void validateSettings(String timezone, String currency, String locale) {
+        try {
+            ZoneId.of(timezone.trim());
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Timezone is not valid");
+        }
+        String normalizedCurrency = currency == null ? "" : currency.trim().toUpperCase();
+        if (!normalizedCurrency.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Currency must be a three-letter code");
+        }
+        if (locale != null && !locale.trim().matches("[A-Za-z]{2}(?:-[A-Za-z]{2})?")) {
+            throw new IllegalArgumentException("Locale is not valid");
+        }
+    }
+
+    private String clean(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }

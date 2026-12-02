@@ -35,6 +35,12 @@ public class InstitutionController {
         return institutionService.get(id);
     }
 
+    @GetMapping("/current")
+    @PreAuthorize("hasAuthority('institution:read')")
+    public InstitutionDtos.Response current() {
+        return institutionService.current();
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('institution:write')")
     public InstitutionDtos.Response update(@PathVariable UUID id, @Valid @RequestBody InstitutionDtos.UpdateRequest request) {

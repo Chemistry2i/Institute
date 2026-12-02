@@ -188,19 +188,49 @@ function InstitutionIdentitySettings() {
     currency: 'UGX',
     logoDataUrl: '',
     campuses: [
-      { id: 'main', name: 'Main campus', location: 'Kampala', active: true },
-      { id: 'east', name: 'East campus', location: 'Jinja', active: true },
+      { id: 'main', code: 'MAIN', name: 'Main campus', location: 'Kampala', active: true },
+      { id: 'east', code: 'EAST', name: 'East campus', location: 'Jinja', active: true },
     ],
   })
+  const [institutionId, setInstitutionId] = useState('')
+  useEffect(() => {
+    let active = true
+    void Promise.all([admissionsApi.currentInstitution(), admissionsApi.campuses()])
+      .then(([institution, campusRows]) => {
+        if (!active) return
+        setInstitutionId(institution.id)
+        setDraft((current) => ({
+          ...current,
+          name: institution.name,
+          shortName: institution.shortName ?? institution.code,
+          location: institution.location ?? current.location,
+          email: institution.email ?? current.email,
+          phone: institution.phone ?? current.phone,
+          address: institution.address ?? current.address,
+          timezone: institution.timezone,
+          locale: institution.locale ?? current.locale,
+          currency: institution.currency,
+          campuses: campusRows.map((campus) => ({
+            id: campus.id,
+            code: campus.code,
+            name: campus.name,
+            location: campus.location ?? '',
+            active: campus.active,
+          })),
+        }))
+      })
+      .catch((error) => toast.error(error instanceof Error ? error.message : 'Institution settings could not be loaded.'))
+    return () => { active = false }
+  }, [setDraft])
 
   const update = (key: 'name' | 'shortName' | 'location' | 'email' | 'phone' | 'address' | 'timezone' | 'locale' | 'currency', value: string) => setDraft((current) => ({ ...current, [key]: value }))
-  const updateCampus = (id: string, key: 'name' | 'location' | 'active', value: string | boolean) => setDraft((current) => ({
+  const updateCampus = (id: string, key: 'code' | 'name' | 'location' | 'active', value: string | boolean) => setDraft((current) => ({
     ...current,
     campuses: current.campuses.map((campus) => campus.id === id ? { ...campus, [key]: value } : campus),
   }))
   const addCampus = () => setDraft((current) => ({
     ...current,
-    campuses: [...current.campuses, { id: `campus-${Date.now()}`, name: '', location: '', active: true }],
+    campuses: [...current.campuses, { id: `campus-${Date.now()}`, code: '', name: '', location: '', active: true }],
   }))
   const [logoError, setLogoError] = useState('')
   const replaceLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -213,12 +243,55 @@ function InstitutionIdentitySettings() {
     reader.readAsDataURL(file)
     setLogoError('')
   }
-  const saveIdentity = () => void save((value) => {
+  const saveIdentity = () => void (async () => {
+    const validation = (value: typeof draft) => {
     if (!value.name.trim() || !value.shortName.trim()) return 'Institution name and short name are required.'
     if (!/^\S+@\S+\.\S+$/.test(value.email)) return 'Enter a valid institutional contact email.'
     if (!value.campuses.length || value.campuses.some((campus) => !campus.name.trim() || !campus.location.trim())) return 'Each campus needs a name and location.'
+    if (value.campuses.some((campus) => !campus.code.trim())) return 'Each campus needs a campus code.'
+    if (!value.campuses.some((campus) => campus.active)) return 'At least one campus must remain active.'
     return null
-  })
+    }
+    const validationError = validation(draft)
+    if (validationError) {
+      toast.error(validationError)
+      return
+    }
+    if (!institutionId) {
+      toast.error('Institution settings are still loading.')
+      return
+    }
+    try {
+      await admissionsApi.updateInstitution(institutionId, {
+        name: draft.name.trim(),
+        shortName: draft.shortName.trim(),
+        location: draft.location.trim(),
+        email: draft.email.trim(),
+        phone: draft.phone.trim(),
+        address: draft.address.trim(),
+        locale: draft.locale,
+        timezone: draft.timezone,
+        currency: draft.currency,
+      })
+      for (const campus of draft.campuses) {
+        const payload = {
+          code: campus.code.trim().toUpperCase(),
+          name: campus.name.trim(),
+          location: campus.location.trim(),
+          active: campus.active,
+        }
+        if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(campus.id)) {
+          await admissionsApi.updateCampus(campus.id, payload)
+        } else {
+          await admissionsApi.createCampus(payload)
+        }
+      }
+      await save()
+      toast.success('Institution settings and campuses saved.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Institution settings could not be saved.')
+    }
+  })()
 
   return <SettingsPanel eyebrow="Institution profile" title="Institution identity" description="Maintain the identity and contact details used across official views.">
     <div className="identity-block"><div className="identity-logo">{draft.logoDataUrl ? <img src={draft.logoDataUrl} alt="Institution logo preview" /> : draft.shortName.slice(0, 1)}</div><div><strong>{draft.name}</strong><span>{institutionDefaults.type} · {draft.location}</span><small>{draft.address}</small></div><label className="settings-upload-button">Replace logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={replaceLogo} /></label></div>
@@ -235,7 +308,7 @@ function InstitutionIdentitySettings() {
       <label>Currency<select value={draft.currency} onChange={(event) => update('currency', event.target.value)}><option value="UGX">UGX · Ugandan Shilling</option><option value="KES">KES · Kenyan Shilling</option><option value="USD">USD · US Dollar</option></select></label>
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Campuses</h3><p>Manage campus locations used throughout institutional workflows.</p></div><Button variant="outline" size="sm" onClick={addCampus}>Add campus</Button></div>
-      <div className="settings-campus-list">{draft.campuses.map((campus) => <div className="settings-campus-row" key={campus.id}><label>Campus name<input value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} /></label><label>Location<input value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} /></label><label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label></div>)}</div>
+      <div className="settings-campus-list">{draft.campuses.map((campus) => <div className="settings-campus-row" key={campus.id}><label>Campus code<input value={campus.code} onChange={(event) => updateCampus(campus.id, 'code', event.target.value)} maxLength={24} /></label><label>Campus name<input value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} /></label><label>Location<input value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} /></label><label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label></div>)}</div>
     </div>
     <div className="settings-info-grid">
       <div><span>Institution type</span><strong>{institutionDefaults.type}</strong></div>
