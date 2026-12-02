@@ -308,7 +308,7 @@ function Shell() {
   }
 
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
-    <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />
+    <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />
     <main className="main-panel">
       <header className="topbar">
         <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb"><span>Workspace</span><span>/</span><strong>{currentMeta.title}</strong></div></div>
@@ -323,7 +323,7 @@ function Shell() {
       <div className="content-wrap">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
-            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? ' Demo data' : ' Live data preview'}</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div>
+            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? 'Live server data' : 'Live server workspace'}</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div>
           </motion.div>
         </AnimatePresence>
         <RouteTransitionLoader />

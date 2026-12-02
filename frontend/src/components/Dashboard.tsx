@@ -190,7 +190,7 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
 }
 
 function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, report: ApiInstitutionReport | null): RoleWorkspaceConfig {
-  if (!report) return config
+  if (!report) return { ...config, queue: [{ label: 'Live work queue', status: 'Unavailable' }] }
   const metrics = config.metrics.map((metric) => ({ ...metric }))
   if (role === 'Student') {
     metrics[0] = { ...metrics[0], value: `${report.registeredStudents}`, detail: 'Registered course records' }
@@ -207,8 +207,19 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
     metrics[1] = { ...metrics[1], value: `${report.invoices}`, detail: 'Posted or draft finance invoices' }
   } else if (role === 'Examination Officer') {
     metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published tenant results' }
+  } else {
+    metrics[0] = { ...metrics[0], value: `${report.students}`, detail: 'Tenant student records' }
+    metrics[1] = { ...metrics[1], value: `${report.activeStudents}`, detail: 'Active student accounts' }
+    metrics[2] = { ...metrics[2], value: `${report.staff}`, detail: 'Tenant staff accounts' }
+    metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published course results' }
   }
-  return { ...config, metrics }
+  const queue = [
+    { label: 'Applications', status: `${report.applications} live records` },
+    { label: 'Finance invoices', status: `${report.invoices} live records` },
+    { label: 'Overdue library loans', status: `${report.overdueLoans} live records` },
+    { label: 'Notification failures', status: `${report.failedNotifications} live failures` },
+  ]
+  return { ...config, metrics, queue }
 }
 
 export function Dashboard() {
@@ -319,17 +330,16 @@ export function Dashboard() {
 function buildRoleWorkspace(role: RoleName, can: (permission: Permission) => boolean): RoleWorkspaceConfig {
   const permittedModules = [...navigationItems, ...adminNavigationItems]
     .filter((item) => item.href !== '/' && can(item.permission))
-  const metrics = permittedModules.flatMap((item) => moduleKpis[item.href] ?? []).slice(0, 4)
-  const queue = permittedModules.flatMap((item) => (moduleRows[item.href] ?? [])
-    .filter((row) => /attention|pending|review|missing|hold/i.test(row.status))
-    .map((row) => ({ label: `${item.label}: ${row.applicant}`, status: row.status })))
-    .slice(0, 5)
+  const metrics = [
+    { label: 'Assigned modules', value: `${permittedModules.length}`, detail: 'Available to this role', icon: UsersRound, tone: 'blue' as const },
+  ]
+  const queue = [{ label: 'Live work queue', status: 'Loading server totals' }]
 
   return {
     title: `${role} workspace`,
-    description: 'A role-specific view built from the modules and actions available to this permission profile.',
-    metrics: metrics.length ? metrics : [{ label: 'Assigned modules', value: `${permittedModules.length}`, detail: 'Available to this role', icon: UsersRound, tone: 'blue' }],
-    queue: queue.length ? queue : [{ label: 'Assigned module work', status: 'No flagged preview records' }],
+    description: 'A role-specific view built from live institution totals and the modules available to this permission profile.',
+    metrics,
+    queue,
     actions: permittedModules.slice(0, 6).map((item) => ({ label: `Open ${item.label}`, href: item.href, permission: item.permission, icon: item.icon })),
   }
 }
@@ -338,7 +348,7 @@ function RoleDashboard({ role, config }: { role: RoleName; config: RoleWorkspace
   const { can } = useAppContext()
   const actions = config.actions.filter((action) => can(action.permission))
   return <>
-    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span>You are previewing the <b>{role}</b> workspace. Data shown here is a local frontend preview.</span></div></div>
+    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · live institution metrics and permission-filtered actions</span></div></div>
     <section className="stats-grid">{config.metrics.map((metric) => <KpiCard key={metric.label} {...metric} />)}</section>
     <section className="dashboard-grid dashboard-grid-bottom role-dashboard-grid">
       <Card className="activity-card"><div className="card-header"><div><h2>Priority work</h2><p>Items for this role to review</p></div><ShieldCheck size={18} className="header-icon" /></div><div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div></Card>

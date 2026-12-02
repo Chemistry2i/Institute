@@ -19,11 +19,13 @@ import {
   type RoleName,
 } from '../data'
 import { AcademicStructureNav } from './AcademicStructure'
+import type { ApiCurrentUser } from '../admissions-api'
 
 type SidebarProps = {
   collapsed: boolean
   mobileOpen: boolean
   role: RoleName
+  currentUser: ApiCurrentUser | null
   onCollapsedChange: (collapsed: boolean) => void
   onMobileClose: () => void
 }
@@ -34,7 +36,7 @@ type SubNavigationItem = {
   icon: LucideIcon
 }
 
-export function Sidebar({ collapsed, mobileOpen, role, onCollapsedChange, onMobileClose }: SidebarProps) {
+export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {
   const [modulesOpen, setModulesOpen] = useState(true)
   const { can } = useAppContext()
   const navigate = useNavigate()
@@ -103,10 +105,10 @@ export function Sidebar({ collapsed, mobileOpen, role, onCollapsedChange, onMobi
         })}</nav>
       </>}
     </div>
-    {!collapsed && <div className="sidebar-status"><div className="status-dot" /><div><strong>All systems operational</strong><span>Last checked 2 min ago</span></div></div>}
+    {!collapsed && <div className="sidebar-status"><div className="status-dot" /><div><strong>Connected workspace</strong><span>Server-backed navigation</span></div></div>}
     <div className="sidebar-profile">
-      <div className="profile-avatar">SN</div>
-      {!collapsed && <div className="profile-copy"><strong>Sarah Nansubuga</strong><span>{role}</span></div>}
+      <div className="profile-avatar">{currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'}</div>
+      {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Loading account…'}</strong><span>{role}</span></div>}
       {!collapsed && <button className="profile-more" aria-label="Profile actions" onClick={() => navigate('/settings')}><MoreHorizontal size={18} /></button>}
     </div>
     {collapsed && <button className="collapse-button" onClick={() => onCollapsedChange(false)} aria-label="Expand navigation"><ChevronRight size={18} /></button>}
