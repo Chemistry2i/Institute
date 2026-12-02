@@ -23,6 +23,19 @@ public interface TutorGroupAssignmentRepository extends JpaRepository<TutorGroup
         """)
     Optional<TutorGroupAssignment> findByIdAndInstitutionIdForUpdate(
         @Param("id") UUID id, @Param("institutionId") UUID institutionId);
+    Optional<TutorGroupAssignment> findByIdAndInstitutionIdAndTutorAccountIdAndActiveTrue(
+        UUID id, UUID institutionId, UUID tutorAccountId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select assignment from TutorGroupAssignment assignment
+        where assignment.id = :id
+          and assignment.institutionId = :institutionId
+          and assignment.tutorAccountId = :tutorAccountId
+          and assignment.active = true
+        """)
+    Optional<TutorGroupAssignment> findActiveByIdForTutorUpdate(
+        @Param("id") UUID id, @Param("institutionId") UUID institutionId,
+        @Param("tutorAccountId") UUID tutorAccountId);
     List<TutorGroupAssignment> findAllByInstitutionIdOrderByGroupCodeAscGroupNameAsc(UUID institutionId);
     List<TutorGroupAssignment> findAllByInstitutionIdAndTutorAccountIdAndActiveTrueOrderByGroupCodeAscGroupNameAsc(
         UUID institutionId, UUID tutorAccountId);

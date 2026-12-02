@@ -26,6 +26,10 @@ public class CourseRegistration extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID academicPeriodId;
 
+    @Column(name = "offering_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID offeringId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private RegistrationStatus status = RegistrationStatus.REGISTERED;
@@ -33,15 +37,21 @@ public class CourseRegistration extends InstitutionScopedEntity {
     protected CourseRegistration() {
     }
 
-    public CourseRegistration(UUID studentId, UUID courseUnitId, UUID academicPeriodId) {
+    public CourseRegistration(UUID studentId, UUID courseUnitId, UUID academicPeriodId, UUID offeringId) {
         this.studentId = studentId;
         this.courseUnitId = courseUnitId;
         this.academicPeriodId = academicPeriodId;
+        this.offeringId = offeringId;
+    }
+
+    public CourseRegistration(UUID studentId, UUID courseUnitId, UUID academicPeriodId) {
+        this(studentId, courseUnitId, academicPeriodId, null);
     }
 
     public UUID getStudentId() { return studentId; }
     public UUID getCourseUnitId() { return courseUnitId; }
     public UUID getAcademicPeriodId() { return academicPeriodId; }
+    public UUID getOfferingId() { return offeringId; }
     public RegistrationStatus getStatus() { return status; }
     public void requestDrop() { if (status != RegistrationStatus.REGISTERED) throw new IllegalArgumentException("Only a registered course can be dropped"); status = RegistrationStatus.PENDING_DROP; }
     public void approveDrop() { if (status != RegistrationStatus.PENDING_DROP) throw new IllegalArgumentException("Course is not awaiting drop approval"); status = RegistrationStatus.DROPPED; }

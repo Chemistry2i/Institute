@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface StudentRepository extends JpaRepository<Student, UUID> {
@@ -23,6 +24,9 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     boolean existsByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
     boolean existsByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);
     Optional<Student> findByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);
+    List<Student> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
+    List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(
+        UUID institutionId, java.util.Collection<UUID> ids, UUID programmeId);
     long countByInstitutionId(UUID institutionId);
     Page<Student> findAllByInstitutionId(UUID institutionId, Pageable pageable);
     Page<Student> findAllByInstitutionIdAndStatus(UUID institutionId, StudentStatus status, Pageable pageable);

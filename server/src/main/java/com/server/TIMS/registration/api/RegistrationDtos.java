@@ -14,5 +14,6 @@ public final class RegistrationDtos {
             this(studentId, courseUnitId, academicPeriodId, null);
         }
     }
-    public record Response(UUID id, UUID studentId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status) {}
+    public record Response(UUID id, UUID studentId, UUID courseUnitId, UUID academicPeriodId,
+                           UUID offeringId, RegistrationStatus status) {}
 }

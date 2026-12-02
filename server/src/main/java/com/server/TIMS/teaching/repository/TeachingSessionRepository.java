@@ -12,6 +12,7 @@ public interface TeachingSessionRepository extends JpaRepository<TeachingSession
     Optional<TeachingSession> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<TeachingSession> findAllByInstitutionIdAndSessionDate(UUID institutionId, LocalDate date);
     List<TeachingSession> findAllByInstitutionId(UUID institutionId);
+    List<TeachingSession> findAllByInstitutionIdAndIdIn(UUID institutionId, List<UUID> ids);
     List<TeachingSession> findAllByInstitutionIdAndLecturerIdAndSessionDate(
         UUID institutionId, UUID lecturerId, LocalDate sessionDate);
     List<TeachingSession> findAllByInstitutionIdAndOfferingIdInAndSessionDate(

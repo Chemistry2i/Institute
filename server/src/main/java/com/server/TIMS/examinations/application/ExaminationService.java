@@ -46,10 +46,11 @@ public class ExaminationService {
  }
  @Transactional public ExaminationDtos.MarkResponse recordMark(UUID componentId,ExaminationDtos.MarkRequest request){
   UUID institution=TenantContext.requireInstitutionId();
-  AssessmentComponent component=components.findByIdAndInstitutionId(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  AssessmentComponent component=components.findByIdAndInstitutionIdForUpdate(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  if(component.getStatus()!=AssessmentStatus.DRAFT)throw new IllegalArgumentException("Marks can only be entered for draft assessment components");
   if(request.score().compareTo(BigDecimal.ZERO)<0||request.score().compareTo(component.getMaximumScore())>0)throw new IllegalArgumentException("Mark is outside the component maximum");
   students.findByIdAndInstitutionId(request.studentId(),institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
-  AssessmentMark row=marks.findByInstitutionIdAndComponentIdAndStudentId(institution,componentId,request.studentId()).orElse(null);
+  AssessmentMark row=marks.findByInstitutionIdAndComponentIdAndStudentIdForUpdate(institution,componentId,request.studentId()).orElse(null);
   if(row==null){row=new AssessmentMark(componentId,request.studentId(),request.score(),null);row.assignInstitutionId(institution);marks.save(row);}
   else row.setScore(request.score());
   audit.record(null,"RECORD","ASSESSMENT_MARK",row.getId().toString(),"Assessment mark recorded");return mark(row);
@@ -57,12 +58,16 @@ public class ExaminationService {
  @Transactional(readOnly=true) public List<ExaminationDtos.MarkResponse> marks(UUID componentId){UUID institution=TenantContext.requireInstitutionId();return marks.findAllByInstitutionIdAndComponentId(institution,componentId).stream().map(this::mark).toList();}
  @Transactional public ExaminationDtos.MarkResponse submitMark(UUID markId){
   UUID institution=TenantContext.requireInstitutionId();
-  AssessmentMark row=marks.findByIdAndInstitutionId(markId,institution).orElseThrow(()->new IllegalArgumentException("Assessment mark not found"));row.submit();
+  AssessmentMark initial=marks.findByIdAndInstitutionId(markId,institution).orElseThrow(()->new IllegalArgumentException("Assessment mark not found"));
+  AssessmentComponent component=components.findByIdAndInstitutionIdForUpdate(initial.getComponentId(),institution)
+   .orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  if(component.getStatus()!=AssessmentStatus.DRAFT)throw new IllegalArgumentException("Only draft assessment components accept mark submissions");
+  AssessmentMark row=marks.findByIdAndInstitutionIdForUpdate(markId,institution).orElseThrow(()->new IllegalArgumentException("Assessment mark not found"));row.submit();
   audit.record(null,"SUBMIT","ASSESSMENT_MARK",markId.toString(),"Assessment mark submitted");return mark(row);
  }
  @Transactional public ExaminationDtos.ComponentResponse submitComponent(UUID componentId){
   UUID institution=TenantContext.requireInstitutionId();
-  AssessmentComponent row=components.findByIdAndInstitutionId(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  AssessmentComponent row=components.findByIdAndInstitutionIdForUpdate(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
   row.submit();audit.record(null,"SUBMIT","ASSESSMENT_COMPONENT",componentId.toString(),"Assessment component submitted");
   return component(row);
  }

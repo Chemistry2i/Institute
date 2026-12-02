@@ -3,15 +3,20 @@ package com.server.TIMS.teaching.application;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.registration.domain.RegistrationStatus;
+import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.domain.Student;
+import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.teaching.api.TeachingAssignmentDtos;
 import com.server.TIMS.teaching.api.TeachingDtos;
 import com.server.TIMS.teaching.domain.CourseOffering;
+import com.server.TIMS.teaching.domain.AttendanceRecord;
 import com.server.TIMS.teaching.domain.TeachingSession;
 import com.server.TIMS.teaching.domain.TutorGroupAssignment;
+import com.server.TIMS.teaching.repository.AttendanceRecordRepository;
 import com.server.TIMS.teaching.repository.CourseOfferingRepository;
 import com.server.TIMS.teaching.repository.TeachingSessionRepository;
 import com.server.TIMS.teaching.repository.TutorGroupAssignmentRepository;
@@ -29,20 +34,25 @@ public class TeachingAssignmentService {
     private final CourseOfferingRepository offerings;
     private final TeachingSessionRepository sessions;
     private final TutorGroupAssignmentRepository tutorAssignments;
+    private final AttendanceRecordRepository attendance;
     private final UserAccountRepository userAccounts;
     private final StudentRepository students;
+    private final CourseRegistrationRepository registrations;
     private final TeachingStaffAuthorization staffAuthorization;
     private final AuditService audit;
 
     public TeachingAssignmentService(CourseOfferingRepository offerings, TeachingSessionRepository sessions,
                                     TutorGroupAssignmentRepository tutorAssignments,
-                                    UserAccountRepository userAccounts, StudentRepository students,
+                                    AttendanceRecordRepository attendance, UserAccountRepository userAccounts,
+                                    StudentRepository students, CourseRegistrationRepository registrations,
                                     TeachingStaffAuthorization staffAuthorization, AuditService audit) {
         this.offerings = offerings;
         this.sessions = sessions;
         this.tutorAssignments = tutorAssignments;
+        this.attendance = attendance;
         this.userAccounts = userAccounts;
         this.students = students;
+        this.registrations = registrations;
         this.staffAuthorization = staffAuthorization;
         this.audit = audit;
     }
@@ -80,12 +90,56 @@ public class TeachingAssignmentService {
             .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<TeachingDtos.AttendanceResponse> myAttendance(UUID sessionId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        staffAuthorization.requireCurrentStaffRole(institutionId, "LECTURER");
+        UUID lecturerId = staffAuthorization.currentUser(institutionId).getUserId();
+        requireAssignedSession(sessionId, institutionId, lecturerId);
+        return attendance.findAllByInstitutionIdAndTeachingSessionId(institutionId, sessionId)
+            .stream()
+            .map(row -> new TeachingDtos.AttendanceResponse(
+                row.getId(), row.getTeachingSessionId(), row.getStudentId(), row.getStatus()))
+            .toList();
+    }
+
+    @Transactional
+    public TeachingDtos.AttendanceResponse recordMyAttendance(
+        UUID sessionId, TeachingDtos.AttendanceRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        staffAuthorization.requireCurrentStaffRole(institutionId, "LECTURER");
+        TenantUserDetails lecturer = staffAuthorization.currentUser(institutionId);
+        TeachingSession session = requireAssignedSession(sessionId, institutionId, lecturer.getUserId(), true);
+        if (session.getStatus() == TeachingSessionStatus.CANCELLED) {
+            throw new IllegalArgumentException("Cancelled sessions do not accept attendance");
+        }
+        CourseOffering offering = offerings.findByIdAndInstitutionId(session.getOfferingId(), institutionId)
+            .filter(CourseOffering::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Active course offering not found"));
+        requireRegisteredStudent(request.studentId(), offering, institutionId);
+
+        AttendanceRecord record = attendance
+            .findByInstitutionIdAndTeachingSessionIdAndStudentId(institutionId, sessionId, request.studentId())
+            .orElse(null);
+        if (record == null) {
+            record = new AttendanceRecord(sessionId, request.studentId(), request.status(), lecturer.getUserId());
+            record.assignInstitutionId(institutionId);
+            attendance.save(record);
+        } else {
+            record.setStatus(request.status(), lecturer.getUserId());
+        }
+        audit.record(lecturer.getUserId(), "RECORD", "ATTENDANCE", record.getId().toString(),
+            "Assigned lecturer recorded attendance");
+        return new TeachingDtos.AttendanceResponse(
+            record.getId(), record.getTeachingSessionId(), record.getStudentId(), record.getStatus());
+    }
+
     @Transactional
     public TeachingDtos.OfferingResponse assignLecturer(
         UUID offeringId, TeachingAssignmentDtos.LecturerAssignmentRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         TenantUserDetails actor = staffAuthorization.currentUser(institutionId);
-        CourseOffering offering = offerings.findByIdAndInstitutionId(offeringId, institutionId)
+        CourseOffering offering = offerings.findByIdAndInstitutionIdForUpdate(offeringId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Course offering not found"));
         if (!offering.isActive()) {
             throw new IllegalArgumentException("Inactive course offerings cannot be assigned");
@@ -206,5 +260,32 @@ public class TeachingAssignmentService {
     private Student student(UUID id, UUID institutionId) {
         return students.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalStateException("Tutor assignment references a missing student"));
+    }
+
+    private TeachingSession requireAssignedSession(
+        UUID sessionId, UUID institutionId, UUID lecturerId, boolean forUpdate) {
+        TeachingSession session = sessions.findByIdAndInstitutionId(sessionId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Teaching session not found"));
+        CourseOffering offering = (forUpdate
+                ? offerings.findByIdAndInstitutionIdForUpdate(session.getOfferingId(), institutionId)
+                : offerings.findByIdAndInstitutionId(session.getOfferingId(), institutionId))
+            .filter(CourseOffering::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Active course offering not found"));
+        if (!lecturerId.equals(session.getLecturerId()) && !lecturerId.equals(offering.getAssignedStaffId())) {
+            throw new IllegalArgumentException("Teaching session is not assigned to this lecturer");
+        }
+        return session;
+    }
+
+    private void requireRegisteredStudent(UUID studentId, CourseOffering offering, UUID institutionId) {
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .filter(row -> row.getStatus() == StudentStatus.ACTIVE || row.getStatus() == StudentStatus.GRADUATING)
+            .orElseThrow(() -> new IllegalArgumentException("Active student not found"));
+        if (!student.getProgrammeId().equals(offering.getProgrammeId())
+            || !registrations.existsByInstitutionIdAndStudentIdAndOfferingIdAndStatus(
+                institutionId, studentId, offering.getId(),
+                RegistrationStatus.REGISTERED)) {
+            throw new IllegalArgumentException("Student is not registered for this course offering");
+        }
     }
 }

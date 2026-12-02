@@ -9,6 +9,7 @@ public final class ExaminationDtos {
     public record ComponentResponse(UUID id,UUID offeringId,String code,String name,BigDecimal weight,BigDecimal maximumScore,AssessmentStatus status){}
     public record MarkRequest(@NotNull UUID studentId,@NotNull BigDecimal score){}
     public record MarkResponse(UUID id,UUID componentId,UUID studentId,BigDecimal score,MarkStatus status){}
+    public record AssignedStudentResponse(UUID id,String studentNumber,String firstName,String lastName){}
     public record ResultRequest(@NotNull UUID offeringId,@NotNull UUID studentId,@NotNull UUID gradingScaleId){}
     public record ResultResponse(UUID id,UUID offeringId,UUID studentId,UUID gradingScaleId,BigDecimal totalScore,
                                  String grade,BigDecimal gradePoints,boolean passStatus,ResultStatus status){}

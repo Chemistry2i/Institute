@@ -30,7 +30,7 @@ Role workspaces must reflect each actor's actual responsibility, not just rename
 - Parents/sponsors: view only explicitly linked students after relationship consent is recorded.
 - Operational staff: see institution-scoped queues relevant to their role (admissions stages, finance approvals, moderation/publication, etc.).
 
-The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Student/sponsor identity links and lecturer/tutor assignment scopes are in place, but actor-specific registration, attendance, result, finance, and support APIs still need to enforce those scopes before dashboard metrics or queues can be marked complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
+The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Student/sponsor identity links and lecturer/tutor assignment scopes are in place; lecturer attendance/mark actions and tutor attendance/follow-ups are now scoped. Student self-service registration, published results, finance, and documents still need scoped APIs before those dashboard metrics can be marked complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
 
 ### 1. Replace remaining role dashboard preview metrics
 
@@ -178,8 +178,8 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Assign and reassign lecturers to offerings with active staff/role checks and audit events
 - [x] Lecturer self-views limited to active assigned offerings and sessions
 - [x] Explicit tutor-group memberships with active-staff validation, audited assignment/revocation, and tutor-only assigned-student views
-- [ ] Lecturer attendance and assessment actions scoped to assigned offerings
-- [ ] Tutor attendance and support follow-up APIs scoped to assigned students
+- [x] Lecturer attendance reads/writes and mark entry/submission limited to assigned offerings and registered students
+- [x] Tutor attendance history and follow-up creation/completion limited to assigned students
 - [ ] Lecturer and tutor assignment administration UI
 
 ### Role and permission administration

@@ -18,4 +18,5 @@ public class AttendanceRecord extends InstitutionScopedEntity {
     public AttendanceRecord(UUID sessionId,UUID studentId,AttendanceStatus status,UUID recordedBy){this.teachingSessionId=sessionId;this.studentId=studentId;this.status=status;this.recordedBy=recordedBy;}
     public UUID getTeachingSessionId(){return teachingSessionId;} public UUID getStudentId(){return studentId;} public AttendanceStatus getStatus(){return status;}
     public void setStatus(AttendanceStatus status){this.status=status;this.recordedAt=LocalDateTime.now();}
+    public void setStatus(AttendanceStatus status,UUID recordedBy){this.status=status;this.recordedBy=recordedBy;this.recordedAt=LocalDateTime.now();}
 }

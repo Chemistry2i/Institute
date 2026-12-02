@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -87,16 +88,36 @@ public class RegistrationService {
                 throw new IllegalArgumentException("A course prerequisite has not been registered");
             }
         }
+        CourseOffering offering = null;
         if (request.offeringId() != null) {
-            CourseOffering offering = offerings.findByIdAndInstitutionId(request.offeringId(), institutionId)
-                .orElseThrow(() -> new IllegalArgumentException("Course offering not found"));
+            offering = offerings.findByIdAndInstitutionId(request.offeringId(), institutionId)
+                .filter(CourseOffering::isActive)
+                .orElseThrow(() -> new IllegalArgumentException("Course offering not found or inactive"));
+        } else {
+            List<CourseOffering> eligibleOfferings = offerings
+                .findAllByInstitutionIdAndAcademicPeriodId(institutionId, period.getId())
+                .stream()
+                .filter(CourseOffering::isActive)
+                .filter(row -> row.getCourseUnitId().equals(course.getId()))
+                .filter(row -> row.getProgrammeId().equals(student.getProgrammeId()))
+                .toList();
+            if (eligibleOfferings.size() > 1) {
+                throw new IllegalArgumentException("Select a course offering because this course has multiple cohorts");
+            }
+            if (!eligibleOfferings.isEmpty()) {
+                offering = eligibleOfferings.get(0);
+            }
+        }
+        if (offering != null) {
             if (!offering.isActive() || !offering.getCourseUnitId().equals(course.getId()) ||
                 !offering.getAcademicPeriodId().equals(period.getId()) ||
                 !offering.getProgrammeId().equals(student.getProgrammeId())) {
                 throw new IllegalArgumentException("Course offering is not eligible for this student");
             }
-            long enrolled = registrations.countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(
-                institutionId, course.getId(), period.getId(), RegistrationStatus.REGISTERED);
+            long enrolled = registrations.countByInstitutionIdAndOfferingIdAndStatus(
+                institutionId, offering.getId(), RegistrationStatus.REGISTERED)
+                + registrations.countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndOfferingIdIsNullAndStatus(
+                    institutionId, course.getId(), period.getId(), RegistrationStatus.REGISTERED);
             if (enrolled >= offering.getCapacity()) throw new IllegalArgumentException("Course offering is at capacity");
         }
         if (registrations.existsByInstitutionIdAndStudentIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(institutionId, request.studentId(), request.courseUnitId(), request.academicPeriodId(), RegistrationStatus.REGISTERED)) {
@@ -109,7 +130,8 @@ public class RegistrationService {
         if (currentCredits + course.getCreditUnits() > MAX_CREDIT_LOAD) {
             throw new IllegalArgumentException("Registration exceeds the 30-credit semester limit");
         }
-        CourseRegistration registration = new CourseRegistration(request.studentId(), request.courseUnitId(), request.academicPeriodId());
+        CourseRegistration registration = new CourseRegistration(request.studentId(), request.courseUnitId(),
+            request.academicPeriodId(), offering == null ? null : offering.getId());
         registration.assignInstitutionId(institutionId);
         registrations.save(registration);
         auditService.record(null, "REGISTER", "COURSE_REGISTRATION", registration.getId().toString(), "Course unit registered");
@@ -147,6 +169,8 @@ public class RegistrationService {
     }
 
     private RegistrationDtos.Response toResponse(CourseRegistration registration) {
-        return new RegistrationDtos.Response(registration.getId(), registration.getStudentId(), registration.getCourseUnitId(), registration.getAcademicPeriodId(), registration.getStatus());
+        return new RegistrationDtos.Response(registration.getId(), registration.getStudentId(),
+            registration.getCourseUnitId(), registration.getAcademicPeriodId(), registration.getOfferingId(),
+            registration.getStatus());
     }
 }
