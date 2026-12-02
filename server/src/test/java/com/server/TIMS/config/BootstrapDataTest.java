@@ -22,6 +22,13 @@ import static org.mockito.Mockito.when;
 
 class BootstrapDataTest {
     @Test
+    void newUserAccountLeavesUuidGenerationToJpa() {
+        UserAccount account = new UserAccount("admin@example.org", "hash", "Admin", "User", null);
+
+        assertThat(account.getId()).isNull();
+    }
+
+    @Test
     void configuredBootstrapAccountReceivesEverySeededPermission() {
         RoleRepository roles = mock(RoleRepository.class);
         PermissionRepository permissions = mock(PermissionRepository.class);

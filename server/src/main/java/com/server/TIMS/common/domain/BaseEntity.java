@@ -15,7 +15,7 @@ public abstract class BaseEntity {
     @UuidGenerator
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(nullable = false, updatable = false, length = 36)
-    private UUID id = UUID.randomUUID();
+    private UUID id;
 
     protected BaseEntity() {
     }
