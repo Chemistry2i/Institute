@@ -149,6 +149,18 @@ public class DocumentTemplateService {
         });
     }
 
+    @Transactional(readOnly = true)
+    public Path issuedFileForStudent(UUID issueId, UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        IssuedDocument issued = issuedDocuments.findByIdAndInstitutionId(issueId, institutionId)
+            .filter(row -> row.getStudentId().equals(studentId))
+            .orElseThrow(() -> new IllegalArgumentException("Issued document not found"));
+        if (issued.getStorageKey() == null) {
+            throw new IllegalArgumentException("Issued PDF is not stored");
+        }
+        return documentStorage.resolve(issued.getStorageKey());
+    }
+
     private DocumentDtos.TemplateResponse toResponse(DocumentTemplate template) {
         return new DocumentDtos.TemplateResponse(template.getId(), template.getTemplateKey(), template.getVersion(),
             template.getName(), template.getDocumentTitle(), template.getInstitutionName(),

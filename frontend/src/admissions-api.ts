@@ -330,6 +330,27 @@ export type ApiIssuedDocument = {
   sha256Hash: string | null
   fileSize: number | null
 }
+export type ApiOfficialDocumentRequest = {
+  id: string
+  templateId: string
+  templateName: string
+  documentTitle: string
+  templateVersion: number
+  studentId: string
+  requestNote: string | null
+  status: 'PENDING' | 'ISSUED' | 'DECLINED'
+  requestedAt: string
+  decidedAt: string | null
+  decisionNote: string | null
+  issuedDocumentId: string | null
+}
+export type ApiRequestableDocumentTemplate = {
+  id: string
+  templateKey: string
+  version: number
+  name: string
+  documentTitle: string
+}
 
 function pageParams(page: number, size: number, sort?: string) {
   const params = new URLSearchParams({ page: String(page), size: String(size) })
@@ -1021,6 +1042,30 @@ export const admissionsApi = {
   documentTemplates(page = 0, size = 100) {
     return request<ApiPage<ApiDocumentTemplate>>(`/documents/templates?${pageParams(page, size, 'templateKey,asc')}`)
   },
+  requestableDocumentTemplates() {
+    return request<ApiRequestableDocumentTemplate[]>('/students/me/document-templates')
+  },
+  myOfficialDocumentRequests(page = 0, size = 25) {
+    return request<ApiPage<ApiOfficialDocumentRequest>>(
+      `/students/me/document-requests?${pageParams(page, size, 'requestedAt,desc')}`)
+  },
+  requestOfficialDocument(templateId: string, note?: string) {
+    return request<ApiOfficialDocumentRequest>('/students/me/document-requests', {
+      method: 'POST',
+      body: JSON.stringify({ templateId, note }),
+    })
+  },
+  officialDocumentRequests(status?: ApiOfficialDocumentRequest['status'], page = 0, size = 25) {
+    const params = pageParams(page, size, 'requestedAt,asc')
+    if (status) params.set('status', status)
+    return request<ApiPage<ApiOfficialDocumentRequest>>(`/documents/requests?${params}`)
+  },
+  decideOfficialDocumentRequest(id: string, approved: boolean, note?: string) {
+    return request<ApiOfficialDocumentRequest>(`/documents/requests/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ approved, note }),
+    })
+  },
   createDocumentTemplate(payload: Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'>) {
     return request<ApiDocumentTemplate>('/documents/templates', { method: 'POST', body: JSON.stringify(payload) })
   },
@@ -1055,6 +1100,9 @@ export const admissionsApi = {
     const response = await fetch(`${apiBaseUrl}/documents/issued/${encodeURIComponent(id)}/file`, { headers })
     if (!response.ok) throw new Error('The issued PDF could not be downloaded')
     return response.blob()
+  },
+  downloadMyIssuedDocument(id: string) {
+    return requestBlob(`/students/me/issued-documents/${encodeURIComponent(id)}/file`)
   },
 }
 
