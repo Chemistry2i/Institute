@@ -30,6 +30,7 @@ export type Permission =
   | 'students.view'
   | 'students.manage'
   | 'students.lifecycle.approve'
+  | 'students.documents.verify'
   | 'academics.view'
   | 'registration.view'
   | 'timetabling.view'
@@ -70,6 +71,7 @@ export type RoleName =
   | 'Finance Controller'
   | 'Student Registrar'
   | 'Student Lifecycle Approver'
+  | 'Student Document Verifier'
   | 'Accounts Officer'
   | 'Scholarship Officer'
   | 'Human Resources Officer'
@@ -385,7 +387,7 @@ export const roles: RoleTemplate[] = [
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
-      .concat('finance.approve', 'students.manage', 'students.lifecycle.approve'),
+      .concat('finance.approve', 'students.manage', 'students.lifecycle.approve', 'students.documents.verify'),
   },
   {
     name: 'ICT Administrator',
@@ -421,6 +423,13 @@ export const roles: RoleTemplate[] = [
     description: 'Review and approve student status and programme lifecycle requests.',
     color: '#4338CA',
     permissions: ['dashboard.view', 'students.view', 'students.lifecycle.approve', 'academics.view', 'reports.view'],
+  },
+  {
+    name: 'Student Document Verifier',
+    shortName: 'DV',
+    description: 'Review uploaded student documents and record verification decisions.',
+    color: '#7C3AED',
+    permissions: ['dashboard.view', 'students.view', 'students.documents.verify'],
   },
   {
     name: 'Finance Officer',

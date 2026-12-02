@@ -14,6 +14,7 @@ import com.server.TIMS.admissions.repository.AdmissionApplicationRepository;
 import com.server.TIMS.admissions.repository.AdmissionDocumentRepository;
 import com.server.TIMS.admissions.repository.AdmissionIntakeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.documents.application.DocumentStorageService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
@@ -49,13 +50,13 @@ public class AdmissionsService {
     private final StudentRepository students;
     private final StudentStatusHistoryRepository studentStatusHistory;
     private final UserAccountRepository users;
-    private final AdmissionDocumentStorage documentStorage;
+    private final DocumentStorageService documentStorage;
     private final AuditService auditService;
 
     public AdmissionsService(AdmissionApplicationRepository applications, AdmissionDocumentRepository documents,
                              AdmissionIntakeRepository intakes, ProgrammeRepository programmes, StudentRepository students,
                              StudentStatusHistoryRepository studentStatusHistory, UserAccountRepository users,
-                             AdmissionDocumentStorage documentStorage, AuditService auditService) {
+                             DocumentStorageService documentStorage, AuditService auditService) {
         this.applications = applications;
         this.documents = documents;
         this.intakes = intakes;
@@ -135,7 +136,7 @@ public class AdmissionsService {
             AdmissionStage.DOCUMENTS_PENDING, AdmissionStage.APPROVED).contains(application.getStage())) {
             throw new IllegalArgumentException("Documents cannot be uploaded at this application stage");
         }
-        AdmissionDocumentStorage.StoredDocument stored = documentStorage.store(upload);
+        DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         String previousKey = document.getStorageKey();
         document.attach(stored.fileName(), stored.key(), stored.contentType(), stored.size());
         if (previousKey != null) documentStorage.delete(previousKey);
@@ -151,7 +152,7 @@ public class AdmissionsService {
         AdmissionApplication application = findApplication(applicationId);
         AdmissionDocument document = documents.findByIdAndApplicationId(documentId, applicationId)
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
-        AdmissionDocumentStorage.StoredDocument stored = documentStorage.store(upload);
+        DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         String previousKey = document.getStorageKey();
         document.attach(stored.fileName(), stored.key(), stored.contentType(), stored.size());
         if (previousKey != null) documentStorage.delete(previousKey);

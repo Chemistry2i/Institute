@@ -40,6 +40,7 @@ public class BootstrapData {
             Map.entry("student:read", "Read student records"),
             Map.entry("student:write", "Manage student records"),
             Map.entry("student:lifecycle:approve", "Approve student lifecycle requests"),
+            Map.entry("student:documents:verify", "Verify student documents"),
             Map.entry("academic:read", "Read academic structure"),
             Map.entry("academic:write", "Manage academic structure"),
             Map.entry("registration:read", "Read course registrations"),
@@ -97,6 +98,12 @@ public class BootstrapData {
         studentRegistrar.getPermissions().addAll(permissions.findAllById(
             java.util.List.of("student:read", "student:write", "academic:read")));
         roles.save(studentRegistrar);
+
+        Role studentDocumentVerifier = roles.findById("STUDENT_DOCUMENT_VERIFIER")
+            .orElseGet(() -> roles.save(new Role("STUDENT_DOCUMENT_VERIFIER", "Student document verification")));
+        studentDocumentVerifier.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("student:read", "student:documents:verify")));
+        roles.save(studentDocumentVerifier);
 
         Role financeOfficer = roles.findById("FINANCE_OFFICER")
             .orElseGet(() -> roles.save(new Role("FINANCE_OFFICER", "Finance and student accounts")));

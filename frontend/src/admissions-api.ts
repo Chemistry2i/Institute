@@ -176,6 +176,7 @@ export type ApiCurrentUser = {
   institutionId: string | null
 }
 export type ApiStudentStatus = 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
+export type ApiStudentDocumentStatus = 'RECEIVED' | 'VERIFIED' | 'REJECTED'
 export type ApiStudentLifecycleType = 'DEFERMENT'|'LEAVE_OF_ABSENCE'|'PROGRAMME_TRANSFER'|'WITHDRAWAL'|'REINSTATEMENT'|'COMPLETION'|'GRADUATION'
 export type ApiStudent = {
   id: string
@@ -200,6 +201,11 @@ export type ApiStudentLifecycleRequest = {
 export type ApiStudentStatusHistory = {
   id:string; previousStatus:ApiStudentStatus|null; newStatus:ApiStudentStatus; reason:string
   lifecycleRequestId:string|null; actorUserId:string; changedAt:string
+}
+export type ApiStudentDocument = {
+  id:string; studentId:string; studentNumber:string; studentName:string; name:string; fileName:string
+  contentType:string; fileSize:number; status:ApiStudentDocumentStatus; uploadedBy:string; uploadedAt:string
+  reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null
 }
 export type ApiOperationalSummary = {
   module: string
@@ -280,6 +286,19 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+async function requestBlob(path: string): Promise<Blob> {
+  const headers = new Headers({ 'X-Institution-Code': institutionCode })
+  const staffToken = getStaffToken()
+  if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
+  const response = await fetch(`${apiBaseUrl}${path}`, { headers })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { message?: string } | null
+    if (response.status === 401) throw new Error('Your staff session is missing or expired. Sign in again.')
+    throw new Error(body?.message ?? `Request failed (${response.status})`)
+  }
+  return response.blob()
 }
 
 export const admissionsApi = {
@@ -617,6 +636,31 @@ export const admissionsApi = {
   },
   decideStudentLifecycleRequest(id:string,approved:boolean,decisionNote:string) {
     return request<ApiStudentLifecycleRequest>(`/students/lifecycle-requests/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify({approved,decisionNote})})
+  },
+  studentDocuments(query = '', status: ApiStudentDocumentStatus | '' = '', page = 0, size = 25, sort = 'uploadedAt,desc') {
+    const params = new URLSearchParams({ page: String(page), size: String(size), sort })
+    if (query.trim()) params.set('query', query.trim())
+    if (status) params.set('status', status)
+    return request<ApiPage<ApiStudentDocument>>(`/students/documents?${params}`)
+  },
+  uploadStudentDocument(studentNumber: string, name: string, file: File) {
+    const form = new FormData()
+    form.set('studentNumber', studentNumber)
+    form.set('name', name)
+    form.set('file', file)
+    return request<ApiStudentDocument>('/students/documents', {
+      method: 'POST',
+      body: form,
+    })
+  },
+  reviewStudentDocument(id: string, status: ApiStudentDocumentStatus, note: string) {
+    return request<ApiStudentDocument>(`/students/documents/${encodeURIComponent(id)}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, note }),
+    })
+  },
+  downloadStudentDocument(id: string) {
+    return requestBlob(`/students/documents/${encodeURIComponent(id)}/file`)
   },
   catalog() {
     return Promise.all([

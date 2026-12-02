@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Rea
 import { ArrowRightLeft, BadgeCheck, Building2, CalendarDays, Check, CircleAlert, CircleCheck, CirclePause, ClipboardCheck, Download, Eye, FileText, Filter, GraduationCap, Mail, MapPin, Phone, Plus, Search, ShieldCheck, Upload, UserRound, UsersRound, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { admissionsApi, type ApiAcademicProgramme, type ApiStudentLifecycleRequest, type ApiStudentProfile, type ApiStudentStatusHistory } from '../admissions-api'
+import { admissionsApi, type ApiAcademicProgramme, type ApiStudentDocument, type ApiStudentDocumentStatus, type ApiStudentLifecycleRequest, type ApiStudentProfile, type ApiStudentStatusHistory } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
@@ -15,11 +15,10 @@ const studentSortKeys: Array<keyof StudentRecord> = ['id', 'name', 'programme', 
 type PlacementRow = Pick<StudentRecord, 'id' | 'name' | 'programme' | 'year' | 'status'> & { campus: string; faculty: string }
 type PlacementSortKey = keyof PlacementRow
 type LifecycleSortKey = 'id' | 'studentName' | 'type' | 'status' | 'requestedAt'
-type StudentDocumentRow = { id: string; student: string; name: string; status: 'Verified' | 'Pending' | 'Received'; updated: string; owner: string }
-type DocumentSortKey = keyof StudentDocumentRow
+type DocumentSortKey = 'name' | 'status' | 'uploadedAt'
 const placementSortKeys: PlacementSortKey[] = ['id', 'name', 'programme', 'campus', 'faculty', 'year', 'status']
 const lifecycleSortKeys: LifecycleSortKey[] = ['id', 'studentName', 'type', 'requestedAt', 'status']
-const documentSortKeys: DocumentSortKey[] = ['id', 'student', 'name', 'owner', 'updated', 'status']
+const documentSortKeys: DocumentSortKey[] = ['name', 'status', 'uploadedAt']
 const lifecycleTypeLabels: Record<ApiStudentLifecycleRequest['type'], string> = {
   DEFERMENT: 'Deferment',
   LEAVE_OF_ABSENCE: 'Leave of absence',
@@ -707,72 +706,165 @@ export function StudentLifecyclePage() {
 export function StudentDocumentsPage() {
   const { can } = useAppContext()
   const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<DocumentSortKey>('student')
-  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
-  const [documents, setDocuments] = useState<StudentDocumentRow[]>([
-    { id: 'DOC-101', student: 'Aisha Kato', name: 'Identity document', status: 'Verified', updated: '12 Aug 2025', owner: 'Admissions' },
-    { id: 'DOC-102', student: 'Daniel Muwonge', name: 'Academic transcript', status: 'Pending', updated: '08 Aug 2025', owner: 'Registry' },
-    { id: 'DOC-103', student: 'Faith Namukasa', name: 'Finance clearance', status: 'Received', updated: '05 Aug 2025', owner: 'Accounts' },
-  ])
-  const [selected, setSelected] = useState<null | (typeof documents)[number]>(null)
-  const matchingDocuments = documents.filter((item) => `${item.id} ${item.student} ${item.name} ${item.owner} ${item.status}`.toLowerCase().includes(search.trim().toLowerCase()))
-  const filteredDocuments = sortTableRows(matchingDocuments, (item) => sortKey === 'updated' ? Date.parse(item.updated) : item[sortKey], sortDirection)
+  const [statusFilter, setStatusFilter] = useState<ApiStudentDocumentStatus | ''>('')
+  const [sortKey, setSortKey] = useState<DocumentSortKey>('uploadedAt')
+  const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
+  const [documents, setDocuments] = useState<ApiStudentDocument[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(25)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const [selected, setSelected] = useState<ApiStudentDocument | null>(null)
+
+  useEffect(() => {
+    if (!can('students.view')) {
+      setLoading(false)
+      return
+    }
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.studentDocuments(search, statusFilter, page, pageSize,
+      `${sortKey},${sortDirection === 'ascending' ? 'asc' : 'desc'}`)
+      .then((result) => {
+        if (!active) return
+        setDocuments(result.content)
+        setTotal(result.totalElements)
+      })
+      .catch((reason) => {
+        if (!active) return
+        setDocuments([])
+        setTotal(0)
+        setError(reason instanceof Error ? reason.message : 'Student documents could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [can, search, statusFilter, page, pageSize, sortKey, sortDirection, refreshKey])
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to document verification workflows.</p></Card>
 
-  const updateDocument = (id: string, nextStatus: 'Pending' | 'Received' | 'Verified') => {
-    setDocuments((current) => current.map((item) => item.id === id ? { ...item, status: nextStatus, updated: new Date().toLocaleDateString('en-GB') } : item))
-    toast.success(`Document ${id} marked as ${nextStatus}.`)
-    setSelected(null)
+  const refresh = () => setRefreshKey((current) => current + 1)
+  const uploadDocument = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const file = form.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      toast.error('Choose a document file to upload.')
+      return
+    }
+    if (file.size > 10_000_000) {
+      toast.error('Documents must be no larger than 10 MB.')
+      return
+    }
+    setUploading(true)
+    try {
+      await admissionsApi.uploadStudentDocument(
+        String(form.get('studentNumber')).trim(),
+        String(form.get('name')).trim(),
+        file,
+      )
+      toast.success('Student document uploaded and added to the verification queue.')
+      formElement.reset()
+      setPage(0)
+      refresh()
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'The student document could not be uploaded.')
+    } finally {
+      setUploading(false)
+    }
+  }
+  const reviewDocument = async (id: string, status: ApiStudentDocumentStatus, note: string) => {
+    try {
+      await admissionsApi.reviewStudentDocument(id, status, note)
+      toast.success(status === 'VERIFIED' ? 'Student document verified.' : 'Student document rejected.')
+      setSelected(null)
+      refresh()
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'The student document review could not be saved.')
+      throw reason
+    }
+  }
+  const downloadDocument = async (document: ApiStudentDocument) => {
+    try {
+      const file = await admissionsApi.downloadStudentDocument(document.id)
+      const url = URL.createObjectURL(file)
+      const link = window.document.createElement('a')
+      link.href = url
+      link.download = document.fileName
+      window.document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'The student document could not be downloaded.')
+    }
   }
   const exportDocuments = () => {
-    downloadCsv('student-documents-preview.csv', ['Document ID', 'Student', 'Document', 'Owner', 'Updated', 'Status'],
-      filteredDocuments.map((item) => [item.id, item.student, item.name, item.owner, item.updated, item.status]))
-    toast.success(`${filteredDocuments.length} document records exported as CSV.`)
+    downloadCsv('student-documents.csv', ['Student number', 'Student', 'Document', 'File', 'Uploaded', 'Status', 'Review note'],
+      documents.map((item) => [item.studentNumber, item.studentName, item.name, item.fileName,
+        item.uploadedAt, item.status, item.reviewNote ?? '']))
+    toast.success(`${documents.length} document records on this page exported as CSV.`)
   }
   const sortBy = (key: string) => {
     if (!isDocumentSortKey(key)) return
     if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
     else {
       setSortKey(key)
-      setSortDirection('ascending')
+      setSortDirection(key === 'uploadedAt' ? 'descending' : 'ascending')
     }
+    setPage(0)
   }
 
   return <>
-    <section className="stats-grid student-kpi-grid" aria-label="Document verification summary">
-      <KpiCard label="Verified" value={`${documents.filter((item) => item.status === 'Verified').length}`} detail="Ready for processing" tone="teal" icon={BadgeCheck} />
-      <KpiCard label="Received" value={`${documents.filter((item) => item.status === 'Received').length}`} detail="Awaiting review" tone="blue" icon={FileText} />
-      <KpiCard label="Pending" value={`${documents.filter((item) => item.status === 'Pending').length}`} detail="Needs upload or review" tone="amber" icon={CircleAlert} />
-      <KpiCard label="Review queue" value={`${documents.length}`} detail="Across all students" tone="purple" icon={UsersRound} />
-    </section>
-
+    {can('students.manage') && <Card className="module-table-card student-directory-card">
+      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><Upload size={19} /></div><div><h2>Upload student document</h2><p>Uploads are stored securely and require independent verification.</p></div></div></div>
+      <form className="live-form-grid" onSubmit={(event) => void uploadDocument(event)}>
+        <label className="live-field"><span>Student number</span><input name="studentNumber" maxLength={30} required /></label>
+        <label className="live-field"><span>Document name</span><input name="name" maxLength={100} placeholder="e.g. Academic transcript" required /></label>
+        <label className="live-field"><span>File (PDF, JPG, PNG; max 10 MB)</span><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /></label>
+        <div><Button type="submit" loading={uploading} disabled={uploading}><Upload size={14} />Upload document</Button></div>
+      </form>
+    </Card>}
     <div className="module-toolbar student-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, document, owner, or status" aria-label="Search documents" /></label>
+      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, document, or file" aria-label="Search documents" /></label>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" onClick={exportDocuments}><Download size={14} />Export CSV</Button>
-        <Button type="button" size="sm" disabled title="Document upload is not connected to the admissions API."><Upload size={14} />Upload unavailable</Button>
+        <label className="student-status-filter"><span className="visually-hidden">Filter documents by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
       </div>
     </div>
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><FileText size={19} /></div><div><h2>Documents & verification</h2><p>{filteredDocuments.length} of {documents.length} preview records</p></div></div>
-        <span className="student-directory-hint">Verification queue</span>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><FileText size={19} /></div><div><h2>Documents & verification</h2><p>{total} document records</p></div></div>
+        <span className="student-directory-hint">Tenant-scoped verification queue</span>
       </div>
+      {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}
+      {loading ? <p className="application-details-empty">Loading student documents…</p> :
       <div className="table-responsive" role="region" aria-label="Student documents" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student documents and verification status</caption>
           <thead>
-            <tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Document" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Owner" sortKey="owner" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Updated" sortKey="updated" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col" aria-label="Actions" /></tr>
+            <tr><th scope="col">Student number</th><th scope="col">Student</th><SortableTableHeader label="Document" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">File</th><SortableTableHeader label="Uploaded" sortKey="uploadedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Review note</th><th scope="col" aria-label="Actions" /></tr>
           </thead>
-          <tbody>{filteredDocuments.length > 0 ? filteredDocuments.map((item) => <tr key={item.id}><td>{item.student}</td><td>{item.name}</td><td>{item.owner}</td><td>{item.updated}</td><td><DocumentStatus status={item.status as StudentProfileData['documents'][number]['status']} /></td><td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(item)}><Eye size={12} />Review</button></div></td></tr>) : <TableEmptyRow colSpan={6} message="No documents found." />}</tbody>
+          <tbody>{documents.length > 0 ? documents.map((item) => <tr key={item.id}>
+            <td className="reference-code">{item.studentNumber}</td><td>{item.studentName}</td><td>{item.name}</td><td>{item.fileName}</td>
+            <td>{new Date(item.uploadedAt).toLocaleString()}</td>
+            <td><Badge tone={item.status === 'VERIFIED' ? 'success' : item.status === 'REJECTED' ? 'warning' : 'info'}>{item.status.toLowerCase()}</Badge></td>
+            <td>{item.reviewNote ?? '—'}</td>
+            <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => void downloadDocument(item)}><Download size={13} />Download</Button>{item.status === 'RECEIVED' && can('students.documents.verify') && <Button type="button" size="sm" onClick={() => setSelected(item)}><ShieldCheck size={13} />Review</Button>}</div></td>
+          </tr>) : <TableEmptyRow colSpan={8} message="No student documents found." />}
+          </tbody>
         </table>
       </div>
-      <p className="preview-data-note">Document statuses are sample records; uploads require a server-side document endpoint.</p>
+      }
+      {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Student document pages" />}
     </Card>
 
-    {selected && <DocumentReviewModal document={selected} onClose={() => setSelected(null)} onStatusUpdate={updateDocument} />}
+    {selected && <StudentDocumentReviewModal document={selected} onClose={() => setSelected(null)} onReview={reviewDocument} />}
   </>
 }
 
@@ -788,23 +880,35 @@ function PlacementAssignmentModal({ student, onClose, onSave }: { student: { id:
   </ModalShell>
 }
 
-function DocumentReviewModal({ document, onClose, onStatusUpdate }: { document: { id: string; student: string; name: string; status: string; updated: string; owner: string }; onClose: () => void; onStatusUpdate: (id: string, nextStatus: 'Pending' | 'Received' | 'Verified') => void }) {
-  const [status, setStatus] = useState<'Pending' | 'Received' | 'Verified'>(document.status as 'Pending' | 'Received' | 'Verified')
-  return <ModalShell title="Review document" description={`Status action for ${document.name}`} onClose={onClose} footer={<><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button><Button type="button" onClick={() => onStatusUpdate(document.id, status)}>Update status</Button></>}>
-    <div className="student-profile-content">
-      <section className="student-profile-section">
-        <div className="student-section-heading"><FileText size={16} /><h3>{document.name}</h3></div>
-        <dl className="student-detail-grid">
-          <ProfileField label="Student">{document.student}</ProfileField>
-          <ProfileField label="Owner">{document.owner}</ProfileField>
-          <ProfileField label="Updated">{document.updated}</ProfileField>
-          <ProfileField label="Current status">{document.status}</ProfileField>
-        </dl>
-      </section>
-      <div className="modal-form-grid">
-        <label>New status<select value={status} onChange={(event) => setStatus(event.target.value as 'Pending' | 'Received' | 'Verified')}><option value="Pending">Pending</option><option value="Received">Received</option><option value="Verified">Verified</option></select></label>
-      </div>
-    </div>
+function StudentDocumentReviewModal({ document, onClose, onReview }: {
+  document: ApiStudentDocument
+  onClose: () => void
+  onReview: (id: string, status: ApiStudentDocumentStatus, note: string) => Promise<void>
+}) {
+  const [status, setStatus] = useState<ApiStudentDocumentStatus>('VERIFIED')
+  const [saving, setSaving] = useState(false)
+  const [note, setNote] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (status === 'REJECTED' && !note.trim()) {
+      toast.error('A reason is required when rejecting a student document.')
+      return
+    }
+    setSaving(true)
+    try {
+      await onReview(document.id, status, note.trim())
+    } catch {
+      return
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <ModalShell title="Review student document" description={`${document.studentName} · ${document.name}`} onClose={onClose} footer={<><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button><Button type="submit" form="student-document-review-form" loading={saving}>Save review</Button></>}>
+    <form className="modal-form-grid" id="student-document-review-form" onSubmit={(event) => void submit(event)}>
+      <label>Decision<select value={status} onChange={(event) => setStatus(event.target.value as ApiStudentDocumentStatus)}><option value="VERIFIED">Verify</option><option value="REJECTED">Reject</option></select></label>
+      <label className="modal-form-wide">Review note<textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={1000} rows={4} required={status === 'REJECTED'} /></label>
+      <p className="modal-info modal-form-wide">Uploaded {new Date(document.uploadedAt).toLocaleString()} · {document.fileName}</p>
+    </form>
   </ModalShell>
 }
 

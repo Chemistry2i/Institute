@@ -1,4 +1,4 @@
-package com.server.TIMS.admissions.application;
+package com.server.TIMS.documents.application;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -11,11 +11,11 @@ import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 
 @Service
-public class AdmissionDocumentStorage {
+public class DocumentStorageService {
     private static final long MAX_FILE_SIZE = 10_000_000L;
     private final Path root;
 
-    public AdmissionDocumentStorage(@Value("${app.admissions.document-directory:./var/admissions-documents}") String directory) {
+    public DocumentStorageService(@Value("${app.documents.storage-directory:./var/admissions-documents}") String directory) {
         this.root = Path.of(directory).toAbsolutePath().normalize();
     }
 
