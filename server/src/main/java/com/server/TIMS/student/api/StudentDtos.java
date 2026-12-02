@@ -1,12 +1,17 @@
 package com.server.TIMS.student.api;
 
 import com.server.TIMS.student.domain.StudentStatus;
+import com.server.TIMS.student.domain.StudentLifecycleStatus;
+import com.server.TIMS.student.domain.StudentLifecycleType;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public final class StudentDtos {
@@ -18,7 +23,31 @@ public final class StudentDtos {
                                 @NotBlank @Email String email,
                                 @NotNull UUID programmeId,
                                 @Positive int admissionYear) {}
-    public record StatusRequest(@NotNull StudentStatus status) {}
+    public record StatusRequest(@NotNull StudentStatus status, @NotBlank @Size(max = 1000) String reason) {}
     public record Response(UUID id, String studentNumber, String firstName, String lastName, String email,
                            UUID programmeId, int admissionYear, StudentStatus status) {}
+    public record ProfileRequest(@Size(max = 40) String phone, @Past LocalDate dateOfBirth,
+                                 @Size(max = 40) String gender, @Size(max = 300) String address,
+                                 @Size(max = 250) String nextOfKinName,
+                                 @Size(max = 40) String nextOfKinRelationship,
+                                 @Size(max = 40) String nextOfKinPhone,
+                                 @Email @Size(max = 180) String nextOfKinEmail) {}
+    public record ProfileResponse(UUID studentId, String studentNumber, String firstName, String lastName,
+                                  String email, String phone, LocalDate dateOfBirth, String gender, String address,
+                                  String nextOfKinName, String nextOfKinRelationship,
+                                  String nextOfKinPhone, String nextOfKinEmail) {}
+    public record LifecycleCreateRequest(@NotBlank @Size(max = 30) String studentNumber,
+                                         @NotNull StudentLifecycleType type, UUID targetProgrammeId,
+                                         @NotNull LocalDate effectiveOn,
+                                         @NotBlank @Size(max = 1000) String reason,
+                                         @NotBlank @Size(max = 100) String idempotencyKey) {}
+    public record LifecycleDecisionRequest(@NotNull Boolean approved,
+                                           @Size(max = 1000) String decisionNote) {}
+    public record LifecycleResponse(UUID id, UUID studentId, String studentNumber, String studentName,
+                                    StudentLifecycleType type, UUID targetProgrammeId, LocalDate effectiveOn,
+                                    String reason, StudentLifecycleStatus status, LocalDateTime requestedAt,
+                                    UUID requestedBy, LocalDateTime reviewedAt, UUID reviewedBy, String decisionNote) {}
+    public record StatusHistoryResponse(UUID id, StudentStatus previousStatus, StudentStatus newStatus,
+                                        String reason, UUID lifecycleRequestId, UUID actorUserId,
+                                        LocalDateTime changedAt) {}
 }

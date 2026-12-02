@@ -176,6 +176,7 @@ export type ApiCurrentUser = {
   institutionId: string | null
 }
 export type ApiStudentStatus = 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
+export type ApiStudentLifecycleType = 'DEFERMENT'|'LEAVE_OF_ABSENCE'|'PROGRAMME_TRANSFER'|'WITHDRAWAL'|'REINSTATEMENT'|'COMPLETION'|'GRADUATION'
 export type ApiStudent = {
   id: string
   studentNumber: string
@@ -185,6 +186,20 @@ export type ApiStudent = {
   programmeId: string
   admissionYear: number
   status: ApiStudentStatus
+}
+export type ApiStudentProfile = {
+  studentId:string; studentNumber:string; firstName:string; lastName:string; email:string
+  phone:string|null; dateOfBirth:string|null; gender:string|null; address:string|null
+  nextOfKinName:string|null; nextOfKinRelationship:string|null; nextOfKinPhone:string|null; nextOfKinEmail:string|null
+}
+export type ApiStudentLifecycleRequest = {
+  id:string; studentId:string; studentNumber:string; studentName:string; type:ApiStudentLifecycleType
+  targetProgrammeId:string|null; effectiveOn:string; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'
+  requestedAt:string; requestedBy:string; reviewedAt:string|null; reviewedBy:string|null; decisionNote:string|null
+}
+export type ApiStudentStatusHistory = {
+  id:string; previousStatus:ApiStudentStatus|null; newStatus:ApiStudentStatus; reason:string
+  lifecycleRequestId:string|null; actorUserId:string; changedAt:string
 }
 export type ApiOperationalSummary = {
   module: string
@@ -582,11 +597,26 @@ export const admissionsApi = {
       body: JSON.stringify(student),
     })
   },
-  changeStudentStatus(id: string, status: ApiStudentStatus) {
+  changeStudentStatus(id: string, status: ApiStudentStatus, reason: string) {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, reason }),
     })
+  },
+  studentProfile(id:string) { return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`) },
+  updateStudentProfile(id:string,payload:Omit<ApiStudentProfile,'studentId'|'studentNumber'|'firstName'|'lastName'|'email'>) {
+    return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  studentStatusHistory(id:string) { return request<ApiStudentStatusHistory[]>(`/students/${encodeURIComponent(id)}/status-history`) },
+  studentLifecycleRequests(status?:'PENDING'|'APPROVED'|'REJECTED') {
+    const query=status?`?status=${status}`:''
+    return request<ApiStudentLifecycleRequest[]>(`/students/lifecycle-requests${query}`)
+  },
+  createStudentLifecycleRequest(payload:{studentNumber:string;type:ApiStudentLifecycleType;targetProgrammeId?:string;effectiveOn:string;reason:string;idempotencyKey:string}) {
+    return request<ApiStudentLifecycleRequest>('/students/lifecycle-requests',{method:'POST',body:JSON.stringify(payload)})
+  },
+  decideStudentLifecycleRequest(id:string,approved:boolean,decisionNote:string) {
+    return request<ApiStudentLifecycleRequest>(`/students/lifecycle-requests/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify({approved,decisionNote})})
   },
   catalog() {
     return Promise.all([

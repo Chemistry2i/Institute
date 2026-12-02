@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -38,6 +39,30 @@ public class Student extends InstitutionScopedEntity {
     @Column(nullable = false, length = 20)
     private StudentStatus status = StudentStatus.ACTIVE;
 
+    @Column(length = 40)
+    private String phone;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Column(length = 40)
+    private String gender;
+
+    @Column(name = "postal_address", length = 300)
+    private String address;
+
+    @Column(name = "next_of_kin_name", length = 250)
+    private String nextOfKinName;
+
+    @Column(name = "next_of_kin_relationship", length = 40)
+    private String nextOfKinRelationship;
+
+    @Column(name = "next_of_kin_phone", length = 40)
+    private String nextOfKinPhone;
+
+    @Column(name = "next_of_kin_email", length = 180)
+    private String nextOfKinEmail;
+
     protected Student() {
     }
 
@@ -57,8 +82,33 @@ public class Student extends InstitutionScopedEntity {
     public UUID getProgrammeId() { return programmeId; }
     public int getAdmissionYear() { return admissionYear; }
     public StudentStatus getStatus() { return status; }
+    public String getPhone() { return phone; }
+    public LocalDate getDateOfBirth() { return dateOfBirth; }
+    public String getGender() { return gender; }
+    public String getAddress() { return address; }
+    public String getNextOfKinName() { return nextOfKinName; }
+    public String getNextOfKinRelationship() { return nextOfKinRelationship; }
+    public String getNextOfKinPhone() { return nextOfKinPhone; }
+    public String getNextOfKinEmail() { return nextOfKinEmail; }
 
     public void changeStatus(StudentStatus status) {
         this.status = status;
+    }
+
+    public void changeProgramme(UUID programmeId) {
+        this.programmeId = programmeId;
+    }
+
+    public void updateProfile(String phone, LocalDate dateOfBirth, String gender, String address,
+                              String nextOfKinName, String nextOfKinRelationship,
+                              String nextOfKinPhone, String nextOfKinEmail) {
+        this.phone = phone;
+        this.dateOfBirth = dateOfBirth;
+        this.gender = gender;
+        this.address = address;
+        this.nextOfKinName = nextOfKinName;
+        this.nextOfKinRelationship = nextOfKinRelationship;
+        this.nextOfKinPhone = nextOfKinPhone;
+        this.nextOfKinEmail = nextOfKinEmail;
     }
 }

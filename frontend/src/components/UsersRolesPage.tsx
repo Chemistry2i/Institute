@@ -10,6 +10,8 @@ const permissionLabels: Record<Permission, string> = {
   'dashboard.view': 'View institutional dashboard',
   'admissions.view': 'Review admissions and matriculation',
   'students.view': 'View and manage student records',
+  'students.manage': 'Manage student contacts and submit lifecycle requests',
+  'students.lifecycle.approve': 'Approve student lifecycle requests',
   'academics.view': 'Manage academic structure',
   'registration.view': 'Manage registration and enrollment',
   'timetabling.view': 'Manage teaching schedules',
@@ -34,7 +36,11 @@ const permissionLabels: Record<Permission, string> = {
   'settings.manage': 'Manage institution settings',
 }
 
-const allPermissions = [...navigationItems, ...adminNavigationItems]
+const allPermissions = [...navigationItems, ...adminNavigationItems,
+  { label: 'Manage student lifecycle', href: '/students/lifecycle', icon: UsersRound, permission: 'students.manage' as const },
+  { label: 'Approve student lifecycle', href: '/students/lifecycle', icon: ShieldCheck, permission: 'students.lifecycle.approve' as const },
+  { label: 'Approve financial actions', href: '/finance/refunds', icon: ShieldCheck, permission: 'finance.approve' as const },
+]
 
 export function UsersRolesPage() {
   const { role, setRole } = useAppContext()
@@ -97,7 +103,7 @@ export function UsersRolesPage() {
       <label className="toolbar-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search roles and templates" aria-label="Search roles" /></label>
       <div className="toolbar-actions"><Button type="button" variant="outline" size="sm" onClick={exportMatrix}><Download size={15} /> Export matrix</Button><Button type="button" size="sm" onClick={() => setInviteOpen(true)}><UsersRound size={15} /> Invite user</Button></div>
     </div>
-    {inviteOpen && <Card className="user-invite-card"><div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div><button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div><form className="identity-fields" onSubmit={(event) => void submitInvite(event)}><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label><label>Institutional email<input name="email" type="email" required maxLength={180} /></label><label>Role<select name="roleName" required><option value="ADMISSIONS_OFFICER">Admissions Officer</option><option value="SUPER_ADMINISTRATOR">Super Administrator</option></select></label><div className="settings-actions"><Button type="button" variant="ghost" onClick={() => setInviteOpen(false)}>Cancel</Button><Button type="submit" loading={inviting} disabled={inviting}>{inviting ? 'Sending invite…' : 'Send invitation'}</Button></div></form></Card>}
+    {inviteOpen && <Card className="user-invite-card"><div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div><button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div><form className="identity-fields" onSubmit={(event) => void submitInvite(event)}><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label><label>Institutional email<input name="email" type="email" required maxLength={180} /></label><label>Role<select name="roleName" required><option value="ADMISSIONS_OFFICER">Admissions Officer</option><option value="STUDENT_REGISTRAR">Student Registrar</option><option value="STUDENT_LIFECYCLE_APPROVER">Student Lifecycle Approver</option><option value="SUPER_ADMINISTRATOR">Super Administrator</option></select></label><div className="settings-actions"><Button type="button" variant="ghost" onClick={() => setInviteOpen(false)}>Cancel</Button><Button type="submit" loading={inviting} disabled={inviting}>{inviting ? 'Sending invite…' : 'Send invitation'}</Button></div></form></Card>}
     <div className="users-layout">
       <Card className="roles-card"><div className="table-card-head"><div><h2>Role templates</h2><p>{filteredRoles.length} of {roles.length} templates</p></div><ShieldCheck size={19} className="header-icon" /></div><div className="role-list">{filteredRoles.map((item) => <button type="button" className={`role-list-item ${item.name === role ? 'selected' : ''}`} key={item.name} onClick={() => { setRole(item.name); toast.success(`Previewing ${item.name}`) }}><span className="role-avatar" style={{ background: item.color }}>{item.shortName}</span><span><strong>{item.name}</strong><small>{item.description}</small><small>{item.permissions.length} of {allPermissions.length} permissions granted</small></span><span aria-hidden="true">›</span></button>)}</div></Card>
   <Card className="permission-card"><div className="table-card-head"><div><div className="eyebrow">Currently previewing</div><h2>{currentRole.name}</h2><p>{permissionMetrics.granted} permissions granted · {permissionMetrics.privileged} privileged grants</p></div><Badge tone="success">Active template</Badge></div>

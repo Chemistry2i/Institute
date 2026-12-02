@@ -14,6 +14,9 @@ const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
   { value: 'GRADUATED', label: 'Graduated' },
   { value: 'WITHDRAWN', label: 'Withdrawn' },
 ]
+const editableStudentStatuses: Array<{ value: ApiStudentStatus; label: string }> = studentStatuses
+  .filter((status) => status.value === 'ACTIVE' || status.value === 'ON_HOLD')
+const bulkStudentStatuses = editableStudentStatuses.filter((status) => status.value === 'ON_HOLD')
 
 type ImportStudent = {
   studentNumber: string
@@ -302,8 +305,18 @@ export function LiveStudentDirectory() {
 
   const updateStudentStatus = async (student: ApiStudent, status: ApiStudentStatus) => {
     if (status === student.status) return
+    if (!editableStudentStatuses.some((option) => option.value === status)) {
+      toast.error('Graduation, withdrawal, completion, deferment, and transfer require an approved lifecycle request.')
+      return
+    }
+    if (student.status === 'ON_HOLD' && status === 'ACTIVE') {
+      toast.error('Reinstatement from a hold requires an approved lifecycle request.')
+      return
+    }
+    const reason = window.prompt(`Reason for changing ${studentName(student)}'s status:`)?.trim()
+    if (!reason) return
     try {
-      await admissionsApi.changeStudentStatus(student.id, status)
+      await admissionsApi.changeStudentStatus(student.id, status, reason)
       toast.success(`${studentName(student)} moved to ${statusLabel(status)}.`)
       refresh()
     } catch (error) {
@@ -313,12 +326,15 @@ export function LiveStudentDirectory() {
 
   const updateSelectedStatus = async () => {
     if (!bulkStatus || selectedIds.length === 0) return
+    if (!bulkStudentStatuses.some((option) => option.value === bulkStatus)) return
+    const reason = window.prompt('Reason for this status change:')?.trim()
+    if (!reason) return
     const selected = students.filter((student) => selectedIds.includes(student.id))
     const failures: string[] = []
     let updated = 0
     for (const student of selected) {
       try {
-        await admissionsApi.changeStudentStatus(student.id, bulkStatus)
+        await admissionsApi.changeStudentStatus(student.id, bulkStatus, reason)
         updated += 1
       } catch (error) {
         failures.push(`${student.studentNumber}: ${error instanceof Error ? error.message : 'Update failed'}`)
@@ -380,7 +396,7 @@ export function LiveStudentDirectory() {
 
     {selectedIds.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
       <span>{selectedIds.length} selected on this page</span>
-      <label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as ApiStudentStatus | '')}><option value="">Choose status</option>{studentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
+      <label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as ApiStudentStatus | '')}><option value="">Choose status</option>{bulkStudentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
       <Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={() => void updateSelectedStatus()}>Apply</Button>
       <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => void exportStudents('csv', true)}><Download size={14} />Export selected</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds([])}>Clear</Button>
@@ -407,7 +423,7 @@ export function LiveStudentDirectory() {
           <td>{student.email}</td>
           <td>{programmeNames.get(student.programmeId) ?? 'Programme unavailable'}</td>
           <td>{student.admissionYear}</td>
-          <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label></td>
+          <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
         </tr>) : <tr><td colSpan={7}><div className="table-empty-state"><strong>No student records found.</strong><span>Try another search or clear the status filter.</span></div></td></tr>}</tbody>
       </table></div>
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={(nextPage) => { setPage(nextPage); setSelectedIds([]) }} onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }} label="Student directory pages" />}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Rea
 import { ArrowRightLeft, BadgeCheck, Building2, CalendarDays, Check, CircleAlert, CircleCheck, CirclePause, ClipboardCheck, Download, Eye, FileText, Filter, GraduationCap, Mail, MapPin, Phone, Plus, Search, ShieldCheck, Upload, UserRound, UsersRound, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
+import { admissionsApi, type ApiAcademicProgramme, type ApiStudentLifecycleRequest, type ApiStudentProfile, type ApiStudentStatusHistory } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
@@ -13,13 +14,21 @@ type ProfileTab = 'overview' | 'personal' | 'documents' | 'history'
 const studentSortKeys: Array<keyof StudentRecord> = ['id', 'name', 'programme', 'year', 'status', 'balance', 'lastSeen']
 type PlacementRow = Pick<StudentRecord, 'id' | 'name' | 'programme' | 'year' | 'status'> & { campus: string; faculty: string }
 type PlacementSortKey = keyof PlacementRow
-type LifecycleCase = { id: string; student: string; type: string; status: 'Pending' | 'In review' | 'Approved' | 'Rejected'; submitted: string; approver: string; note: string }
-type LifecycleSortKey = keyof Pick<LifecycleCase, 'id' | 'student' | 'type' | 'status' | 'submitted' | 'approver'>
+type LifecycleSortKey = 'id' | 'studentName' | 'type' | 'status' | 'requestedAt'
 type StudentDocumentRow = { id: string; student: string; name: string; status: 'Verified' | 'Pending' | 'Received'; updated: string; owner: string }
 type DocumentSortKey = keyof StudentDocumentRow
 const placementSortKeys: PlacementSortKey[] = ['id', 'name', 'programme', 'campus', 'faculty', 'year', 'status']
-const lifecycleSortKeys: LifecycleSortKey[] = ['id', 'student', 'type', 'submitted', 'status', 'approver']
+const lifecycleSortKeys: LifecycleSortKey[] = ['id', 'studentName', 'type', 'requestedAt', 'status']
 const documentSortKeys: DocumentSortKey[] = ['id', 'student', 'name', 'owner', 'updated', 'status']
+const lifecycleTypeLabels: Record<ApiStudentLifecycleRequest['type'], string> = {
+  DEFERMENT: 'Deferment',
+  LEAVE_OF_ABSENCE: 'Leave of absence',
+  PROGRAMME_TRANSFER: 'Programme transfer',
+  WITHDRAWAL: 'Withdrawal',
+  REINSTATEMENT: 'Reinstatement',
+  COMPLETION: 'Completion',
+  GRADUATION: 'Graduation',
+}
 
 function isStudentSortKey(key: string): key is keyof StudentRecord {
   return studentSortKeys.some((sortKey) => sortKey === key)
@@ -488,27 +497,85 @@ export function StudentPlacementPage() {
 export function StudentLifecyclePage() {
   const { can } = useAppContext()
   const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<LifecycleSortKey>('submitted')
+  const [sortKey, setSortKey] = useState<LifecycleSortKey>('requestedAt')
   const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
-  const [cases, setCases] = useState<LifecycleCase[]>([
-    { id: 'LIF-2041', student: 'Aisha Kato', type: 'Transfer', status: 'Pending', submitted: '14 Aug 2025', approver: 'Academic Registrar', note: 'Transfer from BSc Economics to BSc Computer Science.' },
-    { id: 'LIF-2042', student: 'Daniel Muwonge', type: 'Leave of absence', status: 'In review', submitted: '11 Aug 2025', approver: 'Student Affairs', note: 'Medical leave request for Semester II 2025.' },
-    { id: 'LIF-2043', student: 'Faith Namukasa', type: 'Withdrawal', status: 'Approved', submitted: '08 Aug 2025', approver: 'Institution Head', note: 'Formal withdrawal approved after finance clearance.' },
-  ])
-  const [selected, setSelected] = useState<null | (typeof cases)[number]>(null)
-  const matchingCases = cases.filter((entry) => `${entry.id} ${entry.student} ${entry.type} ${entry.status} ${entry.approver}`.toLowerCase().includes(search.trim().toLowerCase()))
-  const filteredCases = sortTableRows(matchingCases, (entry) => sortKey === 'submitted' ? Date.parse(entry.submitted) : entry[sortKey], sortDirection)
+  const [requests, setRequests] = useState<ApiStudentLifecycleRequest[]>([])
+  const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [profileStudentNumber, setProfileStudentNumber] = useState('')
+  const [profile, setProfile] = useState<ApiStudentProfile | null>(null)
+  const [history, setHistory] = useState<ApiStudentStatusHistory[]>([])
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [requestType, setRequestType] = useState<ApiStudentLifecycleRequest['type']>('DEFERMENT')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void Promise.allSettled([admissionsApi.studentLifecycleRequests(), admissionsApi.academicProgrammes()])
+      .then(([requestResult, programmeResult]) => {
+        if (!active) return
+        const failures: string[] = []
+        if (requestResult.status === 'fulfilled') setRequests(requestResult.value)
+        else failures.push(requestResult.reason instanceof Error ? requestResult.reason.message : 'Student lifecycle records could not be loaded.')
+        if (programmeResult.status === 'fulfilled') setProgrammes(programmeResult.value.filter((programme) => programme.active))
+        else failures.push(programmeResult.reason instanceof Error ? programmeResult.reason.message : 'Active programmes could not be loaded.')
+        setError(failures.join(' '))
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [refreshKey])
+
+  const matchingCases = requests.filter((entry) => `${entry.id} ${entry.studentNumber} ${entry.studentName} ${entry.type} ${entry.status}`
+    .toLowerCase().includes(search.trim().toLowerCase()))
+  const filteredCases = sortTableRows(matchingCases,
+    (entry) => sortKey === 'requestedAt' ? Date.parse(entry.requestedAt) : entry[sortKey], sortDirection)
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to lifecycle management and approvals.</p></Card>
 
-  const updateCase = (id: string, nextStatus: 'Pending' | 'In review' | 'Approved' | 'Rejected') => {
-    setCases((current) => current.map((entry) => entry.id === id ? { ...entry, status: nextStatus } : entry))
-    toast.success(`Case ${id} updated to ${nextStatus}.`)
-    setSelected(null)
+  const refresh = () => setRefreshKey((current) => current + 1)
+  const createRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const type = String(form.get('type')) as ApiStudentLifecycleRequest['type']
+    try {
+      await admissionsApi.createStudentLifecycleRequest({
+        studentNumber: String(form.get('studentNumber')).trim(),
+        type,
+        targetProgrammeId: type === 'PROGRAMME_TRANSFER' ? String(form.get('targetProgrammeId')).trim() || undefined : undefined,
+        effectiveOn: String(form.get('effectiveOn')),
+        reason: String(form.get('reason')).trim(),
+        idempotencyKey: crypto.randomUUID(),
+      })
+      toast.success('Lifecycle request submitted for approval.')
+      formElement.reset()
+      setRequestType('DEFERMENT')
+      refresh()
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Lifecycle request could not be submitted.')
+    }
+  }
+  const decideRequest = async (id: string, approved: boolean) => {
+    const decisionNote = window.prompt(approved ? 'Decision note (optional):' : 'Reason for rejection:')
+    if (decisionNote === null) return
+    if (!approved && !decisionNote.trim()) {
+      toast.error('A reason is required when rejecting a lifecycle request.')
+      return
+    }
+    try {
+      await admissionsApi.decideStudentLifecycleRequest(id, approved, decisionNote.trim())
+      toast.success(approved ? 'Lifecycle request approved.' : 'Lifecycle request rejected.')
+      refresh()
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Lifecycle decision could not be saved.')
+    }
   }
   const exportCases = () => {
-    downloadCsv('student-lifecycle-preview.csv', ['Case', 'Student', 'Type', 'Status', 'Submitted', 'Approver', 'Note'],
-      filteredCases.map((entry) => [entry.id, entry.student, entry.type, entry.status, entry.submitted, entry.approver, entry.note]))
+    downloadCsv('student-lifecycle.csv', ['Case', 'Student number', 'Student', 'Type', 'Status', 'Effective date', 'Submitted', 'Reason', 'Decision'],
+      filteredCases.map((entry) => [entry.id, entry.studentNumber, entry.studentName, entry.type, entry.status, entry.effectiveOn, entry.requestedAt, entry.reason, entry.decisionNote ?? '']))
     toast.success(`${filteredCases.length} lifecycle records exported as CSV.`)
   }
   const sortBy = (key: string) => {
@@ -519,41 +586,121 @@ export function StudentLifecyclePage() {
       setSortDirection('ascending')
     }
   }
+  const loadStudentProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setProfileLoading(true)
+    setProfile(null)
+    setHistory([])
+    try {
+      const number = profileStudentNumber.trim().toLowerCase()
+      const matches = await admissionsApi.students(profileStudentNumber.trim(), '', 0, 20, 'studentNumber,asc')
+      const student = matches.content.find((entry) => entry.studentNumber.toLowerCase() === number)
+      if (!student) throw new Error('Student number was not found.')
+      const [profileRow, historyRows] = await Promise.all([
+        admissionsApi.studentProfile(student.id),
+        admissionsApi.studentStatusHistory(student.id),
+      ])
+      setProfile(profileRow)
+      setHistory(historyRows)
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Student profile could not be loaded.')
+    } finally {
+      setProfileLoading(false)
+    }
+  }
+  const saveStudentProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!profile) return
+    const form = new FormData(event.currentTarget)
+    const optional = (key: string) => String(form.get(key) ?? '').trim() || null
+    try {
+      const updated = await admissionsApi.updateStudentProfile(profile.studentId, {
+        phone: optional('phone'),
+        dateOfBirth: optional('dateOfBirth'),
+        gender: optional('gender'),
+        address: optional('address'),
+        nextOfKinName: optional('nextOfKinName'),
+        nextOfKinRelationship: optional('nextOfKinRelationship'),
+        nextOfKinPhone: optional('nextOfKinPhone'),
+        nextOfKinEmail: optional('nextOfKinEmail'),
+      })
+      setProfile(updated)
+      toast.success('Student contact profile saved.')
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Student profile could not be saved.')
+    }
+  }
+  const today = new Date()
+  const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const statusLabel = (status: ApiStudentLifecycleRequest['status']) => status.toLowerCase()
 
   return <>
     <section className="stats-grid student-kpi-grid" aria-label="Lifecycle summary">
-      <KpiCard label="Open cases" value={`${cases.filter((item) => item.status !== 'Approved').length}`} detail="Awaiting decision" tone="blue" icon={ArrowRightLeft} />
-      <KpiCard label="Pending" value={`${cases.filter((item) => item.status === 'Pending').length}`} detail="Queued for review" tone="amber" icon={CalendarDays} />
-      <KpiCard label="In review" value={`${cases.filter((item) => item.status === 'In review').length}`} detail="Under assessment" tone="teal" icon={CircleAlert} />
-      <KpiCard label="Approved" value={`${cases.filter((item) => item.status === 'Approved').length}`} detail="Completed this cycle" tone="purple" icon={Check} />
+      <KpiCard label="Open cases" value={`${requests.filter((item) => item.status === 'PENDING').length}`} detail="Awaiting decision" tone="blue" icon={ArrowRightLeft} />
+      <KpiCard label="Approved" value={`${requests.filter((item) => item.status === 'APPROVED').length}`} detail="Applied to student records" tone="teal" icon={Check} />
+      <KpiCard label="Rejected" value={`${requests.filter((item) => item.status === 'REJECTED').length}`} detail="Decision recorded" tone="amber" icon={CircleAlert} />
+      <KpiCard label="Total cases" value={`${requests.length}`} detail="Institution lifecycle history" tone="purple" icon={CalendarDays} />
     </section>
+
+    {can('students.manage')&&<Card className="module-table-card student-directory-card">
+      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><Plus size={19} /></div><div><h2>Submit lifecycle request</h2><p>Changes take effect only after an authorized approval.</p></div></div></div>
+      <form className="live-form-grid" onSubmit={(event) => void createRequest(event)}>
+        <label className="live-field"><span>Student number</span><input name="studentNumber" required maxLength={30} /></label>
+        <label className="live-field"><span>Request type</span><select name="type" required value={requestType} onChange={(event) => setRequestType(event.target.value as ApiStudentLifecycleRequest['type'])}><option value="DEFERMENT">Deferment</option><option value="LEAVE_OF_ABSENCE">Leave of absence</option><option value="PROGRAMME_TRANSFER">Programme transfer</option><option value="WITHDRAWAL">Withdrawal</option><option value="REINSTATEMENT">Reinstatement</option><option value="COMPLETION">Completion</option><option value="GRADUATION">Graduation</option></select></label>
+        {requestType === 'PROGRAMME_TRANSFER' && <label className="live-field"><span>Target programme</span><select name="targetProgrammeId" required defaultValue=""><option value="" disabled>Select programme</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} — {programme.name}</option>)}</select></label>}
+        <label className="live-field"><span>Effective date</span><input name="effectiveOn" type="date" defaultValue={todayValue} max={todayValue} required /></label>
+        <label className="live-field"><span>Reason</span><textarea name="reason" maxLength={1000} rows={3} required /></label>
+        <div><Button type="submit" disabled={loading}>Submit for approval</Button></div>
+      </form>
+    </Card>}
 
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases, students, type, or approver" aria-label="Search lifecycle cases" /></label>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" onClick={exportCases}><Download size={14} />Export CSV</Button>
-        <Button type="button" size="sm" disabled title="Request intake is not connected to the admissions API."><Plus size={14} />New request unavailable</Button>
       </div>
     </div>
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><ArrowRightLeft size={19} /></div><div><h2>Lifecycle requests</h2><p>{filteredCases.length} of {cases.length} preview requests</p></div></div>
-        <span className="student-directory-hint">Approval actions</span>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><ArrowRightLeft size={19} /></div><div><h2>Lifecycle requests</h2><p>{filteredCases.length} of {requests.length} requests</p></div></div>
+        <span className="student-directory-hint">Tenant-scoped records</span>
       </div>
+      {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}
+      {loading ? <p className="application-details-empty">Loading lifecycle requests…</p> :
       <div className="table-responsive" role="region" aria-label="Student lifecycle requests" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student lifecycle requests</caption>
           <thead>
-            <tr><SortableTableHeader label="Case" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Submitted" sortKey="submitted" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Approver" sortKey="approver" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col" aria-label="Actions" /></tr>
+            <tr><SortableTableHeader label="Case" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Submitted" sortKey="requestedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Reason / decision</th><th scope="col" aria-label="Actions" /></tr>
           </thead>
-          <tbody>{filteredCases.length > 0 ? filteredCases.map((entry) => <tr key={entry.id}><td className="reference-code">{entry.id}</td><td>{entry.student}</td><td>{entry.type}</td><td>{entry.submitted}</td><td><StudentStatusBadge status={entry.status === 'Approved' ? 'Active' : entry.status === 'Rejected' ? 'On hold' : entry.status} /></td><td>{entry.approver}</td><td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(entry)}><ClipboardCheck size={12} />Review</button></div></td></tr>) : <TableEmptyRow colSpan={7} message="No lifecycle requests found." />}</tbody>
+          <tbody>{filteredCases.length > 0 ? filteredCases.map((entry) => <tr key={entry.id}><td className="reference-code">{entry.id.slice(0, 8)}</td><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td><td>{lifecycleTypeLabels[entry.type]}</td><td>{new Date(entry.requestedAt).toLocaleString()}</td><td><Badge tone={entry.status === 'APPROVED' ? 'success' : entry.status === 'REJECTED' ? 'warning' : 'info'}>{statusLabel(entry.status)}</Badge></td><td><strong>{entry.reason}</strong>{entry.targetProgrammeId&&<small>Target programme ID: {entry.targetProgrammeId}</small>}{entry.decisionNote&&<small>Decision: {entry.decisionNote}</small>}</td><td>{entry.status==='PENDING'&&can('students.lifecycle.approve')&&<div className="student-row-actions"><Button type="button" size="sm" onClick={()=>void decideRequest(entry.id,true)}>Approve</Button><Button type="button" size="sm" variant="outline" onClick={()=>void decideRequest(entry.id,false)}>Reject</Button></div>}</td></tr>) : <TableEmptyRow colSpan={7} message="No lifecycle requests found." />}</tbody>
         </table>
       </div>
-      <p className="preview-data-note">Lifecycle requests are sample records. New request intake requires a server workflow.</p>
+      }
     </Card>
 
-    {selected && <LifecycleReviewModal caseData={selected} onClose={() => setSelected(null)} onDecision={updateCase} />}
+    <Card className="module-table-card student-directory-card">
+      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UserRound size={19} /></div><div><h2>Student contact profile</h2><p>Update authorized contact and emergency-contact details.</p></div></div></div>
+      <form className="live-form-grid" onSubmit={(event) => void loadStudentProfile(event)}>
+        <label className="live-field"><span>Student number</span><input value={profileStudentNumber} onChange={(event) => { setProfileStudentNumber(event.target.value); setProfile(null); setHistory([]) }} required maxLength={30} /></label>
+        <div><Button type="submit" variant="outline" loading={profileLoading}>Load profile</Button></div>
+      </form>
+      {profile&&can('students.manage')&&<form key={profile.studentId} className="live-form-grid" onSubmit={(event)=>void saveStudentProfile(event)}>
+        <label className="live-field"><span>Student</span><input value={`${profile.firstName} ${profile.lastName} · ${profile.studentNumber}`} readOnly /></label>
+        <label className="live-field"><span>Institutional email</span><input value={profile.email} readOnly /></label>
+        <label className="live-field"><span>Phone</span><input name="phone" defaultValue={profile.phone??''} maxLength={40}/></label>
+        <label className="live-field"><span>Date of birth</span><input name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth??''} max={todayValue}/></label>
+        <label className="live-field"><span>Gender</span><input name="gender" defaultValue={profile.gender??''} maxLength={40}/></label>
+        <label className="live-field"><span>Address</span><input name="address" defaultValue={profile.address??''} maxLength={300}/></label>
+        <label className="live-field"><span>Next of kin</span><input name="nextOfKinName" defaultValue={profile.nextOfKinName??''} maxLength={250}/></label>
+        <label className="live-field"><span>Relationship</span><input name="nextOfKinRelationship" defaultValue={profile.nextOfKinRelationship??''} maxLength={40}/></label>
+        <label className="live-field"><span>Next-of-kin phone</span><input name="nextOfKinPhone" defaultValue={profile.nextOfKinPhone??''} maxLength={40}/></label>
+        <label className="live-field"><span>Next-of-kin email</span><input name="nextOfKinEmail" type="email" defaultValue={profile.nextOfKinEmail??''} maxLength={180}/></label>
+        <div><Button type="submit">Save contact profile</Button></div>
+      </form>}
+      {profile&&<div className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16}/><h3>Status history</h3></div>{history.length?<ol className="student-status-timeline">{history.map((entry)=><li key={entry.id}><span className="student-timeline-marker"/><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.newStatus.replace(/_/g,' ')} /><time>{new Date(entry.changedAt).toLocaleString()}</time></div><p>{entry.previousStatus&&entry.previousStatus!==entry.newStatus?`${entry.previousStatus} → `:''}{entry.newStatus}: {entry.reason}</p></div></li>)}</ol>:<p className="application-details-empty">No status history is available.</p>}</section></div>}
+    </Card>
   </>
 }
 
@@ -638,26 +785,6 @@ function PlacementAssignmentModal({ student, onClose, onSave }: { student: { id:
       <label>Faculty<select value={faculty} onChange={(event) => setFaculty(event.target.value)}><option>Computing</option><option>Business</option><option>Education</option><option>Health sciences</option></select></label>
       <div className="modal-info modal-form-wide"><CircleAlert size={15} /><span>These are preview assignments for the student-management operations layer.</span></div>
     </form>
-  </ModalShell>
-}
-
-function LifecycleReviewModal({ caseData, onClose, onDecision }: { caseData: { id: string; student: string; type: string; note: string; status: string; approver: string }; onClose: () => void; onDecision: (id: string, nextStatus: 'Pending' | 'In review' | 'Approved' | 'Rejected') => void }) {
-  const [decision, setDecision] = useState<'Pending' | 'In review' | 'Approved' | 'Rejected'>('In review')
-  return <ModalShell title="Review lifecycle case" description={`Action for ${caseData.student}`} onClose={onClose} footer={<><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button><Button type="button" onClick={() => onDecision(caseData.id, decision)}>Apply decision</Button></>}>
-    <div className="student-profile-content">
-      <section className="student-profile-section">
-        <div className="student-section-heading"><ArrowRightLeft size={16} /><h3>{caseData.type}</h3></div>
-        <dl className="student-detail-grid">
-          <ProfileField label="Student">{caseData.student}</ProfileField>
-          <ProfileField label="Approver">{caseData.approver}</ProfileField>
-          <ProfileField label="Status">{caseData.status}</ProfileField>
-          <ProfileField label="Notes">{caseData.note}</ProfileField>
-        </dl>
-      </section>
-      <div className="modal-form-grid">
-        <label>Decision<select value={decision} onChange={(event) => setDecision(event.target.value as 'Pending' | 'In review' | 'Approved' | 'Rejected')}><option value="Pending">Pending</option><option value="In review">In review</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option></select></label>
-      </div>
-    </div>
   </ModalShell>
 }
 

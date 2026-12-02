@@ -1,59 +1,86 @@
 package com.server.TIMS.student.application;
 
-import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
+import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.registration.domain.RegistrationStatus;
+import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.api.StudentDtos;
 import com.server.TIMS.student.domain.Student;
+import com.server.TIMS.student.domain.StudentLifecycleRequest;
+import com.server.TIMS.student.domain.StudentLifecycleStatus;
+import com.server.TIMS.student.domain.StudentLifecycleType;
 import com.server.TIMS.student.domain.StudentStatus;
+import com.server.TIMS.student.domain.StudentStatusHistory;
+import com.server.TIMS.student.repository.StudentLifecycleRequestRepository;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @Service
 public class StudentService {
     private final StudentRepository students;
     private final ProgrammeRepository programmes;
+    private final AcademicPeriodRepository periods;
+    private final CourseRegistrationRepository registrations;
+    private final StudentLifecycleRequestRepository lifecycleRequests;
+    private final StudentStatusHistoryRepository statusHistory;
     private final AuditService auditService;
 
-    public StudentService(StudentRepository students, ProgrammeRepository programmes, AuditService auditService) {
+    public StudentService(StudentRepository students, ProgrammeRepository programmes,
+                          AcademicPeriodRepository periods, CourseRegistrationRepository registrations,
+                          StudentLifecycleRequestRepository lifecycleRequests,
+                          StudentStatusHistoryRepository statusHistory, AuditService auditService) {
         this.students = students;
         this.programmes = programmes;
+        this.periods = periods;
+        this.registrations = registrations;
+        this.lifecycleRequests = lifecycleRequests;
+        this.statusHistory = statusHistory;
         this.auditService = auditService;
     }
 
     @Transactional
     public StudentDtos.Response create(StudentDtos.CreateRequest request) {
-        var institutionId = TenantContext.requireInstitutionId();
-        if (students.existsByInstitutionIdAndStudentNumberIgnoreCase(institutionId, request.studentNumber())) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (students.existsByInstitutionIdAndStudentNumberIgnoreCase(institutionId, request.studentNumber().trim())) {
             throw new IllegalArgumentException("Student number is already in use");
         }
-        if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, request.email())) {
+        if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, request.email().trim())) {
             throw new IllegalArgumentException("Student email is already in use");
         }
         if (programmes.findByIdAndInstitutionId(request.programmeId(), institutionId).isEmpty()) {
             throw new IllegalArgumentException("Programme not found");
         }
-        Student student = new Student(request.studentNumber(), request.firstName(), request.lastName(), request.email(), request.programmeId(), request.admissionYear());
+        UUID actorId = actorId();
+        Student student = new Student(request.studentNumber().trim(), request.firstName().trim(),
+            request.lastName().trim(), request.email().trim().toLowerCase(), request.programmeId(), request.admissionYear());
         student.assignInstitutionId(institutionId);
         students.save(student);
-        auditService.record(null, "CREATE", "STUDENT", student.getId().toString(), "Student record created");
+        recordStatus(student, null, StudentStatus.ACTIVE, "Student record created", null, actorId, institutionId);
+        auditService.record(actorId, "CREATE", "STUDENT", student.getId().toString(), "Student record created");
         return toResponse(student);
     }
 
     @Transactional(readOnly = true)
     public Page<StudentDtos.Response> search(String query, StudentStatus status, Pageable pageable) {
-        var institutionId = TenantContext.requireInstitutionId();
+        UUID institutionId = TenantContext.requireInstitutionId();
         boolean hasQuery = query != null && !query.isBlank();
         Page<Student> result;
         if (hasQuery && status != null) {
-            result = students.searchByStatus(institutionId, status, query, pageable);
+            result = students.searchByStatus(institutionId, status, query.trim(), pageable);
         } else if (hasQuery) {
-            result = students.search(institutionId, query, pageable);
+            result = students.search(institutionId, query.trim(), pageable);
         } else if (status != null) {
             result = students.findAllByInstitutionIdAndStatus(institutionId, status, pageable);
         } else {
@@ -63,15 +90,248 @@ public class StudentService {
     }
 
     @Transactional
-    public StudentDtos.Response changeStatus(UUID id, StudentStatus status) {
-        Student student = students.findByIdAndInstitutionId(id, TenantContext.requireInstitutionId())
+    public StudentDtos.Response changeStatus(UUID id, StudentStatus status, String reason) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
-        student.changeStatus(status);
-        auditService.record(null, "STATUS_CHANGE", "STUDENT", id.toString(), "Student status changed to " + status);
+        if (status != StudentStatus.ACTIVE && status != StudentStatus.ON_HOLD) {
+            throw new IllegalArgumentException("Graduation, withdrawal, completion, deferment, and transfer must use the lifecycle approval workflow");
+        }
+        if (student.getStatus() != StudentStatus.ACTIVE && student.getStatus() != StudentStatus.ON_HOLD) {
+            throw new IllegalArgumentException("This student's status can only be changed through an approved lifecycle request");
+        }
+        if (student.getStatus() == StudentStatus.ON_HOLD && status == StudentStatus.ACTIVE) {
+            throw new IllegalArgumentException("Reinstatement from a hold requires an approved lifecycle request");
+        }
+        StudentStatus previousStatus = student.getStatus();
+        if (previousStatus != status) {
+            student.changeStatus(status);
+            recordStatus(student, previousStatus, status, reason.trim(), null, actorId, institutionId);
+            auditService.record(actorId, "STATUS_CHANGE", "STUDENT", id.toString(),
+                "Student status changed from " + previousStatus + " to " + status);
+        }
         return toResponse(student);
     }
 
+    @Transactional(readOnly = true)
+    public StudentDtos.ProfileResponse profile(UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        return toProfileResponse(student);
+    }
+
+    @Transactional
+    public StudentDtos.ProfileResponse updateProfile(UUID id, StudentDtos.ProfileRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        student.updateProfile(clean(request.phone()), request.dateOfBirth(), clean(request.gender()),
+            clean(request.address()), clean(request.nextOfKinName()), clean(request.nextOfKinRelationship()),
+            clean(request.nextOfKinPhone()), clean(request.nextOfKinEmail()));
+        auditService.record(actorId, "UPDATE_PROFILE", "STUDENT", id.toString(), "Student contact profile updated");
+        return toProfileResponse(student);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentDtos.StatusHistoryResponse> statusHistory(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        return statusHistory.findAllByInstitutionIdAndStudentIdOrderByChangedAtDesc(institutionId, studentId)
+            .stream()
+            .map(row -> new StudentDtos.StatusHistoryResponse(row.getId(), row.getPreviousStatus(),
+                row.getNewStatus(), row.getReason(), row.getLifecycleRequestId(), row.getActorUserId(),
+                row.getChangedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public StudentDtos.LifecycleResponse createLifecycleRequest(StudentDtos.LifecycleCreateRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        String idempotencyKey = request.idempotencyKey().trim();
+        Student student = students.findByStudentNumberIgnoreCaseAndInstitutionId(request.studentNumber().trim(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        StudentLifecycleRequest existing = lifecycleRequests
+            .findByInstitutionIdAndIdempotencyKey(institutionId, idempotencyKey).orElse(null);
+        if (existing != null) {
+            validateIdempotentRequest(existing, student, request);
+            return lifecycleResponse(existing, institutionId);
+        }
+        student = students.findByIdAndInstitutionIdForUpdate(student.getId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        existing = lifecycleRequests.findByInstitutionIdAndIdempotencyKey(institutionId, idempotencyKey).orElse(null);
+        if (existing != null) {
+            validateIdempotentRequest(existing, student, request);
+            return lifecycleResponse(existing, institutionId);
+        }
+        if (lifecycleRequests.existsByInstitutionIdAndStudentIdAndStatus(
+            institutionId, student.getId(), StudentLifecycleStatus.PENDING)) {
+            throw new IllegalArgumentException("Student already has a pending lifecycle request");
+        }
+        validateLifecycleRequest(student, request.type(), request.targetProgrammeId(), request.effectiveOn(), institutionId);
+        StudentLifecycleRequest row = new StudentLifecycleRequest(student.getId(), request.type(),
+            request.targetProgrammeId(), request.effectiveOn(), request.reason().trim(), idempotencyKey, actorId);
+        row.assignInstitutionId(institutionId);
+        lifecycleRequests.save(row);
+        auditService.record(actorId, "REQUEST", "STUDENT_LIFECYCLE", row.getId().toString(),
+            "Student lifecycle request submitted: " + request.type());
+        return lifecycleResponse(row, institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentDtos.LifecycleResponse> lifecycleRequests(StudentLifecycleStatus status) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<StudentLifecycleRequest> rows = status == null
+            ? lifecycleRequests.findAllByInstitutionIdOrderByRequestedAtDesc(institutionId)
+            : lifecycleRequests.findAllByInstitutionIdAndStatusOrderByRequestedAtDesc(institutionId, status);
+        return rows.stream().map(row -> lifecycleResponse(row, institutionId)).toList();
+    }
+
+    @Transactional
+    public StudentDtos.LifecycleResponse decideLifecycleRequest(UUID id, boolean approved, String decisionNote) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        StudentLifecycleRequest initial = lifecycleRequests.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Lifecycle request not found"));
+        Student student = students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        StudentLifecycleRequest row = lifecycleRequests.findByIdAndInstitutionIdForUpdate(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Lifecycle request not found"));
+        if (row.getStatus() != StudentLifecycleStatus.PENDING) {
+            throw new IllegalArgumentException("Lifecycle request has already been reviewed");
+        }
+        if (row.getRequestedBy().equals(actorId)) {
+            throw new IllegalArgumentException("A lifecycle request cannot be approved or rejected by its requester");
+        }
+        if (!approved && (decisionNote == null || decisionNote.isBlank())) {
+            throw new IllegalArgumentException("A reason is required when rejecting a lifecycle request");
+        }
+        StudentStatus previousStatus = student.getStatus();
+        if (approved) {
+            validateLifecycleRequest(student, row.getRequestType(), row.getTargetProgrammeId(),
+                row.getEffectiveOn(), institutionId);
+            applyLifecycleRequest(student, row);
+            recordStatus(student, previousStatus, student.getStatus(),
+                row.getReason(), row.getId(), actorId, institutionId);
+        }
+        row.decide(approved, actorId, clean(decisionNote));
+        auditService.record(actorId, approved ? "APPROVE" : "REJECT", "STUDENT_LIFECYCLE", id.toString(),
+            "Student lifecycle request " + (approved ? "approved" : "rejected"));
+        return lifecycleResponse(row, institutionId);
+    }
+
+    private void validateLifecycleRequest(Student student, StudentLifecycleType type, UUID targetProgrammeId,
+                                          LocalDate effectiveOn, UUID institutionId) {
+        if (effectiveOn.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Future-effective lifecycle requests are not supported; submit the request when it takes effect");
+        }
+        if (type == StudentLifecycleType.PROGRAMME_TRANSFER) {
+            if (targetProgrammeId == null) {
+                throw new IllegalArgumentException("A target programme is required for a programme transfer");
+            }
+            if (student.getProgrammeId().equals(targetProgrammeId)) {
+                throw new IllegalArgumentException("Target programme must differ from the student's current programme");
+            }
+            programmes.findByIdAndInstitutionId(targetProgrammeId, institutionId)
+                .filter(programme -> programme.isActive())
+                .orElseThrow(() -> new IllegalArgumentException("Active target programme not found"));
+        } else if (targetProgrammeId != null) {
+            throw new IllegalArgumentException("A target programme is only allowed for a programme transfer");
+        }
+        StudentStatus current = student.getStatus();
+        boolean allowed = switch (type) {
+            case DEFERMENT, LEAVE_OF_ABSENCE, PROGRAMME_TRANSFER, COMPLETION -> current == StudentStatus.ACTIVE;
+            case WITHDRAWAL -> current == StudentStatus.ACTIVE || current == StudentStatus.ON_HOLD;
+            case REINSTATEMENT -> current == StudentStatus.ON_HOLD || current == StudentStatus.WITHDRAWN;
+            case GRADUATION -> current == StudentStatus.GRADUATING;
+        };
+        if (!allowed) {
+            throw new IllegalArgumentException("Lifecycle request is not valid for the student's current status");
+        }
+        if (requiresNoActiveRegistration(type)) {
+            for (var period : periods.findAllByInstitutionIdAndActiveTrue(institutionId)) {
+                boolean hasRegistration = registrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                    institutionId, student.getId(), period.getId()).stream()
+                    .anyMatch(registration -> registration.getStatus() != RegistrationStatus.DROPPED);
+                if (hasRegistration) {
+                    throw new IllegalArgumentException("Student has active course registrations; resolve them before this lifecycle action");
+                }
+            }
+        }
+    }
+
+    private boolean requiresNoActiveRegistration(StudentLifecycleType type) {
+        return type != StudentLifecycleType.REINSTATEMENT;
+    }
+
+    private void applyLifecycleRequest(Student student, StudentLifecycleRequest request) {
+        switch (request.getRequestType()) {
+            case DEFERMENT, LEAVE_OF_ABSENCE -> student.changeStatus(StudentStatus.ON_HOLD);
+            case PROGRAMME_TRANSFER -> student.changeProgramme(request.getTargetProgrammeId());
+            case WITHDRAWAL -> student.changeStatus(StudentStatus.WITHDRAWN);
+            case REINSTATEMENT -> student.changeStatus(StudentStatus.ACTIVE);
+            case COMPLETION -> student.changeStatus(StudentStatus.GRADUATING);
+            case GRADUATION -> student.changeStatus(StudentStatus.GRADUATED);
+        }
+    }
+
+    private boolean same(UUID left, UUID right) {
+        return left == null ? right == null : left.equals(right);
+    }
+
+    private void validateIdempotentRequest(StudentLifecycleRequest existing, Student student,
+                                            StudentDtos.LifecycleCreateRequest request) {
+        if (!existing.getStudentId().equals(student.getId()) || existing.getRequestType() != request.type()
+            || !same(existing.getTargetProgrammeId(), request.targetProgrammeId())
+            || !existing.getEffectiveOn().equals(request.effectiveOn())
+            || !existing.getReason().equals(request.reason().trim())) {
+            throw new IllegalArgumentException("Idempotency key was already used with different lifecycle request details");
+        }
+    }
+
+    private void recordStatus(Student student, StudentStatus previousStatus, StudentStatus newStatus,
+                              String reason, UUID lifecycleRequestId, UUID actorId, UUID institutionId) {
+        StudentStatusHistory row = new StudentStatusHistory(student.getId(), previousStatus, newStatus,
+            reason, lifecycleRequestId, actorId);
+        row.assignInstitutionId(institutionId);
+        statusHistory.save(row);
+    }
+
+    private StudentDtos.LifecycleResponse lifecycleResponse(StudentLifecycleRequest row, UUID institutionId) {
+        Student student = students.findByIdAndInstitutionId(row.getStudentId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Lifecycle request references a missing student"));
+        return new StudentDtos.LifecycleResponse(row.getId(), student.getId(), student.getStudentNumber(),
+            student.getFirstName() + " " + student.getLastName(), row.getRequestType(), row.getTargetProgrammeId(),
+            row.getEffectiveOn(), row.getReason(), row.getStatus(), row.getRequestedAt(), row.getRequestedBy(),
+            row.getReviewedAt(), row.getReviewedBy(), row.getDecisionNote());
+    }
+
+    private StudentDtos.ProfileResponse toProfileResponse(Student student) {
+        return new StudentDtos.ProfileResponse(student.getId(), student.getStudentNumber(), student.getFirstName(),
+            student.getLastName(), student.getEmail(), student.getPhone(), student.getDateOfBirth(), student.getGender(),
+            student.getAddress(), student.getNextOfKinName(), student.getNextOfKinRelationship(),
+            student.getNextOfKinPhone(), student.getNextOfKinEmail());
+    }
+
     private StudentDtos.Response toResponse(Student student) {
-        return new StudentDtos.Response(student.getId(), student.getStudentNumber(), student.getFirstName(), student.getLastName(), student.getEmail(), student.getProgrammeId(), student.getAdmissionYear(), student.getStatus());
+        return new StudentDtos.Response(student.getId(), student.getStudentNumber(), student.getFirstName(),
+            student.getLastName(), student.getEmail(), student.getProgrammeId(), student.getAdmissionYear(),
+            student.getStatus());
+    }
+
+    private String clean(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private UUID actorId() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof TenantUserDetails user) {
+            return user.getUserId();
+        }
+        throw new IllegalStateException("Authenticated student-services actor is required");
     }
 }

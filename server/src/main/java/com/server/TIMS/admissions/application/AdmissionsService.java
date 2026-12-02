@@ -19,6 +19,9 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.student.domain.StudentStatus;
+import com.server.TIMS.student.domain.StudentStatusHistory;
+import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,18 +47,21 @@ public class AdmissionsService {
     private final AdmissionIntakeRepository intakes;
     private final ProgrammeRepository programmes;
     private final StudentRepository students;
+    private final StudentStatusHistoryRepository studentStatusHistory;
     private final UserAccountRepository users;
     private final AdmissionDocumentStorage documentStorage;
     private final AuditService auditService;
 
     public AdmissionsService(AdmissionApplicationRepository applications, AdmissionDocumentRepository documents,
                              AdmissionIntakeRepository intakes, ProgrammeRepository programmes, StudentRepository students,
-                             UserAccountRepository users, AdmissionDocumentStorage documentStorage, AuditService auditService) {
+                             StudentStatusHistoryRepository studentStatusHistory, UserAccountRepository users,
+                             AdmissionDocumentStorage documentStorage, AuditService auditService) {
         this.applications = applications;
         this.documents = documents;
         this.intakes = intakes;
         this.programmes = programmes;
         this.students = students;
+        this.studentStatusHistory = studentStatusHistory;
         this.users = users;
         this.documentStorage = documentStorage;
         this.auditService = auditService;
@@ -301,8 +307,22 @@ public class AdmissionsService {
         String studentNumber = "STU-" + LocalDate.now().getYear() + "-" + application.getReference().substring(application.getReference().length() - 12);
         Student student = new Student(studentNumber, application.getFirstName(), application.getLastName(),
             application.getEmail(), application.getOfferedChoice().getProgramme().getId(), LocalDate.now().getYear());
+        String kinName = String.join(" ", application.getKinFirstName(),
+            application.getKinMiddleName() == null ? "" : application.getKinMiddleName(),
+            application.getKinLastName()).replaceAll("\\s+", " ").trim();
+        String address = application.getDistrict() == null || application.getDistrict().isBlank()
+            ? application.getLocation()
+            : application.getLocation() + ", " + application.getDistrict();
+        student.updateProfile(application.getPhone(), application.getDateOfBirth(), application.getGender(),
+            address, kinName, application.getKinRelationship(), application.getKinPhone(), application.getKinEmail());
         student.assignInstitutionId(institutionId);
         students.save(student);
+        UUID actorUserId = actorId(actorEmail);
+        if (actorUserId == null) throw new IllegalStateException("Authenticated matriculation actor could not be resolved");
+        StudentStatusHistory initialStatus = new StudentStatusHistory(student.getId(), null, StudentStatus.ACTIVE,
+            "Student matriculated from an accepted admission application", null, actorUserId);
+        initialStatus.assignInstitutionId(institutionId);
+        studentStatusHistory.save(initialStatus);
         application.setStudentId(student.getId());
         application.changeStage(AdmissionStage.ENROLLED);
         application.record("Matriculated as " + studentNumber, "STAFF", actorId(actorEmail));

@@ -2,11 +2,13 @@ package com.server.TIMS.student.api;
 
 import com.server.TIMS.student.application.StudentService;
 import com.server.TIMS.student.domain.StudentStatus;
+import com.server.TIMS.student.domain.StudentLifecycleStatus;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,6 +45,46 @@ public class StudentController {
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAuthority('student:write')")
     public StudentDtos.Response changeStatus(@PathVariable UUID id, @Valid @RequestBody StudentDtos.StatusRequest request) {
-        return studentService.changeStatus(id, request.status());
+        return studentService.changeStatus(id, request.status(), request.reason());
+    }
+
+    @GetMapping("/{id}/profile")
+    @PreAuthorize("hasAuthority('student:read')")
+    public StudentDtos.ProfileResponse profile(@PathVariable UUID id) {
+        return studentService.profile(id);
+    }
+
+    @PutMapping("/{id}/profile")
+    @PreAuthorize("hasAuthority('student:write')")
+    public StudentDtos.ProfileResponse updateProfile(@PathVariable UUID id,
+                                                     @Valid @RequestBody StudentDtos.ProfileRequest request) {
+        return studentService.updateProfile(id, request);
+    }
+
+    @GetMapping("/{id}/status-history")
+    @PreAuthorize("hasAuthority('student:read')")
+    public java.util.List<StudentDtos.StatusHistoryResponse> statusHistory(@PathVariable UUID id) {
+        return studentService.statusHistory(id);
+    }
+
+    @GetMapping("/lifecycle-requests")
+    @PreAuthorize("hasAuthority('student:read')")
+    public java.util.List<StudentDtos.LifecycleResponse> lifecycleRequests(
+        @RequestParam(required = false) StudentLifecycleStatus status) {
+        return studentService.lifecycleRequests(status);
+    }
+
+    @PostMapping("/lifecycle-requests")
+    @PreAuthorize("hasAuthority('student:write')")
+    public StudentDtos.LifecycleResponse createLifecycleRequest(
+        @Valid @RequestBody StudentDtos.LifecycleCreateRequest request) {
+        return studentService.createLifecycleRequest(request);
+    }
+
+    @PostMapping("/lifecycle-requests/{id}/decision")
+    @PreAuthorize("hasAuthority('student:lifecycle:approve')")
+    public StudentDtos.LifecycleResponse decideLifecycleRequest(
+        @PathVariable UUID id, @Valid @RequestBody StudentDtos.LifecycleDecisionRequest request) {
+        return studentService.decideLifecycleRequest(id, request.approved(), request.decisionNote());
     }
 }

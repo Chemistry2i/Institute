@@ -28,6 +28,8 @@ export type Permission =
   | 'dashboard.view'
   | 'admissions.view'
   | 'students.view'
+  | 'students.manage'
+  | 'students.lifecycle.approve'
   | 'academics.view'
   | 'registration.view'
   | 'timetabling.view'
@@ -66,6 +68,8 @@ export type RoleName =
   | 'Examination Officer'
   | 'Finance Officer'
   | 'Finance Controller'
+  | 'Student Registrar'
+  | 'Student Lifecycle Approver'
   | 'Accounts Officer'
   | 'Scholarship Officer'
   | 'Human Resources Officer'
@@ -380,7 +384,8 @@ export const roles: RoleTemplate[] = [
     shortName: 'SA',
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
-    permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission).concat('finance.approve'),
+    permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
+      .concat('finance.approve', 'students.manage', 'students.lifecycle.approve'),
   },
   {
     name: 'ICT Administrator',
@@ -401,7 +406,21 @@ export const roles: RoleTemplate[] = [
     shortName: 'AR',
     description: 'Student records, registration, curricula, results, and academic reports.',
     color: '#B45309',
-    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'academics.view', 'registration.view', 'examinations.view', 'reports.view'],
+    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'reports.view'],
+  },
+  {
+    name: 'Student Registrar',
+    shortName: 'SR',
+    description: 'Manage student contact records and submit lifecycle requests.',
+    color: '#0F766E',
+    permissions: ['dashboard.view', 'students.view', 'students.manage', 'academics.view', 'reports.view'],
+  },
+  {
+    name: 'Student Lifecycle Approver',
+    shortName: 'LA',
+    description: 'Review and approve student status and programme lifecycle requests.',
+    color: '#4338CA',
+    permissions: ['dashboard.view', 'students.view', 'students.lifecycle.approve', 'academics.view', 'reports.view'],
   },
   {
     name: 'Finance Officer',

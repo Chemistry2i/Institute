@@ -39,6 +39,7 @@ public class BootstrapData {
             Map.entry("user:write", "Manage user accounts"),
             Map.entry("student:read", "Read student records"),
             Map.entry("student:write", "Manage student records"),
+            Map.entry("student:lifecycle:approve", "Approve student lifecycle requests"),
             Map.entry("academic:read", "Read academic structure"),
             Map.entry("academic:write", "Manage academic structure"),
             Map.entry("registration:read", "Read course registrations"),
@@ -84,6 +85,18 @@ public class BootstrapData {
             .orElseGet(() -> roles.save(new Role("DOCUMENT_OFFICER", "Official document templates and issuance")));
         documentOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of("documents:read", "documents:write")));
         roles.save(documentOfficer);
+
+        Role lifecycleApprover = roles.findById("STUDENT_LIFECYCLE_APPROVER")
+            .orElseGet(() -> roles.save(new Role("STUDENT_LIFECYCLE_APPROVER", "Student lifecycle approvals")));
+        lifecycleApprover.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("student:read", "student:lifecycle:approve", "academic:read")));
+        roles.save(lifecycleApprover);
+
+        Role studentRegistrar = roles.findById("STUDENT_REGISTRAR")
+            .orElseGet(() -> roles.save(new Role("STUDENT_REGISTRAR", "Student records and lifecycle requests")));
+        studentRegistrar.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("student:read", "student:write", "academic:read")));
+        roles.save(studentRegistrar);
 
         Role financeOfficer = roles.findById("FINANCE_OFFICER")
             .orElseGet(() -> roles.save(new Role("FINANCE_OFFICER", "Finance and student accounts")));
