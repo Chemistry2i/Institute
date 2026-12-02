@@ -1,0 +1,243 @@
+# TIMS Missing UI and Backend Work
+
+This replaces the earlier roadmap with an implementation-accurate gap list. A live API or route is not considered complete until the UI uses server data, enforces permissions, handles loading/empty/error states, and is backed by focused tests.
+
+## Implemented and integrated
+
+- [x] Admissions applications, document verification, offers, clearance, and matriculation
+- [x] Student directory, profiles, status history, lifecycle requests, and approvals
+- [x] Student document upload, verification, rejection, download, and audit attribution
+- [x] Durable student CSV preview, commit, retry, and row-level reconciliation
+- [x] Academic units, programmes, course units, periods, curricula, prerequisites, and grading scales
+- [x] Course offerings, rooms, teaching sessions, conflict checks, and attendance
+- [x] Assessment components, marks, result calculation, moderation, approval, publication, corrections, and transcripts
+- [x] Finance fee schedules, invoices, payments, allocations, reversals, adjustments, refunds, reconciliation, and statements
+- [x] Library catalogue, copies, circulation, renewal, clearance, reservations, and overdue tracking
+- [x] Staff directory, role assignment, employment status, and status history
+- [x] Institution identity, campuses, timezone, currency, locale, and contact settings
+- [x] Institutional report totals, notification queue/retry, audit log, and live dashboard institution KPIs
+- [x] Poppins as the main system/self-hosted frontend font
+
+## Missing UI features
+
+### 1. Replace remaining role dashboard preview metrics
+
+- [ ] Move Student dashboard metrics to server data: registered courses, attendance, account balance, and published results
+- [ ] Move Parent/Sponsor dashboard metrics to linked-student and sponsorship APIs
+- [ ] Move Lecturer dashboard metrics to assigned offerings, pending marks, and result states
+- [ ] Move Tutor dashboard metrics to assigned students and attendance/support queues
+- [ ] Move Admissions Officer dashboard metrics to live stage, document, offer, and clearance counts
+- [ ] Move Academic Registrar dashboard metrics to live registration and matriculation queues
+- [ ] Move Finance Officer dashboard metrics to invoices, ledger balances, reconciliations, and pending approvals
+- [ ] Move Examination Officer dashboard metrics to component, submission, moderation, approval, and publication counts
+- [ ] Replace the role-banner local-preview warning with live-data source labels
+
+### 2. Replace generic browser-preview workspaces
+
+- [ ] Scholarships and sponsorships
+- [ ] Learning resources and assignments
+- [ ] Accommodation and residence allocation
+- [ ] Internship and research placement
+- [ ] Student welfare cases
+- [ ] Graduation and alumni operations
+- [ ] Quality assurance evaluations and reviews
+- [ ] Procurement and inventory
+- [ ] Communications workflow beyond the notification queue
+- [ ] System administration overview and data operations
+- [ ] Student placement preview and staff-like demo pages
+
+**UI acceptance:** every operational page loads server records or displays a deliberate unavailable state; no page silently substitutes browser/local-storage data for a failed API call.
+
+### 3. Staff HR UI
+
+- [ ] Staff profile detail page
+- [ ] Employment contract and contract-renewal management
+- [ ] Qualification and credential verification
+- [ ] Leave balances and leave request approvals
+- [ ] Teaching/service workload planning
+- [ ] Staff account invitation/activation status
+- [ ] Role change history and deactivation reason history
+
+### 4. Permission and role administration
+
+- [ ] Explicit permission CRUD in the UI
+- [ ] Role-template creation and editing
+- [ ] Least-privilege permission comparison
+- [ ] Sensitive-role assignment confirmation
+- [ ] Who granted/revoked permissions and when
+- [ ] Account-role change preview and audit history
+
+### 5. Student self-service UI
+
+- [ ] Student-owned profile editing
+- [ ] Student course registration UI
+- [ ] Student results and transcript view
+- [ ] Student finance statement and receipt view
+- [ ] Student official-document request UI
+- [ ] Student notification preferences
+- [ ] Student document upload and status view
+
+### 6. Parent/sponsor UI
+
+- [ ] Explicit linked-student management
+- [ ] Read-only student academic summary
+- [ ] Student balance and payment history
+- [ ] Sponsorship ledger and receipts
+- [ ] Consent and relationship status
+
+### 7. Notifications UI
+
+- [ ] Notification templates and variables
+- [ ] Recipient preference and category settings
+- [ ] In-app notification inbox
+- [ ] Email/SMS delivery status
+- [ ] Failed-delivery queue and retry controls
+- [ ] Notification scheduling and recurring jobs
+- [ ] Delivery audit and recipient-level history
+
+### 8. Jobs, imports, and integration UI
+
+- [ ] Real background job list
+- [ ] Job state, attempts, next retry, logs, and cancellation
+- [ ] Import batch list linked to `/students/imports`
+- [ ] Row-level import export and reconciliation
+- [ ] Integration health status
+- [ ] Retry and exception actions
+- [ ] Import/notification audit timeline
+
+### 9. Administration and security UI
+
+- [ ] Live system-health page
+- [ ] Database/storage/SMTP/integration health
+- [ ] Backup and restore status
+- [ ] Secrets/configuration drift visibility
+- [ ] Scheduled maintenance windows
+- [ ] Security event and failed-login review
+- [ ] Session and MFA account management
+- [ ] Data-retention and deletion controls
+
+### 10. Reporting UI
+
+- [ ] Finance report totals and filters
+- [ ] Academic outcome reports
+- [ ] Registration reports
+- [ ] Attendance reports
+- [ ] Admission reports with period/programme filters
+- [ ] Staff and workload reports
+- [ ] Library and clearance reports
+- [ ] Shared tenant-safe CSV/XLSX/PDF export
+- [ ] Scheduled report definitions and delivery
+- [ ] Reconciliation to source totals
+
+### 11. Dashboard chart and accessibility improvements
+
+- [ ] Replace illustrative faculty-distribution data with server faculty totals
+- [ ] Replace illustrative trend data with server time-series data
+- [ ] Replace local priority/platform/activity data with server-backed queues
+- [ ] Add refresh timestamps and stale-data indicators
+- [ ] Add report scope, institution, academic period, and currency filters
+- [ ] Add keyboard-operable chart alternatives/data tables
+- [ ] Add live-region status for loading, refresh, success, and failure
+- [ ] Verify responsive layouts for all live tables and dialogs
+
+## Missing backend features
+
+### Staff and human resources
+
+- [ ] Staff profiles/credentials/contracts/leave/workload entities
+- [ ] Staff contract and employment history APIs
+- [ ] Leave eligibility, balance, approval, and carry-forward rules
+- [ ] Teaching/service workload calculations
+- [ ] Staff import/export jobs
+
+### Parent/sponsor and student self-service
+
+- [ ] Student identity-to-user relationship
+- [ ] Parent/sponsor relationship and consent model
+- [ ] Student profile update workflow
+- [ ] Student registration/result/statement read APIs
+- [ ] Student official-document request workflow
+- [ ] Recipient notification preferences
+
+### Role and permission administration
+
+- [ ] Permission and role CRUD APIs
+- [ ] Role assignment authorization history
+- [ ] Separation-of-duties rules
+- [ ] Privileged-role assignment approval
+
+### Notifications
+
+- [ ] SMTP/SMS/Push provider abstraction
+- [ ] Notification templates and versions
+- [ ] Recipient preferences
+- [ ] Durable worker or scheduler
+- [ ] Exponential retry and dead-letter handling
+- [ ] Delivery provider callbacks
+
+### Background jobs and monitoring
+
+- [ ] Durable job entity and execution history
+- [ ] Job claim/retry/dead-letter state
+- [ ] Metrics for latency, failure, queue depth, and storage
+- [ ] Alerting and incident events
+- [ ] Integration health checks
+
+### Reports
+
+- [ ] Authoritative finance totals
+- [ ] Academic outcome/GPA/progression report definitions
+- [ ] Registration and attendance aggregates
+- [ ] Staff/workload aggregates
+- [ ] Scheduled report runs
+- [ ] Export generation and retention
+
+### Library
+
+- [ ] Configurable hold pickup window and expiry worker
+- [ ] Reservation notification/reminder worker
+- [ ] Loan/fine policy configuration
+- [ ] Finance-ledger fine charge integration
+- [ ] Renewal/overdue escalation rules
+
+### Official documents
+
+- [ ] Document-template approval and branding assets
+- [ ] Server-side PDF verification endpoint and integrity check
+- [ ] Stable issued-copy metadata and hash verification UI
+- [ ] Optional digital-signature provider/key-management integration
+- [ ] Document revocation and reissue workflow
+
+### Finance
+
+- [ ] External payment-provider callback verification
+- [ ] Provider secrets and webhook configuration
+- [ ] Idempotent provider event processing
+- [ ] Card-data exclusion and PCI threat-model review
+- [ ] Finance report reconciliation endpoints
+
+### Cross-cutting production controls
+
+- [ ] Denied-role API tests for every write surface
+- [ ] Cross-tenant repository and service isolation tests
+- [ ] Migration rehearsal and rollback/recovery documentation
+- [ ] Backup/restore automation and drill evidence
+- [ ] Audit-log retention and export policy
+- [ ] Accessibility conformance tests
+- [ ] Keyboard and focus-management tests
+- [ ] Responsive UI regression tests
+- [ ] Frontend bundle-size optimization
+- [ ] Monitoring, alerting, log retention, and on-call runbooks
+
+## Suggested next implementation order
+
+1. Live role dashboards and live faculty/time-series chart data
+2. Staff contracts, leave, credentials, and workload
+3. Permission CRUD and audited role management
+4. Jobs/import/notification operations page
+5. Student and parent/sponsor self-service
+6. Persistent scholarships, accommodation, welfare, internship, quality, and procurement
+7. Real notification delivery providers and templates
+8. Finance provider callbacks and library fine integration
+9. Scheduled reports and export generation
+10. Digital-signature and document-verification integration
