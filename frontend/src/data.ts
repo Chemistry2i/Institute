@@ -53,6 +53,7 @@ export type Permission =
   | 'quality.view'
   | 'procurement.view'
   | 'administration.manage'
+  | 'audit.read'
   | 'reports.view'
   | 'users.manage'
   | 'settings.manage'
@@ -485,7 +486,7 @@ roles.push(
   { name: 'Quality Assurance Officer', shortName: 'QA', description: 'Evaluations, programme reviews, surveys, and improvement actions.', color: '#4338CA', permissions: ['dashboard.view', 'academics.view', 'quality.view', 'reports.view'] },
   { name: 'Welfare Officer', shortName: 'WO', description: 'Restricted student support appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'reports.view'] },
   { name: 'Procurement Officer', shortName: 'PO', description: 'Suppliers, requisitions, stock movements, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'reports.view'] },
-  { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'finance.view', 'examinations.view', 'reports.view', 'administration.manage'] },
+  { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'reports.view', 'audit.read'] },
   { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and support referrals.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'welfare.view'] },
   { name: 'Parent / Sponsor', shortName: 'PS', description: 'Limited, explicitly linked student and fee visibility.', color: '#64748B', permissions: ['dashboard.view', 'finance.view'] },
 )

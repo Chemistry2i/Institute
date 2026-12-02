@@ -240,6 +240,10 @@ export type ApiOperationalSummary = {
   needsAttention: number
   approvedOrPublished: number
 }
+export type ApiAuditEvent = {
+  id:string; actorUserId:string|null; action:string; resource:string
+  resourceId:string|null; details:string; occurredAt:string
+}
 export type ApiInstitutionReport = {
   students:number; activeStudents:number; applications:number; invoices:number; overdueLoans:number
   queuedNotifications:number; failedNotifications:number; sentNotifications:number
@@ -884,6 +888,11 @@ export const admissionsApi = {
   },
   institutionalReport() {
     return request<ApiInstitutionReport>('/reports/institutional')
+  },
+  auditEvents(query = '', page = 0, size = 25) {
+    const params = pageParams(page, size)
+    if (query.trim()) params.set('query', query.trim())
+    return request<ApiPage<ApiAuditEvent>>(`/audit?${params}`)
   },
   notifications() {
     return request<ApiNotification[]>('/notifications')

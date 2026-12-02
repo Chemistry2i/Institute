@@ -35,6 +35,7 @@ public class BootstrapData {
         Map<String, String> permissionDefinitions = Map.ofEntries(
             Map.entry("institution:read", "Read institution configuration"),
             Map.entry("institution:write", "Manage institution configuration"),
+            Map.entry("audit:read", "Read tenant audit events"),
             Map.entry("user:read", "Read user accounts"),
             Map.entry("user:write", "Manage user accounts"),
             Map.entry("staff:read", "Read staff profiles and employment history"),
@@ -72,6 +73,11 @@ public class BootstrapData {
         Role administrator = roles.findById("SUPER_ADMINISTRATOR").orElseGet(() -> roles.save(new Role("SUPER_ADMINISTRATOR", "Full system administration")));
         administrator.getPermissions().addAll(permissions.findAll());
         roles.save(administrator);
+
+        Role auditor = roles.findById("AUDITOR")
+            .orElseGet(() -> roles.save(new Role("AUDITOR", "Read-only audit and compliance review")));
+        auditor.getPermissions().addAll(permissions.findAllById(java.util.List.of("audit:read", "reports:read")));
+        roles.save(auditor);
 
         Role admissionsOfficer = roles.findById("ADMISSIONS_OFFICER")
             .orElseGet(() -> roles.save(new Role("ADMISSIONS_OFFICER", "Admissions processing and review")));

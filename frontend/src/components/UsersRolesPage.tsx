@@ -35,12 +35,14 @@ const permissionLabels: Record<Permission, string> = {
   'quality.view': 'Manage quality assurance',
   'procurement.view': 'Manage procurement and inventory',
   'administration.manage': 'Manage system administration and audit',
+  'audit.read': 'Read tenant audit events',
   'reports.view': 'View and export reports',
   'users.manage': 'Manage users and roles',
   'settings.manage': 'Manage institution settings',
 }
 
 const allPermissions = [...navigationItems, ...adminNavigationItems,
+  { label: 'Read audit log', href: '/administration/audit-log', icon: ShieldCheck, permission: 'audit.read' as const },
   { label: 'Manage student lifecycle', href: '/students/lifecycle', icon: UsersRound, permission: 'students.manage' as const },
   { label: 'Approve student lifecycle', href: '/students/lifecycle', icon: ShieldCheck, permission: 'students.lifecycle.approve' as const },
   { label: 'Verify student documents', href: '/students/documents', icon: FileText, permission: 'students.documents.verify' as const },

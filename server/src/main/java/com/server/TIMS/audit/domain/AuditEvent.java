@@ -35,6 +35,13 @@ public class AuditEvent extends InstitutionScopedEntity {
     protected AuditEvent() {
     }
 
+    public UUID getActorUserId() { return actorUserId; }
+    public String getAction() { return action; }
+    public String getResource() { return resource; }
+    public String getResourceId() { return resourceId; }
+    public String getDetails() { return details; }
+    public Instant getOccurredAt() { return occurredAt; }
+
     public AuditEvent(UUID actorUserId, String action, String resource, String resourceId, String details) {
         this.actorUserId = actorUserId;
         this.action = action;

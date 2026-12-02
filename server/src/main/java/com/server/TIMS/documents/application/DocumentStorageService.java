@@ -53,6 +53,10 @@ public class DocumentStorageService {
         return target;
     }
 
+    public Path resolveRoot() {
+        return root;
+    }
+
     public void delete(String key) {
         if (key == null) return;
         try {
