@@ -86,7 +86,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [ ] Student results and transcript view
 - [ ] Student finance statement and receipt view
 - [ ] Student official-document request UI
-- [ ] Student notification preferences
+- [x] Student email notification preference UI backed by the self-service API
 - [ ] Student document upload and status view
 
 ### 6. Parent/sponsor UI

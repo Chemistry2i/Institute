@@ -14,6 +14,7 @@ import {
   Network,
   BookOpenText,
   ArrowRightLeft,
+  Bell,
   CirclePause,
   FileText,
   MapPin,
@@ -191,6 +192,11 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Quality assurance', href: '/quality', icon: ChartNoAxesCombined, permission: 'quality.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
+]
+
+export const studentSelfServiceItems: NavigationItem[] = [
+  { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'Notification preferences', href: '/student/notifications', icon: Bell, permission: 'communications:self:preferences' },
 ]
 
 export const studentManagementItems = [
@@ -618,6 +624,7 @@ export const facultyData = [
 
 export const pageMeta: Record<string, { eyebrow: string; title: string; description: string }> = {
   '/profile': { eyebrow: 'Account', title: 'My profile', description: 'Review your signed-in account details and assigned access roles.' },
+  '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose whether institutional email notifications may be queued for your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },
   '/admissions/application-pipeline': { eyebrow: 'Admissions office', title: 'Application pipeline', description: 'Follow applicants from submission through review and decision stages.' },

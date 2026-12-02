@@ -13,6 +13,7 @@ import {
   institutionDefaults,
   navigationItems,
   registrationItems,
+  studentSelfServiceItems,
   studentManagementItems,
   timetablingItems,
   type NavigationItem,
@@ -41,7 +42,8 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
   const { can } = useAppContext()
   const navigate = useNavigate()
   const ModulesDisclosure = modulesOpen ? Minus : Plus
-  const visibleMain = navigationItems.filter((item) => can(item.permission))
+  const visibleMain = (role === 'Student' ? studentSelfServiceItems : navigationItems)
+    .filter((item) => can(item.permission))
   const visibleAdmin = adminNavigationItems.filter((item) => can(item.permission))
 
   return <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>

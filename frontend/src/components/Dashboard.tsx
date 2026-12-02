@@ -199,11 +199,14 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
     detail: 'No actor-scoped API is available yet',
   }))
   if (!report || personalScopeRoles.includes(role)) {
+    const studentActions: RoleWorkspaceConfig['actions'] = role === 'Student'
+      ? [{ label: 'Manage notification preferences', href: '/student/notifications', permission: 'communications:self:preferences', icon: ShieldCheck }]
+      : []
     return {
       ...config,
       metrics,
       queue: [],
-      actions: [],
+      actions: studentActions,
       queueMessage: role === 'Student'
         ? 'Your courses, attendance, marks, and account require a verified student-account link.'
         : role === 'Parent / Sponsor'
@@ -214,7 +217,7 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
               ? 'Tutor groups and support queues require tutor-scoped assignments.'
               : 'Institution metrics could not be loaded.',
       actionsMessage: role === 'Student'
-        ? 'Student self-service pages are not connected to a verified student account yet.'
+        ? 'Manage your email notification preference from this workspace.'
         : role === 'Parent / Sponsor'
           ? 'Sponsor pages are unavailable until a student relationship and consent are verified.'
           : role === 'Lecturer'
