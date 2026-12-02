@@ -14,11 +14,25 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.lowagie.text.Document;
+import com.lowagie.text.Element;
+import com.lowagie.text.Font;
+import com.lowagie.text.PageSize;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.pdf.PdfWriter;
+import com.lowagie.text.Chunk;
+import com.lowagie.text.pdf.draw.LineSeparator;
 
 import java.util.UUID;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.nio.file.Path;
+import java.util.HexFormat;
 
 @Service
 public class DocumentTemplateService {
@@ -29,12 +43,15 @@ public class DocumentTemplateService {
     private final IssuedDocumentRepository issuedDocuments;
     private final StudentRepository students;
     private final AuditService auditService;
+    private final DocumentStorageService documentStorage;
 
     public DocumentTemplateService(DocumentTemplateRepository templates, IssuedDocumentRepository issuedDocuments,
-                                   StudentRepository students, AuditService auditService) {
+                                   StudentRepository students, DocumentStorageService documentStorage,
+                                   AuditService auditService) {
         this.templates = templates;
         this.issuedDocuments = issuedDocuments;
         this.students = students;
+        this.documentStorage = documentStorage;
         this.auditService = auditService;
     }
 
@@ -107,6 +124,16 @@ public class DocumentTemplateService {
             student.getStudentNumber(), studentName, actorId);
         issued.assignInstitutionId(institutionId);
         issuedDocuments.save(issued);
+        byte[] pdf = renderPdf(template, issued);
+        String hash;
+        try {
+            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(pdf));
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+        DocumentStorageService.StoredDocument stored = documentStorage.storePdf(reference, pdf);
+        issued.attachFile(stored.key(), hash, stored.size());
+        issuedDocuments.save(issued);
         auditService.record(actorId, "ISSUE", "OFFICIAL_DOCUMENT", issued.getId().toString(),
             "Issued " + template.getName() + " to " + student.getStudentNumber());
         return toIssuedResponse(issued, template);
@@ -132,7 +159,8 @@ public class DocumentTemplateService {
     private DocumentDtos.IssuedDocumentResponse toIssuedResponse(IssuedDocument issue, DocumentTemplate template) {
         return new DocumentDtos.IssuedDocumentResponse(issue.getId(), issue.getReference(), template.getId(),
             template.getName(), template.getVersion(), issue.getStudentId(), issue.getStudentNumber(),
-            issue.getStudentName(), issue.getIssuedAt(), toResponse(template));
+            issue.getStudentName(), issue.getIssuedAt(), toResponse(template),
+            issue.getSha256Hash(), issue.getFileSize());
     }
 
     private String clean(String value) {
@@ -145,6 +173,67 @@ public class DocumentTemplateService {
             if (!ALLOWED_PLACEHOLDERS.contains(matcher.group(1))) {
                 throw new IllegalArgumentException("Unsupported document placeholder: " + matcher.group());
             }
+        }
+    }
+
+    private byte[] renderPdf(DocumentTemplate template, IssuedDocument issued) {
+            try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                Document document = new Document(PageSize.A4, 50, 50, 50, 50);
+                PdfWriter.getInstance(document, output);
+                document.open();
+                Font titleFont = new Font(Font.HELVETICA, 16, Font.BOLD);
+                Font normal = new Font(Font.HELVETICA, 11);
+                Font small = new Font(Font.HELVETICA, 9);
+
+                Paragraph institution = new Paragraph(template.getInstitutionName(), titleFont);
+                institution.setAlignment(Element.ALIGN_CENTER);
+                document.add(institution);
+                if (template.getInstitutionAddress() != null) {
+                    Paragraph address = new Paragraph(template.getInstitutionAddress(), small);
+                    address.setAlignment(Element.ALIGN_CENTER);
+                    document.add(address);
+                }
+                if (template.getHeaderText() != null) document.add(new Paragraph(template.getHeaderText(), small));
+                document.add(new Chunk(new LineSeparator()));
+                document.add(new Paragraph("REFERENCE: " + issued.getReference(), small));
+                document.add(new Paragraph(template.getDocumentTitle(), titleFont));
+
+                String date = DateTimeFormatter.ISO_LOCAL_DATE.format(
+                    issued.getIssuedAt().atZone(ZoneId.of("UTC")).toLocalDate());
+                String body = template.getBodyText()
+                    .replace("{{studentName}}", issued.getStudentName())
+                    .replace("{{studentNumber}}", issued.getStudentNumber())
+                    .replace("{{issuedDate}}", date)
+                    .replace("{{documentReference}}", issued.getReference());
+                for (String line : body.split("\\R", -1)) {
+                    document.add(new Paragraph(line.isBlank() ? " " : line, normal));
+                }
+                document.add(Chunk.NEWLINE);
+                Paragraph signature = new Paragraph(template.getSignatureLabel(), normal);
+                signature.setAlignment(Element.ALIGN_RIGHT);
+                document.add(signature);
+                if (template.getFooterText() != null) {
+                    Paragraph footer = new Paragraph(template.getFooterText(), small);
+                    footer.setAlignment(Element.ALIGN_CENTER);
+                    document.add(footer);
+                }
+                document.close();
+                return output.toByteArray();
+            } catch (Exception exception) {
+                throw new IllegalStateException("Issued PDF could not be generated", exception);
+            }
+    }
+
+    @Transactional(readOnly = true)
+    public Path issuedFile(UUID issueId) {
+            UUID institutionId = TenantContext.requireInstitutionId();
+            IssuedDocument issued = issuedDocuments.findByIdAndInstitutionId(issueId, institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Issued document not found"));
+            if (issued.getStorageKey() == null) {
+                throw new IllegalArgumentException("Issued PDF is not stored");
+            }
+            return documentStorage.resolve(issued.getStorageKey());
+    }
         }
 
         private UUID currentActorId() {

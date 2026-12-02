@@ -37,6 +37,15 @@ public class IssuedDocument extends InstitutionScopedEntity {
     @Column(name = "issued_at", nullable = false)
     private Instant issuedAt;
 
+    @Column(name = "storage_key", length = 80)
+    private String storageKey;
+
+    @Column(name = "sha256_hash", length = 64)
+    private String sha256Hash;
+
+    @Column(name = "file_size")
+    private Long fileSize;
+
     protected IssuedDocument() {
     }
 
@@ -58,4 +67,12 @@ public class IssuedDocument extends InstitutionScopedEntity {
     public String getStudentName() { return studentName; }
     public UUID getIssuedBy() { return issuedBy; }
     public Instant getIssuedAt() { return issuedAt; }
+    public String getStorageKey() { return storageKey; }
+    public String getSha256Hash() { return sha256Hash; }
+    public Long getFileSize() { return fileSize; }
+    public void attachFile(String storageKey, String sha256Hash, long fileSize) {
+        this.storageKey = storageKey;
+        this.sha256Hash = sha256Hash;
+        this.fileSize = fileSize;
+    }
 }

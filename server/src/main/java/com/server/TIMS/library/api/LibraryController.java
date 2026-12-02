@@ -85,6 +85,24 @@ public class LibraryController {
         return service.checkClearance(request);
     }
 
+    @PostMapping("/reservations")
+    @PreAuthorize("hasAuthority('library:write')")
+    public LibraryDtos.ReservationResponse reserve(@Valid @RequestBody LibraryDtos.ReservationRequest request) {
+        return service.reserve(request);
+    }
+
+    @GetMapping("/reservations")
+    @PreAuthorize("hasAuthority('library:read')")
+    public org.springframework.data.domain.Page<LibraryDtos.ReservationResponse> reservations(Pageable pageable) {
+        return service.reservations(pageable);
+    }
+
+    @PostMapping("/reservations/{id}/cancel")
+    @PreAuthorize("hasAuthority('library:write')")
+    public LibraryDtos.ReservationResponse cancelReservation(@PathVariable UUID id) {
+        return service.cancelReservation(id);
+    }
+
     @GetMapping("/summary")
     @PreAuthorize("hasAuthority('library:read')")
     public LibraryDtos.Summary summary() { return service.summary(); }

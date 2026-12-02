@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import com.server.TIMS.library.domain.LibraryReservationStatus;
 
 public final class LibraryDtos {
     private LibraryDtos() {}
@@ -38,4 +39,11 @@ public final class LibraryDtos {
     public record Summary(long catalogueTitles, long availableCopies, long activeLoans, long overdueLoans) {}
     public record CopyStatusRequest(@NotNull LibraryCopyStatus status) {}
     public record BulkImportResult(int createdTitles, int createdCopies) {}
+    public record ReservationRequest(@NotBlank @Size(max = 30) String studentNumber,
+                                      @NotNull UUID catalogueItemId) {}
+    public record ReservationResponse(UUID id, UUID catalogueItemId, String title,
+                                      UUID studentId, String studentNumber, String studentName,
+                                      UUID copyId, String copyBarcode, LibraryReservationStatus status,
+                                      java.time.Instant requestedAt, java.time.Instant expiresAt,
+                                      java.time.Instant readyAt) {}
 }

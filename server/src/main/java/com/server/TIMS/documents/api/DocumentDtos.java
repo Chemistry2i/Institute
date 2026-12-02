@@ -34,5 +34,6 @@ public final class DocumentDtos {
 
     public record IssuedDocumentResponse(UUID id, String reference, UUID templateId, String templateName,
                                          int templateVersion, UUID studentId, String studentNumber,
-                                         String studentName, Instant issuedAt, TemplateResponse template) {}
+                                         String studentName, Instant issuedAt, TemplateResponse template,
+                                         String sha256Hash, Long fileSize) {}
 }

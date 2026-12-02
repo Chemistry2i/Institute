@@ -8,6 +8,7 @@ import com.server.TIMS.library.repository.LibraryCatalogueRepository;
 import com.server.TIMS.library.repository.LibraryClearanceRepository;
 import com.server.TIMS.library.repository.LibraryCopyRepository;
 import com.server.TIMS.library.repository.LibraryLoanRepository;
+import com.server.TIMS.library.repository.LibraryReservationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.repository.StudentRepository;
@@ -39,7 +40,8 @@ class LibraryServiceTest {
         LibraryCopyRepository copies = mock(LibraryCopyRepository.class);
         LibraryLoanRepository loans = mock(LibraryLoanRepository.class);
         LibraryService service = new LibraryService(mock(LibraryCatalogueRepository.class), copies, loans,
-            mock(LibraryClearanceRepository.class), students, mock(AuditService.class));
+            mock(LibraryClearanceRepository.class), students, mock(LibraryReservationRepository.class),
+            mock(AuditService.class));
         Student student = new Student("STU-1", "Alex", "Student", "alex@example.test", programmeId, 2025);
         LibraryCopy copy = new LibraryCopy(UUID.randomUUID(), "BC-1", "A1");
         copy.changeStatus(LibraryCopyStatus.ON_LOAN);

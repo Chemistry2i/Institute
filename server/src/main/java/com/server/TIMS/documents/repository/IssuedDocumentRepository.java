@@ -9,4 +9,5 @@ import java.util.UUID;
 
 public interface IssuedDocumentRepository extends JpaRepository<IssuedDocument, UUID> {
     Page<IssuedDocument> findAllByInstitutionIdOrderByIssuedAtDesc(UUID institutionId, Pageable pageable);
+    java.util.Optional<IssuedDocument> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

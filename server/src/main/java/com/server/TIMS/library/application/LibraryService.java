@@ -11,6 +11,9 @@ import com.server.TIMS.library.repository.LibraryCatalogueRepository;
 import com.server.TIMS.library.repository.LibraryClearanceRepository;
 import com.server.TIMS.library.repository.LibraryCopyRepository;
 import com.server.TIMS.library.repository.LibraryLoanRepository;
+import com.server.TIMS.library.repository.LibraryReservationRepository;
+import com.server.TIMS.library.domain.LibraryReservation;
+import com.server.TIMS.library.domain.LibraryReservationStatus;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.repository.StudentRepository;
@@ -22,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -35,15 +40,18 @@ public class LibraryService {
     private final LibraryClearanceRepository clearances;
     private final StudentRepository students;
     private final AuditService auditService;
+    private final LibraryReservationRepository reservations;
 
     public LibraryService(LibraryCatalogueRepository catalogue, LibraryCopyRepository copies,
                           LibraryLoanRepository loans, LibraryClearanceRepository clearances,
-                          StudentRepository students, AuditService auditService) {
+                          StudentRepository students, LibraryReservationRepository reservations,
+                          AuditService auditService) {
         this.catalogue = catalogue;
         this.copies = copies;
         this.loans = loans;
         this.clearances = clearances;
         this.students = students;
+        this.reservations = reservations;
         this.auditService = auditService;
     }
 
@@ -114,10 +122,24 @@ public class LibraryService {
         if (copy.getStatus() != LibraryCopyStatus.AVAILABLE) {
             throw new IllegalArgumentException("This copy is not available for checkout");
         }
+        LibraryReservation held = reservations.findAllByInstitutionIdAndCatalogueItemIdAndStatusOrderByRequestedAtAsc(
+                institutionId, copy.getCatalogueItemId(), LibraryReservationStatus.READY).stream()
+            .filter(reservation -> reservation.getStudentId().equals(student.getId())
+                && reservation.getCopyId() != null
+                && reservation.getCopyId().equals(copy.getId()))
+            .findFirst().orElse(null);
+        if (held == null) {
+            boolean titleReserved = !reservations.findAllByInstitutionIdAndCatalogueItemIdAndStatusOrderByRequestedAtAsc(
+                    institutionId, copy.getCatalogueItemId(), LibraryReservationStatus.PENDING).isEmpty();
+            if (titleReserved) {
+                throw new IllegalArgumentException("This copy is reserved; it can only be checked out through the reservation queue");
+            }
+        }
         LibraryLoan loan = new LibraryLoan(copy.getId(), student.getId(), LocalDate.now().plusDays(LOAN_DAYS));
         loan.assignInstitutionId(institutionId);
         copy.changeStatus(LibraryCopyStatus.ON_LOAN);
         loans.save(loan);
+        if (held != null) held.fulfill();
         auditService.record(currentActorId(), "CHECKOUT", "LIBRARY_LOAN", loan.getId().toString(),
             "Copy " + copy.getBarcode() + " checked out to " + student.getStudentNumber());
         return toLoanResponse(loan);
@@ -142,6 +164,9 @@ public class LibraryService {
             .orElseThrow(() -> new IllegalStateException("Loan copy is missing"));
         loan.markReturned();
         copy.changeStatus(LibraryCopyStatus.AVAILABLE);
+        reservations.findAllByInstitutionIdAndCatalogueItemIdAndStatusOrderByRequestedAtAsc(
+                institutionId, copy.getCatalogueItemId(), LibraryReservationStatus.PENDING).stream()
+            .findFirst().ifPresent(reservation -> reservation.markReady(copy.getId()));
         auditService.record(currentActorId(), "RETURN", "LIBRARY_LOAN", loanId.toString(), "Library copy returned");
         return toLoanResponse(loan);
     }
@@ -194,11 +219,72 @@ public class LibraryService {
             loans.countByInstitutionIdAndReturnedAtIsNullAndDueOnBefore(institutionId, LocalDate.now()));
     }
 
+    @Transactional
+    public LibraryDtos.ReservationResponse reserve(LibraryDtos.ReservationRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByStudentNumberIgnoreCaseAndInstitutionId(request.studentNumber().trim(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        LibraryCatalogueItem item = catalogue.findByIdAndInstitutionId(request.catalogueItemId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Catalogue title not found"));
+        if (reservations.existsByInstitutionIdAndCatalogueItemIdAndStudentIdAndStatusIn(
+            institutionId, item.getId(), student.getId(),
+            List.of(LibraryReservationStatus.PENDING, LibraryReservationStatus.READY))) {
+            throw new IllegalArgumentException("Student already has an active reservation for this title");
+        }
+        LibraryReservation reservation = new LibraryReservation(item.getId(), student.getId(),
+            Instant.now().plusSeconds(604800));
+        reservation.assignInstitutionId(institutionId);
+        reservations.save(reservation);
+        auditService.record(currentActorId(), "RESERVE", "LIBRARY_RESERVATION",
+            reservation.getId().toString(), "Reservation requested for " + item.getTitle());
+        return toReservationResponse(reservation);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LibraryDtos.ReservationResponse> reservations(Pageable pageable) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return reservations.findAllByInstitutionIdOrderByRequestedAtDesc(institutionId, pageable)
+            .map(this::toReservationResponse);
+    }
+
+    @Transactional
+    public LibraryDtos.ReservationResponse cancelReservation(UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        LibraryReservation reservation = reservations.findByIdAndInstitutionIdForUpdate(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Library reservation not found"));
+        if (reservation.getStatus() == LibraryReservationStatus.FULFILLED
+            || reservation.getStatus() == LibraryReservationStatus.CANCELLED
+            || reservation.getStatus() == LibraryReservationStatus.EXPIRED) {
+            throw new IllegalArgumentException("Reservation cannot be cancelled in its current state");
+        }
+        reservation.cancel();
+        auditService.record(currentActorId(), "CANCEL", "LIBRARY_RESERVATION", id.toString(),
+            "Library reservation cancelled");
+        return toReservationResponse(reservation);
+    }
+
     private LibraryDtos.CatalogueResponse toCatalogueResponse(LibraryCatalogueItem item) {
         UUID institutionId = TenantContext.requireInstitutionId();
         return new LibraryDtos.CatalogueResponse(item.getId(), item.getTitle(), item.getAuthor(), item.getIsbn(),
             item.getPublisher(), item.getSubject(), item.getPublicationYear(),
             copies.countByInstitutionIdAndCatalogueItemIdAndStatus(institutionId, item.getId(), LibraryCopyStatus.AVAILABLE));
+    }
+
+    private LibraryDtos.ReservationResponse toReservationResponse(LibraryReservation reservation) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        LibraryCatalogueItem item = catalogue.findByIdAndInstitutionId(reservation.getCatalogueItemId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Reservation catalogue title is missing"));
+        Student student = students.findByIdAndInstitutionId(reservation.getStudentId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Reservation student is missing"));
+        String copyBarcode = null;
+        if (reservation.getCopyId() != null) {
+            copyBarcode = copies.findByIdAndInstitutionId(reservation.getCopyId(), institutionId)
+                .map(LibraryCopy::getBarcode).orElse(null);
+        }
+        return new LibraryDtos.ReservationResponse(reservation.getId(), item.getId(), item.getTitle(),
+            student.getId(), student.getStudentNumber(), student.getFirstName() + " " + student.getLastName(),
+            reservation.getCopyId(), copyBarcode, reservation.getStatus(), reservation.getRequestedAt(),
+            reservation.getExpiresAt(), reservation.getReadyAt());
     }
 
     private LibraryDtos.CopyResponse toCopyResponse(LibraryCopy copy) {

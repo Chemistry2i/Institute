@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { jsPDF } from 'jspdf'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
 import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, ShieldCheck } from 'lucide-react'
-import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
+import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, ErrorState, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
@@ -178,6 +177,9 @@ function CopiesPanel({ item, onChanged }: { item: ApiLibraryCatalogue; onChanged
 
 function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   const [result, setResult] = useState<ApiPage<ApiLibraryLoan> | null>(null)
+  const [reservations, setReservations] = useState<ApiPage<ApiLibraryReservation> | null>(null)
+  const [reservationStudent, setReservationStudent] = useState('')
+  const [reservationTitle, setReservationTitle] = useState('')
   const [page, setPage] = useState(0)
   const [studentNumber, setStudentNumber] = useState('')
   const [barcode, setBarcode] = useState('')
@@ -185,6 +187,12 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   useEffect(() => { void admissionsApi.libraryLoans(page, pageSize, overdueOnly).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page, overdueOnly])
+  useEffect(() => {
+    if (overdueOnly) return
+    void admissionsApi.libraryReservations(0, pageSize)
+      .then(setReservations)
+      .catch((reason: unknown) => setError(messageOf(reason)))
+  }, [refreshKey, overdueOnly])
   const visibleLoans = useMemo(() => result?.content ?? [], [result])
   const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -205,8 +213,28 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
       toast.success(action === 'return' ? 'Book returned.' : 'Loan renewed.')
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
+  const reserve = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await admissionsApi.reserveLibraryCopy(reservationTitle, reservationStudent)
+      setReservationStudent('')
+      setReservationTitle('')
+      setRefreshKey((value) => value + 1)
+      toast.success('Library reservation queued.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const cancelReservation = async (reservation: ApiLibraryReservation) => {
+    setBusy(true)
+    try {
+      await admissionsApi.cancelLibraryReservation(reservation.id)
+      setRefreshKey((value) => value + 1)
+      toast.success('Library reservation cancelled.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
   return <div>
     {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={checkout}><div><strong>Check out a copy</strong><small>Student number and physical copy barcode are required.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><input value={barcode} onChange={(event) => setBarcode(event.target.value)} placeholder="Copy barcode" required /><Button type="submit" loading={busy}>Check out</Button></form></Card>}
+    {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={reserve}><div><strong>Reserve a title</strong><small>Enter the catalogue title UUID and student number.</small></div><input value={reservationTitle} onChange={(event) => setReservationTitle(event.target.value)} placeholder="Catalogue title ID" required /><input value={reservationStudent} onChange={(event) => setReservationStudent(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy}>Reserve</Button></form></Card>}
     {error && <ErrorState title="Library action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     {!result ? <TableSkeleton rows={5} columns={6} label="Loading circulation records" /> :
       <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{overdueOnly ? 'Overdue days are tracked; monetary fines require an institution policy and finance integration.' : 'Open loans, due dates, and borrower actions.'}</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
@@ -214,6 +242,7 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
           {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 5 : 6} message={overdueOnly ? 'No overdue loans.' : 'No active loans.'} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
         </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} />
       </Card>}
+    {!overdueOnly && reservations && <Card className="live-table-card"><div className="live-table-heading"><div><h2>Reservation queue</h2><p>Pending holds are promoted to ready when a copy is returned.</p></div></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Student</th><th>Status</th><th>Assigned copy</th><th>Requested</th><th>Actions</th></tr></thead><tbody>{reservations.content.length ? reservations.content.map((reservation) => <tr key={reservation.id}><td>{reservation.title}</td><td>{reservation.studentName}<small>{reservation.studentNumber}</small></td><td><Badge tone={reservation.status === 'READY' ? 'success' : reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED' ? 'danger' : 'neutral'}>{reservation.status}</Badge></td><td>{reservation.copyBarcode ?? '—'}</td><td>{new Date(reservation.requestedAt).toLocaleString()}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancelReservation(reservation)}>Cancel</Button> : '—'}</td></tr>) : <TableEmptyRow colSpan={6} message="No library reservations." />}</tbody></table></div></Card>}
   </div>
 }
 
@@ -306,7 +335,7 @@ export function OfficialDocumentTemplates() {
     setBusy(true)
     try {
       const document = await admissionsApi.issueDocument(selectedTemplate.id, studentNumber)
-      createOfficialPdf(document)
+      await downloadIssuedDocument(document)
       setStudentNumber('')
       setRefreshKey((value) => value + 1)
       toast.success(`Issued ${document.reference}; PDF downloaded.`)
@@ -332,7 +361,7 @@ export function OfficialDocumentTemplates() {
       </div>
     </div>
     <Card className="live-table-card document-issued-table"><div className="live-table-heading"><div><h2>Issued document register</h2><p>Issuance records are stored with the published template version and student identity snapshot.</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print register</Button></div>
-      {!issued ? <TableSkeleton rows={4} columns={4} label="Loading issued documents" /> : <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Document</th><th>Student</th><th>Issued</th><th>PDF</th></tr></thead><tbody>{issued.length === 0 ? <TableEmptyRow colSpan={5} message="No official documents have been issued." /> : issued.map((document) => <tr key={document.id}><td>{document.reference}</td><td>{document.templateName} · v{document.templateVersion}</td><td>{document.studentName}<small>{document.studentNumber}</small></td><td>{new Date(document.issuedAt).toLocaleString()}</td><td><Button size="sm" variant="outline" onClick={() => createOfficialPdf(document)}><ArrowDownToLine size={13} /> Download</Button></td></tr>)}</tbody></table></div>}
+      {!issued ? <TableSkeleton rows={4} columns={4} label="Loading issued documents" /> : <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Document</th><th>Student</th><th>Issued</th><th>PDF</th></tr></thead><tbody>{issued.length === 0 ? <TableEmptyRow colSpan={5} message="No official documents have been issued." /> : issued.map((document) => <tr key={document.id}><td>{document.reference}</td><td>{document.templateName} · v{document.templateVersion}</td><td>{document.studentName}<small>{document.studentNumber}</small></td><td>{new Date(document.issuedAt).toLocaleString()}</td><td><Button size="sm" variant="outline" onClick={() => void downloadIssuedDocument(document)}><ArrowDownToLine size={13} /> Download</Button></td></tr>)}</tbody></table></div>}
     </Card>
   </section>
 }
@@ -348,71 +377,22 @@ function DocumentPreview({ template, studentName, studentNumber, reference }: { 
   </article>
 }
 
-function createOfficialPdf(issue: ApiIssuedDocument) {
-  const template = issue.template
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const width = doc.internal.pageSize.getWidth()
-  const margin = 20
-  const body = renderBody(template.bodyText, {
-    studentName: issue.studentName,
-    studentNumber: issue.studentNumber,
-    issuedDate: new Date(issue.issuedAt).toLocaleDateString(),
-    documentReference: issue.reference,
-  })
-  doc.setFillColor(23, 74, 132)
-  doc.roundedRect(margin, 17, 15, 15, 3, 3, 'F')
-  doc.setTextColor(255, 255, 255)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.text(template.institutionName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase(), margin + 7.5, 26.5, { align: 'center' })
-  doc.setTextColor(31, 48, 67)
-  doc.setFontSize(15)
-  doc.text(template.institutionName, margin + 21, 22)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
-  if (template.institutionAddress) doc.text(template.institutionAddress, margin + 21, 28)
-  if (template.headerText) doc.text(template.headerText, margin + 21, 33)
-  doc.setDrawColor(22, 133, 107)
-  doc.setLineWidth(1)
-  doc.line(margin, 39, width - margin, 39)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.text(`REFERENCE: ${issue.reference}`, margin, 49)
-  doc.setFontSize(15)
-  const titleLines = doc.splitTextToSize(template.documentTitle, width - margin * 2)
-  doc.text(titleLines, margin, 60)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(11)
-  const lines = doc.splitTextToSize(body, width - margin * 2)
-  const lineHeight = 6.5
-  let cursorY = 60 + titleLines.length * 7 + 10
-  for (const line of lines) {
-    if (cursorY > 255) {
-      doc.addPage()
-      cursorY = 25
-    }
-    doc.text(line, margin, cursorY)
-    cursorY += lineHeight
+async function downloadIssuedDocument(issue: ApiIssuedDocument) {
+  try {
+    const blob = await admissionsApi.downloadIssuedDocument(issue.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${issue.reference}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  } catch (reason) {
+    toast.error(reason instanceof Error ? reason.message : 'The issued PDF could not be downloaded.')
   }
-  let signatureY = cursorY + 18
-  if (signatureY > 263) {
-    doc.addPage()
-    signatureY = 40
-  }
-  doc.setDrawColor(130, 145, 160)
-  doc.line(margin, signatureY, margin + 65, signatureY)
-  doc.setFontSize(10)
-  doc.text(template.signatureLabel, margin, signatureY + 6)
-  doc.setFontSize(8)
-  doc.setTextColor(90, 105, 120)
-  const pageCount = doc.internal.getNumberOfPages()
-  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-    doc.setPage(pageNumber)
-    doc.text(template.footerText || 'Official institution document', margin, 282)
-    doc.text(`${issue.reference} · Page ${pageNumber} of ${pageCount}`, width - margin, 282, { align: 'right' })
-  }
-  doc.save(`${issue.reference}.pdf`)
 }
+
 
 function renderBody(template: string, values: Record<string, string>) {
   return template.replace(/\{\{(studentName|studentNumber|issuedDate|documentReference)\}\}/g, (_match, key: string) => values[key] ?? '')

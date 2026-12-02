@@ -60,6 +60,30 @@ public class DocumentStorageService {
         } catch (IOException exception) {
             throw new IllegalStateException("The replaced document could not be removed", exception);
         }
+
+        public StoredDocument storePdf(String originalName, byte[] content) {
+            if (content == null || content.length == 0) {
+                throw new IllegalArgumentException("PDF content is empty");
+            }
+            if (content.length > 10_000_000) {
+                throw new IllegalArgumentException("Issued PDFs must be no larger than 10 MB");
+            }
+            if (content.length < 5 || content[0] != '%' || content[1] != 'P'
+                || content[2] != 'D' || content[3] != 'F' || content[4] != '-') {
+                throw new IllegalArgumentException("Generated file is not a PDF");
+            }
+            String key = UUID.randomUUID() + ".pdf";
+            try {
+                Files.createDirectories(root);
+                Files.write(root.resolve(key), content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            } catch (IOException exception) {
+                throw new IllegalStateException("The issued PDF could not be stored", exception);
+            }
+            String safeName = (originalName == null ? "issued-document.pdf" : originalName)
+                .replaceAll("[\\p{Cntrl}]", "");
+            if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
+            return new StoredDocument(key, safeName, "application/pdf", content.length);
+        }
     }
 
     private String extension(String originalName) {

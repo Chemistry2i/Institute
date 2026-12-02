@@ -274,6 +274,12 @@ export type ApiLibraryLoan = {
 }
 export type ApiLibraryClearance = { id: string; studentNumber: string; studentName: string; status: string; reason: string; checkedAt: string }
 export type ApiLibrarySummary = { catalogueTitles: number; availableCopies: number; activeLoans: number; overdueLoans: number }
+export type ApiLibraryReservation = {
+  id:string; catalogueItemId:string; title:string; studentId:string; studentNumber:string
+  studentName:string; copyId:string|null; copyBarcode:string|null
+  status:'PENDING'|'READY'|'FULFILLED'|'CANCELLED'|'EXPIRED'
+  requestedAt:string; expiresAt:string; readyAt:string|null
+}
 export type ApiDocumentTemplate = {
   id: string
   templateKey: string
@@ -300,6 +306,8 @@ export type ApiIssuedDocument = {
   studentName: string
   issuedAt: string
   template: ApiDocumentTemplate
+  sha256Hash: string | null
+  fileSize: number | null
 }
 
 function pageParams(page: number, size: number, sort?: string) {
@@ -943,6 +951,26 @@ export const admissionsApi = {
   },
   issuedDocuments(page = 0, size = 50) {
     return request<ApiPage<ApiIssuedDocument>>(`/documents/issued?${pageParams(page, size, 'issuedAt,desc')}`)
+  },
+  libraryReservations(page = 0, size = 25) {
+    return request<ApiPage<ApiLibraryReservation>>(`/library/reservations?${pageParams(page, size, 'requestedAt,desc')}`)
+  },
+  reserveLibraryCopy(catalogueItemId: string, studentNumber: string) {
+    return request<ApiLibraryReservation>('/library/reservations', {
+      method:'POST',
+      body:JSON.stringify({catalogueItemId, studentNumber}),
+    })
+  },
+  cancelLibraryReservation(id: string) {
+    return request<ApiLibraryReservation>(`/library/reservations/${encodeURIComponent(id)}/cancel`, {method:'POST'})
+  },
+  async downloadIssuedDocument(id: string) {
+    const headers = new Headers({ 'X-Institution-Code': institutionCode })
+    const staffToken = getStaffToken()
+    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
+    const response = await fetch(`${apiBaseUrl}/documents/issued/${encodeURIComponent(id)}/file`, { headers })
+    if (!response.ok) throw new Error('The issued PDF could not be downloaded')
+    return response.blob()
   },
 }
 
