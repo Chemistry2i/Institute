@@ -165,7 +165,9 @@ The current institutional report is aggregate-only. Do not use it as student, le
 ### Parent/sponsor and student self-service
 
 - [x] Student identity-to-user relationship with explicit, audited link/unlink, active verified account, exact email match, and tenant constraints
-- [ ] Parent/sponsor relationship and consent model
+- [x] Parent/sponsor relationship and consent APIs with explicit student consent, decline, revocation, and tenant-scoped sponsor views
+- [ ] Parent/sponsor relationship management and consent UI
+- [ ] Notify students when a sponsor consent request is created
 - [ ] Student profile update workflow
 - [ ] Student registration/result/statement read APIs
 - [ ] Student official-document request workflow

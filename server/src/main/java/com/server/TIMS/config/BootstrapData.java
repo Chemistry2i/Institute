@@ -43,6 +43,7 @@ public class BootstrapData {
             Map.entry("student:read", "Read student records"),
             Map.entry("student:write", "Manage student records"),
             Map.entry("student:account:link", "Link and unlink verified student accounts"),
+            Map.entry("student:sponsor:manage", "Request and view student sponsor relationships"),
             Map.entry("student:lifecycle:approve", "Approve student lifecycle requests"),
             Map.entry("student:documents:verify", "Verify student documents"),
             Map.entry("academic:read", "Read academic structure"),
@@ -107,7 +108,8 @@ public class BootstrapData {
         Role studentRegistrar = roles.findById("STUDENT_REGISTRAR")
             .orElseGet(() -> roles.save(new Role("STUDENT_REGISTRAR", "Student records and lifecycle requests")));
         studentRegistrar.getPermissions().addAll(permissions.findAllById(
-            java.util.List.of("student:read", "student:write", "student:account:link", "academic:read")));
+            java.util.List.of("student:read", "student:write", "student:account:link",
+                "student:sponsor:manage", "academic:read")));
         roles.save(studentRegistrar);
 
         Role studentDocumentVerifier = roles.findById("STUDENT_DOCUMENT_VERIFIER")
