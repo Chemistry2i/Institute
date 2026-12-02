@@ -242,6 +242,30 @@ export type ApiStudentProfile = {
   phone:string|null; dateOfBirth:string|null; gender:string|null; address:string|null
   nextOfKinName:string|null; nextOfKinRelationship:string|null; nextOfKinPhone:string|null; nextOfKinEmail:string|null
 }
+export type ApiSponsorRelationshipType = 'PARENT' | 'GUARDIAN' | 'SPONSOR' | 'OTHER'
+export type ApiSponsorConsentStatus = 'PENDING' | 'CONSENTED' | 'DECLINED' | 'REVOKED'
+export type ApiSponsorRelationship = {
+  id: string
+  studentId: string
+  studentName: string
+  sponsorAccountId: string
+  sponsorName: string
+  sponsorEmail: string
+  relationshipType: ApiSponsorRelationshipType
+  status: ApiSponsorConsentStatus
+  requestedAt: string
+  consentedAt: string | null
+}
+export type ApiSponsoredStudent = {
+  relationshipId: string
+  studentId: string
+  studentNumber: string
+  firstName: string
+  lastName: string
+  programmeId: string
+  relationshipType: ApiSponsorRelationshipType
+  consentedAt: string
+}
 export type ApiStudentLifecycleRequest = {
   id:string; studentId:string; studentNumber:string; studentName:string; type:ApiStudentLifecycleType
   targetProgrammeId:string|null; effectiveOn:string; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'
@@ -838,6 +862,28 @@ export const admissionsApi = {
   myStudentProfile() { return request<ApiStudentProfile>('/students/me/profile') },
   updateMyStudentProfile(payload:Omit<ApiStudentProfile,'studentId'|'studentNumber'|'firstName'|'lastName'|'email'>) {
     return request<ApiStudentProfile>('/students/me/profile',{method:'PUT',body:JSON.stringify(payload)})
+  },
+  mySponsorRelationships() {
+    return request<ApiSponsorRelationship[]>('/students/me/sponsors')
+  },
+  requestMySponsorRelationship(payload: {
+    sponsorEmail: string
+    relationshipType: ApiSponsorRelationshipType
+    reason: string
+  }) {
+    return request<ApiSponsorRelationship>('/students/me/sponsors', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  decideMySponsorRelationship(id: string, decision: 'CONSENT' | 'DECLINE' | 'REVOKE', reason = '') {
+    return request<ApiSponsorRelationship>(`/students/me/sponsors/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, reason }),
+    })
+  },
+  mySponsoredStudents() {
+    return request<ApiSponsoredStudent[]>('/sponsors/me/students')
   },
   studentAccountCandidates(id:string) {
     return request<ApiStudentAccountCandidate[]>(`/students/${encodeURIComponent(id)}/account-candidates`)

@@ -29,6 +29,13 @@ public class SponsorRelationshipController {
         return sponsorRelationships.requestConsent(studentId, request);
     }
 
+    @PostMapping("/students/me/sponsors")
+    @PreAuthorize("hasAuthority('student:sponsor:self:manage')")
+    public SponsorRelationshipDtos.RelationshipResponse requestForCurrentStudent(
+        @Valid @RequestBody SponsorRelationshipDtos.Request request) {
+        return sponsorRelationships.requestConsentForCurrentStudent(request);
+    }
+
     @GetMapping("/students/{studentId}/sponsors")
     @PreAuthorize("hasAuthority('student:sponsor:manage')")
     public List<SponsorRelationshipDtos.RelationshipResponse> forStudent(@PathVariable UUID studentId) {
@@ -36,13 +43,13 @@ public class SponsorRelationshipController {
     }
 
     @GetMapping("/students/me/sponsors")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAuthority('student:sponsor:self:manage')")
     public List<SponsorRelationshipDtos.RelationshipResponse> mySponsorRequests() {
         return sponsorRelationships.forCurrentStudent();
     }
 
     @PostMapping("/students/me/sponsors/{relationshipId}/decision")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAuthority('student:sponsor:self:manage')")
     public SponsorRelationshipDtos.RelationshipResponse decide(
         @PathVariable UUID relationshipId,
         @Valid @RequestBody SponsorRelationshipDtos.DecisionRequest request) {
@@ -50,7 +57,7 @@ public class SponsorRelationshipController {
     }
 
     @GetMapping("/sponsors/me/students")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAuthority('student:sponsor:self:read')")
     public List<SponsorRelationshipDtos.SponsoredStudentResponse> sponsoredStudents() {
         return sponsorRelationships.forCurrentSponsor();
     }

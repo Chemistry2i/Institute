@@ -13,6 +13,7 @@ import {
   institutionDefaults,
   navigationItems,
   registrationItems,
+  sponsorSelfServiceItems,
   studentSelfServiceItems,
   studentManagementItems,
   timetablingItems,
@@ -42,7 +43,12 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
   const { can } = useAppContext()
   const navigate = useNavigate()
   const ModulesDisclosure = modulesOpen ? Minus : Plus
-  const visibleMain = (role === 'Student' ? studentSelfServiceItems : navigationItems)
+  const selfServiceItems = role === 'Student'
+    ? studentSelfServiceItems
+    : role === 'Parent / Sponsor'
+      ? sponsorSelfServiceItems
+      : navigationItems
+  const visibleMain = selfServiceItems
     .filter((item) => can(item.permission))
   const visibleAdmin = adminNavigationItems.filter((item) => can(item.permission))
 

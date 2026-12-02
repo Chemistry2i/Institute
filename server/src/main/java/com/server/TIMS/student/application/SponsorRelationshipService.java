@@ -77,6 +77,14 @@ public class SponsorRelationshipService {
         return toRelationshipResponse(relationship, student, sponsor);
     }
 
+    @Transactional
+    public SponsorRelationshipDtos.RelationshipResponse requestConsentForCurrentStudent(
+        SponsorRelationshipDtos.Request request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = currentStudent(institutionId);
+        return requestConsent(student.getId(), request);
+    }
+
     @Transactional(readOnly = true)
     public List<SponsorRelationshipDtos.RelationshipResponse> forStudent(UUID studentId) {
         UUID institutionId = TenantContext.requireInstitutionId();

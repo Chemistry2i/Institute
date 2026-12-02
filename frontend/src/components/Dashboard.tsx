@@ -90,7 +90,7 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
     ],
   },
   'Parent / Sponsor': {
-    title: 'Sponsor workspace', description: 'Review linked student account information and sponsorship activity.',
+    title: 'Sponsor workspace', description: 'Review students who have explicitly consented to share their relationship with you.',
     metrics: [
       { label: 'Linked accounts', value: '1', detail: 'Explicitly linked students', icon: UsersRound, tone: 'blue' },
       { label: 'Balance due', value: 'UGX 680K', detail: 'Current account preview', icon: CreditCard, tone: 'amber' },
@@ -98,7 +98,7 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
       { label: 'Statements ready', value: '1', detail: 'Available for review', icon: FileTextIcon, tone: 'purple' },
     ],
     queue: [{ label: 'Fee statement', status: 'Ready' }, { label: 'Payment confirmation', status: 'Posted' }],
-    actions: [{ label: 'Open linked account', href: '/finance/accounts', permission: 'finance.view', icon: CreditCard }],
+    actions: [{ label: 'View linked students', href: '/sponsor/students', permission: 'student:sponsor:self:read', icon: UsersRound }],
   },
   Lecturer: {
     title: 'Teaching workspace', description: 'Prioritize teaching delivery, assessment, and assigned student work.',
@@ -207,19 +207,23 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
         { label: 'View my finance statement', href: '/student/finance', permission: 'finance:self:read', icon: CreditCard },
         { label: 'Request official documents', href: '/student/documents', permission: 'documents:self:request', icon: FileTextIcon },
         { label: 'Upload my documents', href: '/student/uploads', permission: 'student:self:documents', icon: FileTextIcon },
+        { label: 'Manage sponsor relationships', href: '/student/sponsors', permission: 'student:sponsor:self:manage', icon: UsersRound },
         { label: 'Update my profile', href: '/student/profile', permission: 'student:self:profile:read', icon: UserRound },
         { label: 'Manage notification preferences', href: '/student/notifications', permission: 'communications:self:preferences', icon: ShieldCheck },
       ]
+      : []
+    const sponsorActions: RoleWorkspaceConfig['actions'] = role === 'Parent / Sponsor'
+      ? [{ label: 'View linked students', href: '/sponsor/students', permission: 'student:sponsor:self:read', icon: UsersRound }]
       : []
     return {
       ...config,
       metrics,
       queue: [],
-      actions: studentActions,
+      actions: role === 'Student' ? studentActions : sponsorActions,
       queueMessage: role === 'Student'
         ? 'Your courses, attendance, marks, and account require a verified student-account link.'
         : role === 'Parent / Sponsor'
-          ? 'Linked-student records require an approved relationship and consent.'
+          ? 'Only students with an active, consented relationship can be shown here.'
           : role === 'Lecturer'
             ? 'Assigned classes, attendance, and marks require lecturer-scoped assignments.'
             : role === 'Class Tutor'
@@ -228,7 +232,7 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
       actionsMessage: role === 'Student'
         ? 'Review registrations, add courses or request drops, view published results, check your finance statement, request official documents, upload documents for review, update your profile, or manage email notification preferences.'
         : role === 'Parent / Sponsor'
-          ? 'Sponsor pages are unavailable until a student relationship and consent are verified.'
+          ? 'View the students who have consented to share with your account. Students control relationship requests and consent.'
           : role === 'Lecturer'
             ? 'Teaching actions will appear when assigned-offering permissions are enforced by the server.'
             : role === 'Class Tutor'

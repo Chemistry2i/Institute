@@ -37,6 +37,8 @@ export type Permission =
   | 'student:self:read'
   | 'student:self:registration:write'
   | 'student:self:documents'
+  | 'student:sponsor:self:manage'
+  | 'student:sponsor:self:read'
   | 'finance:self:read'
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
@@ -206,8 +208,14 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
   { label: 'My uploads', href: '/student/uploads', icon: UploadCloud, permission: 'student:self:documents' },
+  { label: 'Sponsor relationships', href: '/student/sponsors', icon: UsersRound, permission: 'student:sponsor:self:manage' },
   { label: 'My profile', href: '/student/profile', icon: UserRound, permission: 'student:self:profile:read' },
   { label: 'Notification preferences', href: '/student/notifications', icon: Bell, permission: 'communications:self:preferences' },
+]
+
+export const sponsorSelfServiceItems: NavigationItem[] = [
+  { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'My linked students', href: '/sponsor/students', icon: UsersRound, permission: 'student:sponsor:self:read' },
 ]
 
 export const studentManagementItems = [
@@ -489,7 +497,7 @@ export const roles: RoleTemplate[] = [
     color: '#64748B',
     permissions: ['dashboard.view', 'student:self:read',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
-      'communications:self:preferences'],
+      'communications:self:preferences', 'student:sponsor:self:manage'],
   },
 ]
 
@@ -514,7 +522,7 @@ roles.push(
   { name: 'Procurement Officer', shortName: 'PO', description: 'Suppliers, requisitions, stock movements, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'reports.view'] },
   { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'reports.view', 'audit.read'] },
   { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and support referrals.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'welfare.view'] },
-  { name: 'Parent / Sponsor', shortName: 'PS', description: 'Limited, explicitly linked student and fee visibility.', color: '#64748B', permissions: ['dashboard.view', 'finance.view'] },
+  { name: 'Parent / Sponsor', shortName: 'PS', description: 'Read-only access to students who have explicitly consented to share.', color: '#64748B', permissions: ['dashboard.view', 'student:sponsor:self:read'] },
 )
 
 export const students: StudentRecord[] = [
@@ -641,6 +649,8 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/finance': { eyebrow: 'My account', title: 'Finance statement and receipts', description: 'Review your account balance, posted activity, and recorded payment receipts.' },
   '/student/documents': { eyebrow: 'My documents', title: 'Official document requests', description: 'Request published official documents and track review, issuance, and secure downloads.' },
   '/student/uploads': { eyebrow: 'My documents', title: 'Uploaded documents', description: 'Upload your own documents and track verification status and reviewer feedback.' },
+  '/student/sponsors': { eyebrow: 'My account', title: 'Sponsor relationships', description: 'Request sponsor links and manage the consent you have granted.' },
+  '/sponsor/students': { eyebrow: 'Sponsor access', title: 'My linked students', description: 'View student identities that have explicitly consented to share with your account.' },
   '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose whether institutional email notifications may be queued for your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },

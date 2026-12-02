@@ -47,6 +47,8 @@ public class BootstrapData {
             Map.entry("student:self:documents", "Upload and read the authenticated student's own documents"),
             Map.entry("student:self:profile:read", "Read the authenticated student's own profile"),
             Map.entry("student:self:profile:write", "Update the authenticated student's contact profile"),
+            Map.entry("student:sponsor:self:manage", "Manage sponsor requests and consent for the authenticated student"),
+            Map.entry("student:sponsor:self:read", "Read students linked to the authenticated sponsor account"),
             Map.entry("student:account:link", "Link and unlink verified student accounts"),
             Map.entry("student:sponsor:manage", "Request and view student sponsor relationships"),
             Map.entry("student:lifecycle:approve", "Approve student lifecycle requests"),
@@ -119,8 +121,15 @@ public class BootstrapData {
             java.util.List.of("student:self:read", "student:self:registration:write",
                 "student:self:documents",
                 "student:self:profile:read", "student:self:profile:write",
+                "student:sponsor:self:manage",
                 "finance:self:read", "documents:self:request", "communications:self:preferences")));
         roles.save(student);
+
+        Role parentSponsor = roles.findById("PARENT_SPONSOR")
+            .orElseGet(() -> roles.save(new Role("PARENT_SPONSOR", "Read students who have explicitly consented to share with this sponsor")));
+        parentSponsor.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("student:sponsor:self:read")));
+        roles.save(parentSponsor);
 
         Role auditor = roles.findById("AUDITOR")
             .orElseGet(() -> roles.save(new Role("AUDITOR", "Read-only audit and compliance review")));

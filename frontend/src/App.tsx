@@ -49,6 +49,7 @@ import { StudentFinancePage } from './components/StudentFinance'
 import { StudentOfficialDocumentsPage } from './components/StudentOfficialDocuments'
 import { StudentDocumentUploadsPage } from './components/StudentDocumentUploads'
 import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
+import { StudentSponsorRelationshipsPage, SponsorStudentsPage } from './components/StudentSponsors'
 import { AcademicStructureRoute } from './components/AcademicStructure'
 import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
 import { ModuleLanding, OperationalModuleRoute } from './components/OperationalModule'
@@ -276,7 +277,7 @@ function Shell() {
       if (!active) return
       setCurrentUser(user)
       setProfileError('')
-      const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/ /g, '_').replace(/\//g, '_')))
+      const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
       if (backendRole) setRole(backendRole.name)
     }).catch((error: unknown) => {
       if (!active) return
@@ -436,6 +437,8 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/student/finance" element={<StudentFinancePage />} />
     <Route path="/student/documents" element={<StudentOfficialDocumentsPage />} />
     <Route path="/student/uploads" element={<StudentDocumentUploadsPage />} />
+    <Route path="/student/sponsors" element={<StudentSponsorRelationshipsPage />} />
+    <Route path="/sponsor/students" element={<SponsorStudentsPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
