@@ -4,7 +4,7 @@ import { useAppContext } from '../app-context'
 import { activities, adminNavigationItems, enrolmentData, facultyData, moduleKpis, moduleRows, navigationItems, type Permission, type RoleName } from '../data'
 import { demoDataChangedEvent, readModuleRows } from '../demo-store'
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UsersRound, Zap } from 'lucide-react'
+import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UserRound, UsersRound, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiInstitutionReport } from '../admissions-api'
 
@@ -200,7 +200,10 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
   }))
   if (!report || personalScopeRoles.includes(role)) {
     const studentActions: RoleWorkspaceConfig['actions'] = role === 'Student'
-      ? [{ label: 'Manage notification preferences', href: '/student/notifications', permission: 'communications:self:preferences', icon: ShieldCheck }]
+      ? [
+        { label: 'Update my profile', href: '/student/profile', permission: 'student:self:profile:read', icon: UserRound },
+        { label: 'Manage notification preferences', href: '/student/notifications', permission: 'communications:self:preferences', icon: ShieldCheck },
+      ]
       : []
     return {
       ...config,
@@ -217,7 +220,7 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
               ? 'Tutor groups and support queues require tutor-scoped assignments.'
               : 'Institution metrics could not be loaded.',
       actionsMessage: role === 'Student'
-        ? 'Manage your email notification preference from this workspace.'
+        ? 'Open your student profile or manage email notification preferences.'
         : role === 'Parent / Sponsor'
           ? 'Sponsor pages are unavailable until a student relationship and consent are verified.'
           : role === 'Lecturer'

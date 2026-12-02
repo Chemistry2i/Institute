@@ -42,6 +42,7 @@ import {
 import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
 import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './app-context'
 import { Dashboard } from './components/Dashboard'
+import { StudentSelfProfilePage } from './components/StudentSelfProfile'
 import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
 import { AcademicStructureRoute } from './components/AcademicStructure'
 import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
@@ -425,6 +426,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
   return <AnimatePresence mode="wait">
     <motion.div key={location.pathname} className="route-content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.2, ease: 'easeOut' }}><Routes location={location}>
     <Route path="/" element={<Dashboard />} />
+    <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />

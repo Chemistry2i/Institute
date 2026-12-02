@@ -81,7 +81,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ### 5. Student self-service UI
 
-- [ ] Student-owned profile editing
+- [x] Student-owned contact and next-of-kin profile editing UI backed by the self-service API
 - [ ] Student course registration UI
 - [ ] Student results and transcript view
 - [ ] Student finance statement and receipt view
