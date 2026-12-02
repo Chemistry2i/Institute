@@ -43,6 +43,9 @@ public class BootstrapData {
             Map.entry("academic:write", "Manage academic structure"),
             Map.entry("registration:read", "Read course registrations"),
             Map.entry("registration:write", "Manage course registrations"),
+            Map.entry("finance:read", "Read invoices, payments, and student accounts"),
+            Map.entry("finance:write", "Manage billing, payment allocation, refunds, and reconciliation"),
+            Map.entry("finance:approve", "Approve financial adjustments, refunds, and payment reversals"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -81,6 +84,16 @@ public class BootstrapData {
             .orElseGet(() -> roles.save(new Role("DOCUMENT_OFFICER", "Official document templates and issuance")));
         documentOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of("documents:read", "documents:write")));
         roles.save(documentOfficer);
+
+        Role financeOfficer = roles.findById("FINANCE_OFFICER")
+            .orElseGet(() -> roles.save(new Role("FINANCE_OFFICER", "Finance and student accounts")));
+        financeOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of("finance:read", "finance:write")));
+        roles.save(financeOfficer);
+
+        Role financeController = roles.findById("FINANCE_CONTROLLER")
+            .orElseGet(() -> roles.save(new Role("FINANCE_CONTROLLER", "Financial approvals and oversight")));
+        financeController.getPermissions().addAll(permissions.findAllById(java.util.List.of("finance:read", "finance:approve")));
+        roles.save(financeController);
 
         if (adminEmail.isBlank() && adminPassword.isBlank()) {
             if (!users.existsByRoles_Name("SUPER_ADMINISTRATOR")) {

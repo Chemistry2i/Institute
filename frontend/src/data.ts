@@ -34,6 +34,7 @@ export type Permission =
   | 'attendance.view'
   | 'examinations.view'
   | 'finance.view'
+  | 'finance.approve'
   | 'scholarships.view'
   | 'learning.view'
   | 'library.view'
@@ -64,6 +65,7 @@ export type RoleName =
   | 'Programme Coordinator'
   | 'Examination Officer'
   | 'Finance Officer'
+  | 'Finance Controller'
   | 'Accounts Officer'
   | 'Scholarship Officer'
   | 'Human Resources Officer'
@@ -378,7 +380,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'SA',
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
-    permissions: navigationItems.concat(adminNavigationItems).map((item) => item.permission),
+    permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission).concat('finance.approve'),
   },
   {
     name: 'ICT Administrator',
@@ -407,6 +409,13 @@ export const roles: RoleTemplate[] = [
     description: 'Fee structures, student accounts, reconciliations, and finance reporting.',
     color: '#15803D',
     permissions: ['dashboard.view', 'students.view', 'finance.view', 'reports.view'],
+  },
+  {
+    name: 'Finance Controller',
+    shortName: 'FC',
+    description: 'Independent oversight and approval of financial adjustments, refunds, and reversals.',
+    color: '#166534',
+    permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.approve', 'reports.view'],
   },
   {
     name: 'Lecturer',

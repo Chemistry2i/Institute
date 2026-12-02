@@ -1,0 +1,50 @@
+package com.server.TIMS.finance.api;
+
+import com.server.TIMS.finance.application.FinanceService;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/finance")
+public class FinanceController {
+    private final FinanceService service;
+    public FinanceController(FinanceService service){this.service=service;}
+
+    @GetMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){return service.feeSchedules();}
+    @PostMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.FeeScheduleResponse createFeeSchedule(@Valid @RequestBody FinanceDtos.FeeScheduleRequest request){return service.createFeeSchedule(request);}
+    @GetMapping("/invoices") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.InvoiceResponse> invoices(@RequestParam(required=false) UUID studentId){return service.invoices(studentId);}
+    @PostMapping("/invoices") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.InvoiceResponse createInvoice(@Valid @RequestBody FinanceDtos.CreateInvoiceRequest request){return service.createInvoice(request);}
+    @PostMapping("/invoices/{id}/post") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.InvoiceResponse postInvoice(@PathVariable UUID id){return service.postInvoice(id);}
+    @GetMapping("/students/{studentId}/payments") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.PaymentResponse> payments(@PathVariable UUID studentId){return service.payments(studentId);}
+    @PostMapping("/payments") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.PaymentResponse recordPayment(@Valid @RequestBody FinanceDtos.PaymentRequest request){return service.recordPayment(request);}
+    @PostMapping("/payments/{id}/allocations") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.PaymentResponse allocate(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.AllocationRequest request){return service.allocatePayment(id,request);}
+    @PostMapping("/payments/{id}/reversal") @PreAuthorize("hasAuthority('finance:approve')")
+    public FinanceDtos.LedgerEntryResponse reversePayment(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.PaymentReversalRequest request){return service.reversePayment(id,request);}
+    @GetMapping("/students/{studentId}/statement") @PreAuthorize("hasAuthority('finance:read')")
+    public FinanceDtos.AccountStatement statement(@PathVariable UUID studentId,@RequestParam String currency){return service.statement(studentId,currency);}
+    @PostMapping("/adjustments") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.AdjustmentResponse adjustment(@Valid @RequestBody FinanceDtos.AdjustmentRequest request){return service.postAdjustment(request);}
+    @GetMapping("/adjustments/pending") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.AdjustmentResponse> pendingAdjustments(){return service.pendingAdjustments();}
+    @PostMapping("/adjustments/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
+    public FinanceDtos.AdjustmentResponse decideAdjustment(@PathVariable UUID id,@RequestParam boolean approved){return service.decideAdjustment(id,approved);}
+    @PostMapping("/refunds") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.RefundResponse requestRefund(@Valid @RequestBody FinanceDtos.RefundRequestDto request){return service.requestRefund(request);}
+    @GetMapping("/refunds/pending") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.RefundResponse> pendingRefunds(){return service.pendingRefunds();}
+    @PostMapping("/refunds/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
+    public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@RequestParam boolean approved){return service.decideRefund(id,approved);}
+    @PostMapping("/reconciliation/import") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.ReconciliationBatchResponse importReconciliation(@Valid @RequestBody FinanceDtos.ReconciliationImportRequest request){return service.importReconciliation(request);}
+}

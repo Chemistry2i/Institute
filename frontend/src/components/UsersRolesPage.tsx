@@ -16,6 +16,7 @@ const permissionLabels: Record<Permission, string> = {
   'attendance.view': 'Manage attendance records',
   'examinations.view': 'Manage assessments and results',
   'finance.view': 'View finance and student accounts',
+  'finance.approve': 'Approve financial adjustments, refunds, and reversals',
   'scholarships.view': 'Manage scholarships and sponsors',
   'learning.view': 'Manage learning resources',
   'library.view': 'Manage library services',

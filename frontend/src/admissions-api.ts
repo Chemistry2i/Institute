@@ -96,6 +96,14 @@ export type ApiAssessmentMark = { id: string; componentId: string; studentId: st
 export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED' }
 export type ApiResultCorrection = { id:string; courseResultId:string; reason:string; previousTotal:number; newTotal:number; status:'PENDING'|'APPROVED'|'REJECTED' }
 export type ApiTranscript = { studentId:string; gpa:number; cgpa:number; progression:string; publishedResults:ApiCourseResult[] }
+export type ApiFeeSchedule = { id:string; code:string; name:string; academicPeriodId:string; programmeId:string|null; currency:string; active:boolean; items:Array<{id:string;code:string;description:string;amount:number}> }
+export type ApiInvoice = { id:string; invoiceNumber:string; studentId:string; academicPeriodId:string; currency:string; totalAmount:number; outstanding:number; status:'DRAFT'|'POSTED'|'VOID'; dueOn:string; lines:Array<{id:string;description:string;quantity:number;unitAmount:number;lineAmount:number}> }
+export type ApiPayment = { id:string; paymentReference:string; studentId:string; currency:string; amount:number; paymentMethod:string; unappliedAmount:number; reversed:boolean; receivedAt:string }
+export type ApiLedgerEntry = { id:string; currency:string; amount:number; entryType:'DEBIT'|'CREDIT'; sourceType:string; sourceId:string; description:string; postedAt:string }
+export type ApiAccountStatement = { studentId:string; currency:string; balance:number; entries:ApiLedgerEntry[] }
+export type ApiRefund = { id:string; studentId:string; currency:string; amount:number; reason:string; status:'PENDING'|'APPROVED'|'REJECTED' }
+export type ApiAdjustment = { id:string; studentId:string; currency:string; amount:number; type:'CREDIT'|'DEBIT'; reason:string; status:'PENDING'|'APPROVED'|'REJECTED' }
+export type ApiReconciliationBatch = { id:string; idempotencyKey:string; currency:string; items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}> }
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiIntake = {
   id: string
@@ -512,6 +520,48 @@ export const admissionsApi = {
   },
   decideResultCorrection(id:string, approved:boolean) {
     return request<ApiResultCorrection>(`/examinations/corrections/${encodeURIComponent(id)}/decision?approved=${approved}`, { method:'POST' })
+  },
+  financeFeeSchedules() { return request<ApiFeeSchedule[]>('/finance/fee-schedules') },
+  createFinanceFeeSchedule(payload:{code:string;name:string;academicPeriodId:string;programmeId?:string;currency:string;items:Array<{code:string;description:string;amount:number}>}) {
+    return request<ApiFeeSchedule>('/finance/fee-schedules',{method:'POST',body:JSON.stringify(payload)})
+  },
+  financeInvoices(studentId?:string) {
+    const query=studentId?`?studentId=${encodeURIComponent(studentId)}`:''
+    return request<ApiInvoice[]>(`/finance/invoices${query}`)
+  },
+  createFinanceInvoice(payload:{invoiceNumber:string;studentId:string;feeScheduleId:string;dueOn:string}) {
+    return request<ApiInvoice>('/finance/invoices',{method:'POST',body:JSON.stringify(payload)})
+  },
+  postFinanceInvoice(id:string) { return request<ApiInvoice>(`/finance/invoices/${encodeURIComponent(id)}/post`,{method:'POST'}) },
+  financePayments(studentId:string) { return request<ApiPayment[]>(`/finance/students/${encodeURIComponent(studentId)}/payments`) },
+  recordFinancePayment(payload:{paymentReference:string;idempotencyKey:string;studentId:string;currency:string;amount:number;paymentMethod:string}) {
+    return request<ApiPayment>('/finance/payments',{method:'POST',body:JSON.stringify(payload)})
+  },
+  allocateFinancePayment(id:string,invoiceId:string,amount:number) {
+    return request<ApiPayment>(`/finance/payments/${encodeURIComponent(id)}/allocations`,{method:'POST',body:JSON.stringify({invoiceId,amount})})
+  },
+  reverseFinancePayment(id:string,reason:string,idempotencyKey:string) {
+    return request<ApiLedgerEntry>(`/finance/payments/${encodeURIComponent(id)}/reversal`,{method:'POST',body:JSON.stringify({reason,idempotencyKey})})
+  },
+  financeStatement(studentId:string,currency:string) {
+    return request<ApiAccountStatement>(`/finance/students/${encodeURIComponent(studentId)}/statement?currency=${encodeURIComponent(currency)}`)
+  },
+  createFinanceAdjustment(payload:{studentId:string;currency:string;amount:number;type:'CREDIT'|'DEBIT';reason:string;idempotencyKey:string}) {
+    return request<ApiAdjustment>('/finance/adjustments',{method:'POST',body:JSON.stringify(payload)})
+  },
+  pendingFinanceAdjustments() { return request<ApiAdjustment[]>('/finance/adjustments/pending') },
+  decideFinanceAdjustment(id:string,approved:boolean) {
+    return request<ApiAdjustment>(`/finance/adjustments/${encodeURIComponent(id)}/decision?approved=${approved}`,{method:'POST'})
+  },
+  requestFinanceRefund(payload:{studentId:string;currency:string;amount:number;reason:string;idempotencyKey:string}) {
+    return request<ApiRefund>('/finance/refunds',{method:'POST',body:JSON.stringify(payload)})
+  },
+  pendingFinanceRefunds() { return request<ApiRefund[]>('/finance/refunds/pending') },
+  decideFinanceRefund(id:string,approved:boolean) {
+    return request<ApiRefund>(`/finance/refunds/${encodeURIComponent(id)}/decision?approved=${approved}`,{method:'POST'})
+  },
+  importFinanceReconciliation(payload:{idempotencyKey:string;currency:string;transactions:Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>}) {
+    return request<ApiReconciliationBatch>('/finance/reconciliation/import',{method:'POST',body:JSON.stringify(payload)})
   },
   students(query = '', status: ApiStudentStatus | '', page = 0, size = 25, sort = 'studentNumber,asc') {
     const params = new URLSearchParams({ page: String(page), size: String(size), sort })

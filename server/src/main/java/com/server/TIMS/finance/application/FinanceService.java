@@ -1,0 +1,374 @@
+package com.server.TIMS.finance.application;
+
+import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.academic.repository.ProgrammeRepository;
+import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.finance.api.FinanceDtos;
+import com.server.TIMS.finance.domain.*;
+import com.server.TIMS.finance.repository.*;
+import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.security.TenantUserDetails;
+import com.server.TIMS.student.repository.StudentRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class FinanceService {
+    private final FeeScheduleRepository feeSchedules;
+    private final FeeScheduleItemRepository feeItems;
+    private final InvoiceRepository invoices;
+    private final InvoiceLineRepository invoiceLines;
+    private final PaymentReceiptRepository payments;
+    private final PaymentAllocationRepository allocations;
+    private final PaymentReversalRepository reversals;
+    private final LedgerEntryRepository ledger;
+    private final FinanceAdjustmentRepository adjustments;
+    private final RefundRequestRepository refunds;
+    private final ReconciliationBatchRepository batches;
+    private final ReconciliationItemRepository reconciliationItems;
+    private final StudentRepository students;
+    private final AcademicPeriodRepository periods;
+    private final ProgrammeRepository programmes;
+    private final AuditService audit;
+
+    public FinanceService(FeeScheduleRepository feeSchedules, FeeScheduleItemRepository feeItems,
+                          InvoiceRepository invoices, InvoiceLineRepository invoiceLines,
+                          PaymentReceiptRepository payments, PaymentAllocationRepository allocations,
+                          PaymentReversalRepository reversals,
+                          LedgerEntryRepository ledger, FinanceAdjustmentRepository adjustments,
+                          RefundRequestRepository refunds, ReconciliationBatchRepository batches,
+                          ReconciliationItemRepository reconciliationItems, StudentRepository students,
+                          AcademicPeriodRepository periods, ProgrammeRepository programmes, AuditService audit) {
+        this.feeSchedules=feeSchedules; this.feeItems=feeItems; this.invoices=invoices; this.invoiceLines=invoiceLines;
+        this.payments=payments; this.allocations=allocations; this.reversals=reversals; this.ledger=ledger; this.adjustments=adjustments;
+        this.refunds=refunds; this.batches=batches; this.reconciliationItems=reconciliationItems; this.students=students;
+        this.periods=periods; this.programmes=programmes; this.audit=audit;
+    }
+
+    @Transactional
+    public FinanceDtos.FeeScheduleResponse createFeeSchedule(FinanceDtos.FeeScheduleRequest request) {
+        UUID tenant=TenantContext.requireInstitutionId();
+        if(feeSchedules.existsByInstitutionIdAndCodeIgnoreCase(tenant,request.code().trim()))throw new IllegalArgumentException("Fee schedule code is already in use");
+        periods.findByIdAndInstitutionId(request.academicPeriodId(),tenant).orElseThrow(()->new IllegalArgumentException("Academic period not found"));
+        if(request.programmeId()!=null)programmes.findByIdAndInstitutionId(request.programmeId(),tenant).orElseThrow(()->new IllegalArgumentException("Programme not found"));
+        FeeSchedule schedule=new FeeSchedule(request.code().trim(),request.name().trim(),request.academicPeriodId(),request.programmeId(),request.currency());
+        schedule.assignInstitutionId(tenant);feeSchedules.save(schedule);
+        for(FinanceDtos.FeeItemRequest item:request.items()){
+            if(item.amount().compareTo(BigDecimal.ZERO)<=0)throw new IllegalArgumentException("Fee item amounts must be positive");
+            FeeScheduleItem row=new FeeScheduleItem(schedule.getId(),item.code().trim(),item.description().trim(),money(item.amount()));
+            row.assignInstitutionId(tenant);feeItems.save(row);
+        }
+        audit.record(actorId(),"CREATE","FEE_SCHEDULE",schedule.getId().toString(),"Fee schedule created");
+        return feeSchedule(schedule,tenant);
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){
+        UUID tenant=TenantContext.requireInstitutionId();return feeSchedules.findAllByInstitutionId(tenant).stream().map(row->feeSchedule(row,tenant)).toList();
+    }
+
+    @Transactional
+    public FinanceDtos.InvoiceResponse createInvoice(FinanceDtos.CreateInvoiceRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        if(invoices.existsByInstitutionIdAndInvoiceNumberIgnoreCase(tenant,request.invoiceNumber().trim()))throw new IllegalArgumentException("Invoice number is already in use");
+        var student=students.findByIdAndInstitutionId(request.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        FeeSchedule schedule=feeSchedules.findByIdAndInstitutionId(request.feeScheduleId(),tenant).filter(FeeSchedule::isActive).orElseThrow(()->new IllegalArgumentException("Active fee schedule not found"));
+        if(schedule.getProgrammeId()!=null&&!schedule.getProgrammeId().equals(student.getProgrammeId()))throw new IllegalArgumentException("Fee schedule does not apply to the student's programme");
+        List<FeeScheduleItem> items=feeItems.findAllByInstitutionIdAndFeeScheduleId(tenant,schedule.getId());
+        if(items.isEmpty())throw new IllegalArgumentException("Fee schedule has no billable items");
+        BigDecimal total=items.stream().map(FeeScheduleItem::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        Invoice invoice=new Invoice(request.invoiceNumber().trim(),student.getId(),schedule.getAcademicPeriodId(),schedule.getCurrency(),money(total),request.dueOn());
+        invoice.assignInstitutionId(tenant);invoices.save(invoice);
+        for(FeeScheduleItem item:items){InvoiceLine line=new InvoiceLine(invoice.getId(),item.getDescription(),BigDecimal.ONE,item.getAmount(),item.getAmount());line.assignInstitutionId(tenant);invoiceLines.save(line);}
+        audit.record(actorId(),"CREATE","INVOICE",invoice.getId().toString(),"Draft invoice created");
+        return invoice(invoice,tenant);
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.InvoiceResponse> invoices(UUID studentId){
+        UUID tenant=TenantContext.requireInstitutionId();
+        List<Invoice> rows=studentId==null?invoices.findAllByInstitutionId(tenant):invoices.findAllByInstitutionIdAndStudentId(tenant,studentId);
+        return rows.stream().map(row->invoice(row,tenant)).toList();
+    }
+
+    @Transactional
+    public FinanceDtos.InvoiceResponse postInvoice(UUID invoiceId){
+        UUID tenant=TenantContext.requireInstitutionId();
+        Invoice initial=invoices.findByIdAndInstitutionId(invoiceId,tenant).orElseThrow(()->new IllegalArgumentException("Invoice not found"));
+        students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        Invoice invoice=invoices.findByIdAndInstitutionIdForUpdate(invoiceId,tenant).orElseThrow(()->new IllegalArgumentException("Invoice not found"));
+        invoice.post();
+        postLedger(invoice.getStudentId(),invoice.getCurrency(),invoice.getTotalAmount(),LedgerEntryType.DEBIT,"INVOICE",invoice.getId(),"Invoice "+invoice.getInvoiceNumber());
+        audit.record(actorId(),"POST","INVOICE",invoiceId.toString(),"Invoice posted to student ledger");
+        return invoice(invoice,tenant);
+    }
+
+    @Transactional
+    public FinanceDtos.PaymentResponse recordPayment(FinanceDtos.PaymentRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        PaymentReceipt existing=payments.findByInstitutionIdAndIdempotencyKey(tenant,request.idempotencyKey().trim()).orElse(null);
+        if(existing!=null){
+            if(!existing.getStudentId().equals(request.studentId())||!existing.getAmount().equals(money(request.amount()))||
+                !existing.getCurrency().equals(request.currency())||!existing.getPaymentReference().equals(request.paymentReference().trim())||
+                !existing.getPaymentMethod().equals(request.paymentMethod().trim()))
+                throw new IllegalArgumentException("Idempotency key was already used with different payment details");
+            return payment(existing,tenant);
+        }
+        students.findByIdAndInstitutionIdForUpdate(request.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        if(payments.findByInstitutionIdAndPaymentReference(tenant,request.paymentReference().trim()).isPresent())throw new IllegalArgumentException("Payment reference has already been recorded");
+        PaymentReceipt receipt=new PaymentReceipt(request.paymentReference().trim(),request.idempotencyKey().trim(),request.studentId(),request.currency(),money(request.amount()),request.paymentMethod().trim());
+        receipt.assignInstitutionId(tenant);payments.save(receipt);
+        postLedger(receipt.getStudentId(),receipt.getCurrency(),receipt.getAmount(),LedgerEntryType.CREDIT,"PAYMENT",receipt.getId(),"Payment received "+receipt.getPaymentReference());
+        audit.record(actorId(),"RECEIVE","PAYMENT",receipt.getId().toString(),"Payment receipt recorded");
+        return payment(receipt,tenant);
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.PaymentResponse> payments(UUID studentId){
+        UUID tenant=TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(studentId,tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        return payments.findAllByInstitutionIdAndStudentId(tenant,studentId).stream().map(row->payment(row,tenant)).toList();
+    }
+
+    @Transactional
+    public FinanceDtos.PaymentResponse allocatePayment(UUID paymentId,FinanceDtos.AllocationRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        PaymentReceipt initial=payments.findByIdAndInstitutionId(paymentId,tenant).orElseThrow(()->new IllegalArgumentException("Payment not found"));
+        students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        PaymentReceipt payment=payments.findByIdAndInstitutionIdForUpdate(paymentId,tenant).orElseThrow(()->new IllegalArgumentException("Payment not found"));
+        Invoice invoice=invoices.findByIdAndInstitutionIdForUpdate(request.invoiceId(),tenant).orElseThrow(()->new IllegalArgumentException("Invoice not found"));
+        if(reversals.findByInstitutionIdAndPaymentId(tenant,paymentId).isPresent())throw new IllegalArgumentException("Reversed payments cannot be allocated");
+        if(invoice.getStatus()!=InvoiceStatus.POSTED)throw new IllegalArgumentException("Payment can only be allocated to a posted invoice");
+        if(!invoice.getStudentId().equals(payment.getStudentId())||!invoice.getCurrency().equals(payment.getCurrency()))throw new IllegalArgumentException("Payment and invoice student/currency must match");
+        BigDecimal unapplied=unapplied(payment,tenant);
+        BigDecimal due=outstanding(invoice,tenant);
+        BigDecimal amount=money(request.amount());
+        if(amount.compareTo(unapplied)>0)throw new IllegalArgumentException("Allocation exceeds unapplied payment funds");
+        if(amount.compareTo(due)>0)throw new IllegalArgumentException("Allocation exceeds invoice balance");
+        PaymentAllocation allocation=new PaymentAllocation(payment.getId(),invoice.getId(),amount);allocation.assignInstitutionId(tenant);allocations.save(allocation);
+        audit.record(actorId(),"ALLOCATE","PAYMENT",paymentId.toString(),"Payment allocated to invoice "+invoice.getInvoiceNumber());
+        return payment(payment,tenant);
+    }
+
+    @Transactional
+    public FinanceDtos.LedgerEntryResponse reversePayment(UUID paymentId,FinanceDtos.PaymentReversalRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        PaymentReceipt initial=payments.findByIdAndInstitutionId(paymentId,tenant).orElseThrow(()->new IllegalArgumentException("Payment not found"));
+        students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        PaymentReceipt payment=payments.findByIdAndInstitutionIdForUpdate(paymentId,tenant).orElseThrow(()->new IllegalArgumentException("Payment not found"));
+        PaymentReversal priorKey=reversals.findByInstitutionIdAndIdempotencyKey(tenant,request.idempotencyKey().trim()).orElse(null);
+        if(priorKey!=null){
+            if(!priorKey.getPaymentId().equals(paymentId)||!priorKey.getReason().equals(request.reason().trim()))throw new IllegalArgumentException("Idempotency key was already used with different reversal details");
+            return ledger.findAllByInstitutionIdAndStudentIdOrderByPostedAtAsc(tenant,payment.getStudentId()).stream()
+                .filter(row->row.getSourceType().equals("PAYMENT_REVERSAL")&&row.getSourceId().equals(priorKey.getId())).findFirst()
+                .map(this::ledgerEntry).orElseThrow(()->new IllegalStateException("Payment reversal ledger entry is missing"));
+        }
+        if(reversals.findByInstitutionIdAndPaymentId(tenant,paymentId).isPresent())throw new IllegalArgumentException("Payment has already been reversed");
+        if(unapplied(payment,tenant).compareTo(payment.getAmount())!=0)throw new IllegalArgumentException("Only a fully unapplied payment can be reversed");
+        PaymentReversal reversal=new PaymentReversal(paymentId,request.reason().trim(),request.idempotencyKey().trim());
+        reversal.assignInstitutionId(tenant);reversals.save(reversal);
+        LedgerEntry entry=postLedger(payment.getStudentId(),payment.getCurrency(),payment.getAmount(),LedgerEntryType.DEBIT,
+            "PAYMENT_REVERSAL",reversal.getId(),"Payment reversal "+payment.getPaymentReference()+": "+request.reason().trim());
+        audit.record(actorId(),"REVERSE","PAYMENT",paymentId.toString(),"Unapplied payment reversed");
+        return ledgerEntry(entry);
+    }
+
+    @Transactional(readOnly=true)
+    public FinanceDtos.AccountStatement statement(UUID studentId,String currency){
+        UUID tenant=TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(studentId,tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        List<LedgerEntry> entries=ledger.findAllByInstitutionIdAndStudentIdOrderByPostedAtAsc(tenant,studentId).stream()
+            .filter(row->row.getCurrency().equals(currency)).toList();
+        BigDecimal balance=entries.stream().map(row->row.getEntryType()==LedgerEntryType.DEBIT?row.getAmount():row.getAmount().negate())
+            .reduce(BigDecimal.ZERO,BigDecimal::add);
+        return new FinanceDtos.AccountStatement(studentId,currency,money(balance),entries.stream().map(this::ledgerEntry).toList());
+    }
+
+    @Transactional
+    public FinanceDtos.AdjustmentResponse postAdjustment(FinanceDtos.AdjustmentRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        FinanceAdjustment existing=adjustments.findByInstitutionIdAndIdempotencyKey(tenant,request.idempotencyKey().trim()).orElse(null);
+        if(existing!=null){
+            if(!existing.getStudentId().equals(request.studentId())||!existing.getAmount().equals(money(request.amount()))||
+                existing.getAdjustmentType()!=request.type()||!existing.getCurrency().equals(request.currency())||
+                !existing.getReason().equals(request.reason().trim()))
+                throw new IllegalArgumentException("Idempotency key was already used with different adjustment details");
+            return adjustment(existing);
+        }
+        students.findByIdAndInstitutionIdForUpdate(request.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        FinanceAdjustment adjustment=new FinanceAdjustment(request.studentId(),request.currency(),money(request.amount()),request.type(),request.reason().trim(),request.idempotencyKey().trim());
+        adjustment.assignInstitutionId(tenant);adjustments.save(adjustment);
+        audit.record(actorId(),"REQUEST_ADJUSTMENT","FINANCE_ADJUSTMENT",adjustment.getId().toString(),"Student account adjustment submitted for approval");
+        return adjustment(adjustment);
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.AdjustmentResponse> pendingAdjustments(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return adjustments.findAllByInstitutionIdAndStatus(tenant,AdjustmentStatus.PENDING).stream().map(this::adjustment).toList();
+    }
+
+    @Transactional
+    public FinanceDtos.AdjustmentResponse decideAdjustment(UUID id,boolean approved){
+        UUID tenant=TenantContext.requireInstitutionId();
+        FinanceAdjustment row=adjustments.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Adjustment not found"));
+        students.findByIdAndInstitutionIdForUpdate(row.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        row=adjustments.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Adjustment not found"));
+        if(approved){
+            row.approve();
+            LedgerEntryType type=row.getAdjustmentType()==AdjustmentType.CREDIT?LedgerEntryType.CREDIT:LedgerEntryType.DEBIT;
+            postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),type,"ADJUSTMENT",row.getId(),row.getReason());
+        }else row.reject();
+        audit.record(actorId(),approved?"APPROVE_ADJUSTMENT":"REJECT_ADJUSTMENT","FINANCE_ADJUSTMENT",id.toString(),"Student account adjustment reviewed");
+        return adjustment(row);
+    }
+
+    @Transactional
+    public FinanceDtos.RefundResponse requestRefund(FinanceDtos.RefundRequestDto request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        RefundRequest existing=refunds.findByInstitutionIdAndIdempotencyKey(tenant,request.idempotencyKey().trim()).orElse(null);
+        if(existing!=null){
+            if(!existing.getStudentId().equals(request.studentId())||!existing.getAmount().equals(money(request.amount()))||
+                !existing.getCurrency().equals(request.currency())||!existing.getReason().equals(request.reason().trim()))
+                throw new IllegalArgumentException("Idempotency key was already used with different refund details");
+            return refund(existing);
+        }
+        students.findByIdAndInstitutionIdForUpdate(request.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        BigDecimal balance=balance(request.studentId(),request.currency(),tenant);
+        BigDecimal pending=refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream()
+            .filter(row->row.getStudentId().equals(request.studentId())&&row.getCurrency().equals(request.currency()))
+            .map(RefundRequest::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        BigDecimal availableCredit=balance.negate().subtract(pending);
+        if(request.amount().compareTo(availableCredit)>0)throw new IllegalArgumentException("Refund exceeds the student's available credit");
+        RefundRequest row=new RefundRequest(request.studentId(),request.currency(),money(request.amount()),request.reason().trim(),request.idempotencyKey().trim());
+        row.assignInstitutionId(tenant);refunds.save(row);audit.record(actorId(),"REQUEST_REFUND","REFUND",row.getId().toString(),"Refund request submitted");
+        return refund(row);
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.RefundResponse> pendingRefunds(){UUID tenant=TenantContext.requireInstitutionId();return refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream().map(this::refund).toList();}
+
+    @Transactional
+    public FinanceDtos.RefundResponse decideRefund(UUID id,boolean approved){
+        UUID tenant=TenantContext.requireInstitutionId();
+        RefundRequest initial=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
+        students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
+        if(approved){
+            BigDecimal balance=balance(row.getStudentId(),row.getCurrency(),tenant);
+            BigDecimal pending=refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream()
+                .filter(candidate->candidate.getStudentId().equals(row.getStudentId())&&candidate.getCurrency().equals(row.getCurrency()))
+                .map(RefundRequest::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+            if(row.getAmount().compareTo(balance.negate().subtract(pending.subtract(row.getAmount())))>0)
+                throw new IllegalArgumentException("Refund exceeds the student's available credit");
+            row.approve();
+            postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),LedgerEntryType.DEBIT,"REFUND",row.getId(),"Refund approved: "+row.getReason());
+        }else row.reject();
+        audit.record(actorId(),approved?"APPROVE_REFUND":"REJECT_REFUND","REFUND",id.toString(),"Refund request reviewed");
+        return refund(row);
+    }
+
+    @Transactional
+    public FinanceDtos.ReconciliationBatchResponse importReconciliation(FinanceDtos.ReconciliationImportRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        String hash=payloadHash(request);
+        ReconciliationBatch existing=batches.findByInstitutionIdAndIdempotencyKey(tenant,request.idempotencyKey().trim()).orElse(null);
+        if(existing!=null){
+            if(!existing.getPayloadHash().equals(hash))throw new IllegalArgumentException("Reconciliation idempotency key was already used with a different file");
+            return reconciliationBatch(existing,tenant);
+        }
+        ReconciliationBatch batch=new ReconciliationBatch(request.idempotencyKey().trim(),hash,request.currency());
+        batch.assignInstitutionId(tenant);batches.save(batch);
+        for(FinanceDtos.ReconciliationLineRequest line:request.transactions()){
+            String reference=line.externalReference().trim();
+            if(reconciliationItems.findByInstitutionIdAndExternalReference(tenant,reference).isPresent()||
+                payments.findByInstitutionIdAndPaymentReference(tenant,reference).isPresent())
+                throw new IllegalArgumentException("External payment reference has already been imported: "+reference);
+            var student=students.findByIdAndInstitutionIdForUpdate(line.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found for payment "+reference));
+            PaymentReceipt receipt=new PaymentReceipt(reference,"reconciliation:"+reference,student.getId(),request.currency(),money(line.amount()),line.paymentMethod().trim());
+            receipt.assignInstitutionId(tenant);payments.save(receipt);
+            postLedger(student.getId(),request.currency(),money(line.amount()),LedgerEntryType.CREDIT,"PAYMENT",receipt.getId(),"Reconciled payment "+reference);
+            ReconciliationItemStatus itemStatus=ReconciliationItemStatus.UNAPPLIED;
+            String message="Payment recorded as unapplied funds";
+            if(line.invoiceNumber()!=null&&!line.invoiceNumber().isBlank()){
+                Invoice invoiceInitial=invoices.findByInstitutionIdAndInvoiceNumberIgnoreCase(tenant,line.invoiceNumber().trim()).orElseThrow(()->new IllegalArgumentException("Invoice not found for payment "+reference));
+                Invoice invoice=invoices.findByIdAndInstitutionIdForUpdate(invoiceInitial.getId(),tenant).orElseThrow(()->new IllegalArgumentException("Invoice not found for payment "+reference));
+                if(!invoice.getStudentId().equals(student.getId())||!invoice.getCurrency().equals(request.currency()))throw new IllegalArgumentException("Invoice and payment student/currency must match for "+reference);
+                if(invoice.getStatus()!=InvoiceStatus.POSTED)throw new IllegalArgumentException("Invoice must be posted before allocating payment "+reference);
+                BigDecimal amount=money(line.amount());
+                if(amount.compareTo(outstanding(invoice,tenant))>0)throw new IllegalArgumentException("Payment exceeds invoice balance for "+reference);
+                PaymentAllocation allocation=new PaymentAllocation(receipt.getId(),invoice.getId(),amount);allocation.assignInstitutionId(tenant);allocations.save(allocation);
+                itemStatus=ReconciliationItemStatus.MATCHED;message="Payment allocated to invoice";
+            }
+            ReconciliationItem item=new ReconciliationItem(batch.getId(),reference,student.getId(),line.invoiceNumber(),money(line.amount()),itemStatus,receipt.getId(),message);
+            item.assignInstitutionId(tenant);reconciliationItems.save(item);
+        }
+        audit.record(actorId(),"IMPORT","RECONCILIATION_BATCH",batch.getId().toString(),"Payment reconciliation batch imported");
+        return reconciliationBatch(batch,tenant);
+    }
+
+    private BigDecimal balance(UUID studentId,String currency,UUID tenant){
+        return ledger.findAllByInstitutionIdAndStudentIdOrderByPostedAtAsc(tenant,studentId).stream().filter(row->row.getCurrency().equals(currency))
+            .map(row->row.getEntryType()==LedgerEntryType.DEBIT?row.getAmount():row.getAmount().negate()).reduce(BigDecimal.ZERO,BigDecimal::add);
+    }
+    private LedgerEntry postLedger(UUID studentId,String currency,BigDecimal amount,LedgerEntryType type,String sourceType,UUID sourceId,String description){
+        UUID tenant=TenantContext.requireInstitutionId();
+        if(ledger.existsByInstitutionIdAndSourceTypeAndSourceIdAndEntryType(tenant,sourceType,sourceId,type))
+            throw new IllegalArgumentException("Ledger source has already been posted");
+        LedgerEntry entry=new LedgerEntry(studentId,currency,money(amount),type,sourceType,sourceId,description);
+        entry.assignInstitutionId(tenant);ledger.save(entry);return entry;
+    }
+    private BigDecimal outstanding(Invoice invoice,UUID tenant){
+        BigDecimal allocated=allocations.findAllByInstitutionIdAndInvoiceId(tenant,invoice.getId()).stream().map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        return money(invoice.getTotalAmount().subtract(allocated).max(BigDecimal.ZERO));
+    }
+    private BigDecimal unapplied(PaymentReceipt payment,UUID tenant){
+        BigDecimal allocated=allocations.findAllByInstitutionIdAndPaymentId(tenant,payment.getId()).stream().map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        return money(payment.getAmount().subtract(allocated).max(BigDecimal.ZERO));
+    }
+    private BigDecimal money(BigDecimal value){return value.setScale(4,RoundingMode.HALF_UP);}
+    private FinanceDtos.FeeScheduleResponse feeSchedule(FeeSchedule schedule,UUID tenant){
+        List<FinanceDtos.FeeItemResponse> items=feeItems.findAllByInstitutionIdAndFeeScheduleId(tenant,schedule.getId()).stream()
+            .map(row->new FinanceDtos.FeeItemResponse(row.getId(),row.getCode(),row.getDescription(),row.getAmount())).toList();
+        return new FinanceDtos.FeeScheduleResponse(schedule.getId(),schedule.getCode(),schedule.getName(),schedule.getAcademicPeriodId(),schedule.getProgrammeId(),schedule.getCurrency(),schedule.isActive(),items);
+    }
+    private FinanceDtos.InvoiceResponse invoice(Invoice row,UUID tenant){
+        List<FinanceDtos.InvoiceLineResponse> lines=invoiceLines.findAllByInstitutionIdAndInvoiceId(tenant,row.getId()).stream()
+            .map(line->new FinanceDtos.InvoiceLineResponse(line.getId(),line.getDescription(),line.getQuantity(),line.getUnitAmount(),line.getLineAmount())).toList();
+        BigDecimal due=row.getStatus()==InvoiceStatus.POSTED?outstanding(row,tenant):row.getTotalAmount();
+        return new FinanceDtos.InvoiceResponse(row.getId(),row.getInvoiceNumber(),row.getStudentId(),row.getAcademicPeriodId(),row.getCurrency(),row.getTotalAmount(),due,row.getStatus(),row.getDueOn(),lines);
+    }
+    private FinanceDtos.PaymentResponse payment(PaymentReceipt row,UUID tenant){
+        return new FinanceDtos.PaymentResponse(row.getId(),row.getPaymentReference(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getPaymentMethod(),unapplied(row,tenant),reversals.findByInstitutionIdAndPaymentId(tenant,row.getId()).isPresent(),row.getReceivedAt());
+    }
+    private FinanceDtos.LedgerEntryResponse ledgerEntry(LedgerEntry row){
+        return new FinanceDtos.LedgerEntryResponse(row.getId(),row.getCurrency(),row.getAmount(),row.getEntryType(),row.getSourceType(),row.getSourceId(),row.getDescription(),row.getPostedAt());
+    }
+    private FinanceDtos.RefundResponse refund(RefundRequest row){return new FinanceDtos.RefundResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getReason(),row.getStatus());}
+    private FinanceDtos.AdjustmentResponse adjustment(FinanceAdjustment row){return new FinanceDtos.AdjustmentResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getAdjustmentType(),row.getReason(),row.getStatus());}
+    private UUID actorId(){
+        Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        if(principal instanceof TenantUserDetails user)return user.getUserId();
+        throw new IllegalStateException("Authenticated finance actor is required for audit logging");
+    }
+    private FinanceDtos.ReconciliationBatchResponse reconciliationBatch(ReconciliationBatch batch,UUID tenant){
+        List<FinanceDtos.ReconciliationItemResponse> items=reconciliationItems.findAllByInstitutionIdAndBatchId(tenant,batch.getId()).stream()
+            .map(row->new FinanceDtos.ReconciliationItemResponse(row.getExternalReference(),row.getStudentId(),row.getInvoiceNumber(),row.getAmount(),row.getStatus(),row.getPaymentId(),row.getMessage())).toList();
+        return new FinanceDtos.ReconciliationBatchResponse(batch.getId(),batch.getIdempotencyKey(),batch.getCurrency(),items);
+    }
+    private String payloadHash(FinanceDtos.ReconciliationImportRequest request){
+        String payload=request.currency()+"|"+request.transactions().stream().map(line->line.externalReference()+"|"+line.studentId()+"|"+line.invoiceNumber()+"|"+money(line.amount())+"|"+line.paymentMethod()).reduce("",(left,right)->left+"\n"+right);
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));}
+        catch(NoSuchAlgorithmException exception){throw new IllegalStateException("SHA-256 is unavailable",exception);}
+    }
+}
