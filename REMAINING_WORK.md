@@ -30,7 +30,7 @@ Role workspaces must reflect each actor's actual responsibility, not just rename
 - Parents/sponsors: view only explicitly linked students after relationship consent is recorded.
 - Operational staff: see institution-scoped queues relevant to their role (admissions stages, finance approvals, moderation/publication, etc.).
 
-The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Implement verified account-to-student/relationship links and assignment-scoped endpoints before marking actor-specific dashboard metrics or queues complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
+The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Student/sponsor identity links and lecturer/tutor assignment scopes are in place, but actor-specific registration, attendance, result, finance, and support APIs still need to enforce those scopes before dashboard metrics or queues can be marked complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
 
 ### 1. Replace remaining role dashboard preview metrics
 
@@ -173,6 +173,15 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [ ] Student official-document request workflow
 - [ ] Recipient notification preferences
 
+### Teaching assignment scopes
+
+- [x] Assign and reassign lecturers to offerings with active staff/role checks and audit events
+- [x] Lecturer self-views limited to active assigned offerings and sessions
+- [x] Explicit tutor-group memberships with active-staff validation, audited assignment/revocation, and tutor-only assigned-student views
+- [ ] Lecturer attendance and assessment actions scoped to assigned offerings
+- [ ] Tutor attendance and support follow-up APIs scoped to assigned students
+- [ ] Lecturer and tutor assignment administration UI
+
 ### Role and permission administration
 
 - [ ] Permission and role CRUD APIs
@@ -245,13 +254,12 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ## Suggested next implementation order
 
-1. Model sponsor relationships/consent and add lecturer/tutor assignment scopes; student account linking is now in place
-2. Add authenticated self-service/assigned-work APIs for registration, attendance, marks/results, finance statements, and support queues
-3. Build actor-specific dashboards and sidebar routes from those scoped APIs; retain explicit unavailable states until each endpoint is ready
-4. Staff contracts, leave, credentials, workload, and staff account activation history
-5. Permission administration UI, audited role assignment history, and privileged-role approval
-6. Jobs/import/notification operations page with durable job and delivery APIs
-7. Persistent domain workflows for scholarships, accommodation, welfare, internship, quality, and procurement
-8. Real notification delivery providers, templates, preferences, and scheduling
+1. Add authenticated self-service/assigned-work APIs for registration, attendance, marks/results, finance statements, and support queues
+2. Build actor-specific dashboards and sidebar routes from those scoped APIs; retain explicit unavailable states until each endpoint is ready
+3. Staff contracts, leave, credentials, workload, and staff account activation history
+4. Permission administration UI, audited role assignment history, and privileged-role approval
+5. Jobs/import/notification operations page with durable job and delivery APIs
+6. Persistent domain workflows for scholarships, accommodation, welfare, internship, quality, and procurement
+7. Real notification delivery providers, templates, preferences, and scheduling
 9. Finance provider callbacks, library fine integration, and report reconciliation
 10. Scheduled reports/exports, then digital-signature and document-verification integration

@@ -24,13 +24,14 @@ public class TeachingService {
     private final AcademicPeriodRepository periods;
     private final ProgrammeRepository programmes;
     private final AuditService audit;
+    private final TeachingStaffAuthorization staffAuthorization;
 
     public TeachingService(RoomRepository rooms,CourseOfferingRepository offerings,TeachingSessionRepository sessions,
                            AttendanceRecordRepository attendance,AttendanceCorrectionRepository corrections,
                            CourseUnitRepository courses,AcademicPeriodRepository periods,ProgrammeRepository programmes,
-                           AuditService audit){
+                           AuditService audit, TeachingStaffAuthorization staffAuthorization){
         this.rooms=rooms;this.offerings=offerings;this.sessions=sessions;this.attendance=attendance;this.corrections=corrections;
-        this.courses=courses;this.periods=periods;this.programmes=programmes;this.audit=audit;
+        this.courses=courses;this.periods=periods;this.programmes=programmes;this.audit=audit;this.staffAuthorization=staffAuthorization;
     }
 
     @Transactional(readOnly=true)
@@ -51,6 +52,7 @@ public class TeachingService {
         courses.findByIdAndInstitutionId(request.courseUnitId(),institution).filter(row->row.isActive()).orElseThrow(()->new IllegalArgumentException("Course unit not found or inactive"));
         periods.findByIdAndInstitutionId(request.academicPeriodId(),institution).orElseThrow(()->new IllegalArgumentException("Academic period not found"));
         programmes.findByIdAndInstitutionId(request.programmeId(),institution).filter(row->row.isActive()).orElseThrow(()->new IllegalArgumentException("Programme not found or inactive"));
+        if(request.assignedStaffId()!=null)staffAuthorization.requireActiveStaffRole(request.assignedStaffId(),institution,"LECTURER");
         if(offerings.existsByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndCohort(institution,request.courseUnitId(),request.academicPeriodId(),request.cohort()))throw new IllegalArgumentException("An offering already exists for this course, period, and cohort");
         CourseOffering row=new CourseOffering(request.courseUnitId(),request.academicPeriodId(),request.programmeId(),request.cohort(),request.capacity(),request.assignedStaffId());
         row.assignInstitutionId(institution);offerings.save(row);audit.record(null,"CREATE","COURSE_OFFERING",row.getId().toString(),"Course offering created");return offering(row);
@@ -63,6 +65,7 @@ public class TeachingService {
         if(!request.endsAt().isAfter(request.startsAt()))throw new IllegalArgumentException("Session end time must be after start time");
         Room room=rooms.findByIdAndInstitutionId(request.roomId(),institution).filter(Room::isActive).orElseThrow(()->new IllegalArgumentException("Room not found or inactive"));
         CourseOffering offering=offerings.findByIdAndInstitutionId(request.offeringId(),institution).filter(CourseOffering::isActive).orElseThrow(()->new IllegalArgumentException("Course offering not found or inactive"));
+        if(request.lecturerId()!=null)staffAuthorization.requireActiveStaffRole(request.lecturerId(),institution,"LECTURER");
         for(TeachingSession existing:sessions.findAllByInstitutionIdAndSessionDate(institution,request.sessionDate())){
             if(existing.getStatus()==TeachingSessionStatus.CANCELLED)continue;
             boolean overlap=request.startsAt().isBefore(existing.getEndsAt())&&request.endsAt().isAfter(existing.getStartsAt());

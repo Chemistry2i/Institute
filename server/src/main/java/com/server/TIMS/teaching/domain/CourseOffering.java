@@ -24,4 +24,5 @@ public class CourseOffering extends InstitutionScopedEntity {
     }
     public UUID getCourseUnitId(){return courseUnitId;} public UUID getAcademicPeriodId(){return academicPeriodId;} public UUID getProgrammeId(){return programmeId;}
     public String getCohort(){return cohort;} public int getCapacity(){return capacity;} public UUID getAssignedStaffId(){return assignedStaffId;} public boolean isActive(){return active;}
+    public void assignStaff(UUID staffId){this.assignedStaffId=staffId;}
 }

@@ -1,6 +1,7 @@
 package com.server.TIMS.teaching.api;
 
 import com.server.TIMS.teaching.application.TeachingService;
+import com.server.TIMS.teaching.application.TeachingAssignmentService;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +13,14 @@ import java.util.UUID;
 @RequestMapping("/teaching")
 public class TeachingController {
     private final TeachingService service;
-    public TeachingController(TeachingService service){this.service=service;}
+    private final TeachingAssignmentService assignments;
+    public TeachingController(TeachingService service, TeachingAssignmentService assignments){
+        this.service=service;this.assignments=assignments;
+    }
+    @GetMapping("/me/offerings") @PreAuthorize("hasAuthority('teaching:lecturer:self:read')")
+    public List<TeachingDtos.OfferingResponse> myOfferings(){return assignments.myOfferings();}
+    @GetMapping("/me/sessions") @PreAuthorize("hasAuthority('teaching:lecturer:self:read')")
+    public List<TeachingAssignmentDtos.LecturerSessionResponse> mySessions(@RequestParam LocalDate date){return assignments.mySessions(date);}
     @GetMapping("/rooms") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.RoomResponse> rooms(){return service.rooms();}
     @PostMapping("/rooms") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.RoomResponse createRoom(@Valid @RequestBody TeachingDtos.RoomRequest request){return service.createRoom(request);}
     @GetMapping("/offerings") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.OfferingResponse> offerings(@RequestParam UUID academicPeriodId){return service.offerings(academicPeriodId);}

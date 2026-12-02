@@ -1,0 +1,210 @@
+package com.server.TIMS.teaching.application;
+
+import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.identity.domain.UserAccount;
+import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.security.TenantUserDetails;
+import com.server.TIMS.student.domain.Student;
+import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.teaching.api.TeachingAssignmentDtos;
+import com.server.TIMS.teaching.api.TeachingDtos;
+import com.server.TIMS.teaching.domain.CourseOffering;
+import com.server.TIMS.teaching.domain.TeachingSession;
+import com.server.TIMS.teaching.domain.TutorGroupAssignment;
+import com.server.TIMS.teaching.repository.CourseOfferingRepository;
+import com.server.TIMS.teaching.repository.TeachingSessionRepository;
+import com.server.TIMS.teaching.repository.TutorGroupAssignmentRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class TeachingAssignmentService {
+    private final CourseOfferingRepository offerings;
+    private final TeachingSessionRepository sessions;
+    private final TutorGroupAssignmentRepository tutorAssignments;
+    private final UserAccountRepository userAccounts;
+    private final StudentRepository students;
+    private final TeachingStaffAuthorization staffAuthorization;
+    private final AuditService audit;
+
+    public TeachingAssignmentService(CourseOfferingRepository offerings, TeachingSessionRepository sessions,
+                                    TutorGroupAssignmentRepository tutorAssignments,
+                                    UserAccountRepository userAccounts, StudentRepository students,
+                                    TeachingStaffAuthorization staffAuthorization, AuditService audit) {
+        this.offerings = offerings;
+        this.sessions = sessions;
+        this.tutorAssignments = tutorAssignments;
+        this.userAccounts = userAccounts;
+        this.students = students;
+        this.staffAuthorization = staffAuthorization;
+        this.audit = audit;
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeachingDtos.OfferingResponse> myOfferings() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        staffAuthorization.requireCurrentStaffRole(institutionId, "LECTURER");
+        UUID lecturerId = staffAuthorization.currentUser(institutionId).getUserId();
+        return offerings.findAllByInstitutionIdAndAssignedStaffIdAndActiveTrue(institutionId, lecturerId)
+            .stream()
+            .map(this::offering)
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeachingAssignmentDtos.LecturerSessionResponse> mySessions(java.time.LocalDate date) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        staffAuthorization.requireCurrentStaffRole(institutionId, "LECTURER");
+        UUID lecturerId = staffAuthorization.currentUser(institutionId).getUserId();
+        List<UUID> offeringIds = offerings.findAllByInstitutionIdAndAssignedStaffIdAndActiveTrue(institutionId, lecturerId)
+            .stream()
+            .map(CourseOffering::getId)
+            .toList();
+        Map<UUID, TeachingSession> assignedSessions = new LinkedHashMap<>();
+        sessions.findAllByInstitutionIdAndLecturerIdAndSessionDate(institutionId, lecturerId, date)
+            .forEach(row -> assignedSessions.put(row.getId(), row));
+        if (!offeringIds.isEmpty()) {
+            sessions.findAllByInstitutionIdAndOfferingIdInAndSessionDate(institutionId, offeringIds, date)
+                .forEach(row -> assignedSessions.putIfAbsent(row.getId(), row));
+        }
+        return assignedSessions.values().stream()
+            .sorted(java.util.Comparator.comparing(TeachingSession::getStartsAt))
+            .map(this::session)
+            .toList();
+    }
+
+    @Transactional
+    public TeachingDtos.OfferingResponse assignLecturer(
+        UUID offeringId, TeachingAssignmentDtos.LecturerAssignmentRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        TenantUserDetails actor = staffAuthorization.currentUser(institutionId);
+        CourseOffering offering = offerings.findByIdAndInstitutionId(offeringId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course offering not found"));
+        if (!offering.isActive()) {
+            throw new IllegalArgumentException("Inactive course offerings cannot be assigned");
+        }
+        if (request.assignedStaffId() != null) {
+            staffAuthorization.requireActiveStaffRole(request.assignedStaffId(), institutionId, "LECTURER");
+        }
+        offering.assignStaff(request.assignedStaffId());
+        audit.record(actor.getUserId(), request.assignedStaffId() == null ? "UNASSIGN_LECTURER" : "ASSIGN_LECTURER",
+            "COURSE_OFFERING", offering.getId().toString(), request.reason().trim());
+        return offering(offering);
+    }
+
+    @Transactional
+    public TeachingAssignmentDtos.TutorAssignmentResponse assignTutor(
+        TeachingAssignmentDtos.TutorAssignmentRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        TenantUserDetails actor = staffAuthorization.currentUser(institutionId);
+        staffAuthorization.requireActiveStaffRole(request.tutorAccountId(), institutionId, "CLASS_TUTOR");
+        Student student = students.findByIdAndInstitutionId(request.studentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        String groupCode = request.groupCode().trim().toUpperCase(Locale.ROOT);
+        String groupName = request.groupName().trim();
+        if (tutorAssignments.findAllByInstitutionIdAndGroupCode(institutionId, groupCode).stream()
+            .anyMatch(existing -> !existing.getGroupName().equalsIgnoreCase(groupName))) {
+            throw new IllegalArgumentException("Tutor group code already has a different name");
+        }
+
+        TutorGroupAssignment assignment = tutorAssignments
+            .findByInstitutionIdAndGroupCodeAndTutorAccountIdAndStudentId(
+                institutionId, groupCode, request.tutorAccountId(), student.getId())
+            .map(existing -> {
+                if (existing.isActive()) {
+                    throw new IllegalArgumentException("Student is already assigned to this tutor group");
+                }
+                existing.reactivate(groupName, actor.getUserId());
+                return existing;
+            })
+            .orElseGet(() -> {
+                TutorGroupAssignment created = new TutorGroupAssignment(
+                    groupCode, groupName, request.tutorAccountId(), student.getId(), actor.getUserId());
+                created.assignInstitutionId(institutionId);
+                return created;
+            });
+        tutorAssignments.save(assignment);
+        audit.record(actor.getUserId(), "ASSIGN_TUTOR_GROUP", "TUTOR_GROUP_ASSIGNMENT",
+            assignment.getId().toString(), request.reason().trim());
+        return tutorAssignment(assignment, userAccount(assignment.getTutorAccountId(), institutionId), student);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeachingAssignmentDtos.TutorAssignmentResponse> tutorAssignments() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return tutorAssignments.findAllByInstitutionIdOrderByGroupCodeAscGroupNameAsc(institutionId)
+            .stream()
+            .map(assignment -> tutorAssignment(assignment,
+                userAccount(assignment.getTutorAccountId(), institutionId),
+                student(assignment.getStudentId(), institutionId)))
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeachingAssignmentDtos.TutorAssignmentResponse> myTutorAssignments() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        staffAuthorization.requireCurrentStaffRole(institutionId, "CLASS_TUTOR");
+        UUID tutorId = staffAuthorization.currentUser(institutionId).getUserId();
+        return tutorAssignments
+            .findAllByInstitutionIdAndTutorAccountIdAndActiveTrueOrderByGroupCodeAscGroupNameAsc(institutionId, tutorId)
+            .stream()
+            .map(assignment -> tutorAssignment(assignment,
+                userAccount(tutorId, institutionId), student(assignment.getStudentId(), institutionId)))
+            .toList();
+    }
+
+    @Transactional
+    public TeachingAssignmentDtos.TutorAssignmentResponse revokeTutorAssignment(
+        UUID assignmentId, TeachingAssignmentDtos.RevokeRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        TenantUserDetails actor = staffAuthorization.currentUser(institutionId);
+        TutorGroupAssignment assignment = tutorAssignments.findByIdAndInstitutionIdForUpdate(assignmentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Tutor assignment not found"));
+        if (!assignment.isActive()) {
+            throw new IllegalArgumentException("Tutor assignment is already inactive");
+        }
+        assignment.revoke();
+        audit.record(actor.getUserId(), "REVOKE_TUTOR_GROUP", "TUTOR_GROUP_ASSIGNMENT",
+            assignment.getId().toString(), request.reason().trim());
+        return tutorAssignment(assignment,
+            userAccount(assignment.getTutorAccountId(), institutionId),
+            student(assignment.getStudentId(), institutionId));
+    }
+
+    private TeachingDtos.OfferingResponse offering(CourseOffering row) {
+        return new TeachingDtos.OfferingResponse(row.getId(), row.getCourseUnitId(), row.getAcademicPeriodId(),
+            row.getProgrammeId(), row.getCohort(), row.getCapacity(), row.getAssignedStaffId(), row.isActive());
+    }
+
+    private TeachingAssignmentDtos.LecturerSessionResponse session(TeachingSession row) {
+        return new TeachingAssignmentDtos.LecturerSessionResponse(row.getId(), row.getOfferingId(), row.getRoomId(),
+            row.getLecturerId(), row.getSessionDate(), row.getStartsAt(), row.getEndsAt(),
+            row.getSessionType(), row.getStatus());
+    }
+
+    private TeachingAssignmentDtos.TutorAssignmentResponse tutorAssignment(
+        TutorGroupAssignment assignment, UserAccount tutor, Student student) {
+        return new TeachingAssignmentDtos.TutorAssignmentResponse(
+            assignment.getId(), assignment.getGroupCode(), assignment.getGroupName(), tutor.getId(),
+            tutor.getFirstName() + " " + tutor.getLastName(), student.getId(), student.getStudentNumber(),
+            student.getFirstName() + " " + student.getLastName(), assignment.isActive(),
+            assignment.getAssignedAt(), assignment.getRevokedAt());
+    }
+
+    private UserAccount userAccount(UUID id, UUID institutionId) {
+        return userAccounts.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Tutor assignment references a missing account"));
+    }
+
+    private Student student(UUID id, UUID institutionId) {
+        return students.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Tutor assignment references a missing student"));
+    }
+}

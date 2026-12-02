@@ -48,6 +48,13 @@ public class BootstrapData {
             Map.entry("student:documents:verify", "Verify student documents"),
             Map.entry("academic:read", "Read academic structure"),
             Map.entry("academic:write", "Manage academic structure"),
+            Map.entry("teaching:assignment:manage", "Manage lecturer and tutor assignments"),
+            Map.entry("teaching:lecturer:self:read", "Read assigned lecturer offerings and sessions"),
+            Map.entry("teaching:tutor:self:read", "Read assigned tutor groups and students"),
+            Map.entry("timetabling:read", "Read teaching rooms, offerings, and sessions"),
+            Map.entry("timetabling:write", "Manage teaching rooms, offerings, and sessions"),
+            Map.entry("attendance:read", "Read institution-wide attendance records"),
+            Map.entry("attendance:write", "Record and review institution-wide attendance"),
             Map.entry("registration:read", "Read course registrations"),
             Map.entry("registration:write", "Manage course registrations"),
             Map.entry("finance:read", "Read invoices, payments, and student accounts"),
@@ -75,6 +82,26 @@ public class BootstrapData {
         Role administrator = roles.findById("SUPER_ADMINISTRATOR").orElseGet(() -> roles.save(new Role("SUPER_ADMINISTRATOR", "Full system administration")));
         administrator.getPermissions().addAll(permissions.findAll());
         roles.save(administrator);
+
+        Role academicRegistrar = roles.findById("ACADEMIC_REGISTRAR")
+            .orElseGet(() -> roles.save(new Role("ACADEMIC_REGISTRAR", "Academic structure and teaching administration")));
+        academicRegistrar.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "academic:read", "academic:write", "student:read", "staff:read",
+            "teaching:assignment:manage", "timetabling:read", "timetabling:write",
+            "attendance:read", "attendance:write", "registration:read", "registration:write")));
+        roles.save(academicRegistrar);
+
+        Role lecturer = roles.findById("LECTURER")
+            .orElseGet(() -> roles.save(new Role("LECTURER", "Assigned teaching and course sessions")));
+        lecturer.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("teaching:lecturer:self:read")));
+        roles.save(lecturer);
+
+        Role classTutor = roles.findById("CLASS_TUTOR")
+            .orElseGet(() -> roles.save(new Role("CLASS_TUTOR", "Assigned tutor groups and students")));
+        classTutor.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("teaching:tutor:self:read")));
+        roles.save(classTutor);
 
         Role auditor = roles.findById("AUDITOR")
             .orElseGet(() -> roles.save(new Role("AUDITOR", "Read-only audit and compliance review")));
