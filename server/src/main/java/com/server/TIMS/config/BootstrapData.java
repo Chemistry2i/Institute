@@ -63,7 +63,9 @@ public class BootstrapData {
             Map.entry("library:read", "Read library catalogue and circulation"),
             Map.entry("library:write", "Manage library catalogue, loans, and clearances"),
             Map.entry("documents:read", "Read official document templates and issue history"),
-            Map.entry("documents:write", "Manage and issue official documents")
+            Map.entry("documents:write", "Manage and issue official documents"),
+            Map.entry("communications:read", "Read notifications and communications"),
+            Map.entry("communications:write", "Create and retry notifications")
         );
         permissionDefinitions.forEach((code, description) -> permissions.findById(code).orElseGet(() -> permissions.save(new Permission(code, description))));
 
@@ -112,6 +114,12 @@ public class BootstrapData {
         humanResources.getPermissions().addAll(permissions.findAllById(
             java.util.List.of("staff:read", "staff:write", "user:read", "user:write")));
         roles.save(humanResources);
+
+        Role communicationsOfficer = roles.findById("COMMUNICATIONS_OFFICER")
+            .orElseGet(() -> roles.save(new Role("COMMUNICATIONS_OFFICER", "Institutional communications")));
+        communicationsOfficer.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("communications:read", "communications:write")));
+        roles.save(communicationsOfficer);
 
         Role financeOfficer = roles.findById("FINANCE_OFFICER")
             .orElseGet(() -> roles.save(new Role("FINANCE_OFFICER", "Finance and student accounts")));

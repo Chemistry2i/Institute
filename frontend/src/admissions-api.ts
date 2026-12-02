@@ -240,6 +240,16 @@ export type ApiOperationalSummary = {
   needsAttention: number
   approvedOrPublished: number
 }
+export type ApiInstitutionReport = {
+  students:number; activeStudents:number; applications:number; invoices:number; overdueLoans:number
+  queuedNotifications:number; failedNotifications:number; sentNotifications:number
+  admissionsByStage:Record<string, number>
+}
+export type ApiNotification = {
+  id:string; recipientUserId:string|null; recipient:string; subject:string; body:string
+  status:'QUEUE'|'SENT'|'FAILED'; attemptCount:number; lastError:string|null
+  nextAttemptAt:string|null; sentAt:string|null; createdAt:string
+}
 export type ApiLibraryCatalogue = {
   id: string
   title: string
@@ -863,6 +873,18 @@ export const admissionsApi = {
   },
   operationalSummaries() {
     return request<ApiOperationalSummary[]>('/reports/operational')
+  },
+  institutionalReport() {
+    return request<ApiInstitutionReport>('/reports/institutional')
+  },
+  notifications() {
+    return request<ApiNotification[]>('/notifications')
+  },
+  createNotification(payload:{recipient:string;subject:string;body:string}) {
+    return request<ApiNotification>('/notifications',{method:'POST',body:JSON.stringify(payload)})
+  },
+  retryNotification(id:string) {
+    return request<ApiNotification>(`/notifications/${encodeURIComponent(id)}/retry`,{method:'POST'})
   },
   librarySummary() {
     return request<ApiLibrarySummary>('/library/summary')

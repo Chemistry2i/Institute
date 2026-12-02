@@ -30,6 +30,8 @@ const permissionLabels: Record<Permission, string> = {
   'welfare.view': 'Manage restricted student support',
   'graduation.view': 'Manage graduation and alumni',
   'communications.view': 'Manage institutional communications',
+  'communications.read': 'Read notification delivery records',
+  'communications.write': 'Create and retry notifications',
   'quality.view': 'Manage quality assurance',
   'procurement.view': 'Manage procurement and inventory',
   'administration.manage': 'Manage system administration and audit',
