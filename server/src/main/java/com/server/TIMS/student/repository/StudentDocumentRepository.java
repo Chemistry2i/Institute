@@ -52,6 +52,25 @@ public interface StudentDocumentRepository extends JpaRepository<StudentDocument
                                                       @Param("status") StudentDocumentStatus status,
                                                       @Param("query") String query, Pageable pageable);
 
+    @Query("""
+        select document.id as id, document.studentId as studentId,
+            student.studentNumber as studentNumber,
+            concat(student.firstName, ' ', student.lastName) as studentName,
+            document.name as name, document.fileName as fileName,
+            document.contentType as contentType, document.fileSize as fileSize,
+            document.status as status, document.uploadedBy as uploadedBy,
+            document.uploadedAt as uploadedAt, document.reviewedBy as reviewedBy,
+            document.reviewedAt as reviewedAt, document.reviewNote as reviewNote
+        from StudentDocument document
+        join Student student on student.id = document.studentId
+            and student.institutionId = document.institutionId
+        where document.institutionId = :institutionId and document.studentId = :studentId
+        """)
+    Page<StudentDocumentQueueProjection> findStudentDocuments(
+        @Param("institutionId") UUID institutionId,
+        @Param("studentId") UUID studentId,
+        Pageable pageable);
+
     Optional<StudentDocument> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -47,6 +47,7 @@ import { StudentRegistrationsPage } from './components/StudentRegistrations'
 import { StudentResultsPage } from './components/StudentResults'
 import { StudentFinancePage } from './components/StudentFinance'
 import { StudentOfficialDocumentsPage } from './components/StudentOfficialDocuments'
+import { StudentDocumentUploadsPage } from './components/StudentDocumentUploads'
 import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
 import { AcademicStructureRoute } from './components/AcademicStructure'
 import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
@@ -434,6 +435,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/student/results" element={<StudentResultsPage />} />
     <Route path="/student/finance" element={<StudentFinancePage />} />
     <Route path="/student/documents" element={<StudentOfficialDocumentsPage />} />
+    <Route path="/student/uploads" element={<StudentDocumentUploadsPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />

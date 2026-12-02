@@ -25,13 +25,16 @@ import java.util.UUID;
 public class StudentDocumentService {
     private final StudentDocumentRepository documents;
     private final StudentRepository students;
+    private final CurrentStudentProvider currentStudent;
     private final DocumentStorageService documentStorage;
     private final AuditService auditService;
 
     public StudentDocumentService(StudentDocumentRepository documents, StudentRepository students,
+                                  CurrentStudentProvider currentStudent,
                                   DocumentStorageService documentStorage, AuditService auditService) {
         this.documents = documents;
         this.students = students;
+        this.currentStudent = currentStudent;
         this.documentStorage = documentStorage;
         this.auditService = auditService;
     }
@@ -42,14 +45,17 @@ public class StudentDocumentService {
         return documents.searchQueue(institutionId, status, clean(query), pageable).map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public Page<StudentDocumentDtos.Response> myDocuments(Pageable pageable) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = currentStudent.currentStudent();
+        return documents.findStudentDocuments(institutionId, student.getId(), pageable).map(this::toResponse);
+    }
+
     @Transactional
     public StudentDocumentDtos.Response upload(String studentNumber, String name, MultipartFile upload) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
-        String normalizedName = name == null ? "" : name.trim();
-        if (normalizedName.isBlank() || normalizedName.length() > 100) {
-            throw new IllegalArgumentException("Document name must contain 1 to 100 characters");
-        }
         String normalizedStudentNumber = studentNumber == null ? "" : studentNumber.trim();
         if (normalizedStudentNumber.isBlank() || normalizedStudentNumber.length() > 30) {
             throw new IllegalArgumentException("A valid student number is required");
@@ -57,6 +63,22 @@ public class StudentDocumentService {
         Student student = students.findByStudentNumberIgnoreCaseAndInstitutionId(
                 normalizedStudentNumber, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        return upload(student, name, upload, institutionId, actorId);
+    }
+
+    @Transactional
+    public StudentDocumentDtos.Response uploadForCurrentStudent(String name, MultipartFile upload) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = currentStudent.currentStudent();
+        return upload(student, name, upload, institutionId, actorId());
+    }
+
+    private StudentDocumentDtos.Response upload(Student student, String name, MultipartFile upload,
+                                                 UUID institutionId, UUID actorId) {
+        String normalizedName = name == null ? "" : name.trim();
+        if (normalizedName.isBlank() || normalizedName.length() > 100) {
+            throw new IllegalArgumentException("Document name must contain 1 to 100 characters");
+        }
         DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         StudentDocument document = new StudentDocument(student.getId(), normalizedName, stored.fileName(),
             stored.key(), stored.contentType(), stored.size(), actorId);
@@ -72,6 +94,20 @@ public class StudentDocumentService {
         UUID institutionId = TenantContext.requireInstitutionId();
         StudentDocument document = documents.findByIdAndInstitutionId(documentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student document not found"));
+        return file(document);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentDocumentDtos.FileResponse myFile(UUID documentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = currentStudent.currentStudent();
+        StudentDocument document = documents.findByIdAndInstitutionId(documentId, institutionId)
+            .filter(row -> row.getStudentId().equals(student.getId()))
+            .orElseThrow(() -> new IllegalArgumentException("Student document not found"));
+        return file(document);
+    }
+
+    private StudentDocumentDtos.FileResponse file(StudentDocument document) {
         Path path = documentStorage.resolve(document.getStorageKey());
         return new StudentDocumentDtos.FileResponse(path, document.getFileName(),
             document.getContentType(), document.getFileSize());

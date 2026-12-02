@@ -853,6 +853,18 @@ export const admissionsApi = {
     if (status) params.set('status', status)
     return request<ApiPage<ApiStudentDocument>>(`/students/documents?${params}`)
   },
+  myStudentDocuments(page = 0, size = 25) {
+    return request<ApiPage<ApiStudentDocument>>(`/students/me/documents?${pageParams(page, size)}`)
+  },
+  uploadMyStudentDocument(name: string, file: File) {
+    const form = new FormData()
+    form.set('name', name)
+    form.set('file', file)
+    return request<ApiStudentDocument>('/students/me/documents', { method: 'POST', body: form })
+  },
+  downloadMyStudentDocument(id: string) {
+    return requestBlob(`/students/me/documents/${encodeURIComponent(id)}/file`)
+  },
   uploadStudentDocument(studentNumber: string, name: string, file: File) {
     const form = new FormData()
     form.set('studentNumber', studentNumber)

@@ -39,6 +39,30 @@ public class StudentDocumentController {
         this.documentService = documentService;
     }
 
+    @GetMapping("/me/documents")
+    @PreAuthorize("hasAuthority('student:self:documents')")
+    public Page<StudentDocumentDtos.Response> myDocuments(
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "25") int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
+        }
+        return documentService.myDocuments(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "uploadedAt")));
+    }
+
+    @PostMapping(value = "/me/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('student:self:documents')")
+    public ResponseEntity<StudentDocumentDtos.Response> uploadForCurrentStudent(
+        @RequestParam String name, @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.status(201).body(documentService.uploadForCurrentStudent(name, file));
+    }
+
+    @GetMapping("/me/documents/{documentId}/file")
+    @PreAuthorize("hasAuthority('student:self:documents')")
+    public ResponseEntity<Resource> myFile(@PathVariable UUID documentId) throws IOException {
+        return fileResponse(documentService.myFile(documentId));
+    }
+
     @GetMapping("/documents")
     @PreAuthorize("hasAuthority('student:read')")
     public Page<StudentDocumentDtos.Response> search(
@@ -70,7 +94,10 @@ public class StudentDocumentController {
     @GetMapping("/documents/{documentId}/file")
     @PreAuthorize("hasAuthority('student:read')")
     public ResponseEntity<Resource> file(@PathVariable UUID documentId) throws IOException {
-        StudentDocumentDtos.FileResponse file = documentService.file(documentId);
+        return fileResponse(documentService.file(documentId));
+    }
+
+    private ResponseEntity<Resource> fileResponse(StudentDocumentDtos.FileResponse file) throws IOException {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.parseMediaType(file.contentType()))

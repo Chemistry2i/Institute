@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   UserRound,
   UsersRound,
+  UploadCloud,
 } from 'lucide-react'
 
 export type Permission =
@@ -34,6 +35,7 @@ export type Permission =
   | 'student:self:profile:read'
   | 'student:self:profile:write'
   | 'student:self:read'
+  | 'student:self:documents'
   | 'finance:self:read'
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
@@ -202,6 +204,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
+  { label: 'My uploads', href: '/student/uploads', icon: UploadCloud, permission: 'student:self:documents' },
   { label: 'My profile', href: '/student/profile', icon: UserRound, permission: 'student:self:profile:read' },
   { label: 'Notification preferences', href: '/student/notifications', icon: Bell, permission: 'communications:self:preferences' },
 ]
@@ -636,6 +639,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
   '/student/finance': { eyebrow: 'My account', title: 'Finance statement and receipts', description: 'Review your account balance, posted activity, and recorded payment receipts.' },
   '/student/documents': { eyebrow: 'My documents', title: 'Official document requests', description: 'Request published official documents and track review, issuance, and secure downloads.' },
+  '/student/uploads': { eyebrow: 'My documents', title: 'Uploaded documents', description: 'Upload your own documents and track verification status and reviewer feedback.' },
   '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose whether institutional email notifications may be queued for your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },
