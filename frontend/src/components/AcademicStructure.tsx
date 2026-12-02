@@ -7,6 +7,7 @@ import { Card, KpiCard } from './ui'
 import { ModuleOverviewCharts } from './ModuleOverviewCharts'
 import { ModuleWorkspace } from './ModuleWorkspace'
 import { LiveAcademicStructure } from './LiveAcademicStructure'
+import { LiveAcademicPolicy } from './LiveAcademicPolicy'
 
 const areaGroups = [
   { title: 'Institution & organisation', hrefs: ['/academics/institutions', '/academics/faculties', '/academics/departments'] },
@@ -54,6 +55,9 @@ export function AcademicStructureRoute() {
   if (pathname === '/academics') return <AcademicStructureOverview />
   if (['/academics/faculties', '/academics/departments', '/academics/programmes', '/academics/courses', '/academics/calendar'].includes(pathname)) {
     return <LiveAcademicStructure path={pathname} />
+  }
+  if (['/academics/institutions', '/academics/curricula', '/academics/grading'].includes(pathname)) {
+    return <LiveAcademicPolicy path={pathname} />
   }
   return <ModuleWorkspace path={pathname} />
 }

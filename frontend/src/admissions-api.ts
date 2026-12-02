@@ -37,6 +37,53 @@ export type ApiAcademicPeriod = {
   endsOn: string
   active: boolean
 }
+export type ApiCampus = { id: string; code: string; name: string; location: string | null; active: boolean }
+export type ApiCurriculumItem = {
+  id: string
+  courseUnitId: string
+  courseCode: string
+  courseTitle: string
+  creditUnits: number
+  yearLevel: number
+  semester: 'SEMESTER_ONE' | 'SEMESTER_TWO' | 'SUMMER'
+  requirementType: 'REQUIRED' | 'ELECTIVE'
+}
+export type ApiCurriculum = {
+  id: string
+  code: string
+  name: string
+  programmeId: string
+  programmeCode: string
+  programmeName: string
+  academicYear: string
+  status: 'DRAFT' | 'UNDER_REVIEW' | 'PUBLISHED' | 'ARCHIVED'
+  publishedAt: string | null
+  items: ApiCurriculumItem[]
+  totalCredits: number
+}
+export type ApiPrerequisites = { courseUnitId: string; prerequisiteCourseIds: string[] }
+export type ApiGradeBand = {
+  id: string
+  grade: string
+  minimumScore: number
+  maximumScore: number
+  gradePoints: number | null
+  passGrade: boolean
+}
+export type ApiGradingScale = {
+  id: string
+  code: string
+  name: string
+  awardLevel: string
+  scaleType: string
+  minimumScore: number
+  maximumScore: number
+  passMark: number
+  effectiveFrom: string
+  effectiveTo: string | null
+  active: boolean
+  bands: ApiGradeBand[]
+}
 export type ApiIntake = {
   id: string
   name: string
@@ -310,6 +357,64 @@ export const admissionsApi = {
   },
   activateAcademicPeriod(id: string) {
     return request<ApiAcademicPeriod>(`/academics/periods/${encodeURIComponent(id)}/activate`, { method: 'POST' })
+  },
+  campuses() {
+    return request<ApiCampus[]>('/institutions/campuses')
+  },
+  createCampus(payload: { code: string; name: string; location?: string; active: boolean }) {
+    return request<ApiCampus>('/institutions/campuses', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateCampus(id: string, payload: { code: string; name: string; location?: string; active: boolean }) {
+    return request<ApiCampus>(`/institutions/campuses/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  curricula() {
+    return request<ApiCurriculum[]>('/academics/curricula')
+  },
+  createCurriculum(payload: {
+    code: string
+    name: string
+    programmeId: string
+    academicYear: string
+    items: Array<{ courseUnitId: string; yearLevel: number; semester: ApiAcademicPeriod['semester']; requirementType: 'REQUIRED' | 'ELECTIVE' }>
+  }) {
+    return request<ApiCurriculum>('/academics/curricula', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  publishCurriculum(id: string) {
+    return request<ApiCurriculum>(`/academics/curricula/${encodeURIComponent(id)}/publish`, { method: 'POST' })
+  },
+  archiveCurriculum(id: string) {
+    return request<ApiCurriculum>(`/academics/curricula/${encodeURIComponent(id)}/archive`, { method: 'POST' })
+  },
+  coursePrerequisites(courseId: string) {
+    return request<ApiPrerequisites>(`/academics/courses/${encodeURIComponent(courseId)}/prerequisites`)
+  },
+  replaceCoursePrerequisites(courseId: string, prerequisiteCourseIds: string[]) {
+    return request<ApiPrerequisites>(`/academics/courses/${encodeURIComponent(courseId)}/prerequisites`, {
+      method: 'PUT',
+      body: JSON.stringify({ prerequisiteCourseIds }),
+    })
+  },
+  gradingScales() {
+    return request<ApiGradingScale[]>('/academics/grading-scales')
+  },
+  createGradingScale(payload: {
+    code: string
+    name: string
+    awardLevel: string
+    scaleType: string
+    minimumScore: number
+    maximumScore: number
+    passMark: number
+    effectiveFrom: string
+    bands: Array<{ grade: string; minimumScore: number; maximumScore: number; gradePoints: number | null; passGrade: boolean }>
+  }) {
+    return request<ApiGradingScale>('/academics/grading-scales', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  changeGradingScaleStatus(id: string, active: boolean) {
+    return request<ApiGradingScale>(`/academics/grading-scales/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ active }),
+    })
   },
   students(query = '', status: ApiStudentStatus | '', page = 0, size = 25, sort = 'studentNumber,asc') {
     const params = new URLSearchParams({ page: String(page), size: String(size), sort })

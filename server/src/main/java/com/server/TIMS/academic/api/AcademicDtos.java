@@ -2,12 +2,17 @@ package com.server.TIMS.academic.api;
 
 import com.server.TIMS.academic.domain.Semester;
 import com.server.TIMS.academic.domain.AcademicUnitType;
+import com.server.TIMS.academic.domain.CurriculumRequirementType;
+import com.server.TIMS.academic.domain.CurriculumStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public final class AcademicDtos {
@@ -30,4 +35,42 @@ public final class AcademicDtos {
     public record AcademicUnitStatusRequest(boolean active) {}
     public record AcademicUnitResponse(UUID id, AcademicUnitType type, String code, String name,
                                        UUID parentUnitId, String parentName, boolean active) {}
+    public record CurriculumItemRequest(@NotNull UUID courseUnitId, @Positive int yearLevel,
+                                        @NotNull Semester semester,
+                                        @NotNull CurriculumRequirementType requirementType) {}
+    public record CreateCurriculumRequest(@NotBlank @Size(max = 24) String code,
+                                          @NotBlank @Size(max = 150) String name,
+                                          @NotNull UUID programmeId,
+                                          @NotBlank @Size(max = 9) String academicYear,
+                                          @NotNull List<CurriculumItemRequest> items) {}
+    public record CurriculumItemResponse(UUID id, UUID courseUnitId, String courseCode, String courseTitle,
+                                         int creditUnits, int yearLevel, Semester semester,
+                                         CurriculumRequirementType requirementType) {}
+    public record CurriculumResponse(UUID id, String code, String name, UUID programmeId,
+                                     String programmeCode, String programmeName, String academicYear,
+                                     CurriculumStatus status, LocalDateTime publishedAt,
+                                     List<CurriculumItemResponse> items, int totalCredits) {}
+    public record PrerequisiteRequest(@NotNull List<UUID> prerequisiteCourseIds) {}
+    public record PrerequisiteResponse(UUID courseUnitId, List<UUID> prerequisiteCourseIds) {}
+    public record GradeBandRequest(@NotBlank @Size(max = 10) String grade,
+                                   @NotNull BigDecimal minimumScore,
+                                   @NotNull BigDecimal maximumScore,
+                                   BigDecimal gradePoints,
+                                   boolean passGrade) {}
+    public record CreateGradingScaleRequest(@NotBlank @Size(max = 24) String code,
+                                            @NotBlank @Size(max = 150) String name,
+                                            @NotBlank @Size(max = 40) String awardLevel,
+                                            @NotBlank @Size(max = 30) String scaleType,
+                                            @NotNull BigDecimal minimumScore,
+                                            @NotNull BigDecimal maximumScore,
+                                            @NotNull BigDecimal passMark,
+                                            @NotNull LocalDate effectiveFrom,
+                                            @NotNull List<GradeBandRequest> bands) {}
+    public record GradeBandResponse(UUID id, String grade, BigDecimal minimumScore,
+                                    BigDecimal maximumScore, BigDecimal gradePoints, boolean passGrade) {}
+    public record GradingScaleResponse(UUID id, String code, String name, String awardLevel,
+                                       String scaleType, BigDecimal minimumScore,
+                                       BigDecimal maximumScore, BigDecimal passMark,
+                                       LocalDate effectiveFrom, LocalDate effectiveTo,
+                                       boolean active, List<GradeBandResponse> bands) {}
 }

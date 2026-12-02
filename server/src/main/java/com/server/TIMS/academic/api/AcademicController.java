@@ -2,6 +2,7 @@ package com.server.TIMS.academic.api;
 
 import com.server.TIMS.academic.application.AcademicService;
 import com.server.TIMS.academic.application.AcademicUnitService;
+import com.server.TIMS.academic.application.AcademicPolicyService;
 import com.server.TIMS.academic.domain.AcademicUnitType;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,10 +24,13 @@ import java.util.UUID;
 public class AcademicController {
     private final AcademicService academicService;
     private final AcademicUnitService academicUnitService;
+    private final AcademicPolicyService academicPolicyService;
 
-    public AcademicController(AcademicService academicService, AcademicUnitService academicUnitService) {
+    public AcademicController(AcademicService academicService, AcademicUnitService academicUnitService,
+                              AcademicPolicyService academicPolicyService) {
         this.academicService = academicService;
         this.academicUnitService = academicUnitService;
+        this.academicPolicyService = academicPolicyService;
     }
 
     @PostMapping("/programmes")
@@ -104,5 +108,61 @@ public class AcademicController {
     public AcademicDtos.AcademicUnitResponse changeAcademicUnitStatus(
         @PathVariable UUID id, @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
         return academicUnitService.changeStatus(id, request.active());
+    }
+
+    @GetMapping("/curricula")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public List<AcademicDtos.CurriculumResponse> curricula() {
+        return academicPolicyService.curricula();
+    }
+
+    @PostMapping("/curricula")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.CurriculumResponse createCurriculum(@Valid @RequestBody AcademicDtos.CreateCurriculumRequest request) {
+        return academicPolicyService.createCurriculum(request);
+    }
+
+    @PostMapping("/curricula/{id}/publish")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.CurriculumResponse publishCurriculum(@PathVariable UUID id) {
+        return academicPolicyService.publishCurriculum(id);
+    }
+
+    @PostMapping("/curricula/{id}/archive")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.CurriculumResponse archiveCurriculum(@PathVariable UUID id) {
+        return academicPolicyService.archiveCurriculum(id);
+    }
+
+    @GetMapping("/courses/{id}/prerequisites")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public AcademicDtos.PrerequisiteResponse prerequisites(@PathVariable UUID id) {
+        return academicPolicyService.prerequisites(id);
+    }
+
+    @PutMapping("/courses/{id}/prerequisites")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.PrerequisiteResponse replacePrerequisites(@PathVariable UUID id,
+                                                                  @Valid @RequestBody AcademicDtos.PrerequisiteRequest request) {
+        return academicPolicyService.replacePrerequisites(id, request);
+    }
+
+    @GetMapping("/grading-scales")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public List<AcademicDtos.GradingScaleResponse> gradingScales() {
+        return academicPolicyService.gradingScales();
+    }
+
+    @PostMapping("/grading-scales")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.GradingScaleResponse createGradingScale(@Valid @RequestBody AcademicDtos.CreateGradingScaleRequest request) {
+        return academicPolicyService.createGradingScale(request);
+    }
+
+    @PatchMapping("/grading-scales/{id}/status")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.GradingScaleResponse changeGradingScaleStatus(@PathVariable UUID id,
+                                                                      @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
+        return academicPolicyService.changeGradingScaleStatus(id, request.active());
     }
 }

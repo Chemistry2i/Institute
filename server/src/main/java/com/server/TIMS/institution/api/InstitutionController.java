@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -38,5 +39,24 @@ public class InstitutionController {
     @PreAuthorize("hasAuthority('institution:write')")
     public InstitutionDtos.Response update(@PathVariable UUID id, @Valid @RequestBody InstitutionDtos.UpdateRequest request) {
         return institutionService.update(id, request);
+    }
+
+    @GetMapping("/campuses")
+    @PreAuthorize("hasAuthority('institution:read')")
+    public List<InstitutionDtos.CampusResponse> campuses() {
+        return institutionService.campuses();
+    }
+
+    @PostMapping("/campuses")
+    @PreAuthorize("hasAuthority('institution:write')")
+    public InstitutionDtos.CampusResponse createCampus(@Valid @RequestBody InstitutionDtos.CampusRequest request) {
+        return institutionService.createCampus(request);
+    }
+
+    @PutMapping("/campuses/{id}")
+    @PreAuthorize("hasAuthority('institution:write')")
+    public InstitutionDtos.CampusResponse updateCampus(@PathVariable UUID id,
+                                                       @Valid @RequestBody InstitutionDtos.CampusRequest request) {
+        return institutionService.updateCampus(id, request);
     }
 }
