@@ -44,6 +44,7 @@ import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './a
 import { Dashboard } from './components/Dashboard'
 import { StudentSelfProfilePage } from './components/StudentSelfProfile'
 import { StudentRegistrationsPage } from './components/StudentRegistrations'
+import { StudentResultsPage } from './components/StudentResults'
 import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
 import { AcademicStructureRoute } from './components/AcademicStructure'
 import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
@@ -428,6 +429,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <motion.div key={location.pathname} className="route-content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.2, ease: 'easeOut' }}><Routes location={location}>
     <Route path="/" element={<Dashboard />} />
     <Route path="/student/registrations" element={<StudentRegistrationsPage />} />
+    <Route path="/student/results" element={<StudentResultsPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />

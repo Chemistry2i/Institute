@@ -101,6 +101,14 @@ export type ApiAssessmentMark = { id: string; componentId: string; studentId: st
 export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED' }
 export type ApiResultCorrection = { id:string; courseResultId:string; reason:string; previousTotal:number; newTotal:number; status:'PENDING'|'APPROVED'|'REJECTED' }
 export type ApiTranscript = { studentId:string; gpa:number; cgpa:number; progression:string; publishedResults:ApiCourseResult[] }
+export type ApiStudentTranscript = {
+  studentId:string; gpa:number; cgpa:number; progression:string
+  publishedResults:Array<{
+    id:string; courseCode:string; courseTitle:string; academicYear:string
+    semester:'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'; totalScore:number
+    grade:string; gradePoints:number|null; passStatus:boolean
+  }>
+}
 export type ApiFeeSchedule = { id:string; code:string; name:string; academicPeriodId:string; programmeId:string|null; currency:string; active:boolean; items:Array<{id:string;code:string;description:string;amount:number}> }
 export type ApiInvoice = { id:string; invoiceNumber:string; studentId:string; academicPeriodId:string; currency:string; totalAmount:number; outstanding:number; status:'DRAFT'|'POSTED'|'VOID'; dueOn:string; lines:Array<{id:string;description:string;quantity:number;unitAmount:number;lineAmount:number}> }
 export type ApiPayment = { id:string; paymentReference:string; studentId:string; currency:string; amount:number; paymentMethod:string; unappliedAmount:number; reversed:boolean; receivedAt:string }
@@ -660,7 +668,7 @@ export const admissionsApi = {
     return request<ApiTranscript>(`/examinations/students/${encodeURIComponent(studentId)}/transcript`)
   },
   myTranscript() {
-    return request<ApiTranscript>('/students/me/transcript')
+    return request<ApiStudentTranscript>('/students/me/transcript')
   },
   resultCorrections() {
     return request<ApiResultCorrection[]>('/examinations/corrections')

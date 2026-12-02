@@ -1,6 +1,5 @@
 package com.server.TIMS.student.api;
 
-import com.server.TIMS.examinations.api.ExaminationDtos;
 import com.server.TIMS.registration.api.RegistrationDtos;
 import com.server.TIMS.student.application.StudentAcademicSelfService;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,7 +34,7 @@ public class StudentSelfServiceController {
 
     @GetMapping("/transcript")
     @PreAuthorize("hasAuthority('student:self:read')")
-    public ExaminationDtos.TranscriptResponse transcript() {
+    public StudentAcademicDtos.TranscriptResponse transcript() {
         return selfService.myTranscript();
     }
 }

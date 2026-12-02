@@ -84,7 +84,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Student-owned contact and next-of-kin profile editing UI backed by the self-service API
 - [x] Student-owned registration history/status UI backed by a tenant-scoped self-service API
 - [ ] Student-initiated course add/drop UI (requires account-scoped write APIs)
-- [ ] Student results and transcript view
+- [x] Student-owned published results and transcript UI backed by a student-scoped API
 - [ ] Student finance statement and receipt view
 - [ ] Student official-document request UI
 - [x] Student email notification preference UI backed by the self-service API
