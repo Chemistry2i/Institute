@@ -147,6 +147,11 @@ export type ApiStudentRegistrationHistory = {
   academicYear: string; semester: 'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'
   status: ApiCourseRegistration['status']
 }
+export type ApiStudentRegistrationOption = {
+  offeringId: string; courseUnitId: string; courseCode: string; courseTitle: string; creditUnits: number
+  academicPeriodId: string; academicYear: string; semester: 'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'
+  cohort: string|null
+}
 export type ApiIntake = {
   id: string
   name: string
@@ -624,6 +629,20 @@ export const admissionsApi = {
   },
   myRegistrationHistory() {
     return request<ApiStudentRegistrationHistory[]>('/students/me/registration-history')
+  },
+  myRegistrationOptions() {
+    return request<ApiStudentRegistrationOption[]>('/students/me/registration-options')
+  },
+  addMyRegistration(offeringId: string) {
+    return request<ApiCourseRegistration>('/students/me/registrations', {
+      method: 'POST',
+      body: JSON.stringify({ offeringId }),
+    })
+  },
+  requestMyRegistrationDrop(registrationId: string) {
+    return request<ApiCourseRegistration>(`/students/me/registrations/${encodeURIComponent(registrationId)}/drop`, {
+      method: 'POST',
+    })
   },
   requestCourseDrop(registrationId: string) {
     return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/request-drop`, { method: 'POST' })

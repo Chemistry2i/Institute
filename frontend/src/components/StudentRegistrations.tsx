@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, ClipboardList } from 'lucide-react'
-import { admissionsApi, type ApiStudentRegistrationHistory } from '../admissions-api'
+import { admissionsApi, type ApiStudentRegistrationHistory, type ApiStudentRegistrationOption } from '../admissions-api'
+import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyState, Skeleton } from './ui'
 
 const statusDetails: Record<ApiStudentRegistrationHistory['status'], {
@@ -18,23 +19,68 @@ function semesterLabel(semester: ApiStudentRegistrationHistory['semester']) {
 }
 
 export function StudentRegistrationsPage() {
+  const { can } = useAppContext()
   const [registrations, setRegistrations] = useState<ApiStudentRegistrationHistory[]>([])
+  const [options, setOptions] = useState<ApiStudentRegistrationOption[]>([])
+  const [selectedOfferingId, setSelectedOfferingId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [adding, setAdding] = useState(false)
+  const [droppingId, setDroppingId] = useState('')
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [success, setSuccess] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
     setLoading(true)
     setError('')
-    void admissionsApi.myRegistrationHistory()
-      .then((response) => { if (active) setRegistrations(response) })
+    void Promise.all([admissionsApi.myRegistrationHistory(), admissionsApi.myRegistrationOptions()])
+      .then(([history, availableOptions]) => {
+        if (!active) return
+        setRegistrations(history)
+        setOptions(availableOptions)
+      })
       .catch((failure: unknown) => {
         if (active) setError(failure instanceof Error ? failure.message : 'Your course registrations could not be loaded.')
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [reloadKey])
+
+  const addCourse = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!selectedOfferingId || adding) return
+    setAdding(true)
+    setActionError('')
+    setSuccess('')
+    try {
+      await admissionsApi.addMyRegistration(selectedOfferingId)
+      setSelectedOfferingId('')
+      setSuccess('Course added to your registration.')
+      setReloadKey((key) => key + 1)
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'The course could not be added.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const requestDrop = async (registrationId: string) => {
+    if (droppingId) return
+    setDroppingId(registrationId)
+    setActionError('')
+    setSuccess('')
+    try {
+      await admissionsApi.requestMyRegistrationDrop(registrationId)
+      setSuccess('Your course drop request was sent for staff review.')
+      setReloadKey((key) => key + 1)
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'The course drop request could not be submitted.')
+    } finally {
+      setDroppingId('')
+    }
+  }
 
   if (loading) {
     return <Card className="settings-card" role="status" aria-label="Loading course registrations">
@@ -63,14 +109,33 @@ export function StudentRegistrationsPage() {
     <Card className="settings-card">
       <div className="settings-card-heading">
         <div><div className="eyebrow">My studies</div><h2>Course registration history</h2>
-          <p>Review course registrations and their current status across academic periods.</p>
+          <p>Add courses during an open registration period and request staff review to drop a registered course.</p>
         </div>
         <span className="settings-preview-mark"><BookOpen size={18} /></span>
       </div>
-      <div className="settings-footnote">
+      {can('student:self:registration:write') && <form onSubmit={(event) => void addCourse(event)}>
+        {options.length ? <div className="live-form-grid">
+          <label className="live-field"><span>Available course offering</span>
+            <select value={selectedOfferingId} onChange={(event) => setSelectedOfferingId(event.target.value)} required>
+              <option value="" disabled>Select a course</option>
+              {options.map((option) => <option key={option.offeringId} value={option.offeringId}>
+                {option.courseCode} · {option.courseTitle} · {option.academicYear} {semesterLabel(option.semester)}
+                {option.cohort ? ` · ${option.cohort}` : ''}
+              </option>)}
+            </select>
+          </label>
+          <p className="settings-footnote">Adds take effect immediately after server-side eligibility, prerequisite, credit-load, and capacity checks. Drop requests remain pending until reviewed by staff.</p>
+        </div> : <p className="settings-footnote">No open course offerings are currently available for your programme and registration history.</p>}
+        {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
+        {success && <p className="settings-form-message" role="status">{success}</p>}
+        {options.length > 0 && <div className="settings-actions">
+          <Button type="submit" loading={adding} disabled={!selectedOfferingId || adding}>Add course</Button>
+        </div>}
+      </form>}
+      {!can('student:self:registration:write') && <div className="settings-footnote">
         <ClipboardList size={15} aria-hidden="true" />
-        <span>This view is read-only. Student-initiated course adds and drops are not available through the current self-service API.</span>
-      </div>
+        <span>Your role can view registrations but cannot submit add or drop requests.</span>
+      </div>}
     </Card>
     <Card className="module-table-card">
       <div className="table-card-head">
@@ -78,7 +143,8 @@ export function StudentRegistrationsPage() {
       </div>
       {orderedRegistrations.length ? <div className="table-responsive">
         <table className="data-table" aria-label="Your course registrations">
-          <thead><tr><th>Course</th><th>Academic period</th><th>Credits</th><th>Status</th></tr></thead>
+          <thead><tr><th>Course</th><th>Academic period</th><th>Credits</th><th>Status</th>
+            {can('student:self:registration:write') && <th>Action</th>}</tr></thead>
           <tbody>{orderedRegistrations.map((registration) => {
             const status = statusDetails[registration.status]
             return <tr key={registration.id}>
@@ -88,11 +154,21 @@ export function StudentRegistrationsPage() {
               <td>{registration.academicYear} · {semesterLabel(registration.semester)}</td>
               <td>{registration.creditUnits}</td>
               <td><Badge tone={status.tone}>{status.label}</Badge></td>
+              {can('student:self:registration:write') && <td>
+                {registration.status === 'REGISTERED'
+                  ? <Button type="button" size="sm" variant="outline" loading={droppingId === registration.id}
+                      disabled={Boolean(droppingId)} onClick={() => void requestDrop(registration.id)}>
+                      Request drop
+                    </Button>
+                  : registration.status === 'PENDING_DROP' ? 'Drop awaiting review' : '—'}
+              </td>}
             </tr>
           })}</tbody>
         </table>
       </div> : <EmptyState title="No course registrations yet"
         description="There are no course registration records linked to your student account." />}
+      {actionError && !can('student:self:registration:write') && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
+      {success && !can('student:self:registration:write') && <p className="settings-form-message" role="status">{success}</p>}
     </Card>
   </>
 }

@@ -18,4 +18,8 @@ public final class RegistrationDtos {
                            UUID offeringId, RegistrationStatus status) {}
     public record StudentHistoryResponse(UUID id, String courseCode, String courseTitle, int creditUnits,
                                          String academicYear, String semester, RegistrationStatus status) {}
+    public record StudentOfferingOption(UUID offeringId, UUID courseUnitId, String courseCode, String courseTitle,
+                                        int creditUnits, UUID academicPeriodId, String academicYear,
+                                        String semester, String cohort) {}
+    public record StudentAddRequest(@NotNull UUID offeringId) {}
 }

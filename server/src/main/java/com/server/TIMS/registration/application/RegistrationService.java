@@ -14,16 +14,22 @@ import com.server.TIMS.registration.domain.CourseRegistration;
 import com.server.TIMS.registration.domain.RegistrationStatus;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.repository.StudentRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -51,6 +57,20 @@ public class RegistrationService {
 
     @Transactional
     public RegistrationDtos.Response register(RegistrationDtos.CreateRequest request) {
+        return register(request, null);
+    }
+
+    @Transactional
+    public RegistrationDtos.Response registerForStudent(UUID studentId, UUID offeringId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseOffering offering = offerings.findByIdAndInstitutionId(offeringId, institutionId)
+            .filter(CourseOffering::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Course offering not found or inactive"));
+        return register(new RegistrationDtos.CreateRequest(studentId, offering.getCourseUnitId(),
+            offering.getAcademicPeriodId(), offeringId), authenticatedActorId());
+    }
+
+    private RegistrationDtos.Response register(RegistrationDtos.CreateRequest request, UUID actorId) {
         var institutionId = TenantContext.requireInstitutionId();
         Student student = students.findByIdAndInstitutionId(request.studentId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
@@ -120,7 +140,11 @@ public class RegistrationService {
                     institutionId, course.getId(), period.getId(), RegistrationStatus.REGISTERED);
             if (enrolled >= offering.getCapacity()) throw new IllegalArgumentException("Course offering is at capacity");
         }
-        if (registrations.existsByInstitutionIdAndStudentIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(institutionId, request.studentId(), request.courseUnitId(), request.academicPeriodId(), RegistrationStatus.REGISTERED)) {
+        boolean alreadyRegistered = registrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                institutionId, request.studentId(), request.academicPeriodId()).stream()
+            .anyMatch(registration -> registration.getCourseUnitId().equals(request.courseUnitId())
+                && registration.getStatus() != RegistrationStatus.DROPPED);
+        if (alreadyRegistered) {
             throw new IllegalArgumentException("Student is already registered for this course unit");
         }
         int currentCredits = registrations.findByInstitutionIdAndStudentIdAndAcademicPeriodIdAndStatus(institutionId, request.studentId(), request.academicPeriodId(), RegistrationStatus.REGISTERED)
@@ -134,8 +158,72 @@ public class RegistrationService {
             request.academicPeriodId(), offering == null ? null : offering.getId());
         registration.assignInstitutionId(institutionId);
         registrations.save(registration);
-        auditService.record(null, "REGISTER", "COURSE_REGISTRATION", registration.getId().toString(), "Course unit registered");
+        auditService.record(actorId, "REGISTER", "COURSE_REGISTRATION", registration.getId().toString(), "Course unit registered");
         return toResponse(registration);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RegistrationDtos.StudentOfferingOption> availableStudentOfferings(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        if (student.getStatus() != StudentStatus.ACTIVE) return List.of();
+
+        LocalDate today = LocalDate.now();
+        List<CourseRegistration> studentRegistrations =
+            registrations.findAllByInstitutionIdAndStudentId(institutionId, studentId);
+        Set<String> existingCoursePeriods = studentRegistrations.stream()
+            .filter(registration -> registration.getStatus() != RegistrationStatus.DROPPED)
+            .map(registration -> registrationKey(registration.getAcademicPeriodId(), registration.getCourseUnitId()))
+            .collect(Collectors.toSet());
+        Set<UUID> registeredCourseIds = studentRegistrations.stream()
+            .filter(registration -> registration.getStatus() == RegistrationStatus.REGISTERED)
+            .map(CourseRegistration::getCourseUnitId)
+            .collect(Collectors.toSet());
+        Map<UUID, Integer> creditsByPeriod = new HashMap<>();
+        for (CourseRegistration registration : studentRegistrations) {
+            if (registration.getStatus() != RegistrationStatus.REGISTERED) continue;
+            CourseUnit registeredCourse = courses.findByIdAndInstitutionId(registration.getCourseUnitId(), institutionId)
+                .orElseThrow(() -> new IllegalStateException("A registered course unit is missing from this institution"));
+            creditsByPeriod.merge(registration.getAcademicPeriodId(), registeredCourse.getCreditUnits(), Integer::sum);
+        }
+
+        List<RegistrationDtos.StudentOfferingOption> options = new ArrayList<>();
+        for (AcademicPeriod period : periods.findAllByInstitutionIdAndActiveTrue(institutionId)) {
+            if ((period.getRegistrationOpensOn() != null && today.isBefore(period.getRegistrationOpensOn()))
+                || (period.getRegistrationClosesOn() != null && today.isAfter(period.getRegistrationClosesOn()))) {
+                continue;
+            }
+            for (CourseOffering offering : offerings.findAllByInstitutionIdAndAcademicPeriodId(institutionId, period.getId())) {
+                if (!offering.isActive() || !offering.getProgrammeId().equals(student.getProgrammeId())
+                    || existingCoursePeriods.contains(registrationKey(period.getId(), offering.getCourseUnitId()))) {
+                    continue;
+                }
+                CourseUnit course = courses.findByIdAndInstitutionId(offering.getCourseUnitId(), institutionId)
+                    .filter(CourseUnit::isActive).orElse(null);
+                if (course == null || creditsByPeriod.getOrDefault(period.getId(), 0) + course.getCreditUnits() > MAX_CREDIT_LOAD) {
+                    continue;
+                }
+                boolean prerequisitesMet = prerequisites.findAllByInstitutionIdAndCourseUnitId(institutionId, course.getId())
+                    .stream().allMatch(prerequisite -> registeredCourseIds.contains(prerequisite.getPrerequisiteCourseId()));
+                if (!prerequisitesMet) continue;
+                long enrolled = registrations.countByInstitutionIdAndOfferingIdAndStatus(
+                    institutionId, offering.getId(), RegistrationStatus.REGISTERED)
+                    + registrations.countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndOfferingIdIsNullAndStatus(
+                    institutionId, course.getId(), period.getId(), RegistrationStatus.REGISTERED);
+                if (enrolled >= offering.getCapacity()) continue;
+                options.add(new RegistrationDtos.StudentOfferingOption(
+                    offering.getId(), course.getId(), course.getCode(), course.getTitle(), course.getCreditUnits(),
+                    period.getId(), period.getAcademicYear(), period.getSemester().name(), offering.getCohort()));
+            }
+        }
+        return options.stream()
+            .sorted(Comparator.comparing(RegistrationDtos.StudentOfferingOption::academicYear)
+                .reversed()
+                .thenComparing(RegistrationDtos.StudentOfferingOption::semester)
+                .thenComparing(RegistrationDtos.StudentOfferingOption::courseCode)
+                .thenComparing(option -> option.cohort() == null ? "" : option.cohort()))
+            .toList();
     }
 
     @Transactional(readOnly = true)
@@ -168,8 +256,22 @@ public class RegistrationService {
         UUID institutionId = TenantContext.requireInstitutionId();
         CourseRegistration registration = registrations.findByIdAndInstitutionId(registrationId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Course registration not found"));
+        return requestDrop(registration, null);
+    }
+
+    @Transactional
+    public RegistrationDtos.Response requestDropForStudent(UUID registrationId, UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseRegistration registration = registrations.findByIdAndInstitutionId(registrationId, institutionId)
+            .filter(row -> row.getStudentId().equals(studentId))
+            .orElseThrow(() -> new IllegalArgumentException("Course registration not found"));
+        return requestDrop(registration, authenticatedActorId());
+    }
+
+    private RegistrationDtos.Response requestDrop(CourseRegistration registration, UUID actorId) {
+        UUID registrationId = registration.getId();
         registration.requestDrop();
-        auditService.record(null, "REQUEST_DROP", "COURSE_REGISTRATION", registrationId.toString(), "Course drop request submitted");
+        auditService.record(actorId, "REQUEST_DROP", "COURSE_REGISTRATION", registrationId.toString(), "Course drop request submitted");
         return toResponse(registration);
     }
 
@@ -187,5 +289,17 @@ public class RegistrationService {
         return new RegistrationDtos.Response(registration.getId(), registration.getStudentId(),
             registration.getCourseUnitId(), registration.getAcademicPeriodId(), registration.getOfferingId(),
             registration.getStatus());
+    }
+
+    private String registrationKey(UUID academicPeriodId, UUID courseUnitId) {
+        return academicPeriodId + ":" + courseUnitId;
+    }
+
+    private UUID authenticatedActorId() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof TenantUserDetails user) {
+            return user.getUserId();
+        }
+        throw new IllegalStateException("Authenticated registration actor is required");
     }
 }

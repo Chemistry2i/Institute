@@ -52,6 +52,21 @@ public class StudentAcademicSelfService {
     }
 
     @Transactional(readOnly = true)
+    public List<RegistrationDtos.StudentOfferingOption> availableRegistrationOptions() {
+        return registrations.availableStudentOfferings(currentStudent.currentStudent().getId());
+    }
+
+    @Transactional
+    public RegistrationDtos.Response addRegistration(UUID offeringId) {
+        return registrations.registerForStudent(currentStudent.currentStudent().getId(), offeringId);
+    }
+
+    @Transactional
+    public RegistrationDtos.Response requestRegistrationDrop(UUID registrationId) {
+        return registrations.requestDropForStudent(registrationId, currentStudent.currentStudent().getId());
+    }
+
+    @Transactional(readOnly = true)
     public StudentAcademicDtos.TranscriptResponse myTranscript() {
         UUID institutionId = TenantContext.requireInstitutionId();
         ExaminationDtos.TranscriptResponse transcript =

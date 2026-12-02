@@ -35,6 +35,7 @@ export type Permission =
   | 'student:self:profile:read'
   | 'student:self:profile:write'
   | 'student:self:read'
+  | 'student:self:registration:write'
   | 'student:self:documents'
   | 'finance:self:read'
   | 'students.lifecycle.approve'
@@ -635,7 +636,7 @@ export const facultyData = [
 export const pageMeta: Record<string, { eyebrow: string; title: string; description: string }> = {
   '/profile': { eyebrow: 'Account', title: 'My profile', description: 'Review your signed-in account details and assigned access roles.' },
   '/student/profile': { eyebrow: 'My account', title: 'Student profile', description: 'Update your contact and next-of-kin details while reviewing your verified identity information.' },
-  '/student/registrations': { eyebrow: 'My studies', title: 'Course registration history', description: 'Review your course registrations and their status across academic periods.' },
+  '/student/registrations': { eyebrow: 'My studies', title: 'Course registration and add/drop', description: 'Review your registrations, add eligible courses, and request course drops for staff review.' },
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
   '/student/finance': { eyebrow: 'My account', title: 'Finance statement and receipts', description: 'Review your account balance, posted activity, and recorded payment receipts.' },
   '/student/documents': { eyebrow: 'My documents', title: 'Official document requests', description: 'Request published official documents and track review, issuance, and secure downloads.' },
