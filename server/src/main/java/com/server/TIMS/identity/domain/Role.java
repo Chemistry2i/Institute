@@ -39,4 +39,9 @@ public class Role {
     public String getName() { return name; }
     public String getDescription() { return description; }
     public Set<Permission> getPermissions() { return permissions; }
+    public void updateDescription(String description) { this.description = description; }
+    public void replacePermissions(Set<Permission> permissions) {
+        this.permissions.clear();
+        this.permissions.addAll(permissions);
+    }
 }

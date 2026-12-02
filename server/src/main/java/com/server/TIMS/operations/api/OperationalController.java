@@ -27,13 +27,23 @@ public class OperationalController {
         this.service = service;
     }
 
-    @PostMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff", "/accommodation/allocations", "/welfare/cases", "/communications/messages"})
+    @PostMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
+        "/accommodation/allocations", "/welfare/cases", "/communications/messages", "/scholarships/records",
+        "/learning/records", "/internship/records", "/graduation/records", "/quality/records",
+        "/procurement/records", "/reports/records", "/administration/records",
+        "/scholarships/**", "/learning/**", "/internship/**", "/welfare/**", "/graduation/**",
+        "/quality/**", "/procurement/**", "/communications/**", "/administration/**"})
     @PreAuthorize("hasAuthority('operations:write')")
     public OperationalDtos.Response create(@RequestBody @Valid OperationalDtos.CreateRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
         return service.create(moduleFromPath(httpRequest.getRequestURI()), request);
     }
 
-    @GetMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff", "/accommodation/allocations", "/welfare/cases", "/communications/messages"})
+    @GetMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
+        "/accommodation/allocations", "/welfare/cases", "/communications/messages", "/scholarships/records",
+        "/learning/records", "/internship/records", "/graduation/records", "/quality/records",
+        "/procurement/records", "/reports/records", "/administration/records",
+        "/scholarships/**", "/learning/**", "/internship/**", "/welfare/**", "/graduation/**",
+        "/quality/**", "/procurement/**", "/communications/**", "/administration/**"})
     @PreAuthorize("hasAuthority('operations:read')")
     public Page<OperationalDtos.Response> search(@RequestParam(required = false) String query, Pageable pageable, jakarta.servlet.http.HttpServletRequest httpRequest) {
         return service.search(moduleFromPath(httpRequest.getRequestURI()), query, pageable);
@@ -59,6 +69,14 @@ public class OperationalController {
         if (path.contains("hr")) return OperationalModule.HUMAN_RESOURCES;
         if (path.contains("accommodation")) return OperationalModule.ACCOMMODATION;
         if (path.contains("welfare")) return OperationalModule.WELFARE;
+        if (path.contains("scholarships")) return OperationalModule.SCHOLARSHIPS;
+        if (path.contains("learning")) return OperationalModule.LEARNING;
+        if (path.contains("internship")) return OperationalModule.INTERNSHIP;
+        if (path.contains("graduation")) return OperationalModule.GRADUATION;
+        if (path.contains("quality")) return OperationalModule.QUALITY;
+        if (path.contains("procurement")) return OperationalModule.PROCUREMENT;
+        if (path.contains("reports")) return OperationalModule.REPORTS;
+        if (path.contains("administration")) return OperationalModule.ADMINISTRATION;
         return OperationalModule.COMMUNICATIONS;
     }
 }

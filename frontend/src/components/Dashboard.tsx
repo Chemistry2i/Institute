@@ -189,6 +189,28 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
 }
 
+function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, report: ApiInstitutionReport | null): RoleWorkspaceConfig {
+  if (!report) return config
+  const metrics = config.metrics.map((metric) => ({ ...metric }))
+  if (role === 'Student') {
+    metrics[0] = { ...metrics[0], value: `${report.registeredStudents}`, detail: 'Registered course records' }
+    metrics[1] = { ...metrics[1], value: `${report.overdueLoans}`, detail: 'Outstanding library items' }
+    metrics[2] = { ...metrics[2], value: `${report.invoices}`, detail: 'Current finance invoices' }
+    metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published course results' }
+  } else if (role === 'Admissions Officer') {
+    metrics[0] = { ...metrics[0], value: `${report.applications}`, detail: 'Current institution-wide applications' }
+    metrics[1] = { ...metrics[1], value: `${Object.values(report.admissionsByStage).reduce((sum, count) => sum + count, 0)}`, detail: 'Admissions-stage records' }
+  } else if (role === 'Academic Registrar') {
+    metrics[0] = { ...metrics[0], value: `${report.registeredStudents}`, detail: 'Students with course registrations' }
+    metrics[1] = { ...metrics[1], value: `${report.activeStudents}`, detail: 'Active student accounts' }
+  } else if (role === 'Finance Officer') {
+    metrics[1] = { ...metrics[1], value: `${report.invoices}`, detail: 'Posted or draft finance invoices' }
+  } else if (role === 'Examination Officer') {
+    metrics[3] = { ...metrics[3], value: `${report.publishedResults}`, detail: 'Published tenant results' }
+  }
+  return { ...config, metrics }
+}
+
 export function Dashboard() {
   const { role, can } = useAppContext()
   const roleWorkspace = roleWorkspaces[role] ?? (role === 'Super Administrator' ? undefined : buildRoleWorkspace(role, can))
@@ -210,7 +232,6 @@ export function Dashboard() {
   }, [])
 
   useEffect(() => {
-    if (roleWorkspace) return
     let active = true
     setInstitutionReportLoading(true)
     setInstitutionReportError('')
@@ -219,13 +240,18 @@ export function Dashboard() {
       .catch((error) => { if (active) setInstitutionReportError(error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.') })
       .finally(() => { if (active) setInstitutionReportLoading(false) })
     return () => { active = false }
-  }, [roleWorkspace])
+  }, [role])
 
-  if (roleWorkspace) return <RoleDashboard role={role} config={roleWorkspace} />
+  if (roleWorkspace) {
+    const liveConfig = applyLiveRoleMetrics(role, roleWorkspace, institutionReport)
+    return <>
+      {institutionReportLoading && <div className="dashboard-empty-state" role="status">Loading live role metrics…</div>}
+      {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
+      <RoleDashboard role={role} config={liveConfig} />
+    </>
+  }
   const trend = enrolmentData.slice(-trendMonths)
-  const visiblePriorities = priorities
-    .filter((item) => priorityArea === 'All areas' || item.area === priorityArea)
-    .slice(0, 6)
+  const visiblePriorities: DashboardPriority[] = []
   return <>
     <div className="dashboard-controls">
       <div><strong>Institution-wide overview</strong><span>Monitor performance and review priority work.</span></div>
@@ -242,8 +268,8 @@ export function Dashboard() {
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card">
         <div className="card-header"><div><h2>Enrolment movement</h2><p>Live active students and applications · server totals</p></div></div>
-        <div className="legend-row"><span><i className="legend-dot legend-blue" /> Active students</span><span><i className="legend-dot legend-teal" /> Applications</span><span className="chart-period">{trend[0].month}–{trend[trend.length - 1].month} 2025</span></div>
-        <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
+        <div className="legend-row"><span><i className="legend-dot legend-blue" /> Active students</span><span><i className="legend-dot legend-teal" /> Applications</span><span className="chart-period">Current server snapshot</span></div>
+        <div className="chart-area">{institutionReportLoading ? <div className="dashboard-empty-state">Loading live totals…</div> : institutionReportError ? <div className="dashboard-empty-state" role="alert">{institutionReportError}</div> : institutionReport ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={[{ month: 'Current', students: institutionReport.activeStudents, applications: institutionReport.applications }]} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id="studentFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient>
             <linearGradient id="appFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--secondary)" stopOpacity={0.16} /><stop offset="100%" stopColor="var(--secondary)" stopOpacity={0} /></linearGradient>
@@ -257,28 +283,29 @@ export function Dashboard() {
         </AreaChart></ResponsiveContainer></div>
       </Card>
       <Card className="chart-card faculty-card">
-        <div className="card-header"><div><h2>Students by faculty</h2><p>Illustrative share of active enrolment</p></div></div>
-        <div className="donut-area"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={facultyData} innerRadius={65} outerRadius={92} paddingAngle={3} dataKey="value" stroke="none">{facultyData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value) => `${value}%`} contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 12 }} /></PieChart></ResponsiveContainer>        <div className="donut-center"><strong>{institutionReport?.students ?? '—'}</strong><span>students</span></div></div>
-        <div className="faculty-legend">{facultyData.map((entry) => <div key={entry.name}><span><i style={{ background: entry.color }} />{entry.name}</span><strong>{entry.value}%</strong></div>)}</div>
+        <div className="card-header"><div><h2>Students by faculty</h2><p>Faculty totals are not exposed by the current report API</p></div></div>
+        <div className="dashboard-empty-state">Faculty distribution unavailable — no illustrative totals shown.</div>
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-operations">
       <Card className="priority-card">
-        <div className="card-header dashboard-priority-header"><div><h2>Priority work</h2><p>Showing {visiblePriorities.length} of {priorities.length} flagged operational records</p></div><label>Focus area<select value={priorityArea} onChange={(event) => { const value = event.target.value; if (isPriorityArea(value)) setPriorityArea(value) }}><option>All areas</option>{dashboardPrioritySources.map((source) => <option key={source.area}>{source.area}</option>)}</select></label></div>
+        <div className="card-header dashboard-priority-header"><div><h2>Priority work</h2><p>Live operational queues require a dedicated queue API</p></div><label>Focus area<select value={priorityArea} onChange={(event) => { const value = event.target.value; if (isPriorityArea(value)) setPriorityArea(value) }}><option>All areas</option>{dashboardPrioritySources.map((source) => <option key={source.area}>{source.area}</option>)}</select></label></div>
         <div className="priority-list">{visiblePriorities.length ? visiblePriorities.map((item) => <Link className="priority-row" key={item.id} to={item.href}>
           <span className="priority-area">{item.area}</span><span className="priority-copy"><strong>{item.label}</strong><small>{item.detail}</small></span><Badge tone={badgeTone(item.status)}>{item.status}</Badge><ChevronRight size={16} className="priority-chevron" />
-        </Link>) : <div className="dashboard-empty-state">No flagged preview records in this area.</div>}</div>
+        </Link>) : <div className="dashboard-empty-state">No server-backed priority queue is available in this snapshot.</div>}</div>
       </Card>
       <Card className="platform-card">
-        <div className="card-header"><div><h2>Platform oversight</h2><p>Local administration preview records</p></div><Database size={18} className="header-icon" /></div>
-        <div className="platform-health-list">{systemRows.map((row) => <Link className="platform-health-row" key={row.reference} to="/administration">
-          <span><strong>{row.applicant}</strong><small>{row.intake}</small></span><b>{row.programme}</b><Badge tone={badgeTone(row.status)}>{row.status}</Badge>
-        </Link>)}</div>
+        <div className="card-header"><div><h2>Platform oversight</h2><p>Live institution status</p></div><Database size={18} className="header-icon" /></div>
+        <div className="platform-health-list">
+          <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReport?.queuedNotifications ?? '—'}</b><Badge tone="info">Live</Badge></div>
+          <div className="platform-health-row"><span><strong>Failed notifications</strong><small>Delivery retry queue</small></span><b>{institutionReport?.failedNotifications ?? '—'}</b><Badge tone={institutionReport?.failedNotifications ? 'danger' : 'success'}>{institutionReport?.failedNotifications ? 'Attention' : 'Healthy'}</Badge></div>
+          <div className="platform-health-row"><span><strong>Database / SMTP</strong><small>Component health</small></span><b>—</b><Badge tone="neutral">Unavailable</Badge></div>
+        </div>
         <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-bottom">
-      <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Illustrative activity feed</p></div><Link to="/administration" className="ui-button ui-button-ghost ui-button-sm">View activity log <ExternalLink size={14} /></Link></div><div className="activity-list">{activities.map((item) => { const Icon = item.icon; return <Link className="activity-item" key={item.title} to={activityRoutes[item.title] ?? '/administration'}><div className={`activity-icon activity-${item.tone}`}><Icon size={16} /></div><div className="activity-copy"><strong>{item.title}</strong><span>{item.detail}</span><small>Sample activity</small></div></Link> })}</div></Card>
+      <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Server audit events</p></div><Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View activity log <ExternalLink size={14} /></Link></div><div className="dashboard-empty-state">Open the audit log for authoritative recent activity.</div></Card>
       <Card className="quick-card"><div className="card-header"><div><h2>Quick links</h2><p>Common Super Administrator destinations</p></div><Zap size={18} className="quick-bolt" /></div><div className="quick-actions">
         <QuickAction label="Student records" href="/students" icon={UsersRound} />
         <QuickAction label="Application pipeline" href="/admissions/application-pipeline" icon={ClipboardList} />

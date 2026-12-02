@@ -5,6 +5,7 @@ import { adminNavigationItems, moduleKpis, navigationItems, pageMeta } from '../
 import { ModuleWorkspace } from './ModuleWorkspace'
 import { ModuleOverviewCharts } from './ModuleOverviewCharts'
 import { Card, KpiCard } from './ui'
+import { LiveOperationalModule } from './LiveOperationalModule'
 
 type OperationalArea = {
   label: string
@@ -21,9 +22,9 @@ type ModuleLandingProps = {
 
 export function OperationalModuleRoute({ basePath, items, steps }: ModuleLandingProps) {
   const { pathname } = useLocation()
-  return pathname === basePath
-    ? <ModuleLanding basePath={basePath} items={items} steps={steps} />
-    : <ModuleWorkspace path={pathname} />
+  if (pathname === basePath) return <ModuleLanding basePath={basePath} items={items} steps={steps} />
+  const meta = pageMeta[pathname]
+  return <LiveOperationalModule path={basePath} title={meta?.title ?? 'Operational records'} />
 }
 
 export function ModuleLanding({ basePath, items, steps }: ModuleLandingProps) {

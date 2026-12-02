@@ -57,6 +57,8 @@ export type Permission =
   | 'reports.view'
   | 'users.manage'
   | 'settings.manage'
+  | 'operations:read'
+  | 'operations:write'
 
 export type RoleName =
   | 'Super Administrator'

@@ -131,6 +131,8 @@ export type ApiStaffHistory = {
   id:string; previousStatus:ApiStaffEmploymentStatus|null; newStatus:ApiStaffEmploymentStatus
   reason:string; actorUserId:string; changedAt:string
 }
+export type ApiPermission = { code:string; description:string }
+export type ApiRoleTemplate = { name:string; description:string; permissionCodes:string[] }
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiIntake = {
   id: string
@@ -239,6 +241,18 @@ export type ApiOperationalSummary = {
   total: number
   needsAttention: number
   approvedOrPublished: number
+}
+export type ApiOperationalStatus = 'DRAFT'|'UNDER_REVIEW'|'ACTIVE'|'APPROVED'|'PUBLISHED'|'NEEDS_ATTENTION'|'CLOSED'|'REJECTED'
+export type ApiOperationalRecord = {
+  id:string
+  module:string
+  reference:string
+  title:string
+  subject:string
+  context:string|null
+  status:ApiOperationalStatus
+  amount:number|null
+  createdAt:string
 }
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
@@ -726,6 +740,21 @@ export const admissionsApi = {
   staffStatusHistory(id: string) {
     return request<ApiStaffHistory[]>(`/staff/${encodeURIComponent(id)}/status-history`)
   },
+  permissions() {
+    return request<ApiPermission[]>('/identity/permissions')
+  },
+  createPermission(payload: { code:string; description:string }) {
+    return request<ApiPermission>('/identity/permissions', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  roles() {
+    return request<ApiRoleTemplate[]>('/identity/roles')
+  },
+  createRole(payload: ApiRoleTemplate) {
+    return request<ApiRoleTemplate>('/identity/roles', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateRole(name: string, payload: ApiRoleTemplate) {
+    return request<ApiRoleTemplate>(`/identity/roles/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
   changeStudentStatus(id: string, status: ApiStudentStatus, reason: string) {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
@@ -886,6 +915,27 @@ export const admissionsApi = {
   },
   operationalSummaries() {
     return request<ApiOperationalSummary[]>('/reports/operational')
+  },
+  operationalRecords(path: string, query = '', page = 0, size = 25) {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    if (query.trim()) params.set('query', query.trim())
+    return request<ApiPage<ApiOperationalRecord>>(`${path}/records?${params}`)
+  },
+  createOperationalRecord(path: string, payload: {
+    reference:string
+    title:string
+    subject:string
+    context?:string
+    status:ApiOperationalStatus
+    amount?:number
+  }) {
+    return request<ApiOperationalRecord>(`${path}/records`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  changeOperationalStatus(id: string, status: ApiOperationalStatus) {
+    return request<ApiOperationalRecord>(`/operations/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    })
   },
   institutionalReport() {
     return request<ApiInstitutionReport>('/reports/institutional')
