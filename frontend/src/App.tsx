@@ -52,6 +52,7 @@ import { StudentNotificationPreferencesPage } from './components/StudentNotifica
 import {
   StudentSponsorRelationshipsPage,
   SponsorStudentAcademicSummaryPage,
+  SponsorStudentContributionLedgerPage,
   SponsorStudentFinanceSummaryPage,
   SponsorStudentsPage,
 } from './components/StudentSponsors'
@@ -275,12 +276,15 @@ function Shell() {
   const isPublicApplicantRoute = location.pathname === '/admissions/online-application'
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
   const isSponsorFinanceSummary = /^\/sponsor\/students\/[^/]+\/finance-summary$/.test(location.pathname)
+  const isSponsorContributionLedger = /^\/sponsor\/students\/[^/]+\/sponsorship-ledger$/.test(location.pathname)
   const currentMeta = location.pathname === '/'
     ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' }
     : isSponsorAcademicSummary
       ? { eyebrow: 'Sponsor access', title: 'Student academic summary', description: 'Review academic records shared by a student through an active consented relationship.' }
       : isSponsorFinanceSummary
         ? { eyebrow: 'Sponsor access', title: 'Student balance and payment history', description: 'Review finance records shared through an active, consented relationship.' }
+      : isSponsorContributionLedger
+        ? { eyebrow: 'Sponsor access', title: 'My sponsorship contributions', description: 'Review receipts recorded as paid by your sponsor account.' }
       : pageMeta[location.pathname] ?? pageMeta['/students']
 
   useEffect(() => {
@@ -454,6 +458,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/sponsor/students" element={<SponsorStudentsPage />} />
     <Route path="/sponsor/students/:studentId/academic-summary" element={<SponsorStudentAcademicSummaryPage />} />
     <Route path="/sponsor/students/:studentId/finance-summary" element={<SponsorStudentFinanceSummaryPage />} />
+    <Route path="/sponsor/students/:studentId/sponsorship-ledger" element={<SponsorStudentContributionLedgerPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />

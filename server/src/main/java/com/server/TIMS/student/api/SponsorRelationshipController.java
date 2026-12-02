@@ -75,4 +75,10 @@ public class SponsorRelationshipController {
         @PathVariable UUID studentId, @RequestParam(defaultValue = "UGX") String currency) {
         return sponsorRelationships.financeSummaryForCurrentSponsor(studentId, currency);
     }
+
+    @GetMapping("/sponsors/me/students/{studentId}/sponsorship-ledger")
+    @PreAuthorize("hasAuthority('student:sponsor:self:read')")
+    public SponsorRelationshipDtos.SponsorshipLedgerResponse sponsorshipLedger(@PathVariable UUID studentId) {
+        return sponsorRelationships.sponsorshipLedgerForCurrentSponsor(studentId);
+    }
 }

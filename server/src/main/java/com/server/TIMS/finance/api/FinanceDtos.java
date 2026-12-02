@@ -3,6 +3,7 @@ package com.server.TIMS.finance.api;
 import com.server.TIMS.finance.domain.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.Email;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.List;
@@ -23,7 +24,13 @@ public final class FinanceDtos {
                                   BigDecimal totalAmount,BigDecimal outstanding,InvoiceStatus status,LocalDate dueOn,List<InvoiceLineResponse> lines){}
     public record PaymentRequest(@NotBlank @Size(max=60) String paymentReference,@NotBlank @Size(max=100) String idempotencyKey,
                                  @NotNull UUID studentId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
-                                 @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotBlank @Size(max=30) String paymentMethod){}
+                                 @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotBlank @Size(max=30) String paymentMethod,
+                                 @Email @Size(max=180) String sponsorEmail) {
+        public PaymentRequest(String paymentReference,String idempotencyKey,UUID studentId,String currency,
+                              BigDecimal amount,String paymentMethod) {
+            this(paymentReference,idempotencyKey,studentId,currency,amount,paymentMethod,null);
+        }
+    }
     public record PaymentResponse(UUID id,String paymentReference,UUID studentId,String currency,BigDecimal amount,String paymentMethod,BigDecimal unappliedAmount,boolean reversed,LocalDateTime receivedAt){}
     public record AllocationRequest(@NotNull UUID invoiceId,@NotNull @DecimalMin("0.0001") BigDecimal amount){}
     public record PaymentReversalRequest(@NotBlank @Size(max=500) String reason,@NotBlank @Size(max=100) String idempotencyKey){}
@@ -39,7 +46,12 @@ public final class FinanceDtos {
     public record RefundResponse(UUID id,UUID studentId,String currency,BigDecimal amount,String reason,RefundStatus status){}
     public record ReconciliationLineRequest(@NotBlank @Size(max=100) String externalReference,@NotNull UUID studentId,
                                             String invoiceNumber,@NotNull @DecimalMin("0.0001") BigDecimal amount,
-                                            @NotBlank @Size(max=30) String paymentMethod){}
+                                            @NotBlank @Size(max=30) String paymentMethod,@Email @Size(max=180) String sponsorEmail) {
+        public ReconciliationLineRequest(String externalReference,UUID studentId,String invoiceNumber,
+                                         BigDecimal amount,String paymentMethod) {
+            this(externalReference,studentId,invoiceNumber,amount,paymentMethod,null);
+        }
+    }
     public record ReconciliationImportRequest(@NotBlank @Size(max=100) String idempotencyKey,
                                               @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                               @NotEmpty List<@Valid ReconciliationLineRequest> transactions){}

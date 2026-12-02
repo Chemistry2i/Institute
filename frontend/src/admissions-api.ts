@@ -286,6 +286,15 @@ export type ApiSponsorFinanceSummary = {
   statement: ApiAccountStatement
   receipts: ApiPayment[]
 }
+export type ApiSponsorContributionLedger = {
+  studentId: string
+  studentNumber: string
+  firstName: string
+  lastName: string
+  relationshipType: ApiSponsorRelationshipType
+  consentedAt: string
+  contributions: ApiPayment[]
+}
 export type ApiStudentLifecycleRequest = {
   id:string; studentId:string; studentNumber:string; studentName:string; type:ApiStudentLifecycleType
   targetProgrammeId:string|null; effectiveOn:string; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'
@@ -755,7 +764,7 @@ export const admissionsApi = {
   },
   postFinanceInvoice(id:string) { return request<ApiInvoice>(`/finance/invoices/${encodeURIComponent(id)}/post`,{method:'POST'}) },
   financePayments(studentId:string) { return request<ApiPayment[]>(`/finance/students/${encodeURIComponent(studentId)}/payments`) },
-  recordFinancePayment(payload:{paymentReference:string;idempotencyKey:string;studentId:string;currency:string;amount:number;paymentMethod:string}) {
+  recordFinancePayment(payload:{paymentReference:string;idempotencyKey:string;studentId:string;currency:string;amount:number;paymentMethod:string;sponsorEmail?:string}) {
     return request<ApiPayment>('/finance/payments',{method:'POST',body:JSON.stringify(payload)})
   },
   allocateFinancePayment(id:string,invoiceId:string,amount:number) {
@@ -913,6 +922,11 @@ export const admissionsApi = {
   sponsoredStudentFinanceSummary(studentId: string, currency = 'UGX') {
     return request<ApiSponsorFinanceSummary>(
       `/sponsors/me/students/${encodeURIComponent(studentId)}/finance-summary?currency=${encodeURIComponent(currency)}`,
+    )
+  },
+  sponsoredStudentContributionLedger(studentId: string) {
+    return request<ApiSponsorContributionLedger>(
+      `/sponsors/me/students/${encodeURIComponent(studentId)}/sponsorship-ledger`,
     )
   },
   studentAccountCandidates(id:string) {

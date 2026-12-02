@@ -6,9 +6,13 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.finance.domain.*;
 import com.server.TIMS.finance.repository.*;
+import com.server.TIMS.identity.domain.UserAccount;
+import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
+import com.server.TIMS.student.domain.SponsorConsentStatus;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.student.repository.StudentSponsorRelationshipRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +44,8 @@ public class FinanceService {
     private final AcademicPeriodRepository periods;
     private final ProgrammeRepository programmes;
     private final AuditService audit;
+    private final UserAccountRepository userAccounts;
+    private final StudentSponsorRelationshipRepository sponsorRelationships;
 
     public FinanceService(FeeScheduleRepository feeSchedules, FeeScheduleItemRepository feeItems,
                           InvoiceRepository invoices, InvoiceLineRepository invoiceLines,
@@ -48,11 +54,13 @@ public class FinanceService {
                           LedgerEntryRepository ledger, FinanceAdjustmentRepository adjustments,
                           RefundRequestRepository refunds, ReconciliationBatchRepository batches,
                           ReconciliationItemRepository reconciliationItems, StudentRepository students,
-                          AcademicPeriodRepository periods, ProgrammeRepository programmes, AuditService audit) {
+                          AcademicPeriodRepository periods, ProgrammeRepository programmes, AuditService audit,
+                          UserAccountRepository userAccounts, StudentSponsorRelationshipRepository sponsorRelationships) {
         this.feeSchedules=feeSchedules; this.feeItems=feeItems; this.invoices=invoices; this.invoiceLines=invoiceLines;
         this.payments=payments; this.allocations=allocations; this.reversals=reversals; this.ledger=ledger; this.adjustments=adjustments;
         this.refunds=refunds; this.batches=batches; this.reconciliationItems=reconciliationItems; this.students=students;
         this.periods=periods; this.programmes=programmes; this.audit=audit;
+        this.userAccounts=userAccounts; this.sponsorRelationships=sponsorRelationships;
     }
 
     @Transactional
@@ -116,17 +124,20 @@ public class FinanceService {
     @Transactional
     public FinanceDtos.PaymentResponse recordPayment(FinanceDtos.PaymentRequest request){
         UUID tenant=TenantContext.requireInstitutionId();
+        UUID payerAccountId=sponsorPayerAccountId(request.sponsorEmail(),tenant);
         PaymentReceipt existing=payments.findByInstitutionIdAndIdempotencyKey(tenant,request.idempotencyKey().trim()).orElse(null);
         if(existing!=null){
             if(!existing.getStudentId().equals(request.studentId())||!existing.getAmount().equals(money(request.amount()))||
                 !existing.getCurrency().equals(request.currency())||!existing.getPaymentReference().equals(request.paymentReference().trim())||
-                !existing.getPaymentMethod().equals(request.paymentMethod().trim()))
+                !existing.getPaymentMethod().equals(request.paymentMethod().trim())||
+                !java.util.Objects.equals(existing.getPayerAccountId(),payerAccountId))
                 throw new IllegalArgumentException("Idempotency key was already used with different payment details");
             return payment(existing,tenant);
         }
         students.findByIdAndInstitutionIdForUpdate(request.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        requireConsentedSponsorPayer(payerAccountId,request.studentId(),tenant);
         if(payments.findByInstitutionIdAndPaymentReference(tenant,request.paymentReference().trim()).isPresent())throw new IllegalArgumentException("Payment reference has already been recorded");
-        PaymentReceipt receipt=new PaymentReceipt(request.paymentReference().trim(),request.idempotencyKey().trim(),request.studentId(),request.currency(),money(request.amount()),request.paymentMethod().trim());
+        PaymentReceipt receipt=new PaymentReceipt(request.paymentReference().trim(),request.idempotencyKey().trim(),request.studentId(),request.currency(),money(request.amount()),request.paymentMethod().trim(),payerAccountId);
         receipt.assignInstitutionId(tenant);payments.save(receipt);
         postLedger(receipt.getStudentId(),receipt.getCurrency(),receipt.getAmount(),LedgerEntryType.CREDIT,"PAYMENT",receipt.getId(),"Payment received "+receipt.getPaymentReference());
         audit.record(actorId(),"RECEIVE","PAYMENT",receipt.getId().toString(),"Payment receipt recorded");
@@ -138,6 +149,14 @@ public class FinanceService {
         UUID tenant=TenantContext.requireInstitutionId();
         students.findByIdAndInstitutionId(studentId,tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
         return payments.findAllByInstitutionIdAndStudentId(tenant,studentId).stream().map(row->payment(row,tenant)).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.PaymentResponse> sponsorPayments(UUID studentId,UUID sponsorAccountId){
+        UUID tenant=TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(studentId,tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
+        return payments.findAllByInstitutionIdAndStudentIdAndPayerAccountId(tenant,studentId,sponsorAccountId)
+            .stream().map(row->payment(row,tenant)).toList();
     }
 
     @Transactional
@@ -295,7 +314,9 @@ public class FinanceService {
                 payments.findByInstitutionIdAndPaymentReference(tenant,reference).isPresent())
                 throw new IllegalArgumentException("External payment reference has already been imported: "+reference);
             var student=students.findByIdAndInstitutionIdForUpdate(line.studentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found for payment "+reference));
-            PaymentReceipt receipt=new PaymentReceipt(reference,"reconciliation:"+reference,student.getId(),request.currency(),money(line.amount()),line.paymentMethod().trim());
+            UUID payerAccountId=sponsorPayerAccountId(line.sponsorEmail(),tenant);
+            requireConsentedSponsorPayer(payerAccountId,student.getId(),tenant);
+            PaymentReceipt receipt=new PaymentReceipt(reference,"reconciliation:"+reference,student.getId(),request.currency(),money(line.amount()),line.paymentMethod().trim(),payerAccountId);
             receipt.assignInstitutionId(tenant);payments.save(receipt);
             postLedger(student.getId(),request.currency(),money(line.amount()),LedgerEntryType.CREDIT,"PAYMENT",receipt.getId(),"Reconciled payment "+reference);
             ReconciliationItemStatus itemStatus=ReconciliationItemStatus.UNAPPLIED;
@@ -351,6 +372,22 @@ public class FinanceService {
     private FinanceDtos.PaymentResponse payment(PaymentReceipt row,UUID tenant){
         return new FinanceDtos.PaymentResponse(row.getId(),row.getPaymentReference(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getPaymentMethod(),unapplied(row,tenant),reversals.findByInstitutionIdAndPaymentId(tenant,row.getId()).isPresent(),row.getReceivedAt());
     }
+    private UUID sponsorPayerAccountId(String sponsorEmail,UUID tenant){
+        if(sponsorEmail==null||sponsorEmail.isBlank())return null;
+        return userAccounts.findByEmailIgnoreCaseAndInstitutionId(sponsorEmail.trim(),tenant)
+            .map(UserAccount::getId)
+            .orElseThrow(()->new IllegalArgumentException("Sponsor payer account was not found in this institution"));
+    }
+    private void requireConsentedSponsorPayer(UUID sponsorAccountId,UUID studentId,UUID tenant){
+        if(sponsorAccountId==null)return;
+        userAccounts.findByIdAndInstitutionId(sponsorAccountId,tenant)
+            .filter(UserAccount::isActive)
+            .filter(UserAccount::isEmailVerified)
+            .orElseThrow(()->new IllegalArgumentException("Sponsor payer account must be active and verified"));
+        sponsorRelationships.findByInstitutionIdAndStudentIdAndSponsorAccountIdForUpdate(tenant,studentId,sponsorAccountId)
+            .filter(relationship->relationship.getConsentStatus()==SponsorConsentStatus.CONSENTED)
+            .orElseThrow(()->new IllegalArgumentException("Sponsor payer must have an active consented relationship with this student"));
+    }
     private FinanceDtos.LedgerEntryResponse ledgerEntry(LedgerEntry row){
         return new FinanceDtos.LedgerEntryResponse(row.getId(),row.getCurrency(),row.getAmount(),row.getEntryType(),row.getSourceType(),row.getSourceId(),row.getDescription(),row.getPostedAt());
     }
@@ -367,7 +404,10 @@ public class FinanceService {
         return new FinanceDtos.ReconciliationBatchResponse(batch.getId(),batch.getIdempotencyKey(),batch.getCurrency(),items);
     }
     private String payloadHash(FinanceDtos.ReconciliationImportRequest request){
-        String payload=request.currency()+"|"+request.transactions().stream().map(line->line.externalReference()+"|"+line.studentId()+"|"+line.invoiceNumber()+"|"+money(line.amount())+"|"+line.paymentMethod()).reduce("",(left,right)->left+"\n"+right);
+        String payload=request.currency()+"|"+request.transactions().stream()
+            .map(line->line.externalReference()+"|"+line.studentId()+"|"+line.invoiceNumber()+"|"+money(line.amount())+"|"+line.paymentMethod()
+                +(line.sponsorEmail()==null||line.sponsorEmail().isBlank()?"":"|"+line.sponsorEmail().trim()))
+            .reduce("",(left,right)->left+"\n"+right);
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));}
         catch(NoSuchAlgorithmException exception){throw new IllegalStateException("SHA-256 is unavailable",exception);}
     }

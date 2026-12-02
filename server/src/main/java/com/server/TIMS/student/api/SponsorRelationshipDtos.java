@@ -46,4 +46,8 @@ public final class SponsorRelationshipDtos {
                                          SponsorRelationshipType relationshipType, Instant consentedAt,
                                          FinanceDtos.AccountStatement statement,
                                          List<FinanceDtos.PaymentResponse> receipts) {}
+
+    public record SponsorshipLedgerResponse(UUID studentId, String studentNumber, String firstName, String lastName,
+                                            SponsorRelationshipType relationshipType, Instant consentedAt,
+                                            List<FinanceDtos.PaymentResponse> contributions) {}
 }

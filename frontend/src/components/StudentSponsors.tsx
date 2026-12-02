@@ -5,6 +5,7 @@ import {
   admissionsApi,
   type ApiSponsorAcademicSummary,
   type ApiSponsorConsentStatus,
+  type ApiSponsorContributionLedger,
   type ApiSponsorFinanceSummary,
   type ApiSponsorRelationship,
   type ApiSponsorRelationshipType,
@@ -283,7 +284,7 @@ export function SponsorStudentsPage() {
     </div></div>
     {students.length ? <div className="table-responsive">
       <table className="data-table">
-        <thead><tr><th>Student</th><th>Student number</th><th>Relationship</th><th>Consent recorded</th><th>Status</th><th>Academic record</th><th>Finance</th></tr></thead>
+        <thead><tr><th>Student</th><th>Student number</th><th>Relationship</th><th>Consent recorded</th><th>Status</th><th>Academic record</th><th>Finance</th><th>My contributions</th></tr></thead>
         <tbody>{students.map((student) => <tr key={student.relationshipId}>
           <td><strong>{student.firstName} {student.lastName}</strong></td>
           <td>{student.studentNumber}</td>
@@ -297,6 +298,10 @@ export function SponsorStudentsPage() {
           <td><Link className="ui-button ui-button-outline ui-button-sm"
             to={`/sponsor/students/${encodeURIComponent(student.studentId)}/finance-summary`}>
             <CreditCard size={14} /> View finance
+          </Link></td>
+          <td><Link className="ui-button ui-button-outline ui-button-sm"
+            to={`/sponsor/students/${encodeURIComponent(student.studentId)}/sponsorship-ledger`}>
+            <ReceiptText size={14} /> View contributions
           </Link></td>
         </tr>)}</tbody>
       </table>
@@ -541,6 +546,85 @@ export function SponsorStudentFinanceSummaryPage() {
         </table>
       </div> : <EmptyState title="No payment receipts yet"
         description="Recorded payments linked to this student account will appear here." />}
+    </Card>
+  </>
+}
+
+export function SponsorStudentContributionLedgerPage() {
+  const { studentId = '' } = useParams()
+  const [ledger, setLedger] = useState<ApiSponsorContributionLedger | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.sponsoredStudentContributionLedger(studentId)
+      .then((response) => { if (active) setLedger(response) })
+      .catch((failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : 'Sponsor contributions could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [studentId, reloadKey])
+
+  if (loading) {
+    return <Card className="settings-card" role="status" aria-label="Loading sponsor contribution ledger">
+      <Skeleton className="skeleton-profile-heading" />
+      <Skeleton className="skeleton-profile-line" />
+      <Skeleton className="skeleton-profile-line" />
+    </Card>
+  }
+
+  if (error || !ledger) {
+    return <Card className="permission-empty" role="alert">
+      <div className="permission-empty-icon"><ReceiptText size={24} /></div>
+      <h2>Sponsorship ledger unavailable</h2>
+      <p>{error || 'Sponsor contributions could not be loaded.'}</p>
+      <div className="settings-actions">
+        <Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button>
+        <Link className="ui-button ui-button-ghost" to="/sponsor/students">Back to linked students</Link>
+      </div>
+    </Card>
+  }
+
+  const contributions = [...ledger.contributions].sort((left, right) =>
+    right.receivedAt.localeCompare(left.receivedAt),
+  )
+
+  return <>
+    <div className="settings-actions sponsor-summary-back">
+      <Link className="ui-button ui-button-ghost" to="/sponsor/students">Back to linked students</Link>
+    </div>
+    <Card className="settings-card">
+      <div className="settings-card-heading">
+        <div><div className="eyebrow">Sponsor-attributed receipts</div>
+          <h2>{ledger.firstName} {ledger.lastName}</h2>
+          <p>{ledger.studentNumber} · {relationshipLabels[ledger.relationshipType]} · Active consent recorded {formatDate(ledger.consentedAt)}</p>
+        </div>
+        <span className="settings-preview-mark"><ReceiptText size={18} /></span>
+      </div>
+    </Card>
+    <Card className="module-table-card">
+      <div className="card-header"><div><h2>My contributions</h2>
+        <p>Only payments recorded by finance staff with your sponsor account as payer are shown. Other student payments are not included.</p>
+      </div></div>
+      {contributions.length ? <div className="table-responsive">
+        <table className="data-table" aria-label="Sponsor-attributed payment receipts">
+          <thead><tr><th>Reference</th><th>Received</th><th>Method</th><th>Amount</th><th>Unapplied</th><th>Status</th></tr></thead>
+          <tbody>{contributions.map((receipt) => <tr key={receipt.id}>
+            <td><strong>{receipt.paymentReference}</strong></td>
+            <td><time dateTime={receipt.receivedAt}>{new Date(receipt.receivedAt).toLocaleString()}</time></td>
+            <td>{receipt.paymentMethod}</td>
+            <td>{receipt.amount.toLocaleString()} {receipt.currency}</td>
+            <td>{receipt.unappliedAmount.toLocaleString()} {receipt.currency}</td>
+            <td><Badge tone={receipt.reversed ? 'danger' : 'success'}>{receipt.reversed ? 'Reversed' : 'Recorded'}</Badge></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <EmptyState title="No sponsor contributions recorded"
+        description="Finance staff can attribute a payment to your sponsor account when recording or importing the receipt." />}
     </Card>
   </>
 }

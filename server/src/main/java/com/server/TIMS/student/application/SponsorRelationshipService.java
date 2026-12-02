@@ -196,6 +196,19 @@ public class SponsorRelationshipService {
             financeSelfService.receiptsForStudent(studentId));
     }
 
+    @Transactional(readOnly = true)
+    public SponsorRelationshipDtos.SponsorshipLedgerResponse sponsorshipLedgerForCurrentSponsor(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        StudentSponsorRelationship relationship = currentSponsorRelationship(studentId, institutionId);
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Sponsor relationship references a missing student"));
+
+        return new SponsorRelationshipDtos.SponsorshipLedgerResponse(
+            student.getId(), student.getStudentNumber(), student.getFirstName(), student.getLastName(),
+            relationship.getRelationshipType(), relationship.getConsentedAt(),
+            financeSelfService.sponsorReceiptsForStudent(studentId, actor().getUserId()));
+    }
+
     private StudentSponsorRelationship currentSponsorRelationship(UUID studentId, UUID institutionId) {
         UUID sponsorId = actor().getUserId();
         return relationships.findByInstitutionIdAndStudentIdAndSponsorAccountId(

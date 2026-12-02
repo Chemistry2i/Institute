@@ -95,7 +95,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] View consented linked students and their relationship status
 - [x] Read-only student academic summary with consent-scoped registration history and published results
 - [x] Consent-scoped student balance and payment history
-- [ ] Sponsorship ledger and receipts
+- [x] Sponsor-attributed contribution ledger and receipts, limited to payments recorded against a consented sponsor account
 - [x] Student-initiated sponsor requests, consent, decline, and revocation
 
 ### 7. Notifications UI
@@ -167,6 +167,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 - [x] Student identity-to-user relationship with explicit, audited link/unlink, active verified account, exact email match, and tenant constraints
 - [x] Parent/sponsor relationship and consent APIs with explicit student consent, decline, revocation, and tenant-scoped sponsor views
+- [x] Sponsor-attributed payment receipts with tenant-scoped payer validation and a consent-gated, sponsor-specific ledger API
 - [x] Parent/sponsor relationship management and consent UI
 - [ ] Notify students when a sponsor consent request is created
 - [x] Student-owned registration list and published results/transcript read APIs scoped to the linked account

@@ -184,6 +184,69 @@ class SponsorRelationshipServiceTest {
         verify(finance).receiptsForStudent(studentId);
     }
 
+    @Test
+    void sponsorshipLedgerRequiresActiveSponsorConsent() {
+        UUID institutionId = UUID.randomUUID();
+        UUID sponsorId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        authenticate(sponsorId, institutionId);
+
+        StudentSponsorRelationship relationship = mock(StudentSponsorRelationship.class);
+        when(relationship.getConsentStatus()).thenReturn(SponsorConsentStatus.REVOKED);
+        StudentSponsorRelationshipRepository relationships = mock(StudentSponsorRelationshipRepository.class);
+        when(relationships.findByInstitutionIdAndStudentIdAndSponsorAccountId(institutionId, studentId, sponsorId))
+            .thenReturn(Optional.of(relationship));
+        StudentFinanceSelfService finance = mock(StudentFinanceSelfService.class);
+        SponsorRelationshipService service = service(mock(StudentRepository.class), relationships,
+            mock(StudentAcademicSelfService.class), finance);
+
+        assertThatThrownBy(() -> service.sponsorshipLedgerForCurrentSponsor(studentId))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Consented sponsor relationship not found");
+        verifyNoInteractions(finance);
+    }
+
+    @Test
+    void sponsorshipLedgerRequestsOnlyAuthenticatedSponsorsAttributedReceipts() {
+        UUID institutionId = UUID.randomUUID();
+        UUID sponsorId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        authenticate(sponsorId, institutionId);
+
+        Instant consentedAt = Instant.parse("2026-11-20T10:15:30Z");
+        StudentSponsorRelationship relationship = mock(StudentSponsorRelationship.class);
+        when(relationship.getConsentStatus()).thenReturn(SponsorConsentStatus.CONSENTED);
+        when(relationship.getRelationshipType()).thenReturn(SponsorRelationshipType.SPONSOR);
+        when(relationship.getConsentedAt()).thenReturn(consentedAt);
+        StudentSponsorRelationshipRepository relationships = mock(StudentSponsorRelationshipRepository.class);
+        when(relationships.findByInstitutionIdAndStudentIdAndSponsorAccountId(institutionId, studentId, sponsorId))
+            .thenReturn(Optional.of(relationship));
+        Student student = mock(Student.class);
+        when(student.getId()).thenReturn(studentId);
+        when(student.getStudentNumber()).thenReturn("26/CSC/001");
+        when(student.getFirstName()).thenReturn("Amina");
+        when(student.getLastName()).thenReturn("Nabirye");
+        StudentRepository students = mock(StudentRepository.class);
+        when(students.findByIdAndInstitutionId(studentId, institutionId)).thenReturn(Optional.of(student));
+        List<FinanceDtos.PaymentResponse> contributions = List.of(new FinanceDtos.PaymentResponse(
+            UUID.randomUUID(), "SPONSOR-100", studentId, "UGX", new BigDecimal("50000"), "BANK_TRANSFER",
+            BigDecimal.ZERO, false, LocalDateTime.parse("2026-11-20T10:00:00")));
+        StudentFinanceSelfService finance = mock(StudentFinanceSelfService.class);
+        when(finance.sponsorReceiptsForStudent(studentId, sponsorId)).thenReturn(contributions);
+        SponsorRelationshipService service = service(students, relationships,
+            mock(StudentAcademicSelfService.class), finance);
+
+        SponsorRelationshipDtos.SponsorshipLedgerResponse response =
+            service.sponsorshipLedgerForCurrentSponsor(studentId);
+
+        assertThat(response.studentId()).isEqualTo(studentId);
+        assertThat(response.consentedAt()).isEqualTo(consentedAt);
+        assertThat(response.contributions()).isEqualTo(contributions);
+        verify(finance).sponsorReceiptsForStudent(studentId, sponsorId);
+    }
+
     private SponsorRelationshipService service(StudentRepository students,
                                                StudentSponsorRelationshipRepository relationships,
                                                StudentAcademicSelfService academic) {

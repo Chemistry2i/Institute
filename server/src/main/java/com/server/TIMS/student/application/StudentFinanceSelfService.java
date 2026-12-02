@@ -38,6 +38,10 @@ public class StudentFinanceSelfService {
         return finance.payments(studentId);
     }
 
+    List<FinanceDtos.PaymentResponse> sponsorReceiptsForStudent(UUID studentId, UUID sponsorAccountId) {
+        return finance.sponsorPayments(studentId, sponsorAccountId);
+    }
+
     private void requireCurrency(String currency) {
         if (currency == null || !currency.matches("[A-Z]{3}")) {
             throw new IllegalArgumentException("Currency must be a three-letter uppercase code");

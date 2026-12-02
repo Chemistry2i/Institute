@@ -68,7 +68,8 @@ export function LiveFinance({ path }: { path: string }) {
   const recordPayment=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
     try{
-      const payment=await admissionsApi.recordFinancePayment({paymentReference:String(form.get('paymentReference')).trim(),idempotencyKey:String(form.get('idempotencyKey')).trim(),studentId:String(form.get('studentId')).trim(),currency:currencyInput(form,'currency'),amount:Number(form.get('amount')),paymentMethod:String(form.get('paymentMethod'))})
+      const sponsorEmail=String(form.get('sponsorEmail')).trim()
+      const payment=await admissionsApi.recordFinancePayment({paymentReference:String(form.get('paymentReference')).trim(),idempotencyKey:String(form.get('idempotencyKey')).trim(),studentId:String(form.get('studentId')).trim(),currency:currencyInput(form,'currency'),amount:Number(form.get('amount')),paymentMethod:String(form.get('paymentMethod')),sponsorEmail:sponsorEmail||undefined})
       setActivePaymentId(payment.id);setStudentId(payment.studentId);toast.success('Payment receipt recorded; funds remain unapplied until allocated');refresh()
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Payment could not be recorded')}
   }
@@ -103,7 +104,7 @@ export function LiveFinance({ path }: { path: string }) {
   const importReconciliation=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
     try{
-      const transactions=JSON.parse(String(form.get('transactions'))) as Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>
+      const transactions=JSON.parse(String(form.get('transactions'))) as Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string;sponsorEmail?:string}>
       const result=await admissionsApi.importFinanceReconciliation({idempotencyKey:String(form.get('idempotencyKey')).trim(),currency:currencyInput(form,'currency'),transactions})
       setBatch(result);toast.success('Reconciliation import processed')
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Import must contain valid JSON transaction rows')}
@@ -133,6 +134,7 @@ export function LiveFinance({ path }: { path: string }) {
           <label className="live-field"><span>Payment reference</span><input name="paymentReference" required maxLength={60}/></label><label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label>
           <label className="live-field"><span>Student ID</span><input name="studentId" required/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
           <label className="live-field"><span>Amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label><label className="live-field"><span>Payment method</span><select name="paymentMethod"><option>Bank transfer</option><option>Cash</option><option>Mobile money</option><option>Cheque</option><option>Other</option></select></label>
+          <label className="live-field"><span>Sponsor payer email (optional)</span><input name="sponsorEmail" type="email" maxLength={180} placeholder="Must have active consent for this student"/></label>
         </div><Button type="submit">Record payment</Button></form></Card>
         <Card className="live-form-card"><form onSubmit={allocate}><div className="live-form-heading"><strong>Allocate received funds</strong></div><div className="live-form-grid">
           <label className="live-field"><span>Payment ID</span><input name="paymentId" defaultValue={activePaymentId} required/></label><label className="live-field"><span>Posted invoice</span><select name="invoiceId" required defaultValue=""><option value="" disabled>Select invoice</option>{invoices.filter(row=>row.status==='POSTED'&&row.outstanding>0).map(row=><option value={row.id} key={row.id}>{row.invoiceNumber} — {row.outstanding} {row.currency}</option>)}</select></label>

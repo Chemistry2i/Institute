@@ -18,6 +18,17 @@ public interface StudentSponsorRelationshipRepository extends JpaRepository<Stud
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         select relationship from StudentSponsorRelationship relationship
+        where relationship.institutionId = :institutionId
+          and relationship.studentId = :studentId
+          and relationship.sponsorAccountId = :sponsorAccountId
+        """)
+    Optional<StudentSponsorRelationship> findByInstitutionIdAndStudentIdAndSponsorAccountIdForUpdate(
+        @Param("institutionId") UUID institutionId,
+        @Param("studentId") UUID studentId,
+        @Param("sponsorAccountId") UUID sponsorAccountId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select relationship from StudentSponsorRelationship relationship
         where relationship.id = :id
           and relationship.institutionId = :institutionId
           and relationship.studentId = :studentId
