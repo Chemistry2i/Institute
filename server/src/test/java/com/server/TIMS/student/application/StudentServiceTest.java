@@ -8,6 +8,7 @@ import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
+import com.server.TIMS.student.api.StudentDtos;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentLifecycleRequest;
 import com.server.TIMS.student.domain.StudentLifecycleStatus;
@@ -19,6 +20,7 @@ import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
@@ -136,6 +138,62 @@ class StudentServiceTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Student and account email addresses must match");
         assertThat(student.getAccountId()).isNull();
+    }
+
+    @Test
+    void ownProfileIsResolvedFromTheAuthenticatedAccount() {
+        UUID institutionId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        setActor(institutionId, accountId);
+        Student student = mock(Student.class);
+        when(student.getId()).thenReturn(studentId);
+        StudentRepository students = mock(StudentRepository.class);
+        when(students.findByInstitutionIdAndAccountId(institutionId, accountId))
+            .thenReturn(Optional.of(student));
+        StudentService service = service(students, mock(StudentLifecycleRequestRepository.class));
+
+        assertThat(service.ownProfile().studentId()).isEqualTo(studentId);
+        verify(students).findByInstitutionIdAndAccountId(institutionId, accountId);
+    }
+
+    @Test
+    void ownProfileUpdateLocksAndAuditsOnlyTheAuthenticatedStudent() {
+        UUID institutionId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        setActor(institutionId, accountId);
+        Student student = mock(Student.class);
+        when(student.getId()).thenReturn(studentId);
+        StudentRepository students = mock(StudentRepository.class);
+        when(students.findByInstitutionIdAndAccountIdForUpdate(institutionId, accountId))
+            .thenReturn(Optional.of(student));
+        AuditService audit = mock(AuditService.class);
+        StudentService service = service(students, mock(StudentLifecycleRequestRepository.class),
+            mock(AcademicPeriodRepository.class), mock(UserAccountRepository.class), audit);
+        StudentDtos.ProfileRequest request = new StudentDtos.ProfileRequest(
+            " 555-1234 ", null, null, null, null, null, null, null);
+
+        service.updateOwnProfile(request);
+
+        verify(students).findByInstitutionIdAndAccountIdForUpdate(institutionId, accountId);
+        verify(student).updateProfile("555-1234", null, null, null, null, null, null, null);
+        verify(audit).record(accountId, "UPDATE_PROFILE", "STUDENT", studentId.toString(),
+            "Student contact profile updated");
+    }
+
+    @Test
+    void ownProfileDeniesUnlinkedAccounts() {
+        UUID institutionId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        setActor(institutionId, accountId);
+        StudentRepository students = mock(StudentRepository.class);
+        when(students.findByInstitutionIdAndAccountId(institutionId, accountId)).thenReturn(Optional.empty());
+        StudentService service = service(students, mock(StudentLifecycleRequestRepository.class));
+
+        assertThatThrownBy(service::ownProfile)
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("Authenticated account is not linked to a student record");
     }
 
     private StudentService service(StudentRepository students, StudentLifecycleRequestRepository requests) {

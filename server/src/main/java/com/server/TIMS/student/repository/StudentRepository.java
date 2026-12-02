@@ -20,6 +20,13 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select student from Student student where student.id = :id and student.institutionId = :institutionId")
     Optional<Student> findByIdAndInstitutionIdForUpdate(@Param("id") UUID id, @Param("institutionId") UUID institutionId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select student from Student student
+        where student.institutionId = :institutionId and student.accountId = :accountId
+        """)
+    Optional<Student> findByInstitutionIdAndAccountIdForUpdate(
+        @Param("institutionId") UUID institutionId, @Param("accountId") UUID accountId);
     boolean existsByInstitutionIdAndStudentNumberIgnoreCase(UUID institutionId, String studentNumber);
     boolean existsByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
     boolean existsByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);

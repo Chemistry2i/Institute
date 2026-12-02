@@ -794,6 +794,10 @@ export const admissionsApi = {
     })
   },
   studentProfile(id:string) { return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`) },
+  myStudentProfile() { return request<ApiStudentProfile>('/students/me/profile') },
+  updateMyStudentProfile(payload:Omit<ApiStudentProfile,'studentId'|'studentNumber'|'firstName'|'lastName'|'email'>) {
+    return request<ApiStudentProfile>('/students/me/profile',{method:'PUT',body:JSON.stringify(payload)})
+  },
   studentAccountCandidates(id:string) {
     return request<ApiStudentAccountCandidate[]>(`/students/${encodeURIComponent(id)}/account-candidates`)
   },

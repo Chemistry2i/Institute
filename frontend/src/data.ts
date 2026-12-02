@@ -30,6 +30,8 @@ export type Permission =
   | 'students.view'
   | 'students.manage'
   | 'student:account:link'
+  | 'student:self:profile:read'
+  | 'student:self:profile:write'
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
   | 'documents:self:request'
@@ -467,7 +469,8 @@ export const roles: RoleTemplate[] = [
     shortName: 'ST',
     description: 'Personal registration, learning, results, finance, and support access.',
     color: '#64748B',
-    permissions: ['dashboard.view', 'registration.view', 'examinations.view', 'finance.view', 'documents:self:request'],
+    permissions: ['dashboard.view', 'registration.view', 'examinations.view', 'finance.view',
+      'documents:self:request', 'student:self:profile:read', 'student:self:profile:write'],
   },
 ]
 

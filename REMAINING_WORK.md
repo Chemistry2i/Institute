@@ -171,7 +171,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Student-owned registration list and published results/transcript read APIs scoped to the linked account
 - [x] Student finance statement API scoped to the linked account
 - [x] Student official-document request API scoped to the linked account, with staff review and student-only issued-file access
-- [ ] Student profile update workflow
+- [x] Student-owned contact and next-of-kin profile read/update APIs with tenant/account ownership checks
 - [ ] Recipient notification preferences
 
 ### Teaching assignment scopes

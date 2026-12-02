@@ -21,6 +21,7 @@ import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -182,16 +183,40 @@ public class StudentService {
         return toProfileResponse(student);
     }
 
+    @Transactional(readOnly = true)
+    public StudentDtos.ProfileResponse ownProfile() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Student student = students.findByInstitutionIdAndAccountId(institutionId, actorId)
+            .orElseThrow(() -> new AccessDeniedException("Authenticated account is not linked to a student record"));
+        return toProfileResponse(student);
+    }
+
     @Transactional
     public StudentDtos.ProfileResponse updateProfile(UUID id, StudentDtos.ProfileRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
         Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        return updateProfile(student, request, actorId);
+    }
+
+    @Transactional
+    public StudentDtos.ProfileResponse updateOwnProfile(StudentDtos.ProfileRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Student student = students.findByInstitutionIdAndAccountIdForUpdate(institutionId, actorId)
+            .orElseThrow(() -> new AccessDeniedException("Authenticated account is not linked to a student record"));
+        return updateProfile(student, request, actorId);
+    }
+
+    private StudentDtos.ProfileResponse updateProfile(
+        Student student, StudentDtos.ProfileRequest request, UUID actorId) {
         student.updateProfile(clean(request.phone()), request.dateOfBirth(), clean(request.gender()),
             clean(request.address()), clean(request.nextOfKinName()), clean(request.nextOfKinRelationship()),
             clean(request.nextOfKinPhone()), clean(request.nextOfKinEmail()));
-        auditService.record(actorId, "UPDATE_PROFILE", "STUDENT", id.toString(), "Student contact profile updated");
+        auditService.record(actorId, "UPDATE_PROFILE", "STUDENT", student.getId().toString(),
+            "Student contact profile updated");
         return toProfileResponse(student);
     }
 

@@ -42,6 +42,19 @@ public class StudentController {
         return studentService.search(query, status, pageable);
     }
 
+    @GetMapping("/me/profile")
+    @PreAuthorize("hasAuthority('student:self:profile:read')")
+    public StudentDtos.ProfileResponse ownProfile() {
+        return studentService.ownProfile();
+    }
+
+    @PutMapping("/me/profile")
+    @PreAuthorize("hasAuthority('student:self:profile:write')")
+    public StudentDtos.ProfileResponse updateOwnProfile(
+        @Valid @RequestBody StudentDtos.ProfileRequest request) {
+        return studentService.updateOwnProfile(request);
+    }
+
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAuthority('student:write')")
     public StudentDtos.Response changeStatus(@PathVariable UUID id, @Valid @RequestBody StudentDtos.StatusRequest request) {
