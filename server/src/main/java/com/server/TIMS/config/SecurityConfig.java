@@ -24,7 +24,9 @@ public class SecurityConfig {
             .cors(cors -> {})
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/auth/login", "/actuator/health", "/openapi/**", "/swagger-ui/**", "/swagger-ui.html",
+                .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
+                    "/auth/forgot-password", "/auth/reset-password", "/auth/activate").permitAll()
+                .requestMatchers("/actuator/health", "/openapi/**", "/swagger-ui/**", "/swagger-ui.html",
                     "/admissions/catalog/**", "/admissions/portal/**")
                 .permitAll()
                 .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll()

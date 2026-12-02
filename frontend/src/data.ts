@@ -563,6 +563,7 @@ export const facultyData = [
 ]
 
 export const pageMeta: Record<string, { eyebrow: string; title: string; description: string }> = {
+  '/profile': { eyebrow: 'Account', title: 'My profile', description: 'Review your signed-in account details and assigned access roles.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },
   '/admissions/application-pipeline': { eyebrow: 'Admissions office', title: 'Application pipeline', description: 'Follow applicants from submission through review and decision stages.' },

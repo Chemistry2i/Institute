@@ -56,7 +56,24 @@ export type ApiAdmissionsSummary = {
   stages: Array<{ stage: string; count: number }>
   intakes: Array<{ intake: string; count: number }>
 }
-export type LoginResponse = { accessToken: string; tokenType: string; expiresInSeconds: number }
+export type LoginResponse = {
+  accessToken: string | null
+  tokenType: string | null
+  expiresInSeconds: number
+  mfaRequired: boolean
+  challengeToken: string | null
+  availableMethods: string[]
+}
+export type MfaStatus = { emailVerified: boolean; emailMfaEnabled: boolean; totpMfaEnabled: boolean }
+export type TotpSetup = { secret: string; otpauthUri: string }
+export type ApiCurrentUser = {
+  id: string
+  email: string
+  firstName: string
+  lastName: string
+  roles: string[]
+  institutionId: string | null
+}
 
 async function request<T>(path: string, init: RequestInit = {}, options: { applicantToken?: string; omitStaffToken?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers)
@@ -80,6 +97,72 @@ export const admissionsApi = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }, { omitStaffToken: true })
+  },
+  verifyMfa(challengeToken: string, method: 'EMAIL' | 'TOTP', code: string) {
+    return request<LoginResponse>('/auth/login/verify-mfa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken, method, code }),
+    }, { omitStaffToken: true })
+  },
+  sendMfaEmailCode(challengeToken: string) {
+    return request<{ message: string }>('/auth/login/email-code', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken }),
+    }, { omitStaffToken: true })
+  },
+  requestPasswordReset(email: string) {
+    return request<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }, { omitStaffToken: true })
+  },
+  resetPassword(token: string, password: string) {
+    return request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }, { omitStaffToken: true })
+  },
+  activateAccount(token: string, password: string) {
+    return request<{ message: string }>('/auth/activate', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }, { omitStaffToken: true })
+  },
+  inviteUser(invite: { email: string; firstName: string; lastName: string; roleName: string }) {
+    return request<{ message: string }>('/auth/invitations', {
+      method: 'POST',
+      body: JSON.stringify(invite),
+    })
+  },
+  mfaStatus() {
+    return request<MfaStatus>('/auth/mfa')
+  },
+  beginEmailMfaSetup() {
+    return request<{ challengeToken: string }>('/auth/mfa/email/setup', { method: 'POST' })
+  },
+  verifyEmailMfaSetup(challengeToken: string, code: string) {
+    return request<{ message: string }>('/auth/mfa/email/verify', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken, code }),
+    })
+  },
+  disableEmailMfa() {
+    return request<{ message: string }>('/auth/mfa/email', { method: 'DELETE' })
+  },
+  beginTotpSetup() {
+    return request<TotpSetup>('/auth/mfa/totp/setup', { method: 'POST' })
+  },
+  verifyTotpSetup(code: string) {
+    return request<{ message: string }>('/auth/mfa/totp/verify', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+  },
+  disableTotp() {
+    return request<{ message: string }>('/auth/mfa/totp', { method: 'DELETE' })
+  },
+  currentUser() {
+    return request<ApiCurrentUser>('/auth/me')
   },
   catalog() {
     return Promise.all([

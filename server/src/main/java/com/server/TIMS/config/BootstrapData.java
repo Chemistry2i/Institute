@@ -64,8 +64,19 @@ public class BootstrapData {
         )));
         roles.save(admissionsOfficer);
 
-        if (!adminEmail.isBlank() && !adminPassword.isBlank() && !users.existsByEmailIgnoreCase(adminEmail)) {
-            UserAccount admin = new UserAccount(adminEmail.toLowerCase(), passwordEncoder.encode(adminPassword), "System", "Administrator", null);
+        if (adminEmail.isBlank() && adminPassword.isBlank()) {
+            if (!users.existsByRoles_Name("SUPER_ADMINISTRATOR")) {
+                throw new IllegalStateException("No Super Administrator exists. Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD before starting the backend.");
+            }
+            return;
+        }
+        if (adminEmail.isBlank() || adminPassword.isBlank()) {
+            throw new IllegalStateException("Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD to provision the Super Administrator");
+        }
+        if (!adminEmail.isBlank()) {
+            UserAccount admin = users.findByEmailIgnoreCase(adminEmail.trim())
+                .orElseGet(() -> new UserAccount(adminEmail.trim().toLowerCase(),
+                    passwordEncoder.encode(adminPassword), "System", "Administrator", null));
             admin.getRoles().add(administrator);
             users.save(admin);
         }

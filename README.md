@@ -448,14 +448,16 @@ npm run dev
 
 The admissions workflow is served by the Spring Boot application in `server/`. For local development, the API defaults to an in-memory H2 database and Hibernate-managed schema. No admissions catalog records are seeded; first create active academic programmes, then sign in as an administrator and configure an open intake with programme seat targets.
 
-Start the backend from the repository root:
+Start the backend from the repository root, supplying the initial Super Administrator credentials. Choose your own strong password; these are environment variables, not defaults embedded in the code:
 
 ```bash
 cd server
-BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
-BOOTSTRAP_ADMIN_PASSWORD='use-a-unique-local-password' \
+BOOTSTRAP_ADMIN_EMAIL=you@example.org \
+BOOTSTRAP_ADMIN_PASSWORD='replace-with-a-unique-strong-password' \
 ./mvnw spring-boot:run
 ```
+
+On its first run, the backend initializer creates this account and grants it every seeded system permission. If the email already belongs to an account, that account is promoted without changing its password. With a persistent database, later starts can omit both bootstrap variables. The default H2 database is in-memory, so it resets on every backend restart and requires the bootstrap variables each time. Starting a fresh database without them fails with a clear setup error instead of leaving the system without a login. Never use a real or production password in a committed file.
 
 In another terminal, start the frontend:
 
@@ -467,9 +469,15 @@ npm run dev
 
 The frontend runs at `http://localhost:3000` and proxies `/api/v1` to the backend at `http://localhost:8080`. For a persistent MySQL deployment, configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `JWT_SECRET`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `ADMISSIONS_DOCUMENT_DIRECTORY`. Use a unique random JWT secret and strong bootstrap password; do not use development defaults in production. Flyway migrations are present; enable them with `FLYWAY_ENABLED=true` for a deployment that uses the migration-managed schema, and configure an appropriate `DDL_AUTO` value such as `validate`.
 
+On startup, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the Super Administrator, or to grant the Super Administrator role to the configured existing account. The role is assigned every permission seeded by the application, including admissions management. The existing account's password is not overwritten. Keep these values in your environment or secret manager; do not commit credentials.
+
+Account invitations, password recovery, and email MFA require SMTP. Configure `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, and (when needed) `MAIL_SMTP_AUTH` / `MAIL_SMTP_STARTTLS`, plus `FRONTEND_BASE_URL` for links in the messages. Keep SMTP credentials in environment variables or a secret manager. A Super Administrator can invite users from **Users & Roles**; invited users activate their accounts using the email link. Existing users can request a password reset from the login page, and can enroll in email-code MFA, an authenticator app, or both under **Settings → Security policy**. If both methods are enabled, either method can be selected at sign-in. MFA codes and activation/reset tokens expire and are single-use.
+
+The login page displays the bundled Peculiar Metropolitan Institute mark at `frontend/public/institution-logo.svg`, including inside the sign-in card. To show a different institution logo, set `VITE_INSTITUTION_LOGO_URL` in `frontend/.env.local` to a public image URL or a path served from `frontend/public` (for example `/my-institution-logo.png`). The bundled mark is used when the setting is empty or the configured image fails to load.
+
 Applicants can submit up to six distinct programme choices in priority order. Applicant tracking and document actions require the access token returned at submission. Staff workflow and intake/report APIs require a backend-authenticated staff account with the corresponding admissions permissions. Uploaded files are stored outside the database in the configured private document directory; production deployments should use durable, access-controlled storage and malware scanning.
 
-The API persists applications, choices, academic results, documents, history, intakes, and capacity targets. Email delivery, rate limiting, reviewer assignment/scoring, resumable drafts, and production object storage are not yet implemented.
+The API persists applications, choices, academic results, documents, history, intakes, and capacity targets. Admissions workflow notifications, rate limiting, reviewer assignment/scoring, resumable drafts, and production object storage are not yet implemented.
 
 ## 🇺🇬 Uganda-Focused Capabilities
 

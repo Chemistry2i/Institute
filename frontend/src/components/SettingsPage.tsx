@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors } from '../app-context'
 import { adminNavigationItems, institutionDefaults, navigationItems, roles, type Permission, type RoleName } from '../data'
 import { Badge, Button, Card } from './ui'
+import { admissionsApi, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
 type SettingsWorkflow = (key: string, dirty: boolean) => void
@@ -393,8 +394,9 @@ function SecuritySettings() {
   }
   const toggle = (key: 'enforceMfaForAdministrators' | 'requireNumber' | 'requireSymbol' | 'privilegedActionReview', checked: boolean) => setDraft((current) => ({ ...current, [key]: checked }))
 
-  return <SettingsPanel eyebrow="Access governance" title="Security policy" description="Configure frontend-preview defaults for sessions, password guidance, and privileged actions. Authentication enforcement will be connected later.">
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Sign-in and sessions</h3><p>These controls describe the policy that the future authentication service should enforce.</p></div></div>
+  return <SettingsPanel eyebrow="Access governance" title="Security policy" description="Configure account verification and multi-factor sign-in, alongside institution policy guidance.">
+    <AccountMfaSettings />
+    <div className="settings-section"><div className="settings-section-heading"><div><h3>Sign-in and sessions</h3><p>Session and password policy values are saved as institutional guidance; server enforcement is configured separately.</p></div></div>
       <div className="settings-toggle-list">
         <label className="settings-toggle-row"><span><strong>Require MFA for administrators</strong><small>Apply multi-factor authentication to privileged roles.</small></span><input type="checkbox" checked={draft.enforceMfaForAdministrators} onChange={(event) => toggle('enforceMfaForAdministrators', event.target.checked)} /></label>
         <label className="settings-toggle-row"><span><strong>Review privileged actions</strong><small>Require a second review for high-impact administrative actions.</small></span><input type="checkbox" checked={draft.privilegedActionReview} onChange={(event) => toggle('privilegedActionReview', event.target.checked)} /></label>
@@ -402,9 +404,94 @@ function SecuritySettings() {
       <div className="identity-fields"><label>Session timeout (minutes)<input type="number" min="5" max="720" value={draft.sessionTimeoutMinutes} onChange={(event) => setDraft((current) => ({ ...current, sessionTimeoutMinutes: Number(event.target.value) }))} /></label><label>Idle warning (minutes before timeout)<input type="number" min="1" value={draft.idleWarningMinutes} onChange={(event) => setDraft((current) => ({ ...current, idleWarningMinutes: Number(event.target.value) }))} /></label><label>Failed attempts before lockout<input type="number" min="3" max="20" value={draft.maxFailedAttempts} onChange={(event) => setDraft((current) => ({ ...current, maxFailedAttempts: Number(event.target.value) }))} /></label><label>Lockout duration (minutes)<input type="number" min="1" value={draft.lockoutMinutes} onChange={(event) => setDraft((current) => ({ ...current, lockoutMinutes: Number(event.target.value) }))} /></label></div>
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Password guidance</h3><p>Set complexity recommendations for the future identity provider.</p></div></div><div className="identity-fields"><label>Minimum password length<input type="number" min="8" max="64" value={draft.minimumPasswordLength} onChange={(event) => setDraft((current) => ({ ...current, minimumPasswordLength: Number(event.target.value) }))} /></label></div><div className="settings-toggle-list"><label className="settings-toggle-row"><span><strong>Require a number</strong></span><input type="checkbox" checked={draft.requireNumber} onChange={(event) => toggle('requireNumber', event.target.checked)} /></label><label className="settings-toggle-row"><span><strong>Require a symbol</strong></span><input type="checkbox" checked={draft.requireSymbol} onChange={(event) => toggle('requireSymbol', event.target.checked)} /></label></div></div>
-    <div className="settings-footnote"><ShieldCheck size={15} /><span>Frontend preview only: passwords, sessions, MFA challenges, and lockouts are not enforced until an authentication service is connected.</span></div>
+    <div className="settings-footnote"><ShieldCheck size={15} /><span>MFA enrollment and sign-in verification are enforced by the TIMS authentication service. Other policy values on this page are saved as browser-side configuration only.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
   </SettingsPanel>
+}
+
+function AccountMfaSettings() {
+  const [status, setStatus] = useState<MfaStatus | null>(null)
+  const [setupChallenge, setSetupChallenge] = useState('')
+  const [totpSetup, setTotpSetup] = useState<TotpSetup | null>(null)
+  const [emailCode, setEmailCode] = useState('')
+  const [totpCode, setTotpCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const refresh = async () => {
+    const result = await admissionsApi.mfaStatus()
+    setStatus(result)
+    setError('')
+  }
+  useEffect(() => {
+    let active = true
+    admissionsApi.mfaStatus().then((result) => {
+      if (active) setStatus(result)
+    }).catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Could not load account security.')
+    })
+    return () => { active = false }
+  }, [])
+
+  const runAction = async (action: () => Promise<unknown>, successMessage: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      toast.success(successMessage)
+      await refresh()
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'The security change could not be completed.'
+      setError(message)
+      toast.error(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const beginEmailSetup = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await admissionsApi.beginEmailMfaSetup()
+      setSetupChallenge(result.challengeToken)
+      toast.success('A verification code has been sent to your institutional email.')
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Could not start email verification setup.'
+      setError(message)
+      toast.error(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const beginTotp = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      setTotpSetup(await admissionsApi.beginTotpSetup())
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Could not start authenticator setup.'
+      setError(message)
+      toast.error(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="settings-section account-mfa-section">
+    <div className="settings-section-heading"><div><h3>Account multi-factor authentication</h3><p>Enable email codes, an authenticator app, or both as alternate sign-in methods.</p></div></div>
+    {error && <div className="settings-form-message settings-form-error" role="alert">{error}</div>}
+    {!status ? <p role="status">Loading account security…</p> : <>
+      {!status.emailVerified && <div className="settings-form-message settings-form-error">Verify your email address before enrolling in MFA.</div>}
+      <div className="settings-toggle-list">
+        <div className="settings-toggle-row"><span><strong>Email verification codes</strong><small>{status.emailMfaEnabled ? 'Enabled as a sign-in verification option.' : 'Send a one-time sign-in code to your verified email.'}</small></span>{status.emailMfaEnabled ? <Button type="button" variant="outline" disabled={busy} onClick={() => void runAction(() => admissionsApi.disableEmailMfa(), 'Email verification disabled.')}>Disable</Button> : <Button type="button" variant="outline" disabled={busy || !status.emailVerified || Boolean(setupChallenge)} onClick={() => void beginEmailSetup()}>{setupChallenge ? 'Code sent' : 'Set up email codes'}</Button>}</div>
+        <div className="settings-toggle-row"><span><strong>Authenticator app</strong><small>{status.totpMfaEnabled ? 'Enabled as a sign-in verification option.' : 'Use an authenticator app that supports standard TOTP codes.'}</small></span>{status.totpMfaEnabled ? <Button type="button" variant="outline" disabled={busy} onClick={() => void runAction(() => admissionsApi.disableTotp(), 'Authenticator verification disabled.')}>Disable</Button> : <Button type="button" variant="outline" disabled={busy || !status.emailVerified || Boolean(totpSetup)} onClick={() => void beginTotp()}>{totpSetup ? 'Setup started' : 'Set up authenticator'}</Button>}</div>
+      </div>
+      {setupChallenge && <form className="mfa-setup-form" onSubmit={(event) => { event.preventDefault(); void runAction(async () => { await admissionsApi.verifyEmailMfaSetup(setupChallenge, emailCode); setSetupChallenge(''); setEmailCode('') }, 'Email verification enabled.') }}><label>Email setup code<input value={emailCode} onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required /></label><Button type="submit" disabled={busy || emailCode.length !== 6}>{busy ? 'Verifying…' : 'Verify and enable'}</Button></form>}
+      {totpSetup && <div className="mfa-setup-form"><p>Enter this key in your authenticator app, then verify the current 6-digit code.</p><code className="totp-secret">{totpSetup.secret}</code><a href={totpSetup.otpauthUri}>Open in authenticator app</a><label>Authenticator code<input value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required /></label><div className="settings-actions"><Button type="button" variant="ghost" onClick={() => { setTotpSetup(null); setTotpCode('') }}>Cancel setup</Button><Button type="button" disabled={busy || totpCode.length !== 6} onClick={() => void runAction(async () => { await admissionsApi.verifyTotpSetup(totpCode); setTotpSetup(null); setTotpCode('') }, 'Authenticator verification enabled.')}>{busy ? 'Verifying…' : 'Verify and enable'}</Button></div></div>}
+    </>}
+  </div>
 }
 
 function SystemDefaultsSettings() {

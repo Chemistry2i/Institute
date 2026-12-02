@@ -22,12 +22,14 @@ class AuthServiceTest {
         UserAccountRepository users = mock(UserAccountRepository.class);
         JwtService jwtService = mock(JwtService.class);
         AuditService auditService = mock(AuditService.class);
+        AccountSecurityService accountSecurityService = mock(AccountSecurityService.class);
         UserAccount user = new UserAccount("admin@example.com", "hash", "System", "Admin", null);
         UUID userId = user.getId();
         when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         when(jwtService.issue(userId, "admin@example.com")).thenReturn("token");
 
-        AuthService service = new AuthService(authenticationManager, users, jwtService, auditService, java.time.Duration.ofMinutes(15));
+        AuthService service = new AuthService(authenticationManager, users, jwtService, auditService,
+            accountSecurityService, java.time.Duration.ofMinutes(15));
         var response = service.login(new com.server.TIMS.identity.api.AuthDtos.LoginRequest("admin@example.com", "password"));
 
         assertThat(response.accessToken()).isEqualTo("token");

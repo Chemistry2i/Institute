@@ -11,27 +11,51 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 @Service
 public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final UserAccountRepository users;
     private final JwtService jwtService;
     private final AuditService auditService;
+    private final AccountSecurityService accountSecurityService;
     private final long tokenTtlSeconds;
 
-    public AuthService(AuthenticationManager authenticationManager, UserAccountRepository users, JwtService jwtService, AuditService auditService,
+    public AuthService(AuthenticationManager authenticationManager, UserAccountRepository users, JwtService jwtService,
+                       AuditService auditService, AccountSecurityService accountSecurityService,
                        @Value("${app.security.access-token-ttl:PT15M}") java.time.Duration tokenTtl) {
         this.authenticationManager = authenticationManager;
         this.users = users;
         this.jwtService = jwtService;
         this.auditService = auditService;
+        this.accountSecurityService = accountSecurityService;
         this.tokenTtlSeconds = tokenTtl.toSeconds();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
         authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.email(), request.password()));
         UserAccount user = users.findByEmailIgnoreCase(request.email()).orElseThrow();
+        if (user.isMfaEnabled()) {
+            String challengeToken = accountSecurityService.createLoginMfaChallenge(user);
+            Set<String> methods = new LinkedHashSet<>();
+            if (user.isMfaEmailEnabled()) methods.add("EMAIL");
+            if (user.isMfaTotpEnabled()) methods.add("TOTP");
+            auditService.record(user.getId(), "MFA_CHALLENGE", "USER_ACCOUNT", user.getId().toString(), "Password accepted; second factor required");
+            return new AuthDtos.LoginResponse(null, null, 0, true, challengeToken, methods);
+        }
+        return authenticatedResponse(user);
+    }
+
+    @Transactional
+    public AuthDtos.LoginResponse verifyMfa(AuthDtos.MfaVerifyRequest request) {
+        UserAccount user = accountSecurityService.completeLoginMfa(request.challengeToken(), request.method(), request.code());
+        return authenticatedResponse(user);
+    }
+
+    private AuthDtos.LoginResponse authenticatedResponse(UserAccount user) {
         auditService.record(user.getId(), "LOGIN", "USER_ACCOUNT", user.getId().toString(), "Successful authentication");
         return new AuthDtos.LoginResponse(jwtService.issue(user.getId(), user.getEmail()), "Bearer", tokenTtlSeconds);
     }

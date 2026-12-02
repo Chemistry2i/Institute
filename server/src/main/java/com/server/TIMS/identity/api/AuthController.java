@@ -1,8 +1,11 @@
 package com.server.TIMS.identity.api;
 
 import com.server.TIMS.identity.application.AuthService;
+import com.server.TIMS.identity.application.AccountSecurityService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,14 +16,91 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/auth")
 public class AuthController {
     private final AuthService authService;
+    private final AccountSecurityService accountSecurityService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AccountSecurityService accountSecurityService) {
         this.authService = authService;
+        this.accountSecurityService = accountSecurityService;
     }
 
     @PostMapping("/login")
     public AuthDtos.LoginResponse login(@Valid @RequestBody AuthDtos.LoginRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/login/email-code")
+    public AuthDtos.InviteResponse sendLoginEmailCode(@Valid @RequestBody AuthDtos.MfaEmailRequest request) {
+        accountSecurityService.sendLoginEmailCode(request.challengeToken());
+        return new AuthDtos.InviteResponse("A verification code has been sent to your email.");
+    }
+
+    @PostMapping("/login/verify-mfa")
+    public AuthDtos.LoginResponse verifyMfa(@Valid @RequestBody AuthDtos.MfaVerifyRequest request) {
+        return authService.verifyMfa(request);
+    }
+
+    @PostMapping("/forgot-password")
+    public AuthDtos.ForgotPasswordResponse forgotPassword(@Valid @RequestBody AuthDtos.ForgotPasswordRequest request) {
+        return new AuthDtos.ForgotPasswordResponse(accountSecurityService.requestPasswordReset(request.email()));
+    }
+
+    @PostMapping("/reset-password")
+    public AuthDtos.InviteResponse resetPassword(@Valid @RequestBody AuthDtos.PasswordResetRequest request) {
+        accountSecurityService.resetPassword(request);
+        return new AuthDtos.InviteResponse("Your password has been reset. You can now sign in.");
+    }
+
+    @PostMapping("/activate")
+    public AuthDtos.InviteResponse activate(@Valid @RequestBody AuthDtos.ActivationRequest request) {
+        accountSecurityService.activateAccount(request);
+        return new AuthDtos.InviteResponse("Your account is active. You can now sign in.");
+    }
+
+    @PostMapping("/invitations")
+    @PreAuthorize("hasRole('SUPER_ADMINISTRATOR')")
+    public AuthDtos.InviteResponse invite(@Valid @RequestBody AuthDtos.InviteRequest request, Authentication authentication) {
+        accountSecurityService.invite(request, authentication.getName());
+        return new AuthDtos.InviteResponse("Invitation email sent.");
+    }
+
+    @GetMapping("/mfa")
+    public AuthDtos.MfaStatusResponse mfaStatus(Authentication authentication) {
+        return accountSecurityService.mfaStatus(authentication.getName());
+    }
+
+    @PostMapping("/mfa/email/setup")
+    public AuthDtos.MfaEmailSetupResponse beginEmailMfaSetup(Authentication authentication) {
+        return new AuthDtos.MfaEmailSetupResponse(accountSecurityService.beginEmailMfaSetup(authentication.getName()));
+    }
+
+    @PostMapping("/mfa/email/verify")
+    public AuthDtos.InviteResponse confirmEmailMfaSetup(@Valid @RequestBody AuthDtos.MfaEmailSetupRequest request) {
+        accountSecurityService.confirmEmailMfaSetup(request.challengeToken(), request.code());
+        return new AuthDtos.InviteResponse("Email verification is enabled for sign-in.");
+    }
+
+    @DeleteMapping("/mfa/email")
+    public AuthDtos.InviteResponse disableEmailMfa(Authentication authentication) {
+        accountSecurityService.disableEmailMfa(authentication.getName());
+        return new AuthDtos.InviteResponse("Email verification has been disabled.");
+    }
+
+    @PostMapping("/mfa/totp/setup")
+    public AuthDtos.TotpSetupResponse beginTotpSetup(Authentication authentication) {
+        return accountSecurityService.beginTotpSetup(authentication.getName());
+    }
+
+    @PostMapping("/mfa/totp/verify")
+    public AuthDtos.InviteResponse confirmTotpSetup(Authentication authentication,
+                                                     @Valid @RequestBody AuthDtos.MfaCodeRequest request) {
+        accountSecurityService.confirmTotpSetup(authentication.getName(), request.code());
+        return new AuthDtos.InviteResponse("Authenticator-app verification is enabled for sign-in.");
+    }
+
+    @DeleteMapping("/mfa/totp")
+    public AuthDtos.InviteResponse disableTotp(Authentication authentication) {
+        accountSecurityService.disableTotp(authentication.getName());
+        return new AuthDtos.InviteResponse("Authenticator-app verification has been disabled.");
     }
 
     @GetMapping("/me")

@@ -2,6 +2,7 @@ package com.server.TIMS.identity.api;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.Set;
@@ -11,6 +12,29 @@ public final class AuthDtos {
     private AuthDtos() {}
 
     public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
-    public record LoginResponse(String accessToken, String tokenType, long expiresInSeconds) {}
+    public record LoginResponse(String accessToken, String tokenType, long expiresInSeconds,
+                                boolean mfaRequired, String challengeToken, Set<String> availableMethods) {
+        public LoginResponse(String accessToken, String tokenType, long expiresInSeconds) {
+            this(accessToken, tokenType, expiresInSeconds, false, null, Set.of());
+        }
+    }
     public record CurrentUser(UUID id, String email, String firstName, String lastName, Set<String> roles, UUID institutionId) {}
+    public record InviteRequest(@NotBlank @Email @Size(max = 180) String email,
+                                @NotBlank @Size(max = 80) String firstName,
+                                @NotBlank @Size(max = 80) String lastName,
+                                @NotBlank @Size(max = 50) String roleName) {}
+    public record ActivationRequest(@NotBlank String token, @NotBlank @Size(min = 12, max = 128) String password) {}
+    public record PasswordResetRequest(@NotBlank String token, @NotBlank @Size(min = 12, max = 128) String password) {}
+    public record ForgotPasswordRequest(@NotBlank @Email @Size(max = 180) String email) {}
+    public record ForgotPasswordResponse(String message) {}
+    public record MfaEmailRequest(@NotBlank String challengeToken) {}
+    public record MfaVerifyRequest(@NotBlank String challengeToken, @NotBlank String method,
+                                   @NotBlank @Pattern(regexp = "\\d{6}") String code) {}
+    public record MfaCodeRequest(@NotBlank @Pattern(regexp = "\\d{6}") String code) {}
+    public record MfaEmailSetupRequest(@NotBlank String challengeToken,
+                                       @NotBlank @Pattern(regexp = "\\d{6}") String code) {}
+    public record MfaEmailSetupResponse(String challengeToken) {}
+    public record MfaStatusResponse(boolean emailVerified, boolean emailMfaEnabled, boolean totpMfaEnabled) {}
+    public record TotpSetupResponse(String secret, String otpauthUri) {}
+    public record InviteResponse(String message) {}
 }

@@ -36,6 +36,18 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = true;
+
+    @Column(name = "mfa_email_enabled", nullable = false)
+    private boolean mfaEmailEnabled;
+
+    @Column(name = "mfa_totp_enabled", nullable = false)
+    private boolean mfaTotpEnabled;
+
+    @Column(name = "totp_secret", length = 64)
+    private String totpSecret;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_roles",
         joinColumns = @JoinColumn(name = "user_id"),
@@ -59,5 +71,41 @@ public class UserAccount extends BaseEntity {
     public String getLastName() { return lastName; }
     public java.util.UUID getInstitutionId() { return institutionId; }
     public boolean isActive() { return active; }
+    public boolean isEmailVerified() { return emailVerified; }
+    public boolean isMfaEmailEnabled() { return mfaEmailEnabled; }
+    public boolean isMfaTotpEnabled() { return mfaTotpEnabled; }
+    public String getTotpSecret() { return totpSecret; }
     public Set<Role> getRoles() { return roles; }
+
+    public boolean isMfaEnabled() {
+        return mfaEmailEnabled || mfaTotpEnabled;
+    }
+
+    public void invite() {
+        this.active = false;
+        this.emailVerified = false;
+    }
+
+    public void activate(String encodedPassword) {
+        this.passwordHash = encodedPassword;
+        this.active = true;
+        this.emailVerified = true;
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.passwordHash = encodedPassword;
+    }
+
+    public void setMfaEmailEnabled(boolean enabled) {
+        this.mfaEmailEnabled = enabled;
+    }
+
+    public void setTotpSecret(String secret) {
+        this.totpSecret = secret;
+    }
+
+    public void setMfaTotpEnabled(boolean enabled) {
+        this.mfaTotpEnabled = enabled;
+        if (!enabled) this.totpSecret = null;
+    }
 }

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Download, Search, ShieldCheck, UsersRound } from 'lucide-react'
+import { Download, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
+import { admissionsApi } from '../admissions-api'
 import { adminNavigationItems, navigationItems, roles, type Permission, type RoleName } from '../data'
 import { Badge, Button, Card } from './ui'
 
@@ -37,6 +38,8 @@ const allPermissions = [...navigationItems, ...adminNavigationItems]
 export function UsersRolesPage() {
   const { role, setRole } = useAppContext()
   const [query, setQuery] = useState('')
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [comparisonRole, setComparisonRole] = useState<RoleName>('Academic Registrar')
   const currentRole = roles.find((item) => item.name === role) ?? roles[0]
   const comparedRole = roles.find((item) => item.name === comparisonRole) ?? roles[0]
@@ -67,11 +70,33 @@ export function UsersRolesPage() {
     toast.success('Permission matrix exported.')
   }
 
+  const submitInvite = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (inviting) return
+    const form = new FormData(event.currentTarget)
+    setInviting(true)
+    try {
+      const result = await admissionsApi.inviteUser({
+        email: String(form.get('email')),
+        firstName: String(form.get('firstName')),
+        lastName: String(form.get('lastName')),
+        roleName: String(form.get('roleName')),
+      })
+      toast.success(result.message)
+      setInviteOpen(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The invitation could not be sent.')
+    } finally {
+      setInviting(false)
+    }
+  }
+
   return <>
     <div className="module-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search roles and templates" aria-label="Search roles" /></label>
-      <div className="toolbar-actions"><Button type="button" variant="outline" size="sm" onClick={exportMatrix}><Download size={15} /> Export matrix</Button><Button type="button" size="sm" onClick={() => toast.success('Invite workflow is ready for account-service integration.')}><UsersRound size={15} /> Invite user</Button></div>
+      <div className="toolbar-actions"><Button type="button" variant="outline" size="sm" onClick={exportMatrix}><Download size={15} /> Export matrix</Button><Button type="button" size="sm" onClick={() => setInviteOpen(true)}><UsersRound size={15} /> Invite user</Button></div>
     </div>
+    {inviteOpen && <Card className="user-invite-card"><div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div><button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div><form className="identity-fields" onSubmit={(event) => void submitInvite(event)}><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label><label>Institutional email<input name="email" type="email" required maxLength={180} /></label><label>Role<select name="roleName" required><option value="ADMISSIONS_OFFICER">Admissions Officer</option><option value="SUPER_ADMINISTRATOR">Super Administrator</option></select></label><div className="settings-actions"><Button type="button" variant="ghost" onClick={() => setInviteOpen(false)}>Cancel</Button><Button type="submit" loading={inviting} disabled={inviting}>{inviting ? 'Sending invite…' : 'Send invitation'}</Button></div></form></Card>}
     <div className="users-layout">
       <Card className="roles-card"><div className="table-card-head"><div><h2>Role templates</h2><p>{filteredRoles.length} of {roles.length} templates</p></div><ShieldCheck size={19} className="header-icon" /></div><div className="role-list">{filteredRoles.map((item) => <button type="button" className={`role-list-item ${item.name === role ? 'selected' : ''}`} key={item.name} onClick={() => { setRole(item.name); toast.success(`Previewing ${item.name}`) }}><span className="role-avatar" style={{ background: item.color }}>{item.shortName}</span><span><strong>{item.name}</strong><small>{item.description}</small><small>{item.permissions.length} of {allPermissions.length} permissions granted</small></span><span aria-hidden="true">›</span></button>)}</div></Card>
   <Card className="permission-card"><div className="table-card-head"><div><div className="eyebrow">Currently previewing</div><h2>{currentRole.name}</h2><p>{permissionMetrics.granted} permissions granted · {permissionMetrics.privileged} privileged grants</p></div><Badge tone="success">Active template</Badge></div>
