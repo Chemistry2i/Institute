@@ -1306,6 +1306,30 @@ button.settings-role-row { cursor: pointer; }
 .login-layout > .login-card { display: flex; max-width: none; min-height: 100%; flex-direction: column; justify-content: center; border: 0; border-radius: 0; box-shadow: none; }
 .user-invite-card { margin-bottom: 18px; padding: 20px; }.user-invite-card .identity-fields { margin-top: 18px; }.user-invite-card .settings-actions { grid-column: 1 / -1; }.mfa-setup-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-top: 16px; }.mfa-setup-form label { display: grid; gap: 7px; color: var(--ink); font-size: 9px; font-weight: 600; }.mfa-setup-form input { min-height: 38px; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }.mfa-setup-form > p, .mfa-setup-form > a, .totp-secret, .mfa-setup-form .settings-actions { grid-column: 1 / -1; }.totp-secret { padding: 10px; overflow-wrap: anywhere; color: var(--ink); background: var(--surface-muted); border-radius: 8px; }
 @media (max-width: 800px) { .login-page { padding: 22px 18px 30px; }.login-layout { grid-template-columns: 1fr; min-height: auto; margin: 26px auto 0; padding-top: 0; border-radius: 20px; }.login-layout > .login-aside { min-height: 0; padding: 30px; }.login-aside h1 { font-size: clamp(34px, 9vw, 44px); letter-spacing: -1.5px; }.login-aside > p { font-size: 12px; margin: 13px 0 20px; }.login-aside-list { gap: 13px; padding-top: 16px; }.login-aside-list > div > span { width: 32px; height: 32px; }.login-aside-list strong { font-size: 10px; }.login-aside-list small { font-size: 9px; }.login-layout > .login-card { min-height: 0; padding: 23px; }.login-card { max-width: none; padding: 23px; }.mfa-setup-form { grid-template-columns: 1fr; }.mfa-setup-form > * { grid-column: 1; } }
+@media (max-width: 800px) { .login-layout > .login-aside { display: none; } }
+@media (max-width: 800px) {
+  .login-page { justify-content: center; padding: 22px 18px; }
+  .login-layout {
+    grid-template-columns: minmax(0, 440px);
+    justify-content: center;
+    align-items: center;
+    min-height: 0;
+    margin: auto;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .login-layout > .login-card {
+    width: 100%;
+    max-width: 440px;
+    min-height: 0;
+    padding: clamp(23px, 6vw, 31px);
+    border: 1px solid var(--border);
+    border-radius: 17px;
+    box-shadow: 0 18px 50px rgba(15,42,69,.08);
+  }
+}
 
 .admissions-intake-form-card, .admissions-report-card { padding: 18px; }
 .admissions-intake-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
