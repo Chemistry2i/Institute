@@ -1,6 +1,7 @@
 package com.server.TIMS.teaching.repository;
 
 import com.server.TIMS.teaching.domain.AttendanceRecord;
+import com.server.TIMS.teaching.domain.AttendanceStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -14,4 +15,5 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
     List<AttendanceRecord> findAllByInstitutionIdAndTeachingSessionId(UUID institutionId, UUID sessionId);
     List<AttendanceRecord> findAllByInstitutionIdAndStudentIdInOrderByRecordedAtDesc(
         UUID institutionId, List<UUID> studentIds);
+    long countByInstitutionIdAndStudentIdAndStatus(UUID institutionId, UUID studentId, AttendanceStatus status);
 }

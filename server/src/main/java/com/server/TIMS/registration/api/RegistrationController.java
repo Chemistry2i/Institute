@@ -23,6 +23,12 @@ public class RegistrationController {
         this.registrationService = registrationService;
     }
 
+    @GetMapping("/dashboard-summary")
+    @PreAuthorize("hasAuthority('registration:read')")
+    public RegistrationDtos.DashboardSummaryResponse dashboardSummary() {
+        return registrationService.dashboardSummary();
+    }
+
     @PostMapping
     @PreAuthorize("hasAuthority('registration:write')")
     public RegistrationDtos.Response register(@Valid @RequestBody RegistrationDtos.CreateRequest request) {

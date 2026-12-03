@@ -33,6 +33,18 @@ public class ExaminationService {
   this.components=components;this.marks=marks;this.results=results;this.corrections=corrections;this.offerings=offerings;
   this.students=students;this.scales=scales;this.bands=bands;this.periods=periods;this.audit=audit;
  }
+ @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
+  UUID institution=TenantContext.requireInstitutionId();
+  return new ExaminationDtos.DashboardSummaryResponse(
+   components.dashboardCounts(institution).stream()
+    .map(row->new ExaminationDtos.ComponentStatusCount(row.getStatus(),row.getCount())).toList(),
+   marks.dashboardCounts(institution).stream()
+    .map(row->new ExaminationDtos.MarkStatusCount(row.getStatus(),row.getCount())).toList(),
+   results.dashboardCounts(institution).stream()
+    .map(row->new ExaminationDtos.ResultStatusCount(row.getStatus(),row.getCount())).toList(),
+   corrections.dashboardCounts(institution).stream()
+    .map(row->new ExaminationDtos.CorrectionStatusCount(row.getStatus(),row.getCount())).toList());
+ }
  @Transactional(readOnly=true) public List<ExaminationDtos.ComponentResponse> components(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return components.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::component).toList();}
  @Transactional public ExaminationDtos.ComponentResponse createComponent(ExaminationDtos.ComponentRequest request){
   UUID institution=TenantContext.requireInstitutionId();

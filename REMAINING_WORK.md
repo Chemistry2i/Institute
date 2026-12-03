@@ -34,19 +34,21 @@ Role workspaces must reflect each actor's actual responsibility, not just rename
 - Parents/sponsors: view only explicitly linked students after relationship consent is recorded.
 - Operational staff: see institution-scoped queues relevant to their role (admissions stages, finance approvals, moderation/publication, etc.).
 
-The current institutional report is aggregate-only. Do not use it as student, lecturer, tutor, or sponsor data. Student/sponsor identity links and lecturer/tutor assignment scopes are in place; lecturer attendance/mark actions, tutor attendance/follow-ups, and student-owned registration, published-result, finance-statement, and official-document request workflows are now scoped. Other dashboard metrics still need scoped APIs before they can be marked complete. Until then, display an explicit unavailable state rather than seeded or mis-scoped records.
+The current institutional report is aggregate-only and must not be used as student, lecturer, tutor, or sponsor data. Student, sponsor, lecturer, tutor, admissions, registrar, finance, and examination dashboard metrics now use their respective tenant- or actor-scoped APIs. Any future metric without a trusted live source must remain explicitly unavailable rather than use seeded or mis-scoped records.
 
 ### 1. Replace remaining role dashboard preview metrics
 
-- [ ] Move Student dashboard metrics to server data: registered courses, attendance, account balance, and published results
-- [ ] Move Parent/Sponsor dashboard metrics to linked-student and sponsorship APIs
-- [ ] Move Lecturer dashboard metrics to assigned offerings, pending marks, and result states
-- [ ] Move Tutor dashboard metrics to assigned students and attendance/support queues
-- [ ] Move Admissions Officer dashboard metrics to live stage, document, offer, and clearance counts
-- [ ] Move Academic Registrar dashboard metrics to live registration and matriculation queues
-- [ ] Move Finance Officer dashboard metrics to invoices, ledger balances, reconciliations, and pending approvals
-- [ ] Move Examination Officer dashboard metrics to component, submission, moderation, approval, and publication counts
-- [ ] Replace the role-banner local-preview warning with live-data source labels
+- [x] Move Student dashboard metrics to server data: registered courses, attendance, account balance, and published results
+- [x] Move Parent/Sponsor dashboard metrics to linked-student and sponsorship APIs
+- [x] Move Lecturer dashboard metrics to assigned offerings, pending marks, and result states
+- [x] Move Tutor dashboard metrics to assigned students and attendance/support queues
+- [x] Move Admissions Officer dashboard metrics to live stage, document, offer, and clearance counts
+- [x] Move Academic Registrar dashboard metrics to live registration and matriculation queues
+- [x] Move Finance Officer dashboard metrics to invoices, ledger balances, reconciliations, and pending approvals
+- [x] Move Examination Officer dashboard metrics to component, submission, moderation, approval, and publication counts
+- [x] Replace the role-banner local-preview warning with live-data source labels
+
+The dashboard API and UI integrations are complete. Frontend and backend builds/tests were not run per task instruction.
 
 ### 2. Replace generic browser-preview workspaces
 

@@ -342,6 +342,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .role-banner div:nth-child(2) { display: flex; flex-direction: column; flex: 1; gap: 2px; }
 .role-banner strong { font-size: 10px; color: var(--primary); }
 .role-banner span { color: var(--muted); font-size: 9px; }
+.role-banner small { color: var(--muted); font-size: 11px; line-height: 1.45; }
 .role-banner b { color: var(--ink); font-weight: 600; }
 .role-banner-link { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--primary); font-size: 9px; font-weight: 600; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin-bottom: 14px; }
@@ -1678,6 +1679,17 @@ button.settings-role-row { cursor: pointer; }
 .error-state-panel p, .empty-notice p { font-size: 14px; line-height: 1.55; }
 .table-empty-state strong { font-size: 15px; }
 .table-empty-state span:not(.table-empty-state-icon) { font-size: 12px; }
+@media (max-width: 760px) {
+  .admissions-intake-table th:last-child,
+  .admissions-intake-table td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: -5px 0 8px rgba(15, 42, 69, .06);
+  }
+  .admissions-intake-table thead th:last-child { z-index: 4; }
+}
 .error-state-icon { color: var(--danger); }
 .library-title-search { position: relative; min-width: 0; }
 .library-title-suggestions {

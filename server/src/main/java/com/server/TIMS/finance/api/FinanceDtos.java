@@ -58,4 +58,9 @@ public final class FinanceDtos {
     public record ReconciliationItemResponse(String externalReference,UUID studentId,String invoiceNumber,
                                              BigDecimal amount,ReconciliationItemStatus status,UUID paymentId,String message){}
     public record ReconciliationBatchResponse(UUID id,String idempotencyKey,String currency,List<ReconciliationItemResponse> items){}
+    public record LedgerCurrencyBalance(String currency,BigDecimal balance){}
+    public record DashboardSummaryResponse(long invoiceCount,long invoicesWithOutstandingBalance,
+                                           List<LedgerCurrencyBalance> ledgerBalances,long reconciliationBatches,
+                                           long matchedItems,long unappliedItems,long unmatchedItems,
+                                           long pendingAdjustments,long pendingRefunds){}
 }

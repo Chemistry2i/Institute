@@ -251,6 +251,24 @@ public class RegistrationService {
             }).toList();
     }
 
+    @Transactional(readOnly = true)
+    public RegistrationDtos.DashboardSummaryResponse dashboardSummary() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<AcademicPeriod> activePeriods = periods.findAllByInstitutionIdAndActiveTrue(institutionId);
+        if (activePeriods.isEmpty()) {
+            return new RegistrationDtos.DashboardSummaryResponse(0, 0, 0, 0);
+        }
+        List<UUID> activePeriodIds = activePeriods.stream().map(AcademicPeriod::getId).toList();
+        return new RegistrationDtos.DashboardSummaryResponse(
+            activePeriods.size(),
+            registrations.countByInstitutionIdAndAcademicPeriodIdInAndStatus(
+                institutionId, activePeriodIds, RegistrationStatus.REGISTERED),
+            registrations.countByInstitutionIdAndAcademicPeriodIdInAndStatus(
+                institutionId, activePeriodIds, RegistrationStatus.PENDING_ADD),
+            registrations.countByInstitutionIdAndAcademicPeriodIdInAndStatus(
+                institutionId, activePeriodIds, RegistrationStatus.PENDING_DROP));
+    }
+
     @Transactional
     public RegistrationDtos.Response requestDrop(UUID registrationId) {
         UUID institutionId = TenantContext.requireInstitutionId();

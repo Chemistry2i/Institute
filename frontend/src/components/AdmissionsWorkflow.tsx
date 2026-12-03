@@ -651,6 +651,7 @@ export function AdmissionsIntakePlanningPage() {
   const [intakes, setIntakes] = useState<ApiIntake[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selectedIntakeIds, setSelectedIntakeIds] = useState<string[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [opensOn, setOpensOn] = useState('')
@@ -665,6 +666,7 @@ export function AdmissionsIntakePlanningPage() {
       const [catalog, allIntakes] = await Promise.all([admissionsApi.catalog(), admissionsApi.intakes()])
       setProgrammes(catalog.programmes)
       setIntakes(allIntakes)
+      setSelectedIntakeIds((selected) => selected.filter((id) => allIntakes.some((intake) => intake.id === id)))
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Intake planning data could not be loaded.')
     } finally {
@@ -716,17 +718,21 @@ export function AdmissionsIntakePlanningPage() {
       toast.error(requestError instanceof Error ? requestError.message : 'The admissions intake could not be saved.')
     }
   }
-  const exportIntakePlans = () => {
-    const rows = intakes.flatMap((intake) => intake.programmeCapacities.length
+  const selectedIntakes = intakes.filter((intake) => selectedIntakeIds.includes(intake.id))
+  const exportIntakePlans = (selectedOnly = false) => {
+    const exportIntakes = selectedOnly ? selectedIntakes : intakes
+    if (exportIntakes.length === 0) return
+    const rows = exportIntakes.flatMap((intake) => intake.programmeCapacities.length
       ? intake.programmeCapacities.map((capacity) => [
         intake.name, intake.opensOn, intake.closesOn, intake.active ? 'Active' : 'Inactive',
         capacity.programmeName, capacity.seatCapacity, capacity.applications,
       ])
       : [[intake.name, intake.opensOn, intake.closesOn, intake.active ? 'Active' : 'Inactive', '', '', '']])
-    downloadCsv('admissions-intake-capacity.csv',
+    downloadCsv(selectedOnly ? 'selected-admissions-intake-capacity.csv' : 'admissions-intake-capacity.csv',
       ['Intake', 'Applications open', 'Applications close', 'Status', 'Programme', 'Planned seats', 'Applications'], rows)
-    toast.success(`${intakes.length} intake plans exported as CSV.`)
+    toast.success(`${exportIntakes.length} intake plans exported as CSV.`)
   }
+  const allIntakesSelected = intakes.length > 0 && selectedIntakes.length === intakes.length
 
   return <>
     <div className="admissions-page-heading"><div><div className="eyebrow">Admissions operations</div><h2>Intake planning</h2><p>Set application windows and plan seats for active programmes.</p></div></div>
@@ -753,19 +759,23 @@ export function AdmissionsIntakePlanningPage() {
       </form>
     </Card>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Intake capacity and demand</h2><p>{intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><Button type="button" variant="outline" size="sm" disabled={loading || intakes.length === 0} onClick={exportIntakePlans}><Download size={14} />Export CSV</Button></div>
-      {loading ? <TableSkeleton rows={3} columns={8} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
+      <div className="table-card-head"><div><h2>Intake capacity and demand</h2><p>{intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
+        {selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
+        <Button type="button" variant="outline" size="sm" disabled={loading || intakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export all CSV</Button>
+      </div></div>
+      {loading ? <TableSkeleton rows={3} columns={9} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
         <table className="data-table admissions-intake-table">
           <caption className="visually-hidden">Admissions intake capacity and demand</caption>
-          <thead><tr><th scope="col">Intake</th><th scope="col">Application window</th><th scope="col">Status</th><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
+          <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allIntakesSelected} onChange={(event) => setSelectedIntakeIds(event.target.checked ? intakes.map((intake) => intake.id) : [])} aria-label="Select all intake plans" /></th><th scope="col">Intake</th><th scope="col">Application window</th><th scope="col">Status</th><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
           <tbody>{intakes.length === 0
-            ? <TableEmptyRow colSpan={8} message="No intake plans yet."
+            ? <TableEmptyRow colSpan={9} message="No intake plans yet."
               description="Create an intake and assign programme seat targets above." />
             : intakes.flatMap((intake) => {
               const capacities = intake.programmeCapacities.length > 0 ? intake.programmeCapacities : [null]
-              return capacities.map((capacity) => {
+              return capacities.map((capacity, capacityIndex) => {
                 const ratio = capacity?.seatCapacity ? Math.min(100, capacity.applications / capacity.seatCapacity * 100) : 0
                 return <tr key={`${intake.id}-${capacity?.programmeId ?? 'no-capacity'}`}>
+                  {capacityIndex === 0 && <td className="bulk-select-cell" rowSpan={capacities.length}><input type="checkbox" checked={selectedIntakeIds.includes(intake.id)} onChange={(event) => setSelectedIntakeIds((selected) => event.target.checked ? [...selected, intake.id] : selected.filter((id) => id !== intake.id))} aria-label={`Select intake plan ${intake.name}`} /></td>}
                   <td>{intake.name}</td>
                   <td>{intake.opensOn} — {intake.closesOn}</td>
                   <td><Badge tone={intake.active ? 'success' : 'neutral'}>{intake.active ? 'Active' : 'Inactive'}</Badge></td>

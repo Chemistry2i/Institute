@@ -139,6 +139,7 @@ public class BootstrapData {
             "academic:read", "academic:write", "student:read", "staff:read",
             "teaching:assignment:manage", "timetabling:read", "timetabling:write",
             "attendance:read", "attendance:write", "registration:read", "registration:write",
+            "admissions:report",
             "learning:read", "learning:write", "learning:grade", "learning:manage",
             "graduation:read", "graduation:manage")));
         roles.save(academicRegistrar);

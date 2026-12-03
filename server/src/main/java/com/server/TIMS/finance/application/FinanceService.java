@@ -109,6 +109,22 @@ public class FinanceService {
         return rows.stream().map(row->invoice(row,tenant)).toList();
     }
 
+    @Transactional(readOnly=true)
+    public FinanceDtos.DashboardSummaryResponse dashboardSummary(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return new FinanceDtos.DashboardSummaryResponse(
+            invoices.countByInstitutionId(tenant),
+            invoices.countPostedWithOutstandingBalance(tenant),
+            ledger.dashboardBalances(tenant).stream()
+                .map(row->new FinanceDtos.LedgerCurrencyBalance(row.getCurrency(),row.getBalance())).toList(),
+            batches.countByInstitutionId(tenant),
+            reconciliationItems.countByInstitutionIdAndStatus(tenant,ReconciliationItemStatus.MATCHED),
+            reconciliationItems.countByInstitutionIdAndStatus(tenant,ReconciliationItemStatus.UNAPPLIED),
+            reconciliationItems.countByInstitutionIdAndStatus(tenant,ReconciliationItemStatus.UNMATCHED),
+            adjustments.countByInstitutionIdAndStatus(tenant,AdjustmentStatus.PENDING),
+            refunds.countByInstitutionIdAndStatus(tenant,RefundStatus.PENDING));
+    }
+
     @Transactional
     public FinanceDtos.InvoiceResponse postInvoice(UUID invoiceId){
         UUID tenant=TenantContext.requireInstitutionId();

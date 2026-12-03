@@ -4,4 +4,5 @@ public interface FinanceAdjustmentRepository extends JpaRepository<FinanceAdjust
  Optional<FinanceAdjustment> findByInstitutionIdAndIdempotencyKey(UUID institutionId,String key);
  Optional<FinanceAdjustment> findByIdAndInstitutionId(UUID id,UUID institutionId);
  List<FinanceAdjustment> findAllByInstitutionIdAndStatus(UUID institutionId,AdjustmentStatus status);
+ long countByInstitutionIdAndStatus(UUID institutionId,AdjustmentStatus status);
 }

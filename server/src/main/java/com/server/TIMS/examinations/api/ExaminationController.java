@@ -9,6 +9,8 @@ import java.util.UUID;
 public class ExaminationController {
  private final ExaminationService service;
  public ExaminationController(ExaminationService service){this.service=service;}
+ @GetMapping("/dashboard-summary") @PreAuthorize("hasAuthority('examinations:read')")
+ public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){return service.dashboardSummary();}
  @GetMapping("/components") @PreAuthorize("hasAuthority('examinations:read')") public List<ExaminationDtos.ComponentResponse> components(@RequestParam UUID offeringId){return service.components(offeringId);}
  @PostMapping("/components") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ComponentResponse createComponent(@Valid @RequestBody ExaminationDtos.ComponentRequest request){return service.createComponent(request);}
  @PostMapping("/components/{id}/submit") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ComponentResponse submitComponent(@PathVariable UUID id){return service.submitComponent(id);}

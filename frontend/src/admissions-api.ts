@@ -94,6 +94,40 @@ export type ApiGradingScale = {
 export type ApiRoom = { id: string; code: string; name: string; location: string | null; capacity: number; active: boolean }
 export type ApiOffering = { id: string; courseUnitId: string; academicPeriodId: string; programmeId: string; cohort: string | null; capacity: number; assignedStaffId: string | null; active: boolean }
 export type ApiTeachingSession = { id: string; offeringId: string; roomId: string; lecturerId: string | null; sessionDate: string; startsAt: string; endsAt: string; sessionType: 'LECTURE'|'TUTORIAL'|'LAB'|'SEMINAR'; status: 'SCHEDULED'|'CANCELLED'|'COMPLETED' }
+export type ApiTutorAssignment = { id: string; groupCode: string; groupName: string; tutorAccountId: string; tutorName: string; studentId: string; studentNumber: string; studentName: string; active: boolean; assignedAt: string; revokedAt: string | null }
+export type ApiTutorFollowUp = { id: string; groupAssignmentId: string; groupCode: string; groupName: string; studentId: string; studentNumber: string; studentName: string; subject: string; summary: string; dueDate: string | null; status: 'OPEN'|'COMPLETED'; createdAt: string; completedAt: string | null; completionNote: string | null }
+export type ApiTutorAttendance = { studentId: string; studentNumber: string; studentName: string; teachingSessionId: string; sessionDate: string; offeringId: string; courseUnitId: string; status: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE' }
+export type ApiStudentAttendanceSummary = { present: number; absent: number; excused: number; late: number }
+export type ApiStatusCount<T extends string> = { status: T; count: number }
+export type ApiLecturerDashboardSummary = {
+  assignedOfferings: number
+  components: Array<ApiStatusCount<'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED'>>
+  marks: Array<ApiStatusCount<'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED'>>
+  results: Array<ApiStatusCount<'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED'>>
+}
+export type ApiExaminationDashboardSummary = {
+  components: Array<ApiStatusCount<'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED'>>
+  marks: Array<ApiStatusCount<'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED'>>
+  results: Array<ApiStatusCount<'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED'>>
+  corrections: Array<ApiStatusCount<'PENDING'|'APPROVED'|'REJECTED'>>
+}
+export type ApiRegistrationDashboardSummary = {
+  activePeriods: number
+  registeredCourses: number
+  pendingAdds: number
+  pendingDrops: number
+}
+export type ApiFinanceDashboardSummary = {
+  invoiceCount: number
+  invoicesWithOutstandingBalance: number
+  ledgerBalances: Array<{ currency: string; balance: number }>
+  reconciliationBatches: number
+  matchedItems: number
+  unappliedItems: number
+  unmatchedItems: number
+  pendingAdjustments: number
+  pendingRefunds: number
+}
 export type ApiAttendance = { id: string; teachingSessionId: string; studentId: string; status: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE' }
 export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED' }
 export type ApiAssessmentComponent = { id: string; offeringId: string; code: string; name: string; weight: number; maximumScore: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED' }
@@ -267,6 +301,11 @@ export type ApiAdmissionsSummary = {
   totalApplications: number
   stages: Array<{ stage: string; count: number }>
   intakes: Array<{ intake: string; count: number }>
+  documentsAwaitingVerification: number
+  requiredDocumentsMissing: number
+  offersAwaitingResponse: number
+  clearancesOutstanding: number
+  applicationsAwaitingMatriculation: number
 }
 export type LoginResponse = {
   accessToken: string | null
@@ -1068,11 +1107,38 @@ export const admissionsApi = {
   teachingOfferings(academicPeriodId: string) {
     return request<ApiOffering[]>(`/teaching/offerings?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
   },
+  lecturerOfferings() {
+    return request<ApiOffering[]>('/teaching/me/offerings')
+  },
+  lecturerSessions(date: string) {
+    return request<ApiTeachingSession[]>(`/teaching/me/sessions?date=${encodeURIComponent(date)}`)
+  },
+  lecturerDashboardSummary() {
+    return request<ApiLecturerDashboardSummary>('/examinations/me/dashboard-summary')
+  },
+  lecturerAssessmentComponents(offeringId: string) {
+    return request<ApiAssessmentComponent[]>(`/examinations/me/offerings/${encodeURIComponent(offeringId)}/components`)
+  },
+  tutorAssignments() {
+    return request<ApiTutorAssignment[]>('/teaching/me/tutor-assignments')
+  },
+  studentAttendanceSummary() {
+    return request<ApiStudentAttendanceSummary>('/students/me/attendance-summary')
+  },
+  tutorFollowUps() {
+    return request<ApiTutorFollowUp[]>('/teaching/me/tutor-followups')
+  },
+  tutorAttendance() {
+    return request<ApiTutorAttendance[]>('/teaching/me/tutor-followups/attendance')
+  },
   createTeachingOffering(payload: { courseUnitId: string; academicPeriodId: string; programmeId: string; cohort?: string; capacity: number; assignedStaffId?: string }) {
     return request<ApiOffering>('/teaching/offerings', { method: 'POST', body: JSON.stringify(payload) })
   },
   teachingSessions(date: string) {
     return request<ApiTeachingSession[]>(`/teaching/sessions?date=${encodeURIComponent(date)}`)
+  },
+  registrationDashboardSummary() {
+    return request<ApiRegistrationDashboardSummary>('/registrations/dashboard-summary')
   },
   createTeachingSession(payload: { offeringId: string; roomId: string; lecturerId?: string; sessionDate: string; startsAt: string; endsAt: string; sessionType: ApiTeachingSession['sessionType'] }) {
     return request<ApiTeachingSession>('/teaching/sessions', { method: 'POST', body: JSON.stringify(payload) })
@@ -1122,6 +1188,9 @@ export const admissionsApi = {
   },
   examinationComponents(offeringId: string) {
     return request<ApiAssessmentComponent[]>(`/examinations/components?offeringId=${encodeURIComponent(offeringId)}`)
+  },
+  examinationDashboardSummary() {
+    return request<ApiExaminationDashboardSummary>('/examinations/dashboard-summary')
   },
   createAssessmentComponent(payload: { code:string; name:string; offeringId:string; weight:number; maximumScore:number }) {
     return request<ApiAssessmentComponent>('/examinations/components', { method:'POST', body:JSON.stringify(payload) })
@@ -1175,6 +1244,9 @@ export const admissionsApi = {
   financeInvoices(studentId?:string) {
     const query=studentId?`?studentId=${encodeURIComponent(studentId)}`:''
     return request<ApiInvoice[]>(`/finance/invoices${query}`)
+  },
+  financeDashboardSummary() {
+    return request<ApiFinanceDashboardSummary>('/finance/dashboard-summary')
   },
   createFinanceInvoice(payload:{invoiceNumber:string;studentId:string;feeScheduleId:string;dueOn:string}) {
     return request<ApiInvoice>('/finance/invoices',{method:'POST',body:JSON.stringify(payload)})

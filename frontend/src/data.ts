@@ -51,6 +51,10 @@ export type Permission =
   | 'timetabling.view'
   | 'attendance.view'
   | 'examinations.view'
+  | 'teaching:lecturer:self:read'
+  | 'teaching:lecturer:self:write'
+  | 'teaching:tutor:self:read'
+  | 'teaching:tutor:self:write'
   | 'finance.view'
   | 'finance.approve'
   | 'scholarships.view'
@@ -543,14 +547,14 @@ export const roles: RoleTemplate[] = [
     shortName: 'LC',
     description: 'Assigned course delivery, attendance, assessment, and results workflows.',
     color: '#0369A1',
-    permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view', 'learning.view', 'learning.write', 'learning.grade', 'internship.view', 'internship.review', 'internship.supervise'],
+    permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view', 'teaching:lecturer:self:read', 'teaching:lecturer:self:write', 'learning.view', 'learning.write', 'learning.grade', 'internship.view', 'internship.review', 'internship.supervise'],
   },
   {
     name: 'Student',
     shortName: 'ST',
     description: 'Personal registration, learning, results, finance, and support access.',
     color: '#64748B',
-    permissions: ['dashboard.view', 'student:self:read', 'student:self:learning:write',
+    permissions: ['dashboard.view', 'student:self:read', 'finance:self:read', 'student:self:documents', 'student:self:learning:write',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
       'communications:self:preferences', 'student:sponsor:self:manage', 'student:self:accommodation:write',
       'student:self:internship:write', 'student:self:welfare:write', 'student:self:quality:write'],
@@ -577,7 +581,7 @@ roles.push(
   { name: 'Welfare Officer', shortName: 'WO', description: 'Manage confidential student support cases, appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'welfare.manage', 'reports.view'] },
   { name: 'Procurement Officer', shortName: 'PO', description: 'Manage suppliers, requisitions, approvals, purchase orders, stock, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets', 'reports.view'] },
   { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'reports.view', 'audit.read'] },
-  { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and assigned welfare follow-up.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'welfare.view', 'welfare.assigned'] },
+  { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and assigned welfare follow-up.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'teaching:tutor:self:read', 'teaching:tutor:self:write', 'welfare.view', 'welfare.assigned'] },
   { name: 'Parent / Sponsor', shortName: 'PS', description: 'Read-only access to students who have explicitly consented to share.', color: '#64748B', permissions: ['dashboard.view', 'student:sponsor:self:read'] },
 )
 

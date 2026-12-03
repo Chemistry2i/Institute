@@ -388,7 +388,16 @@ public class AdmissionsService {
             .map(stage -> new AdmissionsDtos.StageCount(stage, applications.countByInstitutionIdAndStage(institutionId, stage))).toList();
         List<AdmissionsDtos.IntakeCount> intakeCounts = all.stream().map(AdmissionApplication::getIntake).distinct()
             .sorted().map(intake -> new AdmissionsDtos.IntakeCount(intake, applications.countByInstitutionIdAndIntake(institutionId, intake))).toList();
-        return new AdmissionsDtos.SummaryResponse(all.size(), stageCounts, intakeCounts);
+        long clearancesOutstanding = all.stream()
+            .filter(application -> application.getStage() == AdmissionStage.ACCEPTED
+                && (!application.isIdentityVerified() || !application.isFeesCleared()))
+            .count();
+        return new AdmissionsDtos.SummaryResponse(all.size(), stageCounts, intakeCounts,
+            documents.countByInstitutionIdAndStatus(institutionId, AdmissionDocumentStatus.RECEIVED),
+            documents.countByInstitutionIdAndRequiredTrueAndStatus(institutionId, AdmissionDocumentStatus.MISSING),
+            applications.countByInstitutionIdAndStage(institutionId, AdmissionStage.OFFER_ISSUED),
+            clearancesOutstanding,
+            applications.countByInstitutionIdAndStage(institutionId, AdmissionStage.ACCEPTED));
     }
 
     private AdmissionApplication findApplication(UUID id) {

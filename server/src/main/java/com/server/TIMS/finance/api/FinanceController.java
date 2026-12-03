@@ -15,6 +15,8 @@ public class FinanceController {
 
     @GetMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){return service.feeSchedules();}
+    @GetMapping("/dashboard-summary") @PreAuthorize("hasAuthority('finance:read')")
+    public FinanceDtos.DashboardSummaryResponse dashboardSummary(){return service.dashboardSummary();}
     @PostMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.FeeScheduleResponse createFeeSchedule(@Valid @RequestBody FinanceDtos.FeeScheduleRequest request){return service.createFeeSchedule(request);}
     @GetMapping("/invoices") @PreAuthorize("hasAuthority('finance:read')")

@@ -111,5 +111,8 @@ public final class AdmissionsDtos {
                                  List<IntakeCapacityResponse> programmeCapacities) {}
     public record StageCount(AdmissionStage stage, long count) {}
     public record IntakeCount(String intake, long count) {}
-    public record SummaryResponse(long totalApplications, List<StageCount> stages, List<IntakeCount> intakes) {}
+    public record SummaryResponse(long totalApplications, List<StageCount> stages, List<IntakeCount> intakes,
+                                  long documentsAwaitingVerification, long requiredDocumentsMissing,
+                                  long offersAwaitingResponse, long clearancesOutstanding,
+                                  long applicationsAwaitingMatriculation) {}
 }

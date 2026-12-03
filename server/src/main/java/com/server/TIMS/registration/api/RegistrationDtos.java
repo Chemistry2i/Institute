@@ -21,5 +21,7 @@ public final class RegistrationDtos {
     public record StudentOfferingOption(UUID offeringId, UUID courseUnitId, String courseCode, String courseTitle,
                                         int creditUnits, UUID academicPeriodId, String academicYear,
                                         String semester, String cohort) {}
+    public record DashboardSummaryResponse(int activePeriods, long registeredCourses, long pendingAdds,
+                                           long pendingDrops) {}
     public record StudentAddRequest(@NotNull UUID offeringId) {}
 }

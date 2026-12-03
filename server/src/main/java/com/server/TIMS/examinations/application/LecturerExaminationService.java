@@ -8,6 +8,7 @@ import com.server.TIMS.examinations.domain.AssessmentStatus;
 import com.server.TIMS.examinations.domain.MarkStatus;
 import com.server.TIMS.examinations.repository.AssessmentComponentRepository;
 import com.server.TIMS.examinations.repository.AssessmentMarkRepository;
+import com.server.TIMS.examinations.repository.CourseResultRepository;
 import com.server.TIMS.registration.domain.RegistrationStatus;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
@@ -30,22 +31,57 @@ public class LecturerExaminationService {
     private final AssessmentComponentRepository components;
     private final AssessmentMarkRepository marks;
     private final CourseOfferingRepository offerings;
+    private final CourseResultRepository results;
     private final StudentRepository students;
     private final CourseRegistrationRepository registrations;
     private final TeachingStaffAuthorization staffAuthorization;
     private final AuditService audit;
 
     public LecturerExaminationService(AssessmentComponentRepository components, AssessmentMarkRepository marks,
-                                      CourseOfferingRepository offerings, StudentRepository students,
+                                      CourseOfferingRepository offerings, CourseResultRepository results,
+                                      StudentRepository students,
                                       CourseRegistrationRepository registrations,
                                       TeachingStaffAuthorization staffAuthorization, AuditService audit) {
         this.components = components;
         this.marks = marks;
         this.offerings = offerings;
+        this.results = results;
         this.students = students;
         this.registrations = registrations;
         this.staffAuthorization = staffAuthorization;
         this.audit = audit;
+    }
+
+    @Transactional(readOnly = true)
+    public ExaminationDtos.LecturerDashboardSummaryResponse dashboardSummary() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        TenantUserDetails lecturer = currentLecturer(institutionId);
+        List<UUID> offeringIds = offerings
+            .findAllByInstitutionIdAndAssignedStaffIdAndActiveTrue(institutionId, lecturer.getUserId())
+            .stream()
+            .map(CourseOffering::getId)
+            .toList();
+        if (offeringIds.isEmpty()) {
+            return new ExaminationDtos.LecturerDashboardSummaryResponse(0, List.of(), List.of(), List.of());
+        }
+        List<UUID> componentIds = components.findAllByInstitutionIdAndOfferingIdIn(institutionId, offeringIds)
+            .stream()
+            .map(AssessmentComponent::getId)
+            .toList();
+        List<ExaminationDtos.ComponentStatusCount> componentCounts = components
+            .dashboardCountsByOfferings(institutionId, offeringIds).stream()
+            .map(row -> new ExaminationDtos.ComponentStatusCount(row.getStatus(), row.getCount()))
+            .toList();
+        List<ExaminationDtos.MarkStatusCount> markCounts = componentIds.isEmpty() ? List.of() : marks
+            .dashboardCountsByComponents(institutionId, componentIds).stream()
+            .map(row -> new ExaminationDtos.MarkStatusCount(row.getStatus(), row.getCount()))
+            .toList();
+        List<ExaminationDtos.ResultStatusCount> resultCounts = results
+            .dashboardCountsByOfferings(institutionId, offeringIds).stream()
+            .map(row -> new ExaminationDtos.ResultStatusCount(row.getStatus(), row.getCount()))
+            .toList();
+        return new ExaminationDtos.LecturerDashboardSummaryResponse(
+            offeringIds.size(), componentCounts, markCounts, resultCounts);
     }
 
     @Transactional(readOnly = true)

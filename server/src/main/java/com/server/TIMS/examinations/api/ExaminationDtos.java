@@ -17,4 +17,12 @@ public final class ExaminationDtos {
     public record CorrectionRequest(@NotNull UUID courseResultId,@NotBlank @Size(max=500) String reason,@NotNull BigDecimal newTotal){}
     public record CorrectionResponse(UUID id,UUID courseResultId,String reason,BigDecimal previousTotal,BigDecimal newTotal,CorrectionStatus status){}
     public record TranscriptResponse(UUID studentId,BigDecimal gpa,BigDecimal cgpa,String progression,List<ResultResponse> publishedResults){}
+    public record ComponentStatusCount(AssessmentStatus status,long count){}
+    public record MarkStatusCount(MarkStatus status,long count){}
+    public record ResultStatusCount(ResultStatus status,long count){}
+    public record CorrectionStatusCount(CorrectionStatus status,long count){}
+    public record DashboardSummaryResponse(List<ComponentStatusCount> components,List<MarkStatusCount> marks,
+                                           List<ResultStatusCount> results,List<CorrectionStatusCount> corrections){}
+    public record LecturerDashboardSummaryResponse(long assignedOfferings,List<ComponentStatusCount> components,
+                                                   List<MarkStatusCount> marks,List<ResultStatusCount> results){}
 }
