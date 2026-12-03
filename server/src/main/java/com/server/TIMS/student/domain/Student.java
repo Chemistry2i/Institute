@@ -34,6 +34,10 @@ public class Student extends InstitutionScopedEntity {
     @Column(name = "programme_id", nullable = false, length = 36)
     private UUID programmeId;
 
+    @Column(name = "campus_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID campusId;
+
     @Column(name = "account_id", length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID accountId;
@@ -86,6 +90,7 @@ public class Student extends InstitutionScopedEntity {
     public String getLastName() { return lastName; }
     public String getEmail() { return email; }
     public UUID getProgrammeId() { return programmeId; }
+    public UUID getCampusId() { return campusId; }
     public UUID getAccountId() { return accountId; }
     public int getAdmissionYear() { return admissionYear; }
     public StudentStatus getStatus() { return status; }
@@ -104,6 +109,10 @@ public class Student extends InstitutionScopedEntity {
 
     public void changeProgramme(UUID programmeId) {
         this.programmeId = programmeId;
+    }
+
+    public void assignCampus(UUID campusId) {
+        this.campusId = java.util.Objects.requireNonNull(campusId, "campusId");
     }
 
     public void linkAccount(UUID accountId) {

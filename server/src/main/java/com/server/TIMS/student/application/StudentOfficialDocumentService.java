@@ -1,10 +1,10 @@
 package com.server.TIMS.student.application;
 
 import com.server.TIMS.documents.application.DocumentTemplateService;
+import com.server.TIMS.documents.application.DocumentStorageService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.file.Path;
 import java.util.UUID;
 
 @Service
@@ -19,7 +19,7 @@ public class StudentOfficialDocumentService {
     }
 
     @Transactional(readOnly = true)
-    public Path issuedFile(UUID issuedDocumentId) {
+    public DocumentStorageService.StoredFile issuedFile(UUID issuedDocumentId) {
         return documents.issuedFileForStudent(issuedDocumentId, currentStudent.currentStudent().getId());
     }
 }

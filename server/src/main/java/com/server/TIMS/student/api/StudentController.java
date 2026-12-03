@@ -61,6 +61,13 @@ public class StudentController {
         return studentService.changeStatus(id, request.status(), request.reason());
     }
 
+    @PatchMapping("/{id}/placement")
+    @PreAuthorize("hasAuthority('student:write')")
+    public StudentDtos.Response assignCampus(@PathVariable UUID id,
+                                             @Valid @RequestBody StudentDtos.CampusPlacementRequest request) {
+        return studentService.assignCampus(id, request.campusId());
+    }
+
     @GetMapping("/{id}/account-candidates")
     @PreAuthorize("hasAuthority('student:account:link')")
     public java.util.List<StudentDtos.AccountCandidateResponse> accountCandidates(@PathVariable UUID id) {

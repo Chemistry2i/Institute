@@ -36,6 +36,21 @@ public class AdmissionDocument extends InstitutionScopedEntity {
     @Column(name = "storage_key", length = 80)
     private String storageKey;
 
+    @Column(name = "storage_url", length = 2048)
+    private String storageUrl;
+
+    @Column(name = "cloudinary_public_id", length = 512)
+    private String cloudinaryPublicId;
+
+    @Column(name = "cloudinary_resource_type", length = 20)
+    private String cloudinaryResourceType;
+
+    @Column(name = "cloudinary_format", length = 20)
+    private String cloudinaryFormat;
+
+    @Column(name = "cloudinary_version")
+    private Long cloudinaryVersion;
+
     @Column(name = "content_type", length = 100)
     private String contentType;
 
@@ -57,9 +72,16 @@ public class AdmissionDocument extends InstitutionScopedEntity {
         }
     }
 
-    public void attach(String fileName, String storageKey, String contentType, long fileSize) {
+    public void attach(String fileName, String storageKey, String storageUrl, String cloudinaryPublicId,
+                       String cloudinaryResourceType, String cloudinaryFormat, long cloudinaryVersion,
+                       String contentType, long fileSize) {
         this.fileName = fileName;
         this.storageKey = storageKey;
+        this.storageUrl = storageUrl;
+        this.cloudinaryPublicId = cloudinaryPublicId;
+        this.cloudinaryResourceType = cloudinaryResourceType;
+        this.cloudinaryFormat = cloudinaryFormat;
+        this.cloudinaryVersion = cloudinaryVersion;
         this.contentType = contentType;
         this.fileSize = fileSize;
         this.status = AdmissionDocumentStatus.RECEIVED;
@@ -80,6 +102,11 @@ public class AdmissionDocument extends InstitutionScopedEntity {
     public boolean isRequired() { return required; }
     public String getFileName() { return fileName; }
     public String getStorageKey() { return storageKey; }
+    public String getStorageUrl() { return storageUrl; }
+    public String getCloudinaryPublicId() { return cloudinaryPublicId; }
+    public String getCloudinaryResourceType() { return cloudinaryResourceType; }
+    public String getCloudinaryFormat() { return cloudinaryFormat; }
+    public Long getCloudinaryVersion() { return cloudinaryVersion; }
     public String getContentType() { return contentType; }
     public Long getFileSize() { return fileSize; }
 }

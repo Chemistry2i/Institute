@@ -6,6 +6,8 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.graduation.application.GraduationService;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.institution.domain.Campus;
+import com.server.TIMS.institution.repository.CampusRepository;
 import com.server.TIMS.registration.domain.RegistrationStatus;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
@@ -42,12 +44,14 @@ public class StudentService {
     private final AuditService auditService;
     private final UserAccountRepository userAccounts;
     private final GraduationService graduationService;
+    private final CampusRepository campuses;
 
     public StudentService(StudentRepository students, ProgrammeRepository programmes,
                           AcademicPeriodRepository periods, CourseRegistrationRepository registrations,
                           StudentLifecycleRequestRepository lifecycleRequests,
                           StudentStatusHistoryRepository statusHistory, AuditService auditService,
-                          UserAccountRepository userAccounts, GraduationService graduationService) {
+                          UserAccountRepository userAccounts, GraduationService graduationService,
+                          CampusRepository campuses) {
         this.students = students;
         this.programmes = programmes;
         this.periods = periods;
@@ -57,6 +61,7 @@ public class StudentService {
         this.auditService = auditService;
         this.userAccounts = userAccounts;
         this.graduationService = graduationService;
+        this.campuses = campuses;
     }
 
     @Transactional
@@ -96,6 +101,22 @@ public class StudentService {
             result = students.findAllByInstitutionId(institutionId, pageable);
         }
         return result.map(this::toResponse);
+    }
+
+    @Transactional
+    public StudentDtos.Response assignCampus(UUID id, UUID campusId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Campus campus = campuses.findByIdAndInstitutionId(campusId, institutionId)
+            .filter(Campus::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Select an active campus in this institution"));
+        Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        if (!campusId.equals(student.getCampusId())) {
+            student.assignCampus(campusId);
+            auditService.record(actorId(), "STUDENT_CAMPUS_ASSIGNED", "STUDENT", student.getId().toString(),
+                "Campus assigned: " + campus.getCode());
+        }
+        return toResponse(student);
     }
 
     @Transactional
@@ -410,7 +431,7 @@ public class StudentService {
 
     private StudentDtos.Response toResponse(Student student) {
         return new StudentDtos.Response(student.getId(), student.getStudentNumber(), student.getFirstName(),
-            student.getLastName(), student.getEmail(), student.getProgrammeId(), student.getAdmissionYear(),
+            student.getLastName(), student.getEmail(), student.getProgrammeId(), student.getCampusId(), student.getAdmissionYear(),
             student.getStatus(), student.getAccountId() != null);
     }
 

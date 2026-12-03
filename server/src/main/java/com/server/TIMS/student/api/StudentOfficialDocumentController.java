@@ -4,7 +4,6 @@ import com.server.TIMS.documents.api.DocumentRequestDtos;
 import com.server.TIMS.documents.application.DocumentRequestService;
 import com.server.TIMS.student.application.StudentOfficialDocumentService;
 import jakarta.validation.Valid;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.UUID;
 
@@ -59,14 +56,14 @@ public class StudentOfficialDocumentController {
 
     @GetMapping("/issued-documents/{id}/file")
     @PreAuthorize("hasAuthority('documents:self:request')")
-    public ResponseEntity<Resource> issuedFile(@PathVariable UUID id) throws IOException {
-        java.nio.file.Path path = documents.issuedFile(id);
+    public ResponseEntity<Resource> issuedFile(@PathVariable UUID id) {
+        var file = documents.issuedFile(id);
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.APPLICATION_PDF)
-            .contentLength(Files.size(path))
+            .contentLength(file.content().length)
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment().filename(path.getFileName().toString()).build().toString())
-            .body(new FileSystemResource(path));
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
 }

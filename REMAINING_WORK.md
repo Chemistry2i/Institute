@@ -19,6 +19,8 @@ This replaces the earlier roadmap with an implementation-accurate gap list. A li
 - [x] Poppins as the main system/self-hosted frontend font
 - [x] Accommodation residences, room inventory, housing applications, capacity-safe allocation, check-in/out, and maintenance
 - [x] Quality assurance surveys and course evaluations, programme self-study/evidence/review decisions, and independently verified improvement actions
+- [x] Cloudinary-backed secure document storage for admissions, student uploads, and issued PDFs, with restricted delivery and frontend previews
+- [x] Server-backed student campus placement with tenant-scoped campus selection and lifecycle-governed programme changes
 
 ## Missing UI features
 
@@ -76,7 +78,11 @@ The current institutional report is aggregate-only. Do not use it as student, le
   - [x] Notification queue and schedule monitoring with explicit SMTP/SMS configuration status
   - [x] Student CSV import validation, batch history, commit/retry controls, and a link to existing student exports
   - [x] Removed placeholder administration metrics and generic catch-all administration routes
-- [ ] Student placement preview and staff-like demo pages
+- [x] Student placement preview and staff-like demo pages
+  - [x] Replaced browser-only student placement data with tenant-scoped student and academic records
+  - [x] Added audited campus assignment through existing active campus records
+  - [x] Kept staff profiles and HR workspaces backed by their existing staff APIs
+  - [x] Added authorized previews/downloads for uploaded and issued documents
 
 **UI acceptance:** every operational page loads server records or displays a deliberate unavailable state; no page silently substitutes browser/local-storage data for a failed API call.
 

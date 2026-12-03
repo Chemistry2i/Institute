@@ -28,6 +28,21 @@ public class StudentDocument extends InstitutionScopedEntity {
     @Column(name = "storage_key", nullable = false, unique = true, length = 80)
     private String storageKey;
 
+    @Column(name = "storage_url", length = 2048)
+    private String storageUrl;
+
+    @Column(name = "cloudinary_public_id", length = 512)
+    private String cloudinaryPublicId;
+
+    @Column(name = "cloudinary_resource_type", length = 20)
+    private String cloudinaryResourceType;
+
+    @Column(name = "cloudinary_format", length = 20)
+    private String cloudinaryFormat;
+
+    @Column(name = "cloudinary_version")
+    private Long cloudinaryVersion;
+
     @Column(name = "content_type", nullable = false, length = 100)
     private String contentType;
 
@@ -59,11 +74,18 @@ public class StudentDocument extends InstitutionScopedEntity {
     }
 
     public StudentDocument(UUID studentId, String name, String fileName, String storageKey,
-                           String contentType, long fileSize, UUID uploadedBy) {
+                           String storageUrl, String cloudinaryPublicId, String cloudinaryResourceType,
+                           String cloudinaryFormat, long cloudinaryVersion, String contentType,
+                           long fileSize, UUID uploadedBy) {
         this.studentId = studentId;
         this.name = name;
         this.fileName = fileName;
         this.storageKey = storageKey;
+        this.storageUrl = storageUrl;
+        this.cloudinaryPublicId = cloudinaryPublicId;
+        this.cloudinaryResourceType = cloudinaryResourceType;
+        this.cloudinaryFormat = cloudinaryFormat;
+        this.cloudinaryVersion = cloudinaryVersion;
         this.contentType = contentType;
         this.fileSize = fileSize;
         this.uploadedBy = uploadedBy;
@@ -73,6 +95,11 @@ public class StudentDocument extends InstitutionScopedEntity {
     public String getName() { return name; }
     public String getFileName() { return fileName; }
     public String getStorageKey() { return storageKey; }
+    public String getStorageUrl() { return storageUrl; }
+    public String getCloudinaryPublicId() { return cloudinaryPublicId; }
+    public String getCloudinaryResourceType() { return cloudinaryResourceType; }
+    public String getCloudinaryFormat() { return cloudinaryFormat; }
+    public Long getCloudinaryVersion() { return cloudinaryVersion; }
     public String getContentType() { return contentType; }
     public long getFileSize() { return fileSize; }
     public StudentDocumentStatus getStatus() { return status; }

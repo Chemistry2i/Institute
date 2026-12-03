@@ -44,6 +44,17 @@ The system is designed with scalability, security, maintainability and extensibi
 
 ## ✨ Core Features
 
+### Cloud document storage
+
+Uploaded admissions and student documents, along with generated official PDFs, are stored in Cloudinary using restricted delivery (authenticated image assets and signed private raw PDFs). The database retains each asset's HTTPS URL and Cloudinary identifiers; users access files through the existing authenticated TIMS endpoints, which enforce tenant and record ownership before streaming the file. Configure these backend environment variables before accepting new uploads:
+
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+- `CLOUDINARY_DOCUMENTS_FOLDER` (optional; defaults to `tims/documents`)
+
+Keep the API secret in deployment secrets, never in frontend configuration or source control. Existing locally stored records remain readable from the configured legacy document directory.
+
 ### 1. Authentication and Access Control
 - Secure user authentication.
 - Role-based access control (RBAC).

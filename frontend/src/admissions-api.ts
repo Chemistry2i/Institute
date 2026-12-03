@@ -270,6 +270,7 @@ export type ApiStudent = {
   lastName: string
   email: string
   programmeId: string
+  campusId: string | null
   admissionYear: number
   status: ApiStudentStatus
   accountLinked: boolean
@@ -1308,6 +1309,12 @@ export const admissionsApi = {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status, reason }),
+    })
+  },
+  assignStudentCampus(id: string, campusId: string) {
+    return request<ApiStudent>(`/students/${encodeURIComponent(id)}/placement`, {
+      method: 'PATCH',
+      body: JSON.stringify({ campusId }),
     })
   },
   studentProfile(id:string) { return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`) },

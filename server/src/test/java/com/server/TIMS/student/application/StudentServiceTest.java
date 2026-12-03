@@ -211,7 +211,7 @@ class StudentServiceTest {
                                    AuditService audit) {
         return new StudentService(students, mock(ProgrammeRepository.class), periods,
             mock(CourseRegistrationRepository.class), requests, mock(StudentStatusHistoryRepository.class),
-            audit, accounts, mock(GraduationService.class));
+            audit, accounts, mock(GraduationService.class), mock(com.server.TIMS.institution.repository.CampusRepository.class));
     }
 
     private void setActor(UUID institutionId, UUID userId) {

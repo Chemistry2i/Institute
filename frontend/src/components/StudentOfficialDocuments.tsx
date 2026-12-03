@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Download, FileText } from 'lucide-react'
+import { Download, Eye, FileText } from 'lucide-react'
 import {
   admissionsApi,
   type ApiOfficialDocumentRequest,
@@ -7,6 +7,7 @@ import {
   type ApiRequestableDocumentTemplate,
 } from '../admissions-api'
 import { Badge, Button, Card, EmptyState, Skeleton, TablePagination } from './ui'
+import { DocumentPreviewModal } from './DocumentPreviewModal'
 
 const requestStatus: Record<ApiOfficialDocumentRequest['status'], {
   label: string
@@ -32,6 +33,7 @@ export function StudentOfficialDocumentsPage() {
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [preview, setPreview] = useState<{ fileName: string; file: Blob } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -92,6 +94,20 @@ export function StudentOfficialDocumentsPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'The issued document could not be downloaded.')
+    } finally {
+      setDownloadingId('')
+    }
+  }
+
+  const previewIssuedDocument = async (request: ApiOfficialDocumentRequest) => {
+    if (!request.issuedDocumentId || downloadingId) return
+    setDownloadingId(request.id)
+    setActionError('')
+    try {
+      const file = await admissionsApi.downloadMyIssuedDocument(request.issuedDocumentId)
+      setPreview({ fileName: `${request.documentTitle}.pdf`, file })
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'The issued document could not be previewed.')
     } finally {
       setDownloadingId('')
     }
@@ -169,10 +185,16 @@ export function StudentOfficialDocumentsPage() {
                 <td><Badge tone={status.tone}>{status.label}</Badge></td>
                 <td>{request.decisionNote ?? '—'}</td>
                 <td>{request.status === 'ISSUED' && request.issuedDocumentId
-                  ? <Button type="button" size="sm" variant="outline" loading={downloadingId === request.id}
-                      disabled={Boolean(downloadingId)} onClick={() => void downloadIssuedDocument(request)}>
-                      <Download size={13} /> Download PDF
+                  ? <div className="student-row-actions">
+                    <Button type="button" size="sm" variant="outline" loading={downloadingId === request.id}
+                      disabled={Boolean(downloadingId)} onClick={() => void previewIssuedDocument(request)}>
+                      <Eye size={13} /> Preview
                     </Button>
+                    <Button type="button" size="sm" variant="outline" loading={downloadingId === request.id}
+                      disabled={Boolean(downloadingId)} onClick={() => void downloadIssuedDocument(request)}>
+                      <Download size={13} /> Download
+                    </Button>
+                  </div>
                   : '—'}</td>
               </tr>
             })}</tbody>
@@ -183,5 +205,7 @@ export function StudentOfficialDocumentsPage() {
       </> : <EmptyState title="No document requests yet"
         description="Requests you submit will appear here with their review status and any issued file." />}
     </Card>
+    {preview && <DocumentPreviewModal title="Official document preview" fileName={preview.fileName}
+      contentType="application/pdf" file={preview.file} onClose={() => setPreview(null)} />}
   </>
 }

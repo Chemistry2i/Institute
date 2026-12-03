@@ -3,7 +3,7 @@ package com.server.TIMS.student.api;
 import com.server.TIMS.student.application.StudentDocumentService;
 import com.server.TIMS.student.domain.StudentDocumentStatus;
 import jakarta.validation.Valid;
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.Set;
 import java.util.UUID;
 
@@ -101,10 +100,10 @@ public class StudentDocumentController {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.parseMediaType(file.contentType()))
-            .contentLength(Files.size(file.path()))
+            .contentLength(file.content().length)
             .header(HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.attachment().filename(file.fileName()).build().toString())
-            .body(new FileSystemResource(file.path()));
+            .body(new ByteArrayResource(file.content()));
     }
 
     @PatchMapping("/documents/{documentId}/review")

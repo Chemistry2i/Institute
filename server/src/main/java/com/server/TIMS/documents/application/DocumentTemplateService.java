@@ -132,7 +132,8 @@ public class DocumentTemplateService {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
         DocumentStorageService.StoredDocument stored = documentStorage.storePdf(reference, pdf);
-        issued.attachFile(stored.key(), hash, stored.size());
+        issued.attachFile(stored.key(), stored.secureUrl(), stored.publicId(), stored.resourceType(),
+            stored.format(), stored.version(), hash, stored.size());
         issuedDocuments.save(issued);
         auditService.record(actorId, "ISSUE", "OFFICIAL_DOCUMENT", issued.getId().toString(),
             "Issued " + template.getName() + " to " + student.getStudentNumber());
@@ -150,7 +151,7 @@ public class DocumentTemplateService {
     }
 
     @Transactional(readOnly = true)
-    public Path issuedFileForStudent(UUID issueId, UUID studentId) {
+    public DocumentStorageService.StoredFile issuedFileForStudent(UUID issueId, UUID studentId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         IssuedDocument issued = issuedDocuments.findByIdAndInstitutionId(issueId, institutionId)
             .filter(row -> row.getStudentId().equals(studentId))
@@ -158,7 +159,7 @@ public class DocumentTemplateService {
         if (issued.getStorageKey() == null) {
             throw new IllegalArgumentException("Issued PDF is not stored");
         }
-        return documentStorage.resolve(issued.getStorageKey());
+        return issuedFile(issued);
     }
 
     private DocumentDtos.TemplateResponse toResponse(DocumentTemplate template) {
@@ -237,14 +238,20 @@ public class DocumentTemplateService {
     }
 
     @Transactional(readOnly = true)
-    public Path issuedFile(UUID issueId) {
+    public DocumentStorageService.StoredFile issuedFile(UUID issueId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         IssuedDocument issued = issuedDocuments.findByIdAndInstitutionId(issueId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Issued document not found"));
         if (issued.getStorageKey() == null) {
             throw new IllegalArgumentException("Issued PDF is not stored");
         }
-        return documentStorage.resolve(issued.getStorageKey());
+        return issuedFile(issued);
+    }
+
+    private DocumentStorageService.StoredFile issuedFile(IssuedDocument issued) {
+        byte[] content = documentStorage.retrieve(issued.getStorageKey(), issued.getCloudinaryPublicId(),
+            issued.getCloudinaryResourceType(), issued.getCloudinaryFormat(), issued.getCloudinaryVersion());
+        return new DocumentStorageService.StoredFile(content, issued.getReference() + ".pdf", "application/pdf");
     }
 
     private UUID currentActorId() {

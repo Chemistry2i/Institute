@@ -14,13 +14,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import java.nio.file.Files;
 
 @RestController
 @RequestMapping("/documents")
@@ -62,13 +60,14 @@ public class DocumentTemplateController {
 
     @GetMapping("/issued/{id}/file")
     @PreAuthorize("hasAuthority('documents:read')")
-    public ResponseEntity<Resource> issuedFile(@PathVariable UUID id) throws java.io.IOException {
-        java.nio.file.Path path = service.issuedFile(id);
+    public ResponseEntity<Resource> issuedFile(@PathVariable UUID id) {
+        var file = service.issuedFile(id);
         return ResponseEntity.ok()
+            .cacheControl(org.springframework.http.CacheControl.noStore())
             .contentType(MediaType.APPLICATION_PDF)
-            .contentLength(Files.size(path))
+            .contentLength(file.content().length)
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment().filename(path.getFileName().toString()).build().toString())
-            .body(new FileSystemResource(path));
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
 }

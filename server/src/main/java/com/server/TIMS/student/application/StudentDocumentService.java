@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Path;
 import java.util.UUID;
 
 @Service
@@ -81,7 +80,8 @@ public class StudentDocumentService {
         }
         DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         StudentDocument document = new StudentDocument(student.getId(), normalizedName, stored.fileName(),
-            stored.key(), stored.contentType(), stored.size(), actorId);
+            stored.key(), stored.secureUrl(), stored.publicId(), stored.resourceType(), stored.format(),
+            stored.version(), stored.contentType(), stored.size(), actorId);
         document.assignInstitutionId(institutionId);
         documents.save(document);
         auditService.record(actorId, "STUDENT_DOCUMENT_UPLOAD", "STUDENT_DOCUMENT",
@@ -108,9 +108,10 @@ public class StudentDocumentService {
     }
 
     private StudentDocumentDtos.FileResponse file(StudentDocument document) {
-        Path path = documentStorage.resolve(document.getStorageKey());
-        return new StudentDocumentDtos.FileResponse(path, document.getFileName(),
-            document.getContentType(), document.getFileSize());
+        byte[] content = documentStorage.retrieve(document.getStorageKey(), document.getCloudinaryPublicId(),
+            document.getCloudinaryResourceType(), document.getCloudinaryFormat(), document.getCloudinaryVersion());
+        return new StudentDocumentDtos.FileResponse(content, document.getFileName(),
+            document.getContentType(), content.length);
     }
 
     @Transactional

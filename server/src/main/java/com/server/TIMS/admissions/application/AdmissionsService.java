@@ -138,8 +138,11 @@ public class AdmissionsService {
         }
         DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         String previousKey = document.getStorageKey();
-        document.attach(stored.fileName(), stored.key(), stored.contentType(), stored.size());
-        if (previousKey != null) documentStorage.delete(previousKey);
+        String previousPublicId = document.getCloudinaryPublicId();
+        String previousResourceType = document.getCloudinaryResourceType();
+        document.attach(stored.fileName(), stored.key(), stored.secureUrl(), stored.publicId(),
+            stored.resourceType(), stored.format(), stored.version(), stored.contentType(), stored.size());
+        if (previousKey != null) documentStorage.delete(previousKey, previousPublicId, previousResourceType);
         if (application.getStage() != AdmissionStage.DOCUMENTS_PENDING) application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
         application.addDocumentEvent("Applicant uploaded " + document.getName(), "APPLICANT", null);
         applications.save(application);
@@ -154,8 +157,11 @@ public class AdmissionsService {
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
         DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         String previousKey = document.getStorageKey();
-        document.attach(stored.fileName(), stored.key(), stored.contentType(), stored.size());
-        if (previousKey != null) documentStorage.delete(previousKey);
+        String previousPublicId = document.getCloudinaryPublicId();
+        String previousResourceType = document.getCloudinaryResourceType();
+        document.attach(stored.fileName(), stored.key(), stored.secureUrl(), stored.publicId(),
+            stored.resourceType(), stored.format(), stored.version(), stored.contentType(), stored.size());
+        if (previousKey != null) documentStorage.delete(previousKey, previousPublicId, previousResourceType);
         if (document.isRequired() && application.getStage() != AdmissionStage.DOCUMENTS_PENDING) {
             application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
         }
@@ -364,12 +370,14 @@ public class AdmissionsService {
     }
 
     @Transactional(readOnly = true)
-    public Path documentPath(UUID applicationId, UUID documentId) {
+    public DocumentStorageService.StoredFile documentFile(UUID applicationId, UUID documentId) {
         findApplication(applicationId);
         AdmissionDocument document = documents.findByIdAndApplicationId(documentId, applicationId)
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
         if (document.getStorageKey() == null) throw new IllegalArgumentException("No file is attached to this document");
-        return documentStorage.resolve(document.getStorageKey());
+        byte[] content = documentStorage.retrieve(document.getStorageKey(), document.getCloudinaryPublicId(),
+            document.getCloudinaryResourceType(), document.getCloudinaryFormat(), document.getCloudinaryVersion());
+        return new DocumentStorageService.StoredFile(content, document.getFileName(), document.getContentType());
     }
 
     @Transactional(readOnly = true)

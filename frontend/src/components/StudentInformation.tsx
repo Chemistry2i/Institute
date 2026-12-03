@@ -2,21 +2,19 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Rea
 import { ArrowRightLeft, BadgeCheck, Building2, CalendarDays, Check, CircleAlert, CircleCheck, CirclePause, ClipboardCheck, Download, Eye, FileText, Filter, GraduationCap, Mail, MapPin, Phone, Plus, Search, ShieldCheck, Upload, UserRound, UsersRound, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { admissionsApi, type ApiAcademicProgramme, type ApiStudentDocument, type ApiStudentDocumentStatus, type ApiStudentLifecycleRequest, type ApiStudentProfile, type ApiStudentStatusHistory } from '../admissions-api'
+import { admissionsApi, type ApiAcademicProgramme, type ApiCampus, type ApiStudent, type ApiStudentDocument, type ApiStudentDocumentStatus, type ApiStudentLifecycleRequest, type ApiStudentProfile, type ApiStudentStatusHistory } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
+import { DocumentPreviewModal } from './DocumentPreviewModal'
 
 type ProfileTab = 'overview' | 'personal' | 'documents' | 'history'
 const studentSortKeys: Array<keyof StudentRecord> = ['id', 'name', 'programme', 'year', 'status', 'balance', 'lastSeen']
-type PlacementRow = Pick<StudentRecord, 'id' | 'name' | 'programme' | 'year' | 'status'> & { campus: string; faculty: string }
-type PlacementSortKey = keyof PlacementRow
 type LifecycleSortKey = 'id' | 'studentName' | 'type' | 'status' | 'requestedAt'
 type DocumentSortKey = 'name' | 'status' | 'uploadedAt'
-const placementSortKeys: PlacementSortKey[] = ['id', 'name', 'programme', 'campus', 'faculty', 'year', 'status']
 const lifecycleSortKeys: LifecycleSortKey[] = ['id', 'studentName', 'type', 'requestedAt', 'status']
 const documentSortKeys: DocumentSortKey[] = ['name', 'status', 'uploadedAt']
 const lifecycleTypeLabels: Record<ApiStudentLifecycleRequest['type'], string> = {
@@ -32,7 +30,6 @@ const lifecycleTypeLabels: Record<ApiStudentLifecycleRequest['type'], string> = 
 function isStudentSortKey(key: string): key is keyof StudentRecord {
   return studentSortKeys.some((sortKey) => sortKey === key)
 }
-function isPlacementSortKey(key: string): key is PlacementSortKey { return placementSortKeys.some((sortKey) => sortKey === key) }
 function isLifecycleSortKey(key: string): key is LifecycleSortKey { return lifecycleSortKeys.some((sortKey) => sortKey === key) }
 function isDocumentSortKey(key: string): key is DocumentSortKey { return documentSortKeys.some((sortKey) => sortKey === key) }
 
@@ -397,99 +394,180 @@ function StudentStatusModal({ student, currentStatus, onClose, onSave }: { stude
 
 export function StudentPlacementPage() {
   const { can } = useAppContext()
-  const [rows, setRows] = useState<PlacementRow[]>(() => readStudentRecords().slice(0, 8).map((student, index) => ({
-    id: student.id,
-    name: student.name,
-    programme: student.programme,
-    campus: ['Main campus', 'East campus', 'North campus'][index % 3],
-    faculty: ['Computing', 'Business', 'Education'][index % 3],
-    year: student.year,
-    status: student.status,
-  })))
+  const [students, setStudents] = useState<ApiStudent[]>([])
+  const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
+  const [campuses, setCampuses] = useState<ApiCampus[]>([])
   const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<PlacementSortKey>('name')
-  const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
-  const [selected, setSelected] = useState<null | (typeof rows)[number]>(null)
-  const matchingRows = rows.filter((row) => `${row.id} ${row.name} ${row.programme} ${row.campus} ${row.faculty}`.toLowerCase().includes(search.trim().toLowerCase()))
-  const filteredRows = sortTableRows(matchingRows, (row) => row[sortKey], sortDirection)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [catalogsLoading, setCatalogsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [catalogError, setCatalogError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0)
+  const [assignmentStudent, setAssignmentStudent] = useState<ApiStudent | null>(null)
+  const [assignmentCampusId, setAssignmentCampusId] = useState('')
+  const [savingAssignment, setSavingAssignment] = useState(false)
+  const pageSize = 25
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(0)
+      setSearchTerm(search.trim())
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    if (!can('students.view')) {
+      setCatalogsLoading(false)
+      return
+    }
+    let active = true
+    setCatalogsLoading(true)
+    setCatalogError('')
+    void Promise.allSettled([admissionsApi.academicProgrammes(), admissionsApi.campuses()])
+      .then(([programmeResult, campusResult]) => {
+        if (!active) return
+        const failures: string[] = []
+        if (programmeResult.status === 'fulfilled') setProgrammes(programmeResult.value)
+        else failures.push(programmeResult.reason instanceof Error ? programmeResult.reason.message : 'Programme options could not be loaded.')
+        if (campusResult.status === 'fulfilled') setCampuses(campusResult.value)
+        else failures.push(campusResult.reason instanceof Error ? campusResult.reason.message : 'Campus options could not be loaded.')
+        setCatalogError(failures.join(' '))
+      })
+      .finally(() => { if (active) setCatalogsLoading(false) })
+    return () => { active = false }
+  }, [can, catalogReloadKey])
+
+  useEffect(() => {
+    if (!can('students.view')) {
+      setLoading(false)
+      return
+    }
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.students(searchTerm, '', page, pageSize, 'studentNumber,asc')
+      .then((result) => {
+        if (!active) return
+        setStudents(result.content)
+        setTotal(result.totalElements)
+      })
+      .catch((failure: unknown) => {
+        if (!active) return
+        setStudents([])
+        setTotal(0)
+        setError(failure instanceof Error ? failure.message : 'Student placement records could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [can, page, pageSize, reloadKey, searchTerm])
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to student placement and status workflows.</p></Card>
 
-  const assignPlacement = (student: Pick<(typeof rows)[number], 'id' | 'name'>, campus: string, faculty: string) => {
-    setRows((current) => current.map((row) => row.id === student.id ? { ...row, campus, faculty } : row))
-    toast.success(`${student.name} assigned to ${faculty} at ${campus}.`)
-    setSelected(null)
+  const programmeById = new Map(programmes.map((programme) => [programme.id, programme]))
+  const campusById = new Map(campuses.map((campus) => [campus.id, campus]))
+  const activeCampuses = campuses.filter((campus) => campus.active)
+  const assignedCount = students.filter((student) => student.campusId && campusById.has(student.campusId)).length
+  const assignCampus = async () => {
+    if (!assignmentStudent || !assignmentCampusId || savingAssignment) return
+    setSavingAssignment(true)
+    try {
+      const updated = await admissionsApi.assignStudentCampus(assignmentStudent.id, assignmentCampusId)
+      setStudents((current) => current.map((student) => student.id === updated.id ? updated : student))
+      toast.success(`${assignmentStudent.firstName} ${assignmentStudent.lastName}'s campus assignment was saved.`)
+      setAssignmentStudent(null)
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'The campus assignment could not be saved.')
+    } finally {
+      setSavingAssignment(false)
+    }
   }
   const exportPlacements = () => {
-    downloadCsv('student-placement-preview.csv', ['Student ID', 'Name', 'Programme', 'Campus', 'Faculty', 'Year', 'Status'],
-      filteredRows.map((row) => [row.id, row.name, row.programme, row.campus, row.faculty, row.year, row.status]))
-    toast.success(`${filteredRows.length} placement records exported as CSV.`)
-  }
-  const reviewNext = () => {
-    const next = filteredRows.find((row) => row.status === 'On hold') ?? filteredRows[0]
-    if (next) setSelected(next)
-  }
-  const sortBy = (key: string) => {
-    if (!isPlacementSortKey(key)) return
-    if (sortKey === key) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
-    else {
-      setSortKey(key)
-      setSortDirection('ascending')
-    }
+    downloadCsv('student-placement.csv', ['Student number', 'Name', 'Programme', 'Faculty / school', 'Campus', 'Admission year', 'Status'],
+      students.map((student) => {
+        const programme = programmeById.get(student.programmeId)
+        const campus = student.campusId ? campusById.get(student.campusId) : null
+        return [student.studentNumber, `${student.firstName} ${student.lastName}`, programme?.name ?? 'Programme unavailable',
+          programme?.faculty ?? 'Academic unit unavailable', campus?.name ?? 'Not assigned', student.admissionYear,
+          student.status.replace(/_/g, ' ')]
+      }))
+    toast.success(`${students.length} placement records from this page exported.`)
   }
 
   return <>
     <section className="stats-grid student-kpi-grid" aria-label="Student placement summary">
-      <KpiCard label="Placed students" value={`${rows.length}`} detail="Assigned across active campuses" tone="blue" icon={Building2} />
-      <KpiCard label="Main campus" value={`${rows.filter((row) => row.campus === 'Main campus').length}`} detail="Current enrolment load" tone="teal" icon={MapPin} />
-      <KpiCard label="Faculty coverage" value={`${new Set(rows.map((row) => row.faculty)).size}`} detail="Faculties represented" tone="purple" icon={GraduationCap} />
-      <KpiCard label="At risk" value={`${rows.filter((row) => row.status === 'On hold').length}`} detail="Status requires follow-up" tone="amber" icon={CirclePause} />
+      <KpiCard label="Students" value={`${total}`} detail="Institution records matching this view" tone="blue" icon={UsersRound} />
+      <KpiCard label="Campus assigned" value={`${assignedCount}`} detail={`On this page of ${students.length} records`} tone="teal" icon={MapPin} />
+      <KpiCard label="Needs campus" value={`${students.length - assignedCount}`} detail={`On this page of ${students.length} records`} tone="amber" icon={CirclePause} />
     </section>
 
     <div className="module-toolbar student-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, programme, campus, or faculty" aria-label="Search placement records" /></label>
+      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student number or name" aria-label="Search placement records" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={exportPlacements}><Download size={14} />Export CSV</Button>
-        <Button type="button" size="sm" disabled={filteredRows.length === 0} onClick={reviewNext}><ClipboardCheck size={14} />Review next</Button>
+        <Button type="button" variant="outline" size="sm" onClick={exportPlacements} disabled={!students.length}><Download size={14} />Export this page</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setCatalogReloadKey((key) => key + 1)} disabled={catalogsLoading}>Refresh campus options</Button>
       </div>
     </div>
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><MapPin size={19} /></div><div><h2>Placement & status</h2><p>{filteredRows.length} of {rows.length} preview records</p></div></div>
-        <span className="student-directory-hint">Faculty assignments</span>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><MapPin size={19} /></div><div><h2>Student placement</h2><p>{total} server records · showing {students.length} on this page</p></div></div>
+        <span className="student-directory-hint">Programme changes require the lifecycle approval workflow</span>
       </div>
-      <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
+      {catalogError && <div className="application-error" role="alert">{catalogError}</div>}
+      {error && <div className="application-error" role="alert">{error} <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div>}
+      {loading ? <div className="student-table-loading" role="status">Loading student placement records…</div> : <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student placement records</caption>
           <thead>
             <tr>
-              <SortableTableHeader label="Student" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
-              <SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
-              <SortableTableHeader label="Campus" sortKey="campus" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
-              <SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
-              <SortableTableHeader label="Year" sortKey="year" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
-              <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />
+              <th scope="col">Student</th><th scope="col">Programme</th><th scope="col">Faculty / school</th>
+              <th scope="col">Campus</th><th scope="col">Admission year</th><th scope="col">Status</th>
               <th scope="col" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
-            {filteredRows.length > 0 ? filteredRows.map((row) => <tr key={row.id}>
-              <td><div className="table-person"><span className="table-avatar table-avatar-photo">{row.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><strong>{row.name}</strong><small>{row.id}</small></div></div></td>
-              <td>{row.programme}</td>
-              <td>{row.campus}</td>
-              <td>{row.faculty}</td>
-              <td>{row.year}</td>
-              <td><StudentStatusBadge status={row.status} /></td>
-              <td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelected(row)}><MapPin size={12} />Assign</button></div></td>
-            </tr>) : <TableEmptyRow colSpan={7} message="No placement records found." />}
+            {students.length > 0 ? students.map((student) => {
+              const programme = programmeById.get(student.programmeId)
+              const campus = student.campusId ? campusById.get(student.campusId) : null
+              const name = `${student.firstName} ${student.lastName}`.trim()
+              return <tr key={student.id}>
+                <td><div className="table-person"><span className="table-avatar table-avatar-photo">{name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><strong>{name}</strong><small>{student.studentNumber}</small></div></div></td>
+                <td>{programme?.name ?? 'Programme unavailable'}</td>
+                <td>{programme?.faculty ?? 'Academic unit unavailable'}</td>
+                <td>{campus ? `${campus.name}${campus.active ? '' : ' (inactive)'}` : student.campusId ? 'Campus unavailable' : 'Not assigned'}</td>
+                <td>{student.admissionYear}</td>
+                <td><StudentStatusBadge status={student.status.replace(/_/g, ' ').toLowerCase()} /></td>
+                <td>{can('students.manage') && <Button type="button" size="sm" variant="outline" disabled={!activeCampuses.length || catalogsLoading}
+                  onClick={() => { setAssignmentStudent(student); setAssignmentCampusId(student.campusId ?? '') }}>
+                  <MapPin size={13} />Assign campus
+                </Button>}</td>
+              </tr>
+            }) : !error && <TableEmptyRow colSpan={7} message="No placement records found." />}
           </tbody>
         </table>
       </div>
-      <p className="preview-data-note">Placement changes are saved in this browser preview; they are not yet sent to the server.</p>
+      }
+      {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total}
+        onPageChange={setPage} label="Student placement pages" />}
+      {!activeCampuses.length && !catalogsLoading && !catalogError && can('students.manage')
+        && <p className="student-directory-hint">Create or activate a campus before assigning students.</p>}
     </Card>
 
-    {selected && <PlacementAssignmentModal student={selected} onClose={() => setSelected(null)} onSave={assignPlacement} />}
+    {assignmentStudent && <ModalShell title="Assign student campus"
+      description={`Choose an active campus for ${assignmentStudent.firstName} ${assignmentStudent.lastName}. Programme and faculty placement remain governed by the academic lifecycle.`}
+      onClose={() => setAssignmentStudent(null)}
+      footer={<><Button variant="ghost" type="button" onClick={() => setAssignmentStudent(null)} disabled={savingAssignment}>Cancel</Button>
+        <Button type="button" onClick={() => void assignCampus()} loading={savingAssignment} disabled={!assignmentCampusId || savingAssignment}>Save campus</Button></>}>
+      <label className="modal-form-wide">Campus<select value={assignmentCampusId} onChange={(event) => setAssignmentCampusId(event.target.value)} required>
+        <option value="" disabled>Select an active campus</option>
+        {activeCampuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.code} · {campus.name}</option>)}
+      </select></label>
+    </ModalShell>}
   </>
 }
 
@@ -718,6 +796,7 @@ export function StudentDocumentsPage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [uploading, setUploading] = useState(false)
   const [selected, setSelected] = useState<ApiStudentDocument | null>(null)
+  const [preview, setPreview] = useState<{ fileName: string; contentType: string; file: Blob } | null>(null)
 
   useEffect(() => {
     if (!can('students.view')) {
@@ -802,6 +881,14 @@ export function StudentDocumentsPage() {
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : 'The student document could not be downloaded.')
     }
+    const previewDocument = async (document: ApiStudentDocument) => {
+      try {
+        const file = await admissionsApi.downloadStudentDocument(document.id)
+        setPreview({ fileName: document.fileName, contentType: document.contentType, file })
+      } catch (reason) {
+        toast.error(reason instanceof Error ? reason.message : 'The student document could not be previewed.')
+      }
+    }
   }
   const exportDocuments = () => {
     downloadCsv('student-documents.csv', ['Student number', 'Student', 'Document', 'File', 'Uploaded', 'Status', 'Review note'],
@@ -855,7 +942,7 @@ export function StudentDocumentsPage() {
             <td>{new Date(item.uploadedAt).toLocaleString()}</td>
             <td><Badge tone={item.status === 'VERIFIED' ? 'success' : item.status === 'REJECTED' ? 'warning' : 'info'}>{item.status.toLowerCase()}</Badge></td>
             <td>{item.reviewNote ?? '—'}</td>
-            <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => void downloadDocument(item)}><Download size={13} />Download</Button>{item.status === 'RECEIVED' && can('students.documents.verify') && <Button type="button" size="sm" onClick={() => setSelected(item)}><ShieldCheck size={13} />Review</Button>}</div></td>
+            <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => void previewDocument(item)}><Eye size={13} />Preview</Button><Button type="button" size="sm" variant="outline" onClick={() => void downloadDocument(item)}><Download size={13} />Download</Button>{item.status === 'RECEIVED' && can('students.documents.verify') && <Button type="button" size="sm" onClick={() => setSelected(item)}><ShieldCheck size={13} />Review</Button>}</div></td>
           </tr>) : <TableEmptyRow colSpan={8} message="No student documents found." />}
           </tbody>
         </table>
@@ -864,20 +951,10 @@ export function StudentDocumentsPage() {
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Student document pages" />}
     </Card>
 
+    {preview && <DocumentPreviewModal title="Student document preview" fileName={preview.fileName}
+      contentType={preview.contentType} file={preview.file} onClose={() => setPreview(null)} />}
     {selected && <StudentDocumentReviewModal document={selected} onClose={() => setSelected(null)} onReview={reviewDocument} />}
   </>
-}
-
-function PlacementAssignmentModal({ student, onClose, onSave }: { student: { id: string; name: string; campus: string; faculty: string; programme: string }; onClose: () => void; onSave: (student: { id: string; name: string; campus: string; faculty: string; programme: string }, campus: string, faculty: string) => void }) {
-  const [campus, setCampus] = useState(student.campus)
-  const [faculty, setFaculty] = useState(student.faculty)
-  return <ModalShell title="Assign placement" description={`Update ${student.name}'s campus and faculty assignment.`} onClose={onClose} footer={<><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button><Button type="button" onClick={() => onSave(student, campus, faculty)}>Save placement</Button></>}>
-    <form className="modal-form-grid" onSubmit={(event) => { event.preventDefault(); onSave(student, campus, faculty) }}>
-      <label>Campus<select value={campus} onChange={(event) => setCampus(event.target.value)}><option>Main campus</option><option>East campus</option><option>North campus</option></select></label>
-      <label>Faculty<select value={faculty} onChange={(event) => setFaculty(event.target.value)}><option>Computing</option><option>Business</option><option>Education</option><option>Health sciences</option></select></label>
-      <div className="modal-info modal-form-wide"><CircleAlert size={15} /><span>These are preview assignments for the student-management operations layer.</span></div>
-    </form>
-  </ModalShell>
 }
 
 function StudentDocumentReviewModal({ document, onClose, onReview }: {

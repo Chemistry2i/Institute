@@ -9,6 +9,7 @@ import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiAp
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, KpiCard, KpiSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { DocumentPreviewModal } from './DocumentPreviewModal'
 
 type ApplicationStage = 'Submitted' | 'Screening' | 'Faculty review' | 'Approved' | 'Documents pending' | 'Offer issued' | 'Accepted' | 'Waitlisted' | 'Declined' | 'Rejected' | 'Enrolled'
 type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
@@ -573,7 +574,11 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'The document could not be uploaded.')
       }
-    }} onDownload={async (documentId, fileName) => {
+    }} onPreview={async (documentId) => {
+      if (!documentsOpen.recordId) throw new Error('The admissions record is unavailable for document preview.')
+      return admissionsApi.downloadStaffDocument(documentsOpen.recordId, documentId)
+    }}
+    onDownload={async (documentId, fileName) => {
       if (!documentsOpen.recordId) return
       try {
         const blob = await admissionsApi.downloadStaffDocument(documentsOpen.recordId, documentId)
@@ -1200,15 +1205,17 @@ function ApplicationDetailField({ label, children }: { label: string; children: 
   return <div className="application-detail-field"><dt>{label}</dt><dd>{children}</dd></div>
 }
 
-function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMissing, onUpload, onDownload }: {
+function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMissing, onUpload, onPreview, onDownload }: {
   application: Application
   onClose: () => void
   onSave: (documents: ApplicationDocument[]) => void
   onRequestMissing: (documents: ApplicationDocument[]) => void
   onUpload: (documentId: string, file: File) => Promise<void>
+  onPreview: (documentId: string) => Promise<Blob>
   onDownload: (documentId: string, fileName: string) => Promise<void>
 }) {
   const [documents, setDocuments] = useState(application.documents)
+  const [preview, setPreview] = useState<{ fileName: string; file: Blob } | null>(null)
   const filesMissing = documents.some((document) => document.required && !document.fileName)
   useEffect(() => setDocuments(application.documents), [application.documents])
   const update = (index: number, patch: Partial<ApplicationDocument>) => {
@@ -1239,14 +1246,18 @@ function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMis
       event.target.value = ''
     }
   }
-  return <ModalShell title="Verify applicant documents" description={`${application.name} · ${application.id}`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Cancel</Button><Button type="button" variant="outline" disabled={!filesMissing} onClick={() => onRequestMissing(documents.map((document) => document.required && !document.fileName ? { ...document, status: 'Missing' } : document))}><Mail size={14} />Flag missing documents</Button><Button type="button" onClick={() => onSave(documents)}><Check size={14} />Save verification</Button></>}>
+  return <>
+  <ModalShell title="Verify applicant documents" description={`${application.name} · ${application.id}`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Cancel</Button><Button type="button" variant="outline" disabled={!filesMissing} onClick={() => onRequestMissing(documents.map((document) => document.required && !document.fileName ? { ...document, status: 'Missing' } : document))}><Mail size={14} />Flag missing documents</Button><Button type="button" onClick={() => onSave(documents)}><Check size={14} />Save verification</Button></>}>
     <div className="admissions-document-list">{documents.map((doc, index) => <div className="admissions-document-row" key={doc.name}>
       <div className="admissions-document-copy"><FileText size={16} /><span><strong>{doc.name}{doc.required && <small>Required</small>}</strong><small>{doc.fileName || 'No file attached'}</small></span></div>
-      {doc.id && doc.fileName && <Button type="button" variant="outline" size="sm" onClick={() => void onDownload(doc.id!, doc.fileName!)}><Download size={12} />Download</Button>}
+      {doc.id && doc.fileName && <><Button type="button" variant="outline" size="sm" onClick={() => void onPreview(doc.id!).then((file) => setPreview({ fileName: doc.fileName!, file })).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'The document preview could not be loaded.'))}><Eye size={12} />Preview</Button><Button type="button" variant="outline" size="sm" onClick={() => void onDownload(doc.id!, doc.fileName!)}><Download size={12} />Download</Button></>}
       <select aria-label={`${doc.name} verification status`} value={doc.status} onChange={(event) => update(index, { status: event.target.value as DocumentState })}>
         <option value="Missing">Missing</option><option value="Received">Received</option><option value="Verified" disabled={!doc.fileName}>Verified</option>
       </select>
       <label className="student-action-button admissions-upload-button"><Upload size={12} />Upload<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => void upload(index, event)} /></label>
     </div>)}<p className="modal-info"><ShieldCheck size={14} />Missing items are flagged on the application timeline. Email notifications are not configured.</p></div>
   </ModalShell>
+  {preview && <DocumentPreviewModal title="Applicant document preview" fileName={preview.fileName}
+    contentType={preview.file.type} file={preview.file} onClose={() => setPreview(null)} />}
+  </>
 }

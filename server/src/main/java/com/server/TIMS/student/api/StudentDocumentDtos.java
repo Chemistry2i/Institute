@@ -17,5 +17,5 @@ public final class StudentDocumentDtos {
                            UUID uploadedBy, Instant uploadedAt, UUID reviewedBy, Instant reviewedAt,
                            String reviewNote) {}
 
-    public record FileResponse(java.nio.file.Path path, String fileName, String contentType, long fileSize) {}
+    public record FileResponse(byte[] content, String fileName, String contentType, long fileSize) {}
 }

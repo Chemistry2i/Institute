@@ -39,6 +39,7 @@ class StudentDocumentTest {
 
     private StudentDocument document(UUID uploaderId) {
         return new StudentDocument(UUID.randomUUID(), "Academic transcript", "transcript.pdf",
-            UUID.randomUUID() + ".pdf", "application/pdf", 100, uploaderId);
+            UUID.randomUUID() + ".pdf", "https://res.cloudinary.com/test/raw/authenticated/example.pdf",
+            "folder/example", "raw", "pdf", 1L, "application/pdf", 100, uploaderId);
     }
 }

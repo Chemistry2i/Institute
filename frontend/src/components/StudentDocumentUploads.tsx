@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Download, FileText, Upload } from 'lucide-react'
+import { Download, Eye, FileText, Upload } from 'lucide-react'
 import { admissionsApi, type ApiPage, type ApiStudentDocument } from '../admissions-api'
 import { Badge, Button, Card, EmptyState, Skeleton, TablePagination } from './ui'
+import { DocumentPreviewModal } from './DocumentPreviewModal'
 
 const documentStatus: Record<ApiStudentDocument['status'], {
   label: string
@@ -34,6 +35,7 @@ export function StudentDocumentUploadsPage() {
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [preview, setPreview] = useState<{ fileName: string; contentType: string; file: Blob } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -89,6 +91,20 @@ export function StudentDocumentUploadsPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'The uploaded document could not be downloaded.')
+    } finally {
+      setDownloadingId('')
+    }
+  }
+
+  const previewDocument = async (uploadedDocument: ApiStudentDocument) => {
+    if (downloadingId) return
+    setDownloadingId(uploadedDocument.id)
+    setActionError('')
+    try {
+      const file = await admissionsApi.downloadMyStudentDocument(uploadedDocument.id)
+      setPreview({ fileName: uploadedDocument.fileName, contentType: uploadedDocument.contentType, file })
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'The uploaded document could not be previewed.')
     } finally {
       setDownloadingId('')
     }
@@ -167,11 +183,16 @@ export function StudentDocumentUploadsPage() {
                 </time></td>
                 <td><Badge tone={status.tone}>{status.label}</Badge></td>
                 <td>{uploadedDocument.reviewNote ?? '—'}</td>
-                <td><Button type="button" size="sm" variant="outline"
-                    loading={downloadingId === uploadedDocument.id} disabled={Boolean(downloadingId)}
-                    onClick={() => void downloadDocument(uploadedDocument)}>
-                  <Download size={13} /> Download
-                </Button></td>
+                <td><div className="student-row-actions">
+                  <Button type="button" size="sm" variant="outline" loading={downloadingId === uploadedDocument.id}
+                    disabled={Boolean(downloadingId)} onClick={() => void previewDocument(uploadedDocument)}>
+                    <Eye size={13} /> Preview
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" loading={downloadingId === uploadedDocument.id}
+                    disabled={Boolean(downloadingId)} onClick={() => void downloadDocument(uploadedDocument)}>
+                    <Download size={13} /> Download
+                  </Button>
+                </div></td>
               </tr>
             })}</tbody>
           </table>
@@ -182,5 +203,7 @@ export function StudentDocumentUploadsPage() {
       </> : <EmptyState title="No documents uploaded yet"
         description="Documents you upload will appear here with their review status and any reviewer notes." />}
     </Card>
+    {preview && <DocumentPreviewModal title="Uploaded document preview" fileName={preview.fileName}
+      contentType={preview.contentType} file={preview.file} onClose={() => setPreview(null)} />}
   </>
 }

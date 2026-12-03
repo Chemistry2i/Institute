@@ -3,7 +3,6 @@ package com.server.TIMS.admissions.api;
 import com.server.TIMS.admissions.application.AdmissionsService;
 import com.server.TIMS.admissions.domain.AdmissionStage;
 import jakarta.validation.Valid;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,7 +25,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
 import java.util.UUID;
 
 @RestController
@@ -130,14 +128,14 @@ public class AdmissionsController {
 
     @GetMapping("/applications/{id}/documents/{documentId}/file")
     @PreAuthorize("hasAuthority('admissions:documents:verify')")
-    public ResponseEntity<Resource> documentFile(@PathVariable UUID id, @PathVariable UUID documentId) throws java.io.IOException {
-        var path = admissionsService.documentPath(id, documentId);
-        Resource resource = new FileSystemResource(path);
+    public ResponseEntity<Resource> documentFile(@PathVariable UUID id, @PathVariable UUID documentId) {
+        var file = admissionsService.documentFile(id, documentId);
         return ResponseEntity.ok()
-            .contentType(MediaType.APPLICATION_OCTET_STREAM)
-            .contentLength(Files.size(path))
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(path.getFileName().toString()).build().toString())
-            .body(resource);
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.content().length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
 
     @PatchMapping("/applications/{id}/clearance")

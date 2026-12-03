@@ -24,12 +24,14 @@ public final class StudentDtos {
                                 @NotNull UUID programmeId,
                                 @Positive int admissionYear) {}
     public record StatusRequest(@NotNull StudentStatus status, @NotBlank @Size(max = 1000) String reason) {}
+    public record CampusPlacementRequest(@NotNull UUID campusId) {}
     public record AccountLinkRequest(@NotNull UUID accountId, @NotBlank @Size(max = 1000) String reason) {}
     public record AccountUnlinkRequest(@NotBlank @Size(max = 1000) String reason) {}
     public record AccountCandidateResponse(UUID id, String email, String firstName, String lastName) {}
     public record AccountLinkResponse(UUID studentId, UUID accountId, String email, String action) {}
     public record Response(UUID id, String studentNumber, String firstName, String lastName, String email,
-                           UUID programmeId, int admissionYear, StudentStatus status, boolean accountLinked) {}
+                           UUID programmeId, UUID campusId, int admissionYear, StudentStatus status,
+                           boolean accountLinked) {}
     public record ProfileRequest(@Size(max = 40) String phone, @Past LocalDate dateOfBirth,
                                  @Size(max = 40) String gender, @Size(max = 300) String address,
                                  @Size(max = 250) String nextOfKinName,
