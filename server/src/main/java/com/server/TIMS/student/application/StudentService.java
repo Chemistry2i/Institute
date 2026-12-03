@@ -3,6 +3,7 @@ package com.server.TIMS.student.application;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.graduation.application.GraduationService;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.registration.domain.RegistrationStatus;
@@ -40,12 +41,13 @@ public class StudentService {
     private final StudentStatusHistoryRepository statusHistory;
     private final AuditService auditService;
     private final UserAccountRepository userAccounts;
+    private final GraduationService graduationService;
 
     public StudentService(StudentRepository students, ProgrammeRepository programmes,
                           AcademicPeriodRepository periods, CourseRegistrationRepository registrations,
                           StudentLifecycleRequestRepository lifecycleRequests,
                           StudentStatusHistoryRepository statusHistory, AuditService auditService,
-                          UserAccountRepository userAccounts) {
+                          UserAccountRepository userAccounts, GraduationService graduationService) {
         this.students = students;
         this.programmes = programmes;
         this.periods = periods;
@@ -54,6 +56,7 @@ public class StudentService {
         this.statusHistory = statusHistory;
         this.auditService = auditService;
         this.userAccounts = userAccounts;
+        this.graduationService = graduationService;
     }
 
     @Transactional
@@ -304,6 +307,9 @@ public class StudentService {
                 row.getReason(), row.getId(), actorId, institutionId);
         }
         row.decide(approved, actorId, clean(decisionNote));
+        if (approved && row.getRequestType() == StudentLifecycleType.GRADUATION) {
+            graduationService.completeApprovedGraduation(student.getId(), row.getId(), actorId);
+        }
         auditService.record(actorId, approved ? "APPROVE" : "REJECT", "STUDENT_LIFECYCLE", id.toString(),
             "Student lifecycle request " + (approved ? "approved" : "rejected"));
         return lifecycleResponse(row, institutionId);

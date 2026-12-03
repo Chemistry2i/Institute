@@ -521,6 +521,38 @@ export type ApiWelfareFollowUp = {
 export type ApiWelfareOverview = {
   openCases:number;urgentCases:number;upcomingAppointments:number;pendingReferrals:number;openFollowUps:number
 }
+export type ApiGraduationClearanceStatus = 'PENDING'|'CLEARED'|'BLOCKED'
+export type ApiGraduationCeremonyStatus = 'PLANNING'|'CONFIRMED'|'COMPLETED'|'CANCELLED'
+export type ApiGraduationCandidate = {
+  id:string;candidateReference:string;studentId:string;studentNumber:string;studentName:string;email:string
+  programmeId:string;programmeName:string;studentStatus:ApiStudentStatus;cohortYear:number
+  academicClearance:ApiGraduationClearanceStatus;academicClearanceNote:string
+  ceremonyId:string|null;ceremonyName:string|null;ceremonyDate:string|null
+  ceremonyStatus:ApiGraduationCeremonyStatus|null;seatNumber:string|null
+  financeCleared:boolean;financeBalances:Array<{currency:string;balance:number}>
+  outstandingLibraryLoans:number;libraryCleared:boolean;readyToGraduate:boolean
+  graduationRequestStatus:'PENDING'|'APPROVED'|'REJECTED'|null
+  graduatedAt:string|null;createdAt:string;updatedAt:string
+}
+export type ApiGraduationCeremony = {
+  id:string;name:string;ceremonyDate:string;venue:string;notes:string
+  status:ApiGraduationCeremonyStatus;candidateCount:number;createdAt:string;updatedAt:string
+}
+export type ApiGraduationAlumni = {
+  id:string;studentId:string;studentNumber:string;graduateName:string;programmeName:string
+  candidateId:string|null;graduatedOn:string;preferredEmail:string;preferredPhone:string|null
+  contactConsent:boolean;currentEmployer:string|null;occupation:string|null;city:string|null
+  linkedinUrl:string|null;engagementNotes:string;createdAt:string;updatedAt:string
+}
+export type ApiAlumniEngagementType = 'EVENT'|'MENTORSHIP'|'DONATION'|'CAREER_UPDATE'|'OUTREACH'|'OTHER'
+export type ApiAlumniEngagement = {
+  id:string;alumniId:string;type:ApiAlumniEngagementType;title:string;description:string
+  occurredOn:string;createdByName:string;createdAt:string
+}
+export type ApiGraduationOverview = {
+  candidates:number;readyToGraduate:number;financeBlocked:number;libraryBlocked:number
+  upcomingCeremonies:number;alumni:number
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1753,6 +1785,60 @@ export const admissionsApi = {
     appointmentType:string;startsAt:string;endsAt:string;studentNote?:string
   }) {
     return request<ApiWelfareStudentAppointment>(`/welfare/student/cases/${encodeURIComponent(caseId)}/appointments`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  graduationOverview() {
+    return request<ApiGraduationOverview>('/graduation/overview')
+  },
+  graduationCandidates() {
+    return request<ApiGraduationCandidate[]>('/graduation/candidates')
+  },
+  createGraduationCandidate(payload:{studentId:string;cohortYear:number}) {
+    return request<ApiGraduationCandidate>('/graduation/candidates',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateGraduationAcademicClearance(id:string,payload:{status:ApiGraduationClearanceStatus;note?:string}) {
+    return request<ApiGraduationCandidate>(`/graduation/candidates/${encodeURIComponent(id)}/academic-clearance`,
+      {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  assignGraduationCeremony(id:string,payload:{ceremonyId:string|null;seatNumber?:string|null}) {
+    return request<ApiGraduationCandidate>(`/graduation/candidates/${encodeURIComponent(id)}/ceremony`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  graduateCandidate(id:string) {
+    return request<ApiGraduationCandidate>(`/graduation/candidates/${encodeURIComponent(id)}/graduate`,{method:'POST'})
+  },
+  graduationCeremonies() {
+    return request<ApiGraduationCeremony[]>('/graduation/ceremonies')
+  },
+  createGraduationCeremony(payload:{name:string;ceremonyDate:string;venue:string;notes?:string}) {
+    return request<ApiGraduationCeremony>('/graduation/ceremonies',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateGraduationCeremony(id:string,payload:{
+    name:string;ceremonyDate:string;venue:string;notes?:string;status:ApiGraduationCeremonyStatus
+  }) {
+    return request<ApiGraduationCeremony>(`/graduation/ceremonies/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  graduationAlumni() {
+    return request<ApiGraduationAlumni[]>('/graduation/alumni')
+  },
+  createGraduationAlumni(payload:{studentId:string;graduatedOn:string;preferredEmail:string;preferredPhone?:string}) {
+    return request<ApiGraduationAlumni>('/graduation/alumni',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateGraduationAlumni(id:string,payload:{
+    preferredEmail:string;preferredPhone?:string;contactConsent:boolean;currentEmployer?:string
+    occupation?:string;city?:string;linkedinUrl?:string;engagementNotes?:string
+  }) {
+    return request<ApiGraduationAlumni>(`/graduation/alumni/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  alumniEngagements(id:string) {
+    return request<ApiAlumniEngagement[]>(`/graduation/alumni/${encodeURIComponent(id)}/engagements`)
+  },
+  createAlumniEngagement(id:string,payload:{
+    type:ApiAlumniEngagementType;title:string;description:string;occurredOn:string
+  }) {
+    return request<ApiAlumniEngagement>(`/graduation/alumni/${encodeURIComponent(id)}/engagements`,
       {method:'POST',body:JSON.stringify(payload)})
   },
   createOperationalRecord(path: string, payload: {

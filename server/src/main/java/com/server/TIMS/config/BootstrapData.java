@@ -92,6 +92,9 @@ public class BootstrapData {
             Map.entry("welfare:manage", "Manage confidential welfare cases, appointments, referrals, and follow-ups"),
             Map.entry("welfare:assigned:read", "Read and update welfare cases assigned to the authenticated support worker"),
             Map.entry("student:self:welfare:write", "Submit confidential welfare requests and appointment requests"),
+            Map.entry("graduation:read", "Read graduation candidates, ceremonies, and alumni records"),
+            Map.entry("graduation:manage", "Manage graduation candidate clearances and ceremony operations"),
+            Map.entry("graduation:alumni:manage", "Manage alumni profiles and engagement records"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -123,7 +126,8 @@ public class BootstrapData {
             "academic:read", "academic:write", "student:read", "staff:read",
             "teaching:assignment:manage", "timetabling:read", "timetabling:write",
             "attendance:read", "attendance:write", "registration:read", "registration:write",
-            "learning:read", "learning:write", "learning:grade", "learning:manage")));
+            "learning:read", "learning:write", "learning:grade", "learning:manage",
+            "graduation:read", "graduation:manage")));
         roles.save(academicRegistrar);
 
         Role lecturer = roles.findById("LECTURER")
@@ -171,6 +175,18 @@ public class BootstrapData {
         welfareOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
             "welfare:read", "welfare:manage", "student:read")));
         roles.save(welfareOfficer);
+
+        Role graduationOfficer = roles.findById("GRADUATION_OFFICER")
+            .orElseGet(() -> roles.save(new Role("GRADUATION_OFFICER", "Graduation candidate and ceremony coordination")));
+        graduationOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "graduation:read", "graduation:manage", "student:read")));
+        roles.save(graduationOfficer);
+
+        Role alumniRelationsOfficer = roles.findById("ALUMNI_RELATIONS_OFFICER")
+            .orElseGet(() -> roles.save(new Role("ALUMNI_RELATIONS_OFFICER", "Alumni profiles and engagement coordination")));
+        alumniRelationsOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "graduation:read", "graduation:alumni:manage", "student:read")));
+        roles.save(alumniRelationsOfficer);
 
         Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));

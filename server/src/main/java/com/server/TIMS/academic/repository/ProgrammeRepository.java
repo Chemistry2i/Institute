@@ -12,5 +12,6 @@ public interface ProgrammeRepository extends JpaRepository<Programme, UUID> {
     Optional<Programme> findByInstitutionIdAndCodeIgnoreCase(UUID institutionId, String code);
     Optional<Programme> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<Programme> findAllByInstitutionId(UUID institutionId);
+    List<Programme> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     boolean existsByInstitutionIdAndDepartmentIdAndActiveTrue(UUID institutionId, UUID departmentId);
 }

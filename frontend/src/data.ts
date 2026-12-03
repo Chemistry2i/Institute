@@ -77,6 +77,8 @@ export type Permission =
   | 'welfare.assigned'
   | 'student:self:welfare:write'
   | 'graduation.view'
+  | 'graduation.manage'
+  | 'graduation.alumni.manage'
   | 'communications.view'
   | 'communications.read'
   | 'communications.write'
@@ -97,6 +99,8 @@ export type RoleName =
   | 'Institution Head'
   | 'Academic Director'
   | 'Academic Registrar'
+  | 'Graduation Officer'
+  | 'Alumni Relations Officer'
   | 'Deputy Registrar'
   | 'Faculty Registrar'
   | 'Admissions Officer'
@@ -474,7 +478,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'AR',
     description: 'Student records, registration, curricula, results, and academic reports.',
     color: '#B45309',
-    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'reports.view'],
+    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'graduation.manage', 'reports.view'],
   },
   {
     name: 'Student Registrar',
@@ -538,6 +542,8 @@ export const roles: RoleTemplate[] = [
 ]
 
 roles.push(
+  { name: 'Graduation Officer', shortName: 'GO', description: 'Verify candidate eligibility, clearances, ceremonies, and graduation records.', color: '#1D4ED8', permissions: ['dashboard.view', 'students.view', 'graduation.view', 'graduation.manage', 'reports.view'] },
+  { name: 'Alumni Relations Officer', shortName: 'AR', description: 'Maintain graduate contact profiles and alumni engagement history.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'graduation.view', 'graduation.alumni.manage', 'reports.view'] },
   { name: 'Academic Director', shortName: 'AD', description: 'Institution-wide academic operations and approval oversight.', color: '#5B21B6', permissions: ['dashboard.view', 'academics.view', 'registration.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'reports.view'] },
   { name: 'Deputy Registrar', shortName: 'DR', description: 'Academic records, registration, and student progression support.', color: '#7C3AED', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'academics.view', 'registration.view', 'examinations.view', 'graduation.view', 'reports.view'] },
   { name: 'Faculty Registrar', shortName: 'FR', description: 'Faculty-level records, applications, registrations, and reports.', color: '#8B5CF6', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'registration.view', 'examinations.view', 'reports.view'] },
@@ -955,12 +961,6 @@ export const moduleRows: Record<string, Array<Record<string, string>>> = {
     { reference: 'REF-2025-008', applicant: 'Restricted referrals', programme: '8 authorised referrals', intake: 'Access audited', status: 'Under review' },
     { reference: 'FUP-2025-041', applicant: 'Follow-up tasks', programme: '41 open tasks', intake: 'Welfare office', status: 'Needs attention' },
     { reference: 'WEL-2025-002', applicant: 'Closed support cases', programme: '126 this year', intake: 'Confidential', status: 'Published' },
-  ],
-  '/graduation': [
-    { reference: 'GRAD-2025-11', applicant: 'November graduation list', programme: '184 candidates', intake: 'Final clearance', status: 'Under review' },
-    { reference: 'CLR-ACA-204', applicant: 'Academic clearance', programme: '184 candidates', intake: '172 complete', status: 'Needs attention' },
-    { reference: 'CLR-FIN-198', applicant: 'Financial clearance', programme: '184 candidates', intake: '168 complete', status: 'Under review' },
-    { reference: 'ALUM-2025-04', applicant: 'Alumni registrations', programme: 'April cohort · 142', intake: 'Updated today', status: 'Ready' },
   ],
   '/communications': [
     { reference: 'ANN-2025-081', applicant: 'Semester registration reminder', programme: 'Students · SMS + email', intake: 'Sent 17 Aug', status: 'Published' },
@@ -1522,12 +1522,6 @@ Object.assign(moduleKpis, {
     { label: 'Appointments', value: '32', detail: 'Scheduled this week', icon: CalendarDays, tone: 'teal' },
     { label: 'Open follow-ups', value: '41', detail: 'Assigned support tasks', icon: ClipboardList, tone: 'amber' },
     { label: 'Authorized referrals', value: '8', detail: 'Access-audited referrals', icon: ArrowRightLeft, tone: 'purple' },
-  ],
-  '/graduation': [
-    { label: 'Candidates', value: '184', detail: 'Current graduation cohort', icon: GraduationCap, tone: 'blue' },
-    { label: 'Academic clearance', value: '172', detail: 'Requirements completed', icon: ShieldCheck, tone: 'teal' },
-    { label: 'Finance clearance', value: '168', detail: 'Accounts confirmed', icon: CreditCard, tone: 'amber' },
-    { label: 'Alumni registered', value: '142', detail: 'Recent graduating cohort', icon: UsersRound, tone: 'purple' },
   ],
   '/communications': [
     { label: 'Active campaigns', value: '4', detail: 'Audience-targeted messages', icon: UsersRound, tone: 'blue' },

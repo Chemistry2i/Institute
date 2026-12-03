@@ -59,6 +59,8 @@ const permissionLabels: Record<Permission, string> = {
   'welfare.assigned': 'View and update welfare cases assigned to you',
   'student:self:welfare:write': 'Submit confidential welfare and appointment requests',
   'graduation.view': 'Manage graduation and alumni',
+  'graduation.manage': 'Manage candidate eligibility, clearance, and ceremony workflows',
+  'graduation.alumni.manage': 'Manage alumni profiles and engagement records',
   'communications.view': 'Manage institutional communications',
   'communications.read': 'Read notification delivery records',
   'communications.write': 'Create and retry notifications',

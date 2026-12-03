@@ -3,6 +3,7 @@ package com.server.TIMS.student.application;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.graduation.application.GraduationService;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
@@ -210,7 +211,7 @@ class StudentServiceTest {
                                    AuditService audit) {
         return new StudentService(students, mock(ProgrammeRepository.class), periods,
             mock(CourseRegistrationRepository.class), requests, mock(StudentStatusHistoryRepository.class),
-            audit, accounts);
+            audit, accounts, mock(GraduationService.class));
     }
 
     private void setActor(UUID institutionId, UUID userId) {

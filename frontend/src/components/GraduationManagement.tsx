@@ -1,0 +1,656 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, Plus, RefreshCw, UsersRound } from 'lucide-react'
+import toast from 'react-hot-toast'
+import {
+  admissionsApi,
+  type ApiAlumniEngagement,
+  type ApiAlumniEngagementType,
+  type ApiGraduationAlumni,
+  type ApiGraduationCandidate,
+  type ApiGraduationCeremony,
+  type ApiGraduationCeremonyStatus,
+  type ApiGraduationClearanceStatus,
+  type ApiGraduationOverview,
+  type ApiStudent,
+} from '../admissions-api'
+import { useAppContext } from '../app-context'
+import { Badge, Button, Card, ErrorState } from './ui'
+import { ModalShell } from './ModuleWorkspace'
+
+type GraduationSection = 'overview'|'eligibility'|'clearances'|'ceremony'|'alumni'
+type Dialog =
+  | { kind: 'candidate' }
+  | { kind: 'clearance'; row: ApiGraduationCandidate }
+  | { kind: 'assignment'; row: ApiGraduationCandidate }
+  | { kind: 'ceremony'; row?: ApiGraduationCeremony }
+  | { kind: 'alumni'; row?: ApiGraduationAlumni }
+  | { kind: 'engagement'; row: ApiGraduationAlumni }
+
+const links: Array<{ key: GraduationSection; label: string; href: string }> = [
+  { key: 'overview', label: 'Overview', href: '/graduation' },
+  { key: 'eligibility', label: 'Candidate eligibility', href: '/graduation/eligibility' },
+  { key: 'clearances', label: 'Clearance', href: '/graduation/clearances' },
+  { key: 'ceremony', label: 'Ceremony planning', href: '/graduation/ceremony' },
+  { key: 'alumni', label: 'Alumni records', href: '/graduation/alumni' },
+]
+
+const engagementTypes: ApiAlumniEngagementType[] =
+  ['EVENT', 'MENTORSHIP', 'DONATION', 'CAREER_UPDATE', 'OUTREACH', 'OTHER']
+
+function sectionFor(path: string): GraduationSection {
+  if (path.endsWith('/eligibility')) return 'eligibility'
+  if (path.endsWith('/clearances')) return 'clearances'
+  if (path.endsWith('/ceremony')) return 'ceremony'
+  if (path.endsWith('/alumni')) return 'alumni'
+  return 'overview'
+}
+
+function errorText(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
+function display(value: string) {
+  return value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase())
+}
+
+function dateLabel(value: string) {
+  return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString()
+}
+
+function todayLocal() {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const tone = ['CLEARED', 'READY', 'GRADUATED', 'COMPLETED', 'CONFIRMED', 'CONSENTED'].includes(status)
+    ? 'success' : ['BLOCKED', 'CANCELLED', 'WITHDRAWN'].includes(status)
+      ? 'danger' : ['PENDING', 'PLANNING', 'GRADUATING'].includes(status) ? 'warning' : 'neutral'
+  return <Badge tone={tone}>{display(status)}</Badge>
+}
+
+function EmptyState({ children }: { children: ReactNode }) {
+  return <p className="application-details-empty">{children}</p>
+}
+
+function FormError({ children }: { children: ReactNode }) {
+  return <p className="scholarship-form-error" role="alert">{children}</p>
+}
+
+function moneyLabel(currency: string, value: number) {
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
+}
+
+export function GraduationManagement() {
+  const { can } = useAppContext()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const section = sectionFor(pathname)
+  const canRead = can('graduation.view')
+  const canManage = can('graduation.manage')
+  const canManageAlumni = canManage || can('graduation.alumni.manage')
+  const [overview, setOverview] = useState<ApiGraduationOverview | null>(null)
+  const [candidates, setCandidates] = useState<ApiGraduationCandidate[]>([])
+  const [ceremonies, setCeremonies] = useState<ApiGraduationCeremony[]>([])
+  const [alumni, setAlumni] = useState<ApiGraduationAlumni[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+
+  useEffect(() => {
+    if (!canRead) return
+    let active = true
+    setLoading(true)
+    setError('')
+    void Promise.all([
+      admissionsApi.graduationOverview(),
+      admissionsApi.graduationCandidates(),
+      admissionsApi.graduationCeremonies(),
+      admissionsApi.graduationAlumni(),
+    ]).then(([overviewRow, candidateRows, ceremonyRows, alumniRows]) => {
+      if (!active) return
+      setOverview(overviewRow)
+      setCandidates(candidateRows)
+      setCeremonies(ceremonyRows)
+      setAlumni(alumniRows)
+    }).catch((caught) => {
+      if (active) setError(errorText(caught, 'Graduation records could not be loaded.'))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [canRead, reloadKey])
+
+  const refresh = () => setReloadKey((key) => key + 1)
+  const saved = () => {
+    setDialog(null)
+    refresh()
+  }
+
+  if (!canRead) {
+    return <Card className="permission-empty"><h2>Permission required</h2>
+      <p>Your role does not have access to graduation and alumni records.</p></Card>
+  }
+
+  return <div className="graduation-workspace">
+    <div className="module-toolbar">
+      <nav className="staff-workspace-nav scholarship-tabs" aria-label="Graduation sections">
+        {links.map((item) => <Link key={item.key} className={section === item.key ? 'active' : ''} to={item.href}>{item.label}</Link>)}
+      </nav>
+      <div className="toolbar-actions">
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+        {canManage && section === 'eligibility' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'candidate' })}>
+          <Plus size={14} /> Add graduating candidate</Button>}
+        {canManage && section === 'ceremony' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'ceremony' })}>
+          <Plus size={14} /> Plan ceremony</Button>}
+        {canManageAlumni && section === 'alumni' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'alumni' })}>
+          <Plus size={14} /> Register historical alumnus</Button>}
+      </div>
+    </div>
+
+    {loading ? <Card><p className="application-details-empty" role="status">Loading graduation and alumni records…</p></Card> :
+      error ? <ErrorState title="Graduation records unavailable" description={error} onRetry={refresh} /> :
+      section === 'overview' ? <GraduationOverview overview={overview} candidates={candidates}
+        ceremonies={ceremonies} onNavigate={navigate} /> :
+      section === 'eligibility' ? <CandidateTable rows={candidates} canManage={canManage}
+        ceremonies={ceremonies} onClearance={(row) => setDialog({ kind: 'clearance', row })}
+        onAssign={(row) => setDialog({ kind: 'assignment', row })}
+        onGraduate={async (row) => {
+          try {
+            await admissionsApi.graduateCandidate(row.id)
+            toast.success(`Final graduation approval was requested for ${row.studentName}. An alumni profile will be created after approval.`)
+            refresh()
+          } catch (caught) { toast.error(errorText(caught, 'Graduation approval could not be requested.')) }
+        }} /> :
+      section === 'clearances' ? <CandidateTable rows={candidates} canManage={canManage}
+        ceremonies={ceremonies} clearanceView
+        onClearance={(row) => setDialog({ kind: 'clearance', row })}
+        onAssign={(row) => setDialog({ kind: 'assignment', row })}
+        onGraduate={async (row) => {
+          try {
+            await admissionsApi.graduateCandidate(row.id)
+            toast.success(`Final graduation approval was requested for ${row.studentName}. An alumni profile will be created after approval.`)
+            refresh()
+          } catch (caught) { toast.error(errorText(caught, 'Graduation approval could not be requested.')) }
+        }} /> :
+      section === 'ceremony' ? <CeremonyTable rows={ceremonies} canManage={canManage}
+        onEdit={(row) => setDialog({ kind: 'ceremony', row })}
+        onUpdate={async (row, status) => {
+          try {
+            const updated = await admissionsApi.updateGraduationCeremony(row.id, {
+              name: row.name, ceremonyDate: row.ceremonyDate, venue: row.venue, notes: row.notes, status,
+            })
+            setCeremonies((current) => current.map((item) => item.id === updated.id ? updated : item))
+            toast.success(`Ceremony marked ${display(status).toLowerCase()}.`)
+          } catch (caught) { toast.error(errorText(caught, 'Ceremony status could not be updated.')) }
+        }}
+        onViewCandidates={() => navigate('/graduation/eligibility')} /> :
+      <AlumniTable rows={alumni} canManage={canManageAlumni}
+        onEdit={(row) => setDialog({ kind: 'alumni', row })}
+        onEngagement={(row) => setDialog({ kind: 'engagement', row })} />}
+
+    {dialog?.kind === 'candidate' && <CandidateDialog onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'clearance' && <ClearanceDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'assignment' && <CandidateCeremonyDialog row={dialog.row} ceremonies={ceremonies}
+      onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'ceremony' && <CeremonyDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'alumni' && <AlumniDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'engagement' && <EngagementDialog row={dialog.row} canManage={canManageAlumni} onClose={() => setDialog(null)}
+      onCreated={() => { refresh() }} />}
+  </div>
+}
+
+function GraduationOverview({ overview, candidates, ceremonies, onNavigate }: {
+  overview: ApiGraduationOverview | null; candidates: ApiGraduationCandidate[]
+  ceremonies: ApiGraduationCeremony[]; onNavigate: (path: string) => void
+}) {
+  const metrics = [
+    { label: 'Graduation candidates', value: overview?.candidates ?? 0, icon: GraduationCap },
+    { label: 'Ready to graduate', value: overview?.readyToGraduate ?? 0, icon: Check },
+    { label: 'Finance holds', value: overview?.financeBlocked ?? 0, icon: CreditCard },
+    { label: 'Library holds', value: overview?.libraryBlocked ?? 0, icon: ClipboardList },
+    { label: 'Upcoming ceremonies', value: overview?.upcomingCeremonies ?? 0, icon: CalendarDays },
+    { label: 'Alumni profiles', value: overview?.alumni ?? 0, icon: UsersRound },
+  ]
+  const upcoming = ceremonies.filter((row) => row.status === 'PLANNING' || row.status === 'CONFIRMED')
+    .slice(0, 5)
+  const needsAttention = candidates.filter((row) => row.studentStatus !== 'GRADUATED' && !row.readyToGraduate).slice(0, 6)
+  return <>
+    <div className="graduation-metrics">{metrics.map(({ label, value, icon: Icon }) => <Card className="graduation-metric" key={label}>
+      <span className="graduation-metric-icon"><Icon size={17} /></span><div><small>{label}</small><strong>{value}</strong></div>
+    </Card>)}</div>
+    <div className="graduation-overview-grid">
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>Candidate readiness</h2>
+        <p>Academic review and live finance and library clearance checks.</p></div></div>
+        {needsAttention.length ? <div className="graduation-list">{needsAttention.map((row) => <div key={row.id}>
+          <span><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.programmeName} · {row.candidateReference}</small></span>
+            <StatusBadge status={row.academicClearance} />
+            {!row.financeCleared && <StatusBadge status="BLOCKED" />}
+            {!row.libraryCleared && <StatusBadge status="BLOCKED" />}
+        </div>)}</div> : <EmptyState>All current candidates have completed their clearances.</EmptyState>}
+        <Button type="button" size="sm" variant="outline" onClick={() => onNavigate('/graduation/clearances')}>Review clearances</Button>
+      </Card>
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>Upcoming ceremonies</h2>
+        <p>Schedules, venues, and candidate allocations.</p></div></div>
+        {upcoming.length ? <div className="graduation-list">{upcoming.map((row) => <div key={row.id}>
+          <span><strong>{row.name}</strong><small>{dateLabel(row.ceremonyDate)} · {row.venue} · {row.candidateCount} candidates</small></span>
+          <StatusBadge status={row.status} />
+        </div>)}</div> : <EmptyState>No upcoming ceremonies are planned.</EmptyState>}
+        <Button type="button" size="sm" variant="outline" onClick={() => onNavigate('/graduation/ceremony')}>Plan ceremonies</Button>
+      </Card>
+    </div>
+  </>
+}
+
+function CandidateTable({ rows, canManage, ceremonies, clearanceView = false, onClearance, onAssign, onGraduate }: {
+  rows: ApiGraduationCandidate[]; canManage: boolean; ceremonies: ApiGraduationCeremony[]
+  clearanceView?: boolean; onClearance: (row: ApiGraduationCandidate) => void
+  onAssign: (row: ApiGraduationCandidate) => void; onGraduate: (row: ApiGraduationCandidate) => void
+}) {
+  const candidates = rows.filter((row) => row.studentStatus !== 'GRADUATED')
+  return <Card className="module-table-card"><div className="table-card-head"><div>
+    <h2>{clearanceView ? 'Graduation clearances' : 'Graduation candidates'}</h2>
+    <p>{clearanceView ? 'Academic decisions are recorded; finance and library checks use live institutional records.' :
+      'Candidates are drawn from students whose completion status has been approved.'}</p>
+  </div></div>
+    {candidates.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <th>Candidate</th><th>Programme / cohort</th><th>Academic</th><th>Finance</th><th>Library</th>
+      <th>Ceremony / seat</th><th>Readiness</th><th>Actions</th>
+    </tr></thead><tbody>{candidates.map((row) => {
+      const completedCeremony = row.ceremonyStatus === 'COMPLETED'
+      const canRequestGraduation = row.readyToGraduate
+      const awaitingApproval = row.graduationRequestStatus === 'PENDING'
+      return <tr key={row.id}>
+        <td><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.candidateReference}</small></td>
+        <td>{row.programmeName}<small>{row.cohortYear} cohort</small></td>
+        <td><StatusBadge status={row.academicClearance} />{row.academicClearanceNote &&
+          <small className="graduation-cell-note">{row.academicClearanceNote}</small>}</td>
+        <td><StatusBadge status={row.financeCleared ? 'CLEARED' : 'BLOCKED'} />
+          {row.financeBalances.filter((balance) => balance.balance > 0).map((balance) =>
+            <small className="graduation-cell-note" key={balance.currency}>{moneyLabel(balance.currency, balance.balance)} due</small>)}</td>
+        <td><StatusBadge status={row.libraryCleared ? 'CLEARED' : 'BLOCKED'} />
+          {!row.libraryCleared && <small className="graduation-cell-note">{row.outstandingLibraryLoans} unreturned loan(s)</small>}</td>
+        <td>{row.ceremonyName ?? 'Not assigned'}<small>{row.seatNumber ? `Seat ${row.seatNumber}` :
+          row.ceremonyDate ? dateLabel(row.ceremonyDate) : ''}</small></td>
+        <td><StatusBadge status={awaitingApproval ? 'PENDING' : canRequestGraduation ? 'READY' : 'PENDING'} />
+          {awaitingApproval && <small className="graduation-cell-note">Awaiting independent lifecycle approval</small>}
+          {row.academicClearance === 'CLEARED' && row.financeCleared && row.libraryCleared
+            && !completedCeremony && <small className="graduation-cell-note">Awaiting completed ceremony</small>}</td>
+        <td><div className="student-row-actions">{canManage && <>
+          <Button type="button" size="sm" variant="outline" onClick={() => onClearance(row)}>Academic review</Button>
+          <Button type="button" size="sm" variant="outline" disabled={!ceremonies.some((ceremony) =>
+            ceremony.status === 'PLANNING' || ceremony.status === 'CONFIRMED')} onClick={() => onAssign(row)}>Ceremony</Button>
+          {canRequestGraduation && <Button type="button" size="sm" onClick={() => onGraduate(row)}>
+            {row.graduationRequestStatus === 'REJECTED' ? 'Resubmit approval' : 'Request approval'}
+          </Button>}
+        </>}</div></td>
+      </tr>
+    })}</tbody></table></div> : <EmptyState>No graduation candidates have been registered.</EmptyState>}
+  </Card>
+}
+
+function CeremonyTable({ rows, canManage, onEdit, onUpdate, onViewCandidates }: {
+  rows: ApiGraduationCeremony[]; canManage: boolean; onEdit: (row: ApiGraduationCeremony) => void
+  onUpdate: (row: ApiGraduationCeremony, status: ApiGraduationCeremonyStatus) => void
+  onViewCandidates: () => void
+}) {
+  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Ceremony schedule</h2>
+    <p>Plan event details, confirm arrangements, and complete ceremonies after they take place.</p></div></div>
+    {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <th>Event</th><th>Date</th><th>Venue</th><th>Candidates</th><th>Status</th><th>Actions</th>
+    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <td><strong>{row.name}</strong><small>{row.notes || 'No planning notes'}</small></td>
+      <td>{dateLabel(row.ceremonyDate)}</td><td>{row.venue}</td><td>{row.candidateCount}</td>
+      <td><StatusBadge status={row.status} /></td>
+      <td><div className="student-row-actions">
+        <Button type="button" size="sm" variant="ghost" onClick={onViewCandidates}>Candidates</Button>
+        {canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) && <>
+          <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Edit</Button>
+          {row.status === 'PLANNING' && <Button type="button" size="sm" variant="outline" onClick={() => onUpdate(row, 'CONFIRMED')}>Confirm</Button>}
+          {row.status === 'CONFIRMED' && <>
+            <Button type="button" size="sm" disabled={row.ceremonyDate > todayLocal()}
+              onClick={() => onUpdate(row, 'COMPLETED')}>Complete</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => onUpdate(row, 'CANCELLED')}>Cancel</Button>
+          </>}
+        </>}
+      </div></td>
+    </tr>)}</tbody></table></div> : <EmptyState>No graduation ceremonies have been planned.</EmptyState>}
+  </Card>
+}
+
+function AlumniTable({ rows, canManage, onEdit, onEngagement }: {
+  rows: ApiGraduationAlumni[]; canManage: boolean; onEdit: (row: ApiGraduationAlumni) => void
+  onEngagement: (row: ApiGraduationAlumni) => void
+}) {
+  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Alumni directory</h2>
+    <p>Graduate profiles, contact consent, career information, and engagement history.</p></div></div>
+    {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
+      <th>Graduate</th><th>Award programme</th><th>Graduated</th><th>Career / location</th>
+      <th>Contact</th><th>Consent</th><th>Actions</th>
+    </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
+      <td><strong>{row.graduateName}</strong><small>{row.studentNumber}</small></td>
+      <td>{row.programmeName}</td><td>{dateLabel(row.graduatedOn)}</td>
+      <td>{row.currentEmployer || 'Employer not recorded'}<small>{[row.occupation, row.city].filter(Boolean).join(' · ') || 'Career details not recorded'}</small></td>
+      <td>{row.preferredEmail}<small>{row.preferredPhone || 'No phone recorded'}</small></td>
+      <td><StatusBadge status={row.contactConsent ? 'CONSENTED' : 'NOT CONSENTED'} /></td>
+      <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => onEngagement(row)}>
+        Engagement</Button>{canManage && <Button type="button" size="sm" variant="ghost" onClick={() => onEdit(row)}>Edit profile</Button>}</div></td>
+    </tr>)}</tbody></table></div> : <EmptyState>No alumni profiles have been registered.</EmptyState>}
+  </Card>
+}
+
+function CandidateDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [query, setQuery] = useState('')
+  const [students, setStudents] = useState<ApiStudent[]>([])
+  const [studentId, setStudentId] = useState('')
+  const [cohortYear, setCohortYear] = useState(String(new Date().getFullYear()))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      void admissionsApi.students(query, 'GRADUATING', 0, 25).then((page) => {
+        if (active) setStudents(page.content)
+      }).catch((caught) => {
+        if (active) setError(errorText(caught, 'Graduating student options could not be loaded.'))
+      })
+    }, 180)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [query])
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.createGraduationCandidate({ studentId, cohortYear: Number(cohortYear) })
+      toast.success('Graduation candidate added.')
+      onSaved()
+    } catch (caught) { setError(errorText(caught, 'Candidate could not be added.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="Add graduation candidate"
+    description="Only students with an approved completion status can be nominated."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="graduation-candidate-form" disabled={!studentId} loading={busy}>Add candidate</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="graduation-candidate-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Search graduating students<input value={query} onChange={(event) => {
+        setQuery(event.target.value); setStudentId('')
+      }} placeholder="Name or student number" autoComplete="off" /></label>
+      <label className="modal-form-wide">Student<select value={studentId} onChange={(event) => setStudentId(event.target.value)} required>
+        <option value="">Select a student approved for completion</option>
+        {students.map((student) => <option key={student.id} value={student.id}>
+          {student.studentNumber} · {student.firstName} {student.lastName}</option>)}
+      </select></label>
+      <label>Graduation cohort year<input type="number" min={1900} max={2100} required value={cohortYear}
+        onChange={(event) => setCohortYear(event.target.value)} /></label>
+    </form>}
+  </ModalShell>
+}
+
+function ClearanceDialog({ row, onClose, onSaved }: {
+  row: ApiGraduationCandidate; onClose: () => void; onSaved: () => void
+}) {
+  const [status, setStatus] = useState<ApiGraduationClearanceStatus>(
+    row.academicClearance === 'PENDING' ? 'CLEARED' : row.academicClearance)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.updateGraduationAcademicClearance(row.id, {
+        status, note: String(form.get('note')).trim(),
+      })
+      toast.success(`Academic clearance marked ${display(status).toLowerCase()}.`)
+      onSaved()
+    } catch (caught) { setError(errorText(caught, 'Academic clearance could not be updated.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title={`Academic review · ${row.candidateReference}`}
+    description={`${row.studentName} · ${row.programmeName}`}
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="graduation-clearance-form" loading={busy}>Save decision</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="graduation-clearance-form" onSubmit={(event) => void submit(event)}>
+      <label>Academic clearance<select value={status} onChange={(event) =>
+        setStatus(event.target.value as ApiGraduationClearanceStatus)}>
+        <option value="CLEARED">Cleared</option><option value="BLOCKED">Blocked</option>
+      </select></label>
+      <label className="modal-form-wide">Decision note{status === 'BLOCKED' && ' (required)'}
+        <textarea name="note" rows={4} maxLength={1200} required={status === 'BLOCKED'}
+          defaultValue={row.academicClearanceNote} /></label>
+      <p className="modal-form-wide graduation-modal-note">Finance and library clearance are calculated from current ledger balances and unreturned library loans.</p>
+    </form>
+  </ModalShell>
+}
+
+function CandidateCeremonyDialog({ row, ceremonies, onClose, onSaved }: {
+  row: ApiGraduationCandidate; ceremonies: ApiGraduationCeremony[]; onClose: () => void; onSaved: () => void
+}) {
+  const [ceremonyId, setCeremonyId] = useState(row.ceremonyId ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const options = ceremonies.filter((ceremony) =>
+    ceremony.status === 'PLANNING' || ceremony.status === 'CONFIRMED')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError('')
+    try {
+      await admissionsApi.assignGraduationCeremony(row.id, {
+        ceremonyId: ceremonyId || null,
+        seatNumber: String(form.get('seatNumber')).trim() || null,
+      })
+      toast.success(ceremonyId ? 'Candidate assigned to ceremony.' : 'Candidate ceremony assignment removed.')
+      onSaved()
+    } catch (caught) { setError(errorText(caught, 'Ceremony assignment could not be saved.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="Assign ceremony and seat"
+    description={`${row.studentName} · ${row.candidateReference}`}
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="graduation-assignment-form" loading={busy}>Save assignment</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="graduation-assignment-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Ceremony<select value={ceremonyId} onChange={(event) => setCeremonyId(event.target.value)}>
+        <option value="">Not assigned</option>{options.map((ceremony) => <option key={ceremony.id} value={ceremony.id}>
+          {ceremony.name} · {dateLabel(ceremony.ceremonyDate)}</option>)}
+      </select></label>
+      <label>Seat number<input name="seatNumber" maxLength={24} defaultValue={row.seatNumber ?? ''} disabled={!ceremonyId} /></label>
+    </form>
+  </ModalShell>
+}
+
+function CeremonyDialog({ row, onClose, onSaved }: {
+  row?: ApiGraduationCeremony; onClose: () => void; onSaved: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const availableStatuses: ApiGraduationCeremonyStatus[] = row?.status === 'CONFIRMED'
+    ? ['CONFIRMED', 'COMPLETED', 'CANCELLED'] : ['PLANNING', 'CONFIRMED', 'CANCELLED']
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError('')
+    try {
+      const payload = {
+        name: String(form.get('name')).trim(),
+        ceremonyDate: String(form.get('ceremonyDate')),
+        venue: String(form.get('venue')).trim(),
+        notes: String(form.get('notes')).trim(),
+      }
+      if (row) {
+        await admissionsApi.updateGraduationCeremony(row.id, {
+          ...payload, status: String(form.get('status')) as ApiGraduationCeremonyStatus,
+        })
+      } else {
+        await admissionsApi.createGraduationCeremony(payload)
+      }
+      toast.success(row ? 'Graduation ceremony updated.' : 'Graduation ceremony planned.')
+      onSaved()
+    } catch (caught) { setError(errorText(caught, 'Ceremony could not be saved.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title={row ? 'Update ceremony plan' : 'Plan graduation ceremony'}
+    description="Confirm event details before assigning candidates."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="graduation-ceremony-form" loading={busy}>{row ? 'Save changes' : 'Create ceremony'}</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="graduation-ceremony-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Ceremony name<input name="name" required maxLength={180} defaultValue={row?.name ?? ''} /></label>
+      <label>Date<input name="ceremonyDate" type="date" required defaultValue={row?.ceremonyDate.slice(0, 10) ?? ''} /></label>
+      <label>Venue<input name="venue" required maxLength={180} defaultValue={row?.venue ?? ''} /></label>
+      <label className="modal-form-wide">Planning notes<textarea name="notes" rows={3} maxLength={1200} defaultValue={row?.notes ?? ''} /></label>
+      {row && <label>Status<select name="status" defaultValue={row.status}>
+        {availableStatuses.map((status) => <option key={status} value={status}>{display(status)}</option>)}
+      </select></label>}
+    </form>
+  </ModalShell>
+}
+
+function AlumniDialog({ row, onClose, onSaved }: {
+  row?: ApiGraduationAlumni; onClose: () => void; onSaved: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [students, setStudents] = useState<ApiStudent[]>([])
+  const [studentId, setStudentId] = useState('')
+  const [graduatedOn, setGraduatedOn] = useState(todayLocal())
+  const [preferredEmail, setPreferredEmail] = useState(row?.preferredEmail ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (row) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      void admissionsApi.students(query, 'GRADUATED', 0, 25).then((page) => {
+        if (active) setStudents(page.content)
+      }).catch((caught) => {
+        if (active) setError(errorText(caught, 'Graduated student options could not be loaded.'))
+      })
+    }, 180)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [query, row])
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError('')
+    try {
+      if (row) {
+        await admissionsApi.updateGraduationAlumni(row.id, {
+          preferredEmail: String(form.get('preferredEmail')).trim(),
+          preferredPhone: String(form.get('preferredPhone')).trim(),
+          contactConsent: form.get('contactConsent') === 'on',
+          currentEmployer: String(form.get('currentEmployer')).trim(),
+          occupation: String(form.get('occupation')).trim(),
+          city: String(form.get('city')).trim(),
+          linkedinUrl: String(form.get('linkedinUrl')).trim(),
+          engagementNotes: String(form.get('engagementNotes')).trim(),
+        })
+      } else {
+        await admissionsApi.createGraduationAlumni({
+          studentId, graduatedOn, preferredEmail: String(form.get('preferredEmail')).trim(),
+          preferredPhone: String(form.get('preferredPhone')).trim(),
+        })
+      }
+      toast.success(row ? 'Alumni profile updated.' : 'Historical alumni profile registered.')
+      onSaved()
+    } catch (caught) { setError(errorText(caught, 'Alumni profile could not be saved.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title={row ? `Edit alumni · ${row.studentNumber}` : 'Register historical alumnus'}
+    description={row ? `${row.graduateName} · ${row.programmeName}` : 'Add a graduate whose student status is already GRADUATED.'}
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="graduation-alumni-form" disabled={!row && !studentId} loading={busy}>
+        {row ? 'Save profile' : 'Register alumnus'}</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="graduation-alumni-form" onSubmit={(event) => void submit(event)}>
+      {row ? <label className="modal-form-wide">Graduate<input readOnly value={`${row.studentNumber} · ${row.graduateName}`} /></label> :
+        <>
+          <label className="modal-form-wide">Search graduated students<input value={query} onChange={(event) => {
+            setQuery(event.target.value); setStudentId('')
+          }} placeholder="Name or student number" autoComplete="off" /></label>
+          <label className="modal-form-wide">Student<select value={studentId} onChange={(event) => {
+            const student = students.find((item) => item.id === event.target.value)
+            setStudentId(event.target.value)
+            if (student) setPreferredEmail(student.email)
+          }} required>
+            <option value="">Select a graduated student</option>{students.map((student) =>
+              <option key={student.id} value={student.id}>{student.studentNumber} · {student.firstName} {student.lastName}</option>)}
+          </select></label>
+          <label>Graduation date<input type="date" value={graduatedOn} onChange={(event) => setGraduatedOn(event.target.value)} required /></label>
+        </>}
+      <label className="modal-form-wide">Preferred email<input name="preferredEmail" type="email" required maxLength={180}
+        value={preferredEmail} onChange={(event) => setPreferredEmail(event.target.value)} /></label>
+      <label>Preferred phone<input name="preferredPhone" type="tel" maxLength={40} defaultValue={row?.preferredPhone ?? ''} /></label>
+      {row && <>
+        <label>Current employer<input name="currentEmployer" maxLength={180} defaultValue={row.currentEmployer ?? ''} /></label>
+        <label>Occupation<input name="occupation" maxLength={140} defaultValue={row.occupation ?? ''} /></label>
+        <label>City<input name="city" maxLength={120} defaultValue={row.city ?? ''} /></label>
+        <label className="modal-form-wide">LinkedIn profile<input name="linkedinUrl" type="url" maxLength={500} defaultValue={row.linkedinUrl ?? ''} /></label>
+        <label className="graduation-consent-toggle"><input name="contactConsent" type="checkbox" defaultChecked={row.contactConsent} />
+          Graduate has consented to alumni outreach</label>
+        <label className="modal-form-wide">Engagement notes<textarea name="engagementNotes" rows={3} maxLength={3000} defaultValue={row.engagementNotes} /></label>
+      </>}
+    </form>
+  </ModalShell>
+}
+
+function EngagementDialog({ row, canManage, onClose, onCreated }: {
+  row: ApiGraduationAlumni; canManage: boolean; onClose: () => void; onCreated: () => void
+}) {
+  const [entries, setEntries] = useState<ApiAlumniEngagement[]>([])
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    setLoading(true); setError('')
+    void admissionsApi.alumniEngagements(row.id).then((rows) => {
+      if (active) setEntries(rows)
+    }).catch((caught) => {
+      if (active) setError(errorText(caught, 'Alumni engagement history could not be loaded.'))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [row.id, reloadKey])
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true); setError('')
+    try {
+      const saved = await admissionsApi.createAlumniEngagement(row.id, {
+        type: String(form.get('type')) as ApiAlumniEngagementType,
+        title: String(form.get('title')).trim(),
+        description: String(form.get('description')).trim(),
+        occurredOn: String(form.get('occurredOn')),
+      })
+      setEntries((current) => [saved, ...current])
+      onCreated()
+      formElement.reset()
+      toast.success('Alumni engagement recorded.')
+    } catch (caught) { setError(errorText(caught, 'Engagement could not be recorded.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title={`Engagement · ${row.graduateName}`}
+    description={`${row.studentNumber} · ${row.programmeName}`}
+    onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
+    {error && <FormError>{error}<Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></FormError>}
+    {loading ? <p className="application-details-empty" role="status">Loading alumni engagement history…</p> :
+      entries.length ? <div className="graduation-engagement-list">{entries.map((entry) => <article key={entry.id}>
+        <div><strong>{entry.title}</strong><StatusBadge status={entry.type} /></div>
+        <p>{entry.description}</p><small>{dateLabel(entry.occurredOn)} · Recorded by {entry.createdByName}</small>
+      </article>) : <EmptyState>No alumni engagement records have been logged.</EmptyState>}
+    {canManage && <form className="modal-form-grid graduation-engagement-form" onSubmit={(event) => void submit(event)}>
+      <h3 className="modal-form-wide">Log engagement</h3>
+      <label>Type<select name="type" defaultValue="OUTREACH">{engagementTypes.map((type) =>
+        <option key={type} value={type}>{display(type)}</option>)}</select></label>
+      <label>Date<input name="occurredOn" type="date" required defaultValue={todayLocal()} /></label>
+      <label className="modal-form-wide">Title<input name="title" required maxLength={180} /></label>
+      <label className="modal-form-wide">Details<textarea name="description" rows={3} required maxLength={2000} /></label>
+      <Button type="submit" disabled={busy} loading={busy}>Save engagement</Button>
+    </form>
+  </ModalShell>
+}
