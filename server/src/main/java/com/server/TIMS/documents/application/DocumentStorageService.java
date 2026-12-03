@@ -158,6 +158,8 @@ public class DocumentStorageService {
                 if (!"ok".equals(result.get("result"))) {
                     throw new IllegalStateException("Cloudinary did not confirm document deletion");
                 }
+            } catch (IOException exception) {
+                throw new IllegalStateException("The replaced Cloudinary document could not be removed", exception);
             } catch (RuntimeException exception) {
                 throw new IllegalStateException("The replaced Cloudinary document could not be removed", exception);
             }
@@ -193,6 +195,8 @@ public class DocumentStorageService {
             long version = requiredLong(result, "version");
             return new StoredDocument(UUID.randomUUID() + extension, fileName, contentType, content.length,
                 secureUrl, publicId, uploadedResourceType, format, version);
+        } catch (IOException exception) {
+            throw new IllegalStateException("The document could not be stored in Cloudinary", exception);
         } catch (RuntimeException exception) {
             throw new IllegalStateException("The document could not be stored in Cloudinary", exception);
         }
