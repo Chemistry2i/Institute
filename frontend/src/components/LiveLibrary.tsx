@@ -30,8 +30,7 @@ export function LiveLibrary() {
   const activeTab = pathname === '/library/overdue' ? '/library/circulation' : pathname
   const isOverview = pathname === '/library' || pathname === '/library/'
   return <section className="live-library-page">
-    <header className="live-module-heading">
-      <div><span className="eyebrow">Campus services</span><h1>Library & circulation</h1><p>Manage the catalogue, loans, overdue items, and student clearance.</p></div>
+    <header className="live-module-heading live-module-heading-actions-only">
       <Button variant="outline" onClick={() => { setError(''); setRefreshKey((value) => value + 1) }}><RefreshCw size={15} /> Refresh</Button>
     </header>
     <nav className="live-module-tabs" aria-label="Library workflows">
@@ -204,7 +203,11 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   const [result, setResult] = useState<ApiPage<ApiLibraryLoan> | null>(null)
   const [reservations, setReservations] = useState<ApiPage<ApiLibraryReservation> | null>(null)
   const [reservationStudent, setReservationStudent] = useState('')
-  const [reservationTitle, setReservationTitle] = useState('')
+  const [reservationQuery, setReservationQuery] = useState('')
+  const [reservationTitle, setReservationTitle] = useState<ApiLibraryCatalogue | null>(null)
+  const [catalogueOptions, setCatalogueOptions] = useState<ApiLibraryCatalogue[]>([])
+  const [catalogueSearchLoading, setCatalogueSearchLoading] = useState(false)
+  const [catalogueSearchError, setCatalogueSearchError] = useState('')
   const [page, setPage] = useState(0)
   const [studentNumber, setStudentNumber] = useState('')
   const [barcode, setBarcode] = useState('')
@@ -218,6 +221,24 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
       .then(setReservations)
       .catch((reason: unknown) => setError(messageOf(reason)))
   }, [refreshKey, overdueOnly])
+  useEffect(() => {
+    let active = true
+    const query = reservationQuery.trim()
+    setCatalogueSearchError('')
+    if (reservationTitle || query.length < 2) {
+      setCatalogueOptions([])
+      setCatalogueSearchLoading(false)
+      return () => { active = false }
+    }
+    setCatalogueSearchLoading(true)
+    const timer = window.setTimeout(() => {
+      void admissionsApi.libraryCatalogue(query, 0, 8)
+        .then((pageResult) => { if (active) setCatalogueOptions(pageResult.content) })
+        .catch((reason: unknown) => { if (active) setCatalogueSearchError(messageOf(reason)) })
+        .finally(() => { if (active) setCatalogueSearchLoading(false) })
+    }, 220)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [reservationQuery, reservationTitle])
   const visibleLoans = useMemo(() => result?.content ?? [], [result])
   const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -240,11 +261,16 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   }
   const reserve = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!reservationTitle) {
+      setCatalogueSearchError('Select a catalogue title before placing the reservation.')
+      return
+    }
     setBusy(true)
     try {
-      await admissionsApi.reserveLibraryCopy(reservationTitle, reservationStudent)
+      await admissionsApi.reserveLibraryCopy(reservationTitle.id, reservationStudent)
       setReservationStudent('')
-      setReservationTitle('')
+      setReservationTitle(null)
+      setReservationQuery('')
       setRefreshKey((value) => value + 1)
       toast.success('Library reservation queued.')
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
@@ -259,7 +285,23 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   }
   return <div>
     {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={checkout}><div><strong>Check out a copy</strong><small>Student number and physical copy barcode are required.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><input value={barcode} onChange={(event) => setBarcode(event.target.value)} placeholder="Copy barcode" required /><Button type="submit" loading={busy}>Check out</Button></form></Card>}
-    {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={reserve}><div><strong>Reserve a title</strong><small>Enter the catalogue title UUID and student number.</small></div><input value={reservationTitle} onChange={(event) => setReservationTitle(event.target.value)} placeholder="Catalogue title ID" required /><input value={reservationStudent} onChange={(event) => setReservationStudent(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy}>Reserve</Button></form></Card>}
+    {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form library-reservation-form" onSubmit={reserve}>
+      <div><strong>Reserve a title</strong><small>Search for the book by title, author, or ISBN, then select the student.</small></div>
+      <div className="library-title-search">
+        <input aria-label="Search catalogue titles" aria-autocomplete="list" aria-expanded={!reservationTitle && reservationQuery.trim().length >= 2}
+          aria-controls="library-reservation-title-options" value={reservationTitle ? `${reservationTitle.title} · ${reservationTitle.author}` : reservationQuery}
+          onChange={(event) => { setReservationTitle(null); setReservationQuery(event.target.value) }}
+          placeholder="Search catalogue" required />
+        {!reservationTitle && reservationQuery.trim().length >= 2 && <div className="library-title-suggestions" id="library-reservation-title-options" role="listbox" aria-label="Catalogue title suggestions">
+          {catalogueSearchLoading ? <span role="status">Searching catalogue…</span> : catalogueSearchError ? <span role="alert">{catalogueSearchError}</span> : catalogueOptions.length ? catalogueOptions.map((item) =>
+            <button type="button" role="option" aria-selected="false" key={item.id} onClick={() => setReservationTitle(item)}>
+              <strong>{item.title}</strong><small>{item.author}{item.isbn ? ` · ${item.isbn}` : ''}</small>
+            </button>) : <span>No catalogue titles match this search.</span>}
+        </div>}
+      </div>
+      <input value={reservationStudent} onChange={(event) => setReservationStudent(event.target.value)} placeholder="Student number" aria-label="Student number for reservation" required />
+      <Button type="submit" loading={busy} disabled={!reservationTitle}>Reserve</Button>
+    </form></Card>}
     {error && <ErrorState title="Library action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     {!result ? <TableSkeleton rows={5} columns={6} label="Loading circulation records" /> :
       <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{overdueOnly ? 'Overdue days are tracked; monetary fines require an institution policy and finance integration.' : 'Open loans, due dates, and borrower actions.'}</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
@@ -368,7 +410,7 @@ export function OfficialDocumentTemplates() {
   }
 
   return <section className="live-library-page official-documents-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Institution administration</span><h1>Official document templates</h1><p>Design branded, versioned templates and issue traceable student documents.</p></div><Button variant="outline" onClick={() => window.print()}><Printer size={15} /> Print preview</Button></header>
+    <header className="live-module-heading live-module-heading-actions-only"><Button variant="outline" onClick={() => window.print()}><Printer size={15} /> Print preview</Button></header>
     {error && <ErrorState title="Document action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     <div className="document-workspace">
       <Card className="document-editor">

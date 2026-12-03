@@ -258,7 +258,7 @@ export function GlobalSearch() {
         <span className="global-search-result-category">{result.category}</span>
       </button>
     })}
-    {!loading && !results.length && <p className="global-search-status">{query.trim().length < 2 ? 'Type at least two characters to search records.' : 'No matches in pages or records available to your role.'}</p>}
+    {!loading && !searchError && !results.length && <p className="global-search-status">{query.trim().length < 2 ? 'Type at least two characters to search records.' : 'No matches in pages or records available to your role.'}</p>}
     <div className="global-search-footer">Results are limited to pages and records available to your role.</div>
   </div>
 

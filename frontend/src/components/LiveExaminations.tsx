@@ -79,7 +79,6 @@ export function LiveExaminations({ path }: { path:string }) {
 
   if(error)return <ErrorState title="Examination data unavailable" description={error} onRetry={()=>setRefreshKey(v=>v+1)} />
   return <section className="live-academic-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Assessment & results</span><h1>{path.includes('marks')?'Marks entry':path.includes('moderation')?'Moderation & approvals':path.includes('publication')?'Results publication':'Assessment setup'}</h1><p>Persistent assessment plans, controlled marks, moderated approvals, publication, and corrections.</p></div></header>
     <Card className="live-form-card"><div className="live-form-grid"><label className="live-field"><span>Course offering</span><select value={offeringId} onChange={event=>{setOfferingId(event.target.value);setComponentId('')}}><option value="" disabled>Select offering</option>{offerings.map(row=><option value={row.id} key={row.id}>{row.courseUnitId}{row.cohort?` · ${row.cohort}`:''}</option>)}</select></label></div></Card>
     {loading?<TableSkeleton rows={6} columns={5} label="Loading examination records"/>:<>
       {(path.includes('assessment')||path.includes('/examinations'))&&<Card className="live-form-card"><form onSubmit={createComponent}><div className="live-form-heading"><strong>Add assessment component</strong></div><div className="live-form-grid">

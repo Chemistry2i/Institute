@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Inbox, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleAlert, Inbox, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
 
 export function Button({ className, variant = 'primary', size = 'md', loading = false, loadingLabel = 'Loading', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' | 'soft' | 'danger'; size?: 'sm' | 'md'; loading?: boolean; loadingLabel?: string }) {
   return <button className={cn('ui-button', `ui-button-${variant}`, `ui-button-${size}`, className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
@@ -155,9 +155,9 @@ export function TablePagination({ page, pageSize, total, pageCountOverride, rang
   </div>
 }
 
-export function EmptyState({ title, description, actionLabel = 'Refresh', onAction }: { title: string; description: string; actionLabel?: string; onAction?: () => void }) {
+export function EmptyState({ title, description, actionLabel = 'Refresh', onAction, icon: Icon = Search }: { title: string; description: string; actionLabel?: string; onAction?: () => void; icon?: LucideIcon }) {
   return <Card className="empty-state-panel">
-    <div className="empty-state-icon"><Search size={18} /></div>
+    <div className="empty-state-icon"><Icon size={20} aria-hidden="true" /></div>
     <h3>{title}</h3>
     <p>{description}</p>
     {onAction && <Button variant="outline" size="sm" onClick={onAction}>{actionLabel}</Button>}
@@ -185,8 +185,8 @@ export function TableEmptyRow({ colSpan, message, description, actionLabel, onAc
 }
 
 export function ErrorState({ title, description, onRetry }: { title: string; description: string; onRetry?: () => void }) {
-  return <Card className="error-state-panel">
-    <div className="error-state-icon"><LoaderCircle size={18} /></div>
+  return <Card className="error-state-panel" role="alert" aria-live="assertive">
+    <div className="error-state-icon"><CircleAlert size={20} aria-hidden="true" /></div>
     <h3>{title}</h3>
     <p>{description}</p>
     {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>Retry</Button>}

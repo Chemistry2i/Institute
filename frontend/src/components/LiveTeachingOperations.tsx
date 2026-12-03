@@ -76,7 +76,6 @@ export function LiveTimetabling({ path }: { path: string }) {
 
   if (error) return <ErrorState title="Timetabling unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Teaching operations</span><h1>{path.includes('venues') ? 'Rooms & venues' : path.includes('conflicts') ? 'Conflict resolution' : 'Timetable & offerings'}</h1><p>Persistent rooms, course offerings, and conflict-checked teaching sessions.</p></div></header>
     <Card className="live-form-card"><form onSubmit={createRoom}><div className="live-form-heading"><strong>Add room</strong></div><div className="live-form-grid">
       <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
       <label className="live-field"><span>Name</span><input name="name" required maxLength={150} /></label>
@@ -153,7 +152,6 @@ export function LiveAttendance({ path }: { path: string }) {
   }
   if (error) return <ErrorState title="Attendance unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Teaching operations</span><h1>{path.includes('corrections') ? 'Attendance correction requests' : path.includes('alerts') ? 'Attendance alerts' : 'Sessions & registers'}</h1><p>Persistent registers and role-controlled attendance corrections.</p></div></header>
     <Card className="live-form-card"><div className="live-form-heading"><strong>Select session date</strong></div><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setSessionId('') }} /></Card>
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading attendance" /> : <>
       <Card className="live-form-card"><form onSubmit={record}><div className="live-form-heading"><strong>Record attendance</strong></div><div className="live-form-grid">
@@ -212,7 +210,6 @@ export function LiveRegistrationControls() {
     catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Drop request failed') }
   }
   return <section className="live-academic-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Semester operations</span><h1>Controlled course registration</h1><p>Eligibility, registration windows, prerequisites, offering capacity, and credit-load checks.</p></div></header>
     {error && <ErrorState title="Registration controls unavailable" description={error} />}
     <Card className="live-form-card"><form onSubmit={register}><div className="live-form-heading"><strong>Register course</strong></div><div className="live-form-grid">
       <label className="live-field"><span>Student ID</span><input name="studentId" required placeholder="Student UUID" /></label>

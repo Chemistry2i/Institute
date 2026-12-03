@@ -63,14 +63,8 @@ export function LiveAcademicPolicy({ path }: { path: string }) {
 
   if (!can('academics.view')) return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to academic policy.</p></Card>
   const refresh = () => setRefreshKey((value) => value + 1)
-  const heading = path === '/academics/institutions'
-    ? ['Institutions & campuses', 'Manage tenant-owned campus records.']
-    : path === '/academics/curricula'
-      ? ['Curriculum & credit units', 'Create versioned programme curricula and course progression rules.']
-      : ['Grading systems', 'Configure effective grading scales and pass/fail bands.']
-
   return <section className="live-academic-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Academic structure</span><h1>{heading[0]}</h1><p>{heading[1]}</p></div><Button variant="outline" onClick={refresh}><RefreshCw size={15} /> Refresh</Button></header>
+    <header className="live-module-heading live-module-heading-actions-only"><Button variant="outline" onClick={refresh}><RefreshCw size={15} /> Refresh</Button></header>
     <nav className="live-module-tabs" aria-label="Academic policy workflows">
       {tabs.map(({ label, href, icon: Icon }) => <Link key={href} to={href} className={path === href ? 'live-module-tab active' : 'live-module-tab'}><Icon size={15} />{label}</Link>)}
     </nav>

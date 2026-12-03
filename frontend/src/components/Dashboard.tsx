@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Badge, Button, Card, EmptyNotice, KpiCard, KpiSkeleton, Skeleton } from './ui'
 import { useAppContext } from '../app-context'
 import { adminNavigationItems, navigationItems, type Permission, type RoleName } from '../data'
-import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react'
+import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiSystemHealth } from '../admissions-api'
 
@@ -18,40 +18,31 @@ type RoleWorkspaceConfig = {
 
 const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   Student: {
-    title: 'My student workspace', description: 'A personal view of course registration, results, attendance, and account tasks.',
-    metrics: [
-      { label: 'Course units', value: '6', detail: 'Current semester', icon: BookOpenIcon, tone: 'blue' },
-      { label: 'Attendance', value: '92%', detail: 'Current teaching period', icon: CalendarDaysIcon, tone: 'teal' },
-      { label: 'Account balance', value: 'UGX 680K', detail: 'Review your fee account', icon: CreditCard, tone: 'amber' },
-      { label: 'Results available', value: '4', detail: 'Published course units', icon: GraduationCap, tone: 'purple' },
-    ],
-    queue: [{ label: 'Registration', status: 'Open' }, { label: 'CSC 204 attendance', status: '92%' }, { label: 'Fee account statement', status: 'Ready' }],
+    title: 'My student workspace', description: 'A personal view of registration history, published results, and account tasks.',
+    metrics: [],
+    queue: [],
     actions: [
-      { label: 'Register for courses', href: '/registration/course-registration', permission: 'registration.view', icon: ClipboardList },
-      { label: 'View results', href: '/examinations', permission: 'examinations.view', icon: GraduationCap },
-      { label: 'View fee account', href: '/finance/accounts', permission: 'finance.view', icon: CreditCard },
+      { label: 'Review my registrations', href: '/student/registrations', permission: 'student:self:read', icon: BookOpenIcon },
+      { label: 'Add or request to drop a course', href: '/student/registrations', permission: 'student:self:registration:write', icon: BookOpenIcon },
+      { label: 'View my published results', href: '/student/results', permission: 'student:self:read', icon: GraduationCap },
+      { label: 'View my finance statement', href: '/student/finance', permission: 'finance:self:read', icon: CreditCard },
+      { label: 'Request official documents', href: '/student/documents', permission: 'documents:self:request', icon: FileTextIcon },
+      { label: 'Upload my documents', href: '/student/uploads', permission: 'student:self:documents', icon: FileTextIcon },
+      { label: 'Manage sponsor relationships', href: '/student/sponsors', permission: 'student:sponsor:self:manage', icon: UsersRound },
+      { label: 'Update my profile', href: '/student/profile', permission: 'student:self:profile:read', icon: UsersRound },
+      { label: 'Manage notification preferences', href: '/notifications/preferences', permission: 'communications:self:preferences', icon: ShieldCheck },
     ],
   },
   'Parent / Sponsor': {
     title: 'Sponsor workspace', description: 'Review students who have explicitly consented to share their relationship with you.',
-    metrics: [
-      { label: 'Linked accounts', value: '1', detail: 'Explicitly linked students', icon: UsersRound, tone: 'blue' },
-      { label: 'Balance due', value: 'UGX 680K', detail: 'Current account preview', icon: CreditCard, tone: 'amber' },
-      { label: 'Payments this term', value: '2', detail: 'Recent account activity', icon: ShieldCheck, tone: 'teal' },
-      { label: 'Statements ready', value: '1', detail: 'Available for review', icon: FileTextIcon, tone: 'purple' },
-    ],
-    queue: [{ label: 'Fee statement', status: 'Ready' }, { label: 'Payment confirmation', status: 'Posted' }],
+    metrics: [],
+    queue: [],
     actions: [{ label: 'View linked students', href: '/sponsor/students', permission: 'student:sponsor:self:read', icon: UsersRound }],
   },
   Lecturer: {
     title: 'Teaching workspace', description: 'Prioritize teaching delivery, assessment, and assigned student work.',
-    metrics: [
-      { label: 'Course units', value: '6', detail: 'Assigned this semester', icon: BookOpenIcon, tone: 'blue' },
-      { label: 'Marks pending', value: '3', detail: 'Course submissions to review', icon: ClipboardList, tone: 'amber' },
-      { label: 'Results ready', value: '2', detail: 'Awaiting faculty approval', icon: ShieldCheck, tone: 'teal' },
-      { label: 'Teaching load', value: '18 hrs', detail: 'Weekly contact hours', icon: CalendarDaysIcon, tone: 'purple' },
-    ],
-    queue: [{ label: 'CSC 204 marks', status: 'Under review' }, { label: 'BBA 310 results', status: 'Ready to approve' }, { label: 'Course resources', status: 'Updated' }],
+    metrics: [],
+    queue: [],
     actions: [
       { label: 'Review assessments', href: '/examinations/marks-entry', permission: 'examinations.view', icon: ClipboardList },
       { label: 'View academic structure', href: '/academics/courses', permission: 'academics.view', icon: BookOpenIcon },
@@ -59,13 +50,8 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
   'Class Tutor': {
     title: 'Tutor workspace', description: 'Follow assigned cohorts, attendance concerns, and student support tasks.',
-    metrics: [
-      { label: 'Assigned students', value: '42', detail: 'Current tutor group', icon: UsersRound, tone: 'blue' },
-      { label: 'Attendance alerts', value: '5', detail: 'Need advisor follow-up', icon: CalendarDaysIcon, tone: 'amber' },
-      { label: 'Support follow-ups', value: '3', detail: 'Open assigned tasks', icon: ShieldCheck, tone: 'purple' },
-      { label: 'Registers today', value: '4', detail: 'Scheduled class sessions', icon: ClipboardList, tone: 'teal' },
-    ],
-    queue: [{ label: 'Low attendance cases', status: '5 open' }, { label: 'Student support follow-ups', status: '3 open' }],
+    metrics: [],
+    queue: [],
     actions: [
       { label: 'Review attendance alerts', href: '/attendance/alerts', permission: 'attendance.view', icon: CalendarDaysIcon },
       { label: 'Open student directory', href: '/students/directory', permission: 'students.view', icon: UsersRound },
@@ -74,13 +60,8 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
   'Admissions Officer': {
     title: 'Admissions workspace', description: 'Work applicant review, verification, offers, and matriculation queues.',
-    metrics: [
-      { label: 'Applications', value: '968', detail: 'Current intake', icon: ClipboardList, tone: 'blue' },
-      { label: 'Under review', value: '342', detail: 'Faculty decision queue', icon: UsersRound, tone: 'amber' },
-      { label: 'Offers accepted', value: '122', detail: 'Ready for matriculation', icon: ShieldCheck, tone: 'teal' },
-      { label: 'Matriculation ready', value: '68', detail: 'Clearance completed', icon: GraduationCap, tone: 'purple' },
-    ],
-    queue: [{ label: 'Applications awaiting review', status: '342' }, { label: 'Document verification', status: '42 missing' }, { label: 'Enrollment clearance', status: '34 open' }],
+    metrics: [],
+    queue: [],
     actions: [
       { label: 'Review application pipeline', href: '/admissions/application-pipeline', permission: 'admissions.view', icon: ClipboardList },
       { label: 'Process matriculation', href: '/admissions/matriculation', permission: 'admissions.view', icon: GraduationCap },
@@ -89,13 +70,8 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
   'Academic Registrar': {
     title: 'Registrar workspace', description: 'Coordinate enrollment, academic records, approvals, and student progression.',
-    metrics: [
-      { label: 'Registration complete', value: '85%', detail: 'Current semester cohort', icon: GraduationCap, tone: 'blue' },
-      { label: 'Awaiting approvals', value: '146', detail: 'Across registrar queues', icon: ClipboardList, tone: 'amber' },
-      { label: 'Matriculation ready', value: '68', detail: 'Accepted intake applicants', icon: UsersRound, tone: 'teal' },
-      { label: 'Credit exceptions', value: '38', detail: 'Need policy review', icon: ShieldCheck, tone: 'purple' },
-    ],
-    queue: [{ label: 'Late registration requests', status: '24 pending' }, { label: 'Credit-load exceptions', status: '38 open' }, { label: 'Matriculation clearances', status: '34 in review' }],
+    metrics: [],
+    queue: [],
     actions: [
       { label: 'Review registration approvals', href: '/registration/approvals', permission: 'registration.view', icon: ClipboardList },
       { label: 'Review enrollment pipeline', href: '/admissions/matriculation', permission: 'admissions.view', icon: GraduationCap },
@@ -104,13 +80,8 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
   'Finance Officer': {
     title: 'Finance workspace', description: 'Prioritize billing, unmatched payments, student accounts, and approvals.',
-    metrics: [
-      { label: 'Fees billed', value: 'UGX 5.14B', detail: 'Current semester', icon: CreditCard, tone: 'blue' },
-      { label: 'Collected', value: 'UGX 3.86B', detail: '75% of billed fees', icon: ShieldCheck, tone: 'teal' },
-      { label: 'Unmatched payments', value: 'UGX 186M', detail: 'Reconciliation queue', icon: ClipboardList, tone: 'amber' },
-      { label: 'Refunds pending', value: '6', detail: 'Approval required', icon: FileTextIcon, tone: 'purple' },
-    ],
-    queue: [{ label: 'Unmatched payments', status: 'UGX 186M' }, { label: 'Refund approvals', status: '6 pending' }, { label: 'Student account holds', status: '82 open' }],
+    metrics: [],
+    queue: [],
     actions: [
       { label: 'Review reconciliation', href: '/finance/reconciliation', permission: 'finance.view', icon: CreditCard },
       { label: 'Review student accounts', href: '/finance/accounts', permission: 'finance.view', icon: UsersRound },
@@ -119,13 +90,8 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
   'Examination Officer': {
     title: 'Examinations workspace', description: 'Monitor marks entry, moderation, approvals, and results publication.',
-    metrics: [
-      { label: 'Assessments', value: '184', detail: 'Current semester', icon: ClipboardList, tone: 'blue' },
-      { label: 'Marks complete', value: '82%', detail: 'Across course units', icon: FileTextIcon, tone: 'teal' },
-      { label: 'Moderation queue', value: '26', detail: 'Awaiting review', icon: ShieldCheck, tone: 'amber' },
-      { label: 'Ready to publish', value: '18', detail: 'Approved result sets', icon: GraduationCap, tone: 'purple' },
-    ],
-    queue: [{ label: 'Missing marks', status: '12 courses' }, { label: 'Moderation', status: '26 open' }, { label: 'Publication approvals', status: '9 pending' }],
+    metrics: [],
+    queue: [],
     actions: [
       { label: 'Review marks entry', href: '/examinations/marks-entry', permission: 'examinations.view', icon: FileTextIcon },
       { label: 'Open moderation queue', href: '/examinations/moderation', permission: 'examinations.view', icon: ShieldCheck },
@@ -134,81 +100,403 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
 }
 
-function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, report: ApiInstitutionReport | null): RoleWorkspaceConfig {
-  const personalScopeRoles: RoleName[] = ['Student', 'Parent / Sponsor', 'Lecturer', 'Class Tutor']
-  const metrics = config.metrics.map((metric) => ({
-    ...metric,
-    value: '—',
-    detail: 'No actor-scoped API is available yet',
-  }))
-  if (!report || personalScopeRoles.includes(role)) {
-    const studentActions: RoleWorkspaceConfig['actions'] = role === 'Student'
-      ? [
-        { label: 'Review my registrations', href: '/student/registrations', permission: 'student:self:read', icon: BookOpenIcon },
-        { label: 'Add or request to drop a course', href: '/student/registrations', permission: 'student:self:registration:write', icon: BookOpenIcon },
-        { label: 'View my published results', href: '/student/results', permission: 'student:self:read', icon: GraduationCap },
-        { label: 'View my finance statement', href: '/student/finance', permission: 'finance:self:read', icon: CreditCard },
-        { label: 'Request official documents', href: '/student/documents', permission: 'documents:self:request', icon: FileTextIcon },
-        { label: 'Upload my documents', href: '/student/uploads', permission: 'student:self:documents', icon: FileTextIcon },
-        { label: 'Manage sponsor relationships', href: '/student/sponsors', permission: 'student:sponsor:self:manage', icon: UsersRound },
-        { label: 'Update my profile', href: '/student/profile', permission: 'student:self:profile:read', icon: UserRound },
-        { label: 'Manage notification preferences', href: '/notifications/preferences', permission: 'communications:self:preferences', icon: ShieldCheck },
-      ]
-      : []
-    const sponsorActions: RoleWorkspaceConfig['actions'] = role === 'Parent / Sponsor'
-      ? [{ label: 'View linked students', href: '/sponsor/students', permission: 'student:sponsor:self:read', icon: UsersRound }]
-      : []
-    const actions = role === 'Student' ? studentActions
-      : role === 'Parent / Sponsor' ? sponsorActions
-        : config.actions
-    return {
-      ...config,
-      metrics,
-      queue: [],
-      actions,
-      queueMessage: role === 'Student'
-        ? 'Your courses, attendance, marks, and account require a verified student-account link.'
-        : role === 'Parent / Sponsor'
-          ? 'Only students with an active, consented relationship can be shown here.'
-          : role === 'Lecturer'
-            ? 'Assigned classes, attendance, and marks require lecturer-scoped assignments.'
-            : role === 'Class Tutor'
-              ? 'Tutor groups and support queues require tutor-scoped assignments.'
-              : 'Institution metrics could not be loaded.',
-      actionsMessage: role === 'Student'
-        ? 'Review registrations, add courses or request drops, view published results, check your finance statement, request official documents, upload documents for review, update your profile, or manage email notification preferences.'
-        : role === 'Parent / Sponsor'
-          ? 'View the students who have consented to share with your account. Students control relationship requests and consent.'
-          : role === 'Lecturer'
-              ? 'Open the teaching workspaces assigned to your role. Record-level queues appear when the server provides assignment-scoped data.'
-            : role === 'Class Tutor'
-                ? 'Open attendance, student, and support workspaces available to your role. Record-level queues require assigned-student data.'
-              : 'No permitted actions are available.',
-    }
-  }
+type DashboardLiveData = Pick<RoleWorkspaceConfig, 'metrics' | 'queue' | 'queueMessage'> & { error?: string }
 
-  const queue: RoleWorkspaceConfig['queue'] = []
-  if (role === 'Admissions Officer') {
-    metrics[0] = { ...metrics[0], label: 'Applications', value: `${report.applications}`, detail: 'Institution total · all intakes' }
-    const stages = Object.entries(report.admissionsByStage)
-    if (stages.length) {
-      queue.push(...stages.map(([stage, count]) => ({ label: `Applications · ${stage.replace(/_/g, ' ').toLowerCase()}`, status: `${count} institution-wide` })))
+function dashboardMetric(label: string, value: string | number, detail: string, icon: LucideIcon, tone: RoleWorkspaceConfig['metrics'][number]['tone']): RoleWorkspaceConfig['metrics'][number] {
+  return { label, value: `${value}`, detail, icon, tone }
+}
+
+function unavailableDashboardData(message: string, error?: string): DashboardLiveData {
+  return { metrics: [], queue: [], queueMessage: message, error }
+}
+
+async function loadRoleDashboardData(role: RoleName, can: (permission: Permission) => boolean): Promise<DashboardLiveData> {
+  try {
+    if (role === 'Student') {
+      const [historyResult, transcriptResult, financeResult] = await Promise.allSettled([
+        admissionsApi.myRegistrationHistory(),
+        admissionsApi.myTranscript(),
+        admissionsApi.myFinanceStatement('UGX'),
+      ])
+      const metrics: RoleWorkspaceConfig['metrics'] = []
+      const queue: RoleWorkspaceConfig['queue'] = []
+      const errors: string[] = []
+      if (historyResult.status === 'fulfilled') {
+        const history = historyResult.value
+        const registered = history.filter((item) => item.status === 'REGISTERED').length
+        const pending = history.filter((item) => item.status === 'PENDING_ADD' || item.status === 'PENDING_DROP').length
+        metrics.push(dashboardMetric('Registered course units', registered, 'Across available registration history', BookOpenIcon, 'blue'))
+        if (pending) queue.push({ label: 'Pending add/drop requests', status: `${pending}` })
+      } else errors.push('Registration history could not be loaded.')
+      if (transcriptResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Published results', transcriptResult.value.publishedResults.length, 'Available on your transcript', GraduationCap, 'purple'))
+      } else errors.push('Published results could not be loaded.')
+      if (financeResult.status === 'fulfilled') {
+        const { balance, currency } = financeResult.value
+        const amount = new Intl.NumberFormat('en-UG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Math.abs(balance))
+        metrics.push(dashboardMetric('Account balance', amount, balance > 0 ? 'Outstanding on your account' : balance < 0 ? 'Credit on your account' : 'No outstanding balance', CreditCard, 'amber'))
+        if (balance > 0) queue.push({ label: 'Outstanding account balance', status: amount })
+      } else errors.push('Your finance statement could not be loaded.')
+      return {
+        metrics, queue,
+        queueMessage: errors.length ? 'Some personal records could not be loaded. Refresh to try again.' : 'No pending registration or finance actions were found.',
+        ...(errors.length ? { error: errors.join(' ') } : {}),
+      }
     }
-  } else if (role === 'Academic Registrar') {
-    metrics[0] = { ...metrics[0], label: 'Registered students', value: `${report.registeredStudents}`, detail: 'Institution total' }
-    metrics[1] = { ...metrics[1], label: 'Active students', value: `${report.activeStudents}`, detail: 'Institution total' }
-  } else if (role === 'Finance Officer') {
-    metrics[0] = { ...metrics[0], label: 'Invoices', value: `${report.invoices}`, detail: 'Institution total · not a ledger balance' }
-    metrics[1] = { ...metrics[1], label: 'Failed notifications', value: `${report.failedNotifications}`, detail: 'Institution total · delivery queue' }
-  } else if (role === 'Examination Officer') {
-    metrics[0] = { ...metrics[0], label: 'Published results', value: `${report.publishedResults}`, detail: 'Institution total' }
-  } else {
-    metrics[0] = { ...metrics[0], label: 'Students', value: `${report.students}`, detail: 'Institution total' }
-    metrics[1] = { ...metrics[1], label: 'Active students', value: `${report.activeStudents}`, detail: 'Institution total' }
-    metrics[2] = { ...metrics[2], label: 'Staff', value: `${report.staff}`, detail: 'Institution total' }
-    metrics[3] = { ...metrics[3], label: 'Published results', value: `${report.publishedResults}`, detail: 'Institution total' }
+
+    if (role === 'Parent / Sponsor') {
+      const students = await admissionsApi.mySponsoredStudents()
+      return {
+        metrics: [dashboardMetric('Linked students', students.length, 'Active consented relationships', UsersRound, 'blue')],
+        queue: students.map((student) => ({
+          label: `${student.studentNumber} · ${student.firstName} ${student.lastName}`.trim(),
+          status: 'Consent active',
+        })),
+        queueMessage: students.length ? '' : 'No students have an active consented relationship with your account.',
+      }
+    }
+
+    if (role === 'Lecturer' || role === 'Class Tutor') {
+      return unavailableDashboardData(
+        role === 'Lecturer'
+          ? 'Teaching assignments and marks are not exposed through a verified lecturer-scoped dashboard API yet.'
+          : 'Tutor groups, attendance alerts, and follow-ups are not exposed through a verified tutor-scoped dashboard API yet.',
+      )
+    }
+
+    if (role === 'Admissions Officer') {
+      const summary = await admissionsApi.summary()
+      return {
+        metrics: [
+          dashboardMetric('Applications', summary.totalApplications, 'All recorded admissions periods', ClipboardList, 'blue'),
+          dashboardMetric('Intake groups', summary.intakes.length, 'Intakes represented in application records', UsersRound, 'teal'),
+          dashboardMetric('Application stages', summary.stages.length, 'Stages with recorded applications', ShieldCheck, 'purple'),
+        ],
+        queue: summary.stages.map((item) => ({
+          label: `Applications · ${item.stage.replace(/_/g, ' ').toLowerCase()}`,
+          status: `${item.count}`,
+        })),
+        queueMessage: 'No applications are currently recorded.',
+      }
+    }
+
+    if (role === 'Student Registrar') {
+      const overview = await admissionsApi.studentOverview()
+      const active = overview.statusCounts.find((item) => item.status === 'ACTIVE')?.total
+      return {
+        metrics: [
+          dashboardMetric('Student records', overview.totalStudents, 'Institution-wide student total', UsersRound, 'blue'),
+          ...(active === undefined ? [] : [dashboardMetric('Active students', active, 'Institution-wide active records', ShieldCheck, 'teal')]),
+        ],
+        queue: [],
+        queueMessage: 'Student totals are live; student-account assignment queues are not provided by this summary endpoint.',
+      }
+    }
+
+    if (role === 'Student Lifecycle Approver') {
+      const requests = await admissionsApi.studentLifecycleRequests('PENDING')
+      return {
+        metrics: [dashboardMetric('Pending lifecycle requests', requests.length, 'Awaiting a lifecycle decision', ClipboardList, 'amber')],
+        queue: requests.slice(0, 6).map((request) => ({
+          label: `${request.studentNumber} · ${request.type.replace(/_/g, ' ').toLowerCase()}`,
+          status: 'Pending',
+        })),
+        queueMessage: 'No lifecycle requests are awaiting review.',
+      }
+    }
+
+    if (role === 'Student Document Verifier') {
+      const page = await admissionsApi.studentDocuments('', 'RECEIVED', 0, 6)
+      return {
+        metrics: [dashboardMetric('Documents awaiting verification', page.totalElements, 'Received documents across the institution', FileTextIcon, 'amber')],
+        queue: page.content.map((document) => ({
+          label: `${document.studentName} · ${document.name}`,
+          status: 'Received',
+        })),
+        queueMessage: 'No received student documents are awaiting verification.',
+      }
+    }
+
+    if (role === 'Finance Officer' || role === 'Finance Controller' || role === 'Accounts Officer') {
+      const [invoiceResult, refundResult] = await Promise.allSettled([
+        admissionsApi.financeInvoices(),
+        admissionsApi.pendingFinanceRefunds(),
+      ])
+      const metrics: RoleWorkspaceConfig['metrics'] = []
+      const queue: RoleWorkspaceConfig['queue'] = []
+      const errors: string[] = []
+      if (invoiceResult.status === 'fulfilled') {
+        const invoices = invoiceResult.value
+        const outstanding = invoices.filter((invoice) => invoice.status === 'POSTED' && invoice.outstanding > 0).length
+        metrics.push(dashboardMetric('Invoices', invoices.length, 'Live finance records across currencies', CreditCard, 'blue'))
+        metrics.push(dashboardMetric('Invoices with balances', outstanding, 'Posted invoices with an outstanding amount', ClipboardList, 'amber'))
+      } else errors.push('Finance invoices could not be loaded.')
+      if (refundResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Refunds pending', refundResult.value.length, 'Awaiting a finance decision', FileTextIcon, 'purple'))
+        if (refundResult.value.length) queue.push({ label: 'Pending refund requests', status: `${refundResult.value.length}` })
+      } else errors.push('Pending refunds could not be loaded.')
+      if (can('finance.approve')) {
+        try {
+          const adjustments = await admissionsApi.pendingFinanceAdjustments()
+          metrics.push(dashboardMetric('Adjustments pending', adjustments.length, 'Awaiting controller approval', ShieldCheck, 'teal'))
+          if (adjustments.length) queue.push({ label: 'Pending financial adjustments', status: `${adjustments.length}` })
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : 'Pending adjustments could not be loaded.')
+        }
+      }
+      return {
+        metrics, queue,
+        queueMessage: errors.length ? 'Some finance records could not be loaded. Refresh to try again.' : 'No pending finance approvals were reported.',
+        ...(errors.length ? { error: errors.join(' ') } : {}),
+      }
+    }
+
+    if (role === 'Learning Coordinator') {
+      const [spaces, assignments, resources] = await Promise.all([
+        admissionsApi.learningCourseSpaces(),
+        admissionsApi.learningAssignments(),
+        admissionsApi.learningResources(),
+      ])
+      const publishedResources = resources.filter((resource) => resource.published).length
+      return {
+        metrics: [
+          dashboardMetric('Course spaces', spaces.length, 'Available learning course spaces', BookOpenIcon, 'blue'),
+          dashboardMetric('Assignments', assignments.length, 'Assignments across available course spaces', ClipboardList, 'teal'),
+          dashboardMetric('Published resources', publishedResources, 'Resources available to students', FileTextIcon, 'purple'),
+        ],
+        queue: [],
+        queueMessage: 'Course, assignment, and resource totals are live; submission review counts are not included.',
+      }
+    }
+
+    if (role === 'Graduation Officer' || role === 'Alumni Relations Officer') {
+      const overview = await admissionsApi.graduationOverview()
+      return {
+        metrics: role === 'Graduation Officer'
+          ? [
+            dashboardMetric('Graduation candidates', overview.candidates, 'Current candidate records', GraduationCap, 'blue'),
+            dashboardMetric('Ready to graduate', overview.readyToGraduate, 'Candidates meeting recorded clearance requirements', ShieldCheck, 'teal'),
+            dashboardMetric('Finance blocked', overview.financeBlocked, 'Candidates with finance clearance outstanding', CreditCard, 'amber'),
+            dashboardMetric('Upcoming ceremonies', overview.upcomingCeremonies, 'Scheduled future ceremonies', CalendarDaysIcon, 'purple'),
+          ]
+          : [dashboardMetric('Alumni records', overview.alumni, 'Institution-wide alumni records', UsersRound, 'purple')],
+        queue: overview.financeBlocked ? [{ label: 'Candidates with finance clearance outstanding', status: `${overview.financeBlocked}` }] : [],
+        queueMessage: 'No graduation clearance follow-ups are currently reported.',
+      }
+    }
+
+    if (role === 'Human Resources Officer') {
+      const [staffResult, leaveResult] = await Promise.allSettled([
+        admissionsApi.staff('', 0, 1),
+        admissionsApi.pendingStaffLeaveRequests(),
+      ])
+      const metrics: RoleWorkspaceConfig['metrics'] = []
+      const queue: RoleWorkspaceConfig['queue'] = []
+      const errors: string[] = []
+      if (staffResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Staff records', staffResult.value.totalElements, 'Institution-wide staff directory', UsersRound, 'blue'))
+      } else errors.push('Staff totals could not be loaded.')
+      if (leaveResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Leave requests pending', leaveResult.value.length, 'Awaiting HR review', CalendarDaysIcon, 'amber'))
+        if (leaveResult.value.length) queue.push({ label: 'Pending staff leave requests', status: `${leaveResult.value.length}` })
+      } else errors.push('Pending leave requests could not be loaded.')
+      return {
+        metrics, queue,
+        queueMessage: errors.length ? 'Some HR records could not be loaded. Refresh to try again.' : 'No leave requests are awaiting HR review.',
+        ...(errors.length ? { error: errors.join(' ') } : {}),
+      }
+    }
+
+    if (role === 'Communications Officer') {
+      const campaigns = await admissionsApi.communicationCampaigns()
+      const pending = campaigns.filter((campaign) => campaign.status === 'PENDING_APPROVAL')
+      return {
+        metrics: [
+          dashboardMetric('Campaigns', campaigns.length, 'Institutional communication campaigns', ClipboardList, 'blue'),
+          dashboardMetric('Awaiting approval', pending.length, 'Campaigns in the approval queue', ShieldCheck, 'amber'),
+        ],
+        queue: pending.slice(0, 6).map((campaign) => ({ label: campaign.name, status: campaign.status.replace(/_/g, ' ').toLowerCase() })),
+        queueMessage: 'No communication campaigns are awaiting approval.',
+      }
+    }
+
+    if (role === 'Librarian') {
+      const summary = await admissionsApi.librarySummary()
+      return {
+        metrics: [
+          dashboardMetric('Catalogue titles', summary.catalogueTitles, 'Live library catalogue', BookOpenIcon, 'blue'),
+          dashboardMetric('Available copies', summary.availableCopies, 'Ready for checkout', UsersRound, 'teal'),
+          dashboardMetric('Active loans', summary.activeLoans, 'Currently on loan', ClipboardList, 'purple'),
+          dashboardMetric('Overdue loans', summary.overdueLoans, 'Require follow-up', summary.overdueLoans ? ShieldCheck : BookOpenIcon, summary.overdueLoans ? 'amber' : 'teal'),
+        ],
+        queue: summary.overdueLoans ? [{ label: 'Overdue loans', status: `${summary.overdueLoans}` }] : [],
+        queueMessage: 'No library loans are overdue.',
+      }
+    }
+
+    if (role === 'Accommodation Officer') {
+      const overview = await admissionsApi.accommodationOverview()
+      return {
+        metrics: [
+          dashboardMetric('Residences', overview.residenceCount, 'Active residence inventory', UsersRound, 'blue'),
+          dashboardMetric('Available beds', overview.availableBeds, `${overview.occupiedBeds} of ${overview.totalBeds} beds occupied`, BookOpenIcon, 'teal'),
+          dashboardMetric('Applications pending', overview.pendingApplications, 'Awaiting accommodation decisions', ClipboardList, 'amber'),
+          dashboardMetric('Maintenance requests', overview.openMaintenanceRequests, 'Open residence maintenance work', ShieldCheck, 'purple'),
+        ],
+        queue: [
+          ...(overview.pendingApplications ? [{ label: 'Accommodation applications', status: `${overview.pendingApplications} pending` }] : []),
+          ...(overview.openMaintenanceRequests ? [{ label: 'Maintenance requests', status: `${overview.openMaintenanceRequests} open` }] : []),
+        ],
+        queueMessage: 'No accommodation or maintenance items need attention.',
+      }
+    }
+
+    if (role === 'Internship Coordinator') {
+      const overview = await admissionsApi.internshipOverview()
+      const pendingReviews = overview.pendingPlacementReviews + overview.pendingLogbookReviews + overview.pendingResearchReviews + overview.ethicsReviews
+      return {
+        metrics: [
+          dashboardMetric('Active placements', overview.activePlacements, `${overview.studentsInPlacement} students in placement`, UsersRound, 'blue'),
+          dashboardMetric('Placement reviews', overview.pendingPlacementReviews, 'Awaiting placement review', ClipboardList, 'amber'),
+          dashboardMetric('Logbook reviews', overview.pendingLogbookReviews, 'Awaiting supervisor review', FileTextIcon, 'teal'),
+          dashboardMetric('Research / ethics reviews', overview.pendingResearchReviews + overview.ethicsReviews, 'Research and ethics decisions pending', ShieldCheck, 'purple'),
+        ],
+        queue: pendingReviews ? [{ label: 'Internship and research reviews', status: `${pendingReviews} pending` }] : [],
+        queueMessage: 'No internship or research reviews are pending.',
+      }
+    }
+
+    if (role === 'Quality Assurance Officer') {
+      const overview = await admissionsApi.qualityOverview()
+      return {
+        metrics: [
+          dashboardMetric('Open evaluations', overview.openEvaluations, 'Course evaluations accepting responses', ClipboardList, 'blue'),
+          dashboardMetric('Submitted reviews', overview.submittedReviews, 'Awaiting quality review', FileTextIcon, 'teal'),
+          dashboardMetric('Open actions', overview.openActions, 'Improvement actions not yet closed', ShieldCheck, 'amber'),
+          dashboardMetric('Overdue actions', overview.overdueActions, 'Require follow-up', overview.overdueActions ? CalendarDaysIcon : ShieldCheck, overview.overdueActions ? 'amber' : 'purple'),
+        ],
+        queue: overview.overdueActions ? [{ label: 'Overdue improvement actions', status: `${overview.overdueActions}` }] : [],
+        queueMessage: 'No overdue quality improvement actions are reported.',
+      }
+    }
+
+    if (role === 'Welfare Officer') {
+      const overview = await admissionsApi.welfareOverview()
+      return {
+        metrics: [
+          dashboardMetric('Open cases', overview.openCases, 'Cases requiring welfare follow-up', UsersRound, 'blue'),
+          dashboardMetric('Urgent cases', overview.urgentCases, 'Priority support cases', ShieldCheck, 'amber'),
+          dashboardMetric('Upcoming appointments', overview.upcomingAppointments, 'Scheduled student support', CalendarDaysIcon, 'teal'),
+          dashboardMetric('Open follow-ups', overview.openFollowUps, 'Assigned follow-up tasks', ClipboardList, 'purple'),
+        ],
+        queue: overview.urgentCases || overview.openFollowUps
+          ? [{ label: 'Urgent cases and open follow-ups', status: `${overview.urgentCases} urgent · ${overview.openFollowUps} follow-ups` }]
+          : [],
+        queueMessage: 'No urgent cases or open follow-ups are reported.',
+      }
+    }
+
+    if (role === 'Procurement Officer') {
+      const overview = await admissionsApi.procurementOverview()
+      return {
+        metrics: [
+          dashboardMetric('Open requisitions', overview.openRequisitions, 'Awaiting processing', ClipboardList, 'amber'),
+          dashboardMetric('Open purchase orders', overview.openPurchaseOrders, 'Orders not yet fully received', FileTextIcon, 'blue'),
+          dashboardMetric('Low-stock items', overview.lowStockItems, 'Inventory items at or below reorder level', ShieldCheck, 'purple'),
+          dashboardMetric('Active suppliers', overview.activeSuppliers, `${overview.pendingSuppliers} pending supplier reviews`, UsersRound, 'teal'),
+        ],
+        queue: overview.openRequisitions || overview.lowStockItems
+          ? [{ label: 'Requisitions and stock follow-up', status: `${overview.openRequisitions} requisitions · ${overview.lowStockItems} low-stock items` }]
+          : [],
+        queueMessage: 'No open requisitions or low-stock items are reported.',
+      }
+    }
+
+    if (role === 'Scholarship Officer') {
+      const [programs, applications] = await Promise.all([
+        admissionsApi.scholarshipPrograms(),
+        admissionsApi.scholarshipApplications(),
+      ])
+      const pending = applications.filter((application) => application.status === 'PENDING' || application.status === 'UNDER_REVIEW')
+      return {
+        metrics: [
+          dashboardMetric('Active programs', programs.filter((program) => program.active).length, 'Currently accepting or managing awards', BookOpenIcon, 'blue'),
+          dashboardMetric('Applications', applications.length, 'Recorded scholarship applications', UsersRound, 'teal'),
+          dashboardMetric('Awaiting decision', pending.length, 'Pending or under review', ClipboardList, 'amber'),
+        ],
+        queue: pending.slice(0, 6).map((application) => ({
+          label: `${application.studentNumber} · ${application.programName}`,
+          status: application.status.replace(/_/g, ' ').toLowerCase(),
+        })),
+        queueMessage: 'No scholarship applications are awaiting a decision.',
+      }
+    }
+
+    if (role === 'Examination Officer') {
+      const [reportResult, correctionsResult] = await Promise.allSettled([
+        admissionsApi.institutionalReport(),
+        admissionsApi.resultCorrections(),
+      ])
+      const metrics: RoleWorkspaceConfig['metrics'] = []
+      const queue: RoleWorkspaceConfig['queue'] = []
+      const errors: string[] = []
+      if (reportResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Published results', reportResult.value.publishedResults, 'Institution-wide published results', GraduationCap, 'blue'))
+      } else errors.push('Published result totals could not be loaded.')
+      if (correctionsResult.status === 'fulfilled') {
+        const pending = correctionsResult.value.filter((correction) => correction.status === 'PENDING')
+        metrics.push(dashboardMetric('Pending result corrections', pending.length, 'Awaiting examination review', FileTextIcon, 'amber'))
+        if (pending.length) queue.push({ label: 'Result corrections', status: `${pending.length} pending` })
+      } else errors.push('Result corrections could not be loaded.')
+      return {
+        metrics, queue,
+        queueMessage: errors.length ? 'Some examination records could not be loaded. Refresh to try again.' : 'No result corrections are pending.',
+        ...(errors.length ? { error: errors.join(' ') } : {}),
+      }
+    }
+
+    if (role === 'Auditor') {
+      const [reportResult, auditResult] = await Promise.allSettled([
+        admissionsApi.institutionalReport(),
+        admissionsApi.auditEvents('', 0, 1),
+      ])
+      const metrics: RoleWorkspaceConfig['metrics'] = []
+      const errors: string[] = []
+      if (reportResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Student records', reportResult.value.students, 'Institution-wide report total', UsersRound, 'blue'))
+        metrics.push(dashboardMetric('Published results', reportResult.value.publishedResults, 'Institution-wide report total', GraduationCap, 'teal'))
+      } else errors.push('Institution totals could not be loaded.')
+      if (auditResult.status === 'fulfilled') {
+        metrics.push(dashboardMetric('Audit events', auditResult.value.totalElements, 'Recorded institution-wide audit events', ShieldCheck, 'purple'))
+      } else errors.push('Audit event totals could not be loaded.')
+      return {
+        metrics, queue: [],
+        queueMessage: 'The available reports show institution totals; they do not represent assigned audit findings.',
+        ...(errors.length ? { error: errors.join(' ') } : {}),
+      }
+    }
+
+    if (can('reports.view')) {
+      const report = await admissionsApi.institutionalReport()
+      return {
+        metrics: [
+          dashboardMetric('Student records', report.students, 'Institution-wide total', UsersRound, 'blue'),
+          dashboardMetric('Registered students', report.registeredStudents, 'Institution-wide total', GraduationCap, 'teal'),
+          dashboardMetric('Applications', report.applications, 'Institution-wide total', ClipboardList, 'purple'),
+          dashboardMetric('Published results', report.publishedResults, 'Institution-wide total', FileTextIcon, 'amber'),
+        ],
+        queue: [],
+        queueMessage: 'Institution totals are live; role-assigned work queues are not included in the reporting API.',
+      }
+    }
+
+    return unavailableDashboardData('No trusted live summary API is currently available for this role.')
+  } catch (error) {
+    return unavailableDashboardData(
+      'Live dashboard data could not be loaded. Refresh to try again.',
+      error instanceof Error ? error.message : 'Dashboard data could not be loaded.',
+    )
   }
-  return { ...config, metrics, queue, queueMessage: 'Personal work queues are not included in the institution totals API.' }
 }
 
 export function Dashboard() {
@@ -218,7 +506,7 @@ export function Dashboard() {
   const [institutionReport, setInstitutionReport] = useState<ApiInstitutionReport | null>(null)
   const [institutionReportError, setInstitutionReportError] = useState('')
   const [institutionReportLoading, setInstitutionReportLoading] = useState(
-    role !== 'Student' && role !== 'Parent / Sponsor' && can('reports.view'),
+    role === 'Super Administrator' && can('reports.view'),
   )
   const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null)
   const [systemHealth, setSystemHealth] = useState<ApiSystemHealth | null>(null)
@@ -227,9 +515,37 @@ export function Dashboard() {
   const [recentActivity, setRecentActivity] = useState<ApiAuditEvent[]>([])
   const [recentActivityError, setRecentActivityError] = useState('')
   const [recentActivityLoading, setRecentActivityLoading] = useState(false)
+  const [roleDashboardData, setRoleDashboardData] = useState<DashboardLiveData>(() =>
+    unavailableDashboardData('Live dashboard data is loading.'),
+  )
+  const [roleDashboardError, setRoleDashboardError] = useState('')
+  const [roleDashboardLoading, setRoleDashboardLoading] = useState(Boolean(roleWorkspace))
 
   useEffect(() => {
-    if (role === 'Student' || role === 'Parent / Sponsor' || !can('reports.view')) {
+    let active = true
+    if (role === 'Super Administrator') {
+      setRoleDashboardLoading(false)
+      return () => { active = false }
+    }
+    setRoleDashboardLoading(true)
+    setRoleDashboardError('')
+    void loadRoleDashboardData(role, can)
+      .then((data) => {
+        if (!active) return
+        setRoleDashboardData(data)
+        setRoleDashboardError(data.error ?? '')
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setRoleDashboardData(unavailableDashboardData('Live dashboard data could not be loaded. Refresh to try again.'))
+        setRoleDashboardError(error instanceof Error ? error.message : 'Dashboard data could not be loaded.')
+      })
+      .finally(() => { if (active) setRoleDashboardLoading(false) })
+    return () => { active = false }
+  }, [can, refreshKey, role])
+
+  useEffect(() => {
+    if (role !== 'Super Administrator' || !can('reports.view')) {
       setInstitutionReport(null)
       setInstitutionReportError('')
       setInstitutionReportLoading(false)
@@ -288,10 +604,10 @@ export function Dashboard() {
   }, [can, refreshKey])
 
   if (roleWorkspace) {
-    const liveConfig = applyLiveRoleMetrics(role, roleWorkspace, institutionReport)
+    const liveConfig = { ...roleWorkspace, ...roleDashboardData }
     return <>
-      {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
-      <RoleDashboard role={role} config={liveConfig} loading={institutionReportLoading}
+      {roleDashboardError && <div className="dashboard-empty-state" role="alert">{roleDashboardError}</div>}
+      <RoleDashboard role={role} config={liveConfig} loading={roleDashboardLoading}
         onRefresh={() => setRefreshKey((key) => key + 1)} />
     </>
   }
@@ -398,16 +714,12 @@ export function Dashboard() {
 function buildRoleWorkspace(role: RoleName, can: (permission: Permission) => boolean): RoleWorkspaceConfig {
   const permittedModules = [...navigationItems, ...adminNavigationItems]
     .filter((item) => item.href !== '/' && can(item.permission))
-  const metrics = [
-    { label: 'Assigned modules', value: `${permittedModules.length}`, detail: 'Available to this role', icon: UsersRound, tone: 'blue' as const },
-  ]
-  const queue: RoleWorkspaceConfig['queue'] = []
 
   return {
     title: `${role} workspace`,
-    description: 'A role-specific view built from live institution totals and the modules available to this permission profile.',
-    metrics,
-    queue,
+    description: 'Live role-relevant metrics are loaded from authorized institutional APIs.',
+    metrics: [],
+    queue: [],
     actions: permittedModules.slice(0, 6).map((item) => ({ label: `Open ${item.label}`, href: item.href, permission: item.permission, icon: item.icon })),
   }
 }
@@ -417,13 +729,15 @@ function RoleDashboard({ role, config, loading, onRefresh }: { role: RoleName; c
   const actions = config.actions.filter((action) => can(action.permission))
   return <>
     <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · actor-owned metrics appear only when the server can verify their scope</span></div>
-      {can('reports.view') && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onRefresh}><RefreshCw size={13} />Refresh</Button>}
+      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onRefresh}><RefreshCw size={13} />Refresh</Button>
     </div>
     {loading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
-      {config.metrics.map((metric) => <KpiSkeleton key={metric.label} />)}
-    </section> : <section className="stats-grid">{config.metrics.map((metric) => <KpiCard key={metric.label} {...metric} />)}</section>}
+      {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
+    </section> : config.metrics.length
+      ? <section className="stats-grid">{config.metrics.map((metric) => <KpiCard key={metric.label} {...metric} />)}</section>
+      : null}
     <section className="dashboard-grid dashboard-grid-bottom role-dashboard-grid">
-      <Card className="activity-card"><div className="card-header"><div><h2>Role work queue</h2><p>Server-scoped work, not demo tasks</p></div><ShieldCheck size={18} className="header-icon" /></div>{config.queue.length ? <div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div> : <EmptyNotice className="dashboard-empty-notice">{config.queueMessage ?? 'No role-scoped queue data is available yet.'}</EmptyNotice>}</Card>
+      <Card className="activity-card"><div className="card-header"><div><h2>{role === 'Parent / Sponsor' ? 'My linked students' : 'Role work queue'}</h2><p>{role === 'Parent / Sponsor' ? 'Students who have consented to share with your account' : 'Live items from authorized role data sources'}</p></div><ShieldCheck size={18} className="header-icon" /></div>{config.queue.length ? <div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div> : <EmptyNotice className="dashboard-empty-notice">{config.queueMessage ?? 'No role-scoped queue data is available yet.'}</EmptyNotice>}</Card>
       <Card className="quick-card"><div className="card-header"><div><h2>Role actions</h2><p>Available in this workspace</p></div><Zap size={18} className="quick-bolt" /></div>{actions.length ? <div className="quick-actions">{actions.map((action) => { const ActionIcon = action.icon; return <Link className="quick-action" key={action.href} to={action.href}><span className="quick-icon"><ActionIcon size={16} /></span><span>{action.label}</span><ChevronRight size={15} className="ms-auto" /></Link> })}</div> : <EmptyNotice className="dashboard-empty-notice">{config.actionsMessage ?? 'No role actions are available yet.'}</EmptyNotice>}</Card>
     </section>
   </>

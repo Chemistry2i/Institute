@@ -46,9 +46,6 @@ export function LiveFinance({ path }: { path: string }) {
 
   if(!can('finance.view'))return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to finance records.</p></Card>
   const refresh=()=>setRefreshKey(value=>value+1)
-  const titles:Record<string,string>={'/finance':'Finance ledger overview','/finance/billing':'Fee schedules & invoices','/finance/reconciliation':'Payments & reconciliation','/finance/accounts':'Student accounts','/finance/refunds':'Refunds & adjustments'}
-  const title=titles[path]??'Finance ledger'
-
   const createSchedule=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
     const items=String(form.get('items')).split('\n').map(line=>line.trim()).filter(Boolean).map(line=>{
@@ -113,7 +110,7 @@ export function LiveFinance({ path }: { path: string }) {
 
   if(error)return <ErrorState title="Finance data unavailable" description={error} onRetry={refresh}/>
   return <section className="live-academic-page">
-    <header className="live-module-heading"><div><span className="eyebrow">Student finance</span><h1>{title}</h1><p>Balances are derived from immutable, posted ledger entries. Card details are never collected or stored.</p></div><Button variant="outline" onClick={refresh}>Refresh</Button></header>
+    <header className="live-module-heading live-module-heading-actions-only"><Button variant="outline" onClick={refresh}>Refresh</Button></header>
     {loading?(path==='/finance'?<OverviewSkeleton label="Loading finance overview"/>:<TableSkeleton rows={5} columns={5} label="Loading finance records"/>):
       path==='/finance/billing'?<>
         <Card className="live-form-card"><form onSubmit={createSchedule}><div className="live-form-heading"><strong>Create fee schedule</strong></div><div className="live-form-grid">

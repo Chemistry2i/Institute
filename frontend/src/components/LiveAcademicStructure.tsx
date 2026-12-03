@@ -20,14 +20,6 @@ const academicTabs = [
   { label: 'Calendar', href: '/academics/calendar', icon: CalendarDays },
 ]
 
-const headings: Record<string, { title: string; description: string }> = {
-  '/academics/faculties': { title: 'Faculties & schools', description: 'Organize academic units under institution-owned faculties and schools.' },
-  '/academics/departments': { title: 'Departments', description: 'Create departments under a faculty or school and manage their active status.' },
-  '/academics/programmes': { title: 'Programmes', description: 'Maintain awards and assign each programme to its responsible department.' },
-  '/academics/courses': { title: 'Course units', description: 'Maintain course units and connect each one to a programme.' },
-  '/academics/calendar': { title: 'Academic calendar', description: 'Create academic periods and designate one active period for institutional workflows.' },
-}
-
 type Props = { path: string }
 
 export function LiveAcademicStructure({ path }: Props) {
@@ -39,8 +31,6 @@ export function LiveAcademicStructure({ path }: Props) {
   const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
   const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
-  const heading = headings[path] ?? { title: 'Academic structure', description: 'Manage institution academic records.' }
-
   useEffect(() => {
     let active = true
     setLoading(true)
@@ -74,8 +64,7 @@ export function LiveAcademicStructure({ path }: Props) {
   if (!can('academics.view')) return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to academic structure.</p></Card>
 
   return <section className="live-academic-page">
-    <header className="live-module-heading">
-      <div><span className="eyebrow">Academic structure</span><h1>{heading.title}</h1><p>{heading.description}</p></div>
+    <header className="live-module-heading live-module-heading-actions-only">
       <Button variant="outline" onClick={refresh}><RefreshCw size={15} /> Refresh</Button>
     </header>
     <nav className="live-module-tabs" aria-label="Academic structure workflows">

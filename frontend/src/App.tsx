@@ -97,6 +97,8 @@ import {
   institutionDefaults,
   moduleIcons,
   moduleRows,
+  adminNavigationItems,
+  navigationItems,
   pageMeta,
   registrationItems,
   roles,
@@ -296,6 +298,10 @@ function Shell() {
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
   const isSponsorFinanceSummary = /^\/sponsor\/students\/[^/]+\/finance-summary$/.test(location.pathname)
   const isSponsorContributionLedger = /^\/sponsor\/students\/[^/]+\/sponsorship-ledger$/.test(location.pathname)
+  const routeRoots = [...navigationItems, ...adminNavigationItems]
+  const breadcrumbRoot = routeRoots
+    .filter((item) => item.href !== '/' && (location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)))
+    .sort((left, right) => right.href.length - left.href.length)[0]
   const currentMeta = location.pathname === '/'
     ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' }
     : isSponsorAcademicSummary
@@ -307,8 +313,7 @@ function Shell() {
       : pageMeta[location.pathname]
         ?? (location.pathname.startsWith('/communications/')
           ? pageMeta['/communications']
-          : pageMeta['/students'])
-
+          : { eyebrow: 'Workspace', title: 'Workspace', description: 'Open an available workspace from the navigation.' })
   useEffect(() => {
     if (!hasStaffToken()) return
     let active = true
@@ -355,10 +360,17 @@ function Shell() {
   }
 
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
     <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />
-    <main className="main-panel">
+    <main className="main-panel" id="main-content" tabIndex={-1}>
       <header className="topbar">
-        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb"><span>Workspace</span><span>/</span><strong>{currentMeta.title}</strong></div></div>
+        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
+          {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
+          {breadcrumbRoot && breadcrumbRoot.href !== location.pathname
+            ? <><NavLink to={breadcrumbRoot.href}>{breadcrumbRoot.label}</NavLink><span aria-hidden="true">/</span></>
+            : !breadcrumbRoot && location.pathname !== '/' && <><span>{currentMeta.eyebrow}</span><span aria-hidden="true">/</span></>}
+          <strong aria-current="page">{currentMeta.title}</strong>
+        </nav></div>
         <div className="topbar-actions">
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           <HelpPopover />

@@ -167,11 +167,19 @@ function SettingsPanel({ eyebrow, title, description, children }: { eyebrow: str
   </Card>
 }
 
-function SettingsActions({ isDirty, saveState, saveError, onSave, onDiscard }: { isDirty: boolean; saveState: SettingsSaveState; saveError: string; onSave: () => void; onDiscard: () => void }) {
+function SettingsActions({ isDirty, saveState, saveError, onSave, onDiscard, saveLabel = 'Save preview changes', savedMessage = 'Saved to this browser only. These values do not change TIMS operational settings.' }: {
+  isDirty: boolean
+  saveState: SettingsSaveState
+  saveError: string
+  onSave: () => void
+  onDiscard: () => void
+  saveLabel?: string
+  savedMessage?: string
+}) {
   return <>
     {saveError && <div className="settings-form-message settings-form-error" role="alert">{saveError}</div>}
-    {saveState === 'saved' && <div className="settings-form-message settings-form-success" role="status">Changes saved in this browser preview.</div>}
-    <div className="settings-actions"><Button variant="ghost" onClick={onDiscard} disabled={!isDirty || saveState === 'saving'}>Discard changes</Button><Button onClick={onSave} loading={saveState === 'saving'} disabled={!isDirty || saveState === 'saving'}>{saveState === 'saving' ? 'Saving' : 'Save changes'}</Button></div>
+    {saveState === 'saved' && <div className="settings-form-message settings-form-success" role="status">{savedMessage}</div>}
+    <div className="settings-actions"><Button variant="ghost" onClick={onDiscard} disabled={!isDirty || saveState === 'saving'}>Discard changes</Button><Button onClick={onSave} loading={saveState === 'saving'} disabled={!isDirty || saveState === 'saving'}>{saveState === 'saving' ? 'Saving' : saveLabel}</Button></div>
   </>
 }
 
@@ -319,7 +327,8 @@ function InstitutionIdentitySettings() {
       <div><span>Campuses</span><strong>{draft.campuses.length}</strong></div>
       <div><span>Accreditation status</span><strong>{institutionDefaults.accreditation}</strong></div>
     </div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={saveIdentity} onDiscard={discard} />
+    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={saveIdentity} onDiscard={discard}
+      saveLabel="Save institution details" savedMessage="Institution details saved to TIMS. The logo preview is stored in this browser only." />
   </SettingsPanel>
 }
 
@@ -406,7 +415,6 @@ function NotificationSettings() {
       { id: 'template-alert', name: 'Urgent operational alert', channel: 'In-app', subject: 'Urgent update from TIMS', active: true },
     ],
   })
-  const [testStatus, setTestStatus] = useState('')
   const channelOptions = [
     { key: 'email', label: 'Email notifications', detail: 'Operational updates and assigned tasks' },
     { key: 'inApp', label: 'In-app notifications', detail: 'Approvals, alerts, and workflow changes' },
@@ -427,12 +435,6 @@ function NotificationSettings() {
     if (value.templates.some((template) => !template.name.trim() || !template.subject.trim())) return 'Each notification template needs a name and subject.'
     return null
   }
-  const sendTest = async () => {
-    setTestStatus('Sending test preview…')
-    await new Promise((resolve) => window.setTimeout(resolve, 450))
-    setTestStatus('Test notification delivered to the current preview inbox.')
-  }
-
   return <SettingsPanel eyebrow="Workspace preferences" title="Notifications" description="Choose delivery channels, operational categories, recipients, templates, and quiet hours.">
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Delivery channels</h3><p>Select where operational updates should be delivered.</p></div></div>
       <div className="notification-preferences">{channelOptions.map((option) => <label className="notification-preference" key={option.key}><span><strong>{option.label}</strong><small>{option.detail}</small></span><input type="checkbox" checked={draft.channels[option.key]} onChange={(event) => setDraft((current) => ({ ...current, channels: { ...current.channels, [option.key]: event.target.checked } }))} /></label>)}</div>
@@ -442,8 +444,8 @@ function NotificationSettings() {
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Message templates</h3><p>Preview approved message subjects and channel routing.</p></div></div><div className="settings-template-list">{draft.templates.map((template) => <div className="settings-template-row" key={template.id}><label>Template name<input value={template.name} onChange={(event) => setDraft((current) => ({ ...current, templates: current.templates.map((item) => item.id === template.id ? { ...item, name: event.target.value } : item) }))} /></label><label>Channel<select value={template.channel} onChange={(event) => setDraft((current) => ({ ...current, templates: current.templates.map((item) => item.id === template.id ? { ...item, channel: event.target.value } : item) }))}><option>Email</option><option>SMS</option><option>In-app</option></select></label><label>Subject<input value={template.subject} onChange={(event) => setDraft((current) => ({ ...current, templates: current.templates.map((item) => item.id === template.id ? { ...item, subject: event.target.value } : item) }))} /></label></div>)}</div></div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Quiet hours</h3><p>Urgent system alerts are not affected.</p></div></div><div className="identity-fields"><label>Start time<input type="time" value={draft.quietStart} onChange={(event) => setDraft((current) => ({ ...current, quietStart: event.target.value }))} /></label><label>End time<input type="time" value={draft.quietEnd} onChange={(event) => setDraft((current) => ({ ...current, quietEnd: event.target.value }))} /></label></div></div>
-    <div className="settings-actions"><Button variant="outline" onClick={() => void sendTest()}><Mail size={14} /> Send test notification</Button></div>
-    {testStatus && <div className="settings-form-message settings-form-success" role="status">{testStatus}</div>}
+    <div className="settings-actions"><Button variant="outline" disabled title="Connect a notification delivery service to enable a real test."><Mail size={14} /> Test send unavailable</Button></div>
+    <div className="settings-footnote"><Mail size={15} /><span>Test delivery is disabled until a notification service is connected. Saving these preferences updates this browser preview only.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
   </SettingsPanel>
 }
@@ -610,19 +612,10 @@ function IntegrationSettings() {
       { id: 'payments', name: 'Payment gateway', category: 'Finance', enabled: false, endpoint: '', mode: 'Test' },
     ],
   })
-  const [testing, setTesting] = useState<string[]>([])
-  const [testResults, setTestResults] = useState<Record<string, string>>({})
   const updateConnector = (id: string, key: 'enabled' | 'endpoint' | 'mode', value: string | boolean) => setDraft((current) => ({
     ...current,
     connectors: current.connectors.map((connector) => connector.id === id ? { ...connector, [key]: value } : connector),
   }))
-  const testConnection = async (id: string) => {
-    setTesting((current) => [...current, id])
-    await new Promise((resolve) => window.setTimeout(resolve, 600))
-    const connector = draft.connectors.find((item) => item.id === id)
-    setTesting((current) => current.filter((value) => value !== id))
-    setTestResults((current) => ({ ...current, [id]: connector?.endpoint ? 'Connection test passed in preview.' : 'Add an endpoint before testing this connector.' }))
-  }
   const validate = (value: typeof draft) => {
     for (const connector of value.connectors.filter((item) => item.enabled)) {
       if (!connector.endpoint.trim()) return `${connector.name} needs an endpoint before it can be enabled.`
@@ -640,8 +633,7 @@ function IntegrationSettings() {
     <div className="integration-list">{draft.connectors.map((connector) => <section className="integration-card" key={connector.id}>
       <div className="integration-heading"><div><div className="eyebrow">{connector.category}</div><h3>{connector.name}</h3></div><label className="settings-inline-toggle"><input type="checkbox" checked={connector.enabled} onChange={(event) => updateConnector(connector.id, 'enabled', event.target.checked)} /> Enabled</label></div>
       <div className="identity-fields"><label>HTTPS endpoint<input type="url" placeholder="https://service.institution.ac.ug/api" value={connector.endpoint} onChange={(event) => updateConnector(connector.id, 'endpoint', event.target.value)} /></label><label>Environment<select value={connector.mode} onChange={(event) => updateConnector(connector.id, 'mode', event.target.value)}><option>Live preview</option><option>Test</option><option>Disabled</option></select></label></div>
-      <div className="integration-actions"><Button variant="outline" size="sm" loading={testing.includes(connector.id)} onClick={() => void testConnection(connector.id)}><PlugZap size={14} /> Test connection</Button><Badge tone={connector.enabled ? 'success' : 'neutral'}>{connector.enabled ? 'Enabled' : 'Disabled'}</Badge></div>
-      {testResults[connector.id] && <p className="integration-test-result" role="status">{testResults[connector.id]}</p>}
+      <div className="integration-actions"><Button variant="outline" size="sm" disabled title="Connect an integration service to enable a live test."><PlugZap size={14} /> Test unavailable</Button><Badge tone={connector.enabled ? 'success' : 'neutral'}>{connector.enabled ? 'Enabled' : 'Disabled'}</Badge></div>
     </section>)}</div>
     <div className="settings-footnote"><PlugZap size={15} /><span>Connection checks are simulated. API credentials should be stored in a secured backend vault, never in browser storage.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
@@ -759,6 +751,7 @@ function RoleSettings() {
     <div className="settings-role-list">{visibleRoles.map((roleTemplate) => <button type="button" className={`settings-role-row ${roleTemplate.name === activeRole ? 'selected' : ''}`} key={roleTemplate.name} onClick={() => setRole(roleTemplate.name)}><span className="role-avatar" style={{ background: roleTemplate.color }}>{roleTemplate.shortName}</span><span><strong>{roleTemplate.name}</strong><small>{roleTemplate.description}</small></span><Badge tone={roleTemplate.name === activeRole ? 'success' : 'neutral'}>{roleTemplate.permissions.length} grants</Badge></button>)}</div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Permission comparison</h3><p>{primaryTemplate.name} compared with {comparedTemplate.name}</p></div></div><div className="settings-permission-matrix"><div className="settings-permission-row settings-permission-header"><strong>Module permission</strong><strong>{primaryTemplate.shortName}</strong><strong>{comparedTemplate.shortName}</strong></div>{permissionItems.map((item) => <div className="settings-permission-row" key={item.permission}><span>{item.label}</span><span>{primaryTemplate.permissions.includes(item.permission) ? 'Granted' : 'Not granted'}</span><span>{comparedTemplate.permissions.includes(item.permission) ? 'Granted' : 'Not granted'}</span></div>)}</div></div>
     <div className="permission-note"><CircleHelp size={16} /><span>Permission checks are active in the frontend preview. API authorization should enforce the same access boundaries.</span></div>
-    <div className="settings-actions"><Button onClick={() => navigate('/users')}>Open users & roles</Button><Button variant="outline" onClick={() => toast.success('Access review task created in this preview.')}>Request access review</Button></div>
+    <div className="settings-actions"><Button onClick={() => navigate('/users')}>Open users & roles</Button><Button variant="outline" disabled title="Access review requests are not connected to a server workflow.">Access review unavailable</Button></div>
+    <div className="settings-footnote"><CircleHelp size={15} /><span>Access review requests are not submitted to the server from this preview.</span></div>
   </SettingsPanel>
 }
