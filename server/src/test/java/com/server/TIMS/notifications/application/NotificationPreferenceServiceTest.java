@@ -5,10 +5,12 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.notifications.api.NotificationPreferenceDtos;
 import com.server.TIMS.notifications.domain.NotificationPreference;
+import com.server.TIMS.notifications.repository.NotificationCategoryPreferenceRepository;
 import com.server.TIMS.notifications.repository.NotificationPreferenceRepository;
 import com.server.TIMS.security.TenantContext;
-import com.server.TIMS.student.application.CurrentStudentProvider;
-import com.server.TIMS.student.domain.Student;
+import com.server.TIMS.security.TenantUserDetails;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,15 +25,17 @@ import static org.mockito.Mockito.when;
 
 class NotificationPreferenceServiceTest {
     private final NotificationPreferenceRepository preferences = mock(NotificationPreferenceRepository.class);
+    private final NotificationCategoryPreferenceRepository categoryPreferences =
+        mock(NotificationCategoryPreferenceRepository.class);
     private final UserAccountRepository accounts = mock(UserAccountRepository.class);
-    private final CurrentStudentProvider currentStudent = mock(CurrentStudentProvider.class);
     private final AuditService audit = mock(AuditService.class);
     private final NotificationPreferenceService service =
-        new NotificationPreferenceService(preferences, accounts, currentStudent, audit);
+        new NotificationPreferenceService(preferences, categoryPreferences, accounts, audit);
 
     @AfterEach
     void clearTenant() {
         TenantContext.clear();
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -39,11 +43,12 @@ class NotificationPreferenceServiceTest {
         UUID institutionId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         TenantContext.setInstitutionId(institutionId);
-        Student student = mock(Student.class);
-        when(student.getAccountId()).thenReturn(accountId);
-        when(currentStudent.currentStudent()).thenReturn(student);
+        authenticate(accountId, institutionId);
+        when(accounts.findByIdAndInstitutionId(accountId, institutionId)).thenReturn(Optional.of(mock(UserAccount.class)));
         when(preferences.findByInstitutionIdAndRecipientUserId(institutionId, accountId))
             .thenReturn(Optional.empty());
+        when(categoryPreferences.findAllByInstitutionIdAndRecipientUserIdOrderByCategoryAsc(institutionId, accountId))
+            .thenReturn(java.util.List.of());
 
         NotificationPreferenceDtos.Response response = service.current();
 
@@ -57,9 +62,7 @@ class NotificationPreferenceServiceTest {
         UUID institutionId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         TenantContext.setInstitutionId(institutionId);
-        Student student = mock(Student.class);
-        when(student.getAccountId()).thenReturn(accountId);
-        when(currentStudent.currentStudent()).thenReturn(student);
+        authenticate(accountId, institutionId);
         UserAccount account = mock(UserAccount.class);
         when(account.getId()).thenReturn(accountId);
         when(accounts.findByIdAndInstitutionIdForUpdate(accountId, institutionId))
@@ -68,6 +71,8 @@ class NotificationPreferenceServiceTest {
             .thenReturn(Optional.empty());
         when(preferences.save(any(NotificationPreference.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
+        when(categoryPreferences.findAllByInstitutionIdAndRecipientUserIdOrderByCategoryAsc(institutionId, accountId))
+            .thenReturn(java.util.List.of());
 
         NotificationPreferenceDtos.Response response =
             service.update(new NotificationPreferenceDtos.UpdateRequest(false));
@@ -76,6 +81,13 @@ class NotificationPreferenceServiceTest {
         assertThat(response.recipientUserId()).isEqualTo(accountId);
         assertThat(response.updatedAt()).isNotNull();
         verify(audit).record(accountId, "UPDATE", "NOTIFICATION_PREFERENCES", accountId.toString(),
-            "Email notification preference updated");
+            "Notification channel and category preferences updated");
+    }
+
+    private void authenticate(UUID accountId, UUID institutionId) {
+        TenantUserDetails principal = new TenantUserDetails(accountId, institutionId,
+            "user@example.test", "password", true, java.util.List.of());
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 }

@@ -179,6 +179,8 @@ export interface KpiMetric {
 
 export const navigationItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
+  { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
   { label: 'Admissions', href: '/admissions', icon: ClipboardList, permission: 'admissions.view', badge: '24' },
   { label: 'Student management', href: '/students', icon: UsersRound, permission: 'students.view' },
   { label: 'Academic structure', href: '/academics', icon: BookOpen, permission: 'academics.view' },
@@ -203,6 +205,8 @@ export const navigationItems: NavigationItem[] = [
 
 export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
+  { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
   { label: 'My registrations', href: '/student/registrations', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
@@ -210,11 +214,12 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'My uploads', href: '/student/uploads', icon: UploadCloud, permission: 'student:self:documents' },
   { label: 'Sponsor relationships', href: '/student/sponsors', icon: UsersRound, permission: 'student:sponsor:self:manage' },
   { label: 'My profile', href: '/student/profile', icon: UserRound, permission: 'student:self:profile:read' },
-  { label: 'Notification preferences', href: '/student/notifications', icon: Bell, permission: 'communications:self:preferences' },
 ]
 
 export const sponsorSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
+  { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
   { label: 'My linked students', href: '/sponsor/students', icon: UsersRound, permission: 'student:sponsor:self:read' },
 ]
 
@@ -356,9 +361,8 @@ export const graduationItems = [
 
 export const communicationsItems = [
   { label: 'Overview', href: '/communications', icon: LayoutDashboard, description: 'Review announcements, templates, campaigns, and delivery status.' },
-  { label: 'Announcements', href: '/communications/announcements', icon: ClipboardList, description: 'Draft and publish audience-targeted institutional announcements.' },
   { label: 'Message templates', href: '/communications/templates', icon: FileText, description: 'Maintain approved templates for email, SMS, and in-app notices.' },
-  { label: 'Campaigns', href: '/communications/campaigns', icon: UsersRound, description: 'Schedule controlled communications for selected audiences.' },
+  { label: 'Compose & schedules', href: '/communications/campaigns', icon: UsersRound, description: 'Send messages and manage recurring schedules.' },
   { label: 'Delivery logs', href: '/communications/delivery', icon: ChartNoAxesCombined, description: 'Monitor delivery, failures, retries, and recipient responses.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
@@ -651,7 +655,9 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/uploads': { eyebrow: 'My documents', title: 'Uploaded documents', description: 'Upload your own documents and track verification status and reviewer feedback.' },
   '/student/sponsors': { eyebrow: 'My account', title: 'Sponsor relationships', description: 'Request sponsor links and manage the consent you have granted.' },
   '/sponsor/students': { eyebrow: 'Sponsor access', title: 'My linked students', description: 'View student identities that have explicitly consented to share with your account.' },
-  '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose whether institutional email notifications may be queued for your account.' },
+  '/student/notifications': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose which notification channels and categories may reach your account.' },
+  '/notifications/inbox': { eyebrow: 'My account', title: 'Notification inbox', description: 'Review in-app notices delivered to your account and manage read status.' },
+  '/notifications/preferences': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose which channels and notification categories may reach your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },
   '/admissions/application-pipeline': { eyebrow: 'Admissions office', title: 'Application pipeline', description: 'Follow applicants from submission through review and decision stages.' },
@@ -709,6 +715,9 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/welfare': { eyebrow: 'Student support', title: 'Student welfare', description: 'Coordinate restricted support cases, appointments, and follow-up tasks.' },
   '/graduation': { eyebrow: 'Completion & alumni', title: 'Graduation & alumni', description: 'Review academic, financial, and library clearance before graduation.' },
   '/communications': { eyebrow: 'Institution communications', title: 'Communications', description: 'Create announcements, templates, and controlled notification campaigns.' },
+  '/communications/templates': { eyebrow: 'Institution communications', title: 'Notification templates', description: 'Maintain reusable message content, variables, and category classifications.' },
+  '/communications/campaigns': { eyebrow: 'Institution communications', title: 'Compose & schedule', description: 'Send channel-specific notices or create recurring notification schedules.' },
+  '/communications/delivery': { eyebrow: 'Institution communications', title: 'Delivery history', description: 'Inspect recipient-level channel status, audit details, and retry failed deliveries.' },
   '/quality': { eyebrow: 'Quality assurance', title: 'Quality assurance', description: 'Track evaluations, programme performance, surveys, and improvement actions.' },
   '/procurement': { eyebrow: 'Operations', title: 'Procurement & inventory', description: 'Coordinate suppliers, requisitions, stock movements, and institutional assets.' },
   '/administration': { eyebrow: 'Platform governance', title: 'System administration & audit', description: 'Monitor health, audit events, jobs, integrations, imports, and operational controls.' },

@@ -20,6 +20,9 @@ public class NotificationPreference extends InstitutionScopedEntity {
     @Column(name = "email_enabled", nullable = false)
     private boolean emailEnabled = true;
 
+    @Column(name = "sms_enabled", nullable = false)
+    private boolean smsEnabled;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
@@ -32,10 +35,16 @@ public class NotificationPreference extends InstitutionScopedEntity {
 
     public UUID getRecipientUserId() { return recipientUserId; }
     public boolean isEmailEnabled() { return emailEnabled; }
+    public boolean isSmsEnabled() { return smsEnabled; }
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setEmailEnabled(boolean emailEnabled) {
         this.emailEnabled = emailEnabled;
+        this.updatedAt = Instant.now();
+    }
+
+    public void setSmsEnabled(boolean smsEnabled) {
+        this.smsEnabled = smsEnabled;
         this.updatedAt = Instant.now();
     }
 }

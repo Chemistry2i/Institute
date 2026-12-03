@@ -6,6 +6,8 @@ import { Button, Card, Skeleton } from './ui'
 export function StudentNotificationPreferencesPage() {
   const [preferences, setPreferences] = useState<ApiNotificationPreferences | null>(null)
   const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null)
+  const [smsEnabled, setSmsEnabled] = useState<boolean | null>(null)
+  const [categories, setCategories] = useState<ApiNotificationPreferences['categories']>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -16,11 +18,13 @@ export function StudentNotificationPreferencesPage() {
     let active = true
     setLoading(true)
     setLoadError('')
-    void admissionsApi.myNotificationPreferences()
+    void admissionsApi.notificationPreferences()
       .then((response) => {
         if (!active) return
         setPreferences(response)
         setEmailEnabled(response.emailEnabled)
+        setSmsEnabled(response.smsEnabled)
+        setCategories(response.categories)
       })
       .catch((error: unknown) => {
         if (active) setLoadError(error instanceof Error ? error.message : 'Notification preferences could not be loaded.')
@@ -31,13 +35,15 @@ export function StudentNotificationPreferencesPage() {
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (emailEnabled === null || saving) return
+    if (emailEnabled === null || smsEnabled === null || saving) return
     setSaving(true)
     setSaveError('')
     try {
-      const updated = await admissionsApi.updateMyNotificationPreferences({ emailEnabled })
+      const updated = await admissionsApi.updateNotificationPreferences({ emailEnabled, smsEnabled, categories })
       setPreferences(updated)
       setEmailEnabled(updated.emailEnabled)
+      setSmsEnabled(updated.smsEnabled)
+      setCategories(updated.categories)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Notification preferences could not be saved.')
     } finally {
@@ -45,7 +51,10 @@ export function StudentNotificationPreferencesPage() {
     }
   }
 
-  const isDirty = emailEnabled !== null && emailEnabled !== preferences?.emailEnabled
+  const isDirty = emailEnabled !== null && smsEnabled !== null
+    && (emailEnabled !== preferences?.emailEnabled
+      || smsEnabled !== preferences?.smsEnabled
+      || JSON.stringify(categories) !== JSON.stringify(preferences?.categories))
 
   if (loading) {
     return <Card className="settings-card" role="status" aria-label="Loading notification preferences">
@@ -70,8 +79,8 @@ export function StudentNotificationPreferencesPage() {
 
   return <Card className="settings-card">
     <div className="settings-card-heading">
-      <div><div className="eyebrow">My account</div><h2>Email notifications</h2>
-        <p>Choose whether institutional email notifications may be queued for your account.</p>
+      <div>      <div className="eyebrow">My account</div><h2>Notification preferences</h2>
+        <p>Choose which channels and notification categories may reach your account. In-app notices remain available in your inbox.</p>
       </div>
       <span className="settings-preview-mark"><Mail size={18} /></span>
     </div>
@@ -79,11 +88,32 @@ export function StudentNotificationPreferencesPage() {
       <div className="settings-toggle-list">
         <label className="settings-toggle-row">
           <span><strong>Allow email notifications</strong>
-            <small>When disabled, new notifications and staff-triggered retries are blocked for your account.</small>
+            <small>Disable to stop all institutional email notifications.</small>
           </span>
           <input type="checkbox" checked={emailEnabled} disabled={saving}
             onChange={(event) => setEmailEnabled(event.target.checked)} />
         </label>
+        <label className="settings-toggle-row">
+          <span><strong>Allow SMS notifications</strong>
+            <small>SMS is off until you opt in. Staff must have a valid mobile number for delivery.</small>
+          </span>
+          <input type="checkbox" checked={smsEnabled ?? false} disabled={saving}
+            onChange={(event) => setSmsEnabled(event.target.checked)} />
+        </label>
+      </div>
+      <div className="table-responsive">
+        <table className="data-table">
+          <thead><tr><th>Category</th><th>Email</th><th>SMS</th></tr></thead>
+          <tbody>{categories.map((preference) => <tr key={preference.category}>
+            <td>{preference.category.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())}</td>
+            <td><input type="checkbox" aria-label={`${preference.category} email notifications`} checked={preference.emailEnabled}
+              disabled={saving || !emailEnabled} onChange={(event) => setCategories((current) => current.map((row) =>
+                row.category === preference.category ? { ...row, emailEnabled: event.target.checked } : row))} /></td>
+            <td><input type="checkbox" aria-label={`${preference.category} SMS notifications`} checked={preference.smsEnabled}
+              disabled={saving || !smsEnabled} onChange={(event) => setCategories((current) => current.map((row) =>
+                row.category === preference.category ? { ...row, smsEnabled: event.target.checked } : row))} /></td>
+          </tr>)}</tbody>
+        </table>
       </div>
       {updatedLabel && <p>Last updated {updatedLabel}</p>}
       {saveError && <div className="settings-form-message settings-form-error" role="alert">{saveError}</div>}

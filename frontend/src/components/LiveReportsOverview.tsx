@@ -90,6 +90,7 @@ export function LiveReportsOverview() {
     try {
       const result = await admissionsApi.createNotification({
         recipient: String(form.get('recipient')).trim(),
+        channels: ['EMAIL'],
         subject: String(form.get('subject')).trim(),
         body: String(form.get('body')).trim(),
       })

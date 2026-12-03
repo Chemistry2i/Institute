@@ -1,0 +1,37 @@
+package com.server.TIMS.notifications.application;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.stereotype.Component;
+
+@Component
+public class EmailNotificationSender {
+    private final ObjectProvider<JavaMailSender> mailSenders;
+    private final String fromAddress;
+
+    public EmailNotificationSender(ObjectProvider<JavaMailSender> mailSenders,
+                                  @Value("${app.mail.from:no-reply@tims.local}") String fromAddress) {
+        this.mailSenders = mailSenders;
+        this.fromAddress = fromAddress;
+    }
+
+    public void send(String recipient, String subject, String body) {
+        JavaMailSender sender = mailSenders.getIfAvailable();
+        if (sender == null) {
+            throw new NotificationDeliveryException("SMTP email delivery is not configured", false);
+        }
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(fromAddress);
+        message.setTo(recipient);
+        message.setSubject(subject);
+        message.setText(body);
+        try {
+            sender.send(message);
+        } catch (MailException exception) {
+            throw new NotificationDeliveryException("SMTP rejected the notification", true, exception);
+        }
+    }
+}

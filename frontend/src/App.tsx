@@ -49,6 +49,8 @@ import { StudentFinancePage } from './components/StudentFinance'
 import { StudentOfficialDocumentsPage } from './components/StudentOfficialDocuments'
 import { StudentDocumentUploadsPage } from './components/StudentDocumentUploads'
 import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
+import { NotificationInboxPage } from './components/NotificationInbox'
+import { NotificationsWorkspace } from './components/NotificationsWorkspace'
 import {
   StudentSponsorRelationshipsPage,
   SponsorStudentAcademicSummaryPage,
@@ -285,7 +287,10 @@ function Shell() {
         ? { eyebrow: 'Sponsor access', title: 'Student balance and payment history', description: 'Review finance records shared through an active, consented relationship.' }
       : isSponsorContributionLedger
         ? { eyebrow: 'Sponsor access', title: 'My sponsorship contributions', description: 'Review receipts recorded as paid by your sponsor account.' }
-      : pageMeta[location.pathname] ?? pageMeta['/students']
+      : pageMeta[location.pathname]
+        ?? (location.pathname.startsWith('/communications/')
+          ? pageMeta['/communications']
+          : pageMeta['/students'])
 
   useEffect(() => {
     if (!hasStaffToken()) return
@@ -461,6 +466,9 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/sponsor/students/:studentId/sponsorship-ledger" element={<SponsorStudentContributionLedgerPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
     <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
+    <Route path="/notifications/inbox" element={<NotificationInboxPage />} />
+    <Route path="/notifications/preferences" element={<StudentNotificationPreferencesPage />} />
+    <Route path="/communications/*" element={<NotificationsWorkspace />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
@@ -477,7 +485,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
       : location.pathname === '/administration/audit-log'
         ? <AuditLogPage />
         : <OperationalModuleRoute basePath="/administration" items={administrationItems} />} />
-    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff')
+    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
     <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />

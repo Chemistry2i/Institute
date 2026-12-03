@@ -34,6 +34,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/openapi/**", "/swagger-ui/**", "/swagger-ui.html",
                     "/admissions/catalog/**", "/admissions/portal/**")
                 .permitAll()
+                .requestMatchers(HttpMethod.POST, "/notifications/providers/africastalking/delivery-report").permitAll()
                 .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

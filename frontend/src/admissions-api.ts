@@ -338,12 +338,36 @@ export type ApiInstitutionReport = {
   admissionsByStage:Record<string, number>
 }
 export type ApiNotification = {
-  id:string; recipientUserId:string|null; recipient:string; subject:string; body:string
+  id:string; recipientUserId:string|null; recipient:string|null; recipientPhone:string|null
+  subject:string; body:string; category:'ACADEMIC'|'ADMISSIONS'|'FINANCE'|'DOCUMENTS'|'SECURITY'|'GENERAL'
   status:'QUEUE'|'SENT'|'FAILED'; attemptCount:number; lastError:string|null
-  nextAttemptAt:string|null; sentAt:string|null; createdAt:string
+  nextAttemptAt:string|null; sentAt:string|null; createdAt:string; readAt:string|null; scheduledAt:string|null
+  deliveries:ApiNotificationDelivery[]
+}
+export type ApiNotificationDelivery = {
+  id:string; channel:'EMAIL'|'SMS'; recipientAddress:string
+  status:'QUEUE'|'PROCESSING'|'SENT'|'DELIVERED'|'FAILED'; attemptCount:number; lastError:string|null
+  nextAttemptAt:string|null; sentAt:string|null; deliveredAt:string|null; providerMessageId:string|null; createdAt:string
+}
+export type ApiNotificationTemplate = {
+  id:string; templateKey:string; name:string
+  category:ApiNotification['category']; subjectTemplate:string; bodyTemplate:string
+  allowedVariables:string[]; active:boolean; createdAt:string; updatedAt:string
+}
+export type ApiNotificationSchedule = {
+  id:string; templateId:string; recipientEmail:string|null; recipientPhone:string|null
+  emailEnabled:boolean; smsEnabled:boolean; nextRunAt:string
+  frequency:'ONCE'|'DAILY'|'WEEKLY'|'MONTHLY'; endsAt:string|null; active:boolean
+  lastRunAt:string|null; createdAt:string
+}
+export type ApiNotificationDeliveryHistory = {
+  notification:ApiNotification; deliveries:ApiNotificationDelivery[]
+  auditEvents:Array<{id:string;actorUserId:string|null;action:string;details:string;occurredAt:string}>
 }
 export type ApiNotificationPreferences = {
-  recipientUserId:string; emailEnabled:boolean; updatedAt:string|null
+  recipientUserId:string; emailEnabled:boolean; smsEnabled:boolean
+  categories:Array<{category:ApiNotification['category'];emailEnabled:boolean;smsEnabled:boolean}>
+  updatedAt:string|null
 }
 export type ApiLibraryCatalogue = {
   id: string
@@ -1140,11 +1164,59 @@ export const admissionsApi = {
   notifications() {
     return request<ApiNotification[]>('/notifications')
   },
-  createNotification(payload:{recipient:string;subject:string;body:string}) {
+  createNotification(payload:{
+    templateId?:string;recipient?:string;phone?:string;channels:Array<'EMAIL'|'SMS'>
+    variables?:Record<string,string>;scheduledAt?:string;subject?:string;body?:string
+  }) {
     return request<ApiNotification>('/notifications',{method:'POST',body:JSON.stringify(payload)})
   },
   retryNotification(id:string) {
     return request<ApiNotification>(`/notifications/${encodeURIComponent(id)}/retry`,{method:'POST'})
+  },
+  notificationTemplates() {
+    return request<ApiNotificationTemplate[]>('/notifications/templates')
+  },
+  createNotificationTemplate(payload:Omit<ApiNotificationTemplate,'id'|'active'|'createdAt'|'updatedAt'>) {
+    return request<ApiNotificationTemplate>('/notifications/templates',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateNotificationTemplate(id:string,payload:Omit<ApiNotificationTemplate,'id'|'active'|'createdAt'|'updatedAt'>) {
+    return request<ApiNotificationTemplate>(`/notifications/templates/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  setNotificationTemplateActive(id:string,active:boolean) {
+    return request<ApiNotificationTemplate>(`/notifications/templates/${encodeURIComponent(id)}/active?active=${active}`,{method:'PATCH'})
+  },
+  notificationSchedules() {
+    return request<ApiNotificationSchedule[]>('/notifications/schedules')
+  },
+  createNotificationSchedule(payload:{
+    templateId:string;recipient?:string;phone?:string;emailEnabled:boolean;smsEnabled:boolean
+    variables:Record<string,string>;startsAt:string;frequency:ApiNotificationSchedule['frequency'];endsAt?:string
+  }) {
+    return request<ApiNotificationSchedule>('/notifications/schedules',{method:'POST',body:JSON.stringify(payload)})
+  },
+  cancelNotificationSchedule(id:string) {
+    return request<ApiNotificationSchedule>(`/notifications/schedules/${encodeURIComponent(id)}`,{method:'DELETE'})
+  },
+  notificationDeliveryHistory(id:string) {
+    return request<ApiNotificationDeliveryHistory>(`/notifications/${encodeURIComponent(id)}/history`)
+  },
+  myNotifications() {
+    return request<ApiNotification[]>('/notifications/me')
+  },
+  myUnreadNotificationCount() {
+    return request<number>('/notifications/me/unread-count')
+  },
+  setNotificationRead(id:string,read:boolean) {
+    return request<ApiNotification>(`/notifications/me/${encodeURIComponent(id)}/read?read=${read}`,{method:'PATCH'})
+  },
+  notificationPreferences() {
+    return request<ApiNotificationPreferences>('/notifications/me/preferences')
+  },
+  updateNotificationPreferences(payload:{
+    emailEnabled?:boolean;smsEnabled?:boolean
+    categories?:Array<{category:ApiNotification['category'];emailEnabled:boolean;smsEnabled:boolean}>
+  }) {
+    return request<ApiNotificationPreferences>('/notifications/me/preferences',{method:'PUT',body:JSON.stringify(payload)})
   },
   myNotificationPreferences() {
     return request<ApiNotificationPreferences>('/students/me/notification-preferences')
