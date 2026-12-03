@@ -68,6 +68,7 @@ public final class NotificationDtos {
     public record DeliveryHistoryResponse(Response notification, List<DeliveryResponse> deliveries,
                                           List<AuditEventResponse> auditEvents) {}
 
-    public record AuditEventResponse(UUID id, UUID actorUserId, String action, String details, Instant occurredAt) {}
+    public record AuditEventResponse(UUID id, UUID actorUserId, String actorName, String action,
+                                     String details, Instant occurredAt) {}
 
 }

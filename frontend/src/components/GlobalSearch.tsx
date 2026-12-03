@@ -103,7 +103,7 @@ function pageResult(item: SearchPageSource): SearchResult {
   return {
     key: `page:${item.href}`,
     label: item.label,
-    detail: item.description ?? item.href,
+    detail: item.description ?? 'Open this workspace',
     href: item.href,
     icon: item.icon,
     category: 'Page',
@@ -125,7 +125,7 @@ function searchPageSources(visibleRoots: NavigationItem[]): SearchPageSource[] {
 function toPageResults(pages: SearchPageSource[], query: string): SearchResult[] {
   const normalized = query.trim().toLowerCase()
   return pages
-    .filter((page) => !normalized || `${page.label} ${page.description ?? ''} ${page.href}`.toLowerCase().includes(normalized))
+    .filter((page) => !normalized || `${page.label} ${page.description ?? ''}`.toLowerCase().includes(normalized))
     .slice(0, 7)
     .map(pageResult)
 }
@@ -264,10 +264,10 @@ export function GlobalSearch() {
 
   return <div className={`global-search-shell ${open ? 'global-search-open' : ''}`} ref={rootRef}>
     {open && <button type="button" className="global-search-backdrop" aria-label="Close global search" onClick={() => setOpen(false)} />}
-    <button type="button" className="global-search-mobile-trigger icon-button" aria-label="Open global search" onClick={() => {
+    <button type="button" className="global-search-mobile-trigger" aria-label="Open global search" onClick={() => {
       setOpen(true)
       window.setTimeout(() => inputRef.current?.focus(), 0)
-    }}><Search size={19} /></button>
+    }}>Search</button>
     <form className="topbar-search global-search-field" role="search" onSubmit={submitSearch}>
       <Search size={17} aria-hidden="true" />
       <input ref={inputRef} value={query} aria-label="Search pages and accessible records" aria-expanded={open}

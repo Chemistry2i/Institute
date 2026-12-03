@@ -300,6 +300,10 @@ export function Dashboard() {
   const registeredStudents = institutionReport?.registeredStudents ?? 0
   const activeRate = totalStudents > 0 ? Math.min(100, Math.round(activeStudents / totalStudents * 100)) : 0
   const registrationRate = totalStudents > 0 ? Math.min(100, Math.round(registeredStudents / totalStudents * 100)) : 0
+  const studentChange = periodChange(institutionReport?.changes?.students)
+  const activeStudentChange = periodChange(institutionReport?.changes?.activeStudents)
+  const applicationChange = periodChange(institutionReport?.changes?.applications)
+  const registrationChange = periodChange(institutionReport?.changes?.registeredStudents)
   const admissionStages = Object.entries(institutionReport?.admissionsByStage ?? {})
     .sort((left, right) => right[1] - left[1])
   const quickLinks = [
@@ -318,10 +322,14 @@ export function Dashboard() {
     {institutionReportLoading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
       {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
     </section> : <section className="stats-grid">
-      <KpiCard label="Total students" value={institutionReport ? `${institutionReport.students.toLocaleString()}` : '—'} detail={`${institutionReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound} />
-      <KpiCard label="Active students" value={institutionReport ? `${institutionReport.activeStudents.toLocaleString()}` : '—'} detail="Current active records" tone="teal" icon={ShieldCheck} change={institutionReport && totalStudents ? `${activeRate}% of total` : undefined} />
-      <KpiCard label="Applications" value={institutionReport ? `${institutionReport.applications}` : '—'} detail="Current institution-wide records" tone="purple" icon={ClipboardList} />
-      <KpiCard label="Registered students" value={institutionReport ? `${institutionReport.registeredStudents.toLocaleString()}` : '—'} detail="With active course registrations" tone="amber" icon={GraduationCap} change={institutionReport && totalStudents ? `${registrationRate}% of total` : undefined} />
+      <KpiCard label="Total students" value={institutionReport ? `${institutionReport.students.toLocaleString()}` : '—'} detail={`${institutionReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound}
+        change={studentChange?.value} changeDirection={studentChange?.direction} changeContext="new student records vs previous 30 days" />
+      <KpiCard label="Active students" value={institutionReport ? `${institutionReport.activeStudents.toLocaleString()}` : '—'} detail="Current active records" tone="teal" icon={ShieldCheck}
+        change={activeStudentChange?.value} changeDirection={activeStudentChange?.direction} changeContext="net active-status changes vs previous 30 days" />
+      <KpiCard label="Applications" value={institutionReport ? `${institutionReport.applications}` : '—'} detail="Current institution-wide records" tone="purple" icon={ClipboardList}
+        change={applicationChange?.value} changeDirection={applicationChange?.direction} changeContext="applications vs previous 30 days" />
+      <KpiCard label="Registered students" value={institutionReport ? `${institutionReport.registeredStudents.toLocaleString()}` : '—'} detail="With active course registrations" tone="amber" icon={GraduationCap}
+        change={registrationChange?.value} changeDirection={registrationChange?.direction} changeContext="course registration actions vs previous 30 days" />
     </section>}
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card dashboard-snapshot-card">
@@ -375,7 +383,7 @@ export function Dashboard() {
         {recentActivityLoading ? <div className="dashboard-activity-list" role="status" aria-label="Loading recent activity" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <Skeleton className="dashboard-activity-skeleton" key={index} />)}</div>
           : recentActivityError ? <div className="dashboard-empty-state" role="alert">{recentActivityError}</div>
             : recentActivity.length ? <div className="dashboard-activity-list">{recentActivity.map((event) => <div className="dashboard-activity-row" key={event.id}>
-              <span className="dashboard-activity-dot" /><span><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {new Date(event.occurredAt).toLocaleString()}</small></span>
+              <span className="dashboard-activity-dot" /><span><strong>{event.actorName} · {event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {new Date(event.occurredAt).toLocaleString()}</small></span>
             </div>)}</div>
               : <EmptyNotice className="dashboard-empty-notice">{can('audit.read') || can('administration.manage') ? 'No recent audit events were found.' : 'Recent audit activity is available only to roles with audit access.'}</EmptyNotice>}
       </Card>
@@ -423,4 +431,16 @@ function RoleDashboard({ role, config, loading, onRefresh }: { role: RoleName; c
 
 function QuickAction({ label, href, icon: Icon }: { label: string; href: string; icon: LucideIcon }) {
   return <Link className="quick-action" to={href}><span className="quick-icon"><Icon size={16} /></span><span>{label}</span><ChevronRight size={15} className="ms-auto" /></Link>
+}
+
+function periodChange(change: { currentPeriod: number; previousPeriod: number } | undefined) {
+  if (!change) return undefined
+  const difference = change.currentPeriod - change.previousPeriod
+  if (difference === 0) return { value: '0%', direction: 'neutral' as const }
+  const direction = difference > 0 ? 'up' as const : 'down' as const
+  if (change.previousPeriod > 0) {
+    const percent = Math.round(Math.abs(difference) / change.previousPeriod * 100)
+    if (percent > 0) return { value: `${difference > 0 ? '+' : '-'}${percent}%`, direction }
+  }
+  return { value: `${difference > 0 ? '+' : ''}${difference}`, direction }
 }

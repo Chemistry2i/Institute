@@ -9,10 +9,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
+import java.time.Instant;
 
 public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
     List<AuditEvent> findAllByInstitutionIdAndResourceAndResourceIdOrderByOccurredAtDesc(
         UUID institutionId, String resource, String resourceId);
+    long countByInstitutionIdAndActionAndResourceAndOccurredAtGreaterThanEqualAndOccurredAtLessThan(
+        UUID institutionId, String action, String resource, Instant start, Instant end);
     @Query("""
         select event from AuditEvent event
         where event.institutionId = :institutionId

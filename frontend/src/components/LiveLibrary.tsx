@@ -73,14 +73,24 @@ function CataloguePage() {
   const [showForm, setShowForm] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [selectedId, setSelectedId] = useState('')
+  const [selectedCatalogueIds, setSelectedCatalogueIds] = useState<string[]>([])
   const load = () => admissionsApi.libraryCatalogue(query, page, pageSize).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason)))
   useEffect(() => { void load() }, [query, page, refreshKey])
+  useEffect(() => { setSelectedCatalogueIds([]) }, [page, query, refreshKey])
 
-  const exportRows = async (format: 'csv' | 'xlsx') => {
+  const allPageSelected = Boolean(result && result.content.length > 0
+    && result.content.every((item) => selectedCatalogueIds.includes(item.id)))
+  const toggleCatalogueItem = (id: string) => setSelectedCatalogueIds((current) =>
+    current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
+  const toggleAllCatalogueItems = () => setSelectedCatalogueIds(allPageSelected
+    ? [] : (result?.content ?? []).map((item) => item.id))
+  const exportRows = async (format: 'csv' | 'xlsx', selectedOnly = false) => {
     setBusy(true)
     try {
-      const all = await fetchAllPages((currentPage) => admissionsApi.libraryCatalogue(query, currentPage, 100))
-      const rows = all.map(({ title, author, isbn, publisher, subject, publicationYear, availableCopies }) => ({
+      const source = selectedOnly
+        ? (result?.content ?? []).filter((item) => selectedCatalogueIds.includes(item.id))
+        : await fetchAllPages((currentPage) => admissionsApi.libraryCatalogue(query, currentPage, 100))
+      const rows = source.map(({ title, author, isbn, publisher, subject, publicationYear, availableCopies }) => ({
         title, author, isbn: isbn ?? '', publisher: publisher ?? '', subject: subject ?? '',
         publicationYear: publicationYear ?? '', availableCopies,
       }))
@@ -105,11 +115,16 @@ function CataloguePage() {
         <Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
       </div>
     </div>
+    {selectedCatalogueIds.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
+      <span>{selectedCatalogueIds.length} selected on this page</span>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv', true)}><ArrowDownToLine size={14} />Export selected</Button>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedCatalogueIds([])}>Clear</Button>
+    </div>}
     {showForm && <CatalogueCreateForm onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); setRefreshKey((value) => value + 1) }} />}
     {error ? <ErrorState title="Could not load catalogue" description={error} onRetry={() => setRefreshKey((value) => value + 1)} /> :
-      !result ? <TableSkeleton rows={5} columns={5} label="Loading catalogue" /> :
-        <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title / author</th><th>ISBN</th><th>Subject</th><th>Available</th><th>Copies</th></tr></thead><tbody>
-          {result.content.length === 0 ? <TableEmptyRow colSpan={5} message="No catalogue titles match this search." /> : result.content.map((item) => <CatalogueRow key={item.id} item={item} selected={selectedId === item.id} onSelect={() => setSelectedId(selectedId === item.id ? '' : item.id)} onChanged={() => setRefreshKey((value) => value + 1)} />)}
+      !result ? <TableSkeleton rows={5} columns={6} label="Loading catalogue" /> :
+        <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th className="bulk-select-cell"><input type="checkbox" checked={allPageSelected} onChange={toggleAllCatalogueItems} aria-label="Select all catalogue titles on this page" /></th><th>Title / author</th><th>ISBN</th><th>Subject</th><th>Available</th><th>Copies</th></tr></thead><tbody>
+          {result.content.length === 0 ? <TableEmptyRow colSpan={6} message="No catalogue titles match this search." /> : result.content.map((item) => <CatalogueRow key={item.id} item={item} selected={selectedId === item.id} selectedForExport={selectedCatalogueIds.includes(item.id)} onSelectForExport={() => toggleCatalogueItem(item.id)} onSelect={() => setSelectedId(selectedId === item.id ? '' : item.id)} onChanged={() => setRefreshKey((value) => value + 1)} />)}
         </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} /></Card>}
   </div>
 }
@@ -137,10 +152,17 @@ function CatalogueCreateForm({ onCancel, onCreated }: { onCancel: () => void; on
   </form></Card>
 }
 
-function CatalogueRow({ item, selected, onSelect, onChanged }: { item: ApiLibraryCatalogue; selected: boolean; onSelect: () => void; onChanged: () => void }) {
+function CatalogueRow({ item, selected, selectedForExport, onSelectForExport, onSelect, onChanged }: {
+  item: ApiLibraryCatalogue
+  selected: boolean
+  selectedForExport: boolean
+  onSelectForExport: () => void
+  onSelect: () => void
+  onChanged: () => void
+}) {
   return <>
-    <tr><td><strong>{item.title}</strong><small>{item.author}{item.publisher ? ` · ${item.publisher}` : ''}</small></td><td>{item.isbn || '—'}</td><td>{item.subject || '—'}</td><td><Badge tone={item.availableCopies ? 'success' : 'warning'}>{item.availableCopies} available</Badge></td><td><Button variant="outline" size="sm" onClick={onSelect}>{selected ? 'Hide' : 'Manage copies'}</Button></td></tr>
-    {selected && <tr><td colSpan={5}><CopiesPanel item={item} onChanged={onChanged} /></td></tr>}
+    <tr><td className="bulk-select-cell"><input type="checkbox" checked={selectedForExport} onChange={onSelectForExport} aria-label={`Select ${item.title}`} /></td><td><strong>{item.title}</strong><small>{item.author}{item.publisher ? ` · ${item.publisher}` : ''}</small></td><td>{item.isbn || '—'}</td><td>{item.subject || '—'}</td><td><Badge tone={item.availableCopies ? 'success' : 'warning'}>{item.availableCopies} available</Badge></td><td><Button variant="outline" size="sm" onClick={onSelect}>{selected ? 'Hide' : 'Manage copies'}</Button></td></tr>
+    {selected && <tr><td colSpan={6}><CopiesPanel item={item} onChanged={onChanged} /></td></tr>}
   </>
 }
 

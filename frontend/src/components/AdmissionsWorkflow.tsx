@@ -251,6 +251,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [intakeFilter, setIntakeFilter] = useState('All')
   const [programmeFilter, setProgrammeFilter] = useState('All')
   const [selected, setSelected] = useState<Application | null>(null)
+  const [selectedApplicationIds, setSelectedApplicationIds] = useState<string[]>([])
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -282,6 +283,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     }, 250)
     return () => window.clearTimeout(timer)
   }, [search])
+
+  useEffect(() => {
+    setSelectedApplicationIds([])
+  }, [intakeFilter, page, pageSize, path, programmeFilter, search, stageFilter])
 
   useEffect(() => {
     let active = true
@@ -350,6 +355,17 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     return true
   })
   const sortedApplications = sortTableRows(filtered, (app) => app[sortKey], sortDirection)
+  const selectedApplications = sortedApplications.filter((app) => selectedApplicationIds.includes(app.id))
+  const allPageApplicationsSelected = sortedApplications.length > 0
+    && sortedApplications.every((app) => selectedApplicationIds.includes(app.id))
+  const toggleApplicationSelection = (id: string) => setSelectedApplicationIds((current) =>
+    current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
+  const togglePageSelection = () => setSelectedApplicationIds((current) => {
+    const pageIds = new Set(sortedApplications.map((app) => app.id))
+    return allPageApplicationsSelected
+      ? current.filter((id) => !pageIds.has(id))
+      : [...new Set([...current, ...pageIds])]
+  })
   const sortBy = (key: string) => {
     if (!isApplicationSortKey(key)) return
     const nextKey = key
@@ -451,9 +467,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       toast.error(error instanceof Error ? error.message : 'The applicant could not be matriculated.')
     }
   }
-  const exportApplications = async (format: 'csv' | 'json') => {
+  const exportApplications = async (format: 'csv' | 'json', selectedOnly = false) => {
     setExporting(true)
     try {
+      const selectedIds = new Set(selectedApplicationIds)
       const filters = {
         stage: isPipeline && stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
         intake: isPipeline && intakeFilter !== 'All' ? intakeFilter : undefined,
@@ -482,8 +499,11 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         if (path === '/admissions/matriculation') return ['Accepted', 'Enrolled'].includes(app.stage)
         return true
       })
+      const exportableApplications = selectedOnly
+        ? matchingApplications.filter((app) => selectedIds.has(app.id))
+        : matchingApplications
       if (format === 'json') {
-        const exportedApplications = matchingApplications.map((app) => ({
+        const exportedApplications = exportableApplications.map((app) => ({
           reference: app.id,
           applicant: app.name,
           email: app.email,
@@ -505,13 +525,13 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       } else {
         downloadCsv(`${path.split('/').pop()}-applications.csv`,
           ['Reference', 'Applicant', 'Email', 'Phone', 'Programme', 'Intake', 'Stage', 'Verified documents', 'Required documents'],
-          matchingApplications.map((app) => [
+          exportableApplications.map((app) => [
             app.id, app.name, app.email, app.phone, app.programme, app.intake, app.stage,
             app.documents.filter((document) => document.required && document.status === 'Verified').length,
             app.documents.filter((document) => document.required).length,
           ]))
       }
-      toast.success(`${matchingApplications.length} matching applications exported.`)
+      toast.success(`${exportableApplications.length} ${selectedOnly ? 'selected ' : 'matching '}applications exported.`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Application export failed.')
     } finally {
@@ -528,7 +548,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         <KpiCard label="Enrolled" value={`${filtered.filter((app) => app.stage === 'Enrolled').length}`} detail="On this page" tone="purple" icon={GraduationCap} />
       </>}
     </section>
-    <div className="admissions-page-heading"><div><div className="eyebrow">Admissions operations</div><h2>{heading.title}</h2><p>{heading.intro}</p></div></div>
     <div className="module-toolbar student-toolbar admissions-workflow-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search applicants, references, programmes" aria-label="Search applications" /></label>
       {isPipeline && <div className="application-pipeline-filters">
@@ -549,14 +568,22 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     </div>
     {catalogError && <Card className="permission-empty" role="alert"><h2>Programme and intake filters unavailable</h2><p>{catalogError}</p><Button type="button" variant="outline" onClick={() => setCatalogReloadKey((current) => current + 1)}>Retry filters</Button></Card>}
     {loadError && <Card className="permission-empty" role="alert"><h2>Could not load admissions records</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry</Button></Card>}
-    {loading && <TableSkeleton rows={5} columns={7} label="Loading admissions applications" />}
+    {loading && <TableSkeleton rows={5} columns={8} label="Loading admissions applications" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div><div className="module-title"><div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div><div><h2>{heading.title}</h2><p>Showing {filtered.length} on this page · {totalElements} total server matches</p></div></div></div><span className="student-directory-hint">Shared application records</span></div>
+      <div className="table-card-head"><div><div className="module-title"><div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div><div><h2>Applications</h2><p>Showing {filtered.length} on this page · {totalElements} total server matches</p></div></div></div><span className="student-directory-hint">Shared application records</span></div>
+      {selectedApplications.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
+        <span>{selectedApplications.length} selected on this page</span>
+        <Button type="button" variant="outline" size="sm" disabled={exporting}
+          onClick={() => void exportApplications('csv', true)}><Download size={14} />Export selected CSV</Button>
+        <Button type="button" variant="outline" size="sm" disabled={exporting}
+          onClick={() => void exportApplications('json', true)}><Download size={14} />Export selected JSON</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedApplicationIds([])}>Clear</Button>
+      </div>}
       <div className="table-responsive" role="region" aria-label={`${heading.title} records`} tabIndex={0}><table className="data-table student-table">
         <caption className="visually-hidden">{heading.title} records, sorted by {sortKey} {sortDirection}</caption>
-        <thead><tr><SortableTableHeader label="Application" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} className="table-key-column" /><SortableTableHeader label="Applicant" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Intake" sortKey="intake" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Documents</th><SortableTableHeader label="Stage" sortKey="stage" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageApplicationsSelected} onChange={togglePageSelection} aria-label={`Select applications on page ${page + 1}`} /></th><SortableTableHeader label="Application" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} className="table-key-column" /><SortableTableHeader label="Applicant" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Intake" sortKey="intake" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Documents</th><SortableTableHeader label="Stage" sortKey="stage" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Actions</th></tr></thead>
         <tbody>{sortedApplications.length > 0 ? sortedApplications.map((app) => <tr key={app.id}>
-          <td className="reference-code table-key-column">{app.id}</td><td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small></div></div></td><td>{app.programme}</td><td>{app.intake}</td><td>{app.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{app.documents.filter((doc) => doc.required).length} verified</td><td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
+          <td className="bulk-select-cell"><input type="checkbox" checked={selectedApplicationIds.includes(app.id)} onChange={() => toggleApplicationSelection(app.id)} aria-label={`Select application ${app.id}`} /></td><td className="reference-code table-key-column">{app.id}</td><td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small></div></div></td><td>{app.programme}</td><td>{app.intake}</td><td>{app.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{app.documents.filter((doc) => doc.required).length} verified</td><td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
           <td><div className="student-row-actions">
             <button type="button" className="student-action-button" onClick={() => setSelected(app)}><Eye size={12} />Details</button>
             {path === '/admissions/applicant-review' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><ClipboardCheck size={12} />Review</button>}
@@ -564,7 +591,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             {path === '/admissions/offers-decisions' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><BadgeCheck size={12} />Decision</button>}
             {path === '/admissions/matriculation' && app.stage !== 'Enrolled' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><GraduationCap size={12} />Clearance</button>}
           </div></td>
-        </tr>) : <TableEmptyRow colSpan={7} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
+        </tr>) : <TableEmptyRow colSpan={8} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
           description={isPipeline ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
           actionLabel={isPipeline ? 'Clear filters' : 'Clear search'} onAction={isPipeline ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setSearch('') } : search ? () => setSearch('') : undefined} />}</tbody>
       </table></div>

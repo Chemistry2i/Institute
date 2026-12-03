@@ -168,7 +168,7 @@ export function SystemAdministrationOverview() {
         {audit.loading ? <ContentSkeleton label="Loading audit activity" />
           : audit.error ? <p className="system-admin-error" role="alert">{audit.error}</p>
             : audit.data?.length ? <div className="system-admin-audit-list">{audit.data.map((event) => <div key={event.id}>
-              <span><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {event.actorUserId ?? 'System'}</small></span>
+              <span><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {event.actorName || 'Unknown user'}</small></span>
               <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString()}</time>
             </div>)}</div> : <EmptyState title="No audit events" description="The audit log has no events to display." />}
       </Card>

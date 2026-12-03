@@ -210,13 +210,17 @@ function InstitutionIdentitySettings() {
           timezone: institution.timezone,
           locale: institution.locale ?? current.locale,
           currency: institution.currency,
-          campuses: campusRows.map((campus) => ({
-            id: campus.id,
-            code: campus.code,
-            name: campus.name,
-            location: campus.location ?? '',
-            active: campus.active,
-          })),
+          campuses: campusRows.map((campus) => {
+            const existing = current.campuses.find((row) =>
+              row.id === campus.id || row.code.trim().toUpperCase() === campus.code.trim().toUpperCase())
+            return {
+              id: campus.id,
+              code: campus.code,
+              name: campus.name,
+              location: campus.location?.trim() || existing?.location || '',
+              active: campus.active,
+            }
+          }),
         }))
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : 'Institution settings could not be loaded.'))

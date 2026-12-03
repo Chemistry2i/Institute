@@ -16,7 +16,7 @@ export function Badge({ children, tone = 'neutral', className }: { children: Rea
   return <span className={cn('ui-badge', `ui-badge-${tone}`, className)}>{children}</span>
 }
 
-export function KpiCard({ label, value, detail, icon: Icon, tone, change, changeDirection = 'neutral', className }: {
+export function KpiCard({ label, value, detail, icon: Icon, tone, change, changeDirection = 'neutral', changeContext, className }: {
   label: string
   value: string
   detail: string
@@ -24,18 +24,21 @@ export function KpiCard({ label, value, detail, icon: Icon, tone, change, change
   tone: 'blue' | 'teal' | 'purple' | 'amber'
   change?: string
   changeDirection?: 'up' | 'down' | 'neutral'
+  changeContext?: string
   className?: string
 }) {
   const ChangeIcon = changeDirection === 'up' ? ArrowUp : changeDirection === 'down' ? ArrowDown : ArrowUpDown
+  const changeLabel = `${changeDirection === 'up' ? 'Increase' : changeDirection === 'down' ? 'Decrease' : 'Change'}${changeContext ? ` ${changeContext}` : ''}: ${change ?? ''}`
   return <Card className={cn('stat-card', 'kpi-card', `kpi-card-${tone}`, className)}>
     <div className="stat-card-heading">
       <div className="stat-label">{label}</div>
       <div className="stat-card-aside">
-        {change && <span className={`stat-change stat-change-${changeDirection}`}><ChangeIcon size={12} />{change}</span>}
         <div className={`stat-icon stat-icon-${tone}`}><Icon size={18} /></div>
       </div>
     </div>
-    <div className="stat-value-row"><strong>{value}</strong></div>
+    <div className="stat-value-row"><strong>{value}</strong>
+    {change && <span className={`stat-change stat-change-${changeDirection}`} title={changeLabel} aria-label={changeLabel}><ChangeIcon size={13} aria-hidden="true" />{change}</span>}
+    </div>
     <div className="stat-detail">{detail}</div>
   </Card>
 }

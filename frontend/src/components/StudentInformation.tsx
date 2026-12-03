@@ -399,6 +399,7 @@ export function StudentPlacementPage() {
   const [campuses, setCampuses] = useState<ApiCampus[]>([])
   const [search, setSearch] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
+  const [selectedPlacementIds, setSelectedPlacementIds] = useState<string[]>([])
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -419,6 +420,10 @@ export function StudentPlacementPage() {
     }, 250)
     return () => window.clearTimeout(timer)
   }, [search])
+
+  useEffect(() => {
+    setSelectedPlacementIds([])
+  }, [page, searchTerm])
 
   useEffect(() => {
     if (!can('students.view')) {
@@ -486,16 +491,23 @@ export function StudentPlacementPage() {
       setSavingAssignment(false)
     }
   }
-  const exportPlacements = () => {
+  const selectedPlacements = students.filter((student) => selectedPlacementIds.includes(student.id))
+  const allPlacementsSelected = students.length > 0 && students.every((student) => selectedPlacementIds.includes(student.id))
+  const togglePlacementSelection = (id: string) => setSelectedPlacementIds((current) =>
+    current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
+  const toggleAllPlacements = () => setSelectedPlacementIds(allPlacementsSelected
+    ? [] : students.map((student) => student.id))
+  const exportPlacements = (selectedOnly = false) => {
+    const records = selectedOnly ? selectedPlacements : students
     downloadCsv('student-placement.csv', ['Student number', 'Name', 'Programme', 'Faculty / school', 'Campus', 'Admission year', 'Status'],
-      students.map((student) => {
+      records.map((student) => {
         const programme = programmeById.get(student.programmeId)
         const campus = student.campusId ? campusById.get(student.campusId) : null
         return [student.studentNumber, `${student.firstName} ${student.lastName}`, programme?.name ?? 'Programme unavailable',
           programme?.faculty ?? 'Academic unit unavailable', campus?.name ?? 'Not assigned', student.admissionYear,
           student.status.replace(/_/g, ' ')]
       }))
-    toast.success(`${students.length} placement records from this page exported.`)
+    toast.success(`${records.length} ${selectedOnly ? 'selected ' : ''}placement records from this page exported.`)
   }
 
   return <>
@@ -512,6 +524,11 @@ export function StudentPlacementPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => setCatalogReloadKey((key) => key + 1)} disabled={catalogsLoading}>Refresh campus options</Button>
       </div>
     </div>
+    {selectedPlacements.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
+      <span>{selectedPlacements.length} selected on this page</span>
+      <Button type="button" variant="outline" size="sm" onClick={() => exportPlacements(true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedPlacementIds([])}>Clear</Button>
+    </div>}
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
@@ -520,12 +537,12 @@ export function StudentPlacementPage() {
       </div>
       {catalogError && <div className="application-error" role="alert">{catalogError}</div>}
       {error && <div className="application-error" role="alert">{error} <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div>}
-      {loading ? <TableSkeleton rows={5} columns={7} label="Loading student placement records" /> : <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
+      {loading ? <TableSkeleton rows={5} columns={8} label="Loading student placement records" /> : <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student placement records</caption>
           <thead>
             <tr>
-              <th scope="col">Student</th><th scope="col">Programme</th><th scope="col">Faculty / school</th>
+              <th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPlacementsSelected} onChange={toggleAllPlacements} aria-label="Select all students on this page" /></th><th scope="col">Student</th><th scope="col">Programme</th><th scope="col">Faculty / school</th>
               <th scope="col">Campus</th><th scope="col">Admission year</th><th scope="col">Status</th>
               <th scope="col" aria-label="Actions" />
             </tr>
@@ -536,7 +553,7 @@ export function StudentPlacementPage() {
               const campus = student.campusId ? campusById.get(student.campusId) : null
               const name = `${student.firstName} ${student.lastName}`.trim()
               return <tr key={student.id}>
-                <td><div className="table-person"><span className="table-avatar table-avatar-photo">{name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><strong>{name}</strong><small>{student.studentNumber}</small></div></div></td>
+                <td className="bulk-select-cell"><input type="checkbox" checked={selectedPlacementIds.includes(student.id)} onChange={() => togglePlacementSelection(student.id)} aria-label={`Select ${name}`} /></td><td><div className="table-person"><span className="table-avatar table-avatar-photo">{name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><strong>{name}</strong><small>{student.studentNumber}</small></div></div></td>
                 <td>{programme?.name ?? 'Programme unavailable'}</td>
                 <td>{programme?.faculty ?? 'Academic unit unavailable'}</td>
                 <td>{campus ? `${campus.name}${campus.active ? '' : ' (inactive)'}` : student.campusId ? 'Campus unavailable' : 'Not assigned'}</td>
@@ -547,7 +564,7 @@ export function StudentPlacementPage() {
                   <MapPin size={13} />Assign campus
                 </Button>}</td>
               </tr>
-            }) : !error && <TableEmptyRow colSpan={7} message="No placement records found." />}
+            }) : !error && <TableEmptyRow colSpan={8} message="No placement records found." />}
           </tbody>
         </table>
       </div>
@@ -577,6 +594,7 @@ export function StudentLifecyclePage() {
   const [sortKey, setSortKey] = useState<LifecycleSortKey>('requestedAt')
   const [sortDirection, setSortDirection] = useState<TableSortDirection>('descending')
   const [requests, setRequests] = useState<ApiStudentLifecycleRequest[]>([])
+  const [selectedRequestIds, setSelectedRequestIds] = useState<string[]>([])
   const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -604,6 +622,10 @@ export function StudentLifecyclePage() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [refreshKey])
+
+  useEffect(() => {
+    setSelectedRequestIds([])
+  }, [search])
 
   const matchingCases = requests.filter((entry) => `${entry.id} ${entry.studentNumber} ${entry.studentName} ${entry.type} ${entry.status}`
     .toLowerCase().includes(search.trim().toLowerCase()))
@@ -650,10 +672,18 @@ export function StudentLifecyclePage() {
       toast.error(reason instanceof Error ? reason.message : 'Lifecycle decision could not be saved.')
     }
   }
-  const exportCases = () => {
+  const selectedCases = filteredCases.filter((entry) => selectedRequestIds.includes(entry.id))
+  const allFilteredCasesSelected = filteredCases.length > 0
+    && filteredCases.every((entry) => selectedRequestIds.includes(entry.id))
+  const toggleRequestSelection = (id: string) => setSelectedRequestIds((current) =>
+    current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
+  const toggleAllRequests = () => setSelectedRequestIds(allFilteredCasesSelected
+    ? [] : filteredCases.map((entry) => entry.id))
+  const exportCases = (selectedOnly = false) => {
+    const records = selectedOnly ? selectedCases : filteredCases
     downloadCsv('student-lifecycle.csv', ['Case', 'Student number', 'Student', 'Type', 'Status', 'Effective date', 'Submitted', 'Reason', 'Decision'],
-      filteredCases.map((entry) => [entry.id, entry.studentNumber, entry.studentName, entry.type, entry.status, entry.effectiveOn, entry.requestedAt, entry.reason, entry.decisionNote ?? '']))
-    toast.success(`${filteredCases.length} lifecycle records exported as CSV.`)
+      records.map((entry) => [entry.id, entry.studentNumber, entry.studentName, entry.type, entry.status, entry.effectiveOn, entry.requestedAt, entry.reason, entry.decisionNote ?? '']))
+    toast.success(`${records.length} ${selectedOnly ? 'selected ' : ''}lifecycle records exported as CSV.`)
   }
   const sortBy = (key: string) => {
     if (!isLifecycleSortKey(key)) return
@@ -737,6 +767,11 @@ export function StudentLifecyclePage() {
         <Button type="button" variant="outline" size="sm" onClick={exportCases}><Download size={14} />Export CSV</Button>
       </div>
     </div>
+    {selectedCases.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
+      <span>{selectedCases.length} selected</span>
+      <Button type="button" variant="outline" size="sm" onClick={() => exportCases(true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedRequestIds([])}>Clear</Button>
+    </div>}
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
@@ -749,9 +784,9 @@ export function StudentLifecyclePage() {
         <table className="data-table student-table">
           <caption className="visually-hidden">Student lifecycle requests</caption>
           <thead>
-            <tr><SortableTableHeader label="Case" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Submitted" sortKey="requestedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Reason / decision</th><th scope="col" aria-label="Actions" /></tr>
+            <tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allFilteredCasesSelected} onChange={toggleAllRequests} aria-label="Select all filtered lifecycle requests" /></th><SortableTableHeader label="Case" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Submitted" sortKey="requestedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Reason / decision</th><th scope="col" aria-label="Actions" /></tr>
           </thead>
-          <tbody>{filteredCases.length > 0 ? filteredCases.map((entry) => <tr key={entry.id}><td className="reference-code">{entry.id.slice(0, 8)}</td><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td><td>{lifecycleTypeLabels[entry.type]}</td><td>{new Date(entry.requestedAt).toLocaleString()}</td><td><Badge tone={entry.status === 'APPROVED' ? 'success' : entry.status === 'REJECTED' ? 'warning' : 'info'}>{statusLabel(entry.status)}</Badge></td><td><strong>{entry.reason}</strong>{entry.targetProgrammeId&&<small>Target programme ID: {entry.targetProgrammeId}</small>}{entry.decisionNote&&<small>Decision: {entry.decisionNote}</small>}</td><td>{entry.status==='PENDING'&&can('students.lifecycle.approve')&&<div className="student-row-actions"><Button type="button" size="sm" onClick={()=>void decideRequest(entry.id,true)}>Approve</Button><Button type="button" size="sm" variant="outline" onClick={()=>void decideRequest(entry.id,false)}>Reject</Button></div>}</td></tr>) : <TableEmptyRow colSpan={7} message="No lifecycle requests found." />}</tbody>
+          <tbody>{filteredCases.length > 0 ? filteredCases.map((entry) => <tr key={entry.id}><td className="bulk-select-cell"><input type="checkbox" checked={selectedRequestIds.includes(entry.id)} onChange={() => toggleRequestSelection(entry.id)} aria-label={`Select lifecycle request ${entry.id.slice(0, 8)}`} /></td><td className="reference-code">{entry.id.slice(0, 8)}</td><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td><td>{lifecycleTypeLabels[entry.type]}</td><td>{new Date(entry.requestedAt).toLocaleString()}</td><td><Badge tone={entry.status === 'APPROVED' ? 'success' : entry.status === 'REJECTED' ? 'warning' : 'info'}>{statusLabel(entry.status)}</Badge></td><td><strong>{entry.reason}</strong>{entry.targetProgrammeId&&<small>Target programme ID: {entry.targetProgrammeId}</small>}{entry.decisionNote&&<small>Decision: {entry.decisionNote}</small>}</td><td>{entry.status==='PENDING'&&can('students.lifecycle.approve')&&<div className="student-row-actions"><Button type="button" size="sm" onClick={()=>void decideRequest(entry.id,true)}>Approve</Button><Button type="button" size="sm" variant="outline" onClick={()=>void decideRequest(entry.id,false)}>Reject</Button></div>}</td></tr>) : <TableEmptyRow colSpan={8} message="No lifecycle requests found." />}</tbody>
         </table>
       </div>
       }
@@ -796,6 +831,7 @@ export function StudentDocumentsPage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [uploading, setUploading] = useState(false)
   const [selected, setSelected] = useState<ApiStudentDocument | null>(null)
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
   const [preview, setPreview] = useState<{ fileName: string; contentType: string; file: Blob } | null>(null)
 
   useEffect(() => {
@@ -822,6 +858,10 @@ export function StudentDocumentsPage() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [can, search, statusFilter, page, pageSize, sortKey, sortDirection, refreshKey])
+
+  useEffect(() => {
+    setSelectedDocumentIds([])
+  }, [page, pageSize, refreshKey, search, sortDirection, sortKey, statusFilter])
 
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to document verification workflows.</p></Card>
 
@@ -890,11 +930,19 @@ export function StudentDocumentsPage() {
       toast.error(reason instanceof Error ? reason.message : 'The student document could not be previewed.')
     }
   }
-  const exportDocuments = () => {
+  const selectedDocuments = documents.filter((item) => selectedDocumentIds.includes(item.id))
+  const allDocumentsSelected = documents.length > 0
+    && documents.every((item) => selectedDocumentIds.includes(item.id))
+  const toggleDocumentSelection = (id: string) => setSelectedDocumentIds((current) =>
+    current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
+  const toggleAllDocuments = () => setSelectedDocumentIds(allDocumentsSelected
+    ? [] : documents.map((item) => item.id))
+  const exportDocuments = (selectedOnly = false) => {
+    const records = selectedOnly ? selectedDocuments : documents
     downloadCsv('student-documents.csv', ['Student number', 'Student', 'Document', 'File', 'Uploaded', 'Status', 'Review note'],
-      documents.map((item) => [item.studentNumber, item.studentName, item.name, item.fileName,
+      records.map((item) => [item.studentNumber, item.studentName, item.name, item.fileName,
         item.uploadedAt, item.status, item.reviewNote ?? '']))
-    toast.success(`${documents.length} document records on this page exported as CSV.`)
+    toast.success(`${records.length} ${selectedOnly ? 'selected ' : ''}document records on this page exported as CSV.`)
   }
   const sortBy = (key: string) => {
     if (!isDocumentSortKey(key)) return
@@ -923,6 +971,11 @@ export function StudentDocumentsPage() {
         <label className="student-status-filter"><span className="visually-hidden">Filter documents by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
       </div>
     </div>
+    {selectedDocuments.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
+      <span>{selectedDocuments.length} selected on this page</span>
+      <Button type="button" variant="outline" size="sm" onClick={() => exportDocuments(true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedDocumentIds([])}>Clear</Button>
+    </div>}
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
@@ -930,20 +983,20 @@ export function StudentDocumentsPage() {
         <span className="student-directory-hint">Tenant-scoped verification queue</span>
       </div>
       {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}
-      {loading ? <TableSkeleton rows={5} columns={8} label="Loading student documents" /> :
+      {loading ? <TableSkeleton rows={5} columns={9} label="Loading student documents" /> :
       <div className="table-responsive" role="region" aria-label="Student documents" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student documents and verification status</caption>
           <thead>
-            <tr><th scope="col">Student number</th><th scope="col">Student</th><SortableTableHeader label="Document" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">File</th><SortableTableHeader label="Uploaded" sortKey="uploadedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Review note</th><th scope="col" aria-label="Actions" /></tr>
+            <tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allDocumentsSelected} onChange={toggleAllDocuments} aria-label="Select all student documents on this page" /></th><th scope="col">Student number</th><th scope="col">Student</th><SortableTableHeader label="Document" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">File</th><SortableTableHeader label="Uploaded" sortKey="uploadedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Review note</th><th scope="col" aria-label="Actions" /></tr>
           </thead>
           <tbody>{documents.length > 0 ? documents.map((item) => <tr key={item.id}>
-            <td className="reference-code">{item.studentNumber}</td><td>{item.studentName}</td><td>{item.name}</td><td>{item.fileName}</td>
+            <td className="bulk-select-cell"><input type="checkbox" checked={selectedDocumentIds.includes(item.id)} onChange={() => toggleDocumentSelection(item.id)} aria-label={`Select ${item.name} for ${item.studentName}`} /></td><td className="reference-code">{item.studentNumber}</td><td>{item.studentName}</td><td>{item.name}</td><td>{item.fileName}</td>
             <td>{new Date(item.uploadedAt).toLocaleString()}</td>
             <td><Badge tone={item.status === 'VERIFIED' ? 'success' : item.status === 'REJECTED' ? 'warning' : 'info'}>{item.status.toLowerCase()}</Badge></td>
             <td>{item.reviewNote ?? '—'}</td>
             <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => void previewDocument(item)}><Eye size={13} />Preview</Button><Button type="button" size="sm" variant="outline" onClick={() => void downloadDocument(item)}><Download size={13} />Download</Button>{item.status === 'RECEIVED' && can('students.documents.verify') && <Button type="button" size="sm" onClick={() => setSelected(item)}><ShieldCheck size={13} />Review</Button>}</div></td>
-          </tr>) : <TableEmptyRow colSpan={8} message="No student documents found." />}
+          </tr>) : <TableEmptyRow colSpan={9} message="No student documents found." />}
           </tbody>
         </table>
       </div>

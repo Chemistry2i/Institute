@@ -267,10 +267,7 @@ export function NotificationsWorkspace() {
 
   const activeDeliveryTab = tabs.find((tab) => tab.path === activeTab) ?? tabs[0]
   return <>
-    <div className="admissions-page-heading">
-      <div><div className="eyebrow">Institution communications</div><h2>Communications</h2>
-        <p>Manage approved campaigns, message templates, scheduled sends, and recipient-level delivery history.</p>
-      </div>
+    <div className="toolbar-actions notification-workspace-actions">
       <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} />Refresh</Button>
     </div>
     <nav className="notification-tabs" aria-label="Communications sections">
@@ -422,7 +419,7 @@ export function NotificationsWorkspace() {
             <time>{delivery.deliveredAt ? new Date(delivery.deliveredAt).toLocaleString() : delivery.sentAt ? new Date(delivery.sentAt).toLocaleString() : '—'}</time>
           </div>)}</section>
           <section><h3>Audit trail</h3>{selectedHistory.auditEvents.map((event) => <div className="live-report-operation-row" key={event.id}>
-            <div><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.details} · {event.actorUserId ?? 'System'}</small></div>
+            <div><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.details} · {event.actorName || 'Unknown user'}</small></div>
             <time>{new Date(event.occurredAt).toLocaleString()}</time>
           </div>)}</section>
         </div>

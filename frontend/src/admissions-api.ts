@@ -697,7 +697,7 @@ export type ApiProcurementCampusOption = {id:string;code:string;name:string}
 export type ApiProcurementStaffOption = {accountId:string;employeeNumber:string;name:string;jobTitle:string}
 export type ApiProcurementCurrencyOption = {code:string}
 export type ApiAuditEvent = {
-  id:string; actorUserId:string|null; action:string; resource:string
+  id:string; actorUserId:string|null; actorName:string; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
 }
 export type ApiInstitutionReport = {
@@ -705,6 +705,7 @@ export type ApiInstitutionReport = {
   queuedNotifications:number; failedNotifications:number; sentNotifications:number
   staff:number; registeredStudents:number; publishedResults:number
   admissionsByStage:Record<string, number>
+  changes:Record<string, {currentPeriod:number;previousPeriod:number}>
 }
 export type ApiSystemHealth = {
   status:string
@@ -738,7 +739,7 @@ export type ApiNotificationSchedule = {
 }
 export type ApiNotificationDeliveryHistory = {
   notification:ApiNotification; deliveries:ApiNotificationDelivery[]
-  auditEvents:Array<{id:string;actorUserId:string|null;action:string;details:string;occurredAt:string}>
+  auditEvents:Array<{id:string;actorUserId:string|null;actorName:string;action:string;details:string;occurredAt:string}>
 }
 export type ApiCommunicationAudienceType = 'ALL_ACTIVE'|'ROLE'
 export type ApiCommunicationCampaignStatus =

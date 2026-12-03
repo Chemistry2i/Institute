@@ -47,7 +47,7 @@ export function AuditLogPage() {
             <td><Badge tone="info">{event.action}</Badge></td>
             <td><strong>{event.resource}</strong><small>{event.resourceId ?? '—'}</small></td>
             <td>{event.details}</td>
-            <td>{event.actorUserId ?? 'System'}</td>
+            <td>{event.actorName || 'Unknown user'}</td>
           </tr>) : <TableEmptyRow colSpan={5} message="No audit events found."
             description="Audit activity will appear here as users and services perform actions." />}</tbody>
         </table></div>}

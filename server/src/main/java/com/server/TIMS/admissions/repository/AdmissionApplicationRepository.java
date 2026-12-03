@@ -66,6 +66,8 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
 
     long countByInstitutionIdAndStage(UUID institutionId, AdmissionStage stage);
     long countByInstitutionIdAndIntake(UUID institutionId, String intake);
+    long countByInstitutionIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+        UUID institutionId, java.time.Instant start, java.time.Instant end);
     List<AdmissionApplication> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
 
     @Query("select count(distinct application.id) from AdmissionApplication application join application.choices choice where application.institutionId = :institutionId and application.intake = :intake and choice.programme.id = :programmeId")

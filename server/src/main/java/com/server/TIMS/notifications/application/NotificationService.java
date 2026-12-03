@@ -259,10 +259,23 @@ public class NotificationService {
         List<NotificationDtos.DeliveryResponse> deliveryRows = deliveries
             .findAllByInstitutionIdAndNotificationIdOrderByChannelAsc(institutionId, id).stream()
             .map(this::deliveryResponse).toList();
-        List<NotificationDtos.AuditEventResponse> auditRows = auditEvents
+        List<AuditEvent> eventRows = auditEvents
             .findAllByInstitutionIdAndResourceAndResourceIdOrderByOccurredAtDesc(
-                institutionId, "NOTIFICATION", id.toString()).stream()
+                institutionId, "NOTIFICATION", id.toString());
+        List<UUID> actorIds = eventRows.stream()
+            .map(AuditEvent::getActorUserId)
+            .filter(actorId -> actorId != null)
+            .distinct()
+            .toList();
+        Map<UUID, String> actorNames = actorIds.isEmpty()
+            ? Map.of()
+            : accounts.findAllByInstitutionIdAndIdIn(institutionId, actorIds).stream()
+                .collect(java.util.stream.Collectors.toMap(UserAccount::getId,
+                    user -> (user.getFirstName() + " " + user.getLastName()).trim()));
+        List<NotificationDtos.AuditEventResponse> auditRows = eventRows.stream()
             .map(event -> new NotificationDtos.AuditEventResponse(event.getId(), event.getActorUserId(),
+                event.getActorUserId() == null ? "System or external actor"
+                    : actorNames.getOrDefault(event.getActorUserId(), "Unknown user"),
                 event.getAction(), event.getDetails(), event.getOccurredAt())).toList();
         return new NotificationDtos.DeliveryHistoryResponse(response(notification, institutionId), deliveryRows, auditRows);
     }
