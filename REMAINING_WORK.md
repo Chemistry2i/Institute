@@ -100,13 +100,13 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ### 7. Notifications UI
 
-- [ ] Notification templates and variables
-- [ ] Recipient preference and category settings
-- [ ] In-app notification inbox
-- [ ] Email/SMS delivery status
-- [ ] Failed-delivery queue and retry controls
-- [ ] Notification scheduling and recurring jobs
-- [ ] Delivery audit and recipient-level history
+- [x] Notification templates and variables
+- [x] Recipient preference and category settings
+- [x] In-app notification inbox
+- [x] Email/SMS delivery status
+- [x] Failed-delivery queue and retry controls
+- [x] Notification scheduling and recurring jobs
+- [x] Delivery audit and recipient-level history
 
 ### 8. Jobs, imports, and integration UI
 
