@@ -62,6 +62,9 @@ export type Permission =
   | 'staff.view'
   | 'staff.manage'
   | 'accommodation.view'
+  | 'accommodation.write'
+  | 'accommodation.manage'
+  | 'student:self:accommodation:write'
   | 'internship.view'
   | 'welfare.view'
   | 'graduation.view'
@@ -216,6 +219,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
   { label: 'My registrations', href: '/student/registrations', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My learning', href: '/student/learning', icon: BookOpen, permission: 'student:self:read' },
+  { label: 'My accommodation', href: '/student/accommodation', icon: Building2, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
@@ -438,7 +442,7 @@ export const roles: RoleTemplate[] = [
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
       .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
-        'communications.read', 'communications.write'),
+        'communications.read', 'communications.write', 'accommodation.write', 'accommodation.manage'),
   },
   {
     name: 'ICT Administrator',
@@ -517,7 +521,7 @@ export const roles: RoleTemplate[] = [
     color: '#64748B',
     permissions: ['dashboard.view', 'student:self:read', 'student:self:learning:write',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
-      'communications:self:preferences', 'student:sponsor:self:manage'],
+      'communications:self:preferences', 'student:sponsor:self:manage', 'student:self:accommodation:write'],
   },
 ]
 
@@ -535,7 +539,7 @@ roles.push(
   { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'staff.manage', 'reports.view', 'users.manage'] },
   { name: 'Communications Officer', shortName: 'CO', description: 'Create, retry, and monitor institutional notifications.', color: '#0369A1', permissions: ['dashboard.view', 'communications.view', 'communications.read', 'communications.write', 'reports.view'] },
   { name: 'Librarian', shortName: 'LB', description: 'Catalogue, circulation, overdue records, fines, and clearance.', color: '#92400E', permissions: ['dashboard.view', 'library.view', 'reports.view'] },
-  { name: 'Accommodation Officer', shortName: 'HA', description: 'Hostels, rooms, bed allocations, check-in, and occupancy.', color: '#9A3412', permissions: ['dashboard.view', 'accommodation.view', 'finance.view', 'reports.view'] },
+  { name: 'Accommodation Officer', shortName: 'HA', description: 'Residence inventory, housing applications, allocations, check-in, and maintenance.', color: '#9A3412', permissions: ['dashboard.view', 'students.view', 'accommodation.view', 'accommodation.write', 'accommodation.manage', 'academics.view', 'reports.view'] },
   { name: 'Internship Coordinator', shortName: 'IC', description: 'Placements, supervisors, logbooks, and completion records.', color: '#6D28D9', permissions: ['dashboard.view', 'students.view', 'internship.view', 'reports.view'] },
   { name: 'Quality Assurance Officer', shortName: 'QA', description: 'Evaluations, programme reviews, surveys, and improvement actions.', color: '#4338CA', permissions: ['dashboard.view', 'academics.view', 'quality.view', 'reports.view'] },
   { name: 'Welfare Officer', shortName: 'WO', description: 'Restricted student support appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'reports.view'] },

@@ -1,0 +1,661 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { BedDouble, Building2, ClipboardList, RefreshCw, Wrench } from 'lucide-react'
+import toast from 'react-hot-toast'
+import {
+  admissionsApi,
+  type ApiAcademicPeriod,
+  type ApiAccommodationAllocation,
+  type ApiAccommodationApplication,
+  type ApiAccommodationMaintenance,
+  type ApiAccommodationOverview,
+  type ApiAccommodationPeriod,
+  type ApiAccommodationResidence,
+  type ApiAccommodationRoom,
+  type ApiStudent,
+} from '../admissions-api'
+import { useAppContext } from '../app-context'
+import { Badge, Button, Card, ErrorState } from './ui'
+import { ModalShell } from './ModuleWorkspace'
+
+type Section = 'overview' | 'residences' | 'applications' | 'allocations' | 'maintenance'
+type Dialog =
+  | { kind: 'residence'; residence?: ApiAccommodationResidence }
+  | { kind: 'room'; room?: ApiAccommodationRoom }
+  | { kind: 'application' }
+  | { kind: 'allocation'; application: ApiAccommodationApplication }
+  | { kind: 'reject'; application: ApiAccommodationApplication }
+  | { kind: 'maintenance' }
+  | { kind: 'maintenance-status'; request: ApiAccommodationMaintenance }
+
+const sectionLinks: Array<{ key: Section; label: string; href: string }> = [
+  { key: 'overview', label: 'Overview', href: '/accommodation' },
+  { key: 'residences', label: 'Residences & rooms', href: '/accommodation/residences' },
+  { key: 'applications', label: 'Applications', href: '/accommodation/applications' },
+  { key: 'allocations', label: 'Room allocations', href: '/accommodation/allocations' },
+  { key: 'maintenance', label: 'Check-in & maintenance', href: '/accommodation/operations' },
+]
+
+function currentSection(path: string): Section {
+  if (path.endsWith('/residences')) return 'residences'
+  if (path.endsWith('/applications')) return 'applications'
+  if (path.endsWith('/allocations')) return 'allocations'
+  if (path.endsWith('/operations')) return 'maintenance'
+  return 'overview'
+}
+
+function errorText(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
+function dateLabel(value: string) {
+  return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString()
+}
+
+export function AccommodationManagement() {
+  const { can } = useAppContext()
+  const { pathname } = useLocation()
+  const section = currentSection(pathname)
+  const [overview, setOverview] = useState<ApiAccommodationOverview | null>(null)
+  const [residences, setResidences] = useState<ApiAccommodationResidence[]>([])
+  const [rooms, setRooms] = useState<ApiAccommodationRoom[]>([])
+  const [applications, setApplications] = useState<ApiAccommodationApplication[]>([])
+  const [allocations, setAllocations] = useState<ApiAccommodationAllocation[]>([])
+  const [maintenance, setMaintenance] = useState<ApiAccommodationMaintenance[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+
+  const canWrite = can('accommodation.write')
+  const canManage = can('accommodation.manage')
+
+  useEffect(() => {
+    if (!can('accommodation.view')) return
+    let active = true
+    setLoading(true)
+    setError('')
+    void Promise.all([
+      admissionsApi.accommodationOverview(),
+      admissionsApi.accommodationResidences(),
+      admissionsApi.accommodationRooms(),
+      admissionsApi.accommodationApplications(),
+      admissionsApi.accommodationAllocations(),
+      admissionsApi.accommodationMaintenance(),
+    ]).then(([overviewRow, residenceRows, roomRows, applicationRows, allocationRows, maintenanceRows]) => {
+      if (!active) return
+      setOverview(overviewRow)
+      setResidences(residenceRows)
+      setRooms(roomRows)
+      setApplications(applicationRows)
+      setAllocations(allocationRows)
+      setMaintenance(maintenanceRows)
+    }).catch((caught) => {
+      if (active) setError(errorText(caught, 'Accommodation records could not be loaded.'))
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [can, reloadKey])
+
+  const refresh = () => setReloadKey((key) => key + 1)
+  const saveResidence = (row: ApiAccommodationResidence) => {
+    setResidences((current) => [row, ...current.filter((item) => item.id !== row.id)])
+    setDialog(null)
+    refresh()
+  }
+  const saveRoom = (row: ApiAccommodationRoom) => {
+    setRooms((current) => [row, ...current.filter((item) => item.id !== row.id)])
+    setDialog(null)
+    refresh()
+  }
+
+  if (!can('accommodation.view')) {
+    return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to residence management.</p></Card>
+  }
+
+  return <div className="accommodation-workspace">
+    <div className="module-toolbar">
+      <nav className="staff-workspace-nav scholarship-tabs" aria-label="Accommodation sections">
+        {sectionLinks.map((item) => <Link key={item.key} className={section === item.key ? 'active' : ''} to={item.href}>{item.label}</Link>)}
+      </nav>
+      <div className="toolbar-actions">
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+        {canWrite && section === 'residences' && <>
+          <Button type="button" size="sm" onClick={() => setDialog({ kind: 'residence' })}><Building2 size={14} /> Add residence</Button>
+          <Button type="button" size="sm" onClick={() => setDialog({ kind: 'room' })}><BedDouble size={14} /> Add room</Button>
+        </>}
+        {canWrite && section === 'applications' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'application' })}><ClipboardList size={14} /> New application</Button>}
+        {canWrite && section === 'maintenance' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'maintenance' })}><Wrench size={14} /> Report maintenance</Button>}
+      </div>
+    </div>
+
+    {loading ? <Card><p className="application-details-empty" role="status">Loading accommodation records…</p></Card> :
+      error ? <ErrorState title="Accommodation records unavailable" description={error} onRetry={refresh} /> :
+      section === 'overview' ? <Overview overview={overview} residences={residences} applications={applications}
+        allocations={allocations} maintenance={maintenance} /> :
+      section === 'residences' ? <ResidenceInventory residences={residences} rooms={rooms} canWrite={canWrite}
+        onEditResidence={(residence) => setDialog({ kind: 'residence', residence })}
+        onEditRoom={(room) => setDialog({ kind: 'room', room })} /> :
+      section === 'applications' ? <ApplicationQueue applications={applications} canWrite={canWrite}
+        onAllocate={(application) => setDialog({ kind: 'allocation', application })}
+        onReject={(application) => setDialog({ kind: 'reject', application })} /> :
+      section === 'allocations' ? <AllocationList allocations={allocations} canManage={canManage}
+        onStatusChanged={(row) => {
+          setAllocations((current) => current.map((item) => item.id === row.id ? row : item))
+          refresh()
+        }} /> :
+      <MaintenanceList requests={maintenance} canWrite={canWrite}
+        onUpdate={(request) => setDialog({ kind: 'maintenance-status', request })} />}
+
+    {dialog?.kind === 'residence' && <ResidenceDialog residence={dialog.residence}
+      onClose={() => setDialog(null)} onSaved={saveResidence} />}
+    {dialog?.kind === 'room' && <RoomDialog room={dialog.room} residences={residences}
+      onClose={() => setDialog(null)} onSaved={saveRoom} />}
+    {dialog?.kind === 'application' && <ApplicationDialog residences={residences}
+      onClose={() => setDialog(null)} onSaved={(row) => { setApplications((current) => [row, ...current]); setDialog(null) }} />}
+    {dialog?.kind === 'allocation' && <AllocationDialog application={dialog.application} rooms={rooms}
+      activeResidenceIds={new Set(residences.filter((residence) => residence.active).map((residence) => residence.id))}
+      onClose={() => setDialog(null)} onSaved={(row) => { setAllocations((current) => [row, ...current]); refresh(); setDialog(null) }} />}
+    {dialog?.kind === 'reject' && <RejectDialog application={dialog.application}
+      onClose={() => setDialog(null)} onSaved={(row) => { setApplications((current) => current.map((item) => item.id === row.id ? row : item)); setDialog(null) }} />}
+    {dialog?.kind === 'maintenance' && <MaintenanceDialog rooms={rooms}
+      onClose={() => setDialog(null)} onSaved={(row) => { setMaintenance((current) => [row, ...current]); setDialog(null) }} />}
+    {dialog?.kind === 'maintenance-status' && <MaintenanceStatusDialog request={dialog.request}
+      onClose={() => setDialog(null)} onSaved={(row) => { setMaintenance((current) => current.map((item) => item.id === row.id ? row : item)); setDialog(null) }} />}
+  </div>
+}
+
+function Overview({ overview, residences, applications, allocations, maintenance }: {
+  overview: ApiAccommodationOverview | null
+  residences: ApiAccommodationResidence[]
+  applications: ApiAccommodationApplication[]
+  allocations: ApiAccommodationAllocation[]
+  maintenance: ApiAccommodationMaintenance[]
+}) {
+  const metrics = [
+    { label: 'Active residences', value: overview?.residenceCount ?? 0, detail: `${residences.length} configured` },
+    { label: 'Bed capacity', value: overview?.totalBeds ?? 0, detail: `${overview?.availableBeds ?? 0} available` },
+    { label: 'Pending applications', value: overview?.pendingApplications ?? 0, detail: `${applications.length} applications` },
+    { label: 'Residents checked in', value: overview?.checkedInResidents ?? 0, detail: `${allocations.length} allocations` },
+    { label: 'Open maintenance', value: overview?.openMaintenanceRequests ?? 0, detail: `${maintenance.length} requests total` },
+  ]
+  return <>
+    <div className="scholarship-kpis accommodation-kpis">{metrics.map((metric) => <Card key={metric.label}>
+      <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small>
+    </Card>)}</div>
+    <div className="accommodation-overview-grid">
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>Residence occupancy</h2><p>Live capacity and available bed counts.</p></div></div>
+        {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Beds</th><th>Occupied</th><th>Available</th><th>Status</th></tr></thead><tbody>
+          {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td></tr>)}
+        </tbody></table></div> : <EmptyState>No residences are configured yet.</EmptyState>}
+      </Card>
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>Latest housing requests</h2><p>Current application queue, ordered by submission.</p></div></div>
+        {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Period</th><th>Status</th></tr></thead><tbody>
+          {applications.slice(0, 6).map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td><StatusBadge status={application.status} /></td></tr>)}
+        </tbody></table></div> : <EmptyState>No housing applications have been submitted.</EmptyState>}
+      </Card>
+    </div>
+  </>
+}
+
+function ResidenceInventory({ residences, rooms, canWrite, onEditResidence, onEditRoom }: {
+  residences: ApiAccommodationResidence[]; rooms: ApiAccommodationRoom[]; canWrite: boolean
+  onEditResidence: (residence: ApiAccommodationResidence) => void; onEditRoom: (room: ApiAccommodationRoom) => void
+}) {
+  return <div className="accommodation-inventory">
+    <Card className="module-table-card"><div className="table-card-head"><div><h2>Residences</h2><p>Institution residences and live capacity.</p></div></div>
+      {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
+        {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><Button type="button" size="sm" variant="outline" onClick={() => onEditResidence(residence)}>Edit</Button></td>}</tr>)}
+      </tbody></table></div> : <EmptyState>No residences are configured.</EmptyState>}
+    </Card>
+    <Card className="module-table-card"><div className="table-card-head"><div><h2>Rooms & beds</h2><p>Room-level capacity, rates, and availability.</p></div></div>
+      {rooms.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Room</th><th>Residence</th><th>Type</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Rate / period</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
+        {rooms.map((room) => <tr key={room.id}><td><strong>{room.roomNumber}</strong></td><td>{room.residenceName}</td><td>{room.roomType}</td><td>{room.capacity}</td><td>{room.occupiedBeds}</td><td>{room.availableBeds}</td><td>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><Button type="button" size="sm" variant="outline" onClick={() => onEditRoom(room)}>Edit</Button></td>}</tr>)}
+      </tbody></table></div> : <EmptyState>No residence rooms are configured.</EmptyState>}
+    </Card>
+  </div>
+}
+
+function ApplicationQueue({ applications, canWrite, onAllocate, onReject }: {
+  applications: ApiAccommodationApplication[]; canWrite: boolean
+  onAllocate: (application: ApiAccommodationApplication) => void; onReject: (application: ApiAccommodationApplication) => void
+}) {
+  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Housing applications</h2><p>Review student requests and assign a room or record a decision.</p></div></div>
+    {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Academic period</th><th>Preference</th><th>Request</th><th>Status</th><th>Decision</th>{canWrite && <th>Actions</th>}</tr></thead><tbody>
+      {applications.map((application) => <tr key={application.id}><td><strong>{application.reference}</strong><small>{new Date(application.createdAt).toLocaleDateString()}</small></td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td>{application.preferredResidenceName ?? 'No preference'}</td><td className="accommodation-note">{application.requestNote}</td><td><StatusBadge status={application.status} /></td><td>{application.decisionNote ?? '—'}</td>{canWrite && <td>{application.status === 'PENDING' ? <div className="student-row-actions"><Button type="button" size="sm" onClick={() => onAllocate(application)}>Allocate</Button><Button type="button" size="sm" variant="outline" onClick={() => onReject(application)}>Reject</Button></div> : application.roomNumber ? `Room ${application.roomNumber}` : '—'}</td>}</tr>)}
+    </tbody></table></div> : <EmptyState>No housing applications have been submitted.</EmptyState>}
+  </Card>
+}
+
+function AllocationList({ allocations, canManage, onStatusChanged }: {
+  allocations: ApiAccommodationAllocation[]; canManage: boolean
+  onStatusChanged: (allocation: ApiAccommodationAllocation) => void
+}) {
+  const [busyId, setBusyId] = useState('')
+  const changeStatus = async (allocation: ApiAccommodationAllocation, checkIn: boolean) => {
+    setBusyId(allocation.id)
+    try {
+      const updated = checkIn
+        ? await admissionsApi.checkInAccommodationResident(allocation.id)
+        : await admissionsApi.checkOutAccommodationResident(allocation.id)
+      onStatusChanged(updated)
+      toast.success(checkIn ? 'Resident checked in.' : 'Resident checked out.')
+    } catch (caught) {
+      toast.error(errorText(caught, 'Allocation status could not be updated.'))
+    } finally { setBusyId('') }
+  }
+  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Room allocations</h2><p>Resident assignment dates, room, and occupancy status.</p></div></div>
+    {allocations.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Residence / room</th><th>Academic year</th><th>Stay</th><th>Status</th>{canManage && <th>Action</th>}</tr></thead><tbody>
+      {allocations.map((allocation) => <tr key={allocation.id}><td><strong>{allocation.studentName}</strong><small>{allocation.studentNumber}</small></td><td>{allocation.residenceName}<small>Room {allocation.roomNumber}</small></td><td>{allocation.academicYear}</td><td>{dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</td><td><Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></td>{canManage && <td>{allocation.status === 'RESERVED' ? <Button type="button" size="sm" disabled={busyId === allocation.id} onClick={() => void changeStatus(allocation, true)}>Check in</Button> : allocation.status === 'CHECKED_IN' ? <Button type="button" size="sm" variant="outline" disabled={busyId === allocation.id} onClick={() => void changeStatus(allocation, false)}>Check out</Button> : '—'}</td>}</tr>)}
+    </tbody></table></div> : <EmptyState>No room allocations have been made.</EmptyState>}
+  </Card>
+}
+
+function MaintenanceList({ requests, canWrite, onUpdate }: {
+  requests: ApiAccommodationMaintenance[]; canWrite: boolean
+  onUpdate: (request: ApiAccommodationMaintenance) => void
+}) {
+  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Residence maintenance</h2><p>Track reported issues through resolution and closure.</p></div></div>
+    {requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence / room</th><th>Issue</th><th>Priority</th><th>Status</th><th>Reported</th><th>Resolution</th>{canWrite && <th />}</tr></thead><tbody>
+      {requests.map((request) => <tr key={request.id}><td>{request.residenceName}<small>Room {request.roomNumber}</small></td><td><strong>{request.title}</strong><small className="accommodation-note">{request.description}</small></td><td><Badge tone={request.priority === 'URGENT' || request.priority === 'HIGH' ? 'danger' : 'neutral'}>{request.priority.toLowerCase()}</Badge></td><td><Badge tone={request.status === 'RESOLVED' ? 'success' : request.status === 'CANCELLED' ? 'neutral' : 'warning'}>{request.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td>{new Date(request.createdAt).toLocaleDateString()}</td><td>{request.resolutionNote ?? '—'}</td>{canWrite && <td>{!['RESOLVED', 'CANCELLED'].includes(request.status) && <Button type="button" size="sm" variant="outline" onClick={() => onUpdate(request)}>Update</Button>}</td>}</tr>)}
+    </tbody></table></div> : <EmptyState>No maintenance requests have been reported.</EmptyState>}
+  </Card>
+}
+
+function StatusBadge({ status }: { status: string }) {
+  return <Badge tone={status === 'APPROVED' ? 'success' : status === 'REJECTED' ? 'danger' : status === 'PENDING' ? 'warning' : 'neutral'}>{status.toLowerCase()}</Badge>
+}
+
+function EmptyState({ children }: { children: ReactNode }) {
+  return <p className="application-details-empty">{children}</p>
+}
+
+function ResidenceDialog({ residence, onClose, onSaved }: {
+  residence?: ApiAccommodationResidence; onClose: () => void; onSaved: (row: ApiAccommodationResidence) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const payload = { code: String(form.get('code')).trim(), name: String(form.get('name')).trim(),
+      location: String(form.get('location')).trim(), active: form.get('active') === 'on' }
+    setBusy(true); setError('')
+    try {
+      const saved = residence
+        ? await admissionsApi.updateAccommodationResidence(residence.id, payload)
+        : await admissionsApi.createAccommodationResidence(payload)
+      onSaved(saved)
+      toast.success(residence ? 'Residence updated.' : 'Residence created.')
+    } catch (caught) { setError(errorText(caught, 'Residence could not be saved.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title={residence ? 'Edit residence' : 'Add residence'} description="Create an institution residence that can hold rooms and allocations."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-residence-form" loading={busy}>Save residence</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="accommodation-residence-form" onSubmit={(event) => void submit(event)}>
+      <label>Residence code<input name="code" required maxLength={30} defaultValue={residence?.code ?? ''} readOnly={Boolean(residence)} /></label>
+      <label>Residence name<input name="name" required maxLength={150} defaultValue={residence?.name ?? ''} /></label>
+      <label className="modal-form-wide">Location<input name="location" required maxLength={250} defaultValue={residence?.location ?? ''} /></label>
+      <label className="modal-form-checkbox"><input type="checkbox" name="active" defaultChecked={residence?.active ?? true} /> Active for new applications and allocations</label>
+    </form>
+  </ModalShell>
+}
+
+function RoomDialog({ room, residences, onClose, onSaved }: {
+  room?: ApiAccommodationRoom; residences: ApiAccommodationResidence[]; onClose: () => void
+  onSaved: (row: ApiAccommodationRoom) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const payload = {
+      residenceId: String(form.get('residenceId')), roomNumber: String(form.get('roomNumber')).trim(),
+      roomType: String(form.get('roomType')).trim(), capacity: Number(form.get('capacity')),
+      feePerPeriod: Number(form.get('feePerPeriod')), currency: String(form.get('currency')).trim().toUpperCase(),
+      active: form.get('active') === 'on',
+    }
+    setBusy(true); setError('')
+    try {
+      const saved = room ? await admissionsApi.updateAccommodationRoom(room.id, payload)
+        : await admissionsApi.createAccommodationRoom(payload)
+      onSaved(saved)
+      toast.success(room ? 'Room updated.' : 'Room created.')
+    } catch (caught) { setError(errorText(caught, 'Room could not be saved.')) }
+    finally { setBusy(false) }
+  }
+  const activeResidence = residences.some((residence) => residence.active)
+  return <ModalShell title={room ? 'Edit room' : 'Add room'} description="Set bed capacity and the rate for one academic period."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-room-form" disabled={!activeResidence} loading={busy}>Save room</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    {!activeResidence && <FormError>Create or activate a residence before adding rooms.</FormError>}
+    <form className="modal-form-grid" id="accommodation-room-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Residence<select name="residenceId" required defaultValue={room?.residenceId ?? ''}>
+        <option value="" disabled>Select a residence</option>{residences.map((residence) => <option key={residence.id} value={residence.id} disabled={!residence.active && residence.id !== room?.residenceId}>{residence.name} · {residence.code}</option>)}
+      </select></label>
+      <label>Room number<input name="roomNumber" required maxLength={30} defaultValue={room?.roomNumber ?? ''} /></label>
+      <label>Room type<input name="roomType" required maxLength={40} defaultValue={room?.roomType ?? ''} placeholder="Single, shared…" /></label>
+      <label>Bed capacity<input name="capacity" type="number" min="1" step="1" required defaultValue={room?.capacity ?? 1} /></label>
+      <label>Fee per period<input name="feePerPeriod" type="number" min="0" step="0.01" required defaultValue={room?.feePerPeriod ?? 0} /></label>
+      <label>Currency<input name="currency" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue={room?.currency ?? 'UGX'} /></label>
+      <label className="modal-form-checkbox"><input type="checkbox" name="active" defaultChecked={room?.active ?? true} /> Active for new allocations</label>
+    </form>
+  </ModalShell>
+}
+
+function ApplicationDialog({ residences, onClose, onSaved }: {
+  residences: ApiAccommodationResidence[]; onClose: () => void
+  onSaved: (row: ApiAccommodationApplication) => void
+}) {
+  const [students, setStudents] = useState<ApiStudent[]>([])
+  const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const [studentQuery, setStudentQuery] = useState('')
+  const [studentId, setStudentId] = useState('')
+  const [studentsLoading, setStudentsLoading] = useState(true)
+  const [periodsLoading, setPeriodsLoading] = useState(true)
+  const [studentError, setStudentError] = useState('')
+  const [periodError, setPeriodError] = useState('')
+  const [formError, setFormError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    void admissionsApi.academicPeriods().then((rows) => {
+      if (active) setPeriods(rows.filter((period) => period.active))
+    }).catch((caught) => {
+      if (active) setPeriodError(errorText(caught, 'Academic periods could not be loaded.'))
+    }).finally(() => { if (active) setPeriodsLoading(false) })
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    let active = true
+    const timeout = window.setTimeout(() => {
+      setStudentsLoading(true)
+      setStudentError('')
+      void admissionsApi.students(studentQuery, 'ACTIVE', 0, 25).then((studentPage) => {
+        if (!active) return
+        setStudents(studentPage.content)
+      }).catch((caught) => {
+        if (active) setStudentError(errorText(caught, 'Student options could not be loaded.'))
+      }).finally(() => { if (active) setStudentsLoading(false) })
+    }, 180)
+    return () => { active = false; window.clearTimeout(timeout) }
+  }, [studentQuery])
+  const loading = studentsLoading || periodsLoading
+  const error = studentError || periodError || formError
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setFormError('')
+    try {
+      const preferredResidenceId = String(form.get('preferredResidenceId') ?? '')
+      const saved = await admissionsApi.createAccommodationApplication({
+        studentId, academicPeriodId: String(form.get('academicPeriodId')),
+        ...(preferredResidenceId ? { preferredResidenceId } : {}),
+        requestNote: String(form.get('requestNote')).trim(),
+      })
+      onSaved(saved)
+      toast.success('Housing application submitted.')
+    } catch (caught) { setFormError(errorText(caught, 'Housing application could not be submitted.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="New housing application" description="Submit a request for an active student and academic period."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-application-form" disabled={!studentId || loading || !periods.length} loading={busy}>Submit application</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    {loading && <p className="application-details-empty" role="status">Loading students and academic periods…</p>}
+    {!loading && !periods.length && <FormError>No active academic periods are configured.</FormError>}
+    <form className="modal-form-grid" id="accommodation-application-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Find active student<input value={studentQuery} onChange={(event) => { setStudentQuery(event.target.value); setStudentId('') }} placeholder="Search name or student number" autoComplete="off" /></label>
+      <label className="modal-form-wide">Student<select value={studentId} onChange={(event) => setStudentId(event.target.value)} required>
+        <option value="">Select a student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.studentNumber} · {student.firstName} {student.lastName}</option>)}
+      </select></label>
+      <label>Academic period<select name="academicPeriodId" required defaultValue=""><option value="" disabled>Select a period</option>
+        {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester}</option>)}
+      </select></label>
+      <label>Preferred residence<select name="preferredResidenceId" defaultValue=""><option value="">No preference</option>
+        {residences.filter((residence) => residence.active).map((residence) => <option key={residence.id} value={residence.id}>{residence.name}</option>)}
+      </select></label>
+      <label className="modal-form-wide">Request details<textarea name="requestNote" rows={4} maxLength={2000} required placeholder="Reason for requesting accommodation" /></label>
+    </form>
+  </ModalShell>
+}
+
+function AllocationDialog({ application, rooms, activeResidenceIds, onClose, onSaved }: {
+  application: ApiAccommodationApplication; rooms: ApiAccommodationRoom[]; activeResidenceIds: Set<string>; onClose: () => void
+  onSaved: (row: ApiAccommodationAllocation) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const availableRooms = rooms.filter((room) => room.active && activeResidenceIds.has(room.residenceId) && room.availableBeds > 0
+    && (!application.preferredResidenceId || room.residenceId === application.preferredResidenceId))
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError('')
+    try {
+      const row = await admissionsApi.allocateAccommodationRoom(application.id, {
+        roomId: String(form.get('roomId')), checkInDate: String(form.get('checkInDate')),
+        checkOutDate: String(form.get('checkOutDate')),
+      })
+      onSaved(row)
+      toast.success('Room allocated.')
+    } catch (caught) { setError(errorText(caught, 'Room allocation failed.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="Allocate room" description={`${application.studentName} · ${application.academicYear} ${application.semester}`}
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-allocation-form" disabled={!availableRooms.length} loading={busy}>Confirm allocation</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    {!availableRooms.length && <FormError>No active rooms have available beds for this student's preference.</FormError>}
+    <form className="modal-form-grid" id="accommodation-allocation-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Available room<select name="roomId" required defaultValue="">
+        <option value="" disabled>Select a room</option>{availableRooms.map((room) => <option key={room.id} value={room.id}>{room.residenceName} · {room.roomNumber} · {room.availableBeds} bed(s) available</option>)}
+      </select></label>
+      <label>Check-in date<input name="checkInDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
+      <label>Check-out date<input name="checkOutDate" type="date" required /></label>
+    </form>
+  </ModalShell>
+}
+
+function RejectDialog({ application, onClose, onSaved }: {
+  application: ApiAccommodationApplication; onClose: () => void
+  onSaved: (row: ApiAccommodationApplication) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const note = String(new FormData(event.currentTarget).get('decisionNote')).trim()
+    setBusy(true); setError('')
+    try {
+      const row = await admissionsApi.rejectAccommodationApplication(application.id, note)
+      onSaved(row)
+      toast.success('Application rejected.')
+    } catch (caught) { setError(errorText(caught, 'Application could not be rejected.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="Reject housing application" description={`${application.reference} · ${application.studentName}`}
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-reject-form" loading={busy}>Record rejection</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form id="accommodation-reject-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Decision reason<textarea name="decisionNote" rows={4} required maxLength={1000} /></label>
+    </form>
+  </ModalShell>
+}
+
+function MaintenanceDialog({ rooms, onClose, onSaved }: {
+  rooms: ApiAccommodationRoom[]; onClose: () => void; onSaved: (row: ApiAccommodationMaintenance) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const activeRooms = rooms.filter((room) => room.active)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError('')
+    try {
+      const row = await admissionsApi.createAccommodationMaintenance({
+        roomId: String(form.get('roomId')), title: String(form.get('title')).trim(),
+        description: String(form.get('description')).trim(),
+        priority: String(form.get('priority')) as ApiAccommodationMaintenance['priority'],
+      })
+      onSaved(row)
+      toast.success('Maintenance request reported.')
+    } catch (caught) { setError(errorText(caught, 'Maintenance request could not be created.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="Report maintenance" description="Record an issue against an existing residence room."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-maintenance-form" disabled={!activeRooms.length} loading={busy}>Submit request</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    {!activeRooms.length && <FormError>No active rooms are available to report against.</FormError>}
+    <form className="modal-form-grid" id="accommodation-maintenance-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Room<select name="roomId" required defaultValue=""><option value="" disabled>Select a room</option>
+        {activeRooms.map((room) => <option key={room.id} value={room.id}>{room.residenceName} · {room.roomNumber}</option>)}
+      </select></label>
+      <label>Title<input name="title" required maxLength={180} /></label>
+      <label>Priority<select name="priority" defaultValue="NORMAL"><option>LOW</option><option>NORMAL</option><option>HIGH</option><option>URGENT</option></select></label>
+      <label className="modal-form-wide">Description<textarea name="description" rows={4} required maxLength={2000} /></label>
+    </form>
+  </ModalShell>
+}
+
+function MaintenanceStatusDialog({ request, onClose, onSaved }: {
+  request: ApiAccommodationMaintenance; onClose: () => void; onSaved: (row: ApiAccommodationMaintenance) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const status = String(form.get('status')) as ApiAccommodationMaintenance['status']
+    const resolutionNote = String(form.get('resolutionNote')).trim()
+    setBusy(true); setError('')
+    try {
+      const row = await admissionsApi.updateAccommodationMaintenance(request.id, {
+        status, ...(resolutionNote ? { resolutionNote } : {}),
+      })
+      onSaved(row)
+      toast.success('Maintenance status updated.')
+    } catch (caught) { setError(errorText(caught, 'Maintenance status could not be updated.')) }
+    finally { setBusy(false) }
+  }
+  return <ModalShell title="Update maintenance request" description={`${request.residenceName} · Room ${request.roomNumber} · ${request.title}`}
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-maintenance-status-form" loading={busy}>Save update</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    <form className="modal-form-grid" id="accommodation-maintenance-status-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Status<select name="status" defaultValue={request.status === 'OPEN' ? 'IN_PROGRESS' : request.status}>
+        <option value="IN_PROGRESS">IN_PROGRESS</option><option value="RESOLVED">RESOLVED</option><option value="CANCELLED">CANCELLED</option>
+      </select></label>
+      <label className="modal-form-wide">Resolution / update note<textarea name="resolutionNote" rows={4} maxLength={1000} required /></label>
+    </form>
+  </ModalShell>
+}
+
+function FormError({ children }: { children: ReactNode }) {
+  return <p className="scholarship-form-error" role="alert">{children}</p>
+}
+
+export function StudentAccommodationPage() {
+  const { can } = useAppContext()
+  const canRequest = can('student:self:accommodation:write')
+  const [residences, setResidences] = useState<ApiAccommodationResidence[]>([])
+  const [periods, setPeriods] = useState<ApiAccommodationPeriod[]>([])
+  const [applications, setApplications] = useState<ApiAccommodationApplication[]>([])
+  const [allocations, setAllocations] = useState<ApiAccommodationAllocation[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    if (!can('student:self:read')) return
+    let active = true
+    setLoading(true); setError('')
+    void Promise.all([
+      admissionsApi.studentAccommodationResidences(),
+      admissionsApi.studentAccommodationPeriods(),
+      admissionsApi.studentAccommodationApplications(),
+      admissionsApi.studentAccommodationAllocations(),
+    ]).then(([residenceRows, periodRows, applicationRows, allocationRows]) => {
+      if (!active) return
+      setResidences(residenceRows)
+      setPeriods(periodRows)
+      setApplications(applicationRows)
+      setAllocations(allocationRows)
+    }).catch((caught) => {
+      if (active) setError(errorText(caught, 'Your accommodation records could not be loaded.'))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [can, reloadKey])
+
+  if (!can('student:self:read')) {
+    return <Card className="permission-empty"><h2>Student access required</h2><p>Sign in with a student account to manage your housing requests.</p></Card>
+  }
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const preferredResidenceId = String(form.get('preferredResidenceId') ?? '')
+    setBusy(true)
+    try {
+      const row = await admissionsApi.createStudentAccommodationApplication({
+        academicPeriodId: String(form.get('academicPeriodId')),
+        ...(preferredResidenceId ? { preferredResidenceId } : {}),
+        requestNote: String(form.get('requestNote')).trim(),
+      })
+      setApplications((current) => [row, ...current])
+      formElement.reset()
+      toast.success('Housing request submitted.')
+    } catch (caught) { toast.error(errorText(caught, 'Your housing request could not be submitted.')) }
+    finally { setBusy(false) }
+  }
+  const withdraw = async (application: ApiAccommodationApplication) => {
+    try {
+      await admissionsApi.withdrawStudentAccommodationApplication(application.id)
+      setApplications((current) => current.map((row) => row.id === application.id
+        ? { ...row, status: 'WITHDRAWN' } : row))
+      toast.success('Housing request withdrawn.')
+    } catch (caught) { toast.error(errorText(caught, 'Your request could not be withdrawn.')) }
+  }
+  const hasApplicationPeriod = (periodId: string) => applications.some((application) =>
+    application.academicPeriodId === periodId)
+
+  return <div className="student-accommodation-workspace">
+    <div className="module-toolbar">
+      <div><h2>My accommodation</h2><span>Submit a housing request and follow your room allocation.</span></div>
+      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
+    </div>
+    {error && <ErrorState title="Accommodation unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />}
+    {loading ? <Card><p className="application-details-empty" role="status">Loading your accommodation records…</p></Card> : <>
+      <div className="accommodation-overview-grid student-accommodation-grid">
+        <Card className="module-table-card"><div className="table-card-head"><div><h2>Request accommodation</h2><p>Choose an active academic period and optional residence preference.</p></div></div>
+          {periods.length ? <form className="accommodation-student-form" onSubmit={(event) => void submit(event)}>
+            <label>Academic period<select name="academicPeriodId" required defaultValue=""><option value="" disabled>Select a period</option>
+              {periods.map((period) => <option key={period.id} value={period.id} disabled={hasApplicationPeriod(period.id)}>{period.academicYear} · {period.semester}{hasApplicationPeriod(period.id) ? ' · request already exists' : ''}</option>)}
+            </select></label>
+            <label>Preferred residence<select name="preferredResidenceId" defaultValue=""><option value="">No preference</option>
+              {residences.map((residence) => <option key={residence.id} value={residence.id}>{residence.name} · {residence.availableBeds} available</option>)}
+            </select></label>
+            <label className="accommodation-student-wide">Request details<textarea name="requestNote" rows={4} required maxLength={2000} placeholder="Tell the accommodation office about your request." /></label>
+            <Button type="submit" disabled={busy || !canRequest || periods.every((period) => hasApplicationPeriod(period.id))} loading={busy}>Submit housing request</Button>
+          </form> : <EmptyState>No active academic periods are currently open for housing requests.</EmptyState>}
+          {!canRequest && <p className="application-details-empty">Your account can view housing records but cannot submit requests.</p>}
+        </Card>
+        <Card className="module-table-card"><div className="table-card-head"><div><h2>My room allocations</h2><p>Check-in and stay dates for your assigned room.</p></div></div>
+          {allocations.length ? <div className="student-accommodation-allocations">{allocations.map((allocation) => <div key={allocation.id} className="student-accommodation-allocation">
+            <span className="accommodation-allocation-icon"><BedDouble size={18} /></span><div><strong>{allocation.residenceName} · Room {allocation.roomNumber}</strong><small>{allocation.academicYear} · {dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</small></div>
+            <Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge>
+          </div>)}</div> : <EmptyState>No room allocations are associated with your account.</EmptyState>}
+        </Card>
+      </div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>My housing requests</h2><p>Application decisions and any assigned rooms.</p></div></div>
+        {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Academic period</th><th>Preference</th><th>Status</th><th>Decision</th><th>Room</th><th /></tr></thead><tbody>
+          {applications.map((application) => <tr key={application.id}><td><strong>{application.reference}</strong><small>{new Date(application.createdAt).toLocaleDateString()}</small></td><td>{application.academicYear} · {application.semester}</td><td>{application.preferredResidenceName ?? 'No preference'}</td><td><StatusBadge status={application.status} /></td><td>{application.decisionNote ?? 'Awaiting review'}</td><td>{application.roomNumber ? `Room ${application.roomNumber}` : '—'}</td><td>{canRequest && application.status === 'PENDING' && <Button type="button" size="sm" variant="outline" onClick={() => void withdraw(application)}>Withdraw</Button>}</td></tr>)}
+        </tbody></table></div> : <EmptyState>You have not submitted a housing request.</EmptyState>}
+      </Card>
+    </>}
+  </div>
+}

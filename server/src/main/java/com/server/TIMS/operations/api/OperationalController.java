@@ -28,7 +28,7 @@ public class OperationalController {
     }
 
     @PostMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
-        "/accommodation/allocations", "/welfare/cases", "/communications/messages",
+        "/welfare/cases", "/communications/messages",
         "/internship/records", "/graduation/records", "/quality/records",
         "/procurement/records", "/reports/records", "/administration/records",
         "/internship/**", "/welfare/**", "/graduation/**",
@@ -39,7 +39,7 @@ public class OperationalController {
     }
 
     @GetMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
-        "/accommodation/allocations", "/welfare/cases", "/communications/messages",
+        "/welfare/cases", "/communications/messages",
         "/internship/records", "/graduation/records", "/quality/records",
         "/procurement/records", "/reports/records", "/administration/records",
         "/internship/**", "/welfare/**", "/graduation/**",

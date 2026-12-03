@@ -17,6 +17,7 @@ This replaces the earlier roadmap with an implementation-accurate gap list. A li
 - [x] Institution identity, campuses, timezone, currency, locale, and contact settings
 - [x] Institutional report totals, notification queue/retry, audit log, and live dashboard institution KPIs
 - [x] Poppins as the main system/self-hosted frontend font
+- [x] Accommodation residences, room inventory, housing applications, capacity-safe allocation, check-in/out, and maintenance
 
 ## Missing UI features
 
@@ -48,7 +49,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 - [x] Scholarships and sponsorships
 - [x] Learning resources and assignments
-- [ ] Accommodation and residence allocation
+- [x] Accommodation and residence allocation
 - [ ] Internship and research placement
 - [ ] Student welfare cases
 - [ ] Graduation and alumni operations

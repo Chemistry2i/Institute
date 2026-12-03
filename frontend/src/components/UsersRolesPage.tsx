@@ -45,6 +45,9 @@ const permissionLabels: Record<Permission, string> = {
   'staff.view': 'Manage staff and HR',
   'staff.manage': 'Manage staff profiles, roles, and account status',
   'accommodation.view': 'Manage residences and accommodation',
+  'accommodation.write': 'Manage rooms, housing applications, and maintenance',
+  'accommodation.manage': 'Check residents in and out',
+  'student:self:accommodation:write': 'Submit or withdraw personal housing requests',
   'internship.view': 'Manage internships and research',
   'welfare.view': 'Manage restricted student support',
   'graduation.view': 'Manage graduation and alumni',
@@ -73,6 +76,9 @@ const allPermissions = [...navigationItems, ...adminNavigationItems,
   { label: 'Manage assigned course learning', href: '/learning/courses', icon: FileText, permission: 'learning.write' as const },
   { label: 'Grade learning submissions', href: '/learning/submissions', icon: ShieldCheck, permission: 'learning.grade' as const },
   { label: 'Submit assignment work', href: '/student/learning', icon: FileText, permission: 'student:self:learning:write' as const },
+  { label: 'Manage residence inventory and applications', href: '/accommodation', icon: FileText, permission: 'accommodation.write' as const },
+  { label: 'Manage accommodation check-in and check-out', href: '/accommodation/allocations', icon: ShieldCheck, permission: 'accommodation.manage' as const },
+  { label: 'Submit personal housing requests', href: '/student/accommodation', icon: FileText, permission: 'student:self:accommodation:write' as const },
 ]
 
 export function UsersRolesPage() {

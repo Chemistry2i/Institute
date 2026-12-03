@@ -403,6 +403,41 @@ export type ApiStudentLearningAssignment = {
   submittedAt:string|null; late:boolean; responseText:string|null; responseUrl:string|null
   score:number|null; feedback:string|null; gradedAt:string|null
 }
+export type ApiAccommodationOverview = {
+  residenceCount:number; totalBeds:number; occupiedBeds:number; availableBeds:number
+  pendingApplications:number; checkedInResidents:number; openMaintenanceRequests:number
+}
+export type ApiAccommodationResidence = {
+  id:string; code:string; name:string; location:string; active:boolean
+  totalBeds:number; occupiedBeds:number; availableBeds:number; roomCount:number
+}
+export type ApiAccommodationRoom = {
+  id:string; residenceId:string; residenceName:string; roomNumber:string; roomType:string
+  capacity:number; occupiedBeds:number; availableBeds:number; feePerPeriod:number; currency:string; active:boolean
+}
+export type ApiAccommodationPeriod = {
+  id:string; academicYear:string; semester:string; startsOn:string; endsOn:string
+}
+export type ApiAccommodationApplicationStatus = 'PENDING'|'APPROVED'|'REJECTED'|'WITHDRAWN'
+export type ApiAccommodationApplication = {
+  id:string; reference:string; studentId:string; studentNumber:string; studentName:string
+  academicPeriodId:string; academicYear:string; semester:string; preferredResidenceId:string|null
+  preferredResidenceName:string|null; requestNote:string; status:ApiAccommodationApplicationStatus
+  decisionNote:string|null; createdAt:string; reviewedAt:string|null
+  allocationId:string|null; roomId:string|null; roomNumber:string|null
+}
+export type ApiAccommodationAllocationStatus = 'RESERVED'|'CHECKED_IN'|'CHECKED_OUT'|'CANCELLED'
+export type ApiAccommodationAllocation = {
+  id:string; applicationId:string; studentId:string; studentNumber:string; studentName:string
+  academicPeriodId:string; academicYear:string; residenceId:string; residenceName:string
+  roomId:string; roomNumber:string; checkInDate:string; checkOutDate:string
+  status:ApiAccommodationAllocationStatus; createdAt:string
+}
+export type ApiAccommodationMaintenance = {
+  id:string; roomId:string; residenceName:string; roomNumber:string; title:string; description:string
+  priority:'LOW'|'NORMAL'|'HIGH'|'URGENT'; status:'OPEN'|'IN_PROGRESS'|'RESOLVED'|'CANCELLED'
+  createdAt:string; resolutionNote:string|null; resolvedAt:string|null
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1339,6 +1374,90 @@ export const admissionsApi = {
   submitLearningAssignment(id:string,payload:{responseText:string;responseUrl?:string}) {
     return request<ApiStudentLearningAssignment>(`/learning/student/assignments/${encodeURIComponent(id)}/submission`,
       {method:'POST',body:JSON.stringify(payload)})
+  },
+  accommodationOverview() {
+    return request<ApiAccommodationOverview>('/accommodation/overview')
+  },
+  accommodationResidences() {
+    return request<ApiAccommodationResidence[]>('/accommodation/residences')
+  },
+  createAccommodationResidence(payload:{code:string;name:string;location:string;active:boolean}) {
+    return request<ApiAccommodationResidence>('/accommodation/residences',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateAccommodationResidence(id:string,payload:{code:string;name:string;location:string;active:boolean}) {
+    return request<ApiAccommodationResidence>(`/accommodation/residences/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  accommodationRooms() {
+    return request<ApiAccommodationRoom[]>('/accommodation/rooms')
+  },
+  createAccommodationRoom(payload:{
+    residenceId:string;roomNumber:string;roomType:string;capacity:number;feePerPeriod:number;currency:string;active:boolean
+  }) {
+    return request<ApiAccommodationRoom>('/accommodation/rooms',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateAccommodationRoom(id:string,payload:{
+    residenceId:string;roomNumber:string;roomType:string;capacity:number;feePerPeriod:number;currency:string;active:boolean
+  }) {
+    return request<ApiAccommodationRoom>(`/accommodation/rooms/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  accommodationApplications() {
+    return request<ApiAccommodationApplication[]>('/accommodation/applications')
+  },
+  createAccommodationApplication(payload:{
+    studentId:string;academicPeriodId:string;preferredResidenceId?:string;requestNote:string
+  }) {
+    return request<ApiAccommodationApplication>('/accommodation/applications',{method:'POST',body:JSON.stringify(payload)})
+  },
+  rejectAccommodationApplication(id:string,decisionNote:string) {
+    return request<ApiAccommodationApplication>(`/accommodation/applications/${encodeURIComponent(id)}/reject`,
+      {method:'POST',body:JSON.stringify({status:'REJECTED',decisionNote})})
+  },
+  allocateAccommodationRoom(id:string,payload:{roomId:string;checkInDate:string;checkOutDate:string}) {
+    return request<ApiAccommodationAllocation>(`/accommodation/applications/${encodeURIComponent(id)}/allocation`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  accommodationAllocations() {
+    return request<ApiAccommodationAllocation[]>('/accommodation/allocations')
+  },
+  checkInAccommodationResident(id:string) {
+    return request<ApiAccommodationAllocation>(`/accommodation/allocations/${encodeURIComponent(id)}/check-in`,{method:'PATCH'})
+  },
+  checkOutAccommodationResident(id:string) {
+    return request<ApiAccommodationAllocation>(`/accommodation/allocations/${encodeURIComponent(id)}/check-out`,{method:'PATCH'})
+  },
+  accommodationMaintenance() {
+    return request<ApiAccommodationMaintenance[]>('/accommodation/maintenance')
+  },
+  createAccommodationMaintenance(payload:{
+    roomId:string;title:string;description:string;priority:ApiAccommodationMaintenance['priority']
+  }) {
+    return request<ApiAccommodationMaintenance>('/accommodation/maintenance',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateAccommodationMaintenance(id:string,payload:{
+    status:ApiAccommodationMaintenance['status'];resolutionNote?:string
+  }) {
+    return request<ApiAccommodationMaintenance>(`/accommodation/maintenance/${encodeURIComponent(id)}/status`,
+      {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  studentAccommodationResidences() {
+    return request<ApiAccommodationResidence[]>('/accommodation/student/residences')
+  },
+  studentAccommodationPeriods() {
+    return request<ApiAccommodationPeriod[]>('/accommodation/student/periods')
+  },
+  studentAccommodationApplications() {
+    return request<ApiAccommodationApplication[]>('/accommodation/student/applications')
+  },
+  createStudentAccommodationApplication(payload:{
+    academicPeriodId:string;preferredResidenceId?:string;requestNote:string
+  }) {
+    return request<ApiAccommodationApplication>('/accommodation/student/applications',{method:'POST',body:JSON.stringify(payload)})
+  },
+  withdrawStudentAccommodationApplication(id:string) {
+    return request<void>(`/accommodation/student/applications/${encodeURIComponent(id)}/withdraw`,{method:'POST'})
+  },
+  studentAccommodationAllocations() {
+    return request<ApiAccommodationAllocation[]>('/accommodation/student/allocations')
   },
   createOperationalRecord(path: string, payload: {
     reference:string

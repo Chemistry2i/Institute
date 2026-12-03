@@ -78,6 +78,10 @@ public class BootstrapData {
             Map.entry("scholarships:read", "Read scholarship programs, applications, and sponsor allocations"),
             Map.entry("scholarships:write", "Manage scholarship programs and applications"),
             Map.entry("scholarships:approve", "Review and decide scholarship applications"),
+            Map.entry("accommodation:read", "Read residences, housing applications, allocations, and maintenance"),
+            Map.entry("accommodation:write", "Manage residence inventory, applications, allocations, and maintenance"),
+            Map.entry("accommodation:manage", "Manage resident check-in and check-out"),
+            Map.entry("student:self:accommodation:write", "Submit and withdraw the authenticated student's housing application"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -138,8 +142,15 @@ public class BootstrapData {
                 "student:self:learning:write", "student:self:documents",
                 "student:self:profile:read", "student:self:profile:write",
                 "student:sponsor:self:manage",
+                "student:self:accommodation:write",
                 "finance:self:read", "documents:self:request", "communications:self:preferences")));
         roles.save(student);
+
+        Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
+            .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));
+        accommodationOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "accommodation:read", "accommodation:write", "accommodation:manage", "student:read", "academic:read")));
+        roles.save(accommodationOfficer);
 
         Role parentSponsor = roles.findById("PARENT_SPONSOR")
             .orElseGet(() -> roles.save(new Role("PARENT_SPONSOR", "Read students who have explicitly consented to share with this sponsor")));

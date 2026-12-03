@@ -864,8 +864,27 @@ button.settings-role-row { cursor: pointer; }
 .scholarship-student-options button:last-child { border-bottom: 0; }
 .scholarship-student-options small { padding: 9px; color: var(--muted); font-size: 9px; }
 .scholarship-review-statement { padding: 12px; border-radius: 7px; color: var(--ink); background: var(--surface-muted); font-size: 10px; line-height: 1.65; }
+.accommodation-workspace, .student-accommodation-workspace { display: grid; gap: 14px; }
+.accommodation-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.accommodation-overview-grid, .accommodation-inventory { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; align-items: start; }
+.accommodation-inventory { grid-template-columns: 1fr; }
+.accommodation-note { display: block; min-width: 150px; max-width: 260px; color: var(--muted); font-size: 9px; white-space: normal; overflow-wrap: anywhere; }
+.accommodation-student-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; }
+.accommodation-student-form label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.accommodation-student-form input, .accommodation-student-form select, .accommodation-student-form textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--surface); font: inherit; }
+.accommodation-student-wide { grid-column: 1 / -1; }
+.student-accommodation-allocations { display: grid; gap: 8px; padding: 0 14px 14px; }
+.student-accommodation-allocation { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.student-accommodation-allocation > div { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.student-accommodation-allocation strong { color: var(--ink); font-size: 10px; }
+.student-accommodation-allocation small { color: var(--muted); font-size: 9px; }
+.accommodation-allocation-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 8px; color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.modal-form-checkbox { display: flex !important; grid-column: 1 / -1; align-items: center; gap: 8px !important; color: var(--ink) !important; }
+.modal-form-checkbox input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
 @media (max-width: 900px) { .scholarship-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .accommodation-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }.accommodation-overview-grid { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .scholarship-kpis { grid-template-columns: 1fr 1fr; }.scholarship-tabs { flex-basis: 100%; } }
+@media (max-width: 620px) { .accommodation-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }.accommodation-student-form { grid-template-columns: 1fr; }.accommodation-student-wide { grid-column: auto; }.student-accommodation-grid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .learning-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }.student-learning-cards { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .learning-kpis { grid-template-columns: 1fr 1fr; }.learning-tabs { flex-basis: 100%; }.learning-assignment-select { min-width: 100%; } }
 @media (max-width: 640px) { .workflow-modal.academic-structure-detail-modal { max-height: calc(100vh - 20px); }.academic-detail-grid { grid-template-columns: 1fr; }.academic-detail-card-wide { grid-column: auto; }.academic-detail-summary { align-items: flex-start; padding: 12px; }.academic-detail-summary-status { margin-left: auto; } }
