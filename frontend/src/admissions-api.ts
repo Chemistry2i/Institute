@@ -553,6 +553,69 @@ export type ApiGraduationOverview = {
   candidates:number;readyToGraduate:number;financeBlocked:number;libraryBlocked:number
   upcomingCeremonies:number;alumni:number
 }
+export type ApiQualitySurveyType = 'COURSE_EVALUATION'|'STUDENT_SURVEY'|'TRACER_STUDY'
+export type ApiQualitySurveyStatus = 'DRAFT'|'OPEN'|'CLOSED'|'PUBLISHED'
+export type ApiQualityQuestionType = 'RATING'|'COMMENT'
+export type ApiQualitySurveyQuestion = {
+  id:string;sortOrder:number;prompt:string;type:ApiQualityQuestionType
+}
+export type ApiQualitySurvey = {
+  id:string;title:string;description:string;type:ApiQualitySurveyType
+  courseOfferingId:string|null;courseCode:string|null;courseTitle:string|null
+  academicYear:string|null;semester:string|null;programmeId:string|null;programmeName:string|null
+  opensOn:string;closesOn:string;status:ApiQualitySurveyStatus;questionCount:number
+  responseCount:number;eligibleParticipants:number;responseRatePercent:number
+  openedAt:string|null;publishedAt:string|null;closedAt:string|null;createdAt:string;updatedAt:string
+  questions:ApiQualitySurveyQuestion[]
+}
+export type ApiQualitySurveyResults = {
+  surveyId:string;title:string;responseCount:number;resultsSuppressed:boolean
+  questions:Array<{
+    questionId:string;prompt:string;type:ApiQualityQuestionType;answerCount:number
+    averageRating:number|null;comments:string[]
+  }>
+}
+export type ApiQualityStudentSurvey = {
+  id:string;title:string;description:string;type:ApiQualitySurveyType
+  courseCode:string|null;courseTitle:string|null;academicYear:string|null;semester:string|null
+  closesOn:string;submitted:boolean;questions:ApiQualitySurveyQuestion[]
+}
+export type ApiQualityProgrammeReviewStatus =
+  'DRAFT'|'IN_PROGRESS'|'SUBMITTED'|'APPROVED'|'NEEDS_REVISION'|'CLOSED'
+export type ApiQualityProgrammeReview = {
+  id:string;programmeId:string;programmeCode:string;programmeName:string;academicYear:string
+  title:string;dueOn:string;leadStaffId:string;leadStaffName:string
+  status:ApiQualityProgrammeReviewStatus;selfStudySummary:string;strengths:string
+  areasForImprovement:string;recommendations:string;decisionNote:string
+  evidenceCount:number;actionCount:number;createdBy:string;reviewedBy:string|null
+  submittedAt:string|null;reviewedAt:string|null;createdAt:string;updatedAt:string
+}
+export type ApiQualityEvidence = {
+  id:string;reviewId:string;title:string;description:string;evidenceReference:string
+  addedBy:string;createdAt:string
+}
+export type ApiQualityActionStatus =
+  'OPEN'|'IN_PROGRESS'|'COMPLETED'|'NEEDS_REVISION'|'VERIFIED'|'CANCELLED'
+export type ApiQualityActionPriority = 'LOW'|'NORMAL'|'HIGH'|'CRITICAL'
+export type ApiQualityImprovementAction = {
+  id:string;reviewId:string|null;reviewTitle:string|null;title:string;description:string
+  ownerStaffId:string;ownerEmployeeNumber:string;ownerName:string;dueOn:string
+  priority:ApiQualityActionPriority;status:ApiQualityActionStatus;progressNote:string
+  verificationNote:string;createdBy:string;verifiedBy:string|null;verifiedAt:string|null
+  createdAt:string;updatedAt:string
+}
+export type ApiQualityProgramme = {id:string;code:string;name:string}
+export type ApiQualityCourseOffering = {
+  id:string;courseCode:string;courseTitle:string;programmeId:string;programmeName:string
+  academicYear:string;semester:string;cohort:string|null
+}
+export type ApiQualityStaff = {
+  accountId:string;employeeNumber:string;name:string;jobTitle:string;department:string|null
+}
+export type ApiQualityOverview = {
+  openEvaluations:number;submittedReviews:number;openActions:number
+  overdueActions:number;surveyResponses:number
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1786,6 +1849,117 @@ export const admissionsApi = {
   }) {
     return request<ApiWelfareStudentAppointment>(`/welfare/student/cases/${encodeURIComponent(caseId)}/appointments`,
       {method:'POST',body:JSON.stringify(payload)})
+  },
+  qualityOverview() {
+    return request<ApiQualityOverview>('/quality/overview')
+  },
+  qualityProgrammes() {
+    return request<ApiQualityProgramme[]>('/quality/programmes')
+  },
+  qualityCourseOfferings() {
+    return request<ApiQualityCourseOffering[]>('/quality/course-offerings')
+  },
+  qualityStaff() {
+    return request<ApiQualityStaff[]>('/quality/staff')
+  },
+  qualitySurveys() {
+    return request<ApiQualitySurvey[]>('/quality/surveys')
+  },
+  createQualitySurvey(payload:{
+    title:string;description:string;type:ApiQualitySurveyType;courseOfferingId?:string|null
+    programmeId?:string|null;opensOn:string;closesOn:string
+    questions:Array<{prompt:string;type:ApiQualityQuestionType}>
+  }) {
+    return request<ApiQualitySurvey>('/quality/surveys',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateQualitySurvey(id:string,payload:{
+    title:string;description:string;courseOfferingId?:string|null;programmeId?:string|null
+    opensOn:string;closesOn:string;questions:Array<{prompt:string;type:ApiQualityQuestionType}>
+  }) {
+    return request<ApiQualitySurvey>(`/quality/surveys/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  openQualitySurvey(id:string) {
+    return request<ApiQualitySurvey>(`/quality/surveys/${encodeURIComponent(id)}/open`,{method:'POST'})
+  },
+  closeQualitySurvey(id:string) {
+    return request<ApiQualitySurvey>(`/quality/surveys/${encodeURIComponent(id)}/close`,{method:'POST'})
+  },
+  publishQualitySurvey(id:string) {
+    return request<ApiQualitySurvey>(`/quality/surveys/${encodeURIComponent(id)}/publish`,{method:'POST'})
+  },
+  qualitySurveyResults(id:string) {
+    return request<ApiQualitySurveyResults>(`/quality/surveys/${encodeURIComponent(id)}/results`)
+  },
+  qualityProgrammeReviews() {
+    return request<ApiQualityProgrammeReview[]>('/quality/programme-reviews')
+  },
+  createQualityProgrammeReview(payload:{
+    programmeId:string;academicYear:string;title:string;dueOn:string;leadStaffId:string
+  }) {
+    return request<ApiQualityProgrammeReview>('/quality/programme-reviews',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateQualityProgrammeReview(id:string,payload:{
+    title:string;dueOn:string;leadStaffId:string;selfStudySummary:string;strengths:string
+    areasForImprovement:string;recommendations:string
+  }) {
+    return request<ApiQualityProgrammeReview>(`/quality/programme-reviews/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  submitQualityProgrammeReview(id:string) {
+    return request<ApiQualityProgrammeReview>(`/quality/programme-reviews/${encodeURIComponent(id)}/submit`,
+      {method:'POST'})
+  },
+  decideQualityProgrammeReview(id:string,approved:boolean,decisionNote:string) {
+    return request<ApiQualityProgrammeReview>(`/quality/programme-reviews/${encodeURIComponent(id)}/decision`,
+      {method:'POST',body:JSON.stringify({approved,decisionNote})})
+  },
+  closeQualityProgrammeReview(id:string) {
+    return request<ApiQualityProgrammeReview>(`/quality/programme-reviews/${encodeURIComponent(id)}/close`,
+      {method:'POST'})
+  },
+  qualityReviewEvidence(id:string) {
+    return request<ApiQualityEvidence[]>(`/quality/programme-reviews/${encodeURIComponent(id)}/evidence`)
+  },
+  addQualityReviewEvidence(id:string,payload:{title:string;description:string;evidenceReference:string}) {
+    return request<ApiQualityEvidence>(`/quality/programme-reviews/${encodeURIComponent(id)}/evidence`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  qualityImprovementActions() {
+    return request<ApiQualityImprovementAction[]>('/quality/improvement-actions')
+  },
+  createQualityImprovementAction(payload:{
+    reviewId?:string|null;title:string;description:string;ownerStaffId:string;dueOn:string
+    priority:ApiQualityActionPriority
+  }) {
+    return request<ApiQualityImprovementAction>('/quality/improvement-actions',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateQualityImprovementAction(id:string,payload:{
+    title:string;description:string;ownerStaffId:string;dueOn:string;priority:ApiQualityActionPriority
+  }) {
+    return request<ApiQualityImprovementAction>(`/quality/improvement-actions/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  updateQualityActionProgress(id:string,status:'IN_PROGRESS'|'COMPLETED',progressNote:string) {
+    return request<ApiQualityImprovementAction>(`/quality/improvement-actions/${encodeURIComponent(id)}/progress`,
+      {method:'PATCH',body:JSON.stringify({status,progressNote})})
+  },
+  verifyQualityImprovementAction(id:string,approved:boolean,note:string) {
+    return request<ApiQualityImprovementAction>(`/quality/improvement-actions/${encodeURIComponent(id)}/verification`,
+      {method:'PATCH',body:JSON.stringify({approved,note})})
+  },
+  cancelQualityImprovementAction(id:string) {
+    return request<ApiQualityImprovementAction>(`/quality/improvement-actions/${encodeURIComponent(id)}/cancel`,
+      {method:'POST'})
+  },
+  studentQualitySurveys() {
+    return request<ApiQualityStudentSurvey[]>('/quality/student/surveys')
+  },
+  submitStudentQualitySurvey(id:string,answers:Array<{questionId:string;answer:string}>) {
+    return request<{surveyId:string;submittedAt:string}>(`/quality/student/surveys/${encodeURIComponent(id)}/responses`,
+      {method:'POST',body:JSON.stringify({answers})})
   },
   graduationOverview() {
     return request<ApiGraduationOverview>('/graduation/overview')

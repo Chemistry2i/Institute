@@ -95,6 +95,11 @@ public class BootstrapData {
             Map.entry("graduation:read", "Read graduation candidates, ceremonies, and alumni records"),
             Map.entry("graduation:manage", "Manage graduation candidate clearances and ceremony operations"),
             Map.entry("graduation:alumni:manage", "Manage alumni profiles and engagement records"),
+            Map.entry("quality:read", "Read quality evaluations, programme reviews, surveys, and improvement actions"),
+            Map.entry("quality:manage", "Manage quality surveys, programme reviews, evidence, and improvement actions"),
+            Map.entry("quality:review", "Make independent programme review and action verification decisions"),
+            Map.entry("quality:publish", "Publish quality survey aggregate results"),
+            Map.entry("student:self:quality:write", "Submit eligible course evaluation and survey responses"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -160,6 +165,7 @@ public class BootstrapData {
                 "student:self:accommodation:write",
                 "student:self:internship:write",
                 "student:self:welfare:write",
+                "student:self:quality:write",
                 "finance:self:read", "documents:self:request", "communications:self:preferences")));
         roles.save(student);
 
@@ -187,6 +193,13 @@ public class BootstrapData {
         alumniRelationsOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
             "graduation:read", "graduation:alumni:manage", "student:read")));
         roles.save(alumniRelationsOfficer);
+
+        Role qualityAssuranceOfficer = roles.findById("QUALITY_ASSURANCE_OFFICER")
+            .orElseGet(() -> roles.save(new Role("QUALITY_ASSURANCE_OFFICER", "Quality evaluation, review, and improvement coordination")));
+        qualityAssuranceOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "quality:read", "quality:manage", "quality:review", "quality:publish",
+            "academic:read", "student:read", "staff:read")));
+        roles.save(qualityAssuranceOfficer);
 
         Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));

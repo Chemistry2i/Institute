@@ -76,6 +76,7 @@ export type Permission =
   | 'welfare.manage'
   | 'welfare.assigned'
   | 'student:self:welfare:write'
+  | 'student:self:quality:write'
   | 'graduation.view'
   | 'graduation.manage'
   | 'graduation.alumni.manage'
@@ -84,6 +85,9 @@ export type Permission =
   | 'communications.write'
   | 'communications:self:preferences'
   | 'quality.view'
+  | 'quality.manage'
+  | 'quality.review'
+  | 'quality.publish'
   | 'procurement.view'
   | 'administration.manage'
   | 'audit.read'
@@ -235,6 +239,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'My accommodation', href: '/student/accommodation', icon: Building2, permission: 'student:self:read' },
   { label: 'My internship & research', href: '/student/internship', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My welfare requests', href: '/student/welfare', icon: HeartHandshake, permission: 'student:self:read' },
+  { label: 'Course evaluations & surveys', href: '/student/quality-surveys', icon: ClipboardList, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
@@ -537,7 +542,7 @@ export const roles: RoleTemplate[] = [
     permissions: ['dashboard.view', 'student:self:read', 'student:self:learning:write',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
       'communications:self:preferences', 'student:sponsor:self:manage', 'student:self:accommodation:write',
-      'student:self:internship:write', 'student:self:welfare:write'],
+      'student:self:internship:write', 'student:self:welfare:write', 'student:self:quality:write'],
   },
 ]
 
@@ -559,7 +564,7 @@ roles.push(
   { name: 'Librarian', shortName: 'LB', description: 'Catalogue, circulation, overdue records, fines, and clearance.', color: '#92400E', permissions: ['dashboard.view', 'library.view', 'reports.view'] },
   { name: 'Accommodation Officer', shortName: 'HA', description: 'Residence inventory, housing applications, allocations, check-in, and maintenance.', color: '#9A3412', permissions: ['dashboard.view', 'students.view', 'accommodation.view', 'accommodation.write', 'accommodation.manage', 'academics.view', 'reports.view'] },
   { name: 'Internship Coordinator', shortName: 'IC', description: 'Coordinate placements, host organizations, supervisors, logbooks, ethics review, and research milestones.', color: '#6D28D9', permissions: ['dashboard.view', 'students.view', 'academics.view', 'internship.view', 'internship.manage', 'internship.review', 'internship.supervise', 'internship.ethics', 'reports.view'] },
-  { name: 'Quality Assurance Officer', shortName: 'QA', description: 'Evaluations, programme reviews, surveys, and improvement actions.', color: '#4338CA', permissions: ['dashboard.view', 'academics.view', 'quality.view', 'reports.view'] },
+  { name: 'Quality Assurance Officer', shortName: 'QA', description: 'Manage evaluations, programme reviews, surveys, improvement actions, and independent quality decisions.', color: '#4338CA', permissions: ['dashboard.view', 'academics.view', 'quality.view', 'quality.manage', 'quality.review', 'quality.publish', 'reports.view'] },
   { name: 'Welfare Officer', shortName: 'WO', description: 'Manage confidential student support cases, appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'welfare.manage', 'reports.view'] },
   { name: 'Procurement Officer', shortName: 'PO', description: 'Suppliers, requisitions, stock movements, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'reports.view'] },
   { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'reports.view', 'audit.read'] },
@@ -758,6 +763,11 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/communications/campaigns': { eyebrow: 'Institution communications', title: 'Compose & schedule', description: 'Send channel-specific notices or create recurring notification schedules.' },
   '/communications/delivery': { eyebrow: 'Institution communications', title: 'Delivery history', description: 'Inspect recipient-level channel status, audit details, and retry failed deliveries.' },
   '/quality': { eyebrow: 'Quality assurance', title: 'Quality assurance', description: 'Track evaluations, programme performance, surveys, and improvement actions.' },
+  '/quality/evaluations': { eyebrow: 'Quality assurance', title: 'Course evaluations', description: 'Manage course feedback windows, eligible responses, and aggregate results.' },
+  '/quality/programme-reviews': { eyebrow: 'Quality assurance', title: 'Programme reviews', description: 'Coordinate self-study, supporting evidence, independent decisions, and close-out.' },
+  '/quality/improvement-actions': { eyebrow: 'Quality assurance', title: 'Improvement actions', description: 'Assign owners, monitor progress, and independently verify completed actions.' },
+  '/quality/surveys': { eyebrow: 'Quality assurance', title: 'Surveys & tracer studies', description: 'Manage student surveys, graduate tracer studies, and published aggregate findings.' },
+  '/student/quality-surveys': { eyebrow: 'Student self-service', title: 'Course evaluations & surveys', description: 'Complete eligible course evaluations, institutional surveys, and graduate tracer studies.' },
   '/procurement': { eyebrow: 'Operations', title: 'Procurement & inventory', description: 'Coordinate suppliers, requisitions, stock movements, and institutional assets.' },
   '/administration': { eyebrow: 'Platform governance', title: 'System administration & audit', description: 'Monitor health, audit events, jobs, integrations, imports, and operational controls.' },
   '/reports': { eyebrow: 'Institutional intelligence', title: 'Reports & analytics', description: 'Build a clear view of institutional performance and operational health.' },
@@ -1036,12 +1046,6 @@ Object.assign(moduleRows, {
     { reference: 'SCH-APP-042', applicant: 'New scholarship applications', programme: '42 submissions', intake: 'Committee review', status: 'Under review' },
     { reference: 'SPN-UG-12', applicant: 'Sponsor allocation', programme: 'UGX 420M committed', intake: 'Sponsor balance', status: 'Active' },
     { reference: 'SCH-LIMIT-07', applicant: 'Award limit exceptions', programme: '7 records', intake: 'Finance approval', status: 'Needs attention' },
-  ],
-  '/quality': [
-    { reference: 'QA-2025-081', applicant: 'Course evaluations', programme: '1,842 responses', intake: 'Semester II · 2025', status: 'Active' },
-    { reference: 'QA-ACT-14', applicant: 'Improvement actions', programme: '14 open actions', intake: 'Quality committee', status: 'Under review' },
-    { reference: 'QA-PROG-06', applicant: 'Programme review', programme: '6 programmes due', intake: 'Academic year 2025', status: 'Needs attention' },
-    { reference: 'QA-SUR-02', applicant: 'Graduate tracer survey', programme: 'April cohort', intake: 'Published today', status: 'Ready' },
   ],
   '/procurement': [
     { reference: 'REQ-2025-231', applicant: 'ICT equipment requisition', programme: 'UGX 84M · 3 suppliers', intake: 'Procurement committee', status: 'Under review' },
@@ -1528,12 +1532,6 @@ Object.assign(moduleKpis, {
     { label: 'Announcements', value: '12', detail: 'Published this period', icon: ClipboardList, tone: 'teal' },
     { label: 'Delivery rate', value: '98%', detail: 'Across recent sends', icon: ChartNoAxesCombined, tone: 'purple' },
     { label: 'Draft messages', value: '6', detail: 'Awaiting approval', icon: FileText, tone: 'amber' },
-  ],
-  '/quality': [
-    { label: 'Evaluation responses', value: '1,842', detail: 'Current semester', icon: ClipboardList, tone: 'blue' },
-    { label: 'Open actions', value: '14', detail: 'Assigned for improvement', icon: ShieldCheck, tone: 'amber' },
-    { label: 'Programme reviews', value: '6', detail: 'Due this academic year', icon: GraduationCap, tone: 'purple' },
-    { label: 'Active surveys', value: '2', detail: 'Collecting responses', icon: ChartNoAxesCombined, tone: 'teal' },
   ],
   '/procurement': [
     { label: 'Open requisitions', value: '18', detail: 'Across procurement stages', icon: ClipboardList, tone: 'blue' },

@@ -18,6 +18,7 @@ This replaces the earlier roadmap with an implementation-accurate gap list. A li
 - [x] Institutional report totals, notification queue/retry, audit log, and live dashboard institution KPIs
 - [x] Poppins as the main system/self-hosted frontend font
 - [x] Accommodation residences, room inventory, housing applications, capacity-safe allocation, check-in/out, and maintenance
+- [x] Quality assurance surveys and course evaluations, programme self-study/evidence/review decisions, and independently verified improvement actions
 
 ## Missing UI features
 
@@ -53,7 +54,11 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Internship and research placement
 - [x] Student welfare cases (confidential cases, assigned access, appointments, referrals, follow-ups, and student requests)
 - [x] Graduation and alumni operations (candidate eligibility and clearance, ceremony planning, lifecycle-approved graduation, alumni profiles, and engagement history)
-- [ ] Quality assurance evaluations and reviews
+- [x] Quality assurance evaluations and reviews (dedicated staff and student workflows; automated build/tests were not run per task instruction)
+  - [x] Course evaluations, student surveys, and graduate tracer studies with scheduled windows and aggregate results
+  - [x] Programme self-study, evidence references, independent review decisions, and close-out controls
+  - [x] Improvement-action ownership, progress updates, due dates, and independent verification
+  - [x] Student eligibility checks, duplicate-response prevention, and respondent-identity privacy in staff views
 - [ ] Procurement and inventory
 - [ ] Communications workflow beyond the notification queue
 - [ ] System administration overview and data operations
@@ -263,7 +268,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 3. Staff contracts, leave, credentials, workload, and staff account activation history
 4. Permission administration UI, audited role assignment history, and privileged-role approval
 5. Jobs/import/notification operations page with durable job and delivery APIs
-6. Persistent domain workflows for scholarships, accommodation, internship, quality, and procurement
+6. Persistent domain workflows for scholarships, accommodation, internship, and procurement
 7. Real notification delivery providers, templates, preferences, and scheduling
 9. Finance provider callbacks, library fine integration, and report reconciliation
 10. Scheduled reports/exports, then digital-signature and document-verification integration
