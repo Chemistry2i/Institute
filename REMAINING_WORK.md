@@ -51,7 +51,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Learning resources and assignments
 - [x] Accommodation and residence allocation
 - [x] Internship and research placement
-- [x] Student welfare cases
+- [x] Student welfare cases (confidential cases, assigned access, appointments, referrals, follow-ups, and student requests)
 - [ ] Graduation and alumni operations
 - [ ] Quality assurance evaluations and reviews
 - [ ] Procurement and inventory
