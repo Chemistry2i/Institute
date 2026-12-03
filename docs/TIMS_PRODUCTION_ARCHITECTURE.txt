@@ -1,0 +1,106 @@
+flowchart TB
+    %% Tertiary Institute Management System (TIMS)
+    %% Green = present in repository; amber = implemented but configuration-dependent;
+    %% grey dashed = proposed production target, not currently deployed.
+
+    classDef implemented fill:#E8F5E9,stroke:#2E7D32,color:#102A18,stroke-width:2px;
+    classDef conditional fill:#FFF4D6,stroke:#AD7A00,color:#3D2B00,stroke-width:2px;
+    classDef planned fill:#F3F4F6,stroke:#6B7280,color:#111827,stroke-width:2px,stroke-dasharray:5 5;
+    classDef people fill:#EAF2FF,stroke:#2F5AA8,color:#102A43,stroke-width:2px;
+
+    subgraph ACTORS["TIMS users and project stakeholders"]
+        direction LR
+        ADM["Institution administrators<br/>Registrar, admissions, finance, HR"]:::people
+        ACADEMIC["Academic staff<br/>Lecturers, tutors, coordinators"]:::people
+        LEARNERS["Students and linked sponsors<br/>Consent-scoped access"]:::people
+        OPS["Operations staff<br/>Librarian, welfare, procurement,<br/>accommodation, QA, alumni"]:::people
+        TEAM["Delivery and service team<br/>Project manager, product/process owners,<br/>engineering, QA, DBA, security, SRE/helpdesk"]:::people
+    end
+
+    subgraph EDGE["Internet edge and web delivery"]
+        DNS["Public DNS / managed entry point<br/>Planned"]:::planned
+        WAF["CDN, WAF, TLS policy and rate limits<br/>Planned"]:::planned
+        NGINX["NGINX reverse proxy / TLS routing<br/>Planned"]:::planned
+        SPA["React 18 + TypeScript + Vite SPA<br/>Current browser application"]:::implemented
+        DNS --> WAF --> NGINX --> SPA
+    end
+
+    ADM --> DNS
+    ACADEMIC --> DNS
+    LEARNERS --> DNS
+    OPS --> DNS
+
+    subgraph APP["Application runtime and API"]
+        API["Spring Boot 4.1 / Java 21 REST API<br/>Current; /api/v1"]:::implemented
+        SECURITY["Authentication and policy layer<br/>JWT, MFA, RBAC, tenant context,<br/>validation and audit"]:::implemented
+        DOMAINS["Domain services<br/>Admissions, students, academics,<br/>registration, teaching, examinations,<br/>finance, HR, library, welfare,<br/>procurement and other workflows"]:::implemented
+        NOTIFY["Notification and campaign automation<br/>Database-backed queue/schedule polling<br/>Current; provider setup required"]:::conditional
+        WORKER["Separate scalable worker service<br/>Planned for durable background jobs"]:::planned
+        API --> SECURITY --> DOMAINS
+        API --> NOTIFY
+        DOMAINS -. "future asynchronous work" .-> WORKER
+    end
+
+    subgraph SECRETS["Environment configuration and secret handling"]
+        ENV["Environment-based configuration<br/>Current; local defaults exist and<br/>must be overridden in production"]:::conditional
+        VAULT["Managed secret manager and rotation<br/>Planned: database, JWT, Cloudinary,<br/>SMTP, SMS and Datadog credentials"]:::planned
+        ENV --> API
+        VAULT -. "runtime secrets" .-> API
+        VAULT -. "runtime secrets" .-> WORKER
+    end
+
+    SPA -->|"HTTPS REST / JSON"| NGINX
+    NGINX -->|"/api/v1"| API
+
+    subgraph DATA["System of record and object storage"]
+        MYSQL["MySQL 8.4<br/>Current local Compose service<br/>Managed HA, encryption, backups,<br/>recovery and monitoring planned"]:::conditional
+        FLYWAY["Flyway migrations V1-V45<br/>Migration files present in source;<br/>applied state must be verified per environment"]:::implemented
+        REDIS["Redis<br/>Planned for selected cache,<br/>rate-limit or short-lived coordination<br/>Never authoritative business storage"]:::planned
+        BROKER["Durable queue / managed messaging<br/>Planned; technology and ownership<br/>to be selected"]:::planned
+        CLOUDINARY["Cloudinary document storage<br/>Implemented for selected document flows;<br/>legacy local storage remains supported"]:::conditional
+        API -->|"JPA / transactions"| MYSQL
+        FLYWAY -->|"controlled schema changes"| MYSQL
+        API -. "optional cache / coordination" .-> REDIS
+        WORKER -. "publish / consume durable work" .-> BROKER
+        API -->|"authorized document operations"| CLOUDINARY
+    end
+
+    subgraph INTEGRATIONS["External service integrations"]
+        SMTP["SMTP email provider<br/>Adapter present; credentials and delivery<br/>must be configured and verified"]:::conditional
+        SMS["Africa's Talking SMS<br/>Adapter and status reporting present;<br/>credentials/callbacks require verification"]:::conditional
+        PAYMENTS["Payment gateway / bank integration<br/>Provider callbacks, signatures and<br/>idempotent processing planned"]:::planned
+        API --> SMTP
+        NOTIFY --> SMTP
+        NOTIFY --> SMS
+        API -. "future provider integration" .-> PAYMENTS
+    end
+
+    subgraph OBSERVABILITY["Monitoring, logging and recovery"]
+        ACTUATOR["Spring Actuator health and metrics<br/>Current endpoints; operational coverage<br/>must be verified"]:::implemented
+        DD_EXPORT["Micrometer Datadog exporter<br/>Dependency/configuration present;<br/>disabled by default"]:::conditional
+        DD_OPS["Datadog dashboards, APM/traces,<br/>central logs, alerts and on-call runbooks<br/>Planned operational service"]:::planned
+        BACKUP["Encrypted MySQL backups,<br/>Cloudinary retention/export plan,<br/>restore drills and DR runbooks<br/>Planned"]:::planned
+        API --> ACTUATOR
+        ACTUATOR --> DD_EXPORT --> DD_OPS
+        MYSQL -. "backup / restore controls" .-> BACKUP
+        CLOUDINARY -. "retention / recovery controls" .-> BACKUP
+    end
+
+    subgraph DELIVERY["Source control, CI/CD and deployment"]
+        GITHUB["GitHub repository and pull requests<br/>Current source control"]:::implemented
+        ACTIONS["GitHub Actions CI pipeline<br/>Build/tests, Docker images,<br/>migration checks and security scans<br/>Planned; no workflow tracked"]:::planned
+        REGISTRY["Docker container image registry<br/>For example GHCR; hosting decision pending"]:::planned
+        STAGING["Staging environment<br/>Production-like database, integrations<br/>and release acceptance"]:::planned
+        PROD["Docker production container platform<br/>Frontend, API and worker replicas<br/>Managed hosting decision pending"]:::planned
+        APPROVAL["Human production approval,<br/>tagged release, rollback procedure"]:::planned
+        GITHUB --> ACTIONS --> REGISTRY --> STAGING --> APPROVAL --> PROD
+    end
+
+    TEAM -->|"requirements, reviews and acceptance"| GITHUB
+    TEAM -->|"release and incident ownership"| STAGING
+    TEAM -->|"on-call and service operations"| PROD
+    PROD --> NGINX
+    PROD --> API
+    PROD --> WORKER
+    REGISTRY -. "immutable deployable images" .-> PROD
+

@@ -7,12 +7,15 @@ import {
   type ApiAcademicPeriod,
   type ApiAcademicUnit,
   type ApiStaff,
+  type ApiStaffAccessRole,
   type ApiStaffDetail,
   type ApiStaffEmploymentStatus,
+  type ApiStaffLeadershipAppointment,
+  type ApiStaffLeadershipCampus,
+  type ApiStaffLeadershipPosition,
   type ApiStaffLeaveRequest,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { roles } from '../data'
 import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, TablePagination } from './ui'
 
@@ -27,6 +30,12 @@ function routeFromPath(path: string): StaffRoute {
 
 function statusLabel(status: ApiStaffEmploymentStatus) {
   return status.replace(/_/g, ' ').toLowerCase()
+}
+
+function leadershipPositionLabel(position: ApiStaffLeadershipPosition) {
+  if (position === 'DEAN_OF_FACULTY') return 'Dean of Faculty / School'
+  if (position === 'HEAD_OF_DEPARTMENT') return 'Head of Department'
+  return 'Dean of Students'
 }
 
 function formatDate(value: string | null | undefined) {
@@ -45,6 +54,8 @@ export function StaffManagement() {
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ApiStaff[]>([])
   const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [campuses, setCampuses] = useState<ApiStaffLeadershipCampus[]>([])
+  const [accessRoles, setAccessRoles] = useState<ApiStaffAccessRole[]>([])
   const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
   const [referencesLoading, setReferencesLoading] = useState(false)
@@ -88,11 +99,15 @@ export function StaffManagement() {
       admissionsApi.academicUnits(),
       admissionsApi.academicCourses(),
       admissionsApi.academicPeriods(),
-    ]).then(([unitRows, courseRows, periodRows]) => {
+      admissionsApi.staffLeadershipCampuses(),
+      admissionsApi.staffAvailableRoles(),
+    ]).then(([unitRows, courseRows, periodRows, campusRows, roleRows]) => {
       if (!active) return
       setUnits(unitRows.filter((unit) => unit.active))
       setCourses(courseRows.filter((course) => course.active))
       setPeriods(periodRows.filter((period) => period.active))
+      setCampuses(campusRows)
+      setAccessRoles(roleRows)
       setReferencesReady(true)
     }).catch((error) => toast.error(errorMessage(error, 'Academic selectors could not be loaded.')))
       .finally(() => { if (active) setReferencesLoading(false) })
@@ -107,6 +122,8 @@ export function StaffManagement() {
     return <StaffProfilePage
       staffId={route.staffId}
       units={units}
+      campuses={campuses}
+      accessRoles={accessRoles}
       courses={courses}
       periods={periods}
       referencesReady={referencesReady}
@@ -160,6 +177,7 @@ export function StaffManagement() {
     </Card>
     {createOpen && <StaffCreateModal
       units={units}
+      accessRoles={accessRoles}
       unitsLoading={referencesLoading}
       onClose={() => setCreateOpen(false)}
       onCreated={() => { setCreateOpen(false); refresh() }}
@@ -167,8 +185,9 @@ export function StaffManagement() {
   </>
 }
 
-function StaffCreateModal({ units, unitsLoading, onClose, onCreated }: {
-  units: ApiAcademicUnit[]; unitsLoading: boolean; onClose: () => void; onCreated: () => void
+function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated }: {
+  units: ApiAcademicUnit[]; accessRoles: ApiStaffAccessRole[]; unitsLoading: boolean
+  onClose: () => void; onCreated: () => void
 }) {
   const [submitting, setSubmitting] = useState(false)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -197,7 +216,7 @@ function StaffCreateModal({ units, unitsLoading, onClose, onCreated }: {
       setSubmitting(false)
     }
   }
-  return <Modal title="Add staff" description="Create a staff profile, link an existing academic unit, and assign access roles." onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="staff-create" loading={submitting} disabled={unitsLoading}>Create staff</Button></>}>
+  return <Modal title="Add staff" description="Create a staff profile, link an existing academic unit, and assign system permissions." onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="staff-create" loading={submitting} disabled={unitsLoading}>Create staff</Button></>}>
     <form className="modal-form-grid" id="staff-create" onSubmit={(event) => void submit(event)}>
       <label>Employee number<input name="employeeNumber" maxLength={30} required /></label>
       <label>First name<input name="firstName" maxLength={80} required /></label>
@@ -208,20 +227,21 @@ function StaffCreateModal({ units, unitsLoading, onClose, onCreated }: {
       <label>Employment type<select name="employmentType" defaultValue="FULL_TIME"><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
       <label>Start date<input name="startDate" type="date" required /></label>
       <label>Phone<input name="phone" maxLength={40} /></label>
-      <label>Roles<select name="roleName" multiple size={4} required aria-label="Staff roles">{roles.map((role) => <option key={role.name} value={role.name.replace(/ /g, '_').toUpperCase()}>{role.name}</option>)}</select><small>Use Ctrl/Cmd to select multiple roles.</small></label>
+      <label>System access roles<select name="roleName" multiple size={4} required aria-label="Staff access roles">{accessRoles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select><small>Access roles are separate from leadership appointments. Use Ctrl/Cmd to select multiple roles.</small></label>
     </form>
   </Modal>
 }
 
-function StaffProfilePage({ staffId, units, courses, periods, referencesReady, referencesLoading, canManage, onBack }: {
-  staffId: string; units: ApiAcademicUnit[]; courses: ApiAcademicCourse[]; periods: ApiAcademicPeriod[]
+function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, periods, referencesReady, referencesLoading, canManage, onBack }: {
+  staffId: string; units: ApiAcademicUnit[]; campuses: ApiStaffLeadershipCampus[]; accessRoles: ApiStaffAccessRole[]
+  courses: ApiAcademicCourse[]; periods: ApiAcademicPeriod[]
   referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onBack: () => void
 }) {
   const [detail, setDetail] = useState<ApiStaffDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [section, setSection] = useState<'profile' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'>('profile')
+  const [section, setSection] = useState<'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'>('profile')
 
   useEffect(() => {
     let active = true
@@ -246,7 +266,7 @@ function StaffProfilePage({ staffId, units, courses, periods, referencesReady, r
   const refresh = () => setReloadKey((key) => key + 1)
   const staff = detail.profile
   const tabs: Array<[typeof section, string]> = [
-    ['profile', 'Profile'], ['contracts', 'Contracts'], ['credentials', 'Credentials'],
+    ['profile', 'Profile'], ['leadership', 'Leadership appointments'], ['contracts', 'Contracts'], ['credentials', 'Credentials'],
     ['leave', 'Leave'], ['workload', 'Workload'], ['history', 'History'],
   ]
 
@@ -269,7 +289,8 @@ function StaffProfilePage({ staffId, units, courses, periods, referencesReady, r
     <nav className="staff-profile-tabs" aria-label="Staff profile sections">
       {tabs.map(([key, title]) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}>{title}</button>)}
     </nav>
-    {section === 'profile' && <ProfileSection detail={detail} units={units} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
+    {section === 'profile' && <ProfileSection detail={detail} units={units} accessRoles={accessRoles} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
+    {section === 'leadership' && <LeadershipSection detail={detail} units={units} campuses={campuses} canManage={canManage} onRefresh={refresh} />}
     {section === 'contracts' && <ContractsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
     {section === 'credentials' && <CredentialsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
     {section === 'leave' && <StaffLeaveSection detail={detail} canManage={canManage} onRefresh={refresh} />}
@@ -278,8 +299,9 @@ function StaffProfilePage({ staffId, units, courses, periods, referencesReady, r
   </div>
 }
 
-function ProfileSection({ detail, units, referencesReady, referencesLoading, canManage, onRefresh }: {
-  detail: ApiStaffDetail; units: ApiAcademicUnit[]; referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onRefresh: () => void
+function ProfileSection({ detail, units, accessRoles, referencesReady, referencesLoading, canManage, onRefresh }: {
+  detail: ApiStaffDetail; units: ApiAcademicUnit[]; accessRoles: ApiStaffAccessRole[]
+  referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onRefresh: () => void
 }) {
   const staff = detail.profile
   const [status, setStatus] = useState<ApiStaffEmploymentStatus>(staff.employmentStatus)
@@ -352,7 +374,7 @@ function ProfileSection({ detail, units, referencesReady, referencesLoading, can
         </select></label>
         <label>Employment type<select name="employmentType" defaultValue={staff.employmentType}>{!['FULL_TIME', 'PART_TIME', 'CONTRACT', 'TEMPORARY'].includes(staff.employmentType) && <option value={staff.employmentType}>{staff.employmentType.replace(/_/g, ' ')}</option>}<option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
         <label>Phone<input name="phone" defaultValue={staff.phone ?? ''} maxLength={40} /></label>
-        <label className="modal-form-wide">Roles<select name="roleName" multiple size={4} defaultValue={staff.roles} aria-label="Staff roles">{roles.map((role) => <option key={role.name} value={role.name.replace(/ /g, '_').toUpperCase()}>{role.name}</option>)}</select></label>
+        <label className="modal-form-wide">System access roles<select name="roleName" multiple size={4} defaultValue={staff.roles} aria-label="Staff access roles">{accessRoles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
         <label className="modal-form-wide">Role change reason<textarea value={roleReason} onChange={(event) => setRoleReason(event.target.value)} maxLength={500} rows={2} placeholder="Required when changing assigned roles" /></label>
         <div className="modal-form-wide"><Button type="submit" loading={saving} disabled={referencesLoading || !referencesReady}>Save profile</Button></div>
       </form> : <dl className="staff-facts">
@@ -378,6 +400,129 @@ function ProfileSection({ detail, units, referencesReady, referencesLoading, can
         <div className="modal-form-wide"><Button type="button" variant="outline" loading={saving} onClick={() => void changeStatus()}>Apply status change</Button></div>
       </div>
     </Card>}
+  </div>
+}
+
+function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
+  detail: ApiStaffDetail; units: ApiAcademicUnit[]; campuses: ApiStaffLeadershipCampus[]
+  canManage: boolean; onRefresh: () => void
+}) {
+  const [position, setPosition] = useState<ApiStaffLeadershipPosition>('HEAD_OF_DEPARTMENT')
+  const [saving, setSaving] = useState(false)
+  const [endingAppointment, setEndingAppointment] = useState<ApiStaffLeadershipAppointment | null>(null)
+  const [ending, setEnding] = useState(false)
+  const staff = detail.profile
+  const academicUnitOptions = units.filter((unit) => position === 'HEAD_OF_DEPARTMENT'
+    ? unit.type === 'DEPARTMENT'
+    : unit.type === 'FACULTY' || unit.type === 'SCHOOL')
+
+  const createAppointment = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const selectedPosition = String(form.get('position')) as ApiStaffLeadershipPosition
+    const campusId = String(form.get('campusId') ?? '')
+    setSaving(true)
+    try {
+      await admissionsApi.appointStaffLeadership(staff.id, {
+        position: selectedPosition,
+        startsOn: String(form.get('startsOn')),
+        acting: form.get('acting') === 'on',
+        appointmentReason: String(form.get('appointmentReason')).trim(),
+        appointmentReference: String(form.get('appointmentReference')).trim() || undefined,
+        ...(selectedPosition === 'DEAN_OF_STUDENTS'
+          ? (campusId ? { campusId } : {})
+          : { academicUnitId: String(form.get('academicUnitId')) }),
+      })
+      toast.success('Leadership appointment recorded. System permissions were not changed.')
+      formElement.reset()
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Leadership appointment could not be recorded.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const endAppointment = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!endingAppointment) return
+    const form = new FormData(event.currentTarget)
+    setEnding(true)
+    try {
+      await admissionsApi.endStaffLeadershipAppointment(staff.id, endingAppointment.id, {
+        endsOn: String(form.get('endsOn')),
+        reason: String(form.get('reason')).trim(),
+      })
+      toast.success('Leadership appointment end date recorded.')
+      setEndingAppointment(null)
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Leadership appointment could not be ended.'))
+    } finally {
+      setEnding(false)
+    }
+  }
+
+  return <div className="staff-profile-grid">
+    {canManage && <Card>
+      <div className="table-card-head"><div><h3>Record leadership appointment</h3><p>This appointment is an HR record; it does not grant system permissions.</p></div></div>
+      <form className="modal-form-grid" onSubmit={(event) => void createAppointment(event)}>
+        <label>Office<select name="position" value={position} onChange={(event) => setPosition(event.target.value as ApiStaffLeadershipPosition)}>
+          <option value="DEAN_OF_FACULTY">Dean of Faculty / School</option>
+          <option value="HEAD_OF_DEPARTMENT">Head of Department</option>
+          <option value="DEAN_OF_STUDENTS">Dean of Students</option>
+        </select></label>
+        {position !== 'DEAN_OF_STUDENTS' ? <label>Faculty, school, or department
+          <select key={position} name="academicUnitId" defaultValue="" required>
+            <option value="">Select an academic unit</option>
+            {academicUnitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}
+          </select>
+        </label> : <label>Appointment scope
+          <select name="campusId" defaultValue="">
+            <option value="">Whole institution</option>
+            {campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
+          </select>
+        </label>}
+        <label>Starts on<input name="startsOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
+        <label>Appointment reference<input name="appointmentReference" maxLength={100} placeholder="Optional letter or minute reference" /></label>
+        <label className="modal-form-wide">Appointment reason<textarea name="appointmentReason" rows={2} maxLength={500} required /></label>
+        <label className="modal-form-wide settings-toggle-row"><span><strong>Acting appointment</strong><small>Mark when the appointment is temporary or acting.</small></span><input name="acting" type="checkbox" /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving}>Record appointment</Button></div>
+      </form>
+    </Card>}
+    <Card>
+      <div className="table-card-head"><div><h3>Appointment history</h3><p>{detail.leadershipAppointments.length} recorded appointments. Past records remain available for audit.</p></div></div>
+      {detail.leadershipAppointments.length ? <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Office and scope</th><th>Term</th><th>Status</th><th>Recorded by</th><th /></tr></thead>
+        <tbody>{detail.leadershipAppointments.map((appointment) => {
+          const scope = appointment.scopeType === 'ACADEMIC_UNIT'
+            ? `${appointment.academicUnitType?.toLowerCase()} · ${appointment.academicUnitName}`
+            : appointment.scopeType === 'CAMPUS' ? `Campus · ${appointment.campusName}` : 'Whole institution'
+          const appointmentStatus = appointment.active ? 'current'
+            : appointment.startsOn > new Date().toISOString().slice(0, 10) ? 'scheduled' : 'historical'
+          return <tr key={appointment.id}>
+            <td><strong>{leadershipPositionLabel(appointment.position)}</strong><small>{scope}{appointment.acting ? ' · Acting' : ''}</small>
+              {appointment.appointmentReference && <small>Ref: {appointment.appointmentReference}</small>}</td>
+            <td>{formatDate(appointment.startsOn)} – {formatDate(appointment.endsOn)}</td>
+            <td><Badge tone={appointment.active ? 'success' : appointmentStatus === 'scheduled' ? 'warning' : 'neutral'}>{appointmentStatus}</Badge>
+              {appointment.endReason && <small>End reason: {appointment.endReason}</small>}</td>
+            <td>{appointment.appointedByName ?? appointment.appointedBy}<small>{new Date(appointment.appointedAt).toLocaleString()}</small></td>
+            <td>{canManage && appointment.active && <Button type="button" size="sm" variant="outline" onClick={() => setEndingAppointment(appointment)}>End appointment</Button>}</td>
+          </tr>
+        })}</tbody>
+      </table></div> : <Empty>No leadership appointments recorded.</Empty>}
+    </Card>
+    {endingAppointment && <Modal title="End leadership appointment"
+      description={`Record the end of ${leadershipPositionLabel(endingAppointment.position)}. The history record will be retained.`}
+      onClose={() => setEndingAppointment(null)}
+      footer={<><Button type="button" variant="ghost" onClick={() => setEndingAppointment(null)}>Cancel</Button>
+        <Button type="submit" form="end-leadership-appointment" loading={ending}>Save end date</Button></>}>
+      <form id="end-leadership-appointment" className="modal-form-grid" onSubmit={(event) => void endAppointment(event)}>
+        <label>Ends on<input name="endsOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
+        <label className="modal-form-wide">Reason<textarea name="reason" rows={3} maxLength={500} required /></label>
+      </form>
+    </Modal>}
   </div>
 }
 

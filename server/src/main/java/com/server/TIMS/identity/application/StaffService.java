@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -61,6 +62,16 @@ public class StaffService {
         String normalized = query == null || query.isBlank() ? null : query.trim();
         return users.searchByInstitution(institutionId, normalized, pageable)
             .map(user -> toResponse(user, institutionId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffDtos.AccessRoleOption> availableRoles() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return roles.findAllByInstitutionIdIsNullOrInstitutionId(institutionId).stream()
+            .map(role -> new StaffDtos.AccessRoleOption(role.getName(), role.getDisplayName()))
+            .sorted(Comparator.comparing(StaffDtos.AccessRoleOption::displayName,
+                String.CASE_INSENSITIVE_ORDER))
+            .toList();
     }
 
     @Transactional

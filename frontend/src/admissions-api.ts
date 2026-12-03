@@ -171,11 +171,24 @@ export type ApiStaffCourseAssignment = {
 export type ApiStaffRoleHistory = {
   id:string; previousRoles:string[]; newRoles:string[]; reason:string; actorUserId:string; changedAt:string
 }
+export type ApiStaffAccessRole = { name:string; displayName:string }
+export type ApiStaffLeadershipPosition = 'DEAN_OF_FACULTY'|'HEAD_OF_DEPARTMENT'|'DEAN_OF_STUDENTS'
+export type ApiStaffLeadershipAppointment = {
+  id:string; position:ApiStaffLeadershipPosition
+  scopeType:'ACADEMIC_UNIT'|'CAMPUS'|'INSTITUTION'
+  academicUnitId:string|null; academicUnitName:string|null; academicUnitType:ApiAcademicUnitType|null
+  campusId:string|null; campusName:string|null; startsOn:string; endsOn:string|null
+  acting:boolean; active:boolean; appointmentReason:string; appointmentReference:string|null
+  appointedBy:string; appointedByName:string|null; appointedAt:string
+  endedBy:string|null; endedByName:string|null; endedAt:string|null; endReason:string|null
+}
+export type ApiStaffLeadershipCampus = { id:string; code:string; name:string }
 export type ApiStaffDetail = {
   profile:ApiStaff; contracts:ApiStaffContract[]; qualifications:ApiStaffQualification[]
   leaveBalances:ApiStaffLeaveBalance[]; leaveRequests:ApiStaffLeaveRequest[]
   workloadAssignments:ApiStaffWorkload[]; courseAssignments:ApiStaffCourseAssignment[]
   statusHistory:ApiStaffHistory[]; roleHistory:ApiStaffRoleHistory[]
+  leadershipAppointments:ApiStaffLeadershipAppointment[]
 }
 export type ApiPermission = { code:string; description:string }
 export type ApiRoleTemplate = {
@@ -1244,6 +1257,12 @@ export const admissionsApi = {
     if (query.trim()) params.set('query', query.trim())
     return request<ApiPage<ApiStaff>>(`/staff?${params}`)
   },
+  staffAvailableRoles() {
+    return request<ApiStaffAccessRole[]>('/staff/available-roles')
+  },
+  staffLeadershipCampuses() {
+    return request<ApiStaffLeadershipCampus[]>('/staff/leadership-campuses')
+  },
   createStaff(payload: {
     employeeNumber:string; firstName:string; lastName:string; email:string
     jobTitle:string; department?:string; employmentType:string
@@ -1268,6 +1287,18 @@ export const admissionsApi = {
   },
   staffDetail(id:string) {
     return request<ApiStaffDetail>(`/staff/${encodeURIComponent(id)}/detail`)
+  },
+  appointStaffLeadership(id:string,payload:{
+    position:ApiStaffLeadershipPosition; academicUnitId?:string; campusId?:string
+    startsOn:string; acting:boolean; appointmentReason:string; appointmentReference?:string
+  }) {
+    return request<ApiStaffLeadershipAppointment>(`/staff/${encodeURIComponent(id)}/leadership-appointments`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  endStaffLeadershipAppointment(id:string,appointmentId:string,payload:{endsOn:string;reason:string}) {
+    return request<ApiStaffLeadershipAppointment>(
+      `/staff/${encodeURIComponent(id)}/leadership-appointments/${encodeURIComponent(appointmentId)}/end`,
+      {method:'PATCH',body:JSON.stringify(payload)})
   },
   addStaffContract(id:string,payload:{contractType:string;reference:string;startsOn:string;endsOn?:string;notes?:string}) {
     return request<ApiStaffContract>(`/staff/${encodeURIComponent(id)}/contracts`,{method:'POST',body:JSON.stringify(payload)})

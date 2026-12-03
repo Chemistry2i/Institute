@@ -8,6 +8,7 @@ import com.server.TIMS.academic.repository.AcademicUnitRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.api.StaffDtos;
+import com.server.TIMS.identity.api.StaffLeadershipDtos;
 import com.server.TIMS.identity.domain.ContractStatus;
 import com.server.TIMS.identity.domain.LeaveRequestStatus;
 import com.server.TIMS.identity.domain.QualificationStatus;
@@ -49,6 +50,7 @@ public class StaffHrService {
     private final StaffLeaveRequestRepository leaveRequests;
     private final StaffWorkloadAssignmentRepository workloads;
     private final StaffRoleHistoryRepository roleHistory;
+    private final StaffLeadershipService leadership;
     private final AcademicUnitRepository academicUnits;
     private final CourseUnitRepository courses;
     private final AcademicPeriodRepository periods;
@@ -60,6 +62,7 @@ public class StaffHrService {
                           StaffContractRepository contracts, StaffQualificationRepository qualifications,
                           StaffLeaveBalanceRepository leaveBalances, StaffLeaveRequestRepository leaveRequests,
                           StaffWorkloadAssignmentRepository workloads, StaffRoleHistoryRepository roleHistory,
+                          StaffLeadershipService leadership,
                           AcademicUnitRepository academicUnits, CourseUnitRepository courses,
                           AcademicPeriodRepository periods, CourseOfferingRepository offerings,
                           AccountSecurityService accountSecurity, AuditService audit) {
@@ -71,6 +74,7 @@ public class StaffHrService {
         this.leaveRequests = leaveRequests;
         this.workloads = workloads;
         this.roleHistory = roleHistory;
+        this.leadership = leadership;
         this.academicUnits = academicUnits;
         this.courses = courses;
         this.periods = periods;
@@ -98,7 +102,24 @@ public class StaffHrService {
                 .stream().map(row -> courseAssignmentResponse(row, institutionId)).toList(),
             staff.statusHistory(accountId),
             roleHistory.findAllByInstitutionIdAndAccountIdOrderByChangedAtDesc(institutionId, accountId)
-                .stream().map(this::roleHistoryResponse).toList());
+                .stream().map(this::roleHistoryResponse).toList(),
+            leadership.list(accountId));
+    }
+
+    @Transactional
+    public StaffLeadershipDtos.Response appoint(UUID accountId, StaffLeadershipDtos.CreateRequest request) {
+        return leadership.appoint(accountId, request);
+    }
+
+    @Transactional
+    public StaffLeadershipDtos.Response endAppointment(UUID accountId, UUID appointmentId,
+                                                        StaffLeadershipDtos.EndRequest request) {
+        return leadership.end(accountId, appointmentId, request);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffLeadershipDtos.CampusOption> leadershipCampuses() {
+        return leadership.campuses();
     }
 
     @Transactional

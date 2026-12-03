@@ -39,6 +39,12 @@ public class StaffController {
         return staffService.search(query, PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "firstName")));
     }
 
+    @GetMapping("/available-roles")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public List<StaffDtos.AccessRoleOption> availableRoles() {
+        return staffService.availableRoles();
+    }
+
     @PostMapping
     @PreAuthorize("hasAuthority('staff:write')")
     public StaffDtos.Response create(@Valid @RequestBody StaffDtos.CreateRequest request) {

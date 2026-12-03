@@ -31,6 +31,26 @@ public class StaffHrController {
         return service.detail(accountId);
     }
 
+    @GetMapping("/leadership-campuses")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public List<StaffLeadershipDtos.CampusOption> leadershipCampuses() {
+        return service.leadershipCampuses();
+    }
+
+    @PostMapping("/{accountId}/leadership-appointments")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffLeadershipDtos.Response appoint(@PathVariable UUID accountId,
+        @Valid @RequestBody StaffLeadershipDtos.CreateRequest request) {
+        return service.appoint(accountId, request);
+    }
+
+    @PatchMapping("/{accountId}/leadership-appointments/{appointmentId}/end")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffLeadershipDtos.Response endAppointment(@PathVariable UUID accountId,
+        @PathVariable UUID appointmentId, @Valid @RequestBody StaffLeadershipDtos.EndRequest request) {
+        return service.endAppointment(accountId, appointmentId, request);
+    }
+
     @PostMapping("/{accountId}/contracts")
     @PreAuthorize("hasAuthority('staff:write')")
     public StaffDtos.ContractResponse addContract(@PathVariable UUID accountId,

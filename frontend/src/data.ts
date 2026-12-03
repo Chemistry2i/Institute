@@ -116,8 +116,6 @@ export type RoleName =
   | 'Deputy Registrar'
   | 'Faculty Registrar'
   | 'Admissions Officer'
-  | 'Dean / Faculty Head'
-  | 'Head of Department'
   | 'Programme Coordinator'
   | 'Examination Officer'
   | 'Finance Officer'
@@ -563,8 +561,6 @@ roles.push(
   { name: 'Deputy Registrar', shortName: 'DR', description: 'Academic records, registration, and student progression support.', color: '#7C3AED', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'academics.view', 'registration.view', 'examinations.view', 'graduation.view', 'reports.view'] },
   { name: 'Faculty Registrar', shortName: 'FR', description: 'Faculty-level records, applications, registrations, and reports.', color: '#8B5CF6', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'registration.view', 'examinations.view', 'reports.view'] },
   { name: 'Admissions Officer', shortName: 'AO', description: 'Application review, missing documents, decisions, and offers.', color: '#0E7490', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'reports.view'] },
-  { name: 'Dean / Faculty Head', shortName: 'DE', description: 'Faculty enrolment, teaching quality, progression, and moderation.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'quality.view', 'reports.view'] },
-  { name: 'Head of Department', shortName: 'HD', description: 'Department course offerings, lecturers, results, and performance.', color: '#0284C7', permissions: ['dashboard.view', 'students.view', 'academics.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'reports.view'] },
   { name: 'Programme Coordinator', shortName: 'PC', description: 'Programme curriculum, course delivery, and student progression.', color: '#0891B2', permissions: ['dashboard.view', 'students.view', 'academics.view', 'registration.view', 'timetabling.view', 'examinations.view', 'reports.view'] },
   { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'examinations.view', 'reports.view'] },
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
