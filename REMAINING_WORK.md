@@ -47,7 +47,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 ### 2. Replace generic browser-preview workspaces
 
 - [x] Scholarships and sponsorships
-- [ ] Learning resources and assignments
+- [x] Learning resources and assignments
 - [ ] Accommodation and residence allocation
 - [ ] Internship and research placement
 - [ ] Student welfare cases

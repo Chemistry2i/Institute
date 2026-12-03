@@ -54,6 +54,10 @@ export type Permission =
   | 'scholarships.manage'
   | 'scholarships.approve'
   | 'learning.view'
+  | 'learning.write'
+  | 'learning.manage'
+  | 'learning.grade'
+  | 'student:self:learning:write'
   | 'library.view'
   | 'staff.view'
   | 'staff.manage'
@@ -104,6 +108,7 @@ export type RoleName =
   | 'Welfare Officer'
   | 'Procurement Officer'
   | 'Auditor'
+  | 'Learning Coordinator'
   | 'Lecturer'
   | 'Class Tutor'
   | 'Student'
@@ -210,6 +215,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
   { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
   { label: 'My registrations', href: '/student/registrations', icon: BookOpen, permission: 'student:self:read' },
+  { label: 'My learning', href: '/student/learning', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
@@ -307,7 +313,7 @@ export const scholarshipItems = [
 
 export const learningItems = [
   { label: 'Overview', href: '/learning', icon: LayoutDashboard, description: 'Review course spaces, learning materials, assignments, and submissions.' },
-  { label: 'Course spaces', href: '/learning/courses', icon: BookOpen, description: 'Track active digital course spaces and learner participation.' },
+  { label: 'Course spaces', href: '/learning/courses', icon: BookOpen, description: 'Track assigned course offerings, learners, resources, and assessment activity.' },
   { label: 'Learning resources', href: '/learning/resources', icon: FileText, description: 'Organize course materials and resource publication status.' },
   { label: 'Assignments', href: '/learning/assignments', icon: ClipboardList, description: 'Monitor assignment schedules, due dates, and marking progress.' },
   { label: 'Submissions', href: '/learning/submissions', icon: ShieldCheck, description: 'Review learner submissions, feedback, and late work.' },
@@ -430,7 +436,8 @@ export const roles: RoleTemplate[] = [
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
-      .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
+      .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
+        'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
         'communications.read', 'communications.write'),
   },
   {
@@ -452,7 +459,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'AR',
     description: 'Student records, registration, curricula, results, and academic reports.',
     color: '#B45309',
-    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'reports.view'],
+    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'reports.view'],
   },
   {
     name: 'Student Registrar',
@@ -490,25 +497,32 @@ export const roles: RoleTemplate[] = [
     permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.approve', 'reports.view'],
   },
   {
+    name: 'Learning Coordinator',
+    shortName: 'LD',
+    description: 'Manage course spaces, publish resources and assignments, and coordinate assessment feedback.',
+    color: '#0F766E',
+    permissions: ['dashboard.view', 'learning.view', 'learning.write', 'learning.manage', 'learning.grade', 'reports.view'],
+  },
+  {
     name: 'Lecturer',
     shortName: 'LC',
     description: 'Assigned course delivery, attendance, assessment, and results workflows.',
     color: '#0369A1',
-    permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view'],
+    permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view', 'learning.view', 'learning.write', 'learning.grade'],
   },
   {
     name: 'Student',
     shortName: 'ST',
     description: 'Personal registration, learning, results, finance, and support access.',
     color: '#64748B',
-    permissions: ['dashboard.view', 'student:self:read',
+    permissions: ['dashboard.view', 'student:self:read', 'student:self:learning:write',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
       'communications:self:preferences', 'student:sponsor:self:manage'],
   },
 ]
 
 roles.push(
-  { name: 'Academic Director', shortName: 'AD', description: 'Institution-wide academic operations and approval oversight.', color: '#5B21B6', permissions: ['dashboard.view', 'academics.view', 'registration.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'graduation.view', 'reports.view'] },
+  { name: 'Academic Director', shortName: 'AD', description: 'Institution-wide academic operations and approval oversight.', color: '#5B21B6', permissions: ['dashboard.view', 'academics.view', 'registration.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'reports.view'] },
   { name: 'Deputy Registrar', shortName: 'DR', description: 'Academic records, registration, and student progression support.', color: '#7C3AED', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'academics.view', 'registration.view', 'examinations.view', 'graduation.view', 'reports.view'] },
   { name: 'Faculty Registrar', shortName: 'FR', description: 'Faculty-level records, applications, registrations, and reports.', color: '#8B5CF6', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'registration.view', 'examinations.view', 'reports.view'] },
   { name: 'Admissions Officer', shortName: 'AO', description: 'Application review, missing documents, decisions, and offers.', color: '#0E7490', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'reports.view'] },
@@ -651,6 +665,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/profile': { eyebrow: 'Account', title: 'My profile', description: 'Review your signed-in account details and assigned access roles.' },
   '/student/profile': { eyebrow: 'My account', title: 'Student profile', description: 'Update your contact and next-of-kin details while reviewing your verified identity information.' },
   '/student/registrations': { eyebrow: 'My studies', title: 'Course registration and add/drop', description: 'Review your registrations, add eligible courses, and request course drops for staff review.' },
+  '/student/learning': { eyebrow: 'My studies', title: 'My learning', description: 'Open course resources, complete assignments, and review submission feedback.' },
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
   '/student/finance': { eyebrow: 'My account', title: 'Finance statement and receipts', description: 'Review your account balance, posted activity, and recorded payment receipts.' },
   '/student/documents': { eyebrow: 'My documents', title: 'Official document requests', description: 'Request published official documents and track review, issuance, and secure downloads.' },

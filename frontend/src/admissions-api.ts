@@ -379,6 +379,30 @@ export type ApiScholarshipApplication = {
   approvedAmount:number|null; decisionNote:string|null; createdAt:string
   reviewedAt:string|null; decidedAt:string|null
 }
+export type ApiLearningCourseSpace = {
+  offeringId:string; courseCode:string; courseTitle:string; academicYear:string; semester:string
+  cohort:string|null; active:boolean; enrolledStudents:number; resourceCount:number; assignmentCount:number
+}
+export type ApiLearningResource = {
+  id:string; offeringId:string; courseCode:string; courseTitle:string; title:string
+  description:string; url:string; published:boolean; createdAt:string
+}
+export type ApiLearningAssignment = {
+  id:string; offeringId:string; courseCode:string; courseTitle:string; title:string
+  instructions:string; dueAt:string; maximumScore:number; published:boolean
+  submissionCount:number; gradedCount:number; createdAt:string
+}
+export type ApiLearningSubmission = {
+  id:string; assignmentId:string; studentId:string; studentNumber:string; studentName:string
+  responseText:string; responseUrl:string|null; submittedAt:string; late:boolean
+  score:number|null; feedback:string|null; gradedAt:string|null
+}
+export type ApiStudentLearningAssignment = {
+  id:string; offeringId:string; courseCode:string; courseTitle:string; title:string
+  instructions:string; dueAt:string; maximumScore:number; submissionId:string|null
+  submittedAt:string|null; late:boolean; responseText:string|null; responseUrl:string|null
+  score:number|null; feedback:string|null; gradedAt:string|null
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1266,6 +1290,55 @@ export const admissionsApi = {
   }) {
     return request<ApiScholarshipApplication>(`/scholarships/applications/${encodeURIComponent(id)}/decision`,
       {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  learningCourseSpaces() {
+    return request<ApiLearningCourseSpace[]>('/learning/courses')
+  },
+  learningResources() {
+    return request<ApiLearningResource[]>('/learning/resources')
+  },
+  createLearningResource(payload: {
+    offeringId:string; title:string; description:string; url:string; published:boolean
+  }) {
+    return request<ApiLearningResource>('/learning/resources',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateLearningResource(id:string,payload: {
+    offeringId:string; title:string; description:string; url:string; published:boolean
+  }) {
+    return request<ApiLearningResource>(`/learning/resources/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  learningAssignments() {
+    return request<ApiLearningAssignment[]>('/learning/assignments')
+  },
+  createLearningAssignment(payload: {
+    offeringId:string; title:string; instructions:string; dueAt:string; maximumScore:number; published:boolean
+  }) {
+    return request<ApiLearningAssignment>('/learning/assignments',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateLearningAssignment(id:string,payload: {
+    offeringId:string; title:string; instructions:string; dueAt:string; maximumScore:number; published:boolean
+  }) {
+    return request<ApiLearningAssignment>(`/learning/assignments/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  learningSubmissions(assignmentId:string) {
+    return request<ApiLearningSubmission[]>(`/learning/assignments/${encodeURIComponent(assignmentId)}/submissions`)
+  },
+  gradeLearningSubmission(id:string,payload:{score:number;feedback?:string}) {
+    return request<ApiLearningSubmission>(`/learning/submissions/${encodeURIComponent(id)}/grade`,
+      {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  studentLearningCourses() {
+    return request<ApiLearningCourseSpace[]>('/learning/student/courses')
+  },
+  studentLearningResources() {
+    return request<ApiLearningResource[]>('/learning/student/resources')
+  },
+  studentLearningAssignments() {
+    return request<ApiStudentLearningAssignment[]>('/learning/student/assignments')
+  },
+  submitLearningAssignment(id:string,payload:{responseText:string;responseUrl?:string}) {
+    return request<ApiStudentLearningAssignment>(`/learning/student/assignments/${encodeURIComponent(id)}/submission`,
+      {method:'POST',body:JSON.stringify(payload)})
   },
   createOperationalRecord(path: string, payload: {
     reference:string

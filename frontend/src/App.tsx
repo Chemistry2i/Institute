@@ -72,6 +72,8 @@ import { AuditLogPage } from './components/AuditLogPage'
 import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
 import { StaffManagement } from './components/StaffManagement'
 import { ScholarshipManagement } from './components/ScholarshipManagement'
+import { LearningManagement } from './components/LearningManagement'
+import { StudentLearningPage } from './components/StudentLearning'
 import { LiveExaminations } from './components/LiveExaminations'
 import { LiveFinance } from './components/LiveFinance'
 import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
@@ -456,6 +458,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <motion.div key={location.pathname} className="route-content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.2, ease: 'easeOut' }}><Routes location={location}>
     <Route path="/" element={<Dashboard />} />
     <Route path="/student/registrations" element={<StudentRegistrationsPage />} />
+    <Route path="/student/learning" element={<StudentLearningPage />} />
     <Route path="/student/results" element={<StudentResultsPage />} />
     <Route path="/student/finance" element={<StudentFinancePage />} />
     <Route path="/student/documents" element={<StudentOfficialDocumentsPage />} />
@@ -480,6 +483,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/timetabling/*" element={location.pathname === '/timetabling' ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} /> : <LiveTimetabling path={location.pathname} />} />
     <Route path="/attendance/*" element={location.pathname === '/attendance' ? <OperationalModuleRoute basePath="/attendance" items={attendanceItems} /> : <LiveAttendance path={location.pathname} />} />
     <Route path="/library/*" element={<LiveLibrary />} />
+    <Route path="/learning/*" element={<LearningManagement />} />
     <Route path="/staff/*" element={<StaffManagement />} />
     <Route path="/scholarships/*" element={<ScholarshipManagement />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
@@ -487,7 +491,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
       : location.pathname === '/administration/audit-log'
         ? <AuditLogPage />
         : <OperationalModuleRoute basePath="/administration" items={administrationItems} />} />
-    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications' && basePath !== '/scholarships')
+    {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications' && basePath !== '/scholarships' && basePath !== '/learning')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
     <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />

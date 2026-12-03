@@ -810,6 +810,35 @@ button.settings-role-row { cursor: pointer; }
   .staff-profile-heading { flex-direction: column; }
   .staff-workspace-nav { width: 100%; }
 }
+.learning-workspace, .student-learning-workspace { display: grid; gap: 15px; }
+.learning-tabs { flex: 1 1 640px; }
+.learning-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.learning-kpis > .ui-card { display: grid; gap: 7px; padding: 16px; }
+.learning-kpis span, .learning-kpis small { color: var(--muted); font-size: 10px; }
+.learning-kpis strong { color: var(--ink); font-size: 19px; }
+.learning-assignment-select { display: grid; min-width: 220px; gap: 5px; color: var(--muted); font-size: 9px; }
+.learning-assignment-select select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--surface); font: inherit; }
+.learning-checkbox { display: flex !important; grid-column: 1 / -1; align-items: center; gap: 8px !important; color: var(--ink); font-size: 10px; }
+.learning-checkbox input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
+.learning-submission-text { max-width: 600px; margin: 0; color: var(--ink); font-size: 10px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.student-learning-heading { display: flex; align-items: center; gap: 10px; color: var(--primary); }
+.student-learning-heading > span { display: grid; gap: 3px; }
+.student-learning-heading strong { color: var(--ink); font-size: 12px; }
+.student-learning-heading small { color: var(--muted); font-size: 9px; }
+.student-learning-tabs { display: flex; gap: 7px; border-bottom: 1px solid var(--border); }
+.student-learning-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 12px; border: 0; border-bottom: 2px solid transparent; color: var(--muted); background: transparent; font: inherit; font-size: 10px; font-weight: 600; cursor: pointer; }
+.student-learning-tabs button.active { border-bottom-color: var(--primary); color: var(--primary); }
+.student-learning-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; align-items: start; }
+.student-learning-card { display: grid; gap: 10px; padding: 16px; }
+.student-learning-card-heading { display: flex; align-items: center; justify-content: space-between; color: var(--primary); }
+.student-learning-card > small { color: var(--muted); font-size: 9px; }
+.student-learning-card h2 { margin: 0; color: var(--ink); font-size: 13px; }
+.student-learning-card p, .student-learning-instructions { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.student-learning-card a, .learning-workspace a { color: var(--primary); font-size: 10px; font-weight: 600; overflow-wrap: anywhere; }
+.student-learning-assignment-meta { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 9px; }
+.student-learning-feedback { padding: 10px; border-radius: 7px; background: var(--surface-muted); }
+.student-learning-feedback strong { color: var(--ink); font-size: 10px; }
+.student-learning-feedback p { margin-top: 5px; }
 .scholarship-workspace { display: grid; gap: 15px; }
 .scholarship-tabs { flex: 1 1 620px; }
 .scholarship-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -837,6 +866,8 @@ button.settings-role-row { cursor: pointer; }
 .scholarship-review-statement { padding: 12px; border-radius: 7px; color: var(--ink); background: var(--surface-muted); font-size: 10px; line-height: 1.65; }
 @media (max-width: 900px) { .scholarship-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .scholarship-kpis { grid-template-columns: 1fr 1fr; }.scholarship-tabs { flex-basis: 100%; } }
+@media (max-width: 900px) { .learning-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }.student-learning-cards { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .learning-kpis { grid-template-columns: 1fr 1fr; }.learning-tabs { flex-basis: 100%; }.learning-assignment-select { min-width: 100%; } }
 @media (max-width: 640px) { .workflow-modal.academic-structure-detail-modal { max-height: calc(100vh - 20px); }.academic-detail-grid { grid-template-columns: 1fr; }.academic-detail-card-wide { grid-column: auto; }.academic-detail-summary { align-items: flex-start; padding: 12px; }.academic-detail-summary-status { margin-left: auto; } }
 
 .ui-button:disabled { cursor: wait; opacity: .72; }

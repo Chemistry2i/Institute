@@ -60,6 +60,11 @@ public class BootstrapData {
             Map.entry("teaching:lecturer:self:write", "Record attendance and submit marks for assigned offerings"),
             Map.entry("teaching:tutor:self:read", "Read assigned tutor groups and students"),
             Map.entry("teaching:tutor:self:write", "Manage follow-ups for assigned tutor students"),
+            Map.entry("learning:read", "Read course spaces, resources, assignments, and submissions"),
+            Map.entry("learning:write", "Manage resources and assignments in assigned course spaces"),
+            Map.entry("learning:grade", "Review and grade course assignment submissions"),
+            Map.entry("learning:manage", "Manage learning across all course spaces"),
+            Map.entry("student:self:learning:write", "Submit and resubmit work for the authenticated student's assignments"),
             Map.entry("timetabling:read", "Read teaching rooms, offerings, and sessions"),
             Map.entry("timetabling:write", "Manage teaching rooms, offerings, and sessions"),
             Map.entry("attendance:read", "Read institution-wide attendance records"),
@@ -103,14 +108,22 @@ public class BootstrapData {
         academicRegistrar.getPermissions().addAll(permissions.findAllById(java.util.List.of(
             "academic:read", "academic:write", "student:read", "staff:read",
             "teaching:assignment:manage", "timetabling:read", "timetabling:write",
-            "attendance:read", "attendance:write", "registration:read", "registration:write")));
+            "attendance:read", "attendance:write", "registration:read", "registration:write",
+            "learning:read", "learning:write", "learning:grade", "learning:manage")));
         roles.save(academicRegistrar);
 
         Role lecturer = roles.findById("LECTURER")
             .orElseGet(() -> roles.save(new Role("LECTURER", "Assigned teaching and course sessions")));
         lecturer.getPermissions().addAll(permissions.findAllById(
-            java.util.List.of("teaching:lecturer:self:read", "teaching:lecturer:self:write")));
+            java.util.List.of("teaching:lecturer:self:read", "teaching:lecturer:self:write",
+                "learning:read", "learning:write", "learning:grade")));
         roles.save(lecturer);
+
+        Role learningCoordinator = roles.findById("LEARNING_COORDINATOR")
+            .orElseGet(() -> roles.save(new Role("LEARNING_COORDINATOR", "Course resources, assignments, and academic feedback")));
+        learningCoordinator.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "learning:read", "learning:write", "learning:grade", "learning:manage")));
+        roles.save(learningCoordinator);
 
         Role classTutor = roles.findById("CLASS_TUTOR")
             .orElseGet(() -> roles.save(new Role("CLASS_TUTOR", "Assigned tutor groups and students")));
@@ -122,7 +135,7 @@ public class BootstrapData {
             .orElseGet(() -> roles.save(new Role("STUDENT", "Student self-service academic, profile, and account records")));
         student.getPermissions().addAll(permissions.findAllById(
             java.util.List.of("student:self:read", "student:self:registration:write",
-                "student:self:documents",
+                "student:self:learning:write", "student:self:documents",
                 "student:self:profile:read", "student:self:profile:write",
                 "student:sponsor:self:manage",
                 "finance:self:read", "documents:self:request", "communications:self:preferences")));
