@@ -124,6 +124,7 @@ public class BootstrapData {
             Map.entry("communications:read", "Read notifications and communications"),
             Map.entry("communications:write", "Create and retry notifications"),
             Map.entry("communications:approve", "Independently approve institutional communication campaigns"),
+            Map.entry("administration:read", "Read system health and integration configuration status"),
             Map.entry("communications:self:preferences", "Manage the authenticated student's notification preferences")
         );
         permissionDefinitions.forEach((code, description) -> permissions.findById(code).orElseGet(() -> permissions.save(new Permission(code, description))));

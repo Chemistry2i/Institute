@@ -1,0 +1,468 @@
+import { useEffect, useState, type ChangeEvent } from 'react'
+import { Activity, ArrowRight, Database, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
+import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
+import { useAppContext } from '../app-context'
+import { downloadCsv } from '../csv'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard } from './ui'
+
+type Resource<T> = {
+  data: T | null
+  error: string
+  loading: boolean
+}
+
+function resource<T>(): Resource<T> {
+  return { data: null, error: '', loading: true }
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
+function healthTone(status: string) {
+  if (status === 'UP') return 'success'
+  if (status === 'DOWN' || status === 'OUT_OF_SERVICE') return 'danger'
+  return 'warning'
+}
+
+function HealthDetails({ health }: { health: ApiSystemHealth }) {
+  const components = Object.entries(health.components ?? {})
+  return <div className="system-health-details">
+    <div className="system-health-status">
+      <Badge tone={healthTone(health.status)}>{health.status}</Badge>
+      <span>Application health endpoint</span>
+    </div>
+    {components.length ? <div className="system-health-components">
+      {components.map(([name, component]) => <div key={name}>
+        <span>{name.replace(/([a-z])([A-Z])/g, '$1 $2')}</span>
+        <Badge tone={healthTone(component.status)}>{component.status}</Badge>
+      </div>)}
+    </div> : <p className="system-admin-muted">The health endpoint does not expose component-level details.</p>}
+  </div>
+}
+
+function AdminPageHeader({ title, description, onRefresh, loading }: {
+  title: string
+  description: string
+  onRefresh: () => void
+  loading: boolean
+}) {
+  return <div className="admissions-page-heading system-admin-heading">
+    <div><div className="eyebrow">Platform governance</div><h2>{title}</h2><p>{description}</p></div>
+    <Button type="button" variant="outline" onClick={onRefresh} disabled={loading}><RefreshCw size={14} />Refresh</Button>
+  </div>
+}
+
+function AdminPermissionRequired() {
+  return <Card className="permission-empty" role="alert"><h2>Permission required</h2>
+    <p>Your role does not have access to system administration.</p></Card>
+}
+
+export function SystemAdministrationOverview() {
+  const { can } = useAppContext()
+  const canReports = can('reports.view')
+  const canAudit = can('audit.read') || can('administration.read')
+  const canManage = can('administration.manage')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [health, setHealth] = useState<Resource<ApiSystemHealth>>(() => resource<ApiSystemHealth>())
+  const [reports, setReports] = useState<Resource<{ totals: ApiInstitutionReport; operational: ApiOperationalSummary[] }>>(
+    () => resource<{ totals: ApiInstitutionReport; operational: ApiOperationalSummary[] }>())
+  const [audit, setAudit] = useState<Resource<ApiAuditEvent[]>>(() => resource<ApiAuditEvent[]>())
+
+  useEffect(() => {
+    let active = true
+    if (!canManage) {
+      setHealth({ data: null, error: 'System administration permission is required.', loading: false })
+      return () => { active = false }
+    }
+    setHealth(resource<ApiSystemHealth>())
+    void admissionsApi.systemHealth().then((data) => {
+      if (active) setHealth({ data, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setHealth({ data: null, error: errorMessage(error, 'System health could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage])
+
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canReports) {
+      setReports({ data: null, error: 'Reports permission is required for institution-wide operational totals.', loading: false })
+      return () => { active = false }
+    }
+    setReports(resource<{ totals: ApiInstitutionReport; operational: ApiOperationalSummary[] }>())
+    void Promise.all([admissionsApi.institutionalReport(), admissionsApi.operationalSummaries()])
+      .then(([totals, operational]) => {
+        if (active) setReports({ data: { totals, operational }, error: '', loading: false })
+      }).catch((error: unknown) => {
+        if (active) setReports({ data: null, error: errorMessage(error, 'Institution totals could not be loaded.'), loading: false })
+      })
+    return () => { active = false }
+  }, [reloadKey, canManage, canReports])
+
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canAudit) {
+      setAudit({ data: null, error: 'Audit read permission is required to show recent activity.', loading: false })
+      return () => { active = false }
+    }
+    setAudit(resource<ApiAuditEvent[]>())
+    void admissionsApi.auditEvents('', 0, 8).then((result) => {
+      if (active) setAudit({ data: result.content, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setAudit({ data: null, error: errorMessage(error, 'Recent audit events could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage, canAudit])
+
+  const loading = health.loading || reports.loading || audit.loading
+  const attentionCount = reports.data?.operational.reduce((sum, item) => sum + item.needsAttention, 0)
+
+  if (!canManage) return <AdminPermissionRequired />
+
+  return <div className="system-admin-workspace">
+    <AdminPageHeader title="System administration" description="Live application health, institution operations, and privileged audit events."
+      onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
+
+    <section className="system-admin-kpis">
+      <KpiCard label="Application status" value={health.data?.status ?? (health.loading ? 'Checking…' : 'Unavailable')}
+        detail="Live health endpoint" tone={health.data?.status === 'UP' ? 'teal' : 'amber'} icon={Activity} />
+      <KpiCard label="Active students" value={reports.data ? `${reports.data.totals.activeStudents}` : reports.loading ? '…' : '—'}
+        detail="Institution report" tone="blue" icon={Database} />
+      <KpiCard label="Queued notifications" value={reports.data ? `${reports.data.totals.queuedNotifications}` : reports.loading ? '…' : '—'}
+        detail="Durable delivery queue" tone="purple" icon={Activity} />
+      <KpiCard label="Operational attention" value={attentionCount === undefined ? reports.loading ? '…' : '—' : `${attentionCount}`}
+        detail="Live operational records" tone="amber" icon={ShieldCheck} />
+    </section>
+
+    <div className="system-admin-grid">
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Application health</h2><p>Current status from the server health endpoint.</p></div>
+          <Link className="system-admin-link" to="/administration/system-health">Details <ArrowRight size={14} /></Link>
+        </div>
+        {health.loading ? <p className="system-admin-muted" role="status">Checking application health…</p>
+          : health.error ? <p className="system-admin-error" role="alert">{health.error}</p>
+            : health.data && <HealthDetails health={health.data} />}
+      </Card>
+
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Operational records</h2><p>Server-backed operational summaries.</p></div></div>
+        {reports.loading ? <p className="system-admin-muted" role="status">Loading institution totals…</p>
+          : reports.error ? <p className="system-admin-error" role="alert">{reports.error}</p>
+            : <div className="system-admin-module-list">{(reports.data?.operational ?? [])
+              .filter((item) => item.total > 0 || item.needsAttention > 0)
+              .slice(0, 7)
+              .map((item) => <div key={item.module}><span>{item.module.replace(/_/g, ' ')}</span>
+                <strong>{item.total}</strong><small>{item.needsAttention} need attention</small></div>)}
+              {reports.data?.operational.every((item) => item.total === 0 && item.needsAttention === 0)
+                && <p className="system-admin-muted">No generic operational records are currently recorded.</p>}
+            </div>}
+      </Card>
+
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Recent privileged activity</h2><p>Latest tenant audit events.</p></div>
+          <Link className="system-admin-link" to="/administration/audit-log">Audit log <ArrowRight size={14} /></Link>
+        </div>
+        {audit.loading ? <p className="system-admin-muted" role="status">Loading audit activity…</p>
+          : audit.error ? <p className="system-admin-error" role="alert">{audit.error}</p>
+            : audit.data?.length ? <div className="system-admin-audit-list">{audit.data.map((event) => <div key={event.id}>
+              <span><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {event.actorUserId ?? 'System'}</small></span>
+              <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString()}</time>
+            </div>)}</div> : <EmptyState title="No audit events" description="The audit log has no events to display." />}
+      </Card>
+
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Data operations</h2><p>Validate and reconcile institutional imports.</p></div>
+          <Link className="system-admin-link" to="/administration/imports">Open workspace <ArrowRight size={14} /></Link>
+        </div>
+        <div className="system-admin-workload-note">Student CSV import batches, row-level validation, and retryable failures are available in the dedicated data operations workspace.</div>
+      </Card>
+    </div>
+  </div>
+}
+
+export function SystemHealthWorkspace() {
+  const { can } = useAppContext()
+  const canManage = can('administration.manage')
+  const [health, setHealth] = useState<Resource<ApiSystemHealth>>(() => resource<ApiSystemHealth>())
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    if (!canManage) {
+      setHealth({ data: null, error: 'System administration permission is required.', loading: false })
+      return () => { active = false }
+    }
+    setHealth(resource<ApiSystemHealth>())
+    void admissionsApi.systemHealth().then((data) => {
+      if (active) setHealth({ data, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setHealth({ data: null, error: errorMessage(error, 'System health could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage])
+
+  if (!canManage) return <AdminPermissionRequired />
+
+  return <div className="system-admin-workspace">
+    <AdminPageHeader title="System health" description="Current application and dependency status reported by the backend."
+      onRefresh={() => setReloadKey((key) => key + 1)} loading={health.loading} />
+    <Card className="system-admin-panel system-health-panel">
+      {health.loading ? <p className="system-admin-muted" role="status">Checking application health…</p>
+        : health.error ? <ErrorState title="Health status unavailable" description={health.error}
+          onRetry={() => setReloadKey((key) => key + 1)} />
+          : health.data && <><HealthDetails health={health.data} />
+            <p className="system-admin-muted">Checked {new Date().toLocaleString()}. Detailed component information is shown only when the server health endpoint exposes it.</p>
+          </>}
+    </Card>
+  </div>
+}
+
+export function SystemJobsWorkspace() {
+  const { can } = useAppContext()
+  const canManage = can('administration.manage')
+  const canReadAdmin = can('administration.read')
+  const canReports = can('reports.view')
+  const canCommunications = can('communications.read')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [report, setReport] = useState<Resource<ApiInstitutionReport>>(() => resource<ApiInstitutionReport>())
+  const [schedules, setSchedules] = useState<Resource<ApiNotificationSchedule[]>>(() => resource<ApiNotificationSchedule[]>())
+  const [integrations, setIntegrations] = useState<Resource<ApiSystemIntegration[]>>(() => resource<ApiSystemIntegration[]>())
+
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canReports) {
+      setReport({ data: null, error: 'Reports permission is required to view queue totals.', loading: false })
+      return () => { active = false }
+    }
+    setReport(resource<ApiInstitutionReport>())
+    void admissionsApi.institutionalReport().then((data) => {
+      if (active) setReport({ data, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setReport({ data: null, error: errorMessage(error, 'Notification queue totals could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage, canReports])
+
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canCommunications) {
+      setSchedules({ data: null, error: 'Communications read permission is required to view notification schedules.', loading: false })
+      return () => { active = false }
+    }
+    setSchedules(resource<ApiNotificationSchedule[]>())
+    void admissionsApi.notificationSchedules().then((data) => {
+      if (active) setSchedules({ data, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setSchedules({ data: null, error: errorMessage(error, 'Notification schedules could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage, canCommunications])
+
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canReadAdmin) {
+      setIntegrations({ data: null, error: 'System administration read permission is required.', loading: false })
+      return () => { active = false }
+    }
+    setIntegrations(resource<ApiSystemIntegration[]>())
+    void admissionsApi.systemIntegrations().then((data) => {
+      if (active) setIntegrations({ data, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setIntegrations({ data: null, error: errorMessage(error, 'Integration configuration could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage, canReadAdmin])
+
+  const loading = report.loading || schedules.loading || integrations.loading
+  const activeSchedules = schedules.data?.filter((schedule) => schedule.active) ?? []
+  const nextRuns = [...activeSchedules].sort((left, right) => left.nextRunAt.localeCompare(right.nextRunAt)).slice(0, 8)
+
+  if (!canManage) return <AdminPermissionRequired />
+
+  return <div className="system-admin-workspace">
+    <AdminPageHeader title="Jobs & integrations" description="Monitor durable delivery queues, recurring notification schedules, and configured email/SMS providers."
+      onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
+    <section className="system-admin-kpis system-admin-kpis-compact">
+      <KpiCard label="Queued" value={report.data ? `${report.data.queuedNotifications}` : report.loading ? '…' : '—'}
+        detail="Notifications awaiting delivery" tone="blue" icon={Activity} />
+      <KpiCard label="Failed" value={report.data ? `${report.data.failedNotifications}` : report.loading ? '…' : '—'}
+        detail="Review recipient delivery history" tone="amber" icon={ShieldCheck} />
+      <KpiCard label="Sent" value={report.data ? `${report.data.sentNotifications}` : report.loading ? '…' : '—'}
+        detail="Accepted by delivery provider" tone="teal" icon={Database} />
+      <KpiCard label="Active schedules" value={schedules.data ? `${activeSchedules.length}` : schedules.loading ? '…' : '—'}
+        detail="One-time and recurring" tone="purple" icon={RefreshCw} />
+    </section>
+    <div className="system-admin-grid">
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Notification workloads</h2><p>Live queue totals and scheduled notification runs.</p></div>
+          <Link className="system-admin-link" to="/communications/delivery">Delivery logs <ArrowRight size={14} /></Link>
+        </div>
+        {report.error && <p className="system-admin-error" role="alert">{report.error}</p>}
+        {schedules.error && <p className="system-admin-error" role="alert">{schedules.error}</p>}
+        {report.loading || schedules.loading ? <p className="system-admin-muted" role="status">Loading workload state…</p>
+          : <div className="system-admin-workload-note">Queue counts are institution-wide. Schedule records show configured runs, not a separate scheduler execution log.</div>}
+      </Card>
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Upcoming schedules</h2><p>Next active notifications by planned run time.</p></div>
+          <Link className="system-admin-link" to="/communications/campaigns">Manage schedules <ArrowRight size={14} /></Link>
+        </div>
+        {schedules.loading ? <p className="system-admin-muted" role="status">Loading schedules…</p>
+          : schedules.error ? <p className="system-admin-error" role="alert">{schedules.error}</p>
+            : nextRuns.length ? <div className="system-admin-import-list">{nextRuns.map((schedule) => <div key={schedule.id}>
+              <span><strong>{schedule.frequency} notification</strong><small>{schedule.emailEnabled ? 'Email' : ''}{schedule.emailEnabled && schedule.smsEnabled ? ' · ' : ''}{schedule.smsEnabled ? 'SMS' : ''} · next {new Date(schedule.nextRunAt).toLocaleString()}</small></span>
+              <Badge tone="info">Active</Badge>
+            </div>)}</div> : <EmptyState title="No active schedules" description="There are no recurring or pending notification schedules." />}
+      </Card>
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Delivery integrations</h2><p>Provider configuration status. No external connection test is performed.</p></div></div>
+        {integrations.loading ? <p className="system-admin-muted" role="status">Loading integration configuration…</p>
+          : integrations.error ? <p className="system-admin-error" role="alert">{integrations.error}</p>
+            : <div className="system-admin-import-list">{integrations.data?.map((integration) => <div key={integration.id}>
+              <span><strong>{integration.name}</strong><small>{integration.channel} channel configuration</small></span>
+              <Badge tone={integration.configurationStatus === 'CONFIGURED' ? 'success' : 'neutral'}>
+                {integration.configurationStatus.replace(/_/g, ' ')}
+              </Badge>
+            </div>)}</div>}
+      </Card>
+    </div>
+  </div>
+}
+
+export function SystemDataOperationsWorkspace() {
+  const { can } = useAppContext()
+  const canManage = can('administration.manage')
+  const canRead = can('students.view')
+  const canWrite = can('students.manage')
+  const [batches, setBatches] = useState<ApiStudentImportBatch[]>([])
+  const [batchError, setBatchError] = useState('')
+  const [loading, setLoading] = useState(canRead)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [preview, setPreview] = useState<ApiStudentImportBatch | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!canManage || !canRead) {
+      setLoading(false)
+      return
+    }
+    let active = true
+    setLoading(true)
+    setBatchError('')
+    void admissionsApi.studentImportBatches().then((data) => {
+      if (active) setBatches(data)
+    }).catch((error: unknown) => {
+      if (active) setBatchError(errorMessage(error, 'Import history could not be loaded.'))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [reloadKey, canManage, canRead])
+
+  const previewFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setBusy(true)
+    try {
+      if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
+      const batch = await admissionsApi.previewStudentImport(file, crypto.randomUUID())
+      setPreview(batch)
+      setBatches((current) => [batch, ...current.filter((item) => item.id !== batch.id)])
+      toast.success('Import batch validated. Review the row results before committing.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'The CSV file could not be previewed.'))
+    } finally {
+      setBusy(false)
+      event.target.value = ''
+    }
+  }
+
+  const commitBatch = async (batch: ApiStudentImportBatch) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const updated = await admissionsApi.commitStudentImport(batch.id)
+      setPreview(updated)
+      setBatches((current) => [updated, ...current.filter((item) => item.id !== updated.id)])
+      if (updated.failedRows || updated.rejectedRows) {
+        toast.error(`${updated.createdRows} imported; ${updated.rejectedRows + updated.failedRows} row(s) need attention.`)
+      } else {
+        toast.success(`${updated.createdRows} students imported.`)
+      }
+    } catch (error) {
+      toast.error(errorMessage(error, 'The import batch could not be processed.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const downloadTemplate = () => downloadCsv('student-import-template.csv',
+    ['studentNumber', 'firstName', 'lastName', 'email', 'programmeCode', 'admissionYear'], [])
+  const retryable = (batch: ApiStudentImportBatch) =>
+    (batch.status === 'FAILED' || batch.status === 'PARTIALLY_IMPORTED') && batch.failedRows > 0
+
+  if (!canManage) return <AdminPermissionRequired />
+
+  return <div className="system-admin-workspace">
+    <AdminPageHeader title="Imports & data quality" description="Preview student CSV batches, inspect row validation, and commit or retry failed records."
+      onRefresh={() => setReloadKey((key) => key + 1)} loading={loading || busy} />
+    {canWrite && <Card className="system-admin-import-tool">
+      <div><FileSpreadsheet size={22} /><span><strong>Student CSV import</strong><small>Up to 500 records per batch; rows are validated before they are created.</small></span></div>
+      <div className="system-admin-import-actions">
+        <Link className="system-admin-link" to="/students">Student records & exports <ArrowRight size={14} /></Link>
+        <Button type="button" variant="outline" onClick={downloadTemplate}>Download CSV template</Button>
+        <label className="system-admin-file-button">{busy ? 'Processing…' : 'Choose CSV file'}
+          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(event) => void previewFile(event)} />
+        </label>
+      </div>
+    </Card>}
+    {!canRead && <Card className="permission-empty" role="alert"><h2>Read permission required</h2>
+      <p>Student record access is needed to list and review import batches.</p></Card>}
+    {batchError && <ErrorState title="Import history unavailable" description={batchError}
+      onRetry={() => setReloadKey((key) => key + 1)} />}
+    {preview && <Card className="system-admin-panel system-import-preview">
+      <div className="card-header"><div><h2>Batch review · {preview.sourceFileName}</h2>
+        <p>{preview.totalRows} rows · {preview.validRows} valid · {preview.rejectedRows} rejected · {preview.failedRows} failed</p></div>
+        <Badge tone={preview.status === 'COMPLETED' ? 'success' : preview.status === 'FAILED' ? 'danger' : 'warning'}>{preview.status.replace(/_/g, ' ')}</Badge>
+      </div>
+      {canWrite && preview.status === 'PREVIEWED' && <Button type="button" disabled={!preview.validRows || busy}
+        onClick={() => void commitBatch(preview)}>Import {preview.validRows} valid rows</Button>}
+      {canWrite && retryable(preview) && <Button type="button" disabled={busy} onClick={() => void commitBatch(preview)}>
+        Retry {preview.failedRows} failed rows</Button>}
+      {preview.items.some((item) => item.status === 'REJECTED' || item.status === 'FAILED') && <div className="system-import-errors" role="alert">
+        <strong>Rows requiring attention</strong>
+        <ul>{preview.items.filter((item) => item.status === 'REJECTED' || item.status === 'FAILED').slice(0, 30)
+          .map((item) => <li key={item.id}>Row {item.rowNumber}: {item.errorMessage ?? item.status}</li>)}</ul>
+      </div>}
+      <div className="table-responsive"><table className="data-table"><thead><tr>
+        <th>Row</th><th>Student number</th><th>Name</th><th>Email</th><th>Programme</th><th>Year</th><th>Status</th>
+      </tr></thead><tbody>{preview.items.slice(0, 25).map((item) => <tr key={item.id}>
+        <td>{item.rowNumber}</td><td>{item.studentNumber ?? '—'}</td>
+        <td>{[item.firstName, item.lastName].filter(Boolean).join(' ') || '—'}</td>
+        <td>{item.email ?? '—'}</td><td>{item.programmeCode ?? '—'}</td>
+        <td>{item.admissionYear ?? '—'}</td><td>{item.status.replace(/_/g, ' ')}</td>
+      </tr>)}</tbody></table></div>
+      {preview.items.length > 25 && <p className="system-admin-muted">Showing the first 25 of {preview.items.length} rows.</p>}
+    </Card>}
+    <Card className="system-admin-panel">
+      <div className="card-header"><div><h2>Import batch history</h2><p>{batches.length} server-recorded batch(es).</p></div></div>
+      {loading ? <p className="system-admin-muted" role="status">Loading import batches…</p>
+        : !canRead ? null
+          : batches.length ? <div className="table-responsive"><table className="data-table">
+            <thead><tr><th>Source</th><th>Created</th><th>Rows</th><th>Results</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{batches.map((batch) => <tr key={batch.id}>
+              <td><strong>{batch.sourceFileName}</strong><small>{batch.id.slice(0, 8)}</small></td>
+              <td>{new Date(batch.createdAt).toLocaleString()}</td>
+              <td>{batch.totalRows}</td>
+              <td>{batch.createdRows} imported · {batch.rejectedRows} rejected · {batch.failedRows} failed</td>
+              <td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.replace(/_/g, ' ')}</Badge></td>
+              <td><div className="system-admin-table-actions">
+                <Button type="button" size="sm" variant="outline" onClick={() => setPreview(batch)}>Review</Button>
+                {canWrite && retryable(batch) && <Button type="button" size="sm" variant="ghost" disabled={busy}
+                  onClick={() => void commitBatch(batch)}>Retry</Button>}
+              </div></td>
+            </tr>)}</tbody>
+          </table></div> : <EmptyState title="No import batches" description="Choose a student CSV file above to validate and create the first batch." />}
+    </Card>
+  </div>
+}

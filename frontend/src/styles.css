@@ -1337,3 +1337,50 @@ button.settings-role-row { cursor: pointer; }
   .admissions-report-grid { grid-template-columns: 1fr; }
   .admissions-capacity-heading { align-items: flex-start; }
 }
+
+.system-admin-workspace { display: grid; gap: 16px; }
+.system-admin-heading { align-items: flex-start; }
+.system-admin-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.system-admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
+.system-admin-panel { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 18px; }
+.system-admin-panel .card-header { margin-bottom: 0; }
+.system-admin-link { display: inline-flex; align-items: center; gap: 5px; color: var(--primary); font-size: 10px; font-weight: 600; text-decoration: none; }
+.system-admin-muted { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+.system-admin-error { margin: 0; color: var(--danger); font-size: 10px; line-height: 1.5; }
+.system-health-details { display: grid; gap: 12px; }
+.system-health-status, .system-health-components > div, .system-admin-module-list > div, .system-admin-audit-list > div, .system-admin-import-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.system-health-status > span { flex: 1; color: var(--muted); font-size: 10px; }
+.system-health-components, .system-admin-module-list, .system-admin-audit-list, .system-admin-import-list { display: grid; gap: 9px; }
+.system-health-components > div, .system-admin-module-list > div, .system-admin-audit-list > div, .system-admin-import-list > div { min-width: 0; padding-top: 9px; border-top: 1px solid var(--border); }
+.system-health-components > div > span, .system-admin-module-list > div > span { color: var(--ink); font-size: 10px; text-transform: capitalize; }
+.system-admin-module-list > div > strong { margin-left: auto; color: var(--ink); font-size: 11px; }
+.system-admin-module-list > div > small { color: var(--muted); font-size: 9px; }
+.system-admin-audit-list > div > span, .system-admin-import-list > div > span { display: grid; min-width: 0; gap: 4px; }
+.system-admin-audit-list strong, .system-admin-import-list strong { overflow: hidden; color: var(--ink); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.system-admin-audit-list small, .system-admin-import-list small, .system-admin-audit-list time { color: var(--muted); font-size: 9px; }
+.system-admin-audit-list time { flex: 0 0 auto; text-align: right; }
+.system-admin-workload-note { padding: 11px; color: var(--muted); background: var(--surface-muted); border-radius: 8px; font-size: 10px; line-height: 1.6; }
+.system-admin-import-tool { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px; }
+.system-admin-import-tool > div:first-child { display: flex; align-items: center; gap: 11px; }
+.system-admin-import-tool > div:first-child > svg { color: var(--primary); flex: 0 0 auto; }
+.system-admin-import-tool > div:first-child > span { display: grid; gap: 4px; }
+.system-admin-import-tool strong { color: var(--ink); font-size: 11px; }
+.system-admin-import-tool small { color: var(--muted); font-size: 9px; }
+.system-admin-import-actions, .system-admin-table-actions { display: flex; align-items: center; gap: 8px; }
+.system-admin-file-button { position: relative; display: inline-flex; min-height: 34px; align-items: center; justify-content: center; padding: 0 12px; overflow: hidden; color: #fff; background: var(--primary); border-radius: 7px; cursor: pointer; font-size: 10px; font-weight: 600; }
+.system-admin-file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.system-admin-import-tool .system-admin-file-button:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 25%, transparent); outline-offset: 2px; }
+.system-import-errors { padding: 11px; color: var(--danger); background: var(--surface-muted); border-radius: 8px; font-size: 10px; }
+.system-import-errors ul { display: grid; gap: 5px; margin: 7px 0 0; padding-left: 18px; }
+.system-import-preview > .ui-button { justify-self: start; }
+.system-admin-table-actions { flex-wrap: wrap; }
+.system-health-panel { min-height: 140px; }
+@media (max-width: 900px) {
+  .system-admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .system-admin-grid { grid-template-columns: 1fr; }
+  .system-admin-import-tool { align-items: flex-start; flex-direction: column; }
+  .system-admin-import-actions { flex-wrap: wrap; }
+  .system-admin-audit-list time { max-width: 105px; }
+}

@@ -77,6 +77,7 @@ const permissionLabels: Record<Permission, string> = {
   'procurement.stock': 'Issue and adjust inventory stock',
   'procurement.assets': 'Manage institutional asset records',
   'administration.manage': 'Manage system administration and audit',
+  'administration.read': 'Read system health and integration configuration',
   'audit.read': 'Read tenant audit events',
   'reports.view': 'View and export reports',
   'users.manage': 'Manage users and roles',
@@ -84,6 +85,7 @@ const permissionLabels: Record<Permission, string> = {
 }
 
 const allPermissions = [...navigationItems, ...adminNavigationItems,
+  { label: 'Read integration configuration', href: '/administration/jobs-integrations', icon: ShieldCheck, permission: 'administration.read' as const },
   { label: 'Read audit log', href: '/administration/audit-log', icon: ShieldCheck, permission: 'audit.read' as const },
   { label: 'Manage student lifecycle', href: '/students/lifecycle', icon: UsersRound, permission: 'students.manage' as const },
   { label: 'Approve student lifecycle', href: '/students/lifecycle', icon: ShieldCheck, permission: 'students.lifecycle.approve' as const },

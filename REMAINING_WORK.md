@@ -71,7 +71,11 @@ The current institutional report is aggregate-only. Do not use it as student, le
   - [x] Independent approval/rejection, author-only editing, and rejection reasons
   - [x] Approved email campaigns dispatch now or on a schedule through the existing preference-aware delivery queue
   - [x] Campaign-level recipient and delivery status, with existing recipient-level retry and audit history
-- [ ] System administration overview and data operations
+- [x] System administration overview and data operations
+  - [x] Live application health, institutional operational summaries, and recent tenant audit activity
+  - [x] Notification queue and schedule monitoring with explicit SMTP/SMS configuration status
+  - [x] Student CSV import validation, batch history, commit/retry controls, and a link to existing student exports
+  - [x] Removed placeholder administration metrics and generic catch-all administration routes
 - [ ] Student placement preview and staff-like demo pages
 
 **UI acceptance:** every operational page loads server records or displays a deliberate unavailable state; no page silently substitutes browser/local-storage data for a failed API call.

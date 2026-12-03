@@ -69,6 +69,7 @@ import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { AuditLogPage } from './components/AuditLogPage'
+import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
 import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
 import { StaffManagement } from './components/StaffManagement'
 import { ScholarshipManagement } from './components/ScholarshipManagement'
@@ -87,7 +88,6 @@ import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffToken, type Api
 import {
   admissionsItems,
   attendanceItems,
-  administrationItems,
   examinationItems,
   genericOperationalGroups,
   institutionDefaults,
@@ -506,7 +506,15 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
       ? <OfficialDocumentTemplates />
       : location.pathname === '/administration/audit-log'
         ? <AuditLogPage />
-        : <OperationalModuleRoute basePath="/administration" items={administrationItems} />} />
+        : location.pathname === '/administration/system-health'
+          ? <SystemHealthWorkspace />
+          : location.pathname === '/administration/jobs-integrations'
+            ? <SystemJobsWorkspace />
+            : location.pathname === '/administration/imports'
+              ? <SystemDataOperationsWorkspace />
+              : location.pathname === '/administration'
+                ? <SystemAdministrationOverview />
+                : <Navigate to="/administration" replace />} />
     {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications' && basePath !== '/scholarships' && basePath !== '/learning' && basePath !== '/accommodation' && basePath !== '/internship' && basePath !== '/welfare' && basePath !== '/graduation' && basePath !== '/quality' && basePath !== '/procurement')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />

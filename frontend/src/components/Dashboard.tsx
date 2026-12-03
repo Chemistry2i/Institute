@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Badge, Card, KpiCard } from './ui'
 import { useAppContext } from '../app-context'
-import { activities, adminNavigationItems, enrolmentData, facultyData, moduleKpis, moduleRows, navigationItems, type Permission, type RoleName } from '../data'
+import { activities, adminNavigationItems, enrolmentData, facultyData, moduleRows, navigationItems, type Permission, type RoleName } from '../data'
 import { demoDataChangedEvent, readModuleRows } from '../demo-store'
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UserRound, UsersRound, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { admissionsApi, type ApiInstitutionReport } from '../admissions-api'
+import { admissionsApi, type ApiInstitutionReport, type ApiSystemHealth } from '../admissions-api'
 
 type RoleWorkspaceConfig = {
   title: string
@@ -271,15 +271,16 @@ export function Dashboard() {
   const [trendMonths, setTrendMonths] = useState<3 | 6 | 12>(12)
   const [priorityArea, setPriorityArea] = useState<PriorityArea>('All areas')
   const [priorities, setPriorities] = useState(readDashboardPriorities)
-  const [systemRows, setSystemRows] = useState(() => readModuleRows('/administration', moduleRows['/administration'] ?? []))
   const [institutionReport, setInstitutionReport] = useState<ApiInstitutionReport | null>(null)
   const [institutionReportError, setInstitutionReportError] = useState('')
   const [institutionReportLoading, setInstitutionReportLoading] = useState(false)
+  const [systemHealth, setSystemHealth] = useState<ApiSystemHealth | null>(null)
+  const [systemHealthError, setSystemHealthError] = useState('')
+  const [systemHealthLoading, setSystemHealthLoading] = useState(role === 'Super Administrator')
 
   useEffect(() => {
     const refresh = () => {
       setPriorities(readDashboardPriorities())
-      setSystemRows(readModuleRows('/administration', moduleRows['/administration'] ?? []))
     }
     window.addEventListener(demoDataChangedEvent, refresh)
     return () => window.removeEventListener(demoDataChangedEvent, refresh)
@@ -301,6 +302,20 @@ export function Dashboard() {
       .finally(() => { if (active) setInstitutionReportLoading(false) })
     return () => { active = false }
   }, [can, role])
+
+  useEffect(() => {
+    if (role !== 'Super Administrator') return
+    let active = true
+    setSystemHealthLoading(true)
+    setSystemHealthError('')
+    void admissionsApi.systemHealth()
+      .then((health) => { if (active) setSystemHealth(health) })
+      .catch((error: unknown) => {
+        if (active) setSystemHealthError(error instanceof Error ? error.message : 'Application health could not be loaded.')
+      })
+      .finally(() => { if (active) setSystemHealthLoading(false) })
+    return () => { active = false }
+  }, [role])
 
   if (roleWorkspace) {
     const liveConfig = applyLiveRoleMetrics(role, roleWorkspace, institutionReport)
@@ -357,10 +372,14 @@ export function Dashboard() {
       <Card className="platform-card">
         <div className="card-header"><div><h2>Platform oversight</h2><p>Live institution status</p></div><Database size={18} className="header-icon" /></div>
         <div className="platform-health-list">
-          <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReport?.queuedNotifications ?? '—'}</b><Badge tone="info">Live</Badge></div>
-          <div className="platform-health-row"><span><strong>Failed notifications</strong><small>Delivery retry queue</small></span><b>{institutionReport?.failedNotifications ?? '—'}</b><Badge tone={institutionReport?.failedNotifications ? 'danger' : 'success'}>{institutionReport?.failedNotifications ? 'Attention' : 'Healthy'}</Badge></div>
-          <div className="platform-health-row"><span><strong>Database / SMTP</strong><small>Component health</small></span><b>—</b><Badge tone="neutral">Unavailable</Badge></div>
+          <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReport?.queuedNotifications ?? '—'}</b><Badge tone={institutionReport ? 'info' : 'neutral'}>{institutionReport ? 'Live' : institutionReportLoading ? 'Loading' : 'Unavailable'}</Badge></div>
+          <div className="platform-health-row"><span><strong>Failed notifications</strong><small>Delivery retry queue</small></span><b>{institutionReport?.failedNotifications ?? '—'}</b><Badge tone={!institutionReport ? 'neutral' : institutionReport.failedNotifications ? 'danger' : 'success'}>{!institutionReport ? institutionReportLoading ? 'Loading' : 'Unavailable' : institutionReport.failedNotifications ? 'Attention' : 'Healthy'}</Badge></div>
+          <div className="platform-health-row"><span><strong>Application health</strong><small>Backend health endpoint</small></span><b>{systemHealthLoading ? '…' : systemHealth?.status ?? '—'}</b>
+            <Badge tone={systemHealth?.status === 'UP' ? 'success' : systemHealth?.status === 'DOWN' || systemHealth?.status === 'OUT_OF_SERVICE' || systemHealthError ? 'danger' : 'neutral'}>
+              {systemHealthLoading ? 'Checking' : systemHealth?.status ?? 'Unavailable'}
+            </Badge></div>
         </div>
+        {systemHealthError && <p className="dashboard-empty-state" role="alert">{systemHealthError}</p>}
         <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>
       </Card>
     </section>

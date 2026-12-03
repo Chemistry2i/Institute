@@ -75,4 +75,8 @@ public class AfricaTalkingSmsSender {
             throw new NotificationDeliveryException("Africa's Talking returned an invalid response", true, exception);
         }
     }
+
+    public boolean isConfigured() {
+        return !username.isBlank() && !apiKey.isBlank();
+    }
 }

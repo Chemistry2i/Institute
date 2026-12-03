@@ -675,6 +675,13 @@ export type ApiInstitutionReport = {
   staff:number; registeredStudents:number; publishedResults:number
   admissionsByStage:Record<string, number>
 }
+export type ApiSystemHealth = {
+  status:string
+  components?:Record<string, {status:string;details?:Record<string, unknown>}>
+}
+export type ApiSystemIntegration = {
+  id:string;name:string;channel:string;configurationStatus:'CONFIGURED'|'NOT_CONFIGURED'
+}
 export type ApiNotification = {
   id:string; recipientUserId:string|null; recipient:string|null; recipientPhone:string|null
   subject:string; body:string; category:'ACADEMIC'|'ADMISSIONS'|'FINANCE'|'DOCUMENTS'|'SECURITY'|'GENERAL'
@@ -2220,6 +2227,12 @@ export const admissionsApi = {
   },
   institutionalReport() {
     return request<ApiInstitutionReport>('/reports/institutional')
+  },
+  systemHealth() {
+    return request<ApiSystemHealth>('/actuator/health')
+  },
+  systemIntegrations() {
+    return request<ApiSystemIntegration[]>('/administration/integrations')
   },
   auditEvents(query = '', page = 0, size = 25) {
     const params = pageParams(page, size)

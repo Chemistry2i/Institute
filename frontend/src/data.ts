@@ -97,6 +97,7 @@ export type Permission =
   | 'procurement.stock'
   | 'procurement.assets'
   | 'administration.manage'
+  | 'administration.read'
   | 'audit.read'
   | 'reports.view'
   | 'users.manage'
@@ -432,9 +433,9 @@ export const reportsItems = [
 
 export const administrationItems = [
   { label: 'Overview', href: '/administration', icon: LayoutDashboard, description: 'Monitor audit events, jobs, integrations, and data operations.' },
-  { label: 'System health', href: '/administration/system-health', icon: ShieldCheck, description: 'Review service availability, scheduled checks, and system warnings.' },
+  { label: 'System health', href: '/administration/system-health', icon: ShieldCheck, description: 'Review live application availability and exposed dependency status.' },
   { label: 'Audit log', href: '/administration/audit-log', icon: ClipboardList, description: 'Inspect privileged actions with actor, timestamp, and resource context.' },
-  { label: 'Jobs & integrations', href: '/administration/jobs-integrations', icon: ArrowRightLeft, description: 'Monitor background jobs, connector health, retries, and failures.' },
+  { label: 'Jobs & integrations', href: '/administration/jobs-integrations', icon: ArrowRightLeft, description: 'Monitor notification queues and schedules; connector status is shown only when available.' },
   { label: 'Imports & data quality', href: '/administration/imports', icon: FileText, description: 'Validate import batches and resolve data quality exceptions.' },
   { label: 'Official document templates', href: '/administration/document-templates', icon: FileText, description: 'Design, publish, and issue versioned institutional PDFs.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
@@ -470,7 +471,7 @@ export const roles: RoleTemplate[] = [
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
       .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
-        'communications.read', 'communications.write', 'communications.approve', 'accommodation.write', 'accommodation.manage',
+        'communications.read', 'communications.write', 'communications.approve', 'administration.read', 'accommodation.write', 'accommodation.manage',
         'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets'),
   },
   {
@@ -1051,12 +1052,6 @@ Object.assign(moduleRows, {
     { reference: 'SPN-UG-12', applicant: 'Sponsor allocation', programme: 'UGX 420M committed', intake: 'Sponsor balance', status: 'Active' },
     { reference: 'SCH-LIMIT-07', applicant: 'Award limit exceptions', programme: '7 records', intake: 'Finance approval', status: 'Needs attention' },
   ],
-  '/administration': [
-    { reference: 'AUD-2025-1142', applicant: 'Audit events today', programme: '1,142 logged actions', intake: 'All privileged events', status: 'Active' },
-    { reference: 'JOB-2025-088', applicant: 'Background jobs', programme: '12 running · 0 failed', intake: 'Queue monitor', status: 'Ready' },
-    { reference: 'INT-HEALTH-04', applicant: 'Integration health', programme: '4 configured connectors', intake: 'Last checked 2 min ago', status: 'Active' },
-    { reference: 'IMP-2025-017', applicant: 'Data import batch', programme: 'Students · 2,846 rows', intake: 'Validation complete', status: 'Under review' },
-  ],
 })
 
 Object.assign(moduleRows, {
@@ -1530,12 +1525,6 @@ Object.assign(moduleKpis, {
     { label: 'Updated today', value: '18', detail: 'Current reporting cycle', icon: CalendarDays, tone: 'teal' },
     { label: 'Scheduled exports', value: '6', detail: 'Automated report delivery', icon: FileText, tone: 'purple' },
     { label: 'Data exceptions', value: '3', detail: 'Need source review', icon: CirclePause, tone: 'amber' },
-  ],
-  '/administration': [
-    { label: 'Audit events today', value: '1,142', detail: 'Privileged actions recorded', icon: ClipboardList, tone: 'blue' },
-    { label: 'Running jobs', value: '12', detail: 'No failed jobs reported', icon: ArrowRightLeft, tone: 'teal' },
-    { label: 'Integrations', value: '4', detail: 'Configured connectors', icon: Settings2, tone: 'purple' },
-    { label: 'Import batches', value: '2', detail: 'Awaiting final review', icon: FileText, tone: 'amber' },
   ],
 })
 

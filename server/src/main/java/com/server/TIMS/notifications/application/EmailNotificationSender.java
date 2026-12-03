@@ -11,11 +11,14 @@ import org.springframework.stereotype.Component;
 public class EmailNotificationSender {
     private final ObjectProvider<JavaMailSender> mailSenders;
     private final String fromAddress;
+    private final String host;
 
     public EmailNotificationSender(ObjectProvider<JavaMailSender> mailSenders,
-                                  @Value("${app.mail.from:no-reply@tims.local}") String fromAddress) {
+                                  @Value("${app.mail.from:no-reply@tims.local}") String fromAddress,
+                                  @Value("${spring.mail.host:}") String host) {
         this.mailSenders = mailSenders;
         this.fromAddress = fromAddress;
+        this.host = host;
     }
 
     public void send(String recipient, String subject, String body) {
@@ -33,5 +36,9 @@ public class EmailNotificationSender {
         } catch (MailException exception) {
             throw new NotificationDeliveryException("SMTP rejected the notification", true, exception);
         }
+    }
+
+    public boolean isConfigured() {
+        return !host.isBlank() && mailSenders.getIfAvailable() != null;
     }
 }
