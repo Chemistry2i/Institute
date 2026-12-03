@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Award, BriefcaseBusiness, CalendarDays, FileText, History, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -17,7 +18,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, TablePagination } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TablePagination } from './ui'
 
 type StaffRoute = { staffId?: string; section: 'directory' | 'leave' }
 
@@ -136,8 +137,8 @@ export function StaffManagement() {
   if (route.section === 'leave') {
     return <>
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
-        <Link to="/staff">Profiles</Link>
-        <Link className="active" to="/staff/leave">Leave approvals</Link>
+        <Link to="/staff"><UsersRound size={15} />Profiles</Link>
+        <Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
       </nav>
       <LeaveApprovals canManage={can('staff.manage')} />
     </>
@@ -148,8 +149,8 @@ export function StaffManagement() {
   return <>
     <div className="module-toolbar student-toolbar">
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
-        <Link className={route.section === 'directory' ? 'active' : ''} to="/staff">Profiles</Link>
-        <Link to="/staff/leave">Leave approvals</Link>
+        <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
+        <Link className={route.section === 'leave' ? 'active' : ''} to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
       </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search staff name or email" aria-label="Search staff" /></label>
       {can('staff.manage') && <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>}
@@ -171,7 +172,8 @@ export function StaffManagement() {
             </Badge></td>
             <td>{staff.roles.join(', ') || '—'}</td>
             <td><Button type="button" size="sm" variant="outline" onClick={() => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`)}>Open profile</Button></td>
-          </tr>) : <tr><td colSpan={8}>No staff records found.</td></tr>}</tbody>
+          </tr>) : <TableEmptyRow colSpan={8} message="No staff records found."
+            description="Try another search or add a staff profile." />}</tbody>
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
     </Card>
@@ -265,12 +267,17 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
 
   const refresh = () => setReloadKey((key) => key + 1)
   const staff = detail.profile
-  const tabs: Array<[typeof section, string]> = [
-    ['profile', 'Profile'], ['leadership', 'Leadership appointments'], ['contracts', 'Contracts'], ['credentials', 'Credentials'],
-    ['leave', 'Leave'], ['workload', 'Workload'], ['history', 'History'],
+  const tabs = [
+    { key: 'profile' as const, label: 'Profile', icon: UserRound },
+    { key: 'leadership' as const, label: 'Leadership appointments', icon: ShieldCheck },
+    { key: 'contracts' as const, label: 'Contracts', icon: FileText },
+    { key: 'credentials' as const, label: 'Credentials', icon: Award },
+    { key: 'leave' as const, label: 'Leave', icon: CalendarDays },
+    { key: 'workload' as const, label: 'Workload', icon: BriefcaseBusiness },
+    { key: 'history' as const, label: 'History', icon: History },
   ]
 
-  return <div className="staff-profile-workspace">
+  return <div className="staff-profile-workspace module-workspace">
     <div className="staff-profile-back"><Button type="button" variant="ghost" onClick={onBack}>← Staff directory</Button></div>
     <Card className="staff-profile-heading">
       <div>
@@ -287,7 +294,7 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
       </div>
     </Card>
     <nav className="staff-profile-tabs" aria-label="Staff profile sections">
-      {tabs.map(([key, title]) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}>{title}</button>)}
+      {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}><Icon size={15} />{label}</button>)}
     </nav>
     {section === 'profile' && <ProfileSection detail={detail} units={units} accessRoles={accessRoles} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
     {section === 'leadership' && <LeadershipSection detail={detail} units={units} campuses={campuses} canManage={canManage} onRefresh={refresh} />}
@@ -829,9 +836,9 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
     }
   }
 
-  return <div className="staff-profile-workspace">
+  return <div className="staff-profile-workspace module-workspace">
     <div className="module-toolbar"><nav className="staff-workspace-nav" aria-label="Staff HR sections">
-      <Link to="/staff">Profiles</Link><Link className="active" to="/staff/leave">Leave approvals</Link>
+      <Link to="/staff"><UsersRound size={15} />Profiles</Link><Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
     </nav></div>
     <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{requests.length} requests awaiting a decision</p></div></div>
       {!canManage && <p className="application-details-empty">You can review requests, but your role cannot approve or reject them.</p>}

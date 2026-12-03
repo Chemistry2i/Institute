@@ -42,6 +42,12 @@ public class StudentController {
         return studentService.search(query, status, pageable);
     }
 
+    @GetMapping("/overview")
+    @PreAuthorize("hasAuthority('student:read')")
+    public StudentDtos.OverviewResponse overview() {
+        return studentService.overview();
+    }
+
     @GetMapping("/me/profile")
     @PreAuthorize("hasAuthority('student:self:profile:read')")
     public StudentDtos.ProfileResponse ownProfile() {

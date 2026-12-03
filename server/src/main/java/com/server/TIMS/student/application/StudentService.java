@@ -103,6 +103,16 @@ public class StudentService {
         return result.map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public StudentDtos.OverviewResponse overview() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<StudentDtos.StatusCount> statusCounts = students.countStatusesByInstitutionId(institutionId).stream()
+            .map(count -> new StudentDtos.StatusCount(count.getStatus(), count.getTotal()))
+            .toList();
+        long totalStudents = statusCounts.stream().mapToLong(StudentDtos.StatusCount::total).sum();
+        return new StudentDtos.OverviewResponse(totalStudents, statusCounts);
+    }
+
     @Transactional
     public StudentDtos.Response assignCampus(UUID id, UUID campusId) {
         UUID institutionId = TenantContext.requireInstitutionId();

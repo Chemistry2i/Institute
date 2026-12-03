@@ -128,11 +128,12 @@ export function EmptyState({ title, description, actionLabel = 'Refresh', onActi
   </Card>
 }
 
-export function TableEmptyRow({ colSpan, message, actionLabel, onAction }: { colSpan: number; message: string; actionLabel?: string; onAction?: () => void }) {
+export function TableEmptyRow({ colSpan, message, description, actionLabel, onAction }: { colSpan: number; message: string; description?: string; actionLabel?: string; onAction?: () => void }) {
   return <tr className="table-empty-row">
     <td className="table-empty-cell" colSpan={colSpan}>
-      <div className="table-empty-content">
-        <span>{message}</span>
+      <div className="table-empty-state">
+        <strong>{message}</strong>
+        {description && <span>{description}</span>}
         {onAction && <Button type="button" variant="ghost" size="sm" onClick={onAction}>{actionLabel ?? 'Clear filters'}</Button>}
       </div>
     </td>

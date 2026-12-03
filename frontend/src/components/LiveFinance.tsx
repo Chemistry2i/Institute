@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
+import { CreditCard, RotateCcw } from 'lucide-react'
 import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInvoice, type ApiPayment, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
 
 const currencyInput = (form: FormData, key: string) => String(form.get(key)).trim().toUpperCase()
 
@@ -144,7 +145,7 @@ export function LiveFinance({ path }: { path: string }) {
           <label className="live-field"><span>Import idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
           <label className="live-field"><span>Transactions (JSON)</span><textarea name="transactions" rows={6} required placeholder={'[{"externalReference":"BANK-001","studentId":"UUID","invoiceNumber":"INV-001","amount":100000,"paymentMethod":"Bank transfer"}]'}/></label>
         </div><Button type="submit">Import and reconcile</Button></form></Card>
-        {batch&&<Card className="live-table-card"><div className="live-form-heading"><strong>Import {batch.idempotencyKey}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{batch.items.map(row=><tr key={row.externalReference}><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {batch.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message}</td></tr>)}</tbody></table></div></Card>}
+        {batch&&<Card className="live-table-card"><div className="live-form-heading"><strong>Import {batch.idempotencyKey}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{batch.items.length ? batch.items.map(row=><tr key={row.externalReference}><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {batch.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message}</td></tr>) : <TableEmptyRow colSpan={5} message="No transactions in this import batch." />}</tbody></table></div></Card>}
       </>:
       path==='/finance/accounts'?<>
         <Card className="live-form-card"><form onSubmit={loadStatement}><div className="live-form-heading"><strong>Load student account</strong></div><div className="live-form-grid"><label className="live-field"><span>Student ID</span><input name="studentId" value={studentId} onChange={event=>setStudentId(event.target.value)} required/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label></div><Button type="submit">Load statement</Button></form></Card>
@@ -179,5 +180,5 @@ function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRe
     const total=totals.get(row.currency)??{billed:0,outstanding:0}
     total.billed+=row.totalAmount;total.outstanding+=row.outstanding;totals.set(row.currency,total)
   })
-  return <><div className="stats-grid">{[...totals].map(([currency,total])=><div className="kpi-card" key={currency}><span>{currency} posted billing</span><strong>{total.billed.toLocaleString()}</strong><small>Allocated {(total.billed-total.outstanding).toLocaleString()} · Outstanding {total.outstanding.toLocaleString()}</small></div>)}<div className="kpi-card"><span>Refund requests</span><strong>{refunds.length}</strong><small>Pending approval</small></div></div><InvoiceTable invoices={invoices} onPost={()=>{}}/><Link className="ui-button ui-button-primary" to="/finance/billing">Open billing</Link></>
+  return <><div className="stats-grid module-kpi-strip">{[...totals].map(([currency,total])=><KpiCard key={currency} label={`${currency} posted billing`} value={total.billed.toLocaleString()} detail={`Allocated ${(total.billed-total.outstanding).toLocaleString()} · Outstanding ${total.outstanding.toLocaleString()}`} tone="blue" icon={CreditCard} />)}<KpiCard label="Refund requests" value={`${refunds.length}`} detail="Pending approval" tone="amber" icon={RotateCcw} /></div><InvoiceTable invoices={invoices} onPost={()=>{}}/><Link className="ui-button ui-button-primary" to="/finance/billing">Open billing</Link></>
 }

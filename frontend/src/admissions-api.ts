@@ -301,6 +301,10 @@ export type ApiStudent = {
   status: ApiStudentStatus
   accountLinked: boolean
 }
+export type ApiStudentOverview = {
+  totalStudents: number
+  statusCounts: Array<{ status: ApiStudentStatus; total: number }>
+}
 export type ApiStudentAccountCandidate = { id:string; email:string; firstName:string; lastName:string }
 export type ApiStudentProfile = {
   studentId:string; studentNumber:string; firstName:string; lastName:string; email:string
@@ -1216,6 +1220,9 @@ export const admissionsApi = {
     if (query.trim()) params.set('query', query.trim())
     if (status) params.set('status', status)
     return request<ApiPage<ApiStudent>>(`/students?${params}`)
+  },
+  studentOverview() {
+    return request<ApiStudentOverview>('/students/overview')
   },
   createStudent(student: {
     studentNumber: string

@@ -43,6 +43,7 @@ import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
 import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './app-context'
 import { Dashboard } from './components/Dashboard'
 import { StudentSelfProfilePage } from './components/StudentSelfProfile'
+import { StudentManagementOverview } from './components/StudentManagementOverview'
 import { StudentRegistrationsPage } from './components/StudentRegistrations'
 import { StudentResultsPage } from './components/StudentResults'
 import { StudentFinancePage } from './components/StudentFinance'
@@ -60,7 +61,7 @@ import {
 } from './components/StudentSponsors'
 import { AcademicStructureRoute } from './components/AcademicStructure'
 import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
-import { ModuleLanding, OperationalModuleRoute } from './components/OperationalModule'
+import { OperationalModuleRoute } from './components/OperationalModule'
 import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentInformation, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
@@ -96,7 +97,6 @@ import {
   pageMeta,
   registrationItems,
   roles,
-  studentManagementItems,
   timetablingItems,
   type Permission,
   type RoleName,
@@ -444,12 +444,7 @@ function AdmissionsRoute() {
 function StudentManagementRoute() {
   const { pathname } = useLocation()
 
-  if (pathname === '/students') return <ModuleLanding basePath="/students" items={studentManagementItems} steps={[
-    { label: 'Student directory', href: '/students/directory' },
-    { label: 'Placement data', href: '/students/placement' },
-    { label: 'Lifecycle', href: '/students/lifecycle' },
-    { label: 'Documents', href: '/students/documents' },
-  ]} />
+  if (pathname === '/students') return <StudentManagementOverview />
   if (pathname === '/students/directory') return <LiveStudentDirectory />
   if (pathname === '/students/placement') return <StudentPlacementPage />
   if (pathname === '/students/lifecycle') return <StudentLifecyclePage />

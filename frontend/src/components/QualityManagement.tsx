@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, Check, ClipboardCheck, ClipboardList, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { BarChart3, Check, ClipboardCheck, ClipboardList, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -19,7 +19,7 @@ import {
   type ApiQualitySurveyType,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type QualitySection = 'overview'|'evaluations'|'reviews'|'actions'|'surveys'
@@ -33,12 +33,12 @@ type Dialog =
   | { kind: 'action-verification'; row: ApiQualityImprovementAction }
   | { kind: 'results'; row: ApiQualitySurvey }
 
-const links: Array<{ key: QualitySection; label: string; href: string }> = [
-  { key: 'overview', label: 'Overview', href: '/quality' },
-  { key: 'evaluations', label: 'Course evaluations', href: '/quality/evaluations' },
-  { key: 'reviews', label: 'Programme reviews', href: '/quality/programme-reviews' },
-  { key: 'actions', label: 'Improvement actions', href: '/quality/improvement-actions' },
-  { key: 'surveys', label: 'Surveys & tracer studies', href: '/quality/surveys' },
+const links: Array<{ key: QualitySection; label: string; href: string; icon: typeof LayoutDashboard }> = [
+  { key: 'overview', label: 'Overview', href: '/quality', icon: LayoutDashboard },
+  { key: 'evaluations', label: 'Course evaluations', href: '/quality/evaluations', icon: ClipboardList },
+  { key: 'reviews', label: 'Programme reviews', href: '/quality/programme-reviews', icon: ClipboardCheck },
+  { key: 'actions', label: 'Improvement actions', href: '/quality/improvement-actions', icon: Check },
+  { key: 'surveys', label: 'Surveys & tracer studies', href: '/quality/surveys', icon: BarChart3 },
 ]
 const priorities: ApiQualityActionPriority[] = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL']
 const surveyTypes: ApiQualitySurveyType[] = ['COURSE_EVALUATION', 'STUDENT_SURVEY', 'TRACER_STUDY']
@@ -135,11 +135,11 @@ export function QualityManagement() {
   if (!canRead) return <Card className="permission-empty"><h2>Permission required</h2>
     <p>Your role does not have access to quality assurance records.</p></Card>
 
-  return <div className="graduation-workspace">
+  return <div className="quality-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Quality assurance sections">
-        {links.map((item) => <a key={item.key} className={section === item.key ? 'active' : ''}
-          href={item.href} onClick={(event) => { event.preventDefault(); navigate(item.href) }}>{item.label}</a>)}
+        {links.map(({ key, label, href, icon: Icon }) => <a key={key} className={section === key ? 'active' : ''}
+          href={href} onClick={(event) => { event.preventDefault(); navigate(href) }}><Icon size={15} />{label}</a>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -224,23 +224,22 @@ function QualityOverview({ overview, surveys, reviews, actions, onNavigate }: {
   onNavigate: (path: string) => void
 }) {
   const metrics = [
-    { label: 'Open evaluations', value: overview?.openEvaluations ?? 0, icon: ClipboardList },
-    { label: 'Reviews awaiting decision', value: overview?.submittedReviews ?? 0, icon: ClipboardCheck },
-    { label: 'Open improvement actions', value: overview?.openActions ?? 0, icon: Check },
-    { label: 'Overdue actions', value: overview?.overdueActions ?? 0, icon: BarChart3 },
-    { label: 'Survey responses', value: overview?.surveyResponses ?? 0, icon: ShieldCheck },
+    { label: 'Open evaluations', value: overview?.openEvaluations ?? 0, detail: 'Current review workload', icon: ClipboardList, tone: 'blue' as const },
+    { label: 'Reviews awaiting decision', value: overview?.submittedReviews ?? 0, detail: 'Submitted for independent decision', icon: ClipboardCheck, tone: 'purple' as const },
+    { label: 'Open improvement actions', value: overview?.openActions ?? 0, detail: 'Tracked improvement work', icon: Check, tone: 'teal' as const },
+    { label: 'Overdue actions', value: overview?.overdueActions ?? 0, detail: 'Require overdue follow-up', icon: BarChart3, tone: 'amber' as const },
+    { label: 'Survey responses', value: overview?.surveyResponses ?? 0, detail: 'Aggregate response count', icon: ShieldCheck, tone: 'blue' as const },
   ]
   const activeSurveys = surveys.filter((row) => row.status === 'OPEN').slice(0, 5)
   const dueReviews = reviews.filter((row) => !['CLOSED', 'APPROVED'].includes(row.status)).slice(0, 5)
   const dueActions = actions.filter((row) => !['VERIFIED', 'CANCELLED'].includes(row.status)).slice(0, 5)
   return <>
-    <div className="graduation-metrics quality-metrics">{metrics.map(({ label, value, icon: Icon }) => <Card className="graduation-metric" key={label}>
-      <span className="graduation-metric-icon"><Icon size={17} /></span><div><small>{label}</small><strong>{value}</strong></div>
-    </Card>)}</div>
-    <div className="graduation-overview-grid">
+    <div className="stats-grid module-kpi-strip quality-metrics">{metrics.map((metric) =>
+      <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
+    <div className="quality-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Active surveys</h2>
         <p>Response volume and closing dates for open course evaluations and institutional surveys.</p></div></div>
-        {activeSurveys.length ? <div className="graduation-list">{activeSurveys.map((row) => <div key={row.id}>
+        {activeSurveys.length ? <div className="quality-overview-list">{activeSurveys.map((row) => <div key={row.id}>
           <span><strong>{row.title}</strong><small>{row.responseCount} responses · closes {dateLabel(row.closesOn)}</small></span>
           {row.eligibleParticipants > 0 && <Badge tone="info">{row.responseRatePercent}% response</Badge>}
         </div>)}</div> : <EmptyState>No active quality surveys.</EmptyState>}
@@ -248,7 +247,7 @@ function QualityOverview({ overview, surveys, reviews, actions, onNavigate }: {
       </Card>
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Reviews & actions</h2>
         <p>Programme cycles and improvement work requiring follow-up.</p></div></div>
-        {dueReviews.length || dueActions.length ? <div className="graduation-list">
+        {dueReviews.length || dueActions.length ? <div className="quality-overview-list">
           {dueReviews.slice(0, 3).map((row) => <div key={row.id}><span><strong>{row.title}</strong>
             <small>{row.programmeCode} · due {dateLabel(row.dueOn)}</small></span><StatusBadge status={row.status} /></div>)}
           {dueActions.slice(0, 2).map((row) => <div key={row.id}><span><strong>{row.title}</strong>
@@ -686,7 +685,7 @@ export function StudentQualitySurveysPage() {
   }, [can, reloadKey])
   if (!can('student:self:read')) return <Card className="permission-empty"><h2>Permission required</h2>
     <p>Sign in with a student account to view available evaluations and surveys.</p></Card>
-  return <div className="graduation-workspace student-quality-workspace">
+  return <div className="quality-workspace student-quality-workspace module-workspace">
     <div className="module-toolbar"><div><div className="eyebrow">Student self-service</div><h2>Course evaluations & surveys</h2>
       <p>Your student ID is stored to verify eligibility and prevent duplicate submissions; staff results do not show respondent identities.
         Avoid including personal information in written comments.</p></div>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw } from 'lucide-react'
+import { BookOpen, ClipboardList, FileText, GraduationCap, LayoutDashboard, Plus, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -10,7 +10,7 @@ import {
   type ApiLearningSubmission,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'courses' | 'resources' | 'assignments' | 'submissions'
@@ -104,12 +104,12 @@ export function LearningManagement() {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to learning management.</p></Card>
   }
 
-  const links: Array<[Section, string, string]> = [
-    ['overview', 'Overview', '/learning'],
-    ['courses', 'Course spaces', '/learning/courses'],
-    ['resources', 'Resources', '/learning/resources'],
-    ['assignments', 'Assignments', '/learning/assignments'],
-    ['submissions', 'Submissions & grading', '/learning/submissions'],
+  const links = [
+    { key: 'overview' as const, label: 'Overview', href: '/learning', icon: LayoutDashboard },
+    { key: 'courses' as const, label: 'Course spaces', href: '/learning/courses', icon: BookOpen },
+    { key: 'resources' as const, label: 'Resources', href: '/learning/resources', icon: FileText },
+    { key: 'assignments' as const, label: 'Assignments', href: '/learning/assignments', icon: ClipboardList },
+    { key: 'submissions' as const, label: 'Submissions & grading', href: '/learning/submissions', icon: GraduationCap },
   ]
 
   const saveResource = (saved: ApiLearningResource) => {
@@ -125,10 +125,10 @@ export function LearningManagement() {
     navigate('/learning/submissions', { state: { assignmentId: assignment.id } })
   }
 
-  return <div className="learning-workspace">
+  return <div className="learning-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav learning-tabs" aria-label="Learning sections">
-        {links.map(([key, title, href]) => <Link key={key} className={section === key ? 'active' : ''} to={href}>{title}</Link>)}
+        {links.map(({ key, label, href, icon: Icon }) => <Link key={key} className={section === key ? 'active' : ''} to={href}><Icon size={15} />{label}</Link>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
@@ -167,11 +167,11 @@ function LearningOverview({ courses, resources, assignments }: {
   const openAssignments = assignments.filter((assignment) => assignment.published && Date.parse(assignment.dueAt) >= Date.now()).length
   const submissions = assignments.reduce((total, assignment) => total + assignment.submissionCount, 0)
   return <>
-    <div className="learning-kpis">
-      <Card><span>Course spaces</span><strong>{courses.length}</strong><small>{courses.reduce((total, course) => total + course.enrolledStudents, 0)} registered students</small></Card>
-      <Card><span>Published resources</span><strong>{published}</strong><small>{resources.length} resource records</small></Card>
-      <Card><span>Open assignments</span><strong>{openAssignments}</strong><small>{assignments.length} assignments total</small></Card>
-      <Card><span>Submissions received</span><strong>{submissions}</strong><small>{assignments.reduce((total, assignment) => total + assignment.gradedCount, 0)} graded</small></Card>
+    <div className="stats-grid module-kpi-strip learning-kpis">
+      <KpiCard label="Course spaces" value={`${courses.length}`} detail={`${courses.reduce((total, course) => total + course.enrolledStudents, 0)} registered students`} tone="blue" icon={BookOpen} />
+      <KpiCard label="Published resources" value={`${published}`} detail={`${resources.length} resource records`} tone="teal" icon={FileText} />
+      <KpiCard label="Open assignments" value={`${openAssignments}`} detail={`${assignments.length} assignments total`} tone="amber" icon={ClipboardList} />
+      <KpiCard label="Submissions received" value={`${submissions}`} detail={`${assignments.reduce((total, assignment) => total + assignment.gradedCount, 0)} graded`} tone="purple" icon={GraduationCap} />
     </div>
     <Card className="module-table-card">
       <div className="table-card-head"><div><h2>Course spaces</h2><p>Live course offerings with registered learners, resources, and assessment activity.</p></div></div>

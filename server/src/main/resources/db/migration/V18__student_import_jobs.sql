@@ -25,7 +25,7 @@ CREATE TABLE student_import_items (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     batch_id CHAR(36) NOT NULL,
-    row_number INT NOT NULL,
+    `row_number` INT NOT NULL,
     student_number VARCHAR(30) NULL,
     first_name VARCHAR(80) NULL,
     last_name VARCHAR(80) NULL,
@@ -41,4 +41,4 @@ CREATE TABLE student_import_items (
     CONSTRAINT fk_student_import_items_batch FOREIGN KEY (institution_id, batch_id) REFERENCES student_import_batches (institution_id, id),
     CONSTRAINT fk_student_import_items_student FOREIGN KEY (institution_id, student_id) REFERENCES students (institution_id, id)
 );
-CREATE INDEX ix_student_import_items_batch ON student_import_items (institution_id, batch_id, row_number);
+CREATE INDEX ix_student_import_items_batch ON student_import_items (institution_id, batch_id, `row_number`);

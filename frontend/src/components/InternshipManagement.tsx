@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { BriefcaseBusiness, ClipboardList, FlaskConical, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { BriefcaseBusiness, ClipboardList, FlaskConical, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'placements' | 'supervisors' | 'logbooks' | 'research'
@@ -30,12 +30,12 @@ type Dialog =
   | { kind: 'ethics-review'; project: ApiResearchProject }
   | { kind: 'milestones'; project: ApiResearchProject }
 
-const links: Array<{ key: Section; label: string; href: string }> = [
-  { key: 'overview', label: 'Overview', href: '/internship' },
-  { key: 'placements', label: 'Student placements', href: '/internship/placements' },
-  { key: 'supervisors', label: 'Hosts & supervisors', href: '/internship/supervisors' },
-  { key: 'logbooks', label: 'Logbooks & reviews', href: '/internship/logbooks' },
-  { key: 'research', label: 'Research projects', href: '/internship/research' },
+const links: Array<{ key: Section; label: string; href: string; icon: typeof LayoutDashboard }> = [
+  { key: 'overview', label: 'Overview', href: '/internship', icon: LayoutDashboard },
+  { key: 'placements', label: 'Student placements', href: '/internship/placements', icon: BriefcaseBusiness },
+  { key: 'supervisors', label: 'Hosts & supervisors', href: '/internship/supervisors', icon: ClipboardList },
+  { key: 'logbooks', label: 'Logbooks & reviews', href: '/internship/logbooks', icon: ShieldCheck },
+  { key: 'research', label: 'Research projects', href: '/internship/research', icon: FlaskConical },
 ]
 
 function sectionFor(path: string): Section {
@@ -130,10 +130,10 @@ export function InternshipManagement() {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to placements and research.</p></Card>
   }
 
-  return <div className="internship-workspace">
+  return <div className="internship-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Internship and research sections">
-        {links.map((item) => <Link key={item.key} className={section === item.key ? 'active' : ''} to={item.href}>{item.label}</Link>)}
+        {links.map(({ key, label, href, icon: Icon }) => <Link key={key} className={section === key ? 'active' : ''} to={href}><Icon size={15} />{label}</Link>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -212,17 +212,16 @@ function Overview({ overview, placements, projects, logbooks, onOpenPlacements }
   projects: ApiResearchProject[]; logbooks: ApiInternshipLogbookEntry[]; onOpenPlacements: () => void
 }) {
   const metrics = [
-    { label: 'Active placements', value: overview?.activePlacements ?? 0, icon: BriefcaseBusiness },
-    { label: 'Placement requests', value: overview?.pendingPlacementReviews ?? 0, icon: ClipboardList },
-    { label: 'Logbooks awaiting review', value: overview?.pendingLogbookReviews ?? 0, icon: ClipboardList },
-    { label: 'Research reviews', value: overview?.pendingResearchReviews ?? 0, icon: FlaskConical },
-    { label: 'Ethics review queue', value: overview?.ethicsReviews ?? 0, icon: ShieldCheck },
-    { label: 'Research in progress', value: overview?.activeResearchProjects ?? 0, icon: FlaskConical },
+    { label: 'Active placements', value: overview?.activePlacements ?? 0, detail: 'Current student placements', icon: BriefcaseBusiness, tone: 'teal' as const },
+    { label: 'Placement requests', value: overview?.pendingPlacementReviews ?? 0, detail: 'Awaiting placement review', icon: ClipboardList, tone: 'blue' as const },
+    { label: 'Logbooks awaiting review', value: overview?.pendingLogbookReviews ?? 0, detail: 'Submitted student entries', icon: ClipboardList, tone: 'amber' as const },
+    { label: 'Research reviews', value: overview?.pendingResearchReviews ?? 0, detail: 'Awaiting a decision', icon: FlaskConical, tone: 'purple' as const },
+    { label: 'Ethics review queue', value: overview?.ethicsReviews ?? 0, detail: 'Research ethics submissions', icon: ShieldCheck, tone: 'amber' as const },
+    { label: 'Research in progress', value: overview?.activeResearchProjects ?? 0, detail: 'Active research projects', icon: FlaskConical, tone: 'teal' as const },
   ]
   return <>
-    <div className="internship-metrics">{metrics.map(({ label, value, icon: Icon }) => <Card className="internship-metric" key={label}>
-      <span className="internship-metric-icon"><Icon size={17} /></span><div><small>{label}</small><strong>{value}</strong></div>
-    </Card>)}</div>
+    <div className="stats-grid module-kpi-strip internship-metrics">{metrics.map((metric) =>
+      <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="internship-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Placement pipeline</h2><p>Current records by workflow stage.</p></div></div>
         {placements.length ? <div className="internship-status-list">{countStatuses(placements.map((row) => row.status)).map(([status, count]) =>
@@ -776,7 +775,7 @@ export function StudentInternshipPage() {
     } catch (caught) { toast.error(errorText(caught, 'Placement request could not be withdrawn.')) }
   }
 
-  return <div className="student-internship-workspace">
+  return <div className="student-internship-workspace module-workspace">
     <div className="module-toolbar"><div><h2>My internship & research</h2><span>Submit placement requests, maintain your logbook, and track research approvals.</span></div>
       <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>

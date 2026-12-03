@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, TablePagination } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TablePagination } from './ui'
 
 export function AuditLogPage() {
   const { can } = useAppContext()
@@ -48,7 +48,8 @@ export function AuditLogPage() {
             <td><strong>{event.resource}</strong><small>{event.resourceId ?? '—'}</small></td>
             <td>{event.details}</td>
             <td>{event.actorUserId ?? 'System'}</td>
-          </tr>) : <tr><td colSpan={5}>No audit events found.</td></tr>}</tbody>
+          </tr>) : <TableEmptyRow colSpan={5} message="No audit events found."
+            description="Audit activity will appear here as users and services perform actions." />}</tbody>
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Audit log pages" />}
     </Card>

@@ -262,7 +262,7 @@ export const sponsorSelfServiceItems: NavigationItem[] = [
 ]
 
 export const studentManagementItems = [
-  { label: 'Overview', href: '/students', icon: ChartNoAxesCombined, description: 'Student counts, status distribution, and records needing attention.' },
+  { label: 'Overview', href: '/students', icon: ChartNoAxesCombined, description: 'Live student counts and status distribution from institutional records.' },
   { label: 'Student directory', href: '/students/directory', icon: UserRound, description: 'Search student records and open full profiles.' },
   { label: 'Placement & status', href: '/students/placement', icon: MapPin, description: 'Review programme, campus, cohort, and student status.' },
   { label: 'Lifecycle requests', href: '/students/lifecycle', icon: ArrowRightLeft, description: 'Review transfers, deferments, withdrawals, and reinstatements.' },
@@ -840,18 +840,6 @@ export const moduleRows: Record<string, Array<Record<string, string>>> = {
     { reference: 'RPT-ADM-03', applicant: 'Campus split', programme: 'Main 68% · East 32%', intake: 'Applicant mix', status: 'Ready' },
     { reference: 'RPT-ADM-04', applicant: 'Document completion', programme: '89% complete', intake: 'Current cycle', status: 'Needs attention' },
   ],
-  '/students': [
-    { reference: 'INT-2025-001', applicant: 'Student lifecycle overview', programme: '2,846 active students', intake: 'Semester II · 2025', status: 'Active' },
-    { reference: 'INT-2025-002', applicant: 'Placement review', programme: '184 students awaiting final placement', intake: 'Faculty review', status: 'Under review' },
-    { reference: 'INT-2025-003', applicant: 'Document verification', programme: '37 records pending', intake: 'Registry queue', status: 'Needs attention' },
-    { reference: 'INT-2025-004', applicant: 'Lifecycle actions', programme: '12 transfer requests', intake: 'Academic registrar', status: 'Active' },
-  ],
-  '/students/directory': [
-    { reference: '24/BCS/0142', applicant: 'Aisha Namukasa', programme: 'BSc Computer Science', intake: 'Year 2', status: 'Active' },
-    { reference: '23/BBA/0871', applicant: 'Daniel Okello', programme: 'Bachelor of Business Admin', intake: 'Year 3', status: 'Graduating' },
-    { reference: '24/DCS/0256', applicant: 'Mariam Atim', programme: 'Diploma in Computing', intake: 'Year 1', status: 'Active' },
-    { reference: '22/BED/0319', applicant: 'Peter Ssekabira', programme: 'Bachelor of Education', intake: 'Year 4', status: 'On hold' },
-  ],
   '/students/placement': [
     { reference: 'PL-2025-204', applicant: 'Faculty placement review', programme: 'Computing · 920 students', intake: 'Main campus', status: 'Active' },
     { reference: 'PL-2025-118', applicant: 'Programme allocation', programme: 'Business · 714 students', intake: 'Main campus', status: 'Under review' },
@@ -1392,18 +1380,6 @@ export const moduleKpis: Record<string, KpiMetric[]> = {
     { label: 'Average decision', value: '9 days', detail: 'From submission to verdict', icon: CalendarDays, tone: 'teal' },
     { label: 'Main campus', value: '68%', detail: 'Current applicant share', icon: Building2, tone: 'purple' },
     { label: 'Completion', value: '89%', detail: 'Document readiness', icon: FileText, tone: 'amber' },
-  ],
-  '/students': [
-    { label: 'Student records', value: '2,846', detail: 'Active student register', icon: UsersRound, tone: 'blue' },
-    { label: 'On hold', value: '82', detail: 'Need follow-up', icon: CirclePause, tone: 'amber' },
-    { label: 'Graduating', value: '184', detail: 'Completion review', icon: GraduationCap, tone: 'purple' },
-    { label: 'Verified documents', value: '94%', detail: 'Current document completion', icon: FileText, tone: 'teal' },
-  ],
-  '/students/directory': [
-    { label: 'Student records', value: '2,846', detail: 'Visible in preview directory', icon: UsersRound, tone: 'blue' },
-    { label: 'Active', value: '2,138', detail: 'Currently enrolled', icon: ShieldCheck, tone: 'teal' },
-    { label: 'On hold', value: '82', detail: 'Require follow-up', icon: CirclePause, tone: 'amber' },
-    { label: 'Graduating', value: '184', detail: 'Completion review', icon: GraduationCap, tone: 'purple' },
   ],
   '/students/placement': [
     { label: 'Placed students', value: '2,642', detail: 'Allocated to current cohort', icon: MapPin, tone: 'blue' },

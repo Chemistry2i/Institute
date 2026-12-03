@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRightLeft, CalendarDays, ClipboardList, HeartHandshake, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, ClipboardList, HeartHandshake, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -21,7 +21,7 @@ import {
   type ApiWelfareStudentCase,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type WelfareSection = 'overview'|'cases'|'appointments'|'referrals'|'follow-up'
@@ -37,12 +37,12 @@ const categoryOptions: ApiWelfareCaseCategory[] =
 const priorityOptions: ApiWelfarePriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT']
 const caseStatusOptions: ApiWelfareCaseStatus[] = ['OPEN', 'IN_PROGRESS', 'ON_HOLD', 'RESOLVED', 'CLOSED']
 const appointmentTypes = ['COUNSELLING', 'ADVISING', 'CHECK_IN', 'OTHER']
-const welfareLinks: Array<{ key: WelfareSection; label: string; href: string }> = [
-  { key: 'overview', label: 'Overview', href: '/welfare' },
-  { key: 'cases', label: 'Support cases', href: '/welfare/cases' },
-  { key: 'appointments', label: 'Appointments', href: '/welfare/appointments' },
-  { key: 'referrals', label: 'Referrals', href: '/welfare/referrals' },
-  { key: 'follow-up', label: 'Follow-up tasks', href: '/welfare/follow-up' },
+const welfareLinks: Array<{ key: WelfareSection; label: string; href: string; icon: typeof LayoutDashboard }> = [
+  { key: 'overview', label: 'Overview', href: '/welfare', icon: LayoutDashboard },
+  { key: 'cases', label: 'Support cases', href: '/welfare/cases', icon: HeartHandshake },
+  { key: 'appointments', label: 'Appointments', href: '/welfare/appointments', icon: CalendarDays },
+  { key: 'referrals', label: 'Referrals', href: '/welfare/referrals', icon: ArrowRightLeft },
+  { key: 'follow-up', label: 'Follow-up tasks', href: '/welfare/follow-up', icon: ClipboardList },
 ]
 
 function sectionFor(path: string): WelfareSection {
@@ -157,10 +157,10 @@ export function WelfareManagement() {
       <p>Your role does not have access to confidential student welfare records.</p></Card>
   }
 
-  return <div className="welfare-workspace">
+  return <div className="welfare-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Welfare sections">
-        {welfareLinks.map((item) => <Link key={item.key} className={section === item.key ? 'active' : ''} to={item.href}>{item.label}</Link>)}
+        {welfareLinks.map(({ key, label, href, icon: Icon }) => <Link key={key} className={section === key ? 'active' : ''} to={href}><Icon size={15} />{label}</Link>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -207,16 +207,15 @@ function WelfareOverview({ overview, cases, appointments, referrals, followUps, 
   onNavigate: (path: string) => void
 }) {
   const metrics = [
-    { label: 'Open cases', value: overview?.openCases ?? 0, icon: HeartHandshake },
-    { label: 'Urgent cases', value: overview?.urgentCases ?? 0, icon: ShieldCheck },
-    { label: 'Upcoming appointments', value: overview?.upcomingAppointments ?? 0, icon: CalendarDays },
-    { label: 'Pending referrals', value: overview?.pendingReferrals ?? 0, icon: ArrowRightLeft },
-    { label: 'Open follow-ups', value: overview?.openFollowUps ?? 0, icon: ClipboardList },
+    { label: 'Open cases', value: overview?.openCases ?? 0, detail: 'Confidential active cases', icon: HeartHandshake, tone: 'blue' as const },
+    { label: 'Urgent cases', value: overview?.urgentCases ?? 0, detail: 'Require priority attention', icon: ShieldCheck, tone: 'amber' as const },
+    { label: 'Upcoming appointments', value: overview?.upcomingAppointments ?? 0, detail: 'Requested or confirmed', icon: CalendarDays, tone: 'teal' as const },
+    { label: 'Pending referrals', value: overview?.pendingReferrals ?? 0, detail: 'Awaiting service follow-up', icon: ArrowRightLeft, tone: 'purple' as const },
+    { label: 'Open follow-ups', value: overview?.openFollowUps ?? 0, detail: 'Assigned support tasks', icon: ClipboardList, tone: 'blue' as const },
   ]
   return <>
-    <div className="welfare-metrics">{metrics.map(({ label, value, icon: Icon }) => <Card className="welfare-metric" key={label}>
-      <span className="welfare-metric-icon"><Icon size={17} /></span><div><small>{label}</small><strong>{value}</strong></div>
-    </Card>)}</div>
+    <div className="stats-grid module-kpi-strip welfare-metrics">{metrics.map((metric) =>
+      <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="welfare-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Case queue</h2><p>Confidential records visible to your role and assignments.</p></div></div>
         {cases.length ? <div className="welfare-case-queue">{cases.slice(0, 6).map((row) => <div key={row.id} className="welfare-case-queue-item">
@@ -674,7 +673,7 @@ export function StudentWelfarePage() {
   }
   const activeCases = cases.filter((row) => !['RESOLVED', 'CLOSED'].includes(row.status))
 
-  return <div className="student-welfare-workspace">
+  return <div className="student-welfare-workspace module-workspace">
     <div className="module-toolbar"><div><h2>My welfare support</h2>
       <span>Your requests and appointment details are private to you and authorized welfare staff.</span></div>
       <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>

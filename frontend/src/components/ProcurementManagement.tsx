@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Archive, Boxes, Building2, ClipboardList, PackageCheck, Plus, RefreshCw, Truck } from 'lucide-react'
+import { Archive, Boxes, Building2, ClipboardList, LayoutDashboard, PackageCheck, Plus, RefreshCw, Truck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -17,7 +17,7 @@ import {
   type ApiProcurementSupplier,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview'|'requisitions'|'suppliers'|'inventory'|'assets'
@@ -33,12 +33,12 @@ type Dialog =
   | { kind: 'movements'; row: ApiProcurementInventoryItem }
   | { kind: 'asset'; row?: ApiProcurementAsset }
 
-const links: Array<{ key: Section; label: string; href: string }> = [
-  { key: 'overview', label: 'Overview', href: '/procurement' },
-  { key: 'requisitions', label: 'Requisitions & orders', href: '/procurement/requisitions' },
-  { key: 'suppliers', label: 'Suppliers', href: '/procurement/suppliers' },
-  { key: 'inventory', label: 'Inventory & stores', href: '/procurement/inventory' },
-  { key: 'assets', label: 'Asset register', href: '/procurement/assets' },
+const links: Array<{ key: Section; label: string; href: string; icon: typeof LayoutDashboard }> = [
+  { key: 'overview', label: 'Overview', href: '/procurement', icon: LayoutDashboard },
+  { key: 'requisitions', label: 'Requisitions & orders', href: '/procurement/requisitions', icon: ClipboardList },
+  { key: 'suppliers', label: 'Suppliers', href: '/procurement/suppliers', icon: Truck },
+  { key: 'inventory', label: 'Inventory & stores', href: '/procurement/inventory', icon: Boxes },
+  { key: 'assets', label: 'Asset register', href: '/procurement/assets', icon: Archive },
 ]
 
 const emptyLine = (): LineDraft => ({
@@ -178,11 +178,11 @@ export function ProcurementManagement() {
   if (!canRead) return <Card className="permission-empty"><h2>Permission required</h2>
     <p>Your role does not have access to procurement and inventory records.</p></Card>
 
-  return <div className="graduation-workspace">
+  return <div className="procurement-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Procurement sections">
-        {links.map((item) => <a key={item.key} className={section === item.key ? 'active' : ''}
-          href={item.href} onClick={(event) => { event.preventDefault(); navigate(item.href) }}>{item.label}</a>)}
+        {links.map(({ key, label, href, icon: Icon }) => <a key={key} className={section === key ? 'active' : ''}
+          href={href} onClick={(event) => { event.preventDefault(); navigate(href) }}><Icon size={15} />{label}</a>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -238,14 +238,14 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
     { label: 'Assets in service', value: overview.trackedAssets, detail: `${overview.assetsUnderRepair} under repair`, icon: Archive, tone: 'teal' as const },
   ]
   return <>
-    <div className="scholarship-kpis procurement-kpis">{metrics.map((metric) =>
+    <div className="stats-grid module-kpi-strip scholarship-kpis procurement-kpis">{metrics.map((metric) =>
       <KpiCard key={metric.label} label={metric.label} value={String(metric.value)}
         detail={metric.detail} icon={metric.icon} tone={metric.tone} />)}</div>
-    <div className="procurement-support-metrics">
-      <Card><span>Active suppliers</span><strong>{overview.activeSuppliers}</strong><small>{overview.pendingSuppliers} pending review</small></Card>
-      <Card><span>Inventory catalogue</span><strong>{overview.inventoryItems}</strong><small>{inventory.filter((item) => item.active).length} active stock items</small></Card>
-      <Card><span>Requisitions in progress</span><strong>{requisitions.filter((row) => ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(row.status)).length}</strong><small>Drafts, approvals, and sourcing</small></Card>
-      <Card><span>Deliveries outstanding</span><strong>{orders.filter((row) => ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)).length}</strong><small>Purchase orders awaiting receipt</small></Card>
+    <div className="stats-grid module-kpi-strip procurement-support-metrics">
+      <KpiCard label="Active suppliers" value={`${overview.activeSuppliers}`} detail={`${overview.pendingSuppliers} pending review`} tone="blue" icon={Truck} />
+      <KpiCard label="Inventory catalogue" value={`${overview.inventoryItems}`} detail={`${inventory.filter((item) => item.active).length} active stock items`} tone="teal" icon={Boxes} />
+      <KpiCard label="Requisitions in progress" value={`${requisitions.filter((row) => ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(row.status)).length}`} detail="Drafts, approvals, and sourcing" tone="purple" icon={ClipboardList} />
+      <KpiCard label="Deliveries outstanding" value={`${orders.filter((row) => ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)).length}`} detail="Purchase orders awaiting receipt" tone="amber" icon={PackageCheck} />
     </div>
     <div className="procurement-overview-grid">
       <SectionCard title="Action queue">
@@ -257,7 +257,7 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
             <tr key={row.id}><td>{row.name}</td><td className="reference-code">Supplier review</td><td>{row.contactName}</td><td><StatusBadge status={row.status} /></td>
               <td><Button type="button" variant="ghost" size="sm" onClick={() => onNavigate('/procurement/suppliers')}>Review</Button></td></tr>)}
           {!requisitions.some((row) => ['SUBMITTED', 'APPROVED'].includes(row.status)) && !suppliers.some((row) => row.status === 'PENDING_REVIEW')
-            && <tr><td className="table-empty-cell" colSpan={5}>No procurement actions are currently waiting.</td></tr>}
+            && <TableEmptyRow colSpan={5} message="No procurement actions are currently waiting." />}
         </tbody></table></div>
       </SectionCard>
       <SectionCard title="Stock needing attention">
@@ -266,7 +266,7 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
             <tr key={row.id}><td><strong>{row.name}</strong><small>{row.itemCode} · {row.category}</small></td>
               <td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.quantityOnHand} {row.unitOfMeasure}</td>
               <td>{row.reorderLevel} {row.unitOfMeasure}</td><td><Badge tone="warning">Reorder</Badge></td></tr>)}
-          {!inventory.some((row) => row.lowStock) && <tr><td className="table-empty-cell" colSpan={5}>No active items are below their reorder level.</td></tr>}
+          {!inventory.some((row) => row.lowStock) && <TableEmptyRow colSpan={5} message="No active items are below their reorder level." />}
         </tbody></table></div>
       </SectionCard>
     </div>
@@ -294,7 +294,7 @@ function SuppliersTable({ rows, canManage, onEdit, onStatus }: {
           {row.status !== 'ACTIVE' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'ACTIVE')}>Activate</Button>}
           {row.status === 'ACTIVE' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'SUSPENDED')}>Suspend</Button>}
         </div></td>}</tr>)}
-      {!rows.length && <tr><td className="table-empty-cell" colSpan={canManage ? 5 : 4}>No suppliers have been registered.</td></tr>}
+      {!rows.length && <TableEmptyRow colSpan={canManage ? 5 : 4} message="No suppliers have been registered." />}
     </tbody></table></div>
   </SectionCard>
 }
@@ -310,7 +310,7 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
   const orderByRequisition = new Map(orders.map((order) => [order.requisitionId, order]))
   const hasActiveSupplier = suppliers.some((row) => row.status === 'ACTIVE'
     && (!row.complianceExpiresOn || row.complianceExpiresOn >= dateToday()))
-  return <div className="graduation-workspace">
+  return <div className="procurement-requisition-workspace module-workspace">
     <SectionCard title="Requisition register">
       <div className="table-responsive"><table className="data-table"><thead><tr><th>Requisition</th><th>Department</th><th>Need by</th><th>Items</th><th>Status</th><th>Decision</th><th>Actions</th></tr></thead><tbody>
         {rows.map((row) => {
@@ -326,7 +326,7 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
             </div></td>
           </tr>
         })}
-        {!rows.length && <tr><td className="table-empty-cell" colSpan={7}>No procurement requisitions have been created.</td></tr>}
+        {!rows.length && <TableEmptyRow colSpan={7} message="No procurement requisitions have been created." />}
       </tbody></table></div>
     </SectionCard>
     <SectionCard title="Purchase orders and receiving">
@@ -336,7 +336,7 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
           <td>{row.lines.filter((line) => line.receivedQuantity >= line.quantity).length} / {row.lines.length}</td><td><StatusBadge status={row.status} /></td>
           {canReceive && <td>{['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)
             && <Button type="button" variant="outline" size="sm" onClick={() => onReceive(row)}>Record receipt</Button>}</td>}</tr>)}
-        {!orders.length && <tr><td className="table-empty-cell" colSpan={canReceive ? 7 : 6}>No purchase orders have been issued.</td></tr>}
+        {!orders.length && <TableEmptyRow colSpan={canReceive ? 7 : 6} message="No purchase orders have been issued." />}
       </tbody></table></div>
     </SectionCard>
   </div>
@@ -357,7 +357,7 @@ function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onMov
           {canManage && <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row)}>Edit</Button>}
           {canMoveStock && row.active && <Button type="button" variant="outline" size="sm" onClick={() => onMovement(row)}>Issue / adjust</Button>}
         </div></td></tr>)}
-      {!rows.length && <tr><td className="table-empty-cell" colSpan={7}>No inventory items have been configured.</td></tr>}
+      {!rows.length && <TableEmptyRow colSpan={7} message="No inventory items have been configured." />}
     </tbody></table></div>
   </SectionCard>
 }
@@ -379,7 +379,7 @@ function AssetsTable({ rows, campuses, departments, staff, canManage, onEdit, on
           {row.status === 'UNDER_REPAIR' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'IN_SERVICE')}>Return to service</Button>}
           {row.status !== 'DISPOSED' && <Button type="button" variant="danger" size="sm" onClick={() => onStatus(row, 'DISPOSED')}>Dispose</Button>}
         </div></td>}</tr>)}
-      {!rows.length && <tr><td className="table-empty-cell" colSpan={canManage ? 7 : 6}>No institutional assets have been registered.</td></tr>}
+      {!rows.length && <TableEmptyRow colSpan={canManage ? 7 : 6} message="No institutional assets have been registered." />}
     </tbody></table></div>
   </SectionCard>
 }
@@ -661,7 +661,7 @@ function MovementHistory({ row, rows, departments, staff, close }: {
         <td>{departments.find((unit) => unit.id === movement.departmentId)?.name ?? '—'}
           {movement.issuedTo && <small>{staff.find((person) => person.accountId === movement.issuedTo)?.name ?? 'Staff member'}</small>}</td>
         <td>{movement.reason}</td></tr>)}
-      {!rows.length && <tr><td className="table-empty-cell" colSpan={5}>No stock movements have been recorded.</td></tr>}
+      {!rows.length && <TableEmptyRow colSpan={5} message="No stock movements have been recorded." />}
     </tbody></table></div>
   </ModalShell>
 }

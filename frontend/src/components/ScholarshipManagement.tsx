@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { RefreshCw, Plus } from 'lucide-react'
+import { Award, ClipboardList, CreditCard, HandCoins, History, LayoutDashboard, RefreshCw, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -10,7 +10,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'awards' | 'applications' | 'sponsors' | 'renewals'
@@ -117,22 +117,22 @@ export function ScholarshipManagement() {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to scholarship records.</p></Card>
   }
 
-  const links: Array<[Section, string, string]> = [
-    ['overview', 'Overview', '/scholarships'],
-    ['awards', 'Awards & eligibility', '/scholarships/awards'],
-    ['applications', 'Applications', '/scholarships/applications'],
-    ['sponsors', 'Sponsors & allocations', '/scholarships/sponsors'],
-    ['renewals', 'Renewals & exceptions', '/scholarships/renewals'],
+  const links = [
+    { key: 'overview' as const, label: 'Overview', href: '/scholarships', icon: LayoutDashboard },
+    { key: 'awards' as const, label: 'Awards & eligibility', href: '/scholarships/awards', icon: Award },
+    { key: 'applications' as const, label: 'Applications', href: '/scholarships/applications', icon: ClipboardList },
+    { key: 'sponsors' as const, label: 'Sponsors & allocations', href: '/scholarships/sponsors', icon: HandCoins },
+    { key: 'renewals' as const, label: 'Renewals & exceptions', href: '/scholarships/renewals', icon: History },
   ]
 
   const updateProgram = (program: ApiScholarshipProgram) => {
     setPrograms((current) => current.map((item) => item.id === program.id ? program : item))
   }
 
-  return <div className="scholarship-workspace">
+  return <div className="scholarship-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Scholarship sections">
-        {links.map(([key, title, href]) => <Link key={key} className={section === key ? 'active' : ''} to={href}>{title}</Link>)}
+        {links.map(({ key, label, href, icon: Icon }) => <Link key={key} className={section === key ? 'active' : ''} to={href}><Icon size={15} />{label}</Link>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -190,11 +190,11 @@ export function ScholarshipManagement() {
 function Overview({ programs, applications }: { programs: ApiScholarshipProgram[]; applications: ApiScholarshipApplication[] }) {
   const pending = applications.filter((application) => application.status === 'PENDING' || application.status === 'UNDER_REVIEW').length
   return <>
-    <div className="scholarship-kpis">
-      <Card><span>Active programs</span><strong>{programs.filter((program) => program.active).length}</strong><small>Live program records</small></Card>
-      <Card><span>Applications awaiting decision</span><strong>{pending}</strong><small>{applications.length} applications in total</small></Card>
-      <Card><span>Committed funding</span><strong>{sumByCurrency(programs, (program) => program.committedAmount)}</strong><small>Across {programs.length} programs</small></Card>
-      <Card><span>Approved allocations</span><strong>{sumByCurrency(programs, (program) => program.allocatedAmount)}</strong><small>Approved awards only</small></Card>
+    <div className="stats-grid module-kpi-strip scholarship-kpis">
+      <KpiCard label="Active programs" value={`${programs.filter((program) => program.active).length}`} detail="Live program records" tone="blue" icon={Award} />
+      <KpiCard label="Applications awaiting decision" value={`${pending}`} detail={`${applications.length} applications in total`} tone="amber" icon={ClipboardList} />
+      <KpiCard label="Committed funding" value={sumByCurrency(programs, (program) => program.committedAmount)} detail={`Across ${programs.length} programs`} tone="purple" icon={CreditCard} />
+      <KpiCard label="Approved allocations" value={sumByCurrency(programs, (program) => program.allocatedAmount)} detail="Approved awards only" tone="teal" icon={HandCoins} />
     </div>
     <Card className="module-table-card">
       <div className="table-card-head"><div><h2>Funding programs</h2><p>Current sponsor commitments, approved awards, and funds remaining.</p></div></div>

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, TableEmptyRow } from './ui'
 
 type Resource<T> = {
   data: T | null
@@ -436,12 +436,12 @@ export function SystemDataOperationsWorkspace() {
       </div>}
       <div className="table-responsive"><table className="data-table"><thead><tr>
         <th>Row</th><th>Student number</th><th>Name</th><th>Email</th><th>Programme</th><th>Year</th><th>Status</th>
-      </tr></thead><tbody>{preview.items.slice(0, 25).map((item) => <tr key={item.id}>
+      </tr></thead><tbody>{preview.items.slice(0, 25).length ? preview.items.slice(0, 25).map((item) => <tr key={item.id}>
         <td>{item.rowNumber}</td><td>{item.studentNumber ?? '—'}</td>
         <td>{[item.firstName, item.lastName].filter(Boolean).join(' ') || '—'}</td>
         <td>{item.email ?? '—'}</td><td>{item.programmeCode ?? '—'}</td>
         <td>{item.admissionYear ?? '—'}</td><td>{item.status.replace(/_/g, ' ')}</td>
-      </tr>)}</tbody></table></div>
+      </tr>) : <TableEmptyRow colSpan={7} message="No import rows are available in this batch." />}</tbody></table></div>
       {preview.items.length > 25 && <p className="system-admin-muted">Showing the first 25 of {preview.items.length} rows.</p>}
     </Card>}
     <Card className="system-admin-panel">

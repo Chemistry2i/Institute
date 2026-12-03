@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BedDouble, Building2, ClipboardList, RefreshCw, Wrench } from 'lucide-react'
+import { BedDouble, Building2, ClipboardList, RefreshCw, UsersRound, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'residences' | 'applications' | 'allocations' | 'maintenance'
@@ -29,11 +29,11 @@ type Dialog =
   | { kind: 'maintenance-status'; request: ApiAccommodationMaintenance }
 
 const sectionLinks: Array<{ key: Section; label: string; href: string }> = [
-  { key: 'overview', label: 'Overview', href: '/accommodation' },
-  { key: 'residences', label: 'Residences & rooms', href: '/accommodation/residences' },
-  { key: 'applications', label: 'Applications', href: '/accommodation/applications' },
-  { key: 'allocations', label: 'Room allocations', href: '/accommodation/allocations' },
-  { key: 'maintenance', label: 'Check-in & maintenance', href: '/accommodation/operations' },
+  { key: 'overview', label: 'Overview', href: '/accommodation', icon: Building2 },
+  { key: 'residences', label: 'Residences & rooms', href: '/accommodation/residences', icon: BedDouble },
+  { key: 'applications', label: 'Applications', href: '/accommodation/applications', icon: ClipboardList },
+  { key: 'allocations', label: 'Room allocations', href: '/accommodation/allocations', icon: UsersRound },
+  { key: 'maintenance', label: 'Check-in & maintenance', href: '/accommodation/operations', icon: Wrench },
 ]
 
 function currentSection(path: string): Section {
@@ -114,10 +114,10 @@ export function AccommodationManagement() {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to residence management.</p></Card>
   }
 
-  return <div className="accommodation-workspace">
+  return <div className="accommodation-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Accommodation sections">
-        {sectionLinks.map((item) => <Link key={item.key} className={section === item.key ? 'active' : ''} to={item.href}>{item.label}</Link>)}
+        {sectionLinks.map(({ key, label, href, icon: Icon }) => <Link key={key} className={section === key ? 'active' : ''} to={href}><Icon size={15} />{label}</Link>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -174,16 +174,15 @@ function Overview({ overview, residences, applications, allocations, maintenance
   maintenance: ApiAccommodationMaintenance[]
 }) {
   const metrics = [
-    { label: 'Active residences', value: overview?.residenceCount ?? 0, detail: `${residences.length} configured` },
-    { label: 'Bed capacity', value: overview?.totalBeds ?? 0, detail: `${overview?.availableBeds ?? 0} available` },
-    { label: 'Pending applications', value: overview?.pendingApplications ?? 0, detail: `${applications.length} applications` },
-    { label: 'Residents checked in', value: overview?.checkedInResidents ?? 0, detail: `${allocations.length} allocations` },
-    { label: 'Open maintenance', value: overview?.openMaintenanceRequests ?? 0, detail: `${maintenance.length} requests total` },
+    { label: 'Active residences', value: overview?.residenceCount ?? 0, detail: `${residences.length} configured`, icon: Building2, tone: 'blue' as const },
+    { label: 'Bed capacity', value: overview?.totalBeds ?? 0, detail: `${overview?.availableBeds ?? 0} available`, icon: BedDouble, tone: 'teal' as const },
+    { label: 'Pending applications', value: overview?.pendingApplications ?? 0, detail: `${applications.length} applications`, icon: ClipboardList, tone: 'amber' as const },
+    { label: 'Residents checked in', value: overview?.checkedInResidents ?? 0, detail: `${allocations.length} allocations`, icon: UsersRound, tone: 'purple' as const },
+    { label: 'Open maintenance', value: overview?.openMaintenanceRequests ?? 0, detail: `${maintenance.length} requests total`, icon: Wrench, tone: 'blue' as const },
   ]
   return <>
-    <div className="scholarship-kpis accommodation-kpis">{metrics.map((metric) => <Card key={metric.label}>
-      <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small>
-    </Card>)}</div>
+    <div className="stats-grid module-kpi-strip accommodation-kpis">{metrics.map((metric) =>
+      <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="accommodation-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Residence occupancy</h2><p>Live capacity and available bed counts.</p></div></div>
         {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Beds</th><th>Occupied</th><th>Available</th><th>Status</th></tr></thead><tbody>
@@ -623,7 +622,7 @@ export function StudentAccommodationPage() {
   const hasApplicationPeriod = (periodId: string) => applications.some((application) =>
     application.academicPeriodId === periodId)
 
-  return <div className="student-accommodation-workspace">
+  return <div className="student-accommodation-workspace module-workspace">
     <div className="module-toolbar">
       <div><h2>My accommodation</h2><span>Submit a housing request and follow your room allocation.</span></div>
       <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>

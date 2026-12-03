@@ -15,6 +15,11 @@ import java.util.List;
 import java.util.UUID;
 
 public interface StudentRepository extends JpaRepository<Student, UUID> {
+    interface StatusCountProjection {
+        StudentStatus getStatus();
+        long getTotal();
+    }
+
     Optional<Student> findByStudentNumberIgnoreCaseAndInstitutionId(String studentNumber, UUID institutionId);
     Optional<Student> findByIdAndInstitutionId(UUID id, UUID institutionId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -35,6 +40,13 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(
         UUID institutionId, java.util.Collection<UUID> ids, UUID programmeId);
     long countByInstitutionId(UUID institutionId);
+    @Query("""
+        select student.status as status, count(student) as total
+        from Student student
+        where student.institutionId = :institutionId
+        group by student.status
+        """)
+    List<StatusCountProjection> countStatusesByInstitutionId(@Param("institutionId") UUID institutionId);
     Page<Student> findAllByInstitutionId(UUID institutionId, Pageable pageable);
     Page<Student> findAllByInstitutionIdAndStatus(UUID institutionId, StudentStatus status, Pageable pageable);
     @Query("""

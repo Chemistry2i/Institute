@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Button, Card, KpiCard, SortableTableHeader, TablePagination, TableSkeleton } from './ui'
+import { Button, Card, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
@@ -389,7 +389,8 @@ export function LiveStudentDirectory() {
           {can('student:account:link') && <td>{student.accountLinked
             ? <Button type="button" size="sm" variant="outline" onClick={() => void unlinkStudentAccount(student)}>Unlink account</Button>
             : <Button type="button" size="sm" variant="outline" onClick={() => void openAccountLink(student)}>Link account</Button>}</td>}
-        </tr>) : <tr><td colSpan={can('student:account:link') ? 8 : 7}><div className="table-empty-state"><strong>No student records found.</strong><span>Try another search or clear the status filter.</span></div></td></tr>}</tbody>
+        </tr>) : <TableEmptyRow colSpan={can('student:account:link') ? 8 : 7}
+          message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={(nextPage) => { setPage(nextPage); setSelectedIds([]) }} onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }} label="Student directory pages" />}
     </Card>}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, Plus, RefreshCw, UsersRound } from 'lucide-react'
+import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, LayoutDashboard, Plus, RefreshCw, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type GraduationSection = 'overview'|'eligibility'|'clearances'|'ceremony'|'alumni'
@@ -27,12 +27,12 @@ type Dialog =
   | { kind: 'alumni'; row?: ApiGraduationAlumni }
   | { kind: 'engagement'; row: ApiGraduationAlumni }
 
-const links: Array<{ key: GraduationSection; label: string; href: string }> = [
-  { key: 'overview', label: 'Overview', href: '/graduation' },
-  { key: 'eligibility', label: 'Candidate eligibility', href: '/graduation/eligibility' },
-  { key: 'clearances', label: 'Clearance', href: '/graduation/clearances' },
-  { key: 'ceremony', label: 'Ceremony planning', href: '/graduation/ceremony' },
-  { key: 'alumni', label: 'Alumni records', href: '/graduation/alumni' },
+const links: Array<{ key: GraduationSection; label: string; href: string; icon: typeof LayoutDashboard }> = [
+  { key: 'overview', label: 'Overview', href: '/graduation', icon: LayoutDashboard },
+  { key: 'eligibility', label: 'Candidate eligibility', href: '/graduation/eligibility', icon: GraduationCap },
+  { key: 'clearances', label: 'Clearance', href: '/graduation/clearances', icon: Check },
+  { key: 'ceremony', label: 'Ceremony planning', href: '/graduation/ceremony', icon: CalendarDays },
+  { key: 'alumni', label: 'Alumni records', href: '/graduation/alumni', icon: UsersRound },
 ]
 
 const engagementTypes: ApiAlumniEngagementType[] =
@@ -132,10 +132,10 @@ export function GraduationManagement() {
       <p>Your role does not have access to graduation and alumni records.</p></Card>
   }
 
-  return <div className="graduation-workspace">
+  return <div className="graduation-workspace module-workspace">
     <div className="module-toolbar">
       <nav className="staff-workspace-nav scholarship-tabs" aria-label="Graduation sections">
-        {links.map((item) => <Link key={item.key} className={section === item.key ? 'active' : ''} to={item.href}>{item.label}</Link>)}
+        {links.map(({ key, label, href, icon: Icon }) => <Link key={key} className={section === key ? 'active' : ''} to={href}><Icon size={15} />{label}</Link>)}
       </nav>
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -205,20 +205,19 @@ function GraduationOverview({ overview, candidates, ceremonies, onNavigate }: {
   ceremonies: ApiGraduationCeremony[]; onNavigate: (path: string) => void
 }) {
   const metrics = [
-    { label: 'Graduation candidates', value: overview?.candidates ?? 0, icon: GraduationCap },
-    { label: 'Ready to graduate', value: overview?.readyToGraduate ?? 0, icon: Check },
-    { label: 'Finance holds', value: overview?.financeBlocked ?? 0, icon: CreditCard },
-    { label: 'Library holds', value: overview?.libraryBlocked ?? 0, icon: ClipboardList },
-    { label: 'Upcoming ceremonies', value: overview?.upcomingCeremonies ?? 0, icon: CalendarDays },
-    { label: 'Alumni profiles', value: overview?.alumni ?? 0, icon: UsersRound },
+    { label: 'Graduation candidates', value: overview?.candidates ?? 0, detail: 'Registered for graduation', icon: GraduationCap, tone: 'blue' as const },
+    { label: 'Ready to graduate', value: overview?.readyToGraduate ?? 0, detail: 'All clearance checks passed', icon: Check, tone: 'teal' as const },
+    { label: 'Finance holds', value: overview?.financeBlocked ?? 0, detail: 'Outstanding student balances', icon: CreditCard, tone: 'amber' as const },
+    { label: 'Library holds', value: overview?.libraryBlocked ?? 0, detail: 'Unreturned library items', icon: ClipboardList, tone: 'purple' as const },
+    { label: 'Upcoming ceremonies', value: overview?.upcomingCeremonies ?? 0, detail: 'Planned and confirmed', icon: CalendarDays, tone: 'blue' as const },
+    { label: 'Alumni profiles', value: overview?.alumni ?? 0, detail: 'Registered graduates', icon: UsersRound, tone: 'teal' as const },
   ]
   const upcoming = ceremonies.filter((row) => row.status === 'PLANNING' || row.status === 'CONFIRMED')
     .slice(0, 5)
   const needsAttention = candidates.filter((row) => row.studentStatus !== 'GRADUATED' && !row.readyToGraduate).slice(0, 6)
   return <>
-    <div className="graduation-metrics">{metrics.map(({ label, value, icon: Icon }) => <Card className="graduation-metric" key={label}>
-      <span className="graduation-metric-icon"><Icon size={17} /></span><div><small>{label}</small><strong>{value}</strong></div>
-    </Card>)}</div>
+    <div className="stats-grid module-kpi-strip graduation-metrics">{metrics.map((metric) =>
+      <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="graduation-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Candidate readiness</h2>
         <p>Academic review and live finance and library clearance checks.</p></div></div>

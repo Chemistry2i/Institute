@@ -18,7 +18,7 @@ public class StudentImportItem extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID batchId;
 
-    @Column(name = "row_number", nullable = false)
+    @Column(name = "`row_number`", nullable = false)
     private int rowNumber;
 
     @Column(name = "student_number", length = 30)

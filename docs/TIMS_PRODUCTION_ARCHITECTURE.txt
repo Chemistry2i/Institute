@@ -54,7 +54,7 @@ flowchart TB
 
     subgraph DATA["System of record and object storage"]
         MYSQL["MySQL 8.4<br/>Current local Compose service<br/>Managed HA, encryption, backups,<br/>recovery and monitoring planned"]:::conditional
-        FLYWAY["Flyway migrations V1-V45<br/>Migration files present in source;<br/>applied state must be verified per environment"]:::implemented
+        FLYWAY["Flyway migrations V1-V46<br/>Schema changes run through migrations;<br/>Hibernate validates mappings at startup;<br/>local baseline V45, production baseline verified explicitly"]:::implemented
         REDIS["Redis<br/>Planned for selected cache,<br/>rate-limit or short-lived coordination<br/>Never authoritative business storage"]:::planned
         BROKER["Durable queue / managed messaging<br/>Planned; technology and ownership<br/>to be selected"]:::planned
         CLOUDINARY["Cloudinary document storage<br/>Implemented for selected document flows;<br/>legacy local storage remains supported"]:::conditional
