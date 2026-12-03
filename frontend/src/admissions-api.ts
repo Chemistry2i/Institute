@@ -133,11 +133,49 @@ export type ApiStaff = {
   id:string; employeeNumber:string; email:string; firstName:string; lastName:string
   jobTitle:string; department:string|null; employmentType:string
   employmentStatus:ApiStaffEmploymentStatus; startDate:string; endDate:string|null
-  phone:string|null; accountActive:boolean; roles:string[]
+  phone:string|null; accountActive:boolean; emailVerified:boolean; accountInvitationStatus:'ACTIVE'|'DEACTIVATED'|'INVITATION_PENDING'
+  primaryAcademicUnitId:string|null; primaryAcademicUnitName:string|null; roles:string[]
 }
 export type ApiStaffHistory = {
   id:string; previousStatus:ApiStaffEmploymentStatus|null; newStatus:ApiStaffEmploymentStatus
   reason:string; actorUserId:string; changedAt:string
+}
+export type ApiStaffContract = {
+  id:string; contractType:string; reference:string; startsOn:string; endsOn:string|null
+  status:'ACTIVE'|'EXPIRED'|'CLOSED'; notes:string|null; createdBy:string; createdAt:string
+}
+export type ApiStaffQualification = {
+  id:string; credential:string; awardingBody:string; credentialReference:string|null
+  awardedOn:string|null; expiresOn:string|null; verificationStatus:'PENDING'|'VERIFIED'|'REJECTED'
+  verificationNote:string|null; verifiedBy:string|null; verifiedAt:string|null; createdBy:string; createdAt:string
+}
+export type ApiStaffLeaveBalance = {
+  id:string; leaveYear:number; annualAllowanceDays:number; carryOverDays:number
+  usedDays:number; availableDays:number; updatedBy:string; updatedAt:string
+}
+export type ApiStaffLeaveRequest = {
+  id:string; staffAccountId:string; staffEmployeeNumber:string; staffFirstName:string; staffLastName:string
+  leaveType:string; startsOn:string; endsOn:string; requestedDays:number; reason:string
+  status:'PENDING'|'APPROVED'|'REJECTED'; decisionNote:string|null; requestedBy:string
+  decidedBy:string|null; requestedAt:string; decidedAt:string|null
+}
+export type ApiStaffWorkload = {
+  id:string; assignmentTitle:string; academicUnitId:string|null; academicUnitName:string|null
+  courseUnitId:string|null; courseCode:string|null; courseTitle:string|null; academicPeriodId:string|null
+  workloadHours:number; startsOn:string; endsOn:string|null; active:boolean; assignedBy:string; createdAt:string
+}
+export type ApiStaffCourseAssignment = {
+  offeringId:string; courseUnitId:string; courseCode:string; courseTitle:string
+  academicPeriodId:string; programmeId:string; cohort:string|null; active:boolean
+}
+export type ApiStaffRoleHistory = {
+  id:string; previousRoles:string[]; newRoles:string[]; reason:string; actorUserId:string; changedAt:string
+}
+export type ApiStaffDetail = {
+  profile:ApiStaff; contracts:ApiStaffContract[]; qualifications:ApiStaffQualification[]
+  leaveBalances:ApiStaffLeaveBalance[]; leaveRequests:ApiStaffLeaveRequest[]
+  workloadAssignments:ApiStaffWorkload[]; courseAssignments:ApiStaffCourseAssignment[]
+  statusHistory:ApiStaffHistory[]; roleHistory:ApiStaffRoleHistory[]
 }
 export type ApiPermission = { code:string; description:string }
 export type ApiRoleTemplate = { name:string; description:string; permissionCodes:string[] }
@@ -872,12 +910,13 @@ export const admissionsApi = {
   createStaff(payload: {
     employeeNumber:string; firstName:string; lastName:string; email:string
     jobTitle:string; department?:string; employmentType:string
-    startDate:string; phone?:string; roleNames:string[]
+    startDate:string; phone?:string; roleNames:string[]; primaryAcademicUnitId?:string
   }) {
     return request<ApiStaff>('/staff', { method: 'POST', body: JSON.stringify(payload) })
   },
   updateStaff(id: string, payload: {
-    jobTitle:string; department?:string; employmentType:string; phone?:string; roleNames:string[]
+    jobTitle:string; department?:string; employmentType:string; phone?:string; roleNames?:string[]
+    primaryAcademicUnitId?:string; roleChangeReason?:string
   }) {
     return request<ApiStaff>(`/staff/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
@@ -889,6 +928,45 @@ export const admissionsApi = {
   },
   staffStatusHistory(id: string) {
     return request<ApiStaffHistory[]>(`/staff/${encodeURIComponent(id)}/status-history`)
+  },
+  staffDetail(id:string) {
+    return request<ApiStaffDetail>(`/staff/${encodeURIComponent(id)}/detail`)
+  },
+  addStaffContract(id:string,payload:{contractType:string;reference:string;startsOn:string;endsOn?:string;notes?:string}) {
+    return request<ApiStaffContract>(`/staff/${encodeURIComponent(id)}/contracts`,{method:'POST',body:JSON.stringify(payload)})
+  },
+  closeStaffContract(id:string) {
+    return request<ApiStaffContract>(`/staff/contracts/${encodeURIComponent(id)}/close`,{method:'PATCH'})
+  },
+  addStaffQualification(id:string,payload:{credential:string;awardingBody:string;credentialReference?:string;awardedOn?:string;expiresOn?:string}) {
+    return request<ApiStaffQualification>(`/staff/${encodeURIComponent(id)}/qualifications`,{method:'POST',body:JSON.stringify(payload)})
+  },
+  decideStaffQualification(id:string,status:'VERIFIED'|'REJECTED',note:string) {
+    return request<ApiStaffQualification>(`/staff/qualifications/${encodeURIComponent(id)}/decision`,
+      {method:'PATCH',body:JSON.stringify({status,note})})
+  },
+  setStaffLeaveBalance(id:string,payload:{leaveYear:number;annualAllowanceDays:number;carryOverDays:number}) {
+    return request<ApiStaffLeaveBalance>(`/staff/${encodeURIComponent(id)}/leave-balance`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  createStaffLeaveRequest(id:string,payload:{leaveType:string;startsOn:string;endsOn:string;requestedDays:number;reason:string}) {
+    return request<ApiStaffLeaveRequest>(`/staff/${encodeURIComponent(id)}/leave-requests`,{method:'POST',body:JSON.stringify(payload)})
+  },
+  pendingStaffLeaveRequests() {
+    return request<ApiStaffLeaveRequest[]>('/staff/leave-requests/pending')
+  },
+  decideStaffLeaveRequest(id:string,status:'APPROVED'|'REJECTED',decisionNote:string) {
+    return request<ApiStaffLeaveRequest>(`/staff/leave-requests/${encodeURIComponent(id)}/decision`,
+      {method:'PATCH',body:JSON.stringify({status,decisionNote})})
+  },
+  addStaffWorkload(id:string,payload:{assignmentTitle:string;academicUnitId?:string;courseUnitId?:string
+    academicPeriodId?:string;workloadHours:number;startsOn:string;endsOn?:string}) {
+    return request<ApiStaffWorkload>(`/staff/${encodeURIComponent(id)}/workloads`,{method:'POST',body:JSON.stringify(payload)})
+  },
+  endStaffWorkload(id:string) {
+    return request<ApiStaffWorkload>(`/staff/workloads/${encodeURIComponent(id)}`,{method:'DELETE'})
+  },
+  resendStaffInvitation(id:string) {
+    return request<void>(`/staff/${encodeURIComponent(id)}/invitation/resend`,{method:'POST'})
   },
   permissions() {
     return request<ApiPermission[]>('/identity/permissions')

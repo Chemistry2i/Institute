@@ -782,6 +782,34 @@ button.settings-role-row { cursor: pointer; }
 .student-create-form { padding-top: 2px; }
 @media (max-width: 900px) { .module-kpi-strip { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .module-kpi-strip { gap: 8px; }.modal-form-grid { grid-template-columns: 1fr; gap: 12px; }.modal-form-wide { grid-column: auto; }.workflow-modal-head, .workflow-modal-body { padding-inline: 17px; }.workflow-modal-foot { padding-inline: 17px; }.modal-backdrop { padding: 10px; }.academic-area-grid { grid-template-columns: 1fr; }.academic-quick-actions { align-items: stretch; flex-direction: column; }.academic-quick-action-links { display: grid; grid-template-columns: 1fr; }.academic-quick-action-links a { justify-content: flex-start; }.academic-hierarchy { gap: 7px; padding: 12px; }.academic-hierarchy-step { gap: 5px; font-size: 8px; }.student-profile-backdrop { padding: 10px; }.student-profile-dialog { max-height: calc(100vh - 20px); }.student-profile-header, .student-profile-content { padding-inline: 16px; }.student-profile-summary, .student-profile-tabs { padding-inline: 16px; }.student-profile-summary { gap: 9px 12px; }.student-detail-grid { grid-template-columns: 1fr; gap: 11px; }.student-profile-footer { padding-inline: 16px; }.student-status-filter { flex: 1; }.student-status-filter select { flex: 1; max-width: none; } }
+
+.staff-profile-workspace { display: grid; gap: 15px; }
+.staff-profile-back { margin-bottom: -8px; }
+.staff-profile-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 20px; }
+.staff-profile-heading h2 { margin: 4px 0; color: var(--ink); font-size: 20px; }
+.staff-profile-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+.staff-profile-badges { display: flex; flex-wrap: wrap; gap: 7px; }
+.staff-profile-tabs, .staff-workspace-nav { display: flex; flex-wrap: wrap; gap: 7px; }
+.staff-profile-tabs { padding: 0 0 11px; border-bottom: 1px solid var(--border); }
+.staff-profile-tabs button, .staff-workspace-nav a { border: 0; border-radius: 7px; padding: 8px 11px; color: var(--muted); background: transparent; font-size: 10px; text-decoration: none; }
+.staff-profile-tabs button:hover, .staff-profile-tabs button.active, .staff-workspace-nav a:hover, .staff-workspace-nav a.active { color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.staff-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.staff-profile-grid > .ui-card { min-width: 0; padding: 16px; }
+.staff-profile-grid > .ui-card:has(.table-responsive), .staff-profile-grid > .ui-card:has(.student-status-timeline) { grid-column: 1 / -1; }
+.staff-facts { display: grid; gap: 12px; margin: 0; }
+.staff-facts > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; }
+.staff-facts dt { color: var(--muted); font-size: 10px; font-weight: 500; }
+.staff-facts dd { margin: 0; color: var(--ink); font-size: 11px; }
+.staff-decision-controls { display: grid; min-width: 190px; gap: 7px; }
+.staff-decision-controls > input { min-width: 150px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 10px; }
+.staff-profile-grid .data-table { min-width: 680px; }
+.staff-profile-grid .table-responsive, .staff-profile-workspace .table-responsive { margin: 0; }
+@media (max-width: 760px) {
+  .staff-profile-grid { grid-template-columns: 1fr; }
+  .staff-profile-grid > .ui-card:has(.table-responsive), .staff-profile-grid > .ui-card:has(.student-status-timeline) { grid-column: auto; }
+  .staff-profile-heading { flex-direction: column; }
+  .staff-workspace-nav { width: 100%; }
+}
 @media (max-width: 640px) { .workflow-modal.academic-structure-detail-modal { max-height: calc(100vh - 20px); }.academic-detail-grid { grid-template-columns: 1fr; }.academic-detail-card-wide { grid-column: auto; }.academic-detail-summary { align-items: flex-start; padding: 12px; }.academic-detail-summary-status { margin-left: auto; } }
 
 .ui-button:disabled { cursor: wait; opacity: .72; }

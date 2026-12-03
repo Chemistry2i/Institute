@@ -13,6 +13,7 @@ public interface CourseOfferingRepository extends JpaRepository<CourseOffering,U
         @Param("id") UUID id,@Param("institutionId") UUID institutionId);
     List<CourseOffering> findAllByInstitutionIdAndAcademicPeriodId(UUID institutionId,UUID periodId);
     List<CourseOffering> findAllByInstitutionIdAndAssignedStaffIdAndActiveTrue(UUID institutionId,UUID staffId);
+    List<CourseOffering> findAllByInstitutionIdAndAssignedStaffId(UUID institutionId, UUID staffId);
     List<CourseOffering> findAllByInstitutionIdAndIdIn(UUID institutionId, List<UUID> ids);
     boolean existsByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndCohort(UUID institutionId,UUID courseId,UUID periodId,String cohort);
 }

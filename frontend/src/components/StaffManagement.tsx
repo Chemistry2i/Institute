@@ -1,104 +1,174 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
+  type ApiAcademicCourse,
+  type ApiAcademicPeriod,
+  type ApiAcademicUnit,
   type ApiStaff,
+  type ApiStaffDetail,
   type ApiStaffEmploymentStatus,
-  type ApiStaffHistory,
+  type ApiStaffLeaveRequest,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { roles } from '../data'
-import { Badge, Button, Card, TablePagination } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { Badge, Button, Card, TablePagination } from './ui'
+
+type StaffRoute = { staffId?: string; section: 'directory' | 'leave' }
+
+function routeFromPath(path: string): StaffRoute {
+  const detail = path.match(/^\/staff\/profile\/([^/]+)\/?$/)
+  if (detail) return { staffId: decodeURIComponent(detail[1]), section: 'directory' }
+  const section = path.match(/^\/staff\/leave\/?$/)?.[1]
+  return { section: section === 'leave' ? 'leave' : 'directory' }
+}
 
 function statusLabel(status: ApiStaffEmploymentStatus) {
   return status.replace(/_/g, ' ').toLowerCase()
 }
 
+function formatDate(value: string | null | undefined) {
+  return value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString() : '—'
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
 export function StaffManagement() {
   const { can } = useAppContext()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const route = routeFromPath(location.pathname)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ApiStaff[]>([])
-  const [history, setHistory] = useState<ApiStaffHistory[]>([])
-  const [selected, setSelected] = useState<ApiStaff | null>(null)
-  const [historyOpen, setHistoryOpen] = useState<ApiStaff | null>(null)
+  const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
+  const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const [referencesLoading, setReferencesLoading] = useState(false)
+  const [referencesReady, setReferencesReady] = useState(false)
+  const [referencesAttempted, setReferencesAttempted] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
   const [total, setTotal] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    if (!can('staff.view')) return
+    if (!can('staff.view') || route.staffId || route.section === 'leave') return
     let active = true
     setLoading(true)
+    setLoadError(null)
     void admissionsApi.staff(query, page, pageSize)
       .then((result) => {
         if (!active) return
         setRows(result.content)
         setTotal(result.totalElements)
       })
-      .catch((error) => toast.error(error instanceof Error ? error.message : 'Staff records could not be loaded.'))
+      .catch((error) => {
+        if (!active) return
+        const message = errorMessage(error, 'Staff records could not be loaded.')
+        setLoadError(message)
+        toast.error(message)
+      })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [query, page, pageSize, reloadKey, can])
+  }, [query, page, pageSize, reloadKey, can, route.staffId, route.section])
+
+  useEffect(() => {
+    if (!can('staff.manage') || referencesReady || referencesLoading || referencesAttempted) return
+    let active = true
+    setReferencesAttempted(true)
+    setReferencesLoading(true)
+    void Promise.all([
+      admissionsApi.academicUnits(),
+      admissionsApi.academicCourses(),
+      admissionsApi.academicPeriods(),
+    ]).then(([unitRows, courseRows, periodRows]) => {
+      if (!active) return
+      setUnits(unitRows.filter((unit) => unit.active))
+      setCourses(courseRows.filter((course) => course.active))
+      setPeriods(periodRows.filter((period) => period.active))
+      setReferencesReady(true)
+    }).catch((error) => toast.error(errorMessage(error, 'Academic selectors could not be loaded.')))
+      .finally(() => { if (active) setReferencesLoading(false) })
+    return () => { active = false }
+  }, [can, referencesReady, referencesLoading, referencesAttempted])
 
   if (!can('staff.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
   }
 
-  const refresh = () => setReloadKey((current) => current + 1)
-  const openHistory = async (staff: ApiStaff) => {
-    setHistoryOpen(staff)
-    setHistory([])
-    try {
-      setHistory(await admissionsApi.staffStatusHistory(staff.id))
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Employment history could not be loaded.')
-    }
+  if (route.staffId) {
+    return <StaffProfilePage
+      staffId={route.staffId}
+      units={units}
+      courses={courses}
+      periods={periods}
+      referencesReady={referencesReady}
+      referencesLoading={referencesLoading}
+      canManage={can('staff.manage')}
+      onBack={() => navigate('/staff')}
+    />
   }
+
+  if (route.section === 'leave') {
+    return <LeaveApprovals canManage={can('staff.manage')} />
+  }
+
+  const refresh = () => setReloadKey((current) => current + 1)
 
   return <>
     <div className="module-toolbar student-toolbar">
+      <nav className="staff-workspace-nav" aria-label="Staff HR sections">
+        <Link className={route.section === 'directory' ? 'active' : ''} to="/staff">Profiles</Link>
+        <Link className={route.section === 'leave' ? 'active' : ''} to="/staff/leave">Leave approvals</Link>
+      </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search staff name or email" aria-label="Search staff" /></label>
-      <div className="toolbar-actions">
-        {can('staff.manage') && <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>}
-      </div>
+      {can('staff.manage') && <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>}
     </div>
     <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div><h2>Staff directory</h2><p>{total} staff accounts</p></div></div>
-      {loading ? <p className="application-details-empty">Loading staff…</p> :
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Employee</th><th>Name</th><th>Job title</th><th>Department</th><th>Employment</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
+      <div className="table-card-head">
+        <div><h2>Staff directory</h2><p>{total} staff accounts · Open a profile to manage its HR records</p></div>
+      </div>
+      {loading ? <p className="application-details-empty">Loading staff…</p> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
+        <div className="table-responsive"><table className="data-table"><thead><tr><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
           <tbody>{rows.length ? rows.map((staff) => <tr key={staff.id}>
             <td className="reference-code">{staff.employeeNumber}</td>
             <td><strong>{staff.firstName} {staff.lastName}</strong><small>{staff.email}</small></td>
-            <td>{staff.jobTitle}</td><td>{staff.department ?? '—'}</td>
-            <td><Badge tone={staff.accountActive ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge>{!staff.accountActive && <small>Account inactive</small>}</td>
-            <td>{staff.roles.join(', ')}</td>
-            <td><div className="student-row-actions">
-              {can('staff.manage') && <Button type="button" size="sm" variant="outline" onClick={() => setSelected(staff)}>Manage</Button>}
-              <Button type="button" size="sm" variant="ghost" onClick={() => void openHistory(staff)}>History</Button>
-            </div></td>
-          </tr>) : <tr><td colSpan={7}>No staff records found.</td></tr>}</tbody>
+            <td>{staff.jobTitle}</td>
+            <td>{staff.primaryAcademicUnitName ?? staff.department ?? '—'}</td>
+            <td><Badge tone={staff.employmentStatus === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge></td>
+            <td><Badge tone={staff.accountInvitationStatus === 'ACTIVE' ? 'success' : staff.accountInvitationStatus === 'INVITATION_PENDING' ? 'warning' : 'neutral'}>
+              {staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}
+            </Badge></td>
+            <td>{staff.roles.join(', ') || '—'}</td>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`)}>Open profile</Button></td>
+          </tr>) : <tr><td colSpan={8}>No staff records found.</td></tr>}</tbody>
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
     </Card>
-
-    {createOpen && <StaffCreateModal onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); refresh() }} />}
-    {selected && <StaffManageModal staff={selected} onClose={() => setSelected(null)} onSaved={() => { setSelected(null); refresh() }} />}
-    {historyOpen && <ModalShell title="Employment status history" description={`${historyOpen.firstName} ${historyOpen.lastName} · ${historyOpen.employeeNumber}`} onClose={() => setHistoryOpen(null)} footer={<Button type="button" variant="outline" onClick={() => setHistoryOpen(null)}>Close</Button>}>
-      {history.length ? <ol className="student-status-timeline">{history.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><strong>{statusLabel(entry.newStatus)}</strong><time>{new Date(entry.changedAt).toLocaleString()}</time><p>{entry.reason}</p></div></li>)}</ol> : <p className="application-details-empty">No status history is available.</p>}
-    </ModalShell>}
+    {createOpen && <StaffCreateModal
+      units={units}
+      unitsLoading={referencesLoading}
+      onClose={() => setCreateOpen(false)}
+      onCreated={() => { setCreateOpen(false); refresh() }}
+    />}
   </>
 }
 
-function StaffCreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+function StaffCreateModal({ units, unitsLoading, onClose, onCreated }: {
+  units: ApiAcademicUnit[]; unitsLoading: boolean; onClose: () => void; onCreated: () => void
+}) {
   const [submitting, setSubmitting] = useState(false)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const roleNames = String(form.get('roleName')).split(',').filter(Boolean)
+    const roleNames = form.getAll('roleName').map(String).filter(Boolean)
     setSubmitting(true)
     try {
       await admissionsApi.createStaff({
@@ -107,40 +177,110 @@ function StaffCreateModal({ onClose, onCreated }: { onClose: () => void; onCreat
         lastName: String(form.get('lastName')).trim(),
         email: String(form.get('email')).trim(),
         jobTitle: String(form.get('jobTitle')).trim(),
-        department: String(form.get('department')).trim() || undefined,
         employmentType: String(form.get('employmentType')).trim(),
         startDate: String(form.get('startDate')),
         phone: String(form.get('phone')).trim() || undefined,
         roleNames,
+        primaryAcademicUnitId: String(form.get('primaryAcademicUnitId')) || undefined,
       })
-      toast.success('Staff account and profile created.')
+      toast.success('Staff profile created. An account invitation has been sent.')
       onCreated()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Staff account could not be created.')
+      toast.error(errorMessage(error, 'Staff account could not be created.'))
     } finally {
       setSubmitting(false)
     }
   }
-  return <ModalShell title="Add staff" description="Create a staff profile and assign one or more roles." onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="staff-create" loading={submitting}>Create staff</Button></>}>
+  return <Modal title="Add staff" description="Create a staff profile, link an existing academic unit, and assign access roles." onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="staff-create" loading={submitting} disabled={unitsLoading}>Create staff</Button></>}>
     <form className="modal-form-grid" id="staff-create" onSubmit={(event) => void submit(event)}>
       <label>Employee number<input name="employeeNumber" maxLength={30} required /></label>
       <label>First name<input name="firstName" maxLength={80} required /></label>
       <label>Last name<input name="lastName" maxLength={80} required /></label>
       <label>Email<input name="email" type="email" maxLength={180} required /></label>
       <label>Job title<input name="jobTitle" maxLength={100} required /></label>
-      <label>Department<input name="department" maxLength={100} /></label>
-      <label>Employment type<input name="employmentType" maxLength={30} defaultValue="FULL_TIME" required /></label>
+      <label>School / department<select name="primaryAcademicUnitId" defaultValue=""><option value="">Not assigned</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
+      <label>Employment type<select name="employmentType" defaultValue="FULL_TIME"><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
       <label>Start date<input name="startDate" type="date" required /></label>
       <label>Phone<input name="phone" maxLength={40} /></label>
-      <label>Role<select name="roleName" required>{roles.map((role) => <option key={role.name} value={role.name.replace(/ /g, '_').toUpperCase()}>{role.name}</option>)}</select></label>
+      <label>Roles<select name="roleName" multiple size={4} required aria-label="Staff roles">{roles.map((role) => <option key={role.name} value={role.name.replace(/ /g, '_').toUpperCase()}>{role.name}</option>)}</select><small>Use Ctrl/Cmd to select multiple roles.</small></label>
     </form>
-  </ModalShell>
+  </Modal>
 }
 
-function StaffManageModal({ staff, onClose, onSaved }: { staff: ApiStaff; onClose: () => void; onSaved: () => void }) {
+function StaffProfilePage({ staffId, units, courses, periods, referencesReady, referencesLoading, canManage, onBack }: {
+  staffId: string; units: ApiAcademicUnit[]; courses: ApiAcademicCourse[]; periods: ApiAcademicPeriod[]
+  referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onBack: () => void
+}) {
+  const [detail, setDetail] = useState<ApiStaffDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [section, setSection] = useState<'profile' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'>('profile')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setLoadError(null)
+    void admissionsApi.staffDetail(staffId).then((result) => {
+      if (active) setDetail(result)
+    }).catch((error) => {
+      if (!active) return
+      const message = errorMessage(error, 'Staff profile could not be loaded.')
+      setLoadError(message)
+      toast.error(message)
+    })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [staffId, reloadKey])
+
+  if (loading) return <Card><p className="application-details-empty">Loading staff profile…</p></Card>
+  if (loadError) return <Card><p className="application-details-empty">{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></Card>
+  if (!detail) return <Card><p className="application-details-empty">Staff profile is unavailable.</p><Button type="button" variant="outline" onClick={onBack}>Back to directory</Button></Card>
+
+  const refresh = () => setReloadKey((key) => key + 1)
+  const staff = detail.profile
+  const tabs: Array<[typeof section, string]> = [
+    ['profile', 'Profile'], ['contracts', 'Contracts'], ['credentials', 'Credentials'],
+    ['leave', 'Leave'], ['workload', 'Workload'], ['history', 'History'],
+  ]
+
+  return <div className="staff-profile-workspace">
+    <div className="staff-profile-back"><Button type="button" variant="ghost" onClick={onBack}>← Staff directory</Button></div>
+    <Card className="staff-profile-heading">
+      <div>
+        <span className="reference-code">{staff.employeeNumber}</span>
+        <h2>{staff.firstName} {staff.lastName}</h2>
+        <p>{staff.jobTitle} · {staff.primaryAcademicUnitName ?? staff.department ?? 'No academic unit assigned'}</p>
+        <p>{staff.email}{staff.phone ? ` · ${staff.phone}` : ''}</p>
+      </div>
+      <div className="staff-profile-badges">
+        <Badge tone={staff.employmentStatus === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge>
+        <Badge tone={staff.accountInvitationStatus === 'ACTIVE' ? 'success' : staff.accountInvitationStatus === 'INVITATION_PENDING' ? 'warning' : 'neutral'}>
+          {staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}
+        </Badge>
+      </div>
+    </Card>
+    <nav className="staff-profile-tabs" aria-label="Staff profile sections">
+      {tabs.map(([key, title]) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}>{title}</button>)}
+    </nav>
+    {section === 'profile' && <ProfileSection detail={detail} units={units} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
+    {section === 'contracts' && <ContractsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
+    {section === 'credentials' && <CredentialsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
+    {section === 'leave' && <StaffLeaveSection detail={detail} canManage={canManage} onRefresh={refresh} />}
+    {section === 'workload' && <WorkloadSection detail={detail} units={units} courses={courses} periods={periods} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
+    {section === 'history' && <HistorySection detail={detail} />}
+  </div>
+}
+
+function ProfileSection({ detail, units, referencesReady, referencesLoading, canManage, onRefresh }: {
+  detail: ApiStaffDetail; units: ApiAcademicUnit[]; referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onRefresh: () => void
+}) {
+  const staff = detail.profile
   const [status, setStatus] = useState<ApiStaffEmploymentStatus>(staff.employmentStatus)
-  const [reason, setReason] = useState('')
+  const [statusReason, setStatusReason] = useState('')
+  const [roleReason, setRoleReason] = useState('')
   const [saving, setSaving] = useState(false)
+  const [resending, setResending] = useState(false)
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -149,51 +289,418 @@ function StaffManageModal({ staff, onClose, onSaved }: { staff: ApiStaff; onClos
     try {
       await admissionsApi.updateStaff(staff.id, {
         jobTitle: String(form.get('jobTitle')).trim(),
-        department: String(form.get('department')).trim() || undefined,
-        employmentType: String(form.get('employmentType')).trim(),
+        employmentType: String(form.get('employmentType')),
         phone: String(form.get('phone')).trim() || undefined,
-        roleNames: [String(form.get('roleName'))],
+        primaryAcademicUnitId: String(form.get('primaryAcademicUnitId')) || undefined,
+        roleNames: form.getAll('roleName').map(String).filter(Boolean),
+        roleChangeReason: roleReason.trim() || undefined,
       })
       toast.success('Staff profile updated.')
-      onSaved()
+      onRefresh()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Staff profile could not be updated.')
+      toast.error(errorMessage(error, 'Staff profile could not be updated.'))
     } finally {
       setSaving(false)
     }
   }
 
-  const saveStatus = async () => {
-    if (!reason.trim()) {
+  const changeStatus = async () => {
+    if (!statusReason.trim()) {
       toast.error('A reason is required for staff status changes.')
       return
     }
     setSaving(true)
     try {
-      await admissionsApi.changeStaffStatus(staff.id, status, reason.trim(),
+      await admissionsApi.changeStaffStatus(staff.id, status, statusReason.trim(),
         status === 'TERMINATED' ? new Date().toISOString().slice(0, 10) : undefined)
-      toast.success('Staff status updated.')
-      onSaved()
+      toast.success('Staff employment status updated.')
+      setStatusReason('')
+      onRefresh()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Staff status could not be updated.')
+      toast.error(errorMessage(error, 'Staff status could not be updated.'))
     } finally {
       setSaving(false)
     }
   }
 
-  return <ModalShell title="Manage staff" description={`${staff.firstName} ${staff.lastName} · ${staff.employeeNumber}`} onClose={onClose} footer={<Button type="button" variant="ghost" onClick={onClose}>Close</Button>}>
-    <form className="modal-form-grid" onSubmit={(event) => void saveProfile(event)}>
-      <label>Job title<input name="jobTitle" defaultValue={staff.jobTitle} maxLength={100} required /></label>
-      <label>Department<input name="department" defaultValue={staff.department ?? ''} maxLength={100} /></label>
-      <label>Employment type<input name="employmentType" defaultValue={staff.employmentType} maxLength={30} required /></label>
-      <label>Phone<input name="phone" defaultValue={staff.phone ?? ''} maxLength={40} /></label>
-      <label>Role<select name="roleName" defaultValue={staff.roles[0] ?? ''}>{roles.map((role) => <option key={role.name} value={role.name.replace(/ /g, '_').toUpperCase()}>{role.name}</option>)}</select></label>
-      <div className="modal-form-wide"><Button type="submit" loading={saving}>Save profile and role</Button></div>
-    </form>
-    <div className="modal-form-grid">
-      <label>Employment status<select value={status} onChange={(event) => setStatus(event.target.value as ApiStaffEmploymentStatus)}><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select></label>
-      <label className="modal-form-wide">Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} rows={3} required /></label>
-      <div className="modal-form-wide"><Button type="button" variant="outline" loading={saving} onClick={() => void saveStatus()}>Apply status</Button></div>
-    </div>
-  </ModalShell>
+  const resendInvitation = async () => {
+    setResending(true)
+    try {
+      await admissionsApi.resendStaffInvitation(staff.id)
+      toast.success('A new account invitation has been sent.')
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Invitation could not be resent.'))
+    } finally {
+      setResending(false)
+    }
+  }
+
+  return <div className="staff-profile-grid">
+    <Card>
+      <div className="table-card-head"><div><h3>Employment profile</h3><p>Academic affiliation is linked to an existing unit record.</p></div></div>
+      {canManage ? <form className="modal-form-grid" onSubmit={(event) => void saveProfile(event)}>
+        <label>Job title<input name="jobTitle" defaultValue={staff.jobTitle} maxLength={100} required /></label>
+        <label>Academic unit<select name="primaryAcademicUnitId" defaultValue={staff.primaryAcademicUnitId ?? ''} disabled={referencesLoading || !referencesReady}>
+          <option value="">Not assigned</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}
+        </select></label>
+        <label>Employment type<select name="employmentType" defaultValue={staff.employmentType}>{!['FULL_TIME', 'PART_TIME', 'CONTRACT', 'TEMPORARY'].includes(staff.employmentType) && <option value={staff.employmentType}>{staff.employmentType.replace(/_/g, ' ')}</option>}<option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
+        <label>Phone<input name="phone" defaultValue={staff.phone ?? ''} maxLength={40} /></label>
+        <label className="modal-form-wide">Roles<select name="roleName" multiple size={4} defaultValue={staff.roles} aria-label="Staff roles">{roles.map((role) => <option key={role.name} value={role.name.replace(/ /g, '_').toUpperCase()}>{role.name}</option>)}</select></label>
+        <label className="modal-form-wide">Role change reason<textarea value={roleReason} onChange={(event) => setRoleReason(event.target.value)} maxLength={500} rows={2} placeholder="Required when changing assigned roles" /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving} disabled={referencesLoading || !referencesReady}>Save profile</Button></div>
+      </form> : <dl className="staff-facts">
+        <div><dt>Employment type</dt><dd>{staff.employmentType.replace(/_/g, ' ').toLowerCase()}</dd></div>
+        <div><dt>Start date</dt><dd>{formatDate(staff.startDate)}</dd></div>
+        <div><dt>Academic unit</dt><dd>{staff.primaryAcademicUnitName ?? 'Not assigned'}</dd></div>
+        <div><dt>Roles</dt><dd>{staff.roles.join(', ') || 'None'}</dd></div>
+      </dl>}
+    </Card>
+    <Card>
+      <div className="table-card-head"><div><h3>Account access</h3><p>Invitation and activation status for the staff account.</p></div></div>
+      <p><strong>{staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}</strong>{staff.emailVerified ? ' · email verified' : ' · email not verified'}</p>
+      {!staff.accountActive && staff.accountInvitationStatus === 'INVITATION_PENDING' && canManage &&
+        <Button type="button" variant="outline" loading={resending} onClick={() => void resendInvitation()}>Resend invitation</Button>}
+    </Card>
+    {canManage && <Card>
+      <div className="table-card-head"><div><h3>Employment status</h3><p>Every status change is recorded with its reason.</p></div></div>
+      <div className="modal-form-grid">
+        <label>New status<select value={status} onChange={(event) => setStatus(event.target.value as ApiStaffEmploymentStatus)}>
+          <option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option>
+        </select></label>
+        <label className="modal-form-wide">Reason<textarea value={statusReason} onChange={(event) => setStatusReason(event.target.value)} maxLength={1000} rows={3} required /></label>
+        <div className="modal-form-wide"><Button type="button" variant="outline" loading={saving} onClick={() => void changeStatus()}>Apply status change</Button></div>
+      </div>
+    </Card>}
+  </div>
+}
+
+function ContractsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void }) {
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await admissionsApi.addStaffContract(detail.profile.id, {
+        contractType: String(form.get('contractType')).trim(),
+        reference: String(form.get('reference')).trim(),
+        startsOn: String(form.get('startsOn')),
+        endsOn: String(form.get('endsOn')) || undefined,
+        notes: String(form.get('notes')).trim() || undefined,
+      })
+      toast.success('Contract recorded.')
+      event.currentTarget.reset()
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Contract could not be saved.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  const closeContract = async (id: string) => {
+    try {
+      await admissionsApi.closeStaffContract(id)
+      toast.success('Contract closed.')
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Contract could not be closed.'))
+    }
+  }
+  return <div className="staff-profile-grid">
+    {canManage && <Card><div className="table-card-head"><div><h3>Record contract or renewal</h3><p>Keep previous contracts for a complete employment history.</p></div></div>
+      <form className="modal-form-grid" onSubmit={(event) => void submit(event)}>
+        <label>Contract type<input name="contractType" maxLength={30} required placeholder="Permanent, fixed-term…" /></label>
+        <label>Reference<input name="reference" maxLength={80} required /></label>
+        <label>Starts on<input name="startsOn" type="date" required /></label>
+        <label>Ends on<input name="endsOn" type="date" /></label>
+        <label className="modal-form-wide">Notes<textarea name="notes" rows={2} maxLength={1000} /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving}>Save contract</Button></div>
+      </form>
+    </Card>}
+    <Card><div className="table-card-head"><div><h3>Contract history</h3><p>{detail.contracts.length} recorded contracts and renewals</p></div></div>
+      {detail.contracts.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Contract</th><th>Reference</th><th>Period</th><th>Status</th><th /></tr></thead>
+        <tbody>{detail.contracts.map((contract) => <tr key={contract.id}><td>{contract.contractType}</td><td>{contract.reference}</td><td>{formatDate(contract.startsOn)} – {formatDate(contract.endsOn)}</td><td><Badge tone={contract.status === 'ACTIVE' ? 'success' : 'neutral'}>{contract.status.toLowerCase()}</Badge></td>
+          <td>{canManage && contract.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => void closeContract(contract.id)}>Close</Button>}</td></tr>)}</tbody></table></div> : <Empty>No contracts recorded yet.</Empty>}
+    </Card>
+  </div>
+}
+
+function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void }) {
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await admissionsApi.addStaffQualification(detail.profile.id, {
+        credential: String(form.get('credential')).trim(),
+        awardingBody: String(form.get('awardingBody')).trim(),
+        credentialReference: String(form.get('credentialReference')).trim() || undefined,
+        awardedOn: String(form.get('awardedOn')) || undefined,
+        expiresOn: String(form.get('expiresOn')) || undefined,
+      })
+      toast.success('Credential added for verification.')
+      event.currentTarget.reset()
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Credential could not be saved.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  const decide = async (id: string, status: 'VERIFIED' | 'REJECTED', note: string) => {
+    try {
+      await admissionsApi.decideStaffQualification(id, status, note)
+      toast.success(`Credential ${status.toLowerCase()}.`)
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Credential decision could not be saved.'))
+    }
+  }
+  return <div className="staff-profile-grid">
+    {canManage && <Card><div className="table-card-head"><div><h3>Add qualification</h3><p>Credentials are pending until an authorized reviewer verifies them.</p></div></div>
+      <form className="modal-form-grid" onSubmit={(event) => void submit(event)}>
+        <label>Credential<input name="credential" maxLength={150} required placeholder="Degree, license, certificate" /></label>
+        <label>Awarding body<input name="awardingBody" maxLength={150} required /></label>
+        <label>Credential reference<input name="credentialReference" maxLength={100} /></label>
+        <label>Awarded on<input name="awardedOn" type="date" /></label>
+        <label>Expires on<input name="expiresOn" type="date" /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving}>Add credential</Button></div>
+      </form>
+    </Card>}
+    <Card><div className="table-card-head"><div><h3>Qualifications and verification</h3><p>{detail.qualifications.length} credentials</p></div></div>
+      {detail.qualifications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Credential</th><th>Awarding body</th><th>Validity</th><th>Verification</th><th /></tr></thead><tbody>
+        {detail.qualifications.map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
+          {canManage && credential.verificationStatus === 'PENDING' && <div className="student-row-actions"><Button type="button" size="sm" onClick={() => void decide(credential.id, 'VERIFIED', 'Verified by authorized staff')}>Verify</Button><Button type="button" size="sm" variant="outline" onClick={() => { const note = window.prompt('Reason for rejecting this credential:'); if (note?.trim()) void decide(credential.id, 'REJECTED', note.trim()) }}>Reject</Button></div>}
+        </td></tr>)}</tbody></table></div> : <Empty>No qualifications recorded yet.</Empty>}
+    </Card>
+  </div>
+}
+
+function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void }) {
+  const currentYear = new Date().getFullYear()
+  const [saving, setSaving] = useState(false)
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({})
+  const balance = detail.leaveBalances.find((entry) => entry.leaveYear === currentYear)
+  const submitBalance = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await admissionsApi.setStaffLeaveBalance(detail.profile.id, {
+        leaveYear: currentYear,
+        annualAllowanceDays: Number(form.get('annualAllowanceDays')),
+        carryOverDays: Number(form.get('carryOverDays')),
+      })
+      toast.success(`Leave balance updated for ${currentYear}.`)
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Leave balance could not be updated.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  const submitRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await admissionsApi.createStaffLeaveRequest(detail.profile.id, {
+        leaveType: String(form.get('leaveType')),
+        startsOn: String(form.get('startsOn')),
+        endsOn: String(form.get('endsOn')),
+        requestedDays: Number(form.get('requestedDays')),
+        reason: String(form.get('reason')).trim(),
+      })
+      toast.success('Leave request submitted for approval.')
+      event.currentTarget.reset()
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Leave request could not be submitted.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  const decide = async (request: ApiStaffLeaveRequest, status: 'APPROVED' | 'REJECTED') => {
+    const note = decisionNotes[request.id]?.trim()
+    if (!note) {
+      toast.error('Enter a decision note before approving or rejecting the request.')
+      return
+    }
+    try {
+      await admissionsApi.decideStaffLeaveRequest(request.id, status, note)
+      toast.success(`Leave request ${status.toLowerCase()}.`)
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Leave request decision could not be saved.'))
+    }
+  }
+  return <div className="staff-profile-grid">
+    {canManage && <Card><div className="table-card-head"><div><h3>{currentYear} leave balance</h3><p>Set annual allowance and eligible carry-over days.</p></div></div>
+      <form className="modal-form-grid" onSubmit={(event) => void submitBalance(event)}>
+        <label>Annual allowance (days)<input name="annualAllowanceDays" type="number" min="0" step="0.5" defaultValue={balance?.annualAllowanceDays ?? 21} required /></label>
+        <label>Carry-over (days)<input name="carryOverDays" type="number" min="0" step="0.5" defaultValue={balance?.carryOverDays ?? 0} required /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving}>Save balance</Button></div>
+      </form>
+    </Card>}
+    <Card><div className="table-card-head"><div><h3>Balance summary</h3><p>Approved leave is deducted from the configured balance.</p></div></div>
+      {detail.leaveBalances.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Year</th><th>Allowance</th><th>Carry-over</th><th>Used</th><th>Available</th></tr></thead><tbody>
+        {detail.leaveBalances.map((entry) => <tr key={entry.id}><td>{entry.leaveYear}</td><td>{entry.annualAllowanceDays}</td><td>{entry.carryOverDays}</td><td>{entry.usedDays}</td><td><strong>{entry.availableDays}</strong></td></tr>)}</tbody></table></div> : <Empty>No leave balances configured.</Empty>}
+    </Card>
+    {canManage && <Card><div className="table-card-head"><div><h3>Submit leave request</h3><p>Requests are validated for dates, overlap, and configured balance.</p></div></div>
+      <form className="modal-form-grid" onSubmit={(event) => void submitRequest(event)}>
+        <label>Leave category<select name="leaveType"><option value="ANNUAL">Annual</option><option value="SICK">Sick</option><option value="MATERNITY">Maternity</option><option value="PATERNITY">Paternity</option><option value="COMPASSIONATE">Compassionate</option><option value="OTHER">Other</option></select></label>
+        <label>Requested days<input name="requestedDays" type="number" min="0.5" step="0.5" required /></label>
+        <label>Starts on<input name="startsOn" type="date" required /></label>
+        <label>Ends on<input name="endsOn" type="date" required /></label>
+        <label className="modal-form-wide">Reason<textarea name="reason" maxLength={1000} rows={2} required /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving}>Submit request</Button></div>
+      </form>
+    </Card>}
+    <Card><div className="table-card-head"><div><h3>Leave request history</h3><p>{detail.leaveRequests.length} requests</p></div></div>
+      {detail.leaveRequests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision note</th></tr></thead><tbody>
+        {detail.leaveRequests.map((request) => <tr key={request.id}><td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td><Badge tone={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}>{request.status.toLowerCase()}</Badge></td><td>{request.decisionNote ?? '—'}</td></tr>)}</tbody></table></div> : <Empty>No leave requests recorded.</Empty>}
+    </Card>
+  </div>
+}
+
+function WorkloadSection({ detail, units, courses, periods, referencesReady, referencesLoading, canManage, onRefresh }: {
+  detail: ApiStaffDetail; units: ApiAcademicUnit[]; courses: ApiAcademicCourse[]; periods: ApiAcademicPeriod[]
+  referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onRefresh: () => void
+}) {
+  const [targetType, setTargetType] = useState<'unit' | 'course'>('unit')
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await admissionsApi.addStaffWorkload(detail.profile.id, {
+        assignmentTitle: String(form.get('assignmentTitle')).trim(),
+        ...(targetType === 'unit' ? { academicUnitId: String(form.get('academicUnitId')) } : { courseUnitId: String(form.get('courseUnitId')) }),
+        academicPeriodId: String(form.get('academicPeriodId')) || undefined,
+        workloadHours: Number(form.get('workloadHours')),
+        startsOn: String(form.get('startsOn')),
+        endsOn: String(form.get('endsOn')) || undefined,
+      })
+      toast.success('Workload assignment created.')
+      event.currentTarget.reset()
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Workload assignment could not be created.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  const endAssignment = async (id: string) => {
+    try {
+      await admissionsApi.endStaffWorkload(id)
+      toast.success('Workload assignment ended.')
+      onRefresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Workload assignment could not be ended.'))
+    }
+  }
+  return <div className="staff-profile-grid">
+    {canManage && <Card><div className="table-card-head"><div><h3>Plan workload</h3><p>Choose an existing academic unit or course and period; assignments are ID-linked.</p></div></div>
+      <form className="modal-form-grid" onSubmit={(event) => void submit(event)}>
+        <label>Assignment title<input name="assignmentTitle" maxLength={120} required /></label>
+        <label>Workload type<select value={targetType} onChange={(event) => setTargetType(event.target.value as 'unit' | 'course')}><option value="unit">Academic unit / service</option><option value="course">Course teaching</option></select></label>
+        {targetType === 'unit' ? <label>Academic unit<select name="academicUnitId" required disabled={!referencesReady || referencesLoading}><option value="">Select unit</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label> :
+          <label>Course<select name="courseUnitId" required disabled={!referencesReady || referencesLoading}><option value="">Select course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
+        <label>Academic period<select name="academicPeriodId" defaultValue="" disabled={!referencesReady || referencesLoading}><option value="">Not period-specific</option>{periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ').toLowerCase()}</option>)}</select></label>
+        <label>Hours<input name="workloadHours" type="number" min="0.01" step="0.25" required /></label>
+        <label>Starts on<input name="startsOn" type="date" required /></label>
+        <label>Ends on<input name="endsOn" type="date" /></label>
+        <div className="modal-form-wide"><Button type="submit" loading={saving} disabled={!referencesReady || referencesLoading}>Add assignment</Button></div>
+      </form>
+    </Card>}
+    <Card><div className="table-card-head"><div><h3>Planned workload</h3><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active assignments</p></div></div>
+      {detail.workloadAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Academic target</th><th>Period</th><th>Hours</th><th>Dates</th><th>Status</th><th /></tr></thead><tbody>
+        {detail.workloadAssignments.map((assignment) => <tr key={assignment.id}><td>{assignment.assignmentTitle}</td><td>{assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : assignment.academicUnitName ?? '—'}</td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.workloadHours}</td><td>{formatDate(assignment.startsOn)} – {formatDate(assignment.endsOn)}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'ended'}</Badge></td><td>{canManage && assignment.active && <Button type="button" size="sm" variant="outline" onClick={() => void endAssignment(assignment.id)}>End</Button>}</td></tr>)}</tbody></table></div> : <Empty>No workload assignments planned.</Empty>}
+    </Card>
+    <Card><div className="table-card-head"><div><h3>Current course-offering assignments</h3><p>Course offerings already assigned to this staff account.</p></div></div>
+      {detail.courseAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Course</th><th>Academic period</th><th>Programme</th><th>Cohort</th><th>Status</th></tr></thead><tbody>
+        {detail.courseAssignments.map((assignment) => <tr key={assignment.offeringId}><td><strong>{assignment.courseCode}</strong><small>{assignment.courseTitle}</small></td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.programmeId}</td><td>{assignment.cohort ?? '—'}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'inactive'}</Badge></td></tr>)}</tbody></table></div> : <Empty>No existing course offerings are assigned to this staff account.</Empty>}
+    </Card>
+  </div>
+}
+
+function HistorySection({ detail }: { detail: ApiStaffDetail }) {
+  return <div className="staff-profile-grid">
+    <Card><div className="table-card-head"><div><h3>Employment status history</h3><p>Reasoned account status transitions.</p></div></div>
+      {detail.statusHistory.length ? <ol className="student-status-timeline">{detail.statusHistory.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><strong>{statusLabel(entry.newStatus)}</strong><time>{new Date(entry.changedAt).toLocaleString()}</time><p>{entry.reason}</p></div></li>)}</ol> : <Empty>No employment status history.</Empty>}
+    </Card>
+    <Card><div className="table-card-head"><div><h3>Role changes</h3><p>Previous and current access roles with change reasons.</p></div></div>
+      {detail.roleHistory.length ? <ol className="student-status-timeline">{detail.roleHistory.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><strong>{entry.newRoles.join(', ') || 'No roles'}</strong><time>{new Date(entry.changedAt).toLocaleString()}</time><p>{entry.previousRoles.join(', ') || 'No roles'} → {entry.newRoles.join(', ') || 'No roles'}<br />{entry.reason}</p></div></li>)}</ol> : <Empty>No role changes recorded.</Empty>}
+    </Card>
+  </div>
+}
+
+function LeaveApprovals({ canManage }: { canManage: boolean }) {
+  const [requests, setRequests] = useState<ApiStaffLeaveRequest[]>([])
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setLoadError(null)
+    void admissionsApi.pendingStaffLeaveRequests()
+      .then((pending) => {
+        if (!active) return
+        setRequests(pending)
+      })
+      .catch((error) => {
+        if (!active) return
+        const message = errorMessage(error, 'Pending leave requests could not be loaded.')
+        setLoadError(message)
+        toast.error(message)
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const decide = async (request: ApiStaffLeaveRequest, status: 'APPROVED' | 'REJECTED') => {
+    const note = notes[request.id]?.trim()
+    if (!note) {
+      toast.error('A decision note is required.')
+      return
+    }
+    try {
+      await admissionsApi.decideStaffLeaveRequest(request.id, status, note)
+      toast.success(`Leave request ${status.toLowerCase()}.`)
+      setReloadKey((key) => key + 1)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Leave request decision could not be saved.'))
+    }
+  }
+
+  return <div className="staff-profile-workspace">
+    <div className="module-toolbar"><nav className="staff-workspace-nav" aria-label="Staff HR sections">
+      <Link to="/staff">Profiles</Link><Link className="active" to="/staff/leave">Leave approvals</Link>
+    </nav></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{requests.length} requests awaiting a decision</p></div></div>
+      {!canManage && <p className="application-details-empty">You can review requests, but your role cannot approve or reject them.</p>}
+      {loading ? <p className="application-details-empty">Loading leave requests…</p> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Staff member</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Decision</th></tr></thead><tbody>
+        {requests.map((request) => {
+          return <tr key={request.id}><td><Link to={`/staff/profile/${encodeURIComponent(request.staffAccountId)}`}><strong>{request.staffFirstName} {request.staffLastName}</strong></Link><small>{request.staffEmployeeNumber}</small></td>
+            <td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td>{request.reason}</td>
+            <td>{canManage ? <div className="staff-decision-controls"><input aria-label="Decision note" value={notes[request.id] ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Decision note" /><div className="student-row-actions"><Button type="button" size="sm" onClick={() => void decide(request, 'APPROVED')}>Approve</Button><Button type="button" size="sm" variant="outline" onClick={() => void decide(request, 'REJECTED')}>Reject</Button></div></div> : 'Awaiting decision'}</td>
+          </tr>
+        })}</tbody></table></div> : !loading && <Empty>No pending leave requests.</Empty>}
+    </Card>
+  </div>
+}
+
+function Modal({ title, description, children, footer, onClose }: {
+  title: string; description: string; children: ReactNode; footer: ReactNode; onClose: () => void
+}) {
+  return <ModalShell title={title} description={description} onClose={onClose} footer={footer}>{children}</ModalShell>
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="application-details-empty">{children}</p>
 }

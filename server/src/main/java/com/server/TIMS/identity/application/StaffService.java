@@ -1,5 +1,7 @@
 package com.server.TIMS.identity.application;
 
+import com.server.TIMS.academic.domain.AcademicUnit;
+import com.server.TIMS.academic.repository.AcademicUnitRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.api.StaffDtos;
 import com.server.TIMS.identity.domain.StaffEmploymentStatus;
@@ -8,6 +10,7 @@ import com.server.TIMS.identity.domain.StaffStatusHistory;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
+import com.server.TIMS.identity.repository.StaffRoleHistoryRepository;
 import com.server.TIMS.identity.repository.StaffStatusHistoryRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
@@ -28,17 +31,25 @@ public class StaffService {
     private final UserAccountRepository users;
     private final StaffProfileRepository profiles;
     private final StaffStatusHistoryRepository history;
+    private final StaffRoleHistoryRepository roleHistory;
     private final RoleRepository roles;
+    private final AcademicUnitRepository academicUnits;
+    private final AccountSecurityService accountSecurity;
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
 
     public StaffService(UserAccountRepository users, StaffProfileRepository profiles,
-                        StaffStatusHistoryRepository history, RoleRepository roles,
+                        StaffStatusHistoryRepository history, StaffRoleHistoryRepository roleHistory,
+                        RoleRepository roles, AcademicUnitRepository academicUnits,
+                        AccountSecurityService accountSecurity,
                         PasswordEncoder passwordEncoder, AuditService audit) {
         this.users = users;
         this.profiles = profiles;
         this.history = history;
+        this.roleHistory = roleHistory;
         this.roles = roles;
+        this.academicUnits = academicUnits;
+        this.accountSecurity = accountSecurity;
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
     }
@@ -60,18 +71,24 @@ public class StaffService {
         if (profiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(request.employeeNumber().trim(), institutionId).isPresent()) {
             throw new IllegalArgumentException("Employee number is already in use");
         }
+        AcademicUnit primaryUnit = findPrimaryUnit(request.primaryAcademicUnitId(), institutionId);
         UserAccount user = new UserAccount(email, passwordEncoder.encode(UUID.randomUUID().toString()),
             request.firstName().trim(), request.lastName().trim(), institutionId);
         user.invite();
         user.assignInstitutionId(institutionId);
-        replaceRoles(user, request.roleNames());
+        List<String> assignedRoles = replaceRoles(user, request.roleNames());
         users.save(user);
         StaffProfile profile = new StaffProfile(user.getId(), request.employeeNumber().trim(),
-            request.jobTitle().trim(), clean(request.department()), request.employmentType().trim(),
+            request.jobTitle().trim(), primaryUnit == null ? clean(request.department()) : primaryUnit.getName(),
+            request.employmentType().trim(),
             request.startDate(), clean(request.phone()));
+        profile.assignAcademicUnit(primaryUnit == null ? null : primaryUnit.getId(),
+            primaryUnit == null ? clean(request.department()) : primaryUnit.getName());
         profile.assignInstitutionId(institutionId);
         profiles.save(profile);
         recordHistory(profile, null, StaffEmploymentStatus.ACTIVE, "Staff account created", actorId, institutionId);
+        recordRoleHistory(user.getId(), List.of(), assignedRoles, "Staff account created", actorId, institutionId);
+        accountSecurity.resendStaffInvitation(user.getId(), actorId);
         audit.record(actorId, "CREATE", "STAFF_ACCOUNT", user.getId().toString(), "Staff account and profile created");
         return toResponse(user, institutionId);
     }
@@ -84,9 +101,21 @@ public class StaffService {
             .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
         StaffProfile profile = profiles.findByAccountIdAndInstitutionIdForUpdate(accountId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
-        profile.update(request.jobTitle().trim(), clean(request.department()),
+        AcademicUnit primaryUnit = findPrimaryUnit(request.primaryAcademicUnitId(), institutionId);
+        profile.update(request.jobTitle().trim(), primaryUnit == null ? clean(request.department()) : primaryUnit.getName(),
             request.employmentType().trim(), profile.getEndDate(), clean(request.phone()));
-        replaceRoles(user, request.roleNames());
+        profile.assignAcademicUnit(primaryUnit == null ? null : primaryUnit.getId(),
+            primaryUnit == null ? clean(request.department()) : primaryUnit.getName());
+        if (request.roleNames() != null) {
+            List<String> before = user.getRoles().stream().map(role -> role.getName()).sorted().toList();
+            List<String> after = replaceRoles(user, request.roleNames());
+            if (!before.equals(after)) {
+                if (request.roleChangeReason() == null || request.roleChangeReason().isBlank()) {
+                    throw new IllegalArgumentException("A reason is required when changing staff roles");
+                }
+                recordRoleHistory(accountId, before, after, request.roleChangeReason().trim(), actorId, institutionId);
+            }
+        }
         users.save(user);
         audit.record(actorId, "UPDATE", "STAFF_ACCOUNT", accountId.toString(), "Staff profile or roles updated");
         return toResponse(user, institutionId);
@@ -109,7 +138,8 @@ public class StaffService {
         profile.changeEmploymentStatus(request.status(), request.endDate());
         if (request.status() == StaffEmploymentStatus.TERMINATED) {
             user.deactivate();
-        } else if (request.status() == StaffEmploymentStatus.ACTIVE && !user.isActive()) {
+        } else if (request.status() == StaffEmploymentStatus.ACTIVE && !user.isActive()
+            && user.isEmailVerified()) {
             user.reactivate(passwordEncoder.encode(UUID.randomUUID().toString()));
         }
         users.save(user);
@@ -129,29 +159,67 @@ public class StaffService {
                 row.getNewStatus(), row.getReason(), row.getActorUserId(), row.getChangedAt())).toList();
     }
 
-    private void replaceRoles(UserAccount user, List<String> roleNames) {
+    @Transactional(readOnly = true)
+    public StaffDtos.Response profile(UUID accountId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount user = users.findByIdAndInstitutionId(accountId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
+        return toResponse(user, institutionId);
+    }
+
+    public void resendInvitation(UUID accountId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        profiles.findByAccountIdAndInstitutionId(accountId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
+        accountSecurity.resendStaffInvitation(accountId, actorId);
+    }
+
+    private List<String> replaceRoles(UserAccount user, List<String> roleNames) {
         if (roleNames == null || roleNames.isEmpty()) throw new IllegalArgumentException("At least one role is required");
-        var selected = new HashSet<>(roleNames);
+        var selected = new HashSet<String>();
+        for (String roleName : roleNames) {
+            if (roleName == null || roleName.isBlank()) throw new IllegalArgumentException("Role name is required");
+            selected.add(roleName.trim().toUpperCase().replace(' ', '_'));
+        }
         if (selected.size() != roleNames.size()) throw new IllegalArgumentException("Role names must be unique");
         user.getRoles().clear();
         for (String roleName : selected) {
-            if (roleName == null || roleName.isBlank()) throw new IllegalArgumentException("Role name is required");
-            String normalized = roleName.trim();
-            var role = roles.findById(normalized);
-            if (role.isEmpty()) role = roles.findById(normalized.toUpperCase().replace(' ', '_'));
+            var role = roles.findById(roleName);
             if (role.isEmpty()) throw new IllegalArgumentException("Role not found: " + roleName);
             user.getRoles().add(role.get());
         }
+        return selected.stream().sorted().toList();
     }
 
     private StaffDtos.Response toResponse(UserAccount user, UUID institutionId) {
         StaffProfile profile = profiles.findByAccountIdAndInstitutionId(user.getId(), institutionId)
             .orElseThrow(() -> new IllegalStateException("Staff account has no staff profile"));
+        String unitName = profile.getPrimaryAcademicUnitId() == null ? null
+            : academicUnits.findByIdAndInstitutionId(profile.getPrimaryAcademicUnitId(), institutionId)
+                .map(AcademicUnit::getName).orElse(null);
         return new StaffDtos.Response(user.getId(), profile.getEmployeeNumber(), user.getEmail(),
             user.getFirstName(), user.getLastName(), profile.getJobTitle(), profile.getDepartment(),
             profile.getEmploymentType(), profile.getEmploymentStatus(), profile.getStartDate(),
-            profile.getEndDate(), profile.getPhone(), user.isActive(),
+            profile.getEndDate(), profile.getPhone(), user.isActive(), user.isEmailVerified(),
+            user.isActive() ? "ACTIVE" : user.isEmailVerified() ? "DEACTIVATED" : "INVITATION_PENDING",
+            profile.getPrimaryAcademicUnitId(), unitName,
             user.getRoles().stream().map(role -> role.getName()).sorted().toList());
+    }
+
+    private AcademicUnit findPrimaryUnit(UUID unitId, UUID institutionId) {
+        if (unitId == null) return null;
+        return academicUnits.findByIdAndInstitutionId(unitId, institutionId)
+            .filter(AcademicUnit::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Primary academic unit is unavailable"));
+    }
+
+    private void recordRoleHistory(UUID accountId, List<String> previous, List<String> next,
+                                  String reason, UUID actorId, UUID institutionId) {
+        var event = new com.server.TIMS.identity.domain.StaffRoleHistory(accountId,
+            String.join(",", previous), String.join(",", next), reason, actorId);
+        event.assignInstitutionId(institutionId);
+        roleHistory.save(event);
     }
 
     private void recordHistory(StaffProfile profile, StaffEmploymentStatus previous,

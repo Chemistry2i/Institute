@@ -87,6 +87,23 @@ public class AccountSecurityService {
     }
 
     @Transactional
+    public void resendStaffInvitation(UUID accountId, UUID actorId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount user = users.findByIdAndInstitutionId(accountId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
+        if (user.isActive() || user.isEmailVerified()) {
+            throw new IllegalArgumentException("Only accounts awaiting activation can receive a new invitation");
+        }
+        String activationToken = issueToken(user, AuthActionPurpose.ACCOUNT_ACTIVATION, Duration.ofHours(24));
+        send(user.getEmail(), "Activate your TIMS account",
+            "Hello " + user.getFirstName() + ",\n\nActivate your TIMS account by setting a password using this link:\n"
+                + frontendBaseUrl + "/activate?token=" + activationToken
+                + "\n\nThis link expires in 24 hours. If you did not expect this invitation, contact your institution administrator.");
+        auditService.record(actorId, "ACCOUNT_INVITE_RESENT", "USER_ACCOUNT", user.getId().toString(),
+            "Staff activation invitation resent");
+    }
+
+    @Transactional
     public void activateAccount(AuthDtos.ActivationRequest request) {
         validatePassword(request.password());
         AuthActionToken token = usableToken(request.token(), AuthActionPurpose.ACCOUNT_ACTIVATION);

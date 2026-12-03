@@ -62,13 +62,13 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ### 3. Staff HR UI
 
-- [ ] Staff profile detail page
-- [ ] Employment contract and contract-renewal management
-- [ ] Qualification and credential verification
-- [ ] Leave balances and leave request approvals
-- [ ] Teaching/service workload planning
-- [ ] Staff account invitation/activation status
-- [ ] Role change history and deactivation reason history
+- [x] Staff profile detail page
+- [x] Employment contract and contract-renewal management
+- [x] Qualification and credential verification
+- [x] Leave balances and leave request approvals
+- [x] Teaching/service workload planning
+- [x] Staff account invitation/activation status
+- [x] Role change history and deactivation reason history
 
 ### 4. Permission and role administration
 

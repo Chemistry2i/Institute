@@ -32,6 +32,10 @@ public class StaffProfile extends InstitutionScopedEntity {
     @Column(length = 100)
     private String department;
 
+    @Column(name = "primary_academic_unit_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID primaryAcademicUnitId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "employment_status", nullable = false, length = 20)
     private StaffEmploymentStatus employmentStatus = StaffEmploymentStatus.ACTIVE;
@@ -65,6 +69,7 @@ public class StaffProfile extends InstitutionScopedEntity {
     public String getEmployeeNumber() { return employeeNumber; }
     public String getJobTitle() { return jobTitle; }
     public String getDepartment() { return department; }
+    public UUID getPrimaryAcademicUnitId() { return primaryAcademicUnitId; }
     public StaffEmploymentStatus getEmploymentStatus() { return employmentStatus; }
     public String getEmploymentType() { return employmentType; }
     public LocalDate getStartDate() { return startDate; }
@@ -77,6 +82,11 @@ public class StaffProfile extends InstitutionScopedEntity {
         this.employmentType = employmentType;
         this.endDate = endDate;
         this.phone = phone;
+    }
+
+    public void assignAcademicUnit(UUID academicUnitId, String departmentName) {
+        this.primaryAcademicUnitId = academicUnitId;
+        this.department = departmentName;
     }
 
     public void changeEmploymentStatus(StaffEmploymentStatus status, LocalDate endDate) {
