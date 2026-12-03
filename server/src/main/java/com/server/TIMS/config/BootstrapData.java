@@ -88,6 +88,10 @@ public class BootstrapData {
             Map.entry("internship:supervise", "Review assigned placements and supervise assigned research projects"),
             Map.entry("internship:ethics", "Review ethics submissions and decisions for research projects"),
             Map.entry("student:self:internship:write", "Submit internship requests, logbook entries, and research proposals"),
+            Map.entry("welfare:read", "Read confidential institution-wide student welfare cases"),
+            Map.entry("welfare:manage", "Manage confidential welfare cases, appointments, referrals, and follow-ups"),
+            Map.entry("welfare:assigned:read", "Read and update welfare cases assigned to the authenticated support worker"),
+            Map.entry("student:self:welfare:write", "Submit confidential welfare requests and appointment requests"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -139,7 +143,7 @@ public class BootstrapData {
         Role classTutor = roles.findById("CLASS_TUTOR")
             .orElseGet(() -> roles.save(new Role("CLASS_TUTOR", "Assigned tutor groups and students")));
         classTutor.getPermissions().addAll(permissions.findAllById(
-            java.util.List.of("teaching:tutor:self:read", "teaching:tutor:self:write")));
+            java.util.List.of("teaching:tutor:self:read", "teaching:tutor:self:write", "welfare:assigned:read")));
         roles.save(classTutor);
 
         Role student = roles.findById("STUDENT")
@@ -151,6 +155,7 @@ public class BootstrapData {
                 "student:sponsor:self:manage",
                 "student:self:accommodation:write",
                 "student:self:internship:write",
+                "student:self:welfare:write",
                 "finance:self:read", "documents:self:request", "communications:self:preferences")));
         roles.save(student);
 
@@ -160,6 +165,12 @@ public class BootstrapData {
             "internship:read", "internship:manage", "internship:review", "internship:supervise",
             "internship:ethics", "student:read", "academic:read")));
         roles.save(internshipCoordinator);
+
+        Role welfareOfficer = roles.findById("WELFARE_OFFICER")
+            .orElseGet(() -> roles.save(new Role("WELFARE_OFFICER", "Confidential student welfare case coordination")));
+        welfareOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "welfare:read", "welfare:manage", "student:read")));
+        roles.save(welfareOfficer);
 
         Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));

@@ -55,6 +55,9 @@ const permissionLabels: Record<Permission, string> = {
   'internship.ethics': 'Review research ethics submissions and decisions',
   'student:self:internship:write': 'Submit internship requests, logbooks, and research proposals',
   'welfare.view': 'Manage restricted student support',
+  'welfare.manage': 'Manage confidential welfare cases, appointments, referrals, and follow-ups',
+  'welfare.assigned': 'View and update welfare cases assigned to you',
+  'student:self:welfare:write': 'Submit confidential welfare and appointment requests',
   'graduation.view': 'Manage graduation and alumni',
   'communications.view': 'Manage institutional communications',
   'communications.read': 'Read notification delivery records',
@@ -89,6 +92,9 @@ const allPermissions = [...navigationItems, ...adminNavigationItems,
   { label: 'Supervise assigned internships and research', href: '/internship/placements', icon: UsersRound, permission: 'internship.supervise' as const },
   { label: 'Review research ethics decisions', href: '/internship/research', icon: ShieldCheck, permission: 'internship.ethics' as const },
   { label: 'Submit student internship and research work', href: '/student/internship', icon: FileText, permission: 'student:self:internship:write' as const },
+  { label: 'Manage confidential welfare support', href: '/welfare', icon: UsersRound, permission: 'welfare.manage' as const },
+  { label: 'Access assigned welfare cases', href: '/welfare/cases', icon: ShieldCheck, permission: 'welfare.assigned' as const },
+  { label: 'Submit student welfare requests', href: '/student/welfare', icon: FileText, permission: 'student:self:welfare:write' as const },
 ]
 
 export function UsersRolesPage() {

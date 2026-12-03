@@ -7,6 +7,7 @@ import {
   ClipboardList,
   CreditCard,
   GraduationCap,
+  HeartHandshake,
   Landmark,
   LayoutDashboard,
   Library,
@@ -72,6 +73,9 @@ export type Permission =
   | 'internship.ethics'
   | 'student:self:internship:write'
   | 'welfare.view'
+  | 'welfare.manage'
+  | 'welfare.assigned'
+  | 'student:self:welfare:write'
   | 'graduation.view'
   | 'communications.view'
   | 'communications.read'
@@ -226,6 +230,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'My learning', href: '/student/learning', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My accommodation', href: '/student/accommodation', icon: Building2, permission: 'student:self:read' },
   { label: 'My internship & research', href: '/student/internship', icon: GraduationCap, permission: 'student:self:read' },
+  { label: 'My welfare requests', href: '/student/welfare', icon: HeartHandshake, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
@@ -528,7 +533,7 @@ export const roles: RoleTemplate[] = [
     permissions: ['dashboard.view', 'student:self:read', 'student:self:learning:write',
       'documents:self:request', 'student:self:profile:read', 'student:self:profile:write',
       'communications:self:preferences', 'student:sponsor:self:manage', 'student:self:accommodation:write',
-      'student:self:internship:write'],
+      'student:self:internship:write', 'student:self:welfare:write'],
   },
 ]
 
@@ -549,10 +554,10 @@ roles.push(
   { name: 'Accommodation Officer', shortName: 'HA', description: 'Residence inventory, housing applications, allocations, check-in, and maintenance.', color: '#9A3412', permissions: ['dashboard.view', 'students.view', 'accommodation.view', 'accommodation.write', 'accommodation.manage', 'academics.view', 'reports.view'] },
   { name: 'Internship Coordinator', shortName: 'IC', description: 'Coordinate placements, host organizations, supervisors, logbooks, ethics review, and research milestones.', color: '#6D28D9', permissions: ['dashboard.view', 'students.view', 'academics.view', 'internship.view', 'internship.manage', 'internship.review', 'internship.supervise', 'internship.ethics', 'reports.view'] },
   { name: 'Quality Assurance Officer', shortName: 'QA', description: 'Evaluations, programme reviews, surveys, and improvement actions.', color: '#4338CA', permissions: ['dashboard.view', 'academics.view', 'quality.view', 'reports.view'] },
-  { name: 'Welfare Officer', shortName: 'WO', description: 'Restricted student support appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'reports.view'] },
+  { name: 'Welfare Officer', shortName: 'WO', description: 'Manage confidential student support cases, appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'welfare.manage', 'reports.view'] },
   { name: 'Procurement Officer', shortName: 'PO', description: 'Suppliers, requisitions, stock movements, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'reports.view'] },
   { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'reports.view', 'audit.read'] },
-  { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and support referrals.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'welfare.view'] },
+  { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and assigned welfare follow-up.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'welfare.view', 'welfare.assigned'] },
   { name: 'Parent / Sponsor', shortName: 'PS', description: 'Read-only access to students who have explicitly consented to share.', color: '#64748B', permissions: ['dashboard.view', 'student:sponsor:self:read'] },
 )
 

@@ -482,6 +482,45 @@ export type ApiInternshipOverview = {
   activePlacements:number; studentsInPlacement:number; pendingPlacementReviews:number
   pendingLogbookReviews:number; pendingResearchReviews:number; ethicsReviews:number; activeResearchProjects:number
 }
+export type ApiWelfareCaseCategory =
+  'ACADEMIC'|'FINANCIAL'|'HEALTH'|'COUNSELLING'|'DISABILITY'|'HOUSING'|'SAFETY'|'OTHER'
+export type ApiWelfarePriority = 'LOW'|'NORMAL'|'HIGH'|'URGENT'
+export type ApiWelfareCaseStatus = 'OPEN'|'IN_PROGRESS'|'ON_HOLD'|'RESOLVED'|'CLOSED'
+export type ApiWelfareCase = {
+  id:string;reference:string;studentId:string;studentNumber:string;studentName:string;title:string
+  category:ApiWelfareCaseCategory;priority:ApiWelfarePriority;status:ApiWelfareCaseStatus
+  studentDescription:string;internalNotes:string;resolutionNote:string|null
+  assignedStaffId:string|null;assignedStaffName:string|null;createdAt:string;updatedAt:string
+}
+export type ApiWelfareStudentCase = {
+  id:string;reference:string;title:string;category:ApiWelfareCaseCategory;priority:ApiWelfarePriority
+  status:ApiWelfareCaseStatus;description:string;createdAt:string;updatedAt:string
+}
+export type ApiWelfareStaff = { id:string;employeeNumber:string;name:string;jobTitle:string }
+export type ApiWelfareAppointmentStatus = 'REQUESTED'|'CONFIRMED'|'COMPLETED'|'CANCELLED'|'NO_SHOW'
+export type ApiWelfareAppointment = {
+  id:string;caseId:string;caseReference:string;studentId:string;studentNumber:string;studentName:string
+  appointmentType:string;startsAt:string;endsAt:string;staffAccountId:string|null;staffName:string|null
+  studentNote:string;staffNote:string;status:ApiWelfareAppointmentStatus;createdAt:string
+}
+export type ApiWelfareStudentAppointment = {
+  id:string;caseId:string;appointmentType:string;startsAt:string;endsAt:string
+  status:ApiWelfareAppointmentStatus;staffName:string|null
+}
+export type ApiWelfareReferralStatus = 'PENDING'|'ACCEPTED'|'COMPLETED'|'DECLINED'|'CANCELLED'
+export type ApiWelfareReferral = {
+  id:string;caseId:string;caseReference:string;studentNumber:string;studentName:string
+  serviceName:string;reason:string;resolutionNote:string;status:ApiWelfareReferralStatus;createdAt:string
+}
+export type ApiWelfareFollowUpStatus = 'OPEN'|'COMPLETED'|'CANCELLED'
+export type ApiWelfareFollowUp = {
+  id:string;caseId:string;caseReference:string;studentNumber:string;studentName:string
+  title:string;description:string;dueOn:string|null;assignedStaffId:string;assignedStaffName:string
+  status:ApiWelfareFollowUpStatus;completionNote:string;completedAt:string|null;createdAt:string
+}
+export type ApiWelfareOverview = {
+  openCases:number;urgentCases:number;upcomingAppointments:number;pendingReferrals:number;openFollowUps:number
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1633,6 +1672,88 @@ export const admissionsApi = {
     academicPeriodId:string;title:string;abstractText:string;proposalUrl?:string;ethicsRequired:boolean
   }) {
     return request<ApiResearchProject>('/internship/student/research',{method:'POST',body:JSON.stringify(payload)})
+  },
+  welfareOverview() {
+    return request<ApiWelfareOverview>('/welfare/overview')
+  },
+  welfareStaffOptions() {
+    return request<ApiWelfareStaff[]>('/welfare/staff')
+  },
+  welfareCases() {
+    return request<ApiWelfareCase[]>('/welfare/cases')
+  },
+  createWelfareCase(payload:{
+    studentId:string;title:string;category:ApiWelfareCaseCategory;priority:ApiWelfarePriority
+    studentDescription:string;internalNotes?:string;assignedStaffId?:string|null
+  }) {
+    return request<ApiWelfareCase>('/welfare/cases',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateWelfareCase(id:string,payload:{
+    studentId:string;title:string;category:ApiWelfareCaseCategory;priority:ApiWelfarePriority
+    studentDescription:string;internalNotes?:string;assignedStaffId?:string|null
+  }) {
+    return request<ApiWelfareCase>(`/welfare/cases/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  changeWelfareCaseStatus(id:string,status:ApiWelfareCaseStatus,resolutionNote?:string) {
+    return request<ApiWelfareCase>(`/welfare/cases/${encodeURIComponent(id)}/status`,
+      {method:'PATCH',body:JSON.stringify({status,resolutionNote})})
+  },
+  welfareAppointments() {
+    return request<ApiWelfareAppointment[]>('/welfare/appointments')
+  },
+  createWelfareAppointment(caseId:string,payload:{
+    appointmentType:string;startsAt:string;endsAt:string;studentNote?:string;staffAccountId?:string|null
+  }) {
+    return request<ApiWelfareAppointment>(`/welfare/cases/${encodeURIComponent(caseId)}/appointments`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateWelfareAppointment(id:string,payload:{
+    startsAt:string;endsAt:string;status:ApiWelfareAppointmentStatus;staffNote?:string;staffAccountId?:string|null
+  }) {
+    return request<ApiWelfareAppointment>(`/welfare/appointments/${encodeURIComponent(id)}`,
+      {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  welfareReferrals() {
+    return request<ApiWelfareReferral[]>('/welfare/referrals')
+  },
+  createWelfareReferral(caseId:string,payload:{serviceName:string;reason:string}) {
+    return request<ApiWelfareReferral>(`/welfare/cases/${encodeURIComponent(caseId)}/referrals`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateWelfareReferral(id:string,status:ApiWelfareReferralStatus,resolutionNote?:string) {
+    return request<ApiWelfareReferral>(`/welfare/referrals/${encodeURIComponent(id)}`,
+      {method:'PATCH',body:JSON.stringify({status,resolutionNote})})
+  },
+  welfareFollowUps() {
+    return request<ApiWelfareFollowUp[]>('/welfare/follow-ups')
+  },
+  createWelfareFollowUp(caseId:string,payload:{
+    title:string;description:string;dueOn?:string;assignedStaffId?:string
+  }) {
+    return request<ApiWelfareFollowUp>(`/welfare/cases/${encodeURIComponent(caseId)}/follow-ups`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateWelfareFollowUp(id:string,status:ApiWelfareFollowUpStatus,completionNote?:string) {
+    return request<ApiWelfareFollowUp>(`/welfare/follow-ups/${encodeURIComponent(id)}`,
+      {method:'PATCH',body:JSON.stringify({status,completionNote})})
+  },
+  studentWelfareCases() {
+    return request<ApiWelfareStudentCase[]>('/welfare/student/cases')
+  },
+  createStudentWelfareCase(payload:{
+    title:string;category:ApiWelfareCaseCategory;description:string
+  }) {
+    return request<ApiWelfareStudentCase>('/welfare/student/cases',{method:'POST',body:JSON.stringify(payload)})
+  },
+  studentWelfareAppointments(caseId:string) {
+    return request<ApiWelfareStudentAppointment[]>(`/welfare/student/cases/${encodeURIComponent(caseId)}/appointments`)
+  },
+  requestStudentWelfareAppointment(caseId:string,payload:{
+    appointmentType:string;startsAt:string;endsAt:string;studentNote?:string
+  }) {
+    return request<ApiWelfareStudentAppointment>(`/welfare/student/cases/${encodeURIComponent(caseId)}/appointments`,
+      {method:'POST',body:JSON.stringify(payload)})
   },
   createOperationalRecord(path: string, payload: {
     reference:string

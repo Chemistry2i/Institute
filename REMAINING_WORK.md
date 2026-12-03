@@ -51,7 +51,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Learning resources and assignments
 - [x] Accommodation and residence allocation
 - [x] Internship and research placement
-- [ ] Student welfare cases
+- [x] Student welfare cases
 - [ ] Graduation and alumni operations
 - [ ] Quality assurance evaluations and reviews
 - [ ] Procurement and inventory
@@ -263,7 +263,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 3. Staff contracts, leave, credentials, workload, and staff account activation history
 4. Permission administration UI, audited role assignment history, and privileged-role approval
 5. Jobs/import/notification operations page with durable job and delivery APIs
-6. Persistent domain workflows for scholarships, accommodation, welfare, internship, quality, and procurement
+6. Persistent domain workflows for scholarships, accommodation, internship, quality, and procurement
 7. Real notification delivery providers, templates, preferences, and scheduling
 9. Finance provider callbacks, library fine integration, and report reconciliation
 10. Scheduled reports/exports, then digital-signature and document-verification integration
