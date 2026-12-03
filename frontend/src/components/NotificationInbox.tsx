@@ -59,7 +59,7 @@ export function NotificationInboxPage() {
 
   const unreadCount = notifications.filter((notification) => !notification.readAt).length
   return <Card className="module-table-card">
-    <div className="card-header">
+    <div className="card-header notification-inbox-header">
       <div><h2>My notifications</h2>
         <p>{unreadCount} unread · Only notifications addressed to your account are shown.</p>
       </div>

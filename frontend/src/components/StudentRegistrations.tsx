@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, ClipboardList } from 'lucide-react'
 import { admissionsApi, type ApiStudentRegistrationHistory, type ApiStudentRegistrationOption } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, EmptyState, Skeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, EmptyState, Skeleton } from './ui'
 
 const statusDetails: Record<ApiStudentRegistrationHistory['status'], {
   label: string
@@ -125,7 +125,7 @@ export function StudentRegistrationsPage() {
             </select>
           </label>
           <p className="settings-footnote">Adds take effect immediately after server-side eligibility, prerequisite, credit-load, and capacity checks. Drop requests remain pending until reviewed by staff.</p>
-        </div> : <p className="settings-footnote">No open course offerings are currently available for your programme and registration history.</p>}
+        </div> : <EmptyNotice>No open course offerings are currently available for your programme and registration history.</EmptyNotice>}
         {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
         {success && <p className="settings-form-message" role="status">{success}</p>}
         {options.length > 0 && <div className="settings-actions">

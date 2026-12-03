@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { moduleRows } from '../data'
 import { demoDataChangedEvent, readModuleRows } from '../demo-store'
-import { Card } from './ui'
+import { Card, EmptyNotice } from './ui'
 
 type OverviewChartProfile = {
   title: string
@@ -69,7 +69,7 @@ export function ModuleOverviewCharts({ path }: { path: string }) {
     </Card>
     <Card className="module-overview-chart-card">
       <div className="card-header"><div><h2>Work queue status</h2><p>{statusTotal} preview records by current state</p></div></div>
-      {statusData.length > 0 ? <div className="module-overview-status-chart"><div className="module-overview-donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={statusData} dataKey="value" nameKey="name" innerRadius={47} outerRadius={69} paddingAngle={3} stroke="none">{statusData.map((item, index) => <Cell key={item.name} fill={chartColors[index % chartColors.length]} />)}</Pie><Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 11 }} /></PieChart></ResponsiveContainer><div className="module-overview-donut-center"><strong>{statusTotal}</strong><span>records</span></div></div><div className="module-overview-legend">{statusData.map((item, index) => <div key={item.name}><span><i style={{ background: chartColors[index % chartColors.length] }} />{item.name}</span><strong>{item.value}</strong></div>)}</div></div> : <p className="settings-muted-copy">No queue status data available.</p>}
+      {statusData.length > 0 ? <div className="module-overview-status-chart"><div className="module-overview-donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={statusData} dataKey="value" nameKey="name" innerRadius={47} outerRadius={69} paddingAngle={3} stroke="none">{statusData.map((item, index) => <Cell key={item.name} fill={chartColors[index % chartColors.length]} />)}</Pie><Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 11 }} /></PieChart></ResponsiveContainer><div className="module-overview-donut-center"><strong>{statusTotal}</strong><span>records</span></div></div><div className="module-overview-legend">{statusData.map((item, index) => <div key={item.name}><span><i style={{ background: chartColors[index % chartColors.length] }} />{item.name}</span><strong>{item.value}</strong></div>)}</div></div> : <EmptyNotice>No queue status data available.</EmptyNotice>}
     </Card>
   </section>
 }

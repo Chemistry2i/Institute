@@ -9,7 +9,7 @@ import {
   type ApiNotificationTemplate,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, EmptyState, ErrorState } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyState, ErrorState } from './ui'
 
 const automaticVariables = new Set(['firstName', 'lastName', 'email'])
 
@@ -161,7 +161,7 @@ export function CommunicationCampaigns({ templates }: { templates: ApiNotificati
       'Campaign scheduled.')
   }
 
-  if (loading) return <Card role="status"><p className="application-details-empty">Loading communication campaigns…</p></Card>
+  if (loading) return <Card><ContentSkeleton label="Loading communication campaigns" /></Card>
   if (error) return <ErrorState title="Campaigns unavailable" description={error}
     onRetry={() => setReloadKey((key) => key + 1)} />
 

@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'placements' | 'supervisors' | 'logbooks' | 'research'
@@ -58,7 +58,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }
 
 function FormError({ children }: { children: ReactNode }) {
@@ -144,7 +144,7 @@ export function InternshipManagement() {
       </div>
     </div>
 
-    {loading ? <Card><p className="application-details-empty" role="status">Loading internship and research records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading internship overview" /> : <Card><ContentSkeleton label="Loading internship and research records" /></Card> :
       error ? <ErrorState title="Internship records unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <Overview overview={overview} placements={placements} projects={projects}
         logbooks={logbooks} onOpenPlacements={() => navigate('/internship/placements')} /> :
@@ -422,7 +422,7 @@ function PlacementDialog({ hosts, periods, onClose, onSaved }: {
     onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
       <Button type="submit" form="internship-placement-form" disabled={!studentId || loading || !activeHosts.length || !periods.length} loading={busy}>Create request</Button></>}>
     {error && <FormError>{error}</FormError>}
-    {loading && <p className="application-details-empty" role="status">Loading active students…</p>}
+    {loading && <ContentSkeleton compact label="Loading active students" />}
     {!activeHosts.length && <FormError>Add an active host organization before creating a placement.</FormError>}
     <form className="modal-form-grid" id="internship-placement-form" onSubmit={(event) => void submit(event)}>
       <label className="modal-form-wide">Search active students<input value={query} onChange={(event) => { setQuery(event.target.value); setStudentId('') }} placeholder="Name or student number" autoComplete="off" /></label>
@@ -641,7 +641,7 @@ function MilestoneDialog({ project, canManage, canSupervise, onClose }: {
   return <ModalShell title="Research milestones" description={`${project.reference} · ${project.title}`}
     onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
     {error && <FormError>{error}</FormError>}
-    {loading ? <p className="application-details-empty" role="status">Loading milestones…</p> :
+    {loading ? <ContentSkeleton compact label="Loading milestones" /> :
       rows.length ? <div className="internship-milestones">{rows.map((row) => <div className="internship-milestone" key={row.id}>
         <div><strong>{row.title}</strong><small>Due {new Date(`${row.dueOn}T00:00:00`).toLocaleDateString()}</small>
           {row.description && <small>{row.description}</small>}</div>
@@ -780,7 +780,7 @@ export function StudentInternshipPage() {
       <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>
     {error && <ErrorState title="Student workspace unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />}
-    {loading ? <Card><p className="application-details-empty" role="status">Loading your internship and research records…</p></Card> : <>
+    {loading ? <Card><ContentSkeleton label="Loading your internship and research records" /></Card> : <>
       <div className="student-internship-columns">
         <Card className="module-table-card"><div className="table-card-head"><div><h2>Request a placement</h2><p>Select an active host and your academic period.</p></div></div>
           {canSubmit && periods.length && hosts.length ? <form className="student-internship-form" onSubmit={(event) => void submitPlacement(event)}>

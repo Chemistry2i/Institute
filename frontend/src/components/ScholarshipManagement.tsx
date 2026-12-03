@@ -10,7 +10,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'awards' | 'applications' | 'sponsors' | 'renewals'
@@ -146,8 +146,8 @@ export function ScholarshipManagement() {
       <Button type="button" size="sm" variant="outline" disabled={referenceLoading} onClick={() => setReferenceReloadKey((key) => key + 1)}>Retry</Button>
     </div>}
     {canManage && section === 'applications' && !referenceError && !referenceLoading && !periods.length
-      && <div className="scholarship-reference-error" role="status">No active academic periods are configured. Applications cannot be submitted.</div>}
-    {loading ? <Card><p className="application-details-empty" role="status">Loading scholarship records…</p></Card> :
+      && <EmptyNotice>No active academic periods are configured. Applications cannot be submitted.</EmptyNotice>}
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading scholarship overview" /> : <Card><ContentSkeleton label="Loading scholarship records" /></Card> :
       error ? <ErrorState title="Scholarship records unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <Overview programs={programs} applications={applications} /> :
       section === 'awards' ? <Awards programs={programs} canManage={canManage} onEdit={(program) => setProgramModal(program)} onToggle={async (program) => {
@@ -359,8 +359,8 @@ function ApplicationModal({ programs, periods, renewalSource, onClose, onSaved }
     description={renewalSource ? `Renewal for ${renewalSource.studentName}; select a new academic period.` : 'Link the application to existing student, program, and academic-period records.'}
     onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="scholarship-application-form" loading={busy}>Submit application</Button></>}>
     {error && <p className="scholarship-form-error" role="alert">{error}</p>}
-    {!programs.length && <p className="scholarship-reference-error">There are no active programs within an open application window.</p>}
-    {!periods.length && <p className="scholarship-reference-error">No active academic periods are available.</p>}
+    {!programs.length && <EmptyNotice>There are no active programs within an open application window.</EmptyNotice>}
+    {!periods.length && <EmptyNotice>No active academic periods are available.</EmptyNotice>}
     <form className="modal-form-grid" id="scholarship-application-form" onSubmit={(event) => void submit(event)}>
       <label className="modal-form-wide">Student <StudentPicker initial={student} onSelect={setStudent} /></label>
       <label>Scholarship program
@@ -401,11 +401,11 @@ function StudentPicker({ initial, onSelect }: { initial: StudentOption | null; o
   return <div className="scholarship-student-picker">
     {initial ? <div className="scholarship-selected-student"><span><strong>{initial.name}</strong><small>{initial.studentNumber}</small></span><Button type="button" variant="ghost" size="sm" onClick={() => onSelect(null)}>Change</Button></div> :
       <><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search active student name or number" aria-label="Search active students" />
-        {loading && <small>Searching student records…</small>}
+        {loading && <ContentSkeleton compact label="Searching student records" />}
         {error && <small className="scholarship-form-error" role="alert">{error}</small>}
         {!loading && !error && <div className="scholarship-student-options">{rows.map((row) => <button type="button" key={row.id} onClick={() => onSelect({ id: row.id, studentNumber: row.studentNumber, name: `${row.firstName} ${row.lastName}` })}>
           <strong>{row.firstName} {row.lastName}</strong><small>{row.studentNumber}</small>
-        </button>)}{rows.length === 0 && <small>No active students match this search.</small>}</div>}
+        </button>)}{rows.length === 0 && <EmptyNotice className="scholarship-student-empty">No active students match this search.</EmptyNotice>}</div>}
       </>}
   </div>
 }
@@ -449,5 +449,5 @@ function DecisionModal({ application, onClose, onSaved }: {
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }

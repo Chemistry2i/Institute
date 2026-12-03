@@ -8,6 +8,7 @@ import {
   CreditCard,
   GraduationCap,
   HeartHandshake,
+  Inbox,
   Landmark,
   LayoutDashboard,
   Library,
@@ -212,8 +213,7 @@ export interface KpiMetric {
 
 export const navigationItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
-  { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
-  { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
+  { label: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
   { label: 'Admissions', href: '/admissions', icon: ClipboardList, permission: 'admissions.view', badge: '24' },
   { label: 'Student management', href: '/students', icon: UsersRound, permission: 'students.view' },
   { label: 'Academic structure', href: '/academics', icon: BookOpen, permission: 'academics.view' },
@@ -238,8 +238,7 @@ export const navigationItems: NavigationItem[] = [
 
 export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
-  { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
-  { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
+  { label: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
   { label: 'My registrations', href: '/student/registrations', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My learning', href: '/student/learning', icon: BookOpen, permission: 'student:self:read' },
   { label: 'My accommodation', href: '/student/accommodation', icon: Building2, permission: 'student:self:read' },
@@ -256,9 +255,13 @@ export const studentSelfServiceItems: NavigationItem[] = [
 
 export const sponsorSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
-  { label: 'Notification inbox', href: '/notifications/inbox', icon: Bell, permission: 'dashboard.view' },
-  { label: 'Notification preferences', href: '/notifications/preferences', icon: Bell, permission: 'dashboard.view' },
+  { label: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
   { label: 'My linked students', href: '/sponsor/students', icon: UsersRound, permission: 'student:sponsor:self:read' },
+]
+
+export const notificationItems = [
+  { label: 'Inbox', href: '/notifications/inbox', icon: Inbox },
+  { label: 'Preferences', href: '/notifications/preferences', icon: Settings2 },
 ]
 
 export const studentManagementItems = [

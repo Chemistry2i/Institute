@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Minus, MoreHorizontal, Plus, X, type LucideIcon } from 'lucide-react'
+import { ChevronRight, ExternalLink, Minus, MoreHorizontal, PanelLeft, Plus, X, type LucideIcon } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   academicStructureItems,
@@ -11,6 +11,7 @@ import {
   financeItems,
   genericOperationalGroups,
   institutionDefaults,
+  notificationItems,
   navigationItems,
   registrationItems,
   sponsorSelfServiceItems,
@@ -22,6 +23,7 @@ import {
 } from '../data'
 import { AcademicStructureNav } from './AcademicStructure'
 import type { ApiCurrentUser } from '../admissions-api'
+import { Skeleton } from './ui'
 
 type SidebarProps = {
   collapsed: boolean
@@ -38,9 +40,24 @@ type SubNavigationItem = {
   icon: LucideIcon
 }
 
+const groupedNavigationPaths = new Set([
+  '/admissions',
+  '/academics',
+  '/students',
+  '/notifications',
+  '/registration',
+  '/examinations',
+  '/finance',
+  '/timetabling',
+  '/attendance',
+  ...genericOperationalGroups.map((group) => group.basePath),
+])
+
 export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {
   const [modulesOpen, setModulesOpen] = useState(true)
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
   const { can } = useAppContext()
+  const location = useLocation()
   const navigate = useNavigate()
   const ModulesDisclosure = modulesOpen ? Minus : Plus
   const selfServiceItems = role === 'Student'
@@ -51,6 +68,12 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
   const visibleMain = selfServiceItems
     .filter((item) => can(item.permission))
   const visibleAdmin = adminNavigationItems.filter((item) => can(item.permission))
+  const activeGroup = [...visibleMain, ...visibleAdmin]
+    .find((item) => groupedNavigationPaths.has(item.href) && location.pathname.startsWith(item.href))
+
+  useEffect(() => {
+    setOpenGroup(activeGroup?.href ?? null)
+  }, [activeGroup?.href, location.pathname, role])
 
   return <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>
     <div className="sidebar-brand">
@@ -58,11 +81,15 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
       {!collapsed && <div><div className="brand-name">TIMS<span>admin</span></div><div className="brand-caption">Institution operations</div></div>}
       <button className="sidebar-close d-lg-none" onClick={onMobileClose} aria-label="Close navigation"><X size={18} /></button>
     </div>
-    <div className="institution-switcher">
+    {can('academics.view') ? <button type="button" className="institution-switcher" title="Open institution and campus settings"
+      aria-label="Open institution and campus settings" onClick={() => navigate('/academics/institutions')}>
       <div className="institution-avatar">M</div>
       {!collapsed && <div className="institution-details"><strong>{institutionDefaults.shortName} Campus</strong><span>{institutionDefaults.activeTerm}</span></div>}
-      {!collapsed && <ChevronDown size={15} className="text-muted" />}
-    </div>
+      {!collapsed && <ExternalLink size={14} className="text-muted" aria-hidden="true" />}
+    </button> : <div className="institution-switcher">
+      <div className="institution-avatar">M</div>
+      {!collapsed && <div className="institution-details"><strong>{institutionDefaults.shortName} Campus</strong><span>{institutionDefaults.activeTerm}</span></div>}
+    </div>}
     <div className="sidebar-scroll">
       <div className="sidebar-section-toggle-wrap">
         <button className="sidebar-section-toggle" type="button" aria-expanded={modulesOpen} onClick={() => setModulesOpen((open) => !open)}>
@@ -73,32 +100,35 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
       {modulesOpen && <nav className="sidebar-nav" aria-label="Module navigation">
         {visibleMain.map((item) => {
           if (item.href === '/admissions') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={admissionsItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={admissionsItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/academics') {
-            return <AcademicStructureNav key={item.href} item={item} items={academicStructureItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <AcademicStructureNav key={item.href} item={item} items={academicStructureItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/students') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={studentManagementItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={studentManagementItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
+          }
+          if (item.href === '/notifications') {
+            return <ModuleNavigationGroup key={item.href} item={item} items={notificationItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/registration') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={registrationItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={registrationItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/examinations') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={examinationItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={examinationItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/finance') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={financeItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={financeItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/timetabling') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={timetablingItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={timetablingItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/attendance') {
-            return <ModuleNavigationGroup key={item.href} item={item} items={attendanceItems} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={attendanceItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           const workflow = genericOperationalGroups.find((group) => group.basePath === item.href)
           if (workflow) {
-            return <ModuleNavigationGroup key={item.href} item={item} items={workflow.items} collapsed={collapsed} onNavigate={onMobileClose} />
+            return <ModuleNavigationGroup key={item.href} item={item} items={workflow.items} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           return <NavItem key={item.href} item={item} collapsed={collapsed} onNavigate={onMobileClose} />
         })}
@@ -108,7 +138,7 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
         <nav className="sidebar-nav" aria-label="Administration navigation">{visibleAdmin.map((item) => {
           const workflow = genericOperationalGroups.find((group) => group.basePath === item.href)
           return workflow
-            ? <ModuleNavigationGroup key={item.href} item={item} items={workflow.items} collapsed={collapsed} onNavigate={onMobileClose} />
+            ? <ModuleNavigationGroup key={item.href} item={item} items={workflow.items} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
             : <NavItem key={item.href} item={item} collapsed={collapsed} onNavigate={onMobileClose} />
         })}</nav>
       </>}
@@ -116,10 +146,14 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
     {!collapsed && <div className="sidebar-status"><div className="status-dot" /><div><strong>Connected workspace</strong><span>Server-backed navigation</span></div></div>}
     <div className="sidebar-profile">
       <div className="profile-avatar">{currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'}</div>
-      {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Loading account…'}</strong><span>{role}</span></div>}
-      {!collapsed && <button className="profile-more" aria-label="Profile actions" onClick={() => navigate('/settings')}><MoreHorizontal size={18} /></button>}
+      {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : <Skeleton className="sidebar-profile-name-skeleton" />}</strong><span>{role}</span></div>}
+      {!collapsed && <button type="button" className="profile-more" aria-label={can('settings.manage') ? 'Open settings' : 'Open profile'}
+        title={can('settings.manage') ? 'Settings' : 'My profile'} onClick={() => navigate(can('settings.manage') ? '/settings' : '/profile')}><MoreHorizontal size={18} /></button>}
     </div>
-    {collapsed && <button className="collapse-button" onClick={() => onCollapsedChange(false)} aria-label="Expand navigation"><ChevronRight size={18} /></button>}
+    <button type="button" className="collapse-button" onClick={() => onCollapsedChange(!collapsed)}
+      aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'}>
+      {collapsed ? <ChevronRight size={18} /> : <PanelLeft size={17} />}
+    </button>
   </aside>
 }
 
@@ -130,14 +164,15 @@ function NavItem({ item, collapsed, onNavigate }: { item: NavigationItem; collap
   </NavLink>
 }
 
-function ModuleNavigationGroup({ item, items, collapsed, onNavigate }: {
+function ModuleNavigationGroup({ item, items, collapsed, open, onOpenChange, onNavigate }: {
   item: NavigationItem
   items: SubNavigationItem[]
   collapsed: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onNavigate: () => void
 }) {
   const location = useLocation()
-  const [open, setOpen] = useState(location.pathname.startsWith(item.href))
   const Icon = item.icon
   const active = location.pathname.startsWith(item.href)
   const DisclosureIcon = open ? Minus : Plus
@@ -150,7 +185,7 @@ function ModuleNavigationGroup({ item, items, collapsed, onNavigate }: {
   }
 
   return <div className={`academic-nav-group ${active ? 'academic-nav-group-active' : ''}`}>
-    <button className={`nav-item academic-nav-trigger ${active ? 'academic-nav-trigger-active' : ''}`} type="button" aria-expanded={open} aria-controls={linksId} onClick={() => setOpen((value) => !value)}>
+    <button className={`nav-item academic-nav-trigger ${active ? 'academic-nav-trigger-active' : ''}`} type="button" aria-expanded={open} aria-controls={linksId} onClick={() => onOpenChange(!open)}>
       <Icon size={18} strokeWidth={1.8} />
       <span>{item.label}</span>
       <DisclosureIcon size={14} className="academic-nav-disclosure" aria-hidden="true" />

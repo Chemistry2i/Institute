@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ChevronRight, CircleHelp, Minus, Plus } from 'lucide-react'
 import { academicStructureItems, moduleKpis, type NavigationItem } from '../data'
@@ -17,14 +16,15 @@ const areaGroups = [
 
 type AcademicItem = typeof academicStructureItems[number]
 
-export function AcademicStructureNav({ item, items, collapsed, onNavigate }: {
+export function AcademicStructureNav({ item, items, collapsed, open, onOpenChange, onNavigate }: {
   item: NavigationItem
   items: AcademicItem[]
   collapsed: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onNavigate: () => void
 }) {
   const location = useLocation()
-  const [open, setOpen] = useState(location.pathname.startsWith('/academics'))
   const Icon = item.icon
   const active = location.pathname.startsWith('/academics')
   const DisclosureIcon = open ? Minus : Plus
@@ -36,7 +36,7 @@ export function AcademicStructureNav({ item, items, collapsed, onNavigate }: {
   }
 
   return <div className={`academic-nav-group ${active ? 'academic-nav-group-active' : ''}`}>
-    <button className={`nav-item academic-nav-trigger ${active ? 'academic-nav-trigger-active' : ''}`} type="button" aria-expanded={open} aria-controls="academic-structure-links" onClick={() => setOpen((value) => !value)}>
+    <button className={`nav-item academic-nav-trigger ${active ? 'academic-nav-trigger-active' : ''}`} type="button" aria-expanded={open} aria-controls="academic-structure-links" onClick={() => onOpenChange(!open)}>
       <Icon size={18} strokeWidth={1.8} />
       <span>{item.label}</span>
       <DisclosureIcon size={14} className="academic-nav-disclosure" aria-hidden="true" />

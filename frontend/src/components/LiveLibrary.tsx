@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, ErrorState, KpiCard, KpiSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
 const pageSize = 25
 const libraryTabs = [
@@ -47,18 +47,17 @@ export function LiveLibrary() {
 }
 
 function LibraryOverview({ summary }: { summary: ApiLibrarySummary | null }) {
+  if (!summary) return <OverviewSkeleton label="Loading library overview" />
   const metrics = [
-    { label: 'Catalogue titles', value: summary?.catalogueTitles, detail: 'Bibliographic records', tone: 'blue' as const, icon: BookOpen },
-    { label: 'Available copies', value: summary?.availableCopies, detail: 'Ready for checkout', tone: 'teal' as const, icon: Library },
-    { label: 'Active loans', value: summary?.activeLoans, detail: 'Currently on loan', tone: 'purple' as const, icon: RefreshCw },
-    { label: 'Overdue loans', value: summary?.overdueLoans, detail: 'Require follow-up', tone: 'amber' as const, icon: ShieldCheck },
+    { label: 'Catalogue titles', value: summary.catalogueTitles, detail: 'Bibliographic records', tone: 'blue' as const, icon: BookOpen },
+    { label: 'Available copies', value: summary.availableCopies, detail: 'Ready for checkout', tone: 'teal' as const, icon: Library },
+    { label: 'Active loans', value: summary.activeLoans, detail: 'Currently on loan', tone: 'purple' as const, icon: RefreshCw },
+    { label: 'Overdue loans', value: summary.overdueLoans, detail: 'Require follow-up', tone: 'amber' as const, icon: ShieldCheck },
   ]
   return <div className="live-library-overview">
     <div className="stats-grid module-kpi-strip library-stat-grid">
-      {summary
-        ? metrics.map((metric) => <KpiCard key={metric.label} label={metric.label}
-          value={`${metric.value ?? 0}`} detail={metric.detail} tone={metric.tone} icon={metric.icon} />)
-        : metrics.map((metric) => <KpiSkeleton key={metric.label} />)}
+      {metrics.map((metric) => <KpiCard key={metric.label} label={metric.label}
+        value={`${metric.value}`} detail={metric.detail} tone={metric.tone} icon={metric.icon} />)}
     </div>
     <Card className="library-notice"><BookOpen size={19} /><div><strong>Circulation policy</strong><p>Standard loans are 14 days with one renewal. Overdue days are tracked, but a fine schedule and payment integration must be configured before monetary fines can be assessed.</p></div></Card>
     <div className="live-library-shortcuts">{libraryTabs.slice(1).map(({ label, href, icon: Icon }) => <Link key={href} to={href}><Icon size={17} /><strong>{label}</strong><span>Open workflow →</span></Link>)}</div>
@@ -174,7 +173,7 @@ function CopiesPanel({ item, onChanged }: { item: ApiLibraryCatalogue; onChanged
           onChanged()
         } catch (reason) { setError(messageOf(reason)) }
       }}>{(copy.status === 'ON_LOAN' ? ['ON_LOAN'] : ['AVAILABLE', 'LOST', 'REPAIR']).map((status) => <option value={status} key={status}>{status.replace('_', ' ')}</option>)}</select></span>)}
-    {copies.length === 0 && !error && <small>No physical copies have been registered.</small>}
+    {copies.length === 0 && !error && <EmptyNotice>No physical copies have been registered.</EmptyNotice>}
     <form className="library-inline-form" onSubmit={add}><input name="barcode" placeholder="Barcode" required maxLength={50} /><input name="location" placeholder="Shelf / location" required maxLength={100} /><Button size="sm" type="submit" loading={busy}>Add copy</Button></form>
   </div>
 }

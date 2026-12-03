@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, Upload, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Button, Card, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Button, Card, ContentSkeleton, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
@@ -41,10 +42,11 @@ function downloadJson(filename: string, value: unknown) {
 
 export function LiveStudentDirectory() {
   const { can } = useAppContext()
+  const location = useLocation()
   const [students, setStudents] = useState<ApiStudent[]>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
-  const [search, setSearch] = useState('')
-  const [searchTerm, setSearchTerm] = useState('')
+  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
+  const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [statusFilter, setStatusFilter] = useState<ApiStudentStatus | ''>('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
@@ -70,6 +72,13 @@ export function LiveStudentDirectory() {
 
   const programmeNames = useMemo(() => new Map(programmes.map((programme) => [programme.id, programme.name])), [programmes])
   const allSelected = students.length > 0 && students.every((student) => selectedIds.includes(student.id))
+
+  useEffect(() => {
+    const urlSearch = new URLSearchParams(location.search).get('search') ?? ''
+    setSearch(urlSearch)
+    setSearchTerm(urlSearch)
+    setPage(0)
+  }, [location.search])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -397,9 +406,9 @@ export function LiveStudentDirectory() {
 
     {linkingStudent && <ModalShell title="Link student account" description="Only an active, verified account in this institution with the exact student email can be linked." onClose={() => !linkingAccount && setLinkingStudent(null)} footer={<><Button type="button" variant="ghost" disabled={linkingAccount} onClick={() => setLinkingStudent(null)}>Cancel</Button>{accountCandidate && <Button type="submit" form="student-account-link-form" loading={linkingAccount} disabled={linkingAccount}>{linkingAccount ? 'Linking…' : 'Confirm account link'}</Button>}</>}>
       <p><strong>{studentName(linkingStudent)}</strong> · {linkingStudent.studentNumber} · {linkingStudent.email}</p>
-      {accountCandidateLoading && <p role="status">Checking for a verified matching account…</p>}
+      {accountCandidateLoading && <ContentSkeleton compact label="Checking for a verified matching account" />}
       {accountCandidateError && <p role="alert">{accountCandidateError}</p>}
-      {!accountCandidateLoading && !accountCandidateError && !accountCandidate && <p role="status">No active, verified account with this exact email was found in the institution. Create or verify the account first.</p>}
+      {!accountCandidateLoading && !accountCandidateError && !accountCandidate && <EmptyNotice>No active, verified account with this exact email was found in the institution. Create or verify the account first.</EmptyNotice>}
       {accountCandidate && <>
         <div className="settings-muted-copy"><strong>Matching verified account</strong><p>{accountCandidate.firstName} {accountCandidate.lastName} · {accountCandidate.email}</p></div>
         <form id="student-account-link-form" className="modal-form-grid" onSubmit={(event) => void linkStudentAccount(event)}>

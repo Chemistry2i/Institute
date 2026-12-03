@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'residences' | 'applications' | 'allocations' | 'maintenance'
@@ -130,7 +130,7 @@ export function AccommodationManagement() {
       </div>
     </div>
 
-    {loading ? <Card><p className="application-details-empty" role="status">Loading accommodation records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading accommodation overview" /> : <Card><ContentSkeleton label="Loading accommodation records" /></Card> :
       error ? <ErrorState title="Accommodation records unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <Overview overview={overview} residences={residences} applications={applications}
         allocations={allocations} maintenance={maintenance} /> :
@@ -267,7 +267,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }
 
 function ResidenceDialog({ residence, onClose, onSaved }: {
@@ -404,7 +404,7 @@ function ApplicationDialog({ residences, onClose, onSaved }: {
   return <ModalShell title="New housing application" description="Submit a request for an active student and academic period."
     onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="accommodation-application-form" disabled={!studentId || loading || !periods.length} loading={busy}>Submit application</Button></>}>
     {error && <FormError>{error}</FormError>}
-    {loading && <p className="application-details-empty" role="status">Loading students and academic periods…</p>}
+    {loading && <ContentSkeleton compact label="Loading students and academic periods" />}
     {!loading && !periods.length && <FormError>No active academic periods are configured.</FormError>}
     <form className="modal-form-grid" id="accommodation-application-form" onSubmit={(event) => void submit(event)}>
       <label className="modal-form-wide">Find active student<input value={studentQuery} onChange={(event) => { setStudentQuery(event.target.value); setStudentId('') }} placeholder="Search name or student number" autoComplete="off" /></label>
@@ -628,7 +628,7 @@ export function StudentAccommodationPage() {
       <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>
     {error && <ErrorState title="Accommodation unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />}
-    {loading ? <Card><p className="application-details-empty" role="status">Loading your accommodation records…</p></Card> : <>
+    {loading ? <Card><ContentSkeleton label="Loading your accommodation records" /></Card> : <>
       <div className="accommodation-overview-grid student-accommodation-grid">
         <Card className="module-table-card"><div className="table-card-head"><div><h2>Request accommodation</h2><p>Choose an active academic period and optional residence preference.</p></div></div>
           {periods.length ? <form className="accommodation-student-form" onSubmit={(event) => void submit(event)}>

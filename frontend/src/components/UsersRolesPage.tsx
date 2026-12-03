@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Download, History, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleTemplate } from '../admissions-api'
-import { Badge, Button, Card } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TableSkeleton } from './ui'
 
 const sensitivePermissionCodes = new Set([
   'user:write', 'institution:write', 'finance:approve', 'welfare:manage', 'administration:read', 'audit:read',
@@ -330,7 +330,7 @@ export function UsersRolesPage() {
       </form>
     </Card>}
 
-    {loading ? <Card className="user-invite-card"><p role="status">Loading role and permission records…</p></Card> : <>
+    {loading ? <Card className="user-invite-card"><ContentSkeleton label="Loading role and permission records" /></Card> : <>
       <div className="users-layout">
         <Card className="roles-card">
           <div className="table-card-head"><div><h2>Role templates</h2><p>{filteredRoles.length} available templates</p></div><ShieldCheck size={19} className="header-icon" /></div>
@@ -345,7 +345,7 @@ export function UsersRolesPage() {
             {!item.systemRole && <Button type="button" size="sm" variant="ghost" aria-label={`Edit ${item.displayName}`}
               onClick={() => openRoleEditor(item)}><Pencil size={14} /></Button>}
           </div>)}
-          {!filteredRoles.length && <p className="application-details-empty">No role templates match this search.</p>}</div>
+          {!filteredRoles.length && <EmptyNotice>No role templates match this search.</EmptyNotice>}</div>
         </Card>
 
         <Card className="permission-card">
@@ -368,7 +368,7 @@ export function UsersRolesPage() {
                 <span className="permission-comparison-state">{compared ? 'Compare: yes' : 'Compare: no'}</span>
               </div>
             })}</div>
-            {!permissions.length && <p className="application-details-empty">No permission definitions are available.</p>}
+            {!permissions.length && <EmptyNotice>No permission definitions are available.</EmptyNotice>}
             <div className="permission-note"><ShieldCheck size={16} /><span>System roles are protected. Create an institution role template to apply a least-privilege permission set.</span></div>
             <section className="access-history">
               <h3><History size={15} /> Permission grant / revoke history</h3>
@@ -376,9 +376,9 @@ export function UsersRolesPage() {
               {roleHistory.length ? roleHistory.map((entry, index) => <article key={`${entry.occurredAt}-${index}`}>
                 <strong>{entry.action.replace(/_/g, ' ')}</strong><span>{entry.details}</span>
                 <small>{entry.actorName} · {dateTime(entry.occurredAt)}</small>
-              </article>) : <p className="application-details-empty">No permission changes have been recorded for this role.</p>}
+              </article>) : <EmptyNotice>No permission changes have been recorded for this role.</EmptyNotice>}
             </section>
-          </> : <p className="application-details-empty">No role templates are available.</p>}
+          </> : <EmptyNotice>No role templates are available.</EmptyNotice>}
         </Card>
       </div>
 
@@ -396,12 +396,12 @@ export function UsersRolesPage() {
               onClick={() => setPermissionEditor(permission)}><Pencil size={14} /></Button>
               <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${permission.code}`}
                 onClick={() => void deletePermission(permission)}><Trash2 size={14} /></Button></div>}
-          </div>)}</div> : <p className="application-details-empty">No permissions have been defined.</p>}
+          </div>)}</div> : <EmptyNotice>No permissions have been defined.</EmptyNotice>}
         {selectedPermission && <section className="access-history">
           <h3><History size={15} /> {selectedPermission.code} audit history</h3>
           {permissionHistory.length ? permissionHistory.map((entry, index) => <article key={`${entry.occurredAt}-${index}`}>
             <strong>{entry.action}</strong><span>{entry.details}</span><small>{entry.actorName} · {dateTime(entry.occurredAt)}</small>
-          </article>) : <p className="application-details-empty">No catalogue changes have been recorded.</p>}
+          </article>) : <EmptyNotice>No catalogue changes have been recorded.</EmptyNotice>}
         </section>}
       </Card>
 
@@ -412,7 +412,7 @@ export function UsersRolesPage() {
             onChange={(event) => { setUserQuery(event.target.value); setUserPageNumber(0) }}
             placeholder="Search accounts" aria-label="Search accounts" /></label>
         </div>
-        {usersLoading ? <p role="status" className="application-details-empty">Loading accounts…</p> :
+        {usersLoading ? <TableSkeleton rows={5} columns={4} label="Loading accounts" /> :
           userPage?.content.length ? <div className="table-responsive"><table className="data-table">
             <thead><tr><th>Account</th><th>Status</th><th>Assigned roles</th><th>Action</th></tr></thead>
             <tbody>{userPage.content.map((user) => <tr key={user.id}>
@@ -422,7 +422,7 @@ export function UsersRolesPage() {
               <td><Button type="button" size="sm" variant={user.id === selectedUserId ? 'outline' : 'ghost'}
                 onClick={() => setSelectedUserId(user.id)}>{user.id === selectedUserId ? 'Selected' : 'Review access'}</Button></td>
             </tr>)}</tbody>
-          </table></div> : <p className="application-details-empty">No accounts matched this search.</p>}
+          </table></div> : <EmptyNotice>No accounts matched this search.</EmptyNotice>}
         {userPage && userPage.totalPages > 1 && <div className="table-footer">
           <span>Page {userPage.number + 1} of {userPage.totalPages} · {userPage.totalElements} accounts</span>
           <div><Button type="button" size="sm" variant="outline" disabled={userPage.number === 0}
@@ -473,7 +473,7 @@ export function UsersRolesPage() {
               <strong>{entry.previousRoles.map((name) => roles.find((item) => item.name === name)?.displayName ?? name).join(', ') || 'No roles'}
                 {' → '}{entry.newRoles.map((name) => roles.find((item) => item.name === name)?.displayName ?? name).join(', ')}</strong>
               <span>{entry.reason}</span><small>{entry.actorName} · {dateTime(entry.changedAt)}</small>
-            </article>) : <p className="application-details-empty">No account role changes have been recorded.</p>}
+            </article>) : <EmptyNotice>No account role changes have been recorded.</EmptyNotice>}
           </section>
         </form>}
       </Card>

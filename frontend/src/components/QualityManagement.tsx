@@ -19,7 +19,7 @@ import {
   type ApiQualitySurveyType,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type QualitySection = 'overview'|'evaluations'|'reviews'|'actions'|'surveys'
@@ -81,7 +81,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }
 
 function FormError({ children }: { children: ReactNode }) {
@@ -153,7 +153,7 @@ export function QualityManagement() {
           onClick={() => setDialog({ kind: 'action' })}><Plus size={14} /> Create action</Button>}
       </div>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading quality assurance records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading quality overview" /> : <Card><ContentSkeleton label="Loading quality assurance records" /></Card> :
       error ? <ErrorState title="Quality assurance unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <QualityOverview overview={overview} surveys={surveys} reviews={reviews}
         actions={actions} onNavigate={navigate} /> :
@@ -655,14 +655,14 @@ function ResultsDialog({ row, onClose }: { row: ApiQualitySurvey; onClose: () =>
     onClose={onClose} className="quality-modal"
     footer={<Button type="button" variant="outline" onClick={onClose}>Done</Button>}>
     {error && <FormError>{error}</FormError>}
-    {!result && !error && <p className="application-details-empty" role="status">Loading aggregate results…</p>}
+    {!result && !error && <ContentSkeleton compact label="Loading aggregate results" />}
     {result && result.resultsSuppressed && <FormError>Results are suppressed until the minimum response threshold is met.</FormError>}
     {result && !result.resultsSuppressed && <><p className="quality-results-count">{result.responseCount} responses</p>
       <div className="quality-results-list">{result.questions.map((question) => <article key={question.questionId}>
         <strong>{question.prompt}</strong><small>{question.answerCount} answers</small>
         {question.averageRating !== null && <p>Average rating: <b>{question.averageRating.toFixed(2)} / 5</b></p>}
         {question.comments.length > 0 && <ul>{question.comments.map((comment, index) => <li key={`${question.questionId}-${index}`}>{comment}</li>)}</ul>}
-        {question.type === 'COMMENT' && question.comments.length === 0 && <p>No comments supplied.</p>}
+        {question.type === 'COMMENT' && question.comments.length === 0 && <EmptyNotice>No comments supplied.</EmptyNotice>}
       </article>)}</div></>}
   </ModalShell>
 }
@@ -691,7 +691,7 @@ export function StudentQualitySurveysPage() {
         Avoid including personal information in written comments.</p></div>
       <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading available surveys…</p></Card> :
+    {loading ? <Card><ContentSkeleton label="Loading available surveys" /></Card> :
       error ? <ErrorState title="Surveys unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> :
       surveys.length ? <div className="quality-student-surveys">{surveys.map((survey) => <StudentSurveyCard key={survey.id}
         survey={survey} answers={answers[survey.id] ?? {}}

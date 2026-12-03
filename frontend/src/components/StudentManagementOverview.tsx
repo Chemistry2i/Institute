@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiStudentOverview, type ApiStudentStatus } from '../admissions-api'
 import { studentManagementItems } from '../data'
-import { Button, Card, ErrorState, KpiCard, KpiSkeleton } from './ui'
+import { Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
   { value: 'ACTIVE', label: 'Active' },
@@ -50,9 +50,7 @@ export function StudentManagementOverview() {
         onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>
 
-    {loading ? <div className="stats-grid module-kpi-strip student-overview-kpis" aria-label="Loading student totals">
-      {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
-    </div> : error ? <ErrorState title="Student overview unavailable" description={error}
+    {loading ? <OverviewSkeleton label="Loading student overview" /> : error ? <ErrorState title="Student overview unavailable" description={error}
       onRetry={() => setReloadKey((key) => key + 1)} /> : overview && <>
       <section className="stats-grid module-kpi-strip student-overview-kpis" aria-label="Live student totals">
         <KpiCard label="Total student records" value={overview.totalStudents.toLocaleString()}
@@ -83,7 +81,7 @@ export function StudentManagementOverview() {
                 <strong>{total.toLocaleString()}</strong>
               </div>
             })}
-          </div> : <div className="student-overview-empty">Student status totals will appear after student records are added.</div>}
+          </div> : <EmptyNotice>Student status totals will appear after student records are added.</EmptyNotice>}
         </Card>
 
         <Card className="student-overview-panel">

@@ -18,7 +18,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, TableEmptyRow, TablePagination } from './ui'
+import { Badge, Button, Card, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
 type StaffRoute = { staffId?: string; section: 'directory' | 'leave' }
 
@@ -52,7 +52,7 @@ export function StaffManagement() {
   const location = useLocation()
   const navigate = useNavigate()
   const route = routeFromPath(location.pathname)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [rows, setRows] = useState<ApiStaff[]>([])
   const [units, setUnits] = useState<ApiAcademicUnit[]>([])
   const [campuses, setCampuses] = useState<ApiStaffLeadershipCampus[]>([])
@@ -69,6 +69,11 @@ export function StaffManagement() {
   const [pageSize, setPageSize] = useState(25)
   const [total, setTotal] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    setQuery(new URLSearchParams(location.search).get('search') ?? '')
+    setPage(0)
+  }, [location.search])
 
   useEffect(() => {
     if (!can('staff.view') || route.staffId || route.section === 'leave') return
@@ -157,9 +162,9 @@ export function StaffManagement() {
     </div>
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div><h2>Staff directory</h2><p>{total} staff accounts · Open a profile to manage its HR records</p></div>
+        <div><h2>Staff directory</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
-      {loading ? <p className="application-details-empty">Loading staff…</p> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
+      {loading ? <TableSkeleton rows={5} columns={8} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
         <div className="table-responsive"><table className="data-table"><thead><tr><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
           <tbody>{rows.length ? rows.map((staff) => <tr key={staff.id}>
             <td className="reference-code">{staff.employeeNumber}</td>
@@ -261,7 +266,15 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
     return () => { active = false }
   }, [staffId, reloadKey])
 
-  if (loading) return <Card><p className="application-details-empty">Loading staff profile…</p></Card>
+  if (loading) return <Card className="settings-card staff-profile-skeleton" role="status" aria-label="Loading staff profile" aria-busy="true">
+    <div className="profile-page-skeleton">
+      <Skeleton className="skeleton-profile-avatar" />
+      <div><Skeleton className="skeleton-profile-heading" /><Skeleton className="skeleton-profile-line" /><Skeleton className="skeleton-profile-line" /></div>
+    </div>
+    <div className="staff-profile-skeleton-grid">{Array.from({ length: 4 }, (_, index) => <div className="staff-profile-skeleton-panel" key={index}>
+      <Skeleton className="skeleton-profile-heading" /><Skeleton className="skeleton-profile-line" /><Skeleton className="skeleton-profile-line" />
+    </div>)}</div>
+  </Card>
   if (loadError) return <Card><p className="application-details-empty">{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></Card>
   if (!detail) return <Card><p className="application-details-empty">Staff profile is unavailable.</p><Button type="button" variant="outline" onClick={onBack}>Back to directory</Button></Card>
 
@@ -840,9 +853,9 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
     <div className="module-toolbar"><nav className="staff-workspace-nav" aria-label="Staff HR sections">
       <Link to="/staff"><UsersRound size={15} />Profiles</Link><Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
     </nav></div>
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{requests.length} requests awaiting a decision</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${requests.length} requests awaiting a decision`}</p></div></div>
       {!canManage && <p className="application-details-empty">You can review requests, but your role cannot approve or reject them.</p>}
-      {loading ? <p className="application-details-empty">Loading leave requests…</p> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Staff member</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Decision</th></tr></thead><tbody>
+      {loading ? <TableSkeleton rows={4} columns={6} label="Loading leave approvals" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Staff member</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Decision</th></tr></thead><tbody>
         {requests.map((request) => {
           return <tr key={request.id}><td><Link to={`/staff/profile/${encodeURIComponent(request.staffAccountId)}`}><strong>{request.staffFirstName} {request.staffLastName}</strong></Link><small>{request.staffEmployeeNumber}</small></td>
             <td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td>{request.reason}</td>

@@ -1,76 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Badge, Card, KpiCard } from './ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, KpiSkeleton, Skeleton } from './ui'
 import { useAppContext } from '../app-context'
-import { activities, adminNavigationItems, enrolmentData, facultyData, moduleRows, navigationItems, type Permission, type RoleName } from '../data'
-import { demoDataChangedEvent, readModuleRows } from '../demo-store'
-import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, Plus, ShieldCheck, UserRound, UsersRound, Zap } from 'lucide-react'
+import { adminNavigationItems, navigationItems, type Permission, type RoleName } from '../data'
+import { BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { admissionsApi, type ApiInstitutionReport, type ApiSystemHealth } from '../admissions-api'
+import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiSystemHealth } from '../admissions-api'
 
 type RoleWorkspaceConfig = {
   title: string
   description: string
-  metrics: Array<{ label: string; value: string; detail: string; icon: typeof UsersRound; tone: 'blue' | 'teal' | 'purple' | 'amber' }>
+  metrics: Array<{ label: string; value: string; detail: string; icon: LucideIcon; tone: 'blue' | 'teal' | 'purple' | 'amber' }>
   queue: Array<{ label: string; status: string }>
   queueMessage?: string
-  actions: Array<{ label: string; href: string; permission: Permission; icon: typeof Plus }>
+  actions: Array<{ label: string; href: string; permission: Permission; icon: LucideIcon }>
   actionsMessage?: string
-}
-
-const dashboardPrioritySources = [
-  { area: 'Admissions', href: '/admissions/application-pipeline' },
-  { area: 'Finance', href: '/finance/reconciliation' },
-  { area: 'Registration', href: '/registration/approvals' },
-  { area: 'Assessments', href: '/examinations/marks-entry' },
-  { area: 'Graduation', href: '/graduation' },
-] as const
-
-const dashboardPriorityAreas: PriorityArea[] = ['All areas', ...dashboardPrioritySources.map((source) => source.area)]
-const activityRoutes: Record<string, string> = {
-  'New application received': '/admissions/application-pipeline',
-  'Payment reconciled': '/finance/reconciliation',
-  'Results awaiting review': '/examinations/marks-entry',
-  'Graduation list exported': '/graduation',
-}
-
-type PriorityArea = typeof dashboardPrioritySources[number]['area'] | 'All areas'
-type DashboardPriority = { id: string; area: Exclude<PriorityArea, 'All areas'>; href: string; label: string; detail: string; status: string }
-
-function readDashboardPriorities(): DashboardPriority[] {
-  return dashboardPrioritySources.flatMap(({ area, href }) =>
-    readModuleRows(href, moduleRows[href] ?? [])
-      .filter((row) => /needs attention|pending|missing|under review|unmatched|overdue|failed|draft/i.test(row.status ?? ''))
-      .map((row, index) => ({
-        id: `${href}:${row.reference || index}`,
-        area,
-        href,
-        label: row.applicant || row.reference || 'Untitled item',
-        detail: row.programme || row.intake || '',
-        status: row.status || 'Review',
-      })),
-  ).sort((left, right) => priorityRank(left.status) - priorityRank(right.status))
-}
-
-function priorityRank(status: string) {
-  if (/needs attention|missing|unmatched|overdue|failed/i.test(status)) return 0
-  if (/pending/i.test(status)) return 1
-  return 2
-}
-
-function badgeTone(status: string): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
-  if (/needs attention|missing|unmatched|overdue|failed/i.test(status)) return 'danger'
-  if (/pending|under review|draft/i.test(status)) return 'warning'
-  if (/ready|approved|active|complete|registered/i.test(status)) return 'success'
-  return 'info'
-}
-
-function isPriorityArea(value: string): value is PriorityArea {
-  return dashboardPriorityAreas.some((area) => area === value)
-}
-
-function isTrendWindow(value: number): value is 3 | 6 | 12 {
-  return value === 3 || value === 6 || value === 12
 }
 
 const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
@@ -209,17 +152,20 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
         { label: 'Upload my documents', href: '/student/uploads', permission: 'student:self:documents', icon: FileTextIcon },
         { label: 'Manage sponsor relationships', href: '/student/sponsors', permission: 'student:sponsor:self:manage', icon: UsersRound },
         { label: 'Update my profile', href: '/student/profile', permission: 'student:self:profile:read', icon: UserRound },
-        { label: 'Manage notification preferences', href: '/student/notifications', permission: 'communications:self:preferences', icon: ShieldCheck },
+        { label: 'Manage notification preferences', href: '/notifications/preferences', permission: 'communications:self:preferences', icon: ShieldCheck },
       ]
       : []
     const sponsorActions: RoleWorkspaceConfig['actions'] = role === 'Parent / Sponsor'
       ? [{ label: 'View linked students', href: '/sponsor/students', permission: 'student:sponsor:self:read', icon: UsersRound }]
       : []
+    const actions = role === 'Student' ? studentActions
+      : role === 'Parent / Sponsor' ? sponsorActions
+        : config.actions
     return {
       ...config,
       metrics,
       queue: [],
-      actions: role === 'Student' ? studentActions : sponsorActions,
+      actions,
       queueMessage: role === 'Student'
         ? 'Your courses, attendance, marks, and account require a verified student-account link.'
         : role === 'Parent / Sponsor'
@@ -234,9 +180,9 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
         : role === 'Parent / Sponsor'
           ? 'View the students who have consented to share with your account. Students control relationship requests and consent.'
           : role === 'Lecturer'
-            ? 'Teaching actions will appear when assigned-offering permissions are enforced by the server.'
+              ? 'Open the teaching workspaces assigned to your role. Record-level queues appear when the server provides assignment-scoped data.'
             : role === 'Class Tutor'
-              ? 'Tutor actions will appear when assigned-student permissions are enforced by the server.'
+                ? 'Open attendance, student, and support workspaces available to your role. Record-level queues require assigned-student data.'
               : 'No permitted actions are available.',
     }
   }
@@ -268,43 +214,48 @@ function applyLiveRoleMetrics(role: RoleName, config: RoleWorkspaceConfig, repor
 export function Dashboard() {
   const { role, can } = useAppContext()
   const roleWorkspace = roleWorkspaces[role] ?? (role === 'Super Administrator' ? undefined : buildRoleWorkspace(role, can))
-  const [trendMonths, setTrendMonths] = useState<3 | 6 | 12>(12)
-  const [priorityArea, setPriorityArea] = useState<PriorityArea>('All areas')
-  const [priorities, setPriorities] = useState(readDashboardPriorities)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [institutionReport, setInstitutionReport] = useState<ApiInstitutionReport | null>(null)
   const [institutionReportError, setInstitutionReportError] = useState('')
-  const [institutionReportLoading, setInstitutionReportLoading] = useState(false)
+  const [institutionReportLoading, setInstitutionReportLoading] = useState(
+    role !== 'Student' && role !== 'Parent / Sponsor' && can('reports.view'),
+  )
+  const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null)
   const [systemHealth, setSystemHealth] = useState<ApiSystemHealth | null>(null)
   const [systemHealthError, setSystemHealthError] = useState('')
   const [systemHealthLoading, setSystemHealthLoading] = useState(role === 'Super Administrator')
-
-  useEffect(() => {
-    const refresh = () => {
-      setPriorities(readDashboardPriorities())
-    }
-    window.addEventListener(demoDataChangedEvent, refresh)
-    return () => window.removeEventListener(demoDataChangedEvent, refresh)
-  }, [])
+  const [recentActivity, setRecentActivity] = useState<ApiAuditEvent[]>([])
+  const [recentActivityError, setRecentActivityError] = useState('')
+  const [recentActivityLoading, setRecentActivityLoading] = useState(false)
 
   useEffect(() => {
     if (role === 'Student' || role === 'Parent / Sponsor' || !can('reports.view')) {
       setInstitutionReport(null)
       setInstitutionReportError('')
       setInstitutionReportLoading(false)
+      setReportUpdatedAt(null)
       return
     }
     let active = true
     setInstitutionReportLoading(true)
     setInstitutionReportError('')
     void admissionsApi.institutionalReport()
-      .then((report) => { if (active) setInstitutionReport(report) })
+      .then((report) => {
+        if (!active) return
+        setInstitutionReport(report)
+        setReportUpdatedAt(new Date())
+      })
       .catch((error) => { if (active) setInstitutionReportError(error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.') })
       .finally(() => { if (active) setInstitutionReportLoading(false) })
     return () => { active = false }
-  }, [can, role])
+  }, [can, refreshKey, role])
 
   useEffect(() => {
-    if (role !== 'Super Administrator') return
+    if (role !== 'Super Administrator') {
+      setSystemHealthLoading(false)
+      setSystemHealth(null)
+      return
+    }
     let active = true
     setSystemHealthLoading(true)
     setSystemHealthError('')
@@ -315,82 +266,123 @@ export function Dashboard() {
       })
       .finally(() => { if (active) setSystemHealthLoading(false) })
     return () => { active = false }
-  }, [role])
+  }, [refreshKey, role])
+
+  useEffect(() => {
+    if (!can('audit.read') && !can('administration.manage')) {
+      setRecentActivity([])
+      setRecentActivityError('')
+      setRecentActivityLoading(false)
+      return
+    }
+    let active = true
+    setRecentActivityLoading(true)
+    setRecentActivityError('')
+    void admissionsApi.auditEvents('', 0, 5)
+      .then((result) => { if (active) setRecentActivity(result.content) })
+      .catch((error: unknown) => {
+        if (active) setRecentActivityError(error instanceof Error ? error.message : 'Recent audit activity could not be loaded.')
+      })
+      .finally(() => { if (active) setRecentActivityLoading(false) })
+    return () => { active = false }
+  }, [can, refreshKey])
 
   if (roleWorkspace) {
     const liveConfig = applyLiveRoleMetrics(role, roleWorkspace, institutionReport)
     return <>
-      {institutionReportLoading && <div className="dashboard-empty-state" role="status">Loading institution-scoped totals…</div>}
       {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
-      <RoleDashboard role={role} config={liveConfig} />
+      <RoleDashboard role={role} config={liveConfig} loading={institutionReportLoading}
+        onRefresh={() => setRefreshKey((key) => key + 1)} />
     </>
   }
-  const trend = enrolmentData.slice(-trendMonths)
-  const visiblePriorities: DashboardPriority[] = []
+  const totalStudents = institutionReport?.students ?? 0
+  const activeStudents = institutionReport?.activeStudents ?? 0
+  const registeredStudents = institutionReport?.registeredStudents ?? 0
+  const activeRate = totalStudents > 0 ? Math.min(100, Math.round(activeStudents / totalStudents * 100)) : 0
+  const registrationRate = totalStudents > 0 ? Math.min(100, Math.round(registeredStudents / totalStudents * 100)) : 0
+  const admissionStages = Object.entries(institutionReport?.admissionsByStage ?? {})
+    .sort((left, right) => right[1] - left[1])
+  const quickLinks = [
+    { label: 'Student records', href: '/students', permission: 'students.view' as const, icon: UsersRound },
+    { label: 'Application pipeline', href: '/admissions/application-pipeline', permission: 'admissions.view' as const, icon: ClipboardList },
+    { label: 'Reports & analytics', href: '/reports', permission: 'reports.view' as const, icon: Download },
+    { label: 'Users & access', href: '/users', permission: 'users.manage' as const, icon: ShieldCheck },
+  ].filter((item) => can(item.permission))
   return <>
     <div className="dashboard-controls">
-      <div><strong>Institution-wide overview</strong><span>Monitor performance and review priority work.</span></div>
-      <label>Trend window<select value={trendMonths} onChange={(event) => { const value = Number(event.target.value); if (isTrendWindow(value)) setTrendMonths(value) }}><option value={3}>Last 3 months</option><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option></select></label>
+      <div><strong>Live institution overview</strong><span>{reportUpdatedAt ? `Snapshot refreshed ${reportUpdatedAt.toLocaleTimeString()}` : 'Institution totals from authorized live reports.'}</span></div>
+      <Button type="button" variant="outline" size="sm" disabled={institutionReportLoading}
+        onClick={() => setRefreshKey((key) => key + 1)}><RefreshCw size={14} />Refresh data</Button>
     </div>
-    {institutionReportLoading && <div className="dashboard-empty-state">Loading live institution statistics…</div>}
     {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
-    <section className="stats-grid">
-      <KpiCard label="Total students" value={institutionReport ? `${institutionReport.students}` : '—'} detail={`${institutionReport?.activeStudents ?? 0} active`} tone="blue" icon={UsersRound} />
+    {institutionReportLoading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
+      {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
+    </section> : <section className="stats-grid">
+      <KpiCard label="Total students" value={institutionReport ? `${institutionReport.students.toLocaleString()}` : '—'} detail={`${institutionReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound} />
+      <KpiCard label="Active students" value={institutionReport ? `${institutionReport.activeStudents.toLocaleString()}` : '—'} detail="Current active records" tone="teal" icon={ShieldCheck} change={institutionReport && totalStudents ? `${activeRate}% of total` : undefined} />
       <KpiCard label="Applications" value={institutionReport ? `${institutionReport.applications}` : '—'} detail="Current institution-wide records" tone="purple" icon={ClipboardList} />
-      <KpiCard label="Registered students" value={institutionReport ? `${institutionReport.registeredStudents}` : '—'} detail="With active course registrations" tone="teal" icon={GraduationCap} />
-      <KpiCard label="Published results" value={institutionReport ? `${institutionReport.publishedResults}` : '—'} detail="Tenant-published course results" tone="amber" icon={ShieldCheck} />
-    </section>
+      <KpiCard label="Registered students" value={institutionReport ? `${institutionReport.registeredStudents.toLocaleString()}` : '—'} detail="With active course registrations" tone="amber" icon={GraduationCap} change={institutionReport && totalStudents ? `${registrationRate}% of total` : undefined} />
+    </section>}
     <section className="dashboard-grid dashboard-grid-main">
-      <Card className="chart-card enrolment-card">
-        <div className="card-header"><div><h2>Enrolment movement</h2><p>Live active students and applications · server totals</p></div></div>
-        <div className="legend-row"><span><i className="legend-dot legend-blue" /> Active students</span><span><i className="legend-dot legend-teal" /> Applications</span><span className="chart-period">Current server snapshot</span></div>
-        <div className="chart-area">{institutionReportLoading ? <div className="dashboard-empty-state">Loading live totals…</div> : institutionReportError ? <div className="dashboard-empty-state" role="alert">{institutionReportError}</div> : institutionReport ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={[{ month: 'Current', students: institutionReport.activeStudents, applications: institutionReport.applications }]} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}>
-          <defs>
-            <linearGradient id="studentFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient>
-            <linearGradient id="appFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--secondary)" stopOpacity={0.16} /><stop offset="100%" stopColor="var(--secondary)" stopOpacity={0} /></linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="4 4" />
-          <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'Poppins' }} />
-          <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'Poppins' }} />
-          <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 12 }} />
-          <Area type="monotone" dataKey="students" stroke="var(--primary)" strokeWidth={2.5} fill="url(#studentFill)" />
-          <Area type="monotone" dataKey="applications" stroke="var(--secondary)" strokeWidth={2.5} fill="url(#appFill)" />
-        </AreaChart></ResponsiveContainer> : <div className="dashboard-empty-state">Live enrolment totals are unavailable.</div>}</div>
+      <Card className="chart-card enrolment-card dashboard-snapshot-card">
+        <div className="card-header"><div><h2>Student participation</h2><p>Active and registered records compared with total students</p></div><GraduationCap size={18} className="header-icon" /></div>
+        {institutionReportLoading ? <div className="dashboard-progress-list" role="status" aria-label="Loading student participation" aria-busy="true">
+          <Skeleton className="dashboard-progress-skeleton" /><Skeleton className="dashboard-progress-skeleton" />
+        </div> : institutionReport ? <div className="dashboard-progress-list">
+          <div className="dashboard-progress-item"><div><span>Active students</span><strong>{activeStudents.toLocaleString()} <small>({activeRate}%)</small></strong></div><div className="dashboard-progress-track" role="progressbar" aria-label="Active students as a share of all student records" aria-valuemin={0} aria-valuemax={100} aria-valuenow={activeRate}><span style={{ width: `${Math.min(activeRate, 100)}%` }} /></div></div>
+          <div className="dashboard-progress-item"><div><span>Registered students</span><strong>{registeredStudents.toLocaleString()} <small>({registrationRate}%)</small></strong></div><div className="dashboard-progress-track dashboard-progress-track-teal" role="progressbar" aria-label="Registered students as a share of all student records" aria-valuemin={0} aria-valuemax={100} aria-valuenow={registrationRate}><span style={{ width: `${Math.min(registrationRate, 100)}%` }} /></div></div>
+        </div> : <EmptyNotice className="dashboard-empty-notice">Student participation metrics are unavailable until the live report loads.</EmptyNotice>}
       </Card>
-      <Card className="chart-card faculty-card">
-        <div className="card-header"><div><h2>Students by faculty</h2><p>Faculty totals are not exposed by the current report API</p></div></div>
-        <div className="dashboard-empty-state">Faculty distribution unavailable — no illustrative totals shown.</div>
+      <Card className="chart-card faculty-card dashboard-snapshot-card">
+        <div className="card-header"><div><h2>Institution snapshot</h2><p>Additional live totals from authorized report data</p></div><Database size={18} className="header-icon" /></div>
+        {institutionReportLoading ? <div className="dashboard-data-metrics" role="status" aria-label="Loading institution snapshot" aria-busy="true">
+          {Array.from({ length: 4 }, (_, index) => <Skeleton className="dashboard-data-metric-skeleton" key={index} />)}
+        </div> : institutionReport ? <div className="dashboard-data-metrics">
+          <div><span>Published results</span><strong>{institutionReport.publishedResults.toLocaleString()}</strong></div>
+          <div><span>Staff accounts</span><strong>{institutionReport.staff.toLocaleString()}</strong></div>
+          <div><span>Overdue library loans</span><strong>{institutionReport.overdueLoans.toLocaleString()}</strong></div>
+          <div><span>Notifications sent</span><strong>{institutionReport.sentNotifications.toLocaleString()}</strong></div>
+        </div> : <EmptyNotice className="dashboard-empty-notice">No institution report data is available.</EmptyNotice>}
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-operations">
-      <Card className="priority-card">
-        <div className="card-header dashboard-priority-header"><div><h2>Priority work</h2><p>Live operational queues require a dedicated queue API</p></div><label>Focus area<select value={priorityArea} onChange={(event) => { const value = event.target.value; if (isPriorityArea(value)) setPriorityArea(value) }}><option>All areas</option>{dashboardPrioritySources.map((source) => <option key={source.area}>{source.area}</option>)}</select></label></div>
-        <div className="priority-list">{visiblePriorities.length ? visiblePriorities.map((item) => <Link className="priority-row" key={item.id} to={item.href}>
-          <span className="priority-area">{item.area}</span><span className="priority-copy"><strong>{item.label}</strong><small>{item.detail}</small></span><Badge tone={badgeTone(item.status)}>{item.status}</Badge><ChevronRight size={16} className="priority-chevron" />
-        </Link>) : <div className="dashboard-empty-state">No server-backed priority queue is available in this snapshot.</div>}</div>
+      <Card className="priority-card dashboard-stage-card">
+        <div className="card-header"><div><h2>Admissions pipeline</h2><p>Live application counts by current stage</p></div><Link className="ui-button ui-button-ghost ui-button-sm" to="/admissions/application-pipeline">Open pipeline <ChevronRight size={14} /></Link></div>
+        {institutionReportLoading ? <div className="dashboard-stage-list" role="status" aria-label="Loading admissions stages" aria-busy="true">
+          {Array.from({ length: 5 }, (_, index) => <Skeleton className="dashboard-stage-skeleton" key={index} />)}
+        </div> : admissionStages.length ? <div className="dashboard-stage-list">{admissionStages.slice(0, 6).map(([stage, count]) => <div className="dashboard-stage-row" key={stage}>
+          <span>{stage.replace(/_/g, ' ').toLowerCase()}</span><strong>{count.toLocaleString()}</strong>
+        </div>)}</div> : <EmptyNotice className="dashboard-empty-notice">Admissions stage totals are unavailable.</EmptyNotice>}
       </Card>
       <Card className="platform-card">
         <div className="card-header"><div><h2>Platform oversight</h2><p>Live institution status</p></div><Database size={18} className="header-icon" /></div>
         <div className="platform-health-list">
-          <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReport?.queuedNotifications ?? '—'}</b><Badge tone={institutionReport ? 'info' : 'neutral'}>{institutionReport ? 'Live' : institutionReportLoading ? 'Loading' : 'Unavailable'}</Badge></div>
-          <div className="platform-health-row"><span><strong>Failed notifications</strong><small>Delivery retry queue</small></span><b>{institutionReport?.failedNotifications ?? '—'}</b><Badge tone={!institutionReport ? 'neutral' : institutionReport.failedNotifications ? 'danger' : 'success'}>{!institutionReport ? institutionReportLoading ? 'Loading' : 'Unavailable' : institutionReport.failedNotifications ? 'Attention' : 'Healthy'}</Badge></div>
-          <div className="platform-health-row"><span><strong>Application health</strong><small>Backend health endpoint</small></span><b>{systemHealthLoading ? '…' : systemHealth?.status ?? '—'}</b>
-            <Badge tone={systemHealth?.status === 'UP' ? 'success' : systemHealth?.status === 'DOWN' || systemHealth?.status === 'OUT_OF_SERVICE' || systemHealthError ? 'danger' : 'neutral'}>
-              {systemHealthLoading ? 'Checking' : systemHealth?.status ?? 'Unavailable'}
-            </Badge></div>
+          <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReportLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : institutionReport?.queuedNotifications ?? '—'}</b>
+            {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={institutionReport ? 'info' : 'neutral'}>{institutionReport ? 'Live' : 'Unavailable'}</Badge>}</div>
+          <div className="platform-health-row"><span><strong>Failed notifications</strong><small>Delivery retry queue</small></span><b>{institutionReportLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : institutionReport?.failedNotifications ?? '—'}</b>
+            {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={!institutionReport ? 'neutral' : institutionReport.failedNotifications ? 'danger' : 'success'}>{!institutionReport ? 'Unavailable' : institutionReport.failedNotifications ? 'Attention' : 'Healthy'}</Badge>}</div>
+          <div className="platform-health-row"><span><strong>Application health</strong><small>Backend health endpoint</small></span><b>{systemHealthLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : systemHealth?.status ?? '—'}</b>
+            {systemHealthLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={systemHealth?.status === 'UP' ? 'success' : systemHealth?.status === 'DOWN' || systemHealth?.status === 'OUT_OF_SERVICE' || systemHealthError ? 'danger' : 'neutral'}>
+              {systemHealth?.status ?? 'Unavailable'}
+            </Badge>}</div>
         </div>
         {systemHealthError && <p className="dashboard-empty-state" role="alert">{systemHealthError}</p>}
-        <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>
+        {can('administration.manage') && <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>}
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-bottom">
-      <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Server audit events</p></div><Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View activity log <ExternalLink size={14} /></Link></div><div className="dashboard-empty-state">Open the audit log for authoritative recent activity.</div></Card>
-      <Card className="quick-card"><div className="card-header"><div><h2>Quick links</h2><p>Common Super Administrator destinations</p></div><Zap size={18} className="quick-bolt" /></div><div className="quick-actions">
-        <QuickAction label="Student records" href="/students" icon={UsersRound} />
-        <QuickAction label="Application pipeline" href="/admissions/application-pipeline" icon={ClipboardList} />
-        <QuickAction label="Reports & analytics" href="/reports" icon={Download} />
-        <QuickAction label="Users & access" href="/users" icon={ShieldCheck} />
-      </div></Card>
+      <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Latest authorized audit events</p></div>{(can('audit.read') || can('administration.manage')) && <Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View audit log <ExternalLink size={14} /></Link>}</div>
+        {recentActivityLoading ? <div className="dashboard-activity-list" role="status" aria-label="Loading recent activity" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <Skeleton className="dashboard-activity-skeleton" key={index} />)}</div>
+          : recentActivityError ? <div className="dashboard-empty-state" role="alert">{recentActivityError}</div>
+            : recentActivity.length ? <div className="dashboard-activity-list">{recentActivity.map((event) => <div className="dashboard-activity-row" key={event.id}>
+              <span className="dashboard-activity-dot" /><span><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {new Date(event.occurredAt).toLocaleString()}</small></span>
+            </div>)}</div>
+              : <EmptyNotice className="dashboard-empty-notice">{can('audit.read') || can('administration.manage') ? 'No recent audit events were found.' : 'Recent audit activity is available only to roles with audit access.'}</EmptyNotice>}
+      </Card>
+      <Card className="quick-card"><div className="card-header"><div><h2>Quick links</h2><p>Workspaces available to your role</p></div><Zap size={18} className="quick-bolt" /></div>
+        {quickLinks.length ? <div className="quick-actions">{quickLinks.map((item) => <QuickAction key={item.href} label={item.label} href={item.href} icon={item.icon} />)}</div>
+          : <EmptyNotice className="dashboard-empty-notice">No quick links are available for this role.</EmptyNotice>}
+      </Card>
     </section>
   </>
 }
@@ -401,7 +393,7 @@ function buildRoleWorkspace(role: RoleName, can: (permission: Permission) => boo
   const metrics = [
     { label: 'Assigned modules', value: `${permittedModules.length}`, detail: 'Available to this role', icon: UsersRound, tone: 'blue' as const },
   ]
-  const queue = [{ label: 'Live work queue', status: 'Loading server totals' }]
+  const queue: RoleWorkspaceConfig['queue'] = []
 
   return {
     title: `${role} workspace`,
@@ -412,19 +404,23 @@ function buildRoleWorkspace(role: RoleName, can: (permission: Permission) => boo
   }
 }
 
-function RoleDashboard({ role, config }: { role: RoleName; config: RoleWorkspaceConfig }) {
+function RoleDashboard({ role, config, loading, onRefresh }: { role: RoleName; config: RoleWorkspaceConfig; loading: boolean; onRefresh: () => void }) {
   const { can } = useAppContext()
   const actions = config.actions.filter((action) => can(action.permission))
   return <>
-    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · actor-owned metrics appear only when the server can verify their scope</span></div></div>
-    <section className="stats-grid">{config.metrics.map((metric) => <KpiCard key={metric.label} {...metric} />)}</section>
+    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · actor-owned metrics appear only when the server can verify their scope</span></div>
+      {can('reports.view') && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onRefresh}><RefreshCw size={13} />Refresh</Button>}
+    </div>
+    {loading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
+      {config.metrics.map((metric) => <KpiSkeleton key={metric.label} />)}
+    </section> : <section className="stats-grid">{config.metrics.map((metric) => <KpiCard key={metric.label} {...metric} />)}</section>}
     <section className="dashboard-grid dashboard-grid-bottom role-dashboard-grid">
-      <Card className="activity-card"><div className="card-header"><div><h2>Role work queue</h2><p>Server-scoped work, not demo tasks</p></div><ShieldCheck size={18} className="header-icon" /></div>{config.queue.length ? <div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div> : <div className="dashboard-empty-state">{config.queueMessage ?? 'No role-scoped queue data is available yet.'}</div>}</Card>
-      <Card className="quick-card"><div className="card-header"><div><h2>Role actions</h2><p>Available in this workspace</p></div><Zap size={18} className="quick-bolt" /></div>{actions.length ? <div className="quick-actions">{actions.map((action) => { const ActionIcon = action.icon; return <Link className="quick-action" key={action.href} to={action.href}><span className="quick-icon"><ActionIcon size={16} /></span><span>{action.label}</span><ChevronRight size={15} className="ms-auto" /></Link> })}</div> : <div className="dashboard-empty-state">{config.actionsMessage ?? 'No role actions are available yet.'}</div>}</Card>
+      <Card className="activity-card"><div className="card-header"><div><h2>Role work queue</h2><p>Server-scoped work, not demo tasks</p></div><ShieldCheck size={18} className="header-icon" /></div>{config.queue.length ? <div className="role-dashboard-queue">{config.queue.map((item) => <div className="role-dashboard-queue-row" key={item.label}><span>{item.label}</span><strong>{item.status}</strong></div>)}</div> : <EmptyNotice className="dashboard-empty-notice">{config.queueMessage ?? 'No role-scoped queue data is available yet.'}</EmptyNotice>}</Card>
+      <Card className="quick-card"><div className="card-header"><div><h2>Role actions</h2><p>Available in this workspace</p></div><Zap size={18} className="quick-bolt" /></div>{actions.length ? <div className="quick-actions">{actions.map((action) => { const ActionIcon = action.icon; return <Link className="quick-action" key={action.href} to={action.href}><span className="quick-icon"><ActionIcon size={16} /></span><span>{action.label}</span><ChevronRight size={15} className="ms-auto" /></Link> })}</div> : <EmptyNotice className="dashboard-empty-notice">{config.actionsMessage ?? 'No role actions are available yet.'}</EmptyNotice>}</Card>
     </section>
   </>
 }
 
-function QuickAction({ label, href, icon: Icon }: { label: string; href: string; icon: typeof Plus }) {
+function QuickAction({ label, href, icon: Icon }: { label: string; href: string; icon: LucideIcon }) {
   return <Link className="quick-action" to={href}><span className="quick-icon"><Icon size={16} /></span><span>{label}</span><ChevronRight size={15} className="ms-auto" /></Link>
 }

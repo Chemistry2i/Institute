@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, LoaderCircle, Search, TrendingUp, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Inbox, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
 
 export function Button({ className, variant = 'primary', size = 'md', loading = false, loadingLabel = 'Loading', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' | 'soft' | 'danger'; size?: 'sm' | 'md'; loading?: boolean; loadingLabel?: string }) {
   return <button className={cn('ui-button', `ui-button-${variant}`, `ui-button-${size}`, className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
@@ -16,19 +16,26 @@ export function Badge({ children, tone = 'neutral', className }: { children: Rea
   return <span className={cn('ui-badge', `ui-badge-${tone}`, className)}>{children}</span>
 }
 
-export function KpiCard({ label, value, detail, icon: Icon, tone, change, className }: {
+export function KpiCard({ label, value, detail, icon: Icon, tone, change, changeDirection = 'neutral', className }: {
   label: string
   value: string
   detail: string
   icon: LucideIcon
   tone: 'blue' | 'teal' | 'purple' | 'amber'
   change?: string
+  changeDirection?: 'up' | 'down' | 'neutral'
   className?: string
 }) {
+  const ChangeIcon = changeDirection === 'up' ? ArrowUp : changeDirection === 'down' ? ArrowDown : ArrowUpDown
   return <Card className={cn('stat-card', 'kpi-card', `kpi-card-${tone}`, className)}>
-    <div className={`stat-icon stat-icon-${tone}`}><Icon size={19} /></div>
-    <div className="stat-label">{label}</div>
-    <div className="stat-value-row"><strong>{value}</strong>{change && <span className="stat-change"><TrendingUp size={13} /> {change}</span>}</div>
+    <div className="stat-card-heading">
+      <div className="stat-label">{label}</div>
+      <div className="stat-card-aside">
+        {change && <span className={`stat-change stat-change-${changeDirection}`}><ChangeIcon size={12} />{change}</span>}
+        <div className={`stat-icon stat-icon-${tone}`}><Icon size={18} /></div>
+      </div>
+    </div>
+    <div className="stat-value-row"><strong>{value}</strong></div>
     <div className="stat-detail">{detail}</div>
   </Card>
 }
@@ -45,11 +52,26 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLSpanElement
 
 export function KpiSkeleton() {
   return <Card className="stat-card kpi-card kpi-skeleton" aria-hidden="true">
-    <Skeleton className="skeleton-icon" />
-    <Skeleton className="skeleton-label" />
+    <div className="stat-card-heading"><Skeleton className="skeleton-label" /><Skeleton className="skeleton-icon" /></div>
     <Skeleton className="skeleton-value" />
     <Skeleton className="skeleton-detail" />
   </Card>
+}
+
+export function OverviewSkeleton({ label }: { label: string }) {
+  return <div className="overview-loading-skeleton" role="status" aria-label={label} aria-busy="true">
+    <div className="stats-grid module-kpi-strip">
+      {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
+    </div>
+    <div className="overview-loading-panels">
+      {Array.from({ length: 2 }, (_, index) => <Card className="overview-loading-panel" key={index} aria-hidden="true">
+        <Skeleton className="overview-loading-heading" />
+        <Skeleton className="overview-loading-line" />
+        <Skeleton className="overview-loading-line" />
+        <Skeleton className="overview-loading-line overview-loading-line-short" />
+      </Card>)}
+    </div>
+  </div>
 }
 
 export function TableSkeleton({ rows = 5, columns = 5, label = 'Loading records' }: { rows?: number; columns?: number; label?: string }) {
@@ -59,6 +81,17 @@ export function TableSkeleton({ rows = 5, columns = 5, label = 'Loading records'
       <tbody>{Array.from({ length: rows }, (_, row) => <tr key={row}>{Array.from({ length: columns }, (_, column) => <td key={column}><Skeleton className={`skeleton-table-cell skeleton-table-cell-${column % 3}`} /></td>)}</tr>)}</tbody>
     </table>
     <div className="skeleton-loading-label" role="status">{label}</div>
+  </div>
+}
+
+export function ContentSkeleton({ label, compact = false, className }: { label: string; compact?: boolean; className?: string }) {
+  return <div className={cn('content-loading-skeleton', compact && 'content-loading-skeleton-compact', className)}
+    role="status" aria-label={label} aria-busy="true">
+    {compact ? <Skeleton className="content-loading-skeleton-compact-line" /> : <>
+      <Skeleton className="content-loading-skeleton-heading" />
+      <Skeleton className="content-loading-skeleton-line" />
+      <Skeleton className="content-loading-skeleton-line content-loading-skeleton-line-short" />
+    </>}
   </div>
 }
 
@@ -128,10 +161,18 @@ export function EmptyState({ title, description, actionLabel = 'Refresh', onActi
   </Card>
 }
 
+export function EmptyNotice({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('empty-notice', className)}>
+    <span className="empty-notice-icon" aria-hidden="true"><Inbox size={19} /></span>
+    <p>{children}</p>
+  </div>
+}
+
 export function TableEmptyRow({ colSpan, message, description, actionLabel, onAction }: { colSpan: number; message: string; description?: string; actionLabel?: string; onAction?: () => void }) {
   return <tr className="table-empty-row">
     <td className="table-empty-cell" colSpan={colSpan}>
       <div className="table-empty-state">
+        <span className="table-empty-state-icon" aria-hidden="true"><Inbox size={18} /></span>
         <strong>{message}</strong>
         {description && <span>{description}</span>}
         {onAction && <Button type="button" variant="ghost" size="sm" onClick={onAction}>{actionLabel ?? 'Clear filters'}</Button>}

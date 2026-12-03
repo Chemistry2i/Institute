@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, TableEmptyRow, TablePagination } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
 export function AuditLogPage() {
   const { can } = useAppContext()
@@ -40,7 +40,7 @@ export function AuditLogPage() {
     </div>
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div><h2>Tenant audit log</h2><p>{total} audit events</p></div></div>
-      {loading ? <p className="application-details-empty">Loading audit events…</p> :
+      {loading ? <TableSkeleton rows={5} columns={5} label="Loading audit events" /> :
         <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Detail</th><th>Actor</th></tr></thead>
           <tbody>{rows.length ? rows.map((event) => <tr key={event.id}>
             <td>{new Date(event.occurredAt).toLocaleString()}</td>

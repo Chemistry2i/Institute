@@ -10,7 +10,7 @@ import {
   type ApiLearningSubmission,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'courses' | 'resources' | 'assignments' | 'submissions'
@@ -136,7 +136,7 @@ export function LearningManagement() {
         {canWrite && section === 'assignments' && <Button type="button" size="sm" disabled={!courses.some((course) => course.active)} onClick={() => setAssignmentModal(null)}><Plus size={14} /> Create assignment</Button>}
       </div>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading course learning records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading learning overview" /> : <Card><ContentSkeleton label="Loading course learning records" /></Card> :
       error ? <ErrorState title="Learning records unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> :
       section === 'overview' ? <LearningOverview courses={courses} resources={resources} assignments={assignments} /> :
       section === 'courses' ? <CourseSpaces courses={courses} /> :
@@ -241,7 +241,7 @@ function Submissions({ assignments, submissions, selectedAssignmentId, onSelectA
       </select></label>
     </div>
     {!canGrade && <p className="scholarship-reference-error">Your role can view learning records but cannot grade submissions.</p>}
-    {canGrade && loading && <p role="status">Loading submissions…</p>}
+    {canGrade && loading && <ContentSkeleton compact label="Loading submissions" />}
     {canGrade && error && <ErrorState title="Submissions unavailable" description={error} onRetry={onRetry} />}
     {!canGrade && <EmptyState>Submission counts are available in the assignment list; grading access is required to review individual work.</EmptyState>}
     {canGrade && !loading && !error && assignment && (submissions.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Submitted</th><th>Work</th><th>Mark</th><th>Feedback</th><th /></tr></thead><tbody>
@@ -380,5 +380,5 @@ function GradeModal({ submission, maximumScore, onClose, onSaved }: {
 }
 
 function EmptyState({ children }: { children: string }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }

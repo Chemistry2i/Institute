@@ -3,7 +3,7 @@ import { RefreshCw, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiOperationalRecord, type ApiOperationalStatus } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, TableEmptyRow } from './ui'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
 
 type Props = { path: string; title: string }
 
@@ -46,7 +46,7 @@ export function LiveOperationalModule({ path, title }: Props) {
       </div>
     </div>
     {creating && <Card className="live-form-card"><CreateOperationalRecord path={path} onCreated={(record) => { setRecords((current) => [record, ...current]); setCreating(false); toast.success('Operational record created.') }} /></Card>}
-    {loading && <div className="dashboard-empty-state" role="status">Loading live records…</div>}
+    {loading && <TableSkeleton rows={5} columns={can('operations:write') ? 7 : 6} label="Loading live records" />}
     {error && <ErrorState title="Could not load records" description={error} onRetry={() => void load()} />}
     {!loading && !error && <section className="live-table-card">
       <div className="table-wrapper"><table>

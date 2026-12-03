@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, Mail } from 'lucide-react'
 import { admissionsApi, type ApiNotificationPreferences } from '../admissions-api'
-import { Button, Card, Skeleton } from './ui'
+import { Button, Card, Skeleton, TableEmptyRow } from './ui'
 
 export function StudentNotificationPreferencesPage() {
   const [preferences, setPreferences] = useState<ApiNotificationPreferences | null>(null)
@@ -104,7 +104,7 @@ export function StudentNotificationPreferencesPage() {
       <div className="table-responsive">
         <table className="data-table">
           <thead><tr><th>Category</th><th>Email</th><th>SMS</th></tr></thead>
-          <tbody>{categories.map((preference) => <tr key={preference.category}>
+          <tbody>{categories.length ? categories.map((preference) => <tr key={preference.category}>
             <td>{preference.category.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())}</td>
             <td><input type="checkbox" aria-label={`${preference.category} email notifications`} checked={preference.emailEnabled}
               disabled={saving || !emailEnabled} onChange={(event) => setCategories((current) => current.map((row) =>
@@ -112,7 +112,7 @@ export function StudentNotificationPreferencesPage() {
             <td><input type="checkbox" aria-label={`${preference.category} SMS notifications`} checked={preference.smsEnabled}
               disabled={saving || !smsEnabled} onChange={(event) => setCategories((current) => current.map((row) =>
                 row.category === preference.category ? { ...row, smsEnabled: event.target.checked } : row))} /></td>
-          </tr>)}</tbody>
+          </tr>) : <TableEmptyRow colSpan={3} message="No notification categories are available." />}</tbody>
         </table>
       </div>
       {updatedLabel && <p>Last updated {updatedLabel}</p>}

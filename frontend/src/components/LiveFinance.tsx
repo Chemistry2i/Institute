@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { CreditCard, RotateCcw } from 'lucide-react'
 import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInvoice, type ApiPayment, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableSkeleton } from './ui'
 
 const currencyInput = (form: FormData, key: string) => String(form.get(key)).trim().toUpperCase()
 
@@ -114,7 +114,7 @@ export function LiveFinance({ path }: { path: string }) {
   if(error)return <ErrorState title="Finance data unavailable" description={error} onRetry={refresh}/>
   return <section className="live-academic-page">
     <header className="live-module-heading"><div><span className="eyebrow">Student finance</span><h1>{title}</h1><p>Balances are derived from immutable, posted ledger entries. Card details are never collected or stored.</p></div><Button variant="outline" onClick={refresh}>Refresh</Button></header>
-    {loading?<TableSkeleton rows={5} columns={5} label="Loading finance records"/>:
+    {loading?(path==='/finance'?<OverviewSkeleton label="Loading finance overview"/>:<TableSkeleton rows={5} columns={5} label="Loading finance records"/>):
       path==='/finance/billing'?<>
         <Card className="live-form-card"><form onSubmit={createSchedule}><div className="live-form-heading"><strong>Create fee schedule</strong></div><div className="live-form-grid">
           <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>

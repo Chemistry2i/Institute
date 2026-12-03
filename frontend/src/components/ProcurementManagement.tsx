@@ -17,7 +17,7 @@ import {
   type ApiProcurementSupplier,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow } from './ui'
+import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview'|'requisitions'|'suppliers'|'inventory'|'assets'
@@ -192,7 +192,7 @@ export function ProcurementManagement() {
         {canManageAssets && section === 'assets' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'asset' })}><Plus size={14} /> Register asset</Button>}
       </div>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading procurement records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading procurement overview" /> : <Card><ContentSkeleton label="Loading procurement records" /></Card> :
       error ? <ErrorState title="Procurement unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <Overview overview={overview} requisitions={requisitions} orders={orders}
         inventory={inventory} assets={assets} suppliers={suppliers} campuses={campuses}

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, TableEmptyRow } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, EmptyState, ErrorState, KpiCard, KpiSkeleton, TableEmptyRow, TableSkeleton } from './ui'
 
 type Resource<T> = {
   data: T | null
@@ -119,6 +119,9 @@ export function SystemAdministrationOverview() {
 
   const loading = health.loading || reports.loading || audit.loading
   const attentionCount = reports.data?.operational.reduce((sum, item) => sum + item.needsAttention, 0)
+  const operationalModules = (reports.data?.operational ?? [])
+    .filter((item) => item.total > 0 || item.needsAttention > 0)
+    .slice(0, 7)
 
   if (!canManage) return <AdminPermissionRequired />
 
@@ -126,15 +129,16 @@ export function SystemAdministrationOverview() {
     <AdminPageHeader title="System administration" description="Live application health, institution operations, and privileged audit events."
       onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
 
-    <section className="system-admin-kpis">
-      <KpiCard label="Application status" value={health.data?.status ?? (health.loading ? 'Checking…' : 'Unavailable')}
-        detail="Live health endpoint" tone={health.data?.status === 'UP' ? 'teal' : 'amber'} icon={Activity} />
-      <KpiCard label="Active students" value={reports.data ? `${reports.data.totals.activeStudents}` : reports.loading ? '…' : '—'}
-        detail="Institution report" tone="blue" icon={Database} />
-      <KpiCard label="Queued notifications" value={reports.data ? `${reports.data.totals.queuedNotifications}` : reports.loading ? '…' : '—'}
-        detail="Durable delivery queue" tone="purple" icon={Activity} />
-      <KpiCard label="Operational attention" value={attentionCount === undefined ? reports.loading ? '…' : '—' : `${attentionCount}`}
-        detail="Live operational records" tone="amber" icon={ShieldCheck} />
+    <section className="system-admin-kpis" role={loading ? 'status' : undefined}
+      aria-label={loading ? 'Loading system overview' : undefined} aria-busy={loading}>
+      {health.loading ? <KpiSkeleton /> : <KpiCard label="Application status" value={health.data?.status ?? 'Unavailable'}
+        detail="Live health endpoint" tone={health.data?.status === 'UP' ? 'teal' : 'amber'} icon={Activity} />}
+      {reports.loading ? <KpiSkeleton /> : <KpiCard label="Active students" value={reports.data ? `${reports.data.totals.activeStudents}` : '—'}
+        detail="Institution report" tone="blue" icon={Database} />}
+      {reports.loading ? <KpiSkeleton /> : <KpiCard label="Queued notifications" value={reports.data ? `${reports.data.totals.queuedNotifications}` : '—'}
+        detail="Durable delivery queue" tone="purple" icon={Activity} />}
+      {reports.loading ? <KpiSkeleton /> : <KpiCard label="Operational attention" value={attentionCount === undefined ? '—' : `${attentionCount}`}
+        detail="Live operational records" tone="amber" icon={ShieldCheck} />}
     </section>
 
     <div className="system-admin-grid">
@@ -142,30 +146,26 @@ export function SystemAdministrationOverview() {
         <div className="card-header"><div><h2>Application health</h2><p>Current status from the server health endpoint.</p></div>
           <Link className="system-admin-link" to="/administration/system-health">Details <ArrowRight size={14} /></Link>
         </div>
-        {health.loading ? <p className="system-admin-muted" role="status">Checking application health…</p>
+        {health.loading ? <ContentSkeleton compact label="Checking application health" />
           : health.error ? <p className="system-admin-error" role="alert">{health.error}</p>
             : health.data && <HealthDetails health={health.data} />}
       </Card>
 
       <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Operational records</h2><p>Server-backed operational summaries.</p></div></div>
-        {reports.loading ? <p className="system-admin-muted" role="status">Loading institution totals…</p>
+        {reports.loading ? <ContentSkeleton label="Loading institution totals" />
           : reports.error ? <p className="system-admin-error" role="alert">{reports.error}</p>
-            : <div className="system-admin-module-list">{(reports.data?.operational ?? [])
-              .filter((item) => item.total > 0 || item.needsAttention > 0)
-              .slice(0, 7)
+            : operationalModules.length ? <div className="system-admin-module-list">{operationalModules
               .map((item) => <div key={item.module}><span>{item.module.replace(/_/g, ' ')}</span>
                 <strong>{item.total}</strong><small>{item.needsAttention} need attention</small></div>)}
-              {reports.data?.operational.every((item) => item.total === 0 && item.needsAttention === 0)
-                && <p className="system-admin-muted">No generic operational records are currently recorded.</p>}
-            </div>}
+            </div> : <EmptyNotice>No generic operational records are currently recorded.</EmptyNotice>}
       </Card>
 
       <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Recent privileged activity</h2><p>Latest tenant audit events.</p></div>
           <Link className="system-admin-link" to="/administration/audit-log">Audit log <ArrowRight size={14} /></Link>
         </div>
-        {audit.loading ? <p className="system-admin-muted" role="status">Loading audit activity…</p>
+        {audit.loading ? <ContentSkeleton label="Loading audit activity" />
           : audit.error ? <p className="system-admin-error" role="alert">{audit.error}</p>
             : audit.data?.length ? <div className="system-admin-audit-list">{audit.data.map((event) => <div key={event.id}>
               <span><strong>{event.action.replace(/_/g, ' ')}</strong><small>{event.resource} · {event.actorUserId ?? 'System'}</small></span>
@@ -210,7 +210,7 @@ export function SystemHealthWorkspace() {
     <AdminPageHeader title="System health" description="Current application and dependency status reported by the backend."
       onRefresh={() => setReloadKey((key) => key + 1)} loading={health.loading} />
     <Card className="system-admin-panel system-health-panel">
-      {health.loading ? <p className="system-admin-muted" role="status">Checking application health…</p>
+      {health.loading ? <ContentSkeleton label="Checking application health" />
         : health.error ? <ErrorState title="Health status unavailable" description={health.error}
           onRetry={() => setReloadKey((key) => key + 1)} />
           : health.data && <><HealthDetails health={health.data} />
@@ -285,15 +285,16 @@ export function SystemJobsWorkspace() {
   return <div className="system-admin-workspace">
     <AdminPageHeader title="Jobs & integrations" description="Monitor durable delivery queues, recurring notification schedules, and configured email/SMS providers."
       onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
-    <section className="system-admin-kpis system-admin-kpis-compact">
-      <KpiCard label="Queued" value={report.data ? `${report.data.queuedNotifications}` : report.loading ? '…' : '—'}
-        detail="Notifications awaiting delivery" tone="blue" icon={Activity} />
-      <KpiCard label="Failed" value={report.data ? `${report.data.failedNotifications}` : report.loading ? '…' : '—'}
-        detail="Review recipient delivery history" tone="amber" icon={ShieldCheck} />
-      <KpiCard label="Sent" value={report.data ? `${report.data.sentNotifications}` : report.loading ? '…' : '—'}
-        detail="Accepted by delivery provider" tone="teal" icon={Database} />
-      <KpiCard label="Active schedules" value={schedules.data ? `${activeSchedules.length}` : schedules.loading ? '…' : '—'}
-        detail="One-time and recurring" tone="purple" icon={RefreshCw} />
+    <section className="system-admin-kpis system-admin-kpis-compact" role={loading ? 'status' : undefined}
+      aria-label={loading ? 'Loading notification workload summary' : undefined} aria-busy={loading}>
+      {report.loading ? <KpiSkeleton /> : <KpiCard label="Queued" value={report.data ? `${report.data.queuedNotifications}` : '—'}
+        detail="Notifications awaiting delivery" tone="blue" icon={Activity} />}
+      {report.loading ? <KpiSkeleton /> : <KpiCard label="Failed" value={report.data ? `${report.data.failedNotifications}` : '—'}
+        detail="Review recipient delivery history" tone="amber" icon={ShieldCheck} />}
+      {report.loading ? <KpiSkeleton /> : <KpiCard label="Sent" value={report.data ? `${report.data.sentNotifications}` : '—'}
+        detail="Accepted by delivery provider" tone="teal" icon={Database} />}
+      {schedules.loading ? <KpiSkeleton /> : <KpiCard label="Active schedules" value={schedules.data ? `${activeSchedules.length}` : '—'}
+        detail="One-time and recurring" tone="purple" icon={RefreshCw} />}
     </section>
     <div className="system-admin-grid">
       <Card className="system-admin-panel">
@@ -302,14 +303,14 @@ export function SystemJobsWorkspace() {
         </div>
         {report.error && <p className="system-admin-error" role="alert">{report.error}</p>}
         {schedules.error && <p className="system-admin-error" role="alert">{schedules.error}</p>}
-        {report.loading || schedules.loading ? <p className="system-admin-muted" role="status">Loading workload state…</p>
+        {report.loading || schedules.loading ? <ContentSkeleton compact label="Loading workload state" />
           : <div className="system-admin-workload-note">Queue counts are institution-wide. Schedule records show configured runs, not a separate scheduler execution log.</div>}
       </Card>
       <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Upcoming schedules</h2><p>Next active notifications by planned run time.</p></div>
           <Link className="system-admin-link" to="/communications/campaigns">Manage schedules <ArrowRight size={14} /></Link>
         </div>
-        {schedules.loading ? <p className="system-admin-muted" role="status">Loading schedules…</p>
+        {schedules.loading ? <ContentSkeleton label="Loading schedules" />
           : schedules.error ? <p className="system-admin-error" role="alert">{schedules.error}</p>
             : nextRuns.length ? <div className="system-admin-import-list">{nextRuns.map((schedule) => <div key={schedule.id}>
               <span><strong>{schedule.frequency} notification</strong><small>{schedule.emailEnabled ? 'Email' : ''}{schedule.emailEnabled && schedule.smsEnabled ? ' · ' : ''}{schedule.smsEnabled ? 'SMS' : ''} · next {new Date(schedule.nextRunAt).toLocaleString()}</small></span>
@@ -318,14 +319,14 @@ export function SystemJobsWorkspace() {
       </Card>
       <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Delivery integrations</h2><p>Provider configuration status. No external connection test is performed.</p></div></div>
-        {integrations.loading ? <p className="system-admin-muted" role="status">Loading integration configuration…</p>
+        {integrations.loading ? <ContentSkeleton label="Loading integration configuration" />
           : integrations.error ? <p className="system-admin-error" role="alert">{integrations.error}</p>
-            : <div className="system-admin-import-list">{integrations.data?.map((integration) => <div key={integration.id}>
-              <span><strong>{integration.name}</strong><small>{integration.channel} channel configuration</small></span>
-              <Badge tone={integration.configurationStatus === 'CONFIGURED' ? 'success' : 'neutral'}>
-                {integration.configurationStatus.replace(/_/g, ' ')}
-              </Badge>
-            </div>)}</div>}
+            : <div className="system-admin-import-list">{integrations.data?.length ? integrations.data.map((integration) => <div key={integration.id}>
+                <span><strong>{integration.name}</strong><small>{integration.channel} channel configuration</small></span>
+                <Badge tone={integration.configurationStatus === 'CONFIGURED' ? 'success' : 'neutral'}>
+                  {integration.configurationStatus.replace(/_/g, ' ')}
+                </Badge>
+              </div>) : <EmptyNotice>No delivery integrations are configured.</EmptyNotice>}</div>}
       </Card>
     </div>
   </div>
@@ -446,7 +447,7 @@ export function SystemDataOperationsWorkspace() {
     </Card>}
     <Card className="system-admin-panel">
       <div className="card-header"><div><h2>Import batch history</h2><p>{batches.length} server-recorded batch(es).</p></div></div>
-      {loading ? <p className="system-admin-muted" role="status">Loading import batches…</p>
+      {loading ? <TableSkeleton rows={5} columns={6} label="Loading import batches" />
         : !canRead ? null
           : batches.length ? <div className="table-responsive"><table className="data-table">
             <thead><tr><th>Source</th><th>Created</th><th>Rows</th><th>Results</th><th>Status</th><th>Action</th></tr></thead>

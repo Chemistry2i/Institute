@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type GraduationSection = 'overview'|'eligibility'|'clearances'|'ceremony'|'alumni'
@@ -71,7 +71,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }
 
 function FormError({ children }: { children: ReactNode }) {
@@ -148,7 +148,7 @@ export function GraduationManagement() {
       </div>
     </div>
 
-    {loading ? <Card><p className="application-details-empty" role="status">Loading graduation and alumni records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading graduation overview" /> : <Card><ContentSkeleton label="Loading graduation and alumni records" /></Card> :
       error ? <ErrorState title="Graduation records unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <GraduationOverview overview={overview} candidates={candidates}
         ceremonies={ceremonies} onNavigate={navigate} /> :
@@ -637,7 +637,7 @@ function EngagementDialog({ row, canManage, onClose, onCreated }: {
     description={`${row.studentNumber} · ${row.programmeName}`}
     onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
     {error && <FormError>{error}<Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></FormError>}
-    {loading ? <p className="application-details-empty" role="status">Loading alumni engagement history…</p> :
+    {loading ? <ContentSkeleton compact label="Loading alumni engagement history" /> :
       entries.length ? <div className="graduation-engagement-list">{entries.map((entry) => <article key={entry.id}>
         <div><strong>{entry.title}</strong><StatusBadge status={entry.type} /></div>
         <p>{entry.description}</p><small>{dateLabel(entry.occurredOn)} · Recorded by {entry.createdByName}</small>

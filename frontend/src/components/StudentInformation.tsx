@@ -7,7 +7,7 @@ import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 
@@ -294,8 +294,8 @@ function StudentProfileDialog({ student, profile, onClose }: { student: StudentR
         <section className="student-profile-section"><div className="student-section-heading"><UsersRound size={16} /><h3>Next of kin & emergency contact</h3></div><dl className="student-detail-grid">
           <ProfileField label="First name">{profile.nextOfKin.firstName || 'Not provided'}</ProfileField><ProfileField label="Middle name">{profile.nextOfKin.middleName || 'Not provided'}</ProfileField><ProfileField label="Last name">{profile.nextOfKin.lastName || 'Not provided'}</ProfileField><ProfileField label="Relationship">{profile.nextOfKin.relationship}</ProfileField><ProfileField label="Phone"><a href={`tel:${profile.nextOfKin.phone}`}><Phone size={13} />{profile.nextOfKin.phone}</a></ProfileField><ProfileField label="Email"><a href={`mailto:${profile.nextOfKin.email}`}><Mail size={13} />{profile.nextOfKin.email}</a></ProfileField>
         </dl></section>
-      </div> : tab === 'documents' ? <div id="student-profile-documents" role="tabpanel" className="student-profile-content"><section className="student-profile-section student-documents-section"><div className="student-section-heading"><FileText size={16} /><h3>Student documents</h3><span>{profile.documents.length} records</span></div>{profile.documents.length ? <div className="student-document-list">{profile.documents.map((document) => <div className="student-document-row" key={document.name}><span className="student-document-icon"><FileText size={16} /></span><span className="student-document-copy"><strong>{document.name}</strong><small>Updated {document.updated}</small></span><DocumentStatus status={document.status} /></div>)}</div> : <p className="application-details-empty">No student documents are recorded.</p>}</section></div>
-        : <div id="student-profile-history" role="tabpanel" className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div>{profile.statusHistory.length ? <ol className="student-status-timeline">{profile.statusHistory.map((entry) => <li key={`${entry.date}-${entry.detail}`}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.status} /><time>{entry.date}</time></div><p>{entry.detail}</p></div></li>)}</ol> : <p className="application-details-empty">No status history is available.</p>}</section></div>}
+      </div> : tab === 'documents' ? <div id="student-profile-documents" role="tabpanel" className="student-profile-content"><section className="student-profile-section student-documents-section"><div className="student-section-heading"><FileText size={16} /><h3>Student documents</h3><span>{profile.documents.length} records</span></div>      {profile.documents.length ? <div className="student-document-list">{profile.documents.map((document) => <div className="student-document-row" key={document.name}><span className="student-document-icon"><FileText size={16} /></span><span className="student-document-copy"><strong>{document.name}</strong><small>Updated {document.updated}</small></span><DocumentStatus status={document.status} /></div>)}</div> : <EmptyNotice>No student documents are recorded.</EmptyNotice>}</section></div>
+        : <div id="student-profile-history" role="tabpanel" className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div>{profile.statusHistory.length ? <ol className="student-status-timeline">{profile.statusHistory.map((entry) => <li key={`${entry.date}-${entry.detail}`}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.status} /><time>{entry.date}</time></div><p>{entry.detail}</p></div></li>)}</ol> : <EmptyNotice>No status history is available.</EmptyNotice>}</section></div>}
       <footer className="student-profile-footer"><span>Last activity: {student.lastSeen}</span><Button variant="outline" size="sm" onClick={onClose}>Close profile</Button></footer>
     </motion.section>
   </motion.div>
@@ -520,7 +520,7 @@ export function StudentPlacementPage() {
       </div>
       {catalogError && <div className="application-error" role="alert">{catalogError}</div>}
       {error && <div className="application-error" role="alert">{error} <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div>}
-      {loading ? <div className="student-table-loading" role="status">Loading student placement records…</div> : <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
+      {loading ? <TableSkeleton rows={5} columns={7} label="Loading student placement records" /> : <div className="table-responsive" role="region" aria-label="Student placement records" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student placement records</caption>
           <thead>
@@ -744,7 +744,7 @@ export function StudentLifecyclePage() {
         <span className="student-directory-hint">Tenant-scoped records</span>
       </div>
       {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}
-      {loading ? <p className="application-details-empty">Loading lifecycle requests…</p> :
+      {loading ? <TableSkeleton rows={5} columns={7} label="Loading lifecycle requests" /> :
       <div className="table-responsive" role="region" aria-label="Student lifecycle requests" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student lifecycle requests</caption>
@@ -776,7 +776,7 @@ export function StudentLifecyclePage() {
         <label className="live-field"><span>Next-of-kin email</span><input name="nextOfKinEmail" type="email" defaultValue={profile.nextOfKinEmail??''} maxLength={180}/></label>
         <div><Button type="submit">Save contact profile</Button></div>
       </form>}
-      {profile&&<div className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16}/><h3>Status history</h3></div>{history.length?<ol className="student-status-timeline">{history.map((entry)=><li key={entry.id}><span className="student-timeline-marker"/><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.newStatus.replace(/_/g,' ')} /><time>{new Date(entry.changedAt).toLocaleString()}</time></div><p>{entry.previousStatus&&entry.previousStatus!==entry.newStatus?`${entry.previousStatus} → `:''}{entry.newStatus}: {entry.reason}</p></div></li>)}</ol>:<p className="application-details-empty">No status history is available.</p>}</section></div>}
+      {profile&&<div className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16}/><h3>Status history</h3></div>{history.length?<ol className="student-status-timeline">{history.map((entry)=><li key={entry.id}><span className="student-timeline-marker"/><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.newStatus.replace(/_/g,' ')} /><time>{new Date(entry.changedAt).toLocaleString()}</time></div><p>{entry.previousStatus&&entry.previousStatus!==entry.newStatus?`${entry.previousStatus} → `:''}{entry.newStatus}: {entry.reason}</p></div></li>)}</ol>:<EmptyNotice>No status history is available.</EmptyNotice>}</section></div>}
     </Card>
   </>
 }
@@ -930,7 +930,7 @@ export function StudentDocumentsPage() {
         <span className="student-directory-hint">Tenant-scoped verification queue</span>
       </div>
       {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}
-      {loading ? <p className="application-details-empty">Loading student documents…</p> :
+      {loading ? <TableSkeleton rows={5} columns={8} label="Loading student documents" /> :
       <div className="table-responsive" role="region" aria-label="Student documents" tabIndex={0}>
         <table className="data-table student-table">
           <caption className="visually-hidden">Student documents and verification status</caption>

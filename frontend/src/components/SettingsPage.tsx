@@ -5,7 +5,7 @@ import Swal from 'sweetalert2'
 import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors } from '../app-context'
 import { adminNavigationItems, institutionDefaults, navigationItems, roles, type Permission, type RoleName } from '../data'
-import { Badge, Button, Card, Skeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, Skeleton } from './ui'
 import { admissionsApi, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -735,7 +735,7 @@ function BackupSettings() {
     <div className="settings-backup-actions"><Button onClick={() => void createBackup()} loading={creating}><DatabaseBackup size={15} /> Download settings backup</Button><label className="settings-upload-button"><FileCheck2 size={14} /> Restore from JSON<input type="file" accept="application/json,.json" onChange={(event) => void restoreBackup(event)} /></label></div>
     {backupMessage && <div className="settings-form-message" role="status">{backupMessage}</div>}
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Backup history</h3><p>History is local to this browser and does not contain the backup file itself.</p></div></div>{history.length ? <div className="settings-backup-history">{history.map((snapshot) => <div className="settings-backup-row" key={snapshot.id}><div><strong>{snapshot.filename}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {(snapshot.size / 1024).toFixed(1)} KB</small></div></div>)}</div> : <p className="settings-muted-copy">No settings backups have been created in this browser.</p>}</div>
+    <div className="settings-section"><div className="settings-section-heading"><div><h3>Backup history</h3><p>History is local to this browser and does not contain the backup file itself.</p></div></div>{history.length ? <div className="settings-backup-history">{history.map((snapshot) => <div className="settings-backup-row" key={snapshot.id}><div><strong>{snapshot.filename}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {(snapshot.size / 1024).toFixed(1)} KB</small></div></div>)}</div> : <EmptyNotice>No settings backups have been created in this browser.</EmptyNotice>}</div>
     <div className="settings-footnote"><CircleHelp size={15} /><span>This exports TIMS settings and theme preferences only. It does not back up student, finance, or academic records; those require secured server-side backup services.</span></div>
   </SettingsPanel>
 }

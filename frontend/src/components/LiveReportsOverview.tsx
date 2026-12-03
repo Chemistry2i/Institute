@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiAdmissionsSummary, type ApiInstitutionReport, type ApiNotification, type ApiOperationalSummary } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, KpiCard, KpiSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, OverviewSkeleton } from './ui'
 
 const moduleLabels: Record<string, string> = {
   ADMISSIONS: 'Admissions',
@@ -120,7 +120,7 @@ export function LiveReportsOverview() {
 
     {errors.length > 0 && <Card className="permission-empty" role="alert"><h2>Some report sources are unavailable</h2><ul>{errors.map((error) => <li key={error}>{error}</li>)}</ul><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry reports</Button></Card>}
 
-    {loading ? <section className="stats-grid module-kpi-strip" aria-label="Loading live reports">{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</section> : <>
+    {loading ? <OverviewSkeleton label="Loading live reports overview" /> : <>
       <section className="stats-grid module-kpi-strip" aria-label="Live report metrics">
         <KpiCard label="Applications" value={`${admissions?.totalApplications ?? '—'}`} detail="All recorded admission periods" tone="blue" icon={UsersRound} />
         <KpiCard label="Students" value={`${institutional?.students ?? '—'}`} detail={`${institutional?.activeStudents ?? 0} active`} tone="teal" icon={UsersRound} />
@@ -132,11 +132,11 @@ export function LiveReportsOverview() {
       <div className="live-report-grid">
         <Card className="admissions-report-card">
           <div className="card-header"><div><h2>Admissions by stage</h2><p>All recorded applications</p></div><Link to="/admissions/reports" className="live-report-link">Details <ArrowRight size={13} /></Link></div>
-          {admissions?.stages.length ? admissions.stages.map((item) => <div className="admissions-report-row" key={item.stage}><div><strong>{item.stage.replace(/_/g, ' ')}</strong><span>{item.count}</span></div><div className="admissions-capacity-track"><span style={{ width: `${admissions.totalApplications ? item.count / admissions.totalApplications * 100 : 0}%` }} /></div></div>) : <p>No admissions data is available.</p>}
+          {admissions?.stages.length ? admissions.stages.map((item) => <div className="admissions-report-row" key={item.stage}><div><strong>{item.stage.replace(/_/g, ' ')}</strong><span>{item.count}</span></div><div className="admissions-capacity-track"><span style={{ width: `${admissions.totalApplications ? item.count / admissions.totalApplications * 100 : 0}%` }} /></div></div>) : <EmptyNotice>No admissions data is available.</EmptyNotice>}
         </Card>
         <Card className="admissions-report-card">
           <div className="card-header"><div><h2>Operational records by module</h2><p>Generic workflow record counts, not full module KPIs</p></div></div>
-          {operations?.length ? operations.map((item) => <div className="live-report-operation-row" key={item.module}><div><strong>{moduleLabels[item.module] ?? item.module}</strong><small>{item.needsAttention} need attention · {item.approvedOrPublished} approved/published</small></div><strong>{item.total}</strong></div>) : <p>No operational records are available.</p>}
+          {operations?.length ? operations.map((item) => <div className="live-report-operation-row" key={item.module}><div><strong>{moduleLabels[item.module] ?? item.module}</strong><small>{item.needsAttention} need attention · {item.approvedOrPublished} approved/published</small></div><strong>{item.total}</strong></div>) : <EmptyNotice>No operational records are available.</EmptyNotice>}
         </Card>
       </div>
 
@@ -165,7 +165,7 @@ export function LiveReportsOverview() {
           <div><strong>{notification.subject}</strong><small>{notification.recipient} · {notification.status.toLowerCase()}
           {notification.lastError ? ` · ${notification.lastError}` : ''}</small></div>
           {notification.status === 'FAILED' && can('communications.write') && <Button type="button" size="sm" variant="outline" onClick={() => void retryNotification(notification.id)}>Retry</Button>}
-        </div>) : <p>No notifications have been queued.</p>}
+        </div>) : <EmptyNotice>No notifications have been queued.</EmptyNotice>}
       </Card>}
     </>}
 

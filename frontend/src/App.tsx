@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
@@ -8,6 +8,8 @@ import {
   ArrowRight,
   Bell,
   Building2,
+  CheckCircle2,
+  CircleAlert,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -40,6 +42,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
+import { GlobalSearch } from './components/GlobalSearch'
 import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './app-context'
 import { Dashboard } from './components/Dashboard'
 import { StudentSelfProfilePage } from './components/StudentSelfProfile'
@@ -107,7 +110,12 @@ const defaultInstitutionLogo = '/institution-logo.svg'
 const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInstitutionLogo
 
 function App() {
-  return <BrowserRouter><AppProvider><MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="bottom-right" toastOptions={{ duration: 3200, style: { fontFamily: 'Poppins, sans-serif', borderRadius: '12px' } }} /></AppProvider></BrowserRouter>
+  return <BrowserRouter><AppProvider><MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="top-center" toastOptions={{
+    duration: 3200,
+    style: { fontFamily: 'Poppins, sans-serif', borderRadius: '12px' },
+    success: { icon: <CheckCircle2 size={18} aria-hidden="true" /> },
+    error: { icon: <CircleAlert size={18} aria-hidden="true" /> },
+  }} /></AppProvider></BrowserRouter>
 }
 
 function AppRouteTransitions() {
@@ -281,7 +289,7 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [profileError, setProfileError] = useState('')
-  const { role, setRole, mode, setMode } = useAppContext()
+  const { role, setRole, mode, setMode, can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicApplicantRoute = location.pathname === '/admissions/online-application'
@@ -352,9 +360,9 @@ function Shell() {
       <header className="topbar">
         <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb"><span>Workspace</span><span>/</span><strong>{currentMeta.title}</strong></div></div>
         <div className="topbar-actions">
-          <div className="topbar-search"><Search size={17} /><input aria-label="Search institution" placeholder="Search anything" /><kbd>⌘ K</kbd></div>
-          <button className="icon-button" aria-label="Help"><CircleHelp size={19} /></button>
-          <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><span /></button>
+          {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
+          <HelpPopover />
+          <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>
           <button className="theme-toggle" aria-label="Toggle dark mode" onClick={() => setMode(mode === 'light' ? 'dark' : 'light')}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
         </div>
@@ -362,7 +370,7 @@ function Shell() {
       <div className="content-wrap">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
-            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? 'Live server data' : 'Live server workspace'}</span><button className="icon-button only-desktop" aria-label="Panel options"><SlidersHorizontal size={18} /></button></div>
+            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? 'Live server data' : 'Live server workspace'}</span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
           </motion.div>
         </AnimatePresence>
         <RouteTransitionLoader />
@@ -372,10 +380,45 @@ function Shell() {
   </div>
 }
 
+function HelpPopover() {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  return <div className="header-help" ref={containerRef}>
+    <button type="button" className="icon-button" aria-label="Help and keyboard shortcuts" title="Help and shortcuts"
+      aria-expanded={open} aria-controls="header-help-panel" onClick={() => setOpen((value) => !value)}>
+      <CircleHelp size={19} />
+    </button>
+    {open && <div className="header-help-panel" id="header-help-panel" role="dialog" aria-label="Help and shortcuts">
+      <strong>Need help?</strong>
+      <p>Your available workspaces follow the permissions assigned to your account. Contact your institution administrator for access or workflow help.</p>
+      <div><span>Open global search</span><kbd>Ctrl K</kbd></div>
+      <div><span>Close a menu</span><kbd>Esc</kbd></div>
+    </div>}
+  </div>
+}
+
 function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentUser | null; onLogout: () => void }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
+  const { can } = useAppContext()
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Loading profile…'
   const initials = currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'
   const roleName = currentUser?.roles[0] ? displayRoleName(currentUser.roles[0]) : 'Staff account'
@@ -405,7 +448,7 @@ function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentU
       <div className="header-profile-summary"><span className="header-profile-avatar">{initials}</span><span><strong>{fullName}</strong><small>{currentUser?.email ?? 'Loading account details…'}</small><em>{roleName}</em></span></div>
       <div className="header-profile-divider" />
       <button type="button" onClick={() => { setOpen(false); navigate('/profile') }}><UserRound size={15} />My profile</button>
-      <button type="button" onClick={() => { setOpen(false); navigate('/settings') }}><Settings2 size={15} />Settings</button>
+      {can('settings.manage') && <button type="button" onClick={() => { setOpen(false); navigate('/settings') }}><Settings2 size={15} />Settings</button>}
       <div className="header-profile-divider" />
       <button type="button" className="header-profile-logout" onClick={() => { setOpen(false); onLogout() }}><LogOut size={15} />Log out</button>
     </motion.div>}
@@ -453,6 +496,22 @@ function StudentManagementRoute() {
   return <ModuleWorkspace path={pathname} />
 }
 
+function AccountNotificationsRoute() {
+  const { pathname } = useLocation()
+  const showPreferences = pathname === '/notifications/preferences'
+  return <>
+    <nav className="notification-tabs" aria-label="Notification sections">
+      <NavLink end to="/notifications/inbox" className={({ isActive }) => `notification-tab ${isActive ? 'notification-tab-active' : ''}`}>
+        <Bell size={15} />Inbox
+      </NavLink>
+      <NavLink end to="/notifications/preferences" className={({ isActive }) => `notification-tab ${isActive ? 'notification-tab-active' : ''}`}>
+        <Settings2 size={15} />Preferences
+      </NavLink>
+    </nav>
+    {showPreferences ? <StudentNotificationPreferencesPage /> : <NotificationInboxPage />}
+  </>
+}
+
 function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUser | null; profileError: string }) {
   const location = useLocation()
   return <AnimatePresence mode="wait">
@@ -474,9 +533,10 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/sponsor/students/:studentId/finance-summary" element={<SponsorStudentFinanceSummaryPage />} />
     <Route path="/sponsor/students/:studentId/sponsorship-ledger" element={<SponsorStudentContributionLedgerPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
-    <Route path="/student/notifications" element={<StudentNotificationPreferencesPage />} />
-    <Route path="/notifications/inbox" element={<NotificationInboxPage />} />
-    <Route path="/notifications/preferences" element={<StudentNotificationPreferencesPage />} />
+    <Route path="/student/notifications" element={<Navigate to="/notifications/preferences" replace />} />
+    <Route path="/notifications" element={<Navigate to="/notifications/inbox" replace />} />
+    <Route path="/notifications/inbox" element={<AccountNotificationsRoute />} />
+    <Route path="/notifications/preferences" element={<AccountNotificationsRoute />} />
     <Route path="/communications/*" element={<NotificationsWorkspace />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />

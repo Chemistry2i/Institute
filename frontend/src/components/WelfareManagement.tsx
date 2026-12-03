@@ -21,7 +21,7 @@ import {
   type ApiWelfareStudentCase,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type WelfareSection = 'overview'|'cases'|'appointments'|'referrals'|'follow-up'
@@ -69,7 +69,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="application-details-empty">{children}</p>
+  return <EmptyNotice>{children}</EmptyNotice>
 }
 
 function FormError({ children }: { children: ReactNode }) {
@@ -168,7 +168,7 @@ export function WelfareManagement() {
           <Plus size={14} /> Open welfare case</Button>}
       </div>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading confidential welfare records…</p></Card> :
+    {loading ? section === 'overview' ? <OverviewSkeleton label="Loading welfare overview" /> : <Card><ContentSkeleton label="Loading confidential welfare records" /></Card> :
       error ? <ErrorState title="Welfare records unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <WelfareOverview overview={overview} cases={cases} appointments={appointments}
         referrals={referrals} followUps={followUps} onNavigate={navigate} /> :
@@ -679,7 +679,7 @@ export function StudentWelfarePage() {
       <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>
         <RefreshCw size={14} /> Refresh</Button>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading your confidential requests…</p></Card> :
+    {loading ? <Card><ContentSkeleton label="Loading your confidential requests" /></Card> :
       error ? <ErrorState title="Welfare requests unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> : <>
       {canSubmit && <Card className="module-table-card"><div className="table-card-head"><div><h2>Request student support</h2>
         <p>Describe the support you need. Only authorized welfare staff can see your submission.</p></div></div>
@@ -701,7 +701,7 @@ export function StudentWelfarePage() {
             appointments.filter((appointment) => appointment.caseId === row.id).map((appointment) => <div key={appointment.id}>
               <span>{display(appointment.appointmentType)} · {new Date(appointment.startsAt).toLocaleString()} – {new Date(appointment.endsAt).toLocaleTimeString()}</span>
               <StatusBadge status={appointment.status} /><small>{appointment.staffName ?? 'Counsellor to be assigned'}</small>
-            </div>) : <small>No appointment requests yet.</small>}
+            </div>) : <EmptyNotice>No appointment requests yet.</EmptyNotice>}
         </div>
         {canSubmit && !['RESOLVED', 'CLOSED'].includes(row.status) && <form className="student-welfare-form student-welfare-appointment-form"
           onSubmit={(event) => void submitAppointment(event, row.id)}>

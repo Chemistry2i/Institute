@@ -8,7 +8,7 @@ import {
   type ApiStudentLearningAssignment,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Tab = 'resources' | 'assignments'
@@ -67,7 +67,7 @@ export function StudentLearningPage() {
         <FileText size={15} /> Resources
       </button>
     </div>
-    {loading ? <Card><p className="application-details-empty" role="status">Loading your learning records…</p></Card> :
+    {loading ? <Card><ContentSkeleton label="Loading your learning records" /></Card> :
       error ? <ErrorState title="Learning records unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> :
       tab === 'resources' ? <StudentResources resources={resources} /> :
       <StudentAssignments assignments={assignments} onSubmit={setSelectedAssignment} />}
@@ -85,7 +85,7 @@ function StudentResources({ resources }: { resources: ApiLearningResource[] }) {
       <div className="student-learning-card-heading"><FileText size={18} /><Badge tone="success">published</Badge></div>
       <small>{resource.courseCode} · {resource.courseTitle}</small><h2>{resource.title}</h2><p>{resource.description}</p>
       <a href={resource.url} target="_blank" rel="noopener noreferrer">Open learning resource</a>
-    </Card>) : <Card><p className="application-details-empty">No published resources are available for your registered courses.</p></Card>}
+    </Card>) : <Card><EmptyNotice>No published resources are available for your registered courses.</EmptyNotice></Card>}
   </div>
 }
 
@@ -112,7 +112,7 @@ function StudentAssignments({ assignments, onSubmit }: {
           {graded ? 'Graded' : submitted ? 'Update submission' : 'Submit work'}
         </Button>
       </Card>
-    }) : <Card><p className="application-details-empty">No published assignments are available for your registered courses.</p></Card>}
+    }) : <Card><EmptyNotice>No published assignments are available for your registered courses.</EmptyNotice></Card>}
   </div>
 }
 

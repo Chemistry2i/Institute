@@ -11,7 +11,7 @@ import {
   type ApiSponsorRelationshipType,
   type ApiSponsoredStudent,
 } from '../admissions-api'
-import { Badge, Button, Card, EmptyState, KpiCard, Skeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, EmptyState, KpiCard, Skeleton } from './ui'
 
 type SponsorDecision = 'DECLINE' | 'REVOKE'
 
@@ -237,7 +237,7 @@ export function StudentSponsorRelationshipsPage() {
             </tr>
           })}</tbody>
         </table>
-      </div> : <div className="dashboard-empty-state">No sponsor relationships yet. Create a request above to get started.</div>}
+      </div> : <EmptyNotice>No sponsor relationships yet. Create a request above to get started.</EmptyNotice>}
     </Card>
   </>
 }
@@ -305,7 +305,7 @@ export function SponsorStudentsPage() {
           </Link></td>
         </tr>)}</tbody>
       </table>
-    </div> : <div className="dashboard-empty-state">No students have an active consented relationship with this account. A student must initiate the request and record consent before their information appears here.</div>}
+    </div> : <EmptyNotice>No students have an active consented relationship with this account. A student must initiate the request and record consent before their information appears here.</EmptyNotice>}
   </Card>
 }
 
@@ -408,7 +408,7 @@ export function SponsorStudentAcademicSummaryPage() {
             </tr>
           })}</tbody>
         </table>
-      </div> : <div className="dashboard-empty-state">No course registration history is available.</div>}
+      </div> : <EmptyNotice>No course registration history is available.</EmptyNotice>}
     </Card>
     <Card className="module-table-card">
       <div className="card-header"><div><h2>Published transcript</h2><p>Only officially published results are included.</p></div></div>
@@ -426,7 +426,7 @@ export function SponsorStudentAcademicSummaryPage() {
             <td><Badge tone={result.passStatus ? 'success' : 'danger'}>{result.passStatus ? 'Pass' : 'Fail'}</Badge></td>
           </tr>)}</tbody>
         </table>
-      </div> : <div className="dashboard-empty-state">No published results are available.</div>}
+      </div> : <EmptyNotice>No published results are available.</EmptyNotice>}
     </Card>
   </>
 }
