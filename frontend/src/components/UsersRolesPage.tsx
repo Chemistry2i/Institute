@@ -49,6 +49,11 @@ const permissionLabels: Record<Permission, string> = {
   'accommodation.manage': 'Check residents in and out',
   'student:self:accommodation:write': 'Submit or withdraw personal housing requests',
   'internship.view': 'Manage internships and research',
+  'internship.manage': 'Manage internship hosts, placements, and research assignments',
+  'internship.review': 'Review placement requests, logbooks, and research proposals',
+  'internship.supervise': 'Supervise assigned placements and research projects',
+  'internship.ethics': 'Review research ethics submissions and decisions',
+  'student:self:internship:write': 'Submit internship requests, logbooks, and research proposals',
   'welfare.view': 'Manage restricted student support',
   'graduation.view': 'Manage graduation and alumni',
   'communications.view': 'Manage institutional communications',
@@ -79,6 +84,11 @@ const allPermissions = [...navigationItems, ...adminNavigationItems,
   { label: 'Manage residence inventory and applications', href: '/accommodation', icon: FileText, permission: 'accommodation.write' as const },
   { label: 'Manage accommodation check-in and check-out', href: '/accommodation/allocations', icon: ShieldCheck, permission: 'accommodation.manage' as const },
   { label: 'Submit personal housing requests', href: '/student/accommodation', icon: FileText, permission: 'student:self:accommodation:write' as const },
+  { label: 'Manage internships and research', href: '/internship', icon: FileText, permission: 'internship.manage' as const },
+  { label: 'Review internship and research work', href: '/internship/logbooks', icon: ShieldCheck, permission: 'internship.review' as const },
+  { label: 'Supervise assigned internships and research', href: '/internship/placements', icon: UsersRound, permission: 'internship.supervise' as const },
+  { label: 'Review research ethics decisions', href: '/internship/research', icon: ShieldCheck, permission: 'internship.ethics' as const },
+  { label: 'Submit student internship and research work', href: '/student/internship', icon: FileText, permission: 'student:self:internship:write' as const },
 ]
 
 export function UsersRolesPage() {

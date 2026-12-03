@@ -438,6 +438,50 @@ export type ApiAccommodationMaintenance = {
   priority:'LOW'|'NORMAL'|'HIGH'|'URGENT'; status:'OPEN'|'IN_PROGRESS'|'RESOLVED'|'CANCELLED'
   createdAt:string; resolutionNote:string|null; resolvedAt:string|null
 }
+export type ApiInternshipHost = {
+  id:string; code:string; name:string; address:string; contactName:string; contactEmail:string
+  contactPhone:string|null; active:boolean
+}
+export type ApiInternshipSupervisor = {
+  id:string; employeeNumber:string; name:string; jobTitle:string; department:string|null
+}
+export type ApiInternshipPeriod = {
+  id:string; academicYear:string; semester:string; startsOn:string; endsOn:string
+}
+export type ApiInternshipPlacementStatus =
+  'REQUESTED'|'MATCHED'|'APPROVED'|'ACTIVE'|'COMPLETED'|'REJECTED'|'WITHDRAWN'
+export type ApiInternshipPlacement = {
+  id:string; reference:string; studentId:string; studentNumber:string; studentName:string
+  academicPeriodId:string; academicYear:string; semester:string; hostId:string; hostName:string
+  position:string; learningObjectives:string; facultySupervisorId:string|null; facultySupervisorName:string|null
+  industrySupervisorName:string|null; industrySupervisorEmail:string|null; startsOn:string; endsOn:string
+  status:ApiInternshipPlacementStatus; decisionNote:string|null; createdAt:string; reviewedAt:string|null
+  logbookEntryCount:number; reviewedEntryCount:number
+}
+export type ApiInternshipLogbookStatus = 'SUBMITTED'|'REVIEWED'|'NEEDS_REVISION'
+export type ApiInternshipLogbookEntry = {
+  id:string; placementId:string; studentId:string; studentNumber:string; studentName:string
+  workDate:string; activitySummary:string; learningOutcomes:string; hours:number
+  status:ApiInternshipLogbookStatus; submittedAt:string; reviewNote:string|null; reviewedAt:string|null
+}
+export type ApiResearchProjectStatus =
+  'SUBMITTED'|'SUPERVISOR_REVIEW'|'ETHICS_REVIEW'|'APPROVED'|'IN_PROGRESS'|'COMPLETED'|'REJECTED'
+export type ApiResearchProject = {
+  id:string; reference:string; studentId:string; studentNumber:string; studentName:string
+  academicPeriodId:string; academicYear:string; semester:string; title:string; abstractText:string
+  proposalUrl:string|null; supervisorId:string|null; supervisorName:string|null
+  status:ApiResearchProjectStatus; ethicsRequired:boolean; ethicsReference:string|null
+  ethicsDecisionNote:string|null; createdAt:string; reviewedAt:string|null
+  milestoneCount:number; completedMilestoneCount:number
+}
+export type ApiResearchMilestone = {
+  id:string; projectId:string; title:string; description:string|null; dueOn:string
+  status:'PLANNED'|'IN_PROGRESS'|'COMPLETED'|'BLOCKED'; completedAt:string|null
+}
+export type ApiInternshipOverview = {
+  activePlacements:number; studentsInPlacement:number; pendingPlacementReviews:number
+  pendingLogbookReviews:number; pendingResearchReviews:number; ethicsReviews:number; activeResearchProjects:number
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1458,6 +1502,137 @@ export const admissionsApi = {
   },
   studentAccommodationAllocations() {
     return request<ApiAccommodationAllocation[]>('/accommodation/student/allocations')
+  },
+  internshipOverview() {
+    return request<ApiInternshipOverview>('/internship/overview')
+  },
+  internshipHosts() {
+    return request<ApiInternshipHost[]>('/internship/hosts')
+  },
+  createInternshipHost(payload:{
+    code:string;name:string;address:string;contactName:string;contactEmail:string;contactPhone?:string;active:boolean
+  }) {
+    return request<ApiInternshipHost>('/internship/hosts',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateInternshipHost(id:string,payload:{
+    code:string;name:string;address:string;contactName:string;contactEmail:string;contactPhone?:string;active:boolean
+  }) {
+    return request<ApiInternshipHost>(`/internship/hosts/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  internshipSupervisors() {
+    return request<ApiInternshipSupervisor[]>('/internship/supervisors')
+  },
+  internshipPeriods() {
+    return request<ApiInternshipPeriod[]>('/internship/periods')
+  },
+  internshipPlacements() {
+    return request<ApiInternshipPlacement[]>('/internship/placements')
+  },
+  createInternshipPlacement(payload:{
+    studentId:string;academicPeriodId:string;hostId:string;position:string;learningObjectives:string
+    startsOn:string;endsOn:string;industrySupervisorName?:string;industrySupervisorEmail?:string
+  }) {
+    return request<ApiInternshipPlacement>('/internship/placements',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateInternshipPlacement(id:string,payload:{
+    studentId:string;academicPeriodId:string;hostId:string;position:string;learningObjectives:string
+    startsOn:string;endsOn:string;industrySupervisorName?:string;industrySupervisorEmail?:string
+  }) {
+    return request<ApiInternshipPlacement>(`/internship/placements/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  assignInternshipSupervisor(id:string,supervisorId:string) {
+    return request<ApiInternshipPlacement>(`/internship/placements/${encodeURIComponent(id)}/supervisor`,
+      {method:'PUT',body:JSON.stringify({supervisorId})})
+  },
+  decideInternshipPlacement(id:string,status:'APPROVED'|'REJECTED',decisionNote:string) {
+    return request<ApiInternshipPlacement>(`/internship/placements/${encodeURIComponent(id)}/decision`,
+      {method:'PATCH',body:JSON.stringify({status,decisionNote})})
+  },
+  changeInternshipPlacementStatus(id:string,status:'ACTIVE'|'COMPLETED') {
+    return request<ApiInternshipPlacement>(`/internship/placements/${encodeURIComponent(id)}/status`,
+      {method:'PATCH',body:JSON.stringify({status})})
+  },
+  internshipLogbooks() {
+    return request<ApiInternshipLogbookEntry[]>('/internship/logbook')
+  },
+  reviewInternshipLogbook(id:string,status:'REVIEWED'|'NEEDS_REVISION',reviewNote:string) {
+    return request<ApiInternshipLogbookEntry>(`/internship/logbook/${encodeURIComponent(id)}/review`,
+      {method:'PATCH',body:JSON.stringify({status,reviewNote})})
+  },
+  internshipResearchProjects() {
+    return request<ApiResearchProject[]>('/internship/research')
+  },
+  assignResearchSupervisor(id:string,supervisorId:string) {
+    return request<ApiResearchProject>(`/internship/research/${encodeURIComponent(id)}/supervisor`,
+      {method:'PUT',body:JSON.stringify({supervisorId})})
+  },
+  reviewResearchProject(id:string,status:'ETHICS_REVIEW'|'APPROVED'|'REJECTED',decisionNote:string) {
+    return request<ApiResearchProject>(`/internship/research/${encodeURIComponent(id)}/review`,
+      {method:'PATCH',body:JSON.stringify({status,decisionNote})})
+  },
+  decideResearchEthics(id:string,status:'APPROVED'|'REJECTED',ethicsReference:string,decisionNote:string) {
+    return request<ApiResearchProject>(`/internship/research/${encodeURIComponent(id)}/ethics`,
+      {method:'PATCH',body:JSON.stringify({status,ethicsReference,decisionNote})})
+  },
+  changeResearchProjectStatus(id:string,status:'IN_PROGRESS'|'COMPLETED') {
+    return request<ApiResearchProject>(`/internship/research/${encodeURIComponent(id)}/status`,
+      {method:'PATCH',body:JSON.stringify({status})})
+  },
+  researchMilestones(projectId:string) {
+    return request<ApiResearchMilestone[]>(`/internship/research/${encodeURIComponent(projectId)}/milestones`)
+  },
+  createResearchMilestone(projectId:string,payload:{
+    title:string;description?:string;dueOn:string;status:ApiResearchMilestone['status']
+  }) {
+    return request<ApiResearchMilestone>(`/internship/research/${encodeURIComponent(projectId)}/milestones`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateResearchMilestone(id:string,payload:{
+    title:string;description?:string;dueOn:string;status:ApiResearchMilestone['status']
+  }) {
+    return request<ApiResearchMilestone>(`/internship/milestones/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  studentInternshipHosts() {
+    return request<ApiInternshipHost[]>('/internship/student/hosts')
+  },
+  studentInternshipPeriods() {
+    return request<ApiInternshipPeriod[]>('/internship/student/periods')
+  },
+  studentInternshipPlacements() {
+    return request<ApiInternshipPlacement[]>('/internship/student/placements')
+  },
+  createStudentInternshipPlacement(payload:{
+    academicPeriodId:string;hostId:string;position:string;learningObjectives:string;startsOn:string;endsOn:string
+  }) {
+    return request<ApiInternshipPlacement>('/internship/student/placements',{method:'POST',body:JSON.stringify(payload)})
+  },
+  withdrawStudentInternshipPlacement(id:string) {
+    return request<void>(`/internship/student/placements/${encodeURIComponent(id)}/withdraw`,{method:'POST'})
+  },
+  studentInternshipLogbook(placementId:string) {
+    return request<ApiInternshipLogbookEntry[]>(`/internship/student/placements/${encodeURIComponent(placementId)}/logbook`)
+  },
+  createStudentInternshipLogbook(placementId:string,payload:{
+    workDate:string;activitySummary:string;learningOutcomes:string;hours:number
+  }) {
+    return request<ApiInternshipLogbookEntry>(`/internship/student/placements/${encodeURIComponent(placementId)}/logbook`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  resubmitStudentInternshipLogbook(id:string,payload:{
+    workDate:string;activitySummary:string;learningOutcomes:string;hours:number
+  }) {
+    return request<ApiInternshipLogbookEntry>(`/internship/student/logbook/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  studentResearchProjects() {
+    return request<ApiResearchProject[]>('/internship/student/research')
+  },
+  createStudentResearchProject(payload:{
+    academicPeriodId:string;title:string;abstractText:string;proposalUrl?:string;ethicsRequired:boolean
+  }) {
+    return request<ApiResearchProject>('/internship/student/research',{method:'POST',body:JSON.stringify(payload)})
   },
   createOperationalRecord(path: string, payload: {
     reference:string

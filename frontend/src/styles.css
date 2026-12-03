@@ -881,12 +881,56 @@ button.settings-role-row { cursor: pointer; }
 .accommodation-allocation-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 8px; color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
 .modal-form-checkbox { display: flex !important; grid-column: 1 / -1; align-items: center; gap: 8px !important; color: var(--ink) !important; }
 .modal-form-checkbox input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
+.internship-workspace, .student-internship-workspace { display: grid; gap: 14px; }
+.internship-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.internship-metric { display: flex; align-items: center; gap: 11px; padding: 14px; }
+.internship-metric-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.internship-metric > div { display: grid; gap: 3px; min-width: 0; }
+.internship-metric small { color: var(--muted); font-size: 9px; }
+.internship-metric strong { color: var(--ink); font-size: 18px; }
+.internship-overview-grid, .student-internship-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 13px; }
+.internship-status-list { display: grid; gap: 8px; padding: 0 18px 15px; }
+.internship-status-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); font-size: 9px; }
+.internship-status-list + .ui-button { margin: 0 18px 16px; }
+.internship-long-text { min-width: 180px; max-width: 300px; white-space: normal !important; overflow-wrap: anywhere; }
+.internship-long-text small, .data-table td > small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; white-space: normal; }
+.internship-proposal-link { display: inline-block; margin-top: 5px; color: var(--primary); font-size: 9px; text-decoration: underline; }
+.internship-review-copy { margin: 0 0 14px; padding: 12px; border-radius: 7px; color: var(--ink); background: var(--surface-muted); font-size: 10px; line-height: 1.6; }
+.internship-review-copy p { margin: 4px 0 10px; color: var(--muted); }
+.internship-milestones, .internship-student-logbook, .internship-student-projects { display: grid; gap: 8px; }
+.internship-milestone, .internship-logbook-card, .internship-student-project { display: grid; gap: 7px; padding: 11px; border: 1px solid var(--border); border-radius: 8px; }
+.internship-milestone { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.internship-milestone > div, .internship-student-project > div { display: grid; gap: 4px; min-width: 0; }
+.internship-milestone strong, .internship-logbook-card strong, .internship-student-project strong { color: var(--ink); font-size: 10px; }
+.internship-milestone small, .internship-logbook-card small, .internship-student-project small { color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }
+.internship-milestone select, .student-internship-workspace select { min-height: 32px; max-width: 220px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 10px; }
+.internship-milestone-form, .student-internship-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; padding: 14px 16px 16px; border-top: 1px solid var(--border); }
+.internship-milestone-form > strong, .student-internship-form > strong { grid-column: 1 / -1; color: var(--ink); font-size: 10px; }
+.internship-milestone-form label, .student-internship-form label, .internship-resubmit-form label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
+.internship-milestone-form input, .internship-milestone-form textarea, .student-internship-form input, .student-internship-form select, .student-internship-form textarea, .internship-resubmit-form input, .internship-resubmit-form textarea { width: 100%; min-height: 35px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; }
+.internship-milestone-form textarea, .student-internship-form textarea, .internship-resubmit-form textarea { resize: vertical; }
+.internship-milestone-wide, .student-internship-wide { grid-column: 1 / -1; }
+.student-internship-workspace > .module-toolbar > div:first-child { display: grid; gap: 4px; }
+.student-internship-workspace > .module-toolbar h2 { margin: 0; color: var(--ink); font-size: 15px; }
+.student-internship-workspace > .module-toolbar span { color: var(--muted); font-size: 9px; }
+.student-internship-form { border-top: 0; }
+.student-internship-form > .ui-button, .internship-milestone-form > .ui-button { justify-self: start; }
+.internship-logbook-card > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.internship-logbook-card p, .internship-student-project p { margin: 0; color: var(--ink); font-size: 10px; line-height: 1.5; }
+.internship-review-feedback { padding: 8px; border-radius: 6px; background: var(--surface-muted); }
+.internship-student-project { grid-template-columns: minmax(0, 1fr) auto; }
+.internship-student-project > p, .internship-student-project > small { grid-column: 1 / -1; }
+.internship-resubmit-form { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.internship-resubmit-form > div { display: flex; justify-content: flex-end; gap: 6px; }
+.student-internship-workspace .table-card-head > select { max-width: 220px; }
 @media (max-width: 900px) { .scholarship-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .accommodation-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }.accommodation-overview-grid { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .scholarship-kpis { grid-template-columns: 1fr 1fr; }.scholarship-tabs { flex-basis: 100%; } }
 @media (max-width: 620px) { .accommodation-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }.accommodation-student-form { grid-template-columns: 1fr; }.accommodation-student-wide { grid-column: auto; }.student-accommodation-grid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .learning-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }.student-learning-cards { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .learning-kpis { grid-template-columns: 1fr 1fr; }.learning-tabs { flex-basis: 100%; }.learning-assignment-select { min-width: 100%; } }
+@media (max-width: 900px) { .internship-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }.internship-overview-grid, .student-internship-columns { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .internship-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }.internship-metric { padding: 11px; }.internship-metric strong { font-size: 16px; }.internship-milestone { grid-template-columns: minmax(0, 1fr) auto; }.internship-milestone select { grid-column: 1 / -1; max-width: none; }.internship-milestone-form, .student-internship-form { grid-template-columns: 1fr; }.internship-milestone-wide, .student-internship-wide { grid-column: auto; }.student-internship-workspace > .module-toolbar { align-items: flex-start; }.student-internship-workspace .table-card-head { align-items: flex-start; flex-direction: column; }.student-internship-workspace .table-card-head > select { max-width: none; width: 100%; } }
 @media (max-width: 640px) { .workflow-modal.academic-structure-detail-modal { max-height: calc(100vh - 20px); }.academic-detail-grid { grid-template-columns: 1fr; }.academic-detail-card-wide { grid-column: auto; }.academic-detail-summary { align-items: flex-start; padding: 12px; }.academic-detail-summary-status { margin-left: auto; } }
 
 .ui-button:disabled { cursor: wait; opacity: .72; }

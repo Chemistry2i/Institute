@@ -82,6 +82,12 @@ public class BootstrapData {
             Map.entry("accommodation:write", "Manage residence inventory, applications, allocations, and maintenance"),
             Map.entry("accommodation:manage", "Manage resident check-in and check-out"),
             Map.entry("student:self:accommodation:write", "Submit and withdraw the authenticated student's housing application"),
+            Map.entry("internship:read", "Read internship placements, logbooks, and research projects"),
+            Map.entry("internship:manage", "Manage internship hosts, placements, and research allocations"),
+            Map.entry("internship:review", "Review placement requests, logbooks, and research proposals"),
+            Map.entry("internship:supervise", "Review assigned placements and supervise assigned research projects"),
+            Map.entry("internship:ethics", "Review ethics submissions and decisions for research projects"),
+            Map.entry("student:self:internship:write", "Submit internship requests, logbook entries, and research proposals"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -120,7 +126,8 @@ public class BootstrapData {
             .orElseGet(() -> roles.save(new Role("LECTURER", "Assigned teaching and course sessions")));
         lecturer.getPermissions().addAll(permissions.findAllById(
             java.util.List.of("teaching:lecturer:self:read", "teaching:lecturer:self:write",
-                "learning:read", "learning:write", "learning:grade")));
+                "learning:read", "learning:write", "learning:grade",
+                "internship:read", "internship:supervise", "internship:review")));
         roles.save(lecturer);
 
         Role learningCoordinator = roles.findById("LEARNING_COORDINATOR")
@@ -143,8 +150,16 @@ public class BootstrapData {
                 "student:self:profile:read", "student:self:profile:write",
                 "student:sponsor:self:manage",
                 "student:self:accommodation:write",
+                "student:self:internship:write",
                 "finance:self:read", "documents:self:request", "communications:self:preferences")));
         roles.save(student);
+
+        Role internshipCoordinator = roles.findById("INTERNSHIP_COORDINATOR")
+            .orElseGet(() -> roles.save(new Role("INTERNSHIP_COORDINATOR", "Internship placement and student research coordination")));
+        internshipCoordinator.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "internship:read", "internship:manage", "internship:review", "internship:supervise",
+            "internship:ethics", "student:read", "academic:read")));
+        roles.save(internshipCoordinator);
 
         Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));

@@ -23,6 +23,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
         @Param("id") UUID id, @Param("institutionId") UUID institutionId);
     Optional<UserAccount> findByEmailIgnoreCaseAndInstitutionId(String email, UUID institutionId);
     Page<UserAccount> findAllByInstitutionId(UUID institutionId, Pageable pageable);
+    java.util.List<UserAccount> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     long countByInstitutionId(UUID institutionId);
 
     @Query("""

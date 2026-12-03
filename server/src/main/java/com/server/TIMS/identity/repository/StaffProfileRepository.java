@@ -1,6 +1,7 @@
 package com.server.TIMS.identity.repository;
 
 import com.server.TIMS.identity.domain.StaffProfile;
+import com.server.TIMS.identity.domain.StaffEmploymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,8 @@ public interface StaffProfileRepository extends JpaRepository<StaffProfile, UUID
     Optional<StaffProfile> findByAccountIdAndInstitutionId(UUID accountId, UUID institutionId);
     Optional<StaffProfile> findByEmployeeNumberIgnoreCaseAndInstitutionId(String employeeNumber, UUID institutionId);
     Page<StaffProfile> findAllByInstitutionId(UUID institutionId, Pageable pageable);
+    java.util.List<StaffProfile> findAllByInstitutionIdAndEmploymentStatusOrderByEmployeeNumberAsc(
+        UUID institutionId, StaffEmploymentStatus employmentStatus);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select profile from StaffProfile profile where profile.accountId = :accountId and profile.institutionId = :institutionId")

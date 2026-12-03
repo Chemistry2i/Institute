@@ -50,7 +50,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 - [x] Scholarships and sponsorships
 - [x] Learning resources and assignments
 - [x] Accommodation and residence allocation
-- [ ] Internship and research placement
+- [x] Internship and research placement
 - [ ] Student welfare cases
 - [ ] Graduation and alumni operations
 - [ ] Quality assurance evaluations and reviews

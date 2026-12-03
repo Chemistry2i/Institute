@@ -29,9 +29,9 @@ public class OperationalController {
 
     @PostMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
         "/welfare/cases", "/communications/messages",
-        "/internship/records", "/graduation/records", "/quality/records",
+        "/graduation/records", "/quality/records",
         "/procurement/records", "/reports/records", "/administration/records",
-        "/internship/**", "/welfare/**", "/graduation/**",
+        "/welfare/**", "/graduation/**",
         "/quality/**", "/procurement/**", "/communications/**", "/administration/**"})
     @PreAuthorize("hasAuthority('operations:write')")
     public OperationalDtos.Response create(@RequestBody @Valid OperationalDtos.CreateRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
@@ -40,9 +40,9 @@ public class OperationalController {
 
     @GetMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
         "/welfare/cases", "/communications/messages",
-        "/internship/records", "/graduation/records", "/quality/records",
+        "/graduation/records", "/quality/records",
         "/procurement/records", "/reports/records", "/administration/records",
-        "/internship/**", "/welfare/**", "/graduation/**",
+        "/welfare/**", "/graduation/**",
         "/quality/**", "/procurement/**", "/communications/**", "/administration/**"})
     @PreAuthorize("hasAuthority('operations:read')")
     public Page<OperationalDtos.Response> search(@RequestParam(required = false) String query, Pageable pageable, jakarta.servlet.http.HttpServletRequest httpRequest) {
