@@ -59,7 +59,13 @@ The current institutional report is aggregate-only. Do not use it as student, le
   - [x] Programme self-study, evidence references, independent review decisions, and close-out controls
   - [x] Improvement-action ownership, progress updates, due dates, and independent verification
   - [x] Student eligibility checks, duplicate-response prevention, and respondent-identity privacy in staff views
-- [ ] Procurement and inventory
+- [x] Procurement and inventory
+  - [x] Tenant-scoped supplier directory, compliance expiry, review, activation, suspension, and audit history
+  - [x] Department-linked requisition drafts, requester submission, independent approval decisions, and purchase-order conversion
+  - [x] Currency-aware purchase orders, partial/full receipt tracking, and receipt-linked inventory updates
+  - [x] Campus stock catalogue, reorder alerts, auditable issues/adjustments, and recipient-level department/staff tracking
+  - [x] Department, campus, staff, and inventory selectors using existing institutional records
+  - [x] Asset register with campus/department placement, staff assignment, acquisition value, repair, and terminal disposal status
 - [ ] Communications workflow beyond the notification queue
 - [ ] System administration overview and data operations
 - [ ] Student placement preview and staff-like demo pages
@@ -268,7 +274,7 @@ The current institutional report is aggregate-only. Do not use it as student, le
 3. Staff contracts, leave, credentials, workload, and staff account activation history
 4. Permission administration UI, audited role assignment history, and privileged-role approval
 5. Jobs/import/notification operations page with durable job and delivery APIs
-6. Persistent domain workflows for scholarships, accommodation, internship, and procurement
+6. Persistent domain workflows for scholarships, accommodation, and internship (procurement complete)
 7. Real notification delivery providers, templates, preferences, and scheduling
 9. Finance provider callbacks, library fine integration, and report reconciliation
 10. Scheduled reports/exports, then digital-signature and document-verification integration

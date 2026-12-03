@@ -89,6 +89,11 @@ export type Permission =
   | 'quality.review'
   | 'quality.publish'
   | 'procurement.view'
+  | 'procurement.manage'
+  | 'procurement.approve'
+  | 'procurement.receive'
+  | 'procurement.stock'
+  | 'procurement.assets'
   | 'administration.manage'
   | 'audit.read'
   | 'reports.view'
@@ -462,7 +467,8 @@ export const roles: RoleTemplate[] = [
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
       .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
-        'communications.read', 'communications.write', 'accommodation.write', 'accommodation.manage'),
+        'communications.read', 'communications.write', 'accommodation.write', 'accommodation.manage',
+        'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets'),
   },
   {
     name: 'ICT Administrator',
@@ -566,7 +572,7 @@ roles.push(
   { name: 'Internship Coordinator', shortName: 'IC', description: 'Coordinate placements, host organizations, supervisors, logbooks, ethics review, and research milestones.', color: '#6D28D9', permissions: ['dashboard.view', 'students.view', 'academics.view', 'internship.view', 'internship.manage', 'internship.review', 'internship.supervise', 'internship.ethics', 'reports.view'] },
   { name: 'Quality Assurance Officer', shortName: 'QA', description: 'Manage evaluations, programme reviews, surveys, improvement actions, and independent quality decisions.', color: '#4338CA', permissions: ['dashboard.view', 'academics.view', 'quality.view', 'quality.manage', 'quality.review', 'quality.publish', 'reports.view'] },
   { name: 'Welfare Officer', shortName: 'WO', description: 'Manage confidential student support cases, appointments, referrals, and follow-up.', color: '#BE185D', permissions: ['dashboard.view', 'students.view', 'welfare.view', 'welfare.manage', 'reports.view'] },
-  { name: 'Procurement Officer', shortName: 'PO', description: 'Suppliers, requisitions, stock movements, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'reports.view'] },
+  { name: 'Procurement Officer', shortName: 'PO', description: 'Manage suppliers, requisitions, approvals, purchase orders, stock, and asset registers.', color: '#475569', permissions: ['dashboard.view', 'procurement.view', 'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets', 'reports.view'] },
   { name: 'Auditor', shortName: 'AU', description: 'Read-only review of authorised audit, academic, and financial records.', color: '#334155', permissions: ['dashboard.view', 'reports.view', 'audit.read'] },
   { name: 'Class Tutor', shortName: 'CT', description: 'Assigned students, attendance, advising, and assigned welfare follow-up.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'attendance.view', 'welfare.view', 'welfare.assigned'] },
   { name: 'Parent / Sponsor', shortName: 'PS', description: 'Read-only access to students who have explicitly consented to share.', color: '#64748B', permissions: ['dashboard.view', 'student:sponsor:self:read'] },
@@ -1047,12 +1053,6 @@ Object.assign(moduleRows, {
     { reference: 'SPN-UG-12', applicant: 'Sponsor allocation', programme: 'UGX 420M committed', intake: 'Sponsor balance', status: 'Active' },
     { reference: 'SCH-LIMIT-07', applicant: 'Award limit exceptions', programme: '7 records', intake: 'Finance approval', status: 'Needs attention' },
   ],
-  '/procurement': [
-    { reference: 'REQ-2025-231', applicant: 'ICT equipment requisition', programme: 'UGX 84M · 3 suppliers', intake: 'Procurement committee', status: 'Under review' },
-    { reference: 'INV-STORE-14', applicant: 'Central stores', programme: '1,428 stock items', intake: 'Main campus', status: 'Active' },
-    { reference: 'AST-2025-042', applicant: 'Asset register update', programme: '42 new assets', intake: 'Updated today', status: 'Ready' },
-    { reference: 'STK-LOW-09', applicant: 'Low stock alerts', programme: '9 items below reorder level', intake: 'Stores office', status: 'Needs attention' },
-  ],
   '/administration': [
     { reference: 'AUD-2025-1142', applicant: 'Audit events today', programme: '1,142 logged actions', intake: 'All privileged events', status: 'Active' },
     { reference: 'JOB-2025-088', applicant: 'Background jobs', programme: '12 running · 0 failed', intake: 'Queue monitor', status: 'Ready' },
@@ -1532,12 +1532,6 @@ Object.assign(moduleKpis, {
     { label: 'Announcements', value: '12', detail: 'Published this period', icon: ClipboardList, tone: 'teal' },
     { label: 'Delivery rate', value: '98%', detail: 'Across recent sends', icon: ChartNoAxesCombined, tone: 'purple' },
     { label: 'Draft messages', value: '6', detail: 'Awaiting approval', icon: FileText, tone: 'amber' },
-  ],
-  '/procurement': [
-    { label: 'Open requisitions', value: '18', detail: 'Across procurement stages', icon: ClipboardList, tone: 'blue' },
-    { label: 'Committed value', value: 'UGX 420M', detail: 'Current purchasing cycle', icon: CreditCard, tone: 'purple' },
-    { label: 'Low-stock alerts', value: '9', detail: 'Below reorder thresholds', icon: CirclePause, tone: 'amber' },
-    { label: 'Tracked assets', value: '1,428', detail: 'Institutional register', icon: Building2, tone: 'teal' },
   ],
   '/reports': [
     { label: 'Saved reports', value: '24', detail: 'Available to your role', icon: ChartNoAxesCombined, tone: 'blue' },

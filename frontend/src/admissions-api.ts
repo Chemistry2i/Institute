@@ -616,6 +616,55 @@ export type ApiQualityOverview = {
   openEvaluations:number;submittedReviews:number;openActions:number
   overdueActions:number;surveyResponses:number
 }
+export type ApiProcurementOverview = {
+  activeSuppliers:number;pendingSuppliers:number;openRequisitions:number;approvedRequisitions:number
+  openPurchaseOrders:number;lowStockItems:number;inventoryItems:number;trackedAssets:number;assetsUnderRepair:number
+}
+export type ApiProcurementSupplierStatus = 'PENDING_REVIEW'|'ACTIVE'|'SUSPENDED'|'INACTIVE'
+export type ApiProcurementSupplier = {
+  id:string;name:string;registrationNumber:string|null;taxNumber:string|null;contactName:string
+  email:string;phone:string;address:string;complianceExpiresOn:string|null;notes:string
+  status:ApiProcurementSupplierStatus
+}
+export type ApiProcurementRequisitionStatus =
+  'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED'|'ORDERED'|'CANCELLED'
+export type ApiProcurementRequisitionLine = {
+  id:string;lineNumber:number;inventoryItemId:string|null;itemDescription:string
+  quantity:number;unitOfMeasure:string;estimatedUnitCost:number
+}
+export type ApiProcurementRequisition = {
+  id:string;requisitionNumber:string;departmentId:string;requestedBy:string;purpose:string;neededBy:string
+  decisionNote:string;decidedBy:string|null;decidedAt:string|null;status:ApiProcurementRequisitionStatus
+  lines:ApiProcurementRequisitionLine[]
+}
+export type ApiProcurementPurchaseOrderStatus = 'ORDERED'|'PARTIALLY_RECEIVED'|'RECEIVED'|'CANCELLED'
+export type ApiProcurementPurchaseOrderLine = {
+  id:string;lineNumber:number;inventoryItemId:string|null;itemDescription:string
+  quantity:number;receivedQuantity:number;unitOfMeasure:string;unitCost:number
+}
+export type ApiProcurementPurchaseOrder = {
+  id:string;orderNumber:string;requisitionId:string;supplierId:string;currency:string;expectedOn:string|null
+  notes:string;orderedAt:string;status:ApiProcurementPurchaseOrderStatus;lines:ApiProcurementPurchaseOrderLine[]
+}
+export type ApiProcurementInventoryItem = {
+  id:string;itemCode:string;name:string;category:string;unitOfMeasure:string;campusId:string
+  quantityOnHand:number;reorderLevel:number;lowStock:boolean;active:boolean
+}
+export type ApiProcurementMovementType = 'OPENING_BALANCE'|'RECEIPT'|'ISSUE'|'ADJUSTMENT'
+export type ApiProcurementStockMovement = {
+  id:string;inventoryItemId:string;type:ApiProcurementMovementType;quantityChange:number;reason:string
+  departmentId:string|null;issuedTo:string|null;relatedOrderId:string|null;recordedBy:string;recordedAt:string
+}
+export type ApiProcurementAssetStatus = 'IN_SERVICE'|'UNDER_REPAIR'|'DISPOSED'
+export type ApiProcurementAsset = {
+  id:string;assetTag:string;name:string;category:string;serialNumber:string|null;campusId:string
+  departmentId:string;assignedTo:string|null;inventoryItemId:string|null;acquiredOn:string
+  acquisitionCost:number;currency:string;notes:string;status:ApiProcurementAssetStatus
+}
+export type ApiProcurementDepartmentOption = {id:string;code:string;name:string}
+export type ApiProcurementCampusOption = {id:string;code:string;name:string}
+export type ApiProcurementStaffOption = {accountId:string;employeeNumber:string;name:string;jobTitle:string}
+export type ApiProcurementCurrencyOption = {code:string}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1849,6 +1898,130 @@ export const admissionsApi = {
   }) {
     return request<ApiWelfareStudentAppointment>(`/welfare/student/cases/${encodeURIComponent(caseId)}/appointments`,
       {method:'POST',body:JSON.stringify(payload)})
+  },
+  procurementOverview() {
+    return request<ApiProcurementOverview>('/procurement/overview')
+  },
+  procurementSuppliers() {
+    return request<ApiProcurementSupplier[]>('/procurement/suppliers')
+  },
+  createProcurementSupplier(payload:{
+    name:string;registrationNumber?:string|null;taxNumber?:string|null;contactName:string
+    email:string;phone:string;address:string;complianceExpiresOn?:string|null;notes?:string
+  }) {
+    return request<ApiProcurementSupplier>('/procurement/suppliers',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateProcurementSupplier(id:string,payload:{
+    name:string;registrationNumber?:string|null;taxNumber?:string|null;contactName:string
+    email:string;phone:string;address:string;complianceExpiresOn?:string|null;notes?:string
+  }) {
+    return request<ApiProcurementSupplier>(`/procurement/suppliers/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  changeProcurementSupplierStatus(id:string,status:ApiProcurementSupplierStatus) {
+    return request<ApiProcurementSupplier>(`/procurement/suppliers/${encodeURIComponent(id)}/status`,
+      {method:'PATCH',body:JSON.stringify({status})})
+  },
+  procurementRequisitions() {
+    return request<ApiProcurementRequisition[]>('/procurement/requisitions')
+  },
+  createProcurementRequisition(payload:{
+    departmentId:string;purpose:string;neededBy:string
+    lines:Array<{inventoryItemId?:string|null;itemDescription:string;quantity:number;unitOfMeasure:string;estimatedUnitCost:number}>
+  }) {
+    return request<ApiProcurementRequisition>('/procurement/requisitions',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateProcurementRequisition(id:string,payload:{
+    departmentId:string;purpose:string;neededBy:string
+    lines:Array<{inventoryItemId?:string|null;itemDescription:string;quantity:number;unitOfMeasure:string;estimatedUnitCost:number}>
+  }) {
+    return request<ApiProcurementRequisition>(`/procurement/requisitions/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  submitProcurementRequisition(id:string) {
+    return request<ApiProcurementRequisition>(`/procurement/requisitions/${encodeURIComponent(id)}/submit`,
+      {method:'POST'})
+  },
+  decideProcurementRequisition(id:string,approved:boolean,note:string) {
+    return request<ApiProcurementRequisition>(`/procurement/requisitions/${encodeURIComponent(id)}/decision`,
+      {method:'POST',body:JSON.stringify({approved,note})})
+  },
+  createProcurementPurchaseOrder(id:string,payload:{
+    supplierId:string;expectedOn?:string|null;notes?:string
+    lines:Array<{requisitionLineId:string;unitCost:number}>
+  }) {
+    return request<ApiProcurementPurchaseOrder>(`/procurement/requisitions/${encodeURIComponent(id)}/purchase-order`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  procurementPurchaseOrders() {
+    return request<ApiProcurementPurchaseOrder[]>('/procurement/purchase-orders')
+  },
+  receiveProcurementPurchaseOrder(id:string,lines:Array<{orderLineId:string;quantity:number}>) {
+    return request<ApiProcurementPurchaseOrder>(`/procurement/purchase-orders/${encodeURIComponent(id)}/receipts`,
+      {method:'POST',body:JSON.stringify({lines})})
+  },
+  procurementInventory() {
+    return request<ApiProcurementInventoryItem[]>('/procurement/inventory')
+  },
+  createProcurementInventoryItem(payload:{
+    itemCode:string;name:string;category:string;unitOfMeasure:string;campusId:string
+    reorderLevel:number;active:boolean
+  }) {
+    return request<ApiProcurementInventoryItem>('/procurement/inventory',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateProcurementInventoryItem(id:string,payload:{
+    itemCode:string;name:string;category:string;unitOfMeasure:string;campusId:string
+    reorderLevel:number;active:boolean
+  }) {
+    return request<ApiProcurementInventoryItem>(`/procurement/inventory/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  procurementStockMovements(id:string) {
+    return request<ApiProcurementStockMovement[]>(`/procurement/inventory/${encodeURIComponent(id)}/movements`)
+  },
+  createProcurementStockMovement(id:string,payload:{
+    type:'ISSUE'|'ADJUSTMENT';quantity:number;departmentId?:string|null;issuedTo?:string|null;reason:string
+  }) {
+    return request<ApiProcurementStockMovement>(`/procurement/inventory/${encodeURIComponent(id)}/movements`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  procurementAssets() {
+    return request<ApiProcurementAsset[]>('/procurement/assets')
+  },
+  createProcurementAsset(payload:{
+    assetTag:string;name:string;category:string;serialNumber?:string|null;campusId:string
+    departmentId:string;assignedTo?:string|null;inventoryItemId?:string|null;acquiredOn:string
+    acquisitionCost:number;currency:string;notes?:string
+  }) {
+    return request<ApiProcurementAsset>('/procurement/assets',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateProcurementAsset(id:string,payload:{
+    assetTag:string;name:string;category:string;serialNumber?:string|null;campusId:string
+    departmentId:string;assignedTo?:string|null;inventoryItemId?:string|null;acquiredOn:string
+    acquisitionCost:number;currency:string;notes?:string
+  }) {
+    return request<ApiProcurementAsset>(`/procurement/assets/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  changeProcurementAssetStatus(id:string,status:ApiProcurementAssetStatus) {
+    return request<ApiProcurementAsset>(`/procurement/assets/${encodeURIComponent(id)}/status`,
+      {method:'PATCH',body:JSON.stringify({status})})
+  },
+  procurementDepartments() {
+    return request<ApiProcurementDepartmentOption[]>('/procurement/options/departments')
+  },
+  procurementCampuses() {
+    return request<ApiProcurementCampusOption[]>('/procurement/options/campuses')
+  },
+  procurementStaff() {
+    return request<ApiProcurementStaffOption[]>('/procurement/options/staff')
+  },
+  procurementCurrency() {
+    return request<ApiProcurementCurrencyOption>('/procurement/options/currency')
   },
   qualityOverview() {
     return request<ApiQualityOverview>('/quality/overview')

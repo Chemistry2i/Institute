@@ -100,6 +100,12 @@ public class BootstrapData {
             Map.entry("quality:review", "Make independent programme review and action verification decisions"),
             Map.entry("quality:publish", "Publish quality survey aggregate results"),
             Map.entry("student:self:quality:write", "Submit eligible course evaluation and survey responses"),
+            Map.entry("procurement:read", "Read suppliers, purchasing, inventory, and asset records"),
+            Map.entry("procurement:manage", "Manage suppliers, requisitions, inventory items, and purchase orders"),
+            Map.entry("procurement:approve", "Approve or reject procurement requisitions"),
+            Map.entry("procurement:receive", "Record purchase order deliveries"),
+            Map.entry("procurement:stock", "Issue and adjust inventory stock"),
+            Map.entry("procurement:assets", "Manage institutional assets and lifecycle status"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -200,6 +206,14 @@ public class BootstrapData {
             "quality:read", "quality:manage", "quality:review", "quality:publish",
             "academic:read", "student:read", "staff:read")));
         roles.save(qualityAssuranceOfficer);
+
+        Role procurementOfficer = roles.findById("PROCUREMENT_OFFICER")
+            .orElseGet(() -> roles.save(new Role("PROCUREMENT_OFFICER", "Procurement, inventory, and asset operations")));
+        procurementOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "procurement:read", "procurement:manage", "procurement:approve", "procurement:receive",
+            "procurement:stock", "procurement:assets", "institution:read", "academic:read",
+            "staff:read", "reports:read")));
+        roles.save(procurementOfficer);
 
         Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));

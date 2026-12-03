@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ClipboardList, Download, FileText, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
+import { Building2, ClipboardList, Download, FileText, PackageCheck, Search, ShieldCheck, Truck, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi } from '../admissions-api'
@@ -70,6 +70,11 @@ const permissionLabels: Record<Permission, string> = {
   'quality.review': 'Make independent review and verification decisions',
   'quality.publish': 'Publish aggregated survey results',
   'procurement.view': 'Manage procurement and inventory',
+  'procurement.manage': 'Manage suppliers, requisitions, and inventory records',
+  'procurement.approve': 'Approve and reject procurement requisitions',
+  'procurement.receive': 'Receive purchase order deliveries',
+  'procurement.stock': 'Issue and adjust inventory stock',
+  'procurement.assets': 'Manage institutional asset records',
   'administration.manage': 'Manage system administration and audit',
   'audit.read': 'Read tenant audit events',
   'reports.view': 'View and export reports',
@@ -105,6 +110,11 @@ const allPermissions = [...navigationItems, ...adminNavigationItems,
   { label: 'Make independent quality decisions', href: '/quality/programme-reviews', icon: ShieldCheck, permission: 'quality.review' as const },
   { label: 'Publish quality survey results', href: '/quality/surveys', icon: FileText, permission: 'quality.publish' as const },
   { label: 'Submit student quality surveys', href: '/student/quality-surveys', icon: FileText, permission: 'student:self:quality:write' as const },
+  { label: 'Manage procurement and inventory', href: '/procurement', icon: ClipboardList, permission: 'procurement.manage' as const },
+  { label: 'Approve procurement requisitions', href: '/procurement/requisitions', icon: ShieldCheck, permission: 'procurement.approve' as const },
+  { label: 'Receive purchase order deliveries', href: '/procurement/requisitions', icon: Truck, permission: 'procurement.receive' as const },
+  { label: 'Issue and adjust inventory stock', href: '/procurement/inventory', icon: PackageCheck, permission: 'procurement.stock' as const },
+  { label: 'Manage institutional asset records', href: '/procurement/assets', icon: Building2, permission: 'procurement.assets' as const },
 ]
 
 export function UsersRolesPage() {
@@ -168,7 +178,7 @@ export function UsersRolesPage() {
       <label className="toolbar-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search roles and templates" aria-label="Search roles" /></label>
       <div className="toolbar-actions"><Button type="button" variant="outline" size="sm" onClick={exportMatrix}><Download size={15} /> Export matrix</Button><Button type="button" size="sm" onClick={() => setInviteOpen(true)}><UsersRound size={15} /> Invite user</Button></div>
     </div>
-    {inviteOpen && <Card className="user-invite-card"><div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div><button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div><form className="identity-fields" onSubmit={(event) => void submitInvite(event)}><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label><label>Institutional email<input name="email" type="email" required maxLength={180} /></label><label>Role<select name="roleName" required><option value="ADMISSIONS_OFFICER">Admissions Officer</option><option value="QUALITY_ASSURANCE_OFFICER">Quality Assurance Officer</option><option value="STUDENT_REGISTRAR">Student Registrar</option><option value="STUDENT_LIFECYCLE_APPROVER">Student Lifecycle Approver</option><option value="STUDENT_DOCUMENT_VERIFIER">Student Document Verifier</option><option value="PARENT_SPONSOR">Parent / Sponsor</option><option value="SUPER_ADMINISTRATOR">Super Administrator</option></select></label><div className="settings-actions"><Button type="button" variant="ghost" onClick={() => setInviteOpen(false)}>Cancel</Button><Button type="submit" loading={inviting} disabled={inviting}>{inviting ? 'Sending invite…' : 'Send invitation'}</Button></div></form></Card>}
+    {inviteOpen && <Card className="user-invite-card"><div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div><button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div><form className="identity-fields" onSubmit={(event) => void submitInvite(event)}><label>First name<input name="firstName" required maxLength={80} /></label><label>Last name<input name="lastName" required maxLength={80} /></label><label>Institutional email<input name="email" type="email" required maxLength={180} /></label><label>Role<select name="roleName" required><option value="ADMISSIONS_OFFICER">Admissions Officer</option><option value="QUALITY_ASSURANCE_OFFICER">Quality Assurance Officer</option><option value="PROCUREMENT_OFFICER">Procurement Officer</option><option value="STUDENT_REGISTRAR">Student Registrar</option><option value="STUDENT_LIFECYCLE_APPROVER">Student Lifecycle Approver</option><option value="STUDENT_DOCUMENT_VERIFIER">Student Document Verifier</option><option value="PARENT_SPONSOR">Parent / Sponsor</option><option value="SUPER_ADMINISTRATOR">Super Administrator</option></select></label><div className="settings-actions"><Button type="button" variant="ghost" onClick={() => setInviteOpen(false)}>Cancel</Button><Button type="submit" loading={inviting} disabled={inviting}>{inviting ? 'Sending invite…' : 'Send invitation'}</Button></div></form></Card>}
     <div className="users-layout">
       <Card className="roles-card"><div className="table-card-head"><div><h2>Role templates</h2><p>{filteredRoles.length} of {roles.length} templates</p></div><ShieldCheck size={19} className="header-icon" /></div><div className="role-list">{filteredRoles.map((item) => <button type="button" className={`role-list-item ${item.name === role ? 'selected' : ''}`} key={item.name} onClick={() => { setRole(item.name); toast.success(`Previewing ${item.name}`) }}><span className="role-avatar" style={{ background: item.color }}>{item.shortName}</span><span><strong>{item.name}</strong><small>{item.description}</small><small>{item.permissions.length} of {allPermissions.length} permissions granted</small></span><span aria-hidden="true">›</span></button>)}</div></Card>
   <Card className="permission-card"><div className="table-card-head"><div><div className="eyebrow">Currently previewing</div><h2>{currentRole.name}</h2><p>{permissionMetrics.granted} permissions granted · {permissionMetrics.privileged} privileged grants</p></div><Badge tone="success">Active template</Badge></div>
