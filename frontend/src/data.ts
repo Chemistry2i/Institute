@@ -19,6 +19,7 @@ import {
   CirclePause,
   FileText,
   MapPin,
+  Megaphone,
   Plus,
   Settings2,
   ShieldCheck,
@@ -83,6 +84,7 @@ export type Permission =
   | 'communications.view'
   | 'communications.read'
   | 'communications.write'
+  | 'communications.approve'
   | 'communications:self:preferences'
   | 'quality.view'
   | 'quality.manage'
@@ -399,7 +401,8 @@ export const graduationItems = [
 export const communicationsItems = [
   { label: 'Overview', href: '/communications', icon: LayoutDashboard, description: 'Review announcements, templates, campaigns, and delivery status.' },
   { label: 'Message templates', href: '/communications/templates', icon: FileText, description: 'Maintain approved templates for email, SMS, and in-app notices.' },
-  { label: 'Compose & schedules', href: '/communications/campaigns', icon: UsersRound, description: 'Send messages and manage recurring schedules.' },
+  { label: 'Campaigns', href: '/communications/broadcasts', icon: Megaphone, description: 'Target account audiences, approve, schedule, and track institutional campaigns.' },
+  { label: 'Compose & schedules', href: '/communications/campaigns', icon: UsersRound, description: 'Send single-recipient messages and manage recurring schedules.' },
   { label: 'Delivery logs', href: '/communications/delivery', icon: ChartNoAxesCombined, description: 'Monitor delivery, failures, retries, and recipient responses.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
@@ -467,7 +470,7 @@ export const roles: RoleTemplate[] = [
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
       .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
-        'communications.read', 'communications.write', 'accommodation.write', 'accommodation.manage',
+        'communications.read', 'communications.write', 'communications.approve', 'accommodation.write', 'accommodation.manage',
         'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets'),
   },
   {
@@ -566,7 +569,7 @@ roles.push(
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
   { name: 'Scholarship Officer', shortName: 'SO', description: 'Scholarship applications, awards, sponsor balances, and allocations.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve', 'reports.view'] },
   { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'staff.manage', 'reports.view', 'users.manage'] },
-  { name: 'Communications Officer', shortName: 'CO', description: 'Create, retry, and monitor institutional notifications.', color: '#0369A1', permissions: ['dashboard.view', 'communications.view', 'communications.read', 'communications.write', 'reports.view'] },
+  { name: 'Communications Officer', shortName: 'CO', description: 'Create, approve, schedule, and monitor institutional campaigns and notifications.', color: '#0369A1', permissions: ['dashboard.view', 'communications.view', 'communications.read', 'communications.write', 'communications.approve', 'reports.view'] },
   { name: 'Librarian', shortName: 'LB', description: 'Catalogue, circulation, overdue records, fines, and clearance.', color: '#92400E', permissions: ['dashboard.view', 'library.view', 'reports.view'] },
   { name: 'Accommodation Officer', shortName: 'HA', description: 'Residence inventory, housing applications, allocations, check-in, and maintenance.', color: '#9A3412', permissions: ['dashboard.view', 'students.view', 'accommodation.view', 'accommodation.write', 'accommodation.manage', 'academics.view', 'reports.view'] },
   { name: 'Internship Coordinator', shortName: 'IC', description: 'Coordinate placements, host organizations, supervisors, logbooks, ethics review, and research milestones.', color: '#6D28D9', permissions: ['dashboard.view', 'students.view', 'academics.view', 'internship.view', 'internship.manage', 'internship.review', 'internship.supervise', 'internship.ethics', 'reports.view'] },
@@ -765,6 +768,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/welfare': { eyebrow: 'Student support', title: 'Student welfare', description: 'Coordinate restricted support cases, appointments, and follow-up tasks.' },
   '/graduation': { eyebrow: 'Completion & alumni', title: 'Graduation & alumni', description: 'Review academic, financial, and library clearance before graduation.' },
   '/communications': { eyebrow: 'Institution communications', title: 'Communications', description: 'Create announcements, templates, and controlled notification campaigns.' },
+  '/communications/broadcasts': { eyebrow: 'Institution communications', title: 'Campaigns', description: 'Target active account audiences with independently approved communications.' },
   '/communications/templates': { eyebrow: 'Institution communications', title: 'Notification templates', description: 'Maintain reusable message content, variables, and category classifications.' },
   '/communications/campaigns': { eyebrow: 'Institution communications', title: 'Compose & schedule', description: 'Send channel-specific notices or create recurring notification schedules.' },
   '/communications/delivery': { eyebrow: 'Institution communications', title: 'Delivery history', description: 'Inspect recipient-level channel status, audit details, and retry failed deliveries.' },
@@ -977,12 +981,6 @@ export const moduleRows: Record<string, Array<Record<string, string>>> = {
     { reference: 'REF-2025-008', applicant: 'Restricted referrals', programme: '8 authorised referrals', intake: 'Access audited', status: 'Under review' },
     { reference: 'FUP-2025-041', applicant: 'Follow-up tasks', programme: '41 open tasks', intake: 'Welfare office', status: 'Needs attention' },
     { reference: 'WEL-2025-002', applicant: 'Closed support cases', programme: '126 this year', intake: 'Confidential', status: 'Published' },
-  ],
-  '/communications': [
-    { reference: 'ANN-2025-081', applicant: 'Semester registration reminder', programme: 'Students · SMS + email', intake: 'Sent 17 Aug', status: 'Published' },
-    { reference: 'NTF-2025-114', applicant: 'Results publication notice', programme: 'CSC 204 cohort', intake: 'Scheduled 22 Aug', status: 'Draft' },
-    { reference: 'TMP-2025-014', applicant: 'Admissions offer template', programme: 'Applicants', intake: 'Email template', status: 'Active' },
-    { reference: 'CMP-2025-002', applicant: 'Graduation campaign', programme: 'November cohort', intake: '4 messages planned', status: 'Under review' },
   ],
 }
 
@@ -1526,12 +1524,6 @@ Object.assign(moduleKpis, {
     { label: 'Appointments', value: '32', detail: 'Scheduled this week', icon: CalendarDays, tone: 'teal' },
     { label: 'Open follow-ups', value: '41', detail: 'Assigned support tasks', icon: ClipboardList, tone: 'amber' },
     { label: 'Authorized referrals', value: '8', detail: 'Access-audited referrals', icon: ArrowRightLeft, tone: 'purple' },
-  ],
-  '/communications': [
-    { label: 'Active campaigns', value: '4', detail: 'Audience-targeted messages', icon: UsersRound, tone: 'blue' },
-    { label: 'Announcements', value: '12', detail: 'Published this period', icon: ClipboardList, tone: 'teal' },
-    { label: 'Delivery rate', value: '98%', detail: 'Across recent sends', icon: ChartNoAxesCombined, tone: 'purple' },
-    { label: 'Draft messages', value: '6', detail: 'Awaiting approval', icon: FileText, tone: 'amber' },
   ],
   '/reports': [
     { label: 'Saved reports', value: '24', detail: 'Available to your role', icon: ChartNoAxesCombined, tone: 'blue' },

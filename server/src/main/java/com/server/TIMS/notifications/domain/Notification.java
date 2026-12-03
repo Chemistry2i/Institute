@@ -66,6 +66,10 @@ public class Notification extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID scheduleId;
 
+    @Column(name = "campaign_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID campaignId;
+
     @Column(name = "created_by", length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID createdBy;
@@ -107,12 +111,17 @@ public class Notification extends InstitutionScopedEntity {
     public Instant getScheduledAt() { return scheduledAt; }
     public UUID getTemplateId() { return templateId; }
     public UUID getScheduleId() { return scheduleId; }
+    public UUID getCampaignId() { return campaignId; }
     public UUID getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }
 
     public void setScheduledAt(Instant scheduledAt) {
         this.scheduledAt = scheduledAt;
         this.nextAttemptAt = scheduledAt;
+    }
+
+    public void setCampaignId(UUID campaignId) {
+        this.campaignId = campaignId;
     }
 
     public void markRead() {

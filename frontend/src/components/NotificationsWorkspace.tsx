@@ -11,12 +11,14 @@ import {
   type ApiNotificationTemplate,
 } from '../admissions-api'
 import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, Skeleton } from './ui'
+import { CommunicationCampaigns } from './CommunicationCampaigns'
 
 const categories: ApiNotification['category'][] = ['ACADEMIC', 'ADMISSIONS', 'FINANCE', 'DOCUMENTS', 'SECURITY', 'GENERAL']
 const automaticVariables = new Set(['firstName', 'lastName', 'email'])
 const tabs = [
   { path: '/communications', label: 'Overview', icon: Bell },
   { path: '/communications/templates', label: 'Templates', icon: FileText },
+  { path: '/communications/broadcasts', label: 'Campaigns', icon: Send },
   { path: '/communications/campaigns', label: 'Compose & schedule', icon: Send },
   { path: '/communications/delivery', label: 'Delivery history', icon: CalendarClock },
 ]
@@ -266,8 +268,8 @@ export function NotificationsWorkspace() {
   const activeDeliveryTab = tabs.find((tab) => tab.path === activeTab) ?? tabs[0]
   return <>
     <div className="admissions-page-heading">
-      <div><div className="eyebrow">Institution communications</div><h2>Notifications</h2>
-        <p>Manage message templates, channels, scheduled sends, delivery retries, and recipient-level history.</p>
+      <div><div className="eyebrow">Institution communications</div><h2>Communications</h2>
+        <p>Manage approved campaigns, message templates, scheduled sends, and recipient-level delivery history.</p>
       </div>
       <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} />Refresh</Button>
     </div>
@@ -336,6 +338,8 @@ export function NotificationsWorkspace() {
         </form>
       </Card>}
     </div>}
+    {can('communications.read') && activeDeliveryTab.path === '/communications/broadcasts'
+      && <CommunicationCampaigns templates={templates} />}
     {can('communications.read') && activeDeliveryTab.path === '/communications/campaigns' && <div className="notification-workspace-grid">
       {can('communications.write') ? <>
         <Card className="live-form-card">

@@ -26,6 +26,8 @@ public interface NotificationDeliveryRepository extends JpaRepository<Notificati
     Optional<NotificationDelivery> findByIdAndInstitutionIdForUpdate(
         @Param("id") UUID id, @Param("institutionId") UUID institutionId);
     List<NotificationDelivery> findAllByInstitutionIdAndNotificationId(UUID institutionId, UUID notificationId);
+    List<NotificationDelivery> findAllByInstitutionIdAndNotificationIdIn(
+        UUID institutionId, List<UUID> notificationIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

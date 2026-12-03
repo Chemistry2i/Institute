@@ -16,6 +16,7 @@ import java.util.UUID;
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
     List<Notification> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
     List<Notification> findTop200ByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
+    List<Notification> findAllByInstitutionIdAndCampaignIdOrderByCreatedAtAsc(UUID institutionId, UUID campaignId);
     @Query("""
         select notification from Notification notification
         where notification.institutionId = :institutionId

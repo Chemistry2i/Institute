@@ -66,7 +66,11 @@ The current institutional report is aggregate-only. Do not use it as student, le
   - [x] Campus stock catalogue, reorder alerts, auditable issues/adjustments, and recipient-level department/staff tracking
   - [x] Department, campus, staff, and inventory selectors using existing institutional records
   - [x] Asset register with campus/department placement, staff assignment, acquisition value, repair, and terminal disposal status
-- [ ] Communications workflow beyond the notification queue
+- [x] Communications workflow beyond the notification queue
+  - [x] Tenant-scoped campaign drafts with audience preview for all active accounts or a system role
+  - [x] Independent approval/rejection, author-only editing, and rejection reasons
+  - [x] Approved email campaigns dispatch now or on a schedule through the existing preference-aware delivery queue
+  - [x] Campaign-level recipient and delivery status, with existing recipient-level retry and audit history
 - [ ] System administration overview and data operations
 - [ ] Student placement preview and staff-like demo pages
 

@@ -147,6 +147,60 @@ public class NotificationService {
         return response(notification, institutionId);
     }
 
+    @Transactional
+    public int queueCampaign(UUID campaignId, UUID institutionId, UUID templateId, NotificationCategory category,
+                             String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
+                             Map<String, String> variables, UUID createdBy, Instant queuedAt,
+                             List<UserAccount> recipients) {
+        validateCampaignContent(subjectTemplate, bodyTemplate, allowedVariables, variables);
+        Map<String, String> supplied = variables == null ? Map.of() : variables;
+        int queued = 0;
+        for (UserAccount account : recipients) {
+            if (!account.isActive() || !institutionId.equals(account.getInstitutionId())
+                || !channelEnabled(account.getId(), category, NotificationChannel.EMAIL, institutionId)) {
+                continue;
+            }
+            String subject = render(subjectTemplate, subjectTemplate, bodyTemplate, allowedVariables, account, supplied);
+            String body = render(bodyTemplate, subjectTemplate, bodyTemplate, allowedVariables, account, supplied);
+            validateRenderedContent(subject, body);
+            Notification notification = new Notification(account.getId(), account.getEmail(), null, subject, body,
+                category, templateId, null, createdBy);
+            notification.setCampaignId(campaignId);
+            notification.setScheduledAt(queuedAt);
+            notification.assignInstitutionId(institutionId);
+            notifications.save(notification);
+            createDelivery(notification, institutionId, NotificationChannel.EMAIL, account.getEmail(), queuedAt);
+            notification.updateDeliveryState(deliveries.findAllByInstitutionIdAndNotificationId(
+                institutionId, notification.getId()));
+            queued++;
+        }
+        return queued;
+    }
+
+    public void validateCampaignContent(String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
+                                        Map<String, String> variables) {
+        validateTemplate(subjectTemplate, bodyTemplate, allowedVariables);
+        Map<String, String> supplied = variables == null ? Map.of() : variables;
+        if (!allowedVariables.containsAll(supplied.keySet())) {
+            throw new IllegalArgumentException("Campaign received variables that are not declared");
+        }
+        if (supplied.keySet().stream().anyMatch(Set.of("firstName", "lastName", "email")::contains)) {
+            throw new IllegalArgumentException("Account template variables are populated automatically");
+        }
+        if (supplied.values().stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("Campaign variable values cannot be null");
+        }
+        Set<String> referenced = new java.util.HashSet<>();
+        collectVariables(subjectTemplate, referenced);
+        collectVariables(bodyTemplate, referenced);
+        Set<String> missing = new java.util.HashSet<>(referenced);
+        missing.removeAll(supplied.keySet());
+        missing.removeAll(Set.of("firstName", "lastName", "email"));
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("Every non-account template variable must have a value");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<NotificationDtos.Response> list() {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -527,6 +581,17 @@ public class NotificationService {
     }
 
     private String render(String text, NotificationTemplate template, UserAccount account, Map<String, String> values) {
+        validateTemplateVariables(template, values, account);
+        return renderText(text, account, values);
+    }
+
+    private String render(String text, String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
+                          UserAccount account, Map<String, String> values) {
+        validateCampaignContent(subjectTemplate, bodyTemplate, allowedVariables, values);
+        return renderText(text, account, values);
+    }
+
+    private String renderText(String text, UserAccount account, Map<String, String> values) {
         Map<String, String> context = new LinkedHashMap<>();
         if (account != null) {
             context.put("firstName", account.getFirstName());
@@ -534,7 +599,6 @@ public class NotificationService {
             context.put("email", account.getEmail());
         }
         if (values != null) {
-            validateTemplateVariables(template, values, account);
             values.forEach((key, value) -> {
                 if (context.containsKey(key)) {
                     throw new IllegalArgumentException("Account variables cannot be overridden");
@@ -551,6 +615,27 @@ public class NotificationService {
         }
         matcher.appendTail(result);
         return result.toString();
+    }
+
+    public String validateCampaignRecipients(UUID institutionId, NotificationCategory category,
+                                             String subjectTemplate, String bodyTemplate,
+                                             List<String> allowedVariables, Map<String, String> variables,
+                                             List<UserAccount> recipients) {
+        validateCampaignContent(subjectTemplate, bodyTemplate, allowedVariables, variables);
+        for (UserAccount account : recipients) {
+            if (!account.isActive() || !institutionId.equals(account.getInstitutionId())
+                || !channelEnabled(account.getId(), category, NotificationChannel.EMAIL, institutionId)) {
+                continue;
+            }
+            try {
+                validateRenderedContent(
+                    render(subjectTemplate, subjectTemplate, bodyTemplate, allowedVariables, account, variables),
+                    render(bodyTemplate, subjectTemplate, bodyTemplate, allowedVariables, account, variables));
+            } catch (IllegalArgumentException exception) {
+                return exception.getMessage();
+            }
+        }
+        return null;
     }
 
     private void collectVariables(String template, Set<String> result) {

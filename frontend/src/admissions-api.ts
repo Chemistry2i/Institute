@@ -702,6 +702,20 @@ export type ApiNotificationDeliveryHistory = {
   notification:ApiNotification; deliveries:ApiNotificationDelivery[]
   auditEvents:Array<{id:string;actorUserId:string|null;action:string;details:string;occurredAt:string}>
 }
+export type ApiCommunicationAudienceType = 'ALL_ACTIVE'|'ROLE'
+export type ApiCommunicationCampaignStatus =
+  'DRAFT'|'PENDING_APPROVAL'|'APPROVED'|'REJECTED'|'SCHEDULED'|'DISPATCHED'|'CANCELLED'
+export type ApiCommunicationAudienceOption = {
+  type:ApiCommunicationAudienceType;roleName:string|null;label:string;activeRecipients:number
+}
+export type ApiCommunicationCampaign = {
+  id:string;reference:string;name:string;templateId:string
+  category:ApiNotification['category'];audienceType:ApiCommunicationAudienceType;audienceRole:string|null
+  status:ApiCommunicationCampaignStatus;createdBy:string;submittedBy:string|null;decidedBy:string|null
+  decisionNote:string;scheduledAt:string|null;dispatchedAt:string|null;estimatedAudience:number
+  recipientCount:number;pendingDeliveries:number;sentDeliveries:number;deliveredDeliveries:number
+  failedDeliveries:number;variables:Record<string,string>;createdAt:string;updatedAt:string
+}
 export type ApiNotificationPreferences = {
   recipientUserId:string; emailEnabled:boolean; smsEnabled:boolean
   categories:Array<{category:ApiNotification['category'];emailEnabled:boolean;smsEnabled:boolean}>
@@ -2250,6 +2264,42 @@ export const admissionsApi = {
   },
   notificationDeliveryHistory(id:string) {
     return request<ApiNotificationDeliveryHistory>(`/notifications/${encodeURIComponent(id)}/history`)
+  },
+  communicationCampaignAudiences() {
+    return request<{options:ApiCommunicationAudienceOption[]}>('/communications/campaigns/audiences')
+  },
+  communicationCampaigns() {
+    return request<ApiCommunicationCampaign[]>('/communications/campaigns')
+  },
+  createCommunicationCampaign(payload:{
+    name:string;templateId:string;audienceType:ApiCommunicationAudienceType
+    audienceRole?:string|null;variables:Record<string,string>
+  }) {
+    return request<ApiCommunicationCampaign>('/communications/campaigns',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateCommunicationCampaign(id:string,payload:{
+    name:string;templateId:string;audienceType:ApiCommunicationAudienceType
+    audienceRole?:string|null;variables:Record<string,string>
+  }) {
+    return request<ApiCommunicationCampaign>(`/communications/campaigns/${encodeURIComponent(id)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  submitCommunicationCampaign(id:string) {
+    return request<ApiCommunicationCampaign>(`/communications/campaigns/${encodeURIComponent(id)}/submit`,{method:'POST'})
+  },
+  decideCommunicationCampaign(id:string,approved:boolean,note:string) {
+    return request<ApiCommunicationCampaign>(`/communications/campaigns/${encodeURIComponent(id)}/decision`,
+      {method:'POST',body:JSON.stringify({approved,note})})
+  },
+  dispatchCommunicationCampaign(id:string) {
+    return request<ApiCommunicationCampaign>(`/communications/campaigns/${encodeURIComponent(id)}/dispatch`,{method:'POST'})
+  },
+  scheduleCommunicationCampaign(id:string,scheduledAt:string) {
+    return request<ApiCommunicationCampaign>(`/communications/campaigns/${encodeURIComponent(id)}/schedule`,
+      {method:'POST',body:JSON.stringify({scheduledAt})})
+  },
+  cancelCommunicationCampaign(id:string) {
+    return request<ApiCommunicationCampaign>(`/communications/campaigns/${encodeURIComponent(id)}/cancel`,{method:'PATCH'})
   },
   myNotifications() {
     return request<ApiNotification[]>('/notifications/me')

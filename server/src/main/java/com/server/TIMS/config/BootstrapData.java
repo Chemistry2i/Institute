@@ -123,6 +123,7 @@ public class BootstrapData {
             Map.entry("documents:self:request", "Request and read the authenticated student's official documents"),
             Map.entry("communications:read", "Read notifications and communications"),
             Map.entry("communications:write", "Create and retry notifications"),
+            Map.entry("communications:approve", "Independently approve institutional communication campaigns"),
             Map.entry("communications:self:preferences", "Manage the authenticated student's notification preferences")
         );
         permissionDefinitions.forEach((code, description) -> permissions.findById(code).orElseGet(() -> permissions.save(new Permission(code, description))));
@@ -278,7 +279,7 @@ public class BootstrapData {
         Role communicationsOfficer = roles.findById("COMMUNICATIONS_OFFICER")
             .orElseGet(() -> roles.save(new Role("COMMUNICATIONS_OFFICER", "Institutional communications")));
         communicationsOfficer.getPermissions().addAll(permissions.findAllById(
-            java.util.List.of("communications:read", "communications:write")));
+            java.util.List.of("communications:read", "communications:write", "communications:approve")));
         roles.save(communicationsOfficer);
 
         Role financeOfficer = roles.findById("FINANCE_OFFICER")

@@ -28,16 +28,14 @@ public class OperationalController {
     }
 
     @PostMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
-        "/communications/messages",
-        "/reports/records", "/administration/records", "/communications/**", "/administration/**"})
+        "/reports/records", "/administration/records", "/administration/**"})
     @PreAuthorize("hasAuthority('operations:write')")
     public OperationalDtos.Response create(@RequestBody @Valid OperationalDtos.CreateRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
         return service.create(moduleFromPath(httpRequest.getRequestURI()), request);
     }
 
     @GetMapping({"/admissions/applications", "/examinations/results", "/finance/transactions", "/library/items", "/hr/staff",
-        "/communications/messages",
-        "/reports/records", "/administration/records", "/communications/**", "/administration/**"})
+        "/reports/records", "/administration/records", "/administration/**"})
     @PreAuthorize("hasAuthority('operations:read')")
     public Page<OperationalDtos.Response> search(@RequestParam(required = false) String query, Pageable pageable, jakarta.servlet.http.HttpServletRequest httpRequest) {
         return service.search(moduleFromPath(httpRequest.getRequestURI()), query, pageable);

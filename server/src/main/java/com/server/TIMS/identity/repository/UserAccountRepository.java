@@ -25,6 +25,31 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     Page<UserAccount> findAllByInstitutionId(UUID institutionId, Pageable pageable);
     java.util.List<UserAccount> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     long countByInstitutionId(UUID institutionId);
+    long countByInstitutionIdAndActiveTrue(UUID institutionId);
+
+    @Query("""
+        select distinct user from UserAccount user
+        join user.roles role
+        where user.institutionId = :institutionId and user.active = true and role.name = :roleName
+        order by user.firstName, user.lastName
+        """)
+    java.util.List<UserAccount> findActiveByInstitutionAndRole(
+        @Param("institutionId") UUID institutionId, @Param("roleName") String roleName);
+
+    @Query("""
+        select count(distinct user.id) from UserAccount user
+        join user.roles role
+        where user.institutionId = :institutionId and user.active = true and role.name = :roleName
+        """)
+    long countActiveByInstitutionAndRole(
+        @Param("institutionId") UUID institutionId, @Param("roleName") String roleName);
+
+    @Query("""
+        select user from UserAccount user
+        where user.institutionId = :institutionId and user.active = true
+        order by user.firstName, user.lastName
+        """)
+    java.util.List<UserAccount> findActiveByInstitution(@Param("institutionId") UUID institutionId);
 
     @Query("""
         select user from UserAccount user
