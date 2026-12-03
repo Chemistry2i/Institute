@@ -67,14 +67,24 @@ public class AccountSecurityService {
 
     @Transactional
     public void invite(AuthDtos.InviteRequest request, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (users.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("An account already exists for that email address");
         }
         Role role = roles.findById(request.roleName())
+            .filter(candidate -> candidate.getInstitutionId() == null
+                || candidate.getInstitutionId().equals(institutionId))
             .orElseThrow(() -> new IllegalArgumentException("The selected role does not exist"));
+        boolean sensitiveRole = "SUPER_ADMINISTRATOR".equals(role.getName())
+            || role.getPermissions().stream().map(permission -> permission.getCode()).anyMatch(
+                java.util.Set.of("user:write", "institution:write", "finance:approve", "welfare:manage",
+                    "administration:read", "audit:read")::contains);
+        if (sensitiveRole && !("ASSIGN " + role.getDisplayName()).equals(request.sensitiveRoleConfirmation())) {
+            throw new IllegalArgumentException("Explicit confirmation is required to invite a user with this sensitive role");
+        }
         UserAccount user = new UserAccount(email, passwordEncoder.encode(createOpaqueToken()),
-            request.firstName().trim(), request.lastName().trim(), TenantContext.requireInstitutionId());
+            request.firstName().trim(), request.lastName().trim(), institutionId);
         user.invite();
         user.getRoles().add(role);
         users.save(user);

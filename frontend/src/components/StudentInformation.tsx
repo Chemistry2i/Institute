@@ -881,13 +881,13 @@ export function StudentDocumentsPage() {
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : 'The student document could not be downloaded.')
     }
-    const previewDocument = async (document: ApiStudentDocument) => {
-      try {
-        const file = await admissionsApi.downloadStudentDocument(document.id)
-        setPreview({ fileName: document.fileName, contentType: document.contentType, file })
-      } catch (reason) {
-        toast.error(reason instanceof Error ? reason.message : 'The student document could not be previewed.')
-      }
+  }
+  const previewDocument = async (document: ApiStudentDocument) => {
+    try {
+      const file = await admissionsApi.downloadStudentDocument(document.id)
+      setPreview({ fileName: document.fileName, contentType: document.contentType, file })
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'The student document could not be previewed.')
     }
   }
   const exportDocuments = () => {

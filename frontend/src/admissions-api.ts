@@ -178,7 +178,20 @@ export type ApiStaffDetail = {
   statusHistory:ApiStaffHistory[]; roleHistory:ApiStaffRoleHistory[]
 }
 export type ApiPermission = { code:string; description:string }
-export type ApiRoleTemplate = { name:string; description:string; permissionCodes:string[] }
+export type ApiRoleTemplate = {
+  name:string; displayName:string; description:string; permissionCodes:string[]; systemRole:boolean
+}
+export type ApiIdentityUser = {
+  id:string; firstName:string; lastName:string; email:string; active:boolean; roleNames:string[]
+}
+export type ApiIdentityRoleHistory = {
+  id:string; previousRoles:string[]; newRoles:string[]; reason:string
+  actorUserId:string; actorName:string; changedAt:string
+}
+export type ApiIdentityAuditHistory = {
+  action:string; resource:string; details:string; actorUserId:string|null
+  actorName:string; occurredAt:string
+}
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiStudentRegistrationHistory = {
   id: string; courseCode: string; courseTitle: string; creditUnits: number
@@ -883,7 +896,9 @@ export const admissionsApi = {
       body: JSON.stringify({ token, password }),
     }, { omitStaffToken: true })
   },
-  inviteUser(invite: { email: string; firstName: string; lastName: string; roleName: string }) {
+  inviteUser(invite: {
+    email: string; firstName: string; lastName: string; roleName: string; sensitiveRoleConfirmation?: string
+  }) {
     return request<{ message: string }>('/auth/invitations', {
       method: 'POST',
       body: JSON.stringify(invite),
@@ -1296,14 +1311,41 @@ export const admissionsApi = {
   createPermission(payload: { code:string; description:string }) {
     return request<ApiPermission>('/identity/permissions', { method: 'POST', body: JSON.stringify(payload) })
   },
+  updatePermission(code:string,payload:{code:string;description:string}) {
+    return request<ApiPermission>(`/identity/permissions/${encodeURIComponent(code)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
+  deletePermission(code:string) {
+    return request<void>(`/identity/permissions/${encodeURIComponent(code)}`,{method:'DELETE'})
+  },
+  permissionHistory(code:string) {
+    return request<ApiIdentityAuditHistory[]>(`/identity/permissions/${encodeURIComponent(code)}/history`)
+  },
   roles() {
     return request<ApiRoleTemplate[]>('/identity/roles')
   },
-  createRole(payload: ApiRoleTemplate) {
+  createRole(payload: Pick<ApiRoleTemplate, 'name'|'description'|'permissionCodes'>) {
     return request<ApiRoleTemplate>('/identity/roles', { method: 'POST', body: JSON.stringify(payload) })
   },
-  updateRole(name: string, payload: ApiRoleTemplate) {
+  updateRole(name: string, payload: Pick<ApiRoleTemplate, 'name'|'description'|'permissionCodes'>) {
     return request<ApiRoleTemplate>(`/identity/roles/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  roleHistory(name:string) {
+    return request<ApiIdentityAuditHistory[]>(`/identity/roles/${encodeURIComponent(name)}/history`)
+  },
+  identityUsers(query='',page=0,size=50) {
+    const params = new URLSearchParams({page:String(page),size:String(size)})
+    if (query.trim()) params.set('query',query.trim())
+    return request<ApiPage<ApiIdentityUser>>(`/identity/users?${params}`)
+  },
+  updateIdentityUserRoles(id:string,payload:{
+    expectedRoleNames:string[];roleNames:string[];reason:string;sensitiveRoleConfirmations:string[]
+  }) {
+    return request<ApiIdentityUser>(`/identity/users/${encodeURIComponent(id)}/roles`,
+      {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  identityUserRoleHistory(id:string) {
+    return request<ApiIdentityRoleHistory[]>(`/identity/users/${encodeURIComponent(id)}/role-history`)
   },
   changeStudentStatus(id: string, status: ApiStudentStatus, reason: string) {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {

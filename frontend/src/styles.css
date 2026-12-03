@@ -1384,3 +1384,56 @@ button.settings-role-row { cursor: pointer; }
   .system-admin-import-actions { flex-wrap: wrap; }
   .system-admin-audit-list time { max-width: 105px; }
 }
+
+.role-list-entry { display: flex; align-items: center; gap: 5px; border-bottom: 1px solid var(--border); }
+.role-list-entry .role-list-item { min-width: 0; border-bottom: 0; }
+.role-list-entry > .ui-button { flex: 0 0 auto; margin-right: 10px; }
+.permission-row-denied { opacity: .7; }
+.permission-check-denied { color: var(--muted); background: var(--surface); }
+.permission-state-denied, .permission-comparison-state { color: var(--muted); font-size: 8px; }
+.permission-label { display: grid; min-width: 0; gap: 3px; flex: 1; }
+.permission-label strong { color: var(--ink); font-size: 9px; font-weight: 600; }
+.permission-label small { overflow-wrap: anywhere; color: var(--muted); font-size: 8px; }
+.role-comparison-control { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.role-comparison-control > span { color: var(--muted); font-size: 9px; }
+.permission-admin-list { display: grid; max-height: 420px; overflow: auto; }
+.permission-admin-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.permission-admin-row.selected { background: var(--surface-muted); }
+.permission-admin-row > button { display: grid; min-width: 0; flex: 1; gap: 4px; padding: 4px; color: var(--ink); background: transparent; text-align: left; }
+.permission-admin-row > button strong { overflow-wrap: anywhere; font-size: 9px; }
+.permission-admin-row > button span { color: var(--muted); font-size: 9px; }
+.permission-admin-row > div { display: flex; flex: 0 0 auto; gap: 3px; }
+.access-history { display: grid; gap: 8px; margin: 18px 20px 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.access-history h3 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--ink); font-size: 11px; }
+.access-history article { display: grid; gap: 4px; padding: 9px 10px; background: var(--surface-muted); border-radius: 7px; }
+.access-history article strong { color: var(--ink); font-size: 9px; }
+.access-history article span, .access-history article small { overflow-wrap: anywhere; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.role-assignment-form { display: grid; gap: 12px; padding-top: 20px; }
+.role-assignment-form > .table-card-head { padding: 0; }
+.role-assignment-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.role-assignment-option { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.role-assignment-option > input[type="checkbox"], .role-editor-permissions input[type="checkbox"] { width: 15px; height: 15px; flex: 0 0 auto; accent-color: var(--primary); }
+.role-assignment-option > span, .role-editor-permissions label > span { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.role-assignment-option strong, .role-editor-permissions strong { color: var(--ink); font-size: 9px; }
+.role-assignment-option small, .role-editor-permissions small { color: var(--muted); font-size: 8px; line-height: 1.4; }
+.role-change-preview { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 11px; background: var(--surface-muted); border-radius: 8px; }
+.role-change-preview strong { color: var(--ink); font-size: 9px; }
+.role-change-preview span { overflow-wrap: anywhere; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.sensitive-confirmation, .role-change-reason { display: grid; gap: 6px; color: var(--ink); font-size: 9px; }
+.sensitive-confirmation strong { color: var(--warning); }
+.sensitive-confirmation input, .role-change-reason textarea { min-height: 36px; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; font: inherit; }
+.role-change-reason textarea { resize: vertical; }
+.role-editor-permissions { display: grid; grid-column: 1 / -1; gap: 8px; max-height: 390px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.role-editor-permissions h3 { margin: 0; color: var(--ink); font-size: 11px; }
+.role-editor-permissions label { display: flex; align-items: center; gap: 8px; padding: 7px; background: var(--surface-muted); border-radius: 6px; cursor: pointer; }
+.access-editor { border-color: color-mix(in srgb, var(--primary) 36%, var(--border)); }
+@media (max-width: 900px) {
+  .role-assignment-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .role-comparison-control { align-items: flex-start; flex-direction: column; }
+  .permission-comparison-state { display: none; }
+  .permission-grid { grid-template-columns: 1fr; }
+  .role-change-preview { grid-template-columns: 1fr; }
+  .role-list-entry > .ui-button { margin-right: 5px; }
+}

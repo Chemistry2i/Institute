@@ -270,7 +270,7 @@ function PlacementTable({ placements, canManage, canReview, onAssign, onDecision
           {canManage && placement.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => onStatus(placement, 'COMPLETED')}>Complete</Button>}
         </div></td>
       </tr>)}
-    </tbody></div> : <EmptyState>No internship placement records match your access scope.</EmptyState>}
+    </tbody></table></div> : <EmptyState>No internship placement records match your access scope.</EmptyState>}
   </Card>
 }
 
@@ -332,7 +332,7 @@ function ResearchQueue({ projects, canManage, canSupervise, canReview, canEthics
           {(canManage || canSupervise) && project.status === 'IN_PROGRESS' && <Button type="button" size="sm" onClick={() => onStatus(project, 'COMPLETED')}>Complete</Button>}
         </div></td>
       </tr>)}
-    </tbody></div> : <EmptyState>No research projects match your access scope.</EmptyState>}
+    </tbody></table></div> : <EmptyState>No research projects match your access scope.</EmptyState>}
   </Card>
 }
 

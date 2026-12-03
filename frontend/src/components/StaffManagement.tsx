@@ -21,7 +21,7 @@ type StaffRoute = { staffId?: string; section: 'directory' | 'leave' }
 function routeFromPath(path: string): StaffRoute {
   const detail = path.match(/^\/staff\/profile\/([^/]+)\/?$/)
   if (detail) return { staffId: decodeURIComponent(detail[1]), section: 'directory' }
-  const section = path.match(/^\/staff\/leave\/?$/)?.[1]
+  const section = path.match(/^\/staff\/(leave)\/?$/)?.[1]
   return { section: section === 'leave' ? 'leave' : 'directory' }
 }
 
@@ -117,7 +117,13 @@ export function StaffManagement() {
   }
 
   if (route.section === 'leave') {
-    return <LeaveApprovals canManage={can('staff.manage')} />
+    return <>
+      <nav className="staff-workspace-nav" aria-label="Staff HR sections">
+        <Link to="/staff">Profiles</Link>
+        <Link className="active" to="/staff/leave">Leave approvals</Link>
+      </nav>
+      <LeaveApprovals canManage={can('staff.manage')} />
+    </>
   }
 
   const refresh = () => setReloadKey((current) => current + 1)
@@ -126,7 +132,7 @@ export function StaffManagement() {
     <div className="module-toolbar student-toolbar">
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link className={route.section === 'directory' ? 'active' : ''} to="/staff">Profiles</Link>
-        <Link className={route.section === 'leave' ? 'active' : ''} to="/staff/leave">Leave approvals</Link>
+        <Link to="/staff/leave">Leave approvals</Link>
       </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search staff name or email" aria-label="Search staff" /></label>
       {can('staff.manage') && <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>}

@@ -47,6 +47,9 @@ public class WelfareFollowUp extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID createdBy;
 
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
+
     protected WelfareFollowUp() {}
 
     public WelfareFollowUp(UUID caseId, String title, String description, LocalDate dueOn,
@@ -68,6 +71,7 @@ public class WelfareFollowUp extends InstitutionScopedEntity {
     public String getCompletionNote() { return completionNote; }
     public Instant getCompletedAt() { return completedAt; }
     public UUID getCreatedBy() { return createdBy; }
+    public Instant getCreatedAt() { return createdAt; }
 
     public void complete(String note) {
         if (status != WelfareFollowUpStatus.OPEN) {

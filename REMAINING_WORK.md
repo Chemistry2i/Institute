@@ -98,12 +98,12 @@ The current institutional report is aggregate-only. Do not use it as student, le
 
 ### 4. Permission and role administration
 
-- [ ] Explicit permission CRUD in the UI
-- [ ] Role-template creation and editing
-- [ ] Least-privilege permission comparison
-- [ ] Sensitive-role assignment confirmation
-- [ ] Who granted/revoked permissions and when
-- [ ] Account-role change preview and audit history
+- [x] Explicit permission CRUD in the UI with immutable, server-enforced permission codes
+- [x] Tenant-scoped role-template creation and editing; built-in role definitions remain protected
+- [x] Least-privilege permission comparison and export using live API records
+- [x] Sensitive-role assignment confirmation enforced by the server
+- [x] Permission grants/revocations record the actor and timestamp
+- [x] Account-role change preview, reason, stale-preview protection, and audit history
 
 ### 5. Student self-service UI
 

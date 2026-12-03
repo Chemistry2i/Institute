@@ -383,7 +383,7 @@ function CandidateDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (
       </select></label>
       <label>Graduation cohort year<input type="number" min={1900} max={2100} required value={cohortYear}
         onChange={(event) => setCohortYear(event.target.value)} /></label>
-    </form>}
+    </form>
   </ModalShell>
 }
 
@@ -642,7 +642,7 @@ function EngagementDialog({ row, canManage, onClose, onCreated }: {
       entries.length ? <div className="graduation-engagement-list">{entries.map((entry) => <article key={entry.id}>
         <div><strong>{entry.title}</strong><StatusBadge status={entry.type} /></div>
         <p>{entry.description}</p><small>{dateLabel(entry.occurredOn)} · Recorded by {entry.createdByName}</small>
-      </article>) : <EmptyState>No alumni engagement records have been logged.</EmptyState>}
+      </article>)}</div> : <EmptyState>No alumni engagement records have been logged.</EmptyState>}
     {canManage && <form className="modal-form-grid graduation-engagement-form" onSubmit={(event) => void submit(event)}>
       <h3 className="modal-form-wide">Log engagement</h3>
       <label>Type<select name="type" defaultValue="OUTREACH">{engagementTypes.map((type) =>
@@ -651,6 +651,6 @@ function EngagementDialog({ row, canManage, onClose, onCreated }: {
       <label className="modal-form-wide">Title<input name="title" required maxLength={180} /></label>
       <label className="modal-form-wide">Details<textarea name="description" rows={3} required maxLength={2000} /></label>
       <Button type="submit" disabled={busy} loading={busy}>Save engagement</Button>
-    </form>
+    </form>}
   </ModalShell>
 }

@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -35,6 +36,9 @@ public class WelfareReferral extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID createdBy;
 
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
+
     protected WelfareReferral() {}
 
     public WelfareReferral(UUID caseId, String serviceName, String reason, UUID createdBy) {
@@ -50,6 +54,7 @@ public class WelfareReferral extends InstitutionScopedEntity {
     public String getResolutionNote() { return resolutionNote; }
     public WelfareReferralStatus getStatus() { return status; }
     public UUID getCreatedBy() { return createdBy; }
+    public Instant getCreatedAt() { return createdAt; }
 
     public void decide(WelfareReferralStatus status, String resolutionNote) {
         if (this.status == WelfareReferralStatus.COMPLETED || this.status == WelfareReferralStatus.DECLINED

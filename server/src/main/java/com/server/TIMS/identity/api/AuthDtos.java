@@ -22,7 +22,8 @@ public final class AuthDtos {
     public record InviteRequest(@NotBlank @Email @Size(max = 180) String email,
                                 @NotBlank @Size(max = 80) String firstName,
                                 @NotBlank @Size(max = 80) String lastName,
-                                @NotBlank @Size(max = 50) String roleName) {}
+                                @NotBlank @Size(max = 50) String roleName,
+                                @Size(max = 100) String sensitiveRoleConfirmation) {}
     public record ActivationRequest(@NotBlank String token, @NotBlank @Size(min = 12, max = 128) String password) {}
     public record PasswordResetRequest(@NotBlank String token, @NotBlank @Size(min = 12, max = 128) String password) {}
     public record ForgotPasswordRequest(@NotBlank @Email @Size(max = 180) String email) {}

@@ -71,11 +71,11 @@ public class CommunicationCampaignService {
         List<CommunicationCampaignDtos.AudienceOption> options = new ArrayList<>();
         options.add(new CommunicationCampaignDtos.AudienceOption(CommunicationAudienceType.ALL_ACTIVE, null,
             "All active accounts", accounts.countByInstitutionIdAndActiveTrue(institutionId)));
-        roles.findAll().stream().sorted((left, right) -> left.getName().compareToIgnoreCase(right.getName()))
-            .map(Role::getName)
-            .map(roleName -> new CommunicationCampaignDtos.AudienceOption(CommunicationAudienceType.ROLE,
-                roleName, roleName.replace('_', ' '),
-                accounts.countActiveByInstitutionAndRole(institutionId, roleName)))
+        roles.findAllByInstitutionIdIsNullOrInstitutionId(institutionId).stream()
+            .sorted((left, right) -> left.getDisplayName().compareToIgnoreCase(right.getDisplayName()))
+            .map(role -> new CommunicationCampaignDtos.AudienceOption(CommunicationAudienceType.ROLE,
+                role.getName(), role.getDisplayName(),
+                accounts.countActiveByInstitutionAndRole(institutionId, role.getName())))
             .filter(option -> option.activeRecipients() > 0)
             .forEach(options::add);
         return new CommunicationCampaignDtos.AudienceResponse(options);
@@ -287,7 +287,9 @@ public class CommunicationCampaignService {
             return null;
         }
         String normalized = required(roleName);
+        UUID institutionId = TenantContext.requireInstitutionId();
         roles.findById(normalized)
+            .filter(role -> role.getInstitutionId() == null || role.getInstitutionId().equals(institutionId))
             .orElseThrow(() -> new IllegalArgumentException("Audience role not found"));
         return normalized;
     }

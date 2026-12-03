@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UUID> {
+    long countByInstitutionId(UUID institutionId);
     List<AlumniProfile> findAllByInstitutionIdOrderByGraduatedOnDesc(UUID institutionId);
     Optional<AlumniProfile> findByInstitutionIdAndStudentId(UUID institutionId, UUID studentId);
     Optional<AlumniProfile> findByIdAndInstitutionId(UUID id, UUID institutionId);

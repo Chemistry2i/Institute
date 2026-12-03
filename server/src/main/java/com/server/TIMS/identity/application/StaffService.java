@@ -7,6 +7,7 @@ import com.server.TIMS.identity.api.StaffDtos;
 import com.server.TIMS.identity.domain.StaffEmploymentStatus;
 import com.server.TIMS.identity.domain.StaffProfile;
 import com.server.TIMS.identity.domain.StaffStatusHistory;
+import com.server.TIMS.identity.domain.Role;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
@@ -76,7 +77,7 @@ public class StaffService {
             request.firstName().trim(), request.lastName().trim(), institutionId);
         user.invite();
         user.assignInstitutionId(institutionId);
-        List<String> assignedRoles = replaceRoles(user, request.roleNames());
+        List<String> assignedRoles = replaceRoles(user, request.roleNames(), institutionId);
         users.save(user);
         StaffProfile profile = new StaffProfile(user.getId(), request.employeeNumber().trim(),
             request.jobTitle().trim(), primaryUnit == null ? clean(request.department()) : primaryUnit.getName(),
@@ -108,7 +109,7 @@ public class StaffService {
             primaryUnit == null ? clean(request.department()) : primaryUnit.getName());
         if (request.roleNames() != null) {
             List<String> before = user.getRoles().stream().map(role -> role.getName()).sorted().toList();
-            List<String> after = replaceRoles(user, request.roleNames());
+            List<String> after = replaceRoles(user, request.roleNames(), institutionId);
             if (!before.equals(after)) {
                 if (request.roleChangeReason() == null || request.roleChangeReason().isBlank()) {
                     throw new IllegalArgumentException("A reason is required when changing staff roles");
@@ -175,20 +176,44 @@ public class StaffService {
         accountSecurity.resendStaffInvitation(accountId, actorId);
     }
 
-    private List<String> replaceRoles(UserAccount user, List<String> roleNames) {
+    private List<String> replaceRoles(UserAccount user, List<String> roleNames, UUID institutionId) {
         if (roleNames == null || roleNames.isEmpty()) throw new IllegalArgumentException("At least one role is required");
+        var existingRoles = new HashSet<>(user.getRoles());
         var selected = new HashSet<String>();
+        var selectedRoles = new HashSet<Role>();
         for (String roleName : roleNames) {
             if (roleName == null || roleName.isBlank()) throw new IllegalArgumentException("Role name is required");
             selected.add(roleName.trim().toUpperCase().replace(' ', '_'));
         }
         if (selected.size() != roleNames.size()) throw new IllegalArgumentException("Role names must be unique");
-        user.getRoles().clear();
+        if (existingRoles.stream().anyMatch(role -> {
+            boolean sensitive = "SUPER_ADMINISTRATOR".equals(role.getName())
+                || role.getPermissions().stream().map(permission -> permission.getCode()).anyMatch(
+                    java.util.Set.of("user:write", "institution:write", "finance:approve", "welfare:manage",
+                        "administration:read", "audit:read")::contains);
+            return sensitive && !selected.contains(role.getName());
+        })) {
+            throw new IllegalArgumentException(
+                "Sensitive role revocations must be reviewed through Users & roles");
+        }
         for (String roleName : selected) {
             var role = roles.findById(roleName);
-            if (role.isEmpty()) throw new IllegalArgumentException("Role not found: " + roleName);
-            user.getRoles().add(role.get());
+            if (role.isEmpty() || (role.get().getInstitutionId() != null
+                && !role.get().getInstitutionId().equals(institutionId))) {
+                throw new IllegalArgumentException("Role not available for this institution: " + roleName);
+            }
+            boolean sensitive = "SUPER_ADMINISTRATOR".equals(role.get().getName())
+                || role.get().getPermissions().stream().map(permission -> permission.getCode()).anyMatch(
+                    java.util.Set.of("user:write", "institution:write", "finance:approve", "welfare:manage",
+                        "administration:read", "audit:read")::contains);
+            if (sensitive && !existingRoles.contains(role.get())) {
+                throw new IllegalArgumentException(
+                    "Assign new sensitive roles through Users & roles, where explicit confirmation and a reason are required");
+            }
+            selectedRoles.add(role.get());
         }
+        user.getRoles().clear();
+        user.getRoles().addAll(selectedRoles);
         return selected.stream().sorted().toList();
     }
 

@@ -46,6 +46,9 @@ public class WelfareAppointment extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID createdBy;
 
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
+
     protected WelfareAppointment() {}
 
     public WelfareAppointment(UUID caseId, String appointmentType, Instant startsAt, Instant endsAt,
@@ -68,6 +71,7 @@ public class WelfareAppointment extends InstitutionScopedEntity {
     public String getStaffNote() { return staffNote; }
     public WelfareAppointmentStatus getStatus() { return status; }
     public UUID getCreatedBy() { return createdBy; }
+    public Instant getCreatedAt() { return createdAt; }
 
     public void update(Instant startsAt, Instant endsAt, UUID staffAccountId,
                        WelfareAppointmentStatus status, String staffNote) {

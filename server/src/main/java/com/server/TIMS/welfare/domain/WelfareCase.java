@@ -61,6 +61,9 @@ public class WelfareCase extends InstitutionScopedEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
+
     protected WelfareCase() {}
 
     public WelfareCase(String reference, UUID studentId, String title, WelfareCaseCategory category,
@@ -88,6 +91,7 @@ public class WelfareCase extends InstitutionScopedEntity {
     public String getResolutionNote() { return resolutionNote; }
     public UUID getAssignedStaffId() { return assignedStaffId; }
     public UUID getCreatedBy() { return createdBy; }
+    public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void update(String title, WelfareCaseCategory category, WelfarePriority priority,

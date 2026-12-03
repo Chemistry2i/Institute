@@ -202,6 +202,8 @@ The platform supports configurable roles and permissions, including:
 
 Permissions should be configurable rather than permanently tied to role names.
 
+The Users & Roles workspace manages a shared permission catalogue and institution-scoped custom role templates. Built-in roles are read-only; custom templates can be edited without changing another institution's assignments. Permission codes remain immutable because backend authorization rules use those identifiers; only the platform super administrator can create, describe, or delete catalogue entries, and a permission cannot be deleted while a role still grants it. Account role changes show a before/after preview, require a reason, require typed confirmation for sensitive grants, and record the actor and timestamp in role history and the audit log.
+
 ## Production operations baseline
 
 - Run migrations with `FLYWAY_ENABLED=true` only after a successful backup and staging rehearsal.
