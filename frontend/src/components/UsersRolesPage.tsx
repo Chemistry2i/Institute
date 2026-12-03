@@ -33,7 +33,9 @@ const permissionLabels: Record<Permission, string> = {
   'examinations.view': 'Manage assessments and results',
   'finance.view': 'View finance and student accounts',
   'finance.approve': 'Approve financial adjustments, refunds, and reversals',
-  'scholarships.view': 'Manage scholarships and sponsors',
+  'scholarships.view': 'View scholarships and sponsor allocations',
+  'scholarships.manage': 'Manage scholarship programs and applications',
+  'scholarships.approve': 'Approve or reject scholarship applications',
   'learning.view': 'Manage learning resources',
   'library.view': 'Manage library services',
   'staff.view': 'Manage staff and HR',
@@ -61,6 +63,8 @@ const allPermissions = [...navigationItems, ...adminNavigationItems,
   { label: 'Verify student documents', href: '/students/documents', icon: FileText, permission: 'students.documents.verify' as const },
   { label: 'Manage staff and employment status', href: '/staff', icon: UsersRound, permission: 'staff.manage' as const },
   { label: 'Approve financial actions', href: '/finance/refunds', icon: ShieldCheck, permission: 'finance.approve' as const },
+  { label: 'Manage scholarship programs and applications', href: '/scholarships/awards', icon: FileText, permission: 'scholarships.manage' as const },
+  { label: 'Approve scholarship applications', href: '/scholarships/applications', icon: ShieldCheck, permission: 'scholarships.approve' as const },
 ]
 
 export function UsersRolesPage() {

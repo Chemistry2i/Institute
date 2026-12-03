@@ -51,6 +51,8 @@ export type Permission =
   | 'finance.view'
   | 'finance.approve'
   | 'scholarships.view'
+  | 'scholarships.manage'
+  | 'scholarships.approve'
   | 'learning.view'
   | 'library.view'
   | 'staff.view'
@@ -428,7 +430,7 @@ export const roles: RoleTemplate[] = [
     description: 'Full configuration, access, security, and institutional oversight.',
     color: '#174A84',
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
-      .concat('finance.approve', 'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
+      .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
         'communications.read', 'communications.write'),
   },
   {
@@ -515,7 +517,7 @@ roles.push(
   { name: 'Programme Coordinator', shortName: 'PC', description: 'Programme curriculum, course delivery, and student progression.', color: '#0891B2', permissions: ['dashboard.view', 'students.view', 'academics.view', 'registration.view', 'timetabling.view', 'examinations.view', 'reports.view'] },
   { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'examinations.view', 'reports.view'] },
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
-  { name: 'Scholarship Officer', shortName: 'SO', description: 'Scholarship applications, awards, sponsor balances, and allocations.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
+  { name: 'Scholarship Officer', shortName: 'SO', description: 'Scholarship applications, awards, sponsor balances, and allocations.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve', 'reports.view'] },
   { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'staff.manage', 'reports.view', 'users.manage'] },
   { name: 'Communications Officer', shortName: 'CO', description: 'Create, retry, and monitor institutional notifications.', color: '#0369A1', permissions: ['dashboard.view', 'communications.view', 'communications.read', 'communications.write', 'reports.view'] },
   { name: 'Librarian', shortName: 'LB', description: 'Catalogue, circulation, overdue records, fines, and clearance.', color: '#92400E', permissions: ['dashboard.view', 'library.view', 'reports.view'] },

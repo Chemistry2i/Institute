@@ -365,6 +365,20 @@ export type ApiOperationalRecord = {
   amount:number|null
   createdAt:string
 }
+export type ApiScholarshipProgram = {
+  id:string; code:string; name:string; sponsorName:string; currency:string
+  committedAmount:number; allocatedAmount:number; availableAmount:number; maximumAwardAmount:number
+  eligibilityCriteria:string; opensOn:string; closesOn:string; active:boolean; createdBy:string; createdAt:string
+}
+export type ApiScholarshipApplicationStatus = 'PENDING'|'UNDER_REVIEW'|'APPROVED'|'REJECTED'
+export type ApiScholarshipApplication = {
+  id:string; reference:string; programId:string; programCode:string; programName:string; sponsorName:string; currency:string
+  studentId:string; studentNumber:string; studentName:string; academicPeriodId:string
+  academicYear:string; semester:string; requestedAmount:number; personalStatement:string
+  renewalOfApplicationId:string|null; status:ApiScholarshipApplicationStatus
+  approvedAmount:number|null; decisionNote:string|null; createdAt:string
+  reviewedAt:string|null; decidedAt:string|null
+}
 export type ApiAuditEvent = {
   id:string; actorUserId:string|null; action:string; resource:string
   resourceId:string|null; details:string; occurredAt:string
@@ -1214,6 +1228,44 @@ export const admissionsApi = {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     if (query.trim()) params.set('query', query.trim())
     return request<ApiPage<ApiOperationalRecord>>(`${path}/records?${params}`)
+  },
+  scholarshipPrograms() {
+    return request<ApiScholarshipProgram[]>('/scholarships/programs')
+  },
+  createScholarshipProgram(payload: {
+    code:string; name:string; sponsorName:string; currency:string; committedAmount:number
+    maximumAwardAmount:number; eligibilityCriteria:string; opensOn:string; closesOn:string
+  }) {
+    return request<ApiScholarshipProgram>('/scholarships/programs',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateScholarshipProgram(id:string,payload: {
+    code:string; name:string; sponsorName:string; currency:string; committedAmount:number
+    maximumAwardAmount:number; eligibilityCriteria:string; opensOn:string; closesOn:string
+  }) {
+    return request<ApiScholarshipProgram>(`/scholarships/programs/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
+  },
+  setScholarshipProgramActive(id:string,active:boolean) {
+    return request<ApiScholarshipProgram>(`/scholarships/programs/${encodeURIComponent(id)}/active`,
+      {method:'PATCH',body:JSON.stringify({active})})
+  },
+  scholarshipApplications(programId?:string) {
+    const query = programId ? `?programId=${encodeURIComponent(programId)}` : ''
+    return request<ApiScholarshipApplication[]>(`/scholarships/applications${query}`)
+  },
+  createScholarshipApplication(payload: {
+    programId:string; studentId:string; academicPeriodId:string; requestedAmount:number
+    personalStatement:string; renewalOfApplicationId?:string
+  }) {
+    return request<ApiScholarshipApplication>('/scholarships/applications',{method:'POST',body:JSON.stringify(payload)})
+  },
+  startScholarshipReview(id:string) {
+    return request<ApiScholarshipApplication>(`/scholarships/applications/${encodeURIComponent(id)}/review`,{method:'PATCH'})
+  },
+  decideScholarshipApplication(id:string,payload:{
+    status:'APPROVED'|'REJECTED'; approvedAmount?:number; decisionNote?:string
+  }) {
+    return request<ApiScholarshipApplication>(`/scholarships/applications/${encodeURIComponent(id)}/decision`,
+      {method:'PATCH',body:JSON.stringify(payload)})
   },
   createOperationalRecord(path: string, payload: {
     reference:string

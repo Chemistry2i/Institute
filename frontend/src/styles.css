@@ -810,6 +810,33 @@ button.settings-role-row { cursor: pointer; }
   .staff-profile-heading { flex-direction: column; }
   .staff-workspace-nav { width: 100%; }
 }
+.scholarship-workspace { display: grid; gap: 15px; }
+.scholarship-tabs { flex: 1 1 620px; }
+.scholarship-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.scholarship-kpis > .ui-card { display: grid; gap: 7px; padding: 16px; }
+.scholarship-kpis span, .scholarship-kpis small { color: var(--muted); font-size: 10px; }
+.scholarship-kpis strong { color: var(--ink); font-size: 19px; }
+.scholarship-reference-error { padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--border)); border-radius: 8px; color: var(--ink); background: color-mix(in srgb, var(--warning) 8%, var(--surface)); font-size: 10px; }
+.scholarship-form-error { color: var(--danger); font-size: 10px; }
+.scholarship-criteria { min-width: 180px; max-width: 290px; white-space: normal; }
+.scholarship-application-note { margin: 12px 16px 16px; color: var(--muted); font-size: 10px; }
+.scholarship-renewals { display: grid; gap: 14px; }
+.scholarship-renewals > .ui-card { padding: 16px; }
+.scholarship-renewal-actions { display: grid; gap: 8px; }
+.scholarship-renewal-actions > div, .scholarship-selected-student { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; }
+.scholarship-renewal-actions span, .scholarship-selected-student span { display: grid; gap: 3px; }
+.scholarship-renewal-actions strong, .scholarship-selected-student strong { color: var(--ink); font-size: 10px; }
+.scholarship-renewal-actions small, .scholarship-selected-student small { color: var(--muted); font-size: 9px; }
+.scholarship-student-picker { display: grid; gap: 7px; }
+.scholarship-student-picker > input { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--surface); font-size: 10px; }
+.scholarship-student-options { display: grid; max-height: 170px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; }
+.scholarship-student-options button { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border); color: var(--ink); background: var(--surface); text-align: left; font-size: 10px; }
+.scholarship-student-options button:hover { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.scholarship-student-options button:last-child { border-bottom: 0; }
+.scholarship-student-options small { padding: 9px; color: var(--muted); font-size: 9px; }
+.scholarship-review-statement { padding: 12px; border-radius: 7px; color: var(--ink); background: var(--surface-muted); font-size: 10px; line-height: 1.65; }
+@media (max-width: 900px) { .scholarship-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .scholarship-kpis { grid-template-columns: 1fr 1fr; }.scholarship-tabs { flex-basis: 100%; } }
 @media (max-width: 640px) { .workflow-modal.academic-structure-detail-modal { max-height: calc(100vh - 20px); }.academic-detail-grid { grid-template-columns: 1fr; }.academic-detail-card-wide { grid-column: auto; }.academic-detail-summary { align-items: flex-start; padding: 12px; }.academic-detail-summary-status { margin-left: auto; } }
 
 .ui-button:disabled { cursor: wait; opacity: .72; }

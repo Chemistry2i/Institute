@@ -70,6 +70,9 @@ public class BootstrapData {
             Map.entry("finance:self:read", "Read the authenticated student's own finance statement"),
             Map.entry("finance:write", "Manage billing, payment allocation, refunds, and reconciliation"),
             Map.entry("finance:approve", "Approve financial adjustments, refunds, and payment reversals"),
+            Map.entry("scholarships:read", "Read scholarship programs, applications, and sponsor allocations"),
+            Map.entry("scholarships:write", "Manage scholarship programs and applications"),
+            Map.entry("scholarships:approve", "Review and decide scholarship applications"),
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
@@ -187,13 +190,20 @@ public class BootstrapData {
 
         Role financeOfficer = roles.findById("FINANCE_OFFICER")
             .orElseGet(() -> roles.save(new Role("FINANCE_OFFICER", "Finance and student accounts")));
-        financeOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of("finance:read", "finance:write")));
+        financeOfficer.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("finance:read", "finance:write", "scholarships:read")));
         roles.save(financeOfficer);
 
         Role financeController = roles.findById("FINANCE_CONTROLLER")
             .orElseGet(() -> roles.save(new Role("FINANCE_CONTROLLER", "Financial approvals and oversight")));
         financeController.getPermissions().addAll(permissions.findAllById(java.util.List.of("finance:read", "finance:approve")));
         roles.save(financeController);
+
+        Role scholarshipOfficer = roles.findById("SCHOLARSHIP_OFFICER")
+            .orElseGet(() -> roles.save(new Role("SCHOLARSHIP_OFFICER", "Scholarship programs, applications, awards, and sponsor allocations")));
+        scholarshipOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "scholarships:read", "scholarships:write", "scholarships:approve", "student:read", "academic:read")));
+        roles.save(scholarshipOfficer);
 
         if (adminEmail.isBlank() && adminPassword.isBlank()) {
             if (!users.existsByRoles_Name("SUPER_ADMINISTRATOR")) {
