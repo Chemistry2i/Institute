@@ -148,14 +148,17 @@ The dashboard API and UI integrations are complete. Frontend and backend builds/
 
 ### 9. Administration and security UI
 
-- [ ] Live system-health page
-- [ ] Database/storage/SMTP/integration health
-- [ ] Backup and restore status
-- [ ] Secrets/configuration drift visibility
-- [ ] Scheduled maintenance windows
-- [ ] Security event and failed-login review
-- [ ] Session and MFA account management
+- [x] Live health API/page with database query status and local/cloud document-storage configuration
+- [x] SMTP/SMS configuration status, with no external test requests and no secret values exposed
+- [x] Tenant-scoped security event review for login failures, logins, MFA changes, and privileged-role decisions
+- [x] Read-only account MFA enrollment visibility, with user self-service links
+- [ ] Backup/restore freshness, integrity, and restore-drill status from a real provider
+- [ ] Secret/configuration drift comparison against an approved deployment baseline (health UI only reports redacted configuration presence)
+- [ ] Scheduled maintenance windows and institution-wide maintenance notices
+- [ ] Session inventory, revocation, and administrator MFA recovery (authentication currently uses stateless bearer tokens; MFA settings are user-managed)
 - [ ] Data-retention and deletion controls
+
+The health page distinguishes connectivity checks from configuration-only indicators. Failed sign-in events are recorded starting with this release; prior attempts cannot be reconstructed. Backup execution, session inventory/revocation, retention enforcement, and deletion remain unavailable until their infrastructure and policy requirements are defined.
 
 ### 10. Reporting UI
 
@@ -274,10 +277,10 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 
 ### Finance
 
-- [ ] External payment-provider callback verification
-- [ ] Provider secrets and webhook configuration
-- [ ] Idempotent provider event processing
-- [ ] Card-data exclusion and PCI threat-model review
+- [x] External payment-provider callback verification
+- [x] Provider secrets and webhook configuration
+- [x] Idempotent provider event processing
+- [x] Card-data exclusion and PCI threat-model review
 - [x] Finance report reconciliation endpoints
 
 ### Cross-cutting production controls

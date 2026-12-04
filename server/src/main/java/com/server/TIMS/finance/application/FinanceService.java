@@ -160,6 +160,33 @@ public class FinanceService {
         return payment(receipt,tenant);
     }
 
+    @Transactional
+    public FinanceDtos.PaymentResponse processProviderPayment(String paymentReference, String idempotencyKey,
+                                                               UUID studentId, String currency,
+                                                               java.math.BigDecimal amount, String paymentMethod){
+        UUID tenant=TenantContext.requireInstitutionId();
+        String reference=paymentReference.trim();
+        String key=idempotencyKey.trim();
+        PaymentReceipt existing=payments.findByInstitutionIdAndIdempotencyKey(tenant,key).orElse(null);
+        if(existing!=null){
+            if(!existing.getStudentId().equals(studentId)||!existing.getAmount().equals(money(amount))||
+                !existing.getCurrency().equals(currency)||!existing.getPaymentReference().equals(reference))
+                throw new IllegalArgumentException("Provider event ID was already used with different payment details");
+            return payment(existing,tenant);
+        }
+        students.findByIdAndInstitutionIdForUpdate(studentId,tenant)
+            .orElseThrow(()->new IllegalArgumentException("Student not found"));
+        if(payments.findByInstitutionIdAndPaymentReference(tenant,reference).isPresent())
+            throw new IllegalArgumentException("Payment reference has already been recorded");
+        PaymentReceipt receipt=new PaymentReceipt(reference,key,studentId,currency,money(amount),paymentMethod);
+        receipt.assignInstitutionId(tenant);payments.save(receipt);
+        postLedger(receipt.getStudentId(),receipt.getCurrency(),receipt.getAmount(),LedgerEntryType.CREDIT,
+            "PAYMENT",receipt.getId(),"External payment provider receipt "+reference);
+        audit.record(null,"RECEIVE","PAYMENT",receipt.getId().toString(),
+            "Payment recorded from verified external provider webhook");
+        return payment(receipt,tenant);
+    }
+
     @Transactional(readOnly=true)
     public List<FinanceDtos.PaymentResponse> payments(UUID studentId){
         UUID tenant=TenantContext.requireInstitutionId();
