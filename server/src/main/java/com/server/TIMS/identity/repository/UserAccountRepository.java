@@ -91,6 +91,33 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     @Query("""
         select distinct user from UserAccount user
+        join StaffProfile profile on profile.accountId = user.id and profile.institutionId = user.institutionId
+        left join user.roles role
+        where user.institutionId = :institutionId
+          and profile.primaryAcademicUnitId in :allowedUnitIds
+          and (:query is null or
+            lower(user.email) like lower(concat('%', :query, '%')) or
+            lower(user.firstName) like lower(concat('%', :query, '%')) or
+            lower(user.lastName) like lower(concat('%', :query, '%')) or
+            lower(coalesce(profile.employeeNumber, '')) like lower(concat('%', :query, '%')) or
+            lower(coalesce(profile.jobTitle, '')) like lower(concat('%', :query, '%')))
+          and (:academicUnitId is null or profile.primaryAcademicUnitId = :academicUnitId)
+          and (:employmentType is null or lower(profile.employmentType) = lower(:employmentType))
+          and (:employmentStatus is null or profile.employmentStatus = :employmentStatus)
+          and (:roleName is null or role.name = :roleName)
+        """)
+    Page<UserAccount> searchStaffByInstitutionScoped(
+        @Param("institutionId") UUID institutionId,
+        @Param("allowedUnitIds") java.util.Collection<UUID> allowedUnitIds,
+        @Param("query") String query,
+        @Param("academicUnitId") UUID academicUnitId,
+        @Param("employmentType") String employmentType,
+        @Param("employmentStatus") com.server.TIMS.identity.domain.StaffEmploymentStatus employmentStatus,
+        @Param("roleName") String roleName,
+        Pageable pageable);
+
+    @Query("""
+        select distinct user from UserAccount user
         left join user.roles role
         where user.institutionId = :institutionId
           and (:query is null or

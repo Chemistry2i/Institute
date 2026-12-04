@@ -157,6 +157,25 @@ public class OrganisationalScopeService {
         return ids;
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Optional<Set<UUID>> scopedUnitIdsIfRestricted() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            GovernanceDtos.ScopeSummaryResponse scope = currentScope();
+            if (scope.unrestricted()) {
+                return java.util.Optional.empty();
+            }
+            Set<UUID> ids = new LinkedHashSet<>();
+            scope.accessibleUnits().forEach(unit -> ids.add(unit.id()));
+            return java.util.Optional.of(ids);
+        } catch (RuntimeException ex) {
+            return java.util.Optional.empty();
+        }
+    }
+
     private GovernanceDtos.UnitOption toUnitOption(AcademicUnit unit) {
         return new GovernanceDtos.UnitOption(
             unit.getId(), unit.getCode(), unit.getName(), unit.getType().name(), unit.getParentUnitId());

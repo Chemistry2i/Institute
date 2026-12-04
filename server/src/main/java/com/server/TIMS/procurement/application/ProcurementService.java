@@ -242,6 +242,13 @@ public class ProcurementService {
         return requisitionResponse(requisition, institutionId);
     }
 
+    private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
+        this.approvalEngine = approvalEngine;
+    }
+
     @Transactional
     public ProcurementDtos.RequisitionResponse decideRequisition(
         UUID requisitionId, ProcurementDtos.RequisitionDecisionRequest request) {
@@ -256,6 +263,14 @@ public class ProcurementService {
         audit.record(actorId, request.approved() ? "APPROVE" : "REJECT",
             "PROCUREMENT_REQUISITION", requisitionId.toString(),
             "Requisition decision recorded: " + request.approved());
+        if (approvalEngine != null) {
+            approvalEngine.recordExternalApproval(
+                "PROCUREMENT_REQUISITION", "Procurement Requisition Approval", "PROCUREMENT",
+                "PROCUREMENT_REQUISITION", requisitionId.toString(), null,
+                "Requisition " + requisition.getReference(),
+                requisition.getRequestedBy(), actorId,
+                request.approved() ? "APPROVE" : "REJECT", cleanOrEmpty(request.note()));
+        }
         return requisitionResponse(requisition, institutionId);
     }
 

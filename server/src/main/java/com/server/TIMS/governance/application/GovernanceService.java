@@ -761,6 +761,12 @@ public class GovernanceService {
 
     @Transactional
     public GovernanceDtos.DelayedCoverageNotificationResult notifyDelayedCoverage() {
+        return new GovernanceDtos.DelayedCoverageNotificationResult(
+            notifyDelayedCoverageForCurrentTenant(scopeService.currentScope().accountId()));
+    }
+
+    @Transactional
+    public int notifyDelayedCoverageForCurrentTenant(UUID actorId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         LocalDate today = LocalDate.now();
         int flagged = 0;
@@ -771,10 +777,10 @@ public class GovernanceService {
             }
         }
         if (flagged > 0) {
-            audit.record(scopeService.currentScope().accountId(), "NOTIFY_DELAYED_COVERAGE",
+            audit.record(actorId, "NOTIFY_DELAYED_COVERAGE",
                 "COURSE_COVERAGE", institutionId.toString(), "Flagged " + flagged + " delayed course coverage topic(s)");
         }
-        return new GovernanceDtos.DelayedCoverageNotificationResult(flagged);
+        return flagged;
     }
 
     @Transactional(readOnly = true)

@@ -36,6 +36,12 @@ public class ReportQueryService {
     private final InstitutionRepository institutions;
     private final LedgerEntryRepository ledger;
     private final ReportService dashboardReports;
+    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
+        this.scopeService = scopeService;
+    }
 
     public ReportQueryService(EntityManager entityManager, InstitutionRepository institutions,
                               LedgerEntryRepository ledger,
@@ -654,6 +660,16 @@ public class ReportQueryService {
             "select count(p) from Programme p where p.id = :id and p.institutionId = :institutionId", Long.class)
             .setParameter("id", filters.programmeId()).setParameter("institutionId", institutionId).getSingleResult() == 0) {
             throw new IllegalArgumentException("Programme is not available in the current institution");
+        }
+        if (filters.programmeId() != null && scopeService != null) {
+            scopeService.scopedUnitIdsIfRestricted().ifPresent(allowedUnits -> {
+                Programme programme = entityManager.find(Programme.class, filters.programmeId());
+                if (programme != null && programme.getDepartmentId() != null
+                    && !allowedUnits.contains(programme.getDepartmentId())) {
+                    throw new org.springframework.security.access.AccessDeniedException(
+                        "Your leadership scope does not include this programme's department");
+                }
+            });
         }
         if (filters.currency() != null && !filters.currency().isBlank()
             && !filters.currency().trim().toUpperCase(Locale.ROOT).matches("[A-Z]{3}")) {

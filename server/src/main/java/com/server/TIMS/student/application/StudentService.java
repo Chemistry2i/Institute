@@ -86,11 +86,34 @@ public class StudentService {
         return toResponse(student);
     }
 
+    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
+        this.scopeService = scopeService;
+    }
+
     @Transactional(readOnly = true)
     public Page<StudentDtos.Response> search(String query, StudentStatus status, UUID programmeId,
                                              UUID campusId, Integer admissionYear, Pageable pageable) {
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        if (scopeService != null) {
+            var scopedUnits = scopeService.scopedUnitIdsIfRestricted();
+            if (scopedUnits.isPresent()) {
+                java.util.Set<UUID> allowedUnits = scopedUnits.get();
+                List<UUID> allowedProgrammes = programmes.findAllByInstitutionIdOrderByCodeAsc(institutionId).stream()
+                    .filter(p -> p.getDepartmentId() != null && allowedUnits.contains(p.getDepartmentId()))
+                    .map(com.server.TIMS.academic.domain.Programme::getId)
+                    .toList();
+                if (allowedProgrammes.isEmpty()) {
+                    return Page.empty(pageable);
+                }
+                return students.searchFilteredScoped(
+                        institutionId, allowedProgrammes, normalizedQuery, status, programmeId, campusId, admissionYear, pageable)
+                    .map(this::toResponse);
+            }
+        }
         Page<Student> result = students.searchFiltered(
             institutionId, normalizedQuery, status, programmeId, campusId, admissionYear, pageable);
         return result.map(this::toResponse);

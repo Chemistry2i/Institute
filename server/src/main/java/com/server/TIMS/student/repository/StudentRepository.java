@@ -114,4 +114,27 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
                                  @Param("campusId") UUID campusId,
                                  @Param("admissionYear") Integer admissionYear,
                                  Pageable pageable);
+
+    @Query("""
+        select student from Student student
+        where student.institutionId = :institutionId
+          and student.programmeId in :allowedProgrammeIds
+          and (:query is null
+            or lower(student.studentNumber) like lower(concat('%', :query, '%'))
+            or lower(student.firstName) like lower(concat('%', :query, '%'))
+            or lower(student.lastName) like lower(concat('%', :query, '%'))
+            or lower(student.email) like lower(concat('%', :query, '%')))
+          and (:status is null or student.status = :status)
+          and (:programmeId is null or student.programmeId = :programmeId)
+          and (:campusId is null or student.campusId = :campusId)
+          and (:admissionYear is null or student.admissionYear = :admissionYear)
+        """)
+    Page<Student> searchFilteredScoped(@Param("institutionId") UUID institutionId,
+                                       @Param("allowedProgrammeIds") java.util.Collection<UUID> allowedProgrammeIds,
+                                       @Param("query") String query,
+                                       @Param("status") StudentStatus status,
+                                       @Param("programmeId") UUID programmeId,
+                                       @Param("campusId") UUID campusId,
+                                       @Param("admissionYear") Integer admissionYear,
+                                       Pageable pageable);
 }

@@ -250,6 +250,74 @@ public class ApprovalEngineService {
             instance.getCreatedAt(), instance.getUpdatedAt(), actionRows);
     }
 
+    @Transactional
+    public void recordExternalApproval(
+            String workflowCode, String workflowName, String moduleKey,
+            String entityType, String entityId, UUID academicUnitId, String title,
+            UUID requestedBy, UUID actorId, String decision, String comment) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ApprovalWorkflow workflow = workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, workflowCode)
+            .orElseGet(() -> {
+                ApprovalWorkflow created = new ApprovalWorkflow(
+                    workflowCode, workflowName, moduleKey, "INSTITUTION", true);
+                created.assignInstitutionId(institutionId);
+                ApprovalWorkflow savedWf = workflows.save(created);
+                ApprovalWorkflowStep step = new ApprovalWorkflowStep(
+                    savedWf.getId(), 1, workflowName + " Review", "APPROVER", null, true, true, 48);
+                step.assignInstitutionId(institutionId);
+                steps.save(step);
+                return savedWf;
+            });
+
+        ApprovalInstance instance = instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId).stream()
+            .filter(i -> i.getEntityType().equalsIgnoreCase(entityType) && i.getEntityId().equals(entityId))
+            .findFirst()
+            .orElseGet(() -> {
+                ApprovalInstance created = new ApprovalInstance(
+                    workflow.getId(), entityType, entityId, academicUnitId, title, comment,
+                    requestedBy != null ? requestedBy : actorId);
+                created.assignInstitutionId(institutionId);
+                return instances.save(created);
+            });
+
+        String normalizedDecision = decision.trim().toUpperCase();
+        instance.markStatus(
+            "APPROVE".equals(normalizedDecision) || "APPROVED".equals(normalizedDecision)
+                ? "APPROVED"
+                : "RETURN".equals(normalizedDecision) || "RETURNED".equals(normalizedDecision)
+                    ? "RETURNED"
+                    : "REJECTED");
+        ApprovalAction action = new ApprovalAction(
+            instance.getId(), instance.getCurrentStepOrder(),
+            actorId != null ? actorId : instance.getRequestedBy(),
+            normalizedDecision, comment != null && !comment.isBlank() ? comment.trim() : normalizedDecision);
+        action.assignInstitutionId(institutionId);
+        actions.save(action);
+    }
+
+    @Transactional
+    public int checkSlaEscalations(java.time.Instant now) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        int escalated = 0;
+        for (ApprovalInstance instance : instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId)) {
+            if (!"PENDING".equals(instance.getStatus())) continue;
+            List<ApprovalWorkflowStep> wfSteps = steps
+                .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, instance.getWorkflowId());
+            ApprovalWorkflowStep current = wfSteps.stream()
+                .filter(s -> s.getStepOrder() == instance.getCurrentStepOrder())
+                .findFirst().orElse(null);
+            if (current != null && current.getSlaHours() != null && current.getSlaHours() > 0) {
+                java.time.Instant deadline = instance.getUpdatedAt().plus(current.getSlaHours(), java.time.temporal.ChronoUnit.HOURS);
+                if (deadline.isBefore(now)) {
+                    audit.record(null, "SLA_ESCALATION_ALERT", "APPROVAL_INSTANCE", instance.getId().toString(),
+                        "Approval SLA (" + current.getSlaHours() + "h) breached at step " + current.getStepName());
+                    escalated++;
+                }
+            }
+        }
+        return escalated;
+    }
+
     private String userName(UUID institutionId, UUID accountId) {
         if (accountId == null) return "System";
         return users.findByIdAndInstitutionId(accountId, institutionId)

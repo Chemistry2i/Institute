@@ -76,6 +76,13 @@ public class StaffService {
         return search(query, null, null, null, null, pageable);
     }
 
+    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
+        this.scopeService = scopeService;
+    }
+
     @Transactional(readOnly = true)
     public Page<StaffDtos.Response> search(String query, UUID academicUnitId, String employmentType,
                                            StaffEmploymentStatus employmentStatus, String roleName,
@@ -84,6 +91,21 @@ public class StaffService {
         String normalized = normalizeFilter(query);
         String normalizedType = normalizeFilter(employmentType);
         String normalizedRole = normalizeFilter(roleName);
+        if (scopeService != null) {
+            var scopedUnits = scopeService.scopedUnitIdsIfRestricted();
+            if (scopedUnits.isPresent()) {
+                java.util.Set<UUID> allowedUnits = scopedUnits.get();
+                if (academicUnitId != null) {
+                    scopeService.assertCanAccessUnit(academicUnitId);
+                }
+                if (allowedUnits.isEmpty()) {
+                    return Page.empty(pageable);
+                }
+                return users.searchStaffByInstitutionScoped(
+                        institutionId, allowedUnits, normalized, academicUnitId, normalizedType, employmentStatus, normalizedRole, pageable)
+                    .map(user -> toResponse(user, institutionId));
+            }
+        }
         return users.searchStaffByInstitution(
                 institutionId, normalized, academicUnitId, normalizedType, employmentStatus, normalizedRole, pageable)
             .map(user -> toResponse(user, institutionId));

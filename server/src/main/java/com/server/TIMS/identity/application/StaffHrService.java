@@ -248,6 +248,13 @@ public class StaffHrService {
         return leaveRequestResponse(leaveRequest);
     }
 
+    private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
+        this.approvalEngine = approvalEngine;
+    }
+
     @Transactional
     public StaffDtos.LeaveRequestResponse decideLeaveRequest(
         UUID requestId, StaffDtos.LeaveDecisionRequest request) {
@@ -281,6 +288,13 @@ public class StaffHrService {
         leaveRequest.decide(request.status(), request.decisionNote().trim(), actorId);
         audit.record(actorId, request.status().name() + "_LEAVE", "STAFF_LEAVE_REQUEST",
             requestId.toString(), request.decisionNote().trim());
+        if (approvalEngine != null) {
+            approvalEngine.recordExternalApproval(
+                "STAFF_LEAVE", "Staff Leave Approval", "HR",
+                "STAFF_LEAVE_REQUEST", requestId.toString(), profile.getPrimaryAcademicUnitId(),
+                "Leave request (" + leaveRequest.getLeaveType() + ")",
+                leaveRequest.getRequestedBy(), actorId, request.status().name(), request.decisionNote().trim());
+        }
         return leaveRequestResponse(leaveRequest);
     }
 

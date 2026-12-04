@@ -337,6 +337,13 @@ public class FinanceService {
         return adjustments.findAllByInstitutionId(tenant).stream().map(this::adjustment).toList();
     }
 
+    private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
+        this.approvalEngine = approvalEngine;
+    }
+
     @Transactional
     public FinanceDtos.AdjustmentResponse decideAdjustment(UUID id,FinanceDtos.AdjustmentDecision decision){
         UUID tenant=TenantContext.requireInstitutionId();
@@ -350,6 +357,12 @@ public class FinanceService {
             postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),type,"ADJUSTMENT",row.getId(),row.getReason());
         }else row.reject(reviewer,decision.note().trim());
         audit.record(reviewer,decision.approved()?"APPROVE_ADJUSTMENT":"REJECT_ADJUSTMENT","FINANCE_ADJUSTMENT",id.toString(),"Student account adjustment reviewed: "+decision.note().trim());
+        if(approvalEngine!=null){
+            approvalEngine.recordExternalApproval(
+                "FINANCE_ADJUSTMENT","Finance Adjustment Approval","FINANCE",
+                "FINANCE_ADJUSTMENT",id.toString(),null,"Adjustment "+row.getAdjustmentType()+" "+row.getAmount()+" "+row.getCurrency(),
+                reviewer,reviewer,decision.approved()?"APPROVE":"REJECT",decision.note().trim());
+        }
         return adjustment(row);
     }
 
@@ -398,6 +411,12 @@ public class FinanceService {
             postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),LedgerEntryType.DEBIT,"REFUND",row.getId(),"Refund approved: "+row.getReason());
         }else row.reject(reviewer,decision.note().trim());
         audit.record(reviewer,decision.approved()?"APPROVE_REFUND":"REJECT_REFUND","REFUND",id.toString(),"Refund request reviewed: "+decision.note().trim());
+        if(approvalEngine!=null){
+            approvalEngine.recordExternalApproval(
+                "FINANCE_REFUND","Finance Refund Approval","FINANCE",
+                "REFUND",id.toString(),null,"Refund "+row.getAmount()+" "+row.getCurrency(),
+                reviewer,reviewer,decision.approved()?"APPROVE":"REJECT",decision.note().trim());
+        }
         return refund(row);
     }
 
