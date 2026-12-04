@@ -28,7 +28,7 @@ type Dialog =
   | { kind: 'maintenance' }
   | { kind: 'maintenance-status'; request: ApiAccommodationMaintenance }
 
-const sectionLinks: Array<{ key: Section; label: string; href: string }> = [
+const sectionLinks: Array<{ key: Section; label: string; href: string; icon: typeof Building2 }> = [
   { key: 'overview', label: 'Overview', href: '/accommodation', icon: Building2 },
   { key: 'residences', label: 'Residences & rooms', href: '/accommodation/residences', icon: BedDouble },
   { key: 'applications', label: 'Applications', href: '/accommodation/applications', icon: ClipboardList },

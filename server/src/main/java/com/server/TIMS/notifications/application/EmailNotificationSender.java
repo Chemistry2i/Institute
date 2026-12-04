@@ -48,3 +48,4 @@ public class EmailNotificationSender implements NotificationProvider {
     public NotificationChannel channel() {
         return NotificationChannel.EMAIL;
     }
+}

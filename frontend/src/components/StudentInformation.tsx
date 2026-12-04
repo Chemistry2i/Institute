@@ -520,7 +520,7 @@ export function StudentPlacementPage() {
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student number or name" aria-label="Search placement records" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={exportPlacements} disabled={!students.length}><Download size={14} />Export this page</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => exportPlacements()} disabled={!students.length}><Download size={14} />Export this page</Button>
         <Button type="button" variant="outline" size="sm" onClick={() => setCatalogReloadKey((key) => key + 1)} disabled={catalogsLoading}>Refresh campus options</Button>
       </div>
     </div>
@@ -764,7 +764,7 @@ export function StudentLifecyclePage() {
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases, students, type, or approver" aria-label="Search lifecycle cases" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={exportCases}><Download size={14} />Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => exportCases()}><Download size={14} />Export CSV</Button>
       </div>
     </div>
     {selectedCases.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
@@ -967,7 +967,7 @@ export function StudentDocumentsPage() {
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, document, or file" aria-label="Search documents" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={exportDocuments}><Download size={14} />Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => exportDocuments()}><Download size={14} />Export CSV</Button>
         <label className="student-status-filter"><span className="visually-hidden">Filter documents by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
       </div>
     </div>

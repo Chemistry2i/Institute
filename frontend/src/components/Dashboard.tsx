@@ -9,6 +9,7 @@ import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiR
 type RoleWorkspaceConfig = {
   title: string
   description: string
+  error?: string
   dataSources?: string[]
   metrics: Array<{ label: string; value: string; detail: string; icon: LucideIcon; tone: 'blue' | 'teal' | 'purple' | 'amber' }>
   queue: Array<{ label: string; status: string }>

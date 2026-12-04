@@ -238,7 +238,7 @@ export function StaffManagement() {
     <div className="module-toolbar student-toolbar">
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
-        <Link className={route.section === 'leave' ? 'active' : ''} to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
       </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search staff name or email" aria-label="Search staff" /></label>
       <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export CSV</Button>

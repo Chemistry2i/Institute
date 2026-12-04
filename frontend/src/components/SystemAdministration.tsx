@@ -587,7 +587,7 @@ export function SystemDataOperationsWorkspace() {
           : timeline.data?.length ? <div className="system-admin-audit-list">{timeline.data.map((event) =>
             <div key={event.id}>
               <span><strong>{event.action.replace(/_/g, ' ')}</strong>
-                <small>{event.resource} · {event.resourceId.slice(0, 8)} · {event.actorName}</small></span>
+                <small>{event.resource} · {(event.resourceId ?? '—').slice(0, 8)} · {event.actorName}</small></span>
               <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString()}</time>
             </div>)}</div>
             : <EmptyState title="No operation audit events" description="Import previews, commits, retries, and notification actions will appear here." />}
