@@ -9,7 +9,7 @@ import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfWriter;
 import com.lowagie.text.pdf.draw.LineSeparator;
-import com.server.TIMS.common.tenant.TenantContext;
+import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.documents.domain.DocumentBrandingAsset;
 import com.server.TIMS.documents.domain.DocumentTemplate;
 import com.server.TIMS.documents.domain.IssuedDocument;

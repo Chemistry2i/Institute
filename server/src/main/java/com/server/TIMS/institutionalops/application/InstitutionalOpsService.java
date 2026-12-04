@@ -1,7 +1,7 @@
 package com.server.TIMS.institutionalops.application;
 
 import com.server.TIMS.audit.application.AuditService;
-import com.server.TIMS.common.tenant.TenantContext;
+import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.institutionalops.api.InstitutionalOpsDtos;

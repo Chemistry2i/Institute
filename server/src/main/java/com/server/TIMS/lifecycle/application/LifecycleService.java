@@ -29,6 +29,7 @@ import com.server.TIMS.lifecycle.domain.StudentFeeAssessment;
 import com.server.TIMS.lifecycle.domain.StudentPaymentPlan;
 import com.server.TIMS.lifecycle.domain.StudentSemesterRegistration;
 import com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository;
+import com.server.TIMS.lifecycle.repository.ExaminationAttendanceRecordRepository;
 import com.server.TIMS.lifecycle.repository.ExaminationPermitRepository;
 import com.server.TIMS.lifecycle.repository.ExaminationSessionRepository;
 import com.server.TIMS.lifecycle.repository.FeeCategoryRepository;
