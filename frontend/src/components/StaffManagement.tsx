@@ -1101,6 +1101,7 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
   const [items, setItems] = useState<ApiPayrollItem[]>([])
   const [appraisals, setAppraisals] = useState<ApiStaffAppraisal[]>([])
   const [movements, setMovements] = useState<ApiStaffMovementRequest[]>([])
+  const [staffDirectory, setStaffDirectory] = useState<ApiStaff[]>([])
   const [reloadKey, setReloadKey] = useState(0)
 
   const refresh = () => setReloadKey((k) => k + 1)
@@ -1110,13 +1111,22 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
       admissionsApi.payrollRuns().catch(() => [] as ApiPayrollRun[]),
       admissionsApi.staffAppraisals().catch(() => [] as ApiStaffAppraisal[]),
       admissionsApi.staffMovements().catch(() => [] as ApiStaffMovementRequest[]),
-    ]).then(([r, a, m]) => {
+      admissionsApi.staff('', 0, 200).then((p) => p.content).catch(() => [] as ApiStaff[]),
+    ]).then(([r, a, m, st]) => {
       setRuns(r)
       setAppraisals(a)
       setMovements(m)
+      setStaffDirectory(st)
       if (!selectedRunId && r[0]) setSelectedRunId(r[0].id)
     })
   }, [reloadKey])
+
+  const staffFromForm = (form: FormData) => {
+    const id = String(form.get('staffAccountId') || '')
+    const match = staffDirectory.find((s) => s.accountId === id)
+    if (!match) throw new Error('Select a valid staff member from the directory.')
+    return { staffName: `${match.firstName} ${match.lastName}`.trim(), staffNumber: match.employeeNumber }
+  }
 
   useEffect(() => {
     if (!selectedRunId) { setItems([]); return }
@@ -1151,7 +1161,7 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
             <td><div className="student-row-actions">
               <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRunId(r.id)}>Items</Button>
               {canManage && r.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() })}>Approve</Button>}
-              {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'PAID').then(() => { toast.success('Marked paid.'); refresh() })}>Mark paid</Button>}
+              {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => { if (window.confirm(`Mark payroll run ${r.periodLabel} (${r.totalNet.toLocaleString()} ${r.currency}) as PAID?`)) void admissionsApi.updatePayrollRunStatus(r.id, 'PAID').then(() => { toast.success('Marked paid.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not mark paid.')) }}>Mark paid</Button>}
             </div></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
         </table></div>
@@ -1162,17 +1172,17 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
         {canManage && selectedRunId && <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
+          let picked: { staffName: string; staffNumber: string }
+          try { picked = staffFromForm(form) } catch (err) { toast.error((err as Error).message); return }
           void admissionsApi.addPayrollItem(selectedRunId, {
-            staffName: String(form.get('staffName')).trim(),
-            staffNumber: String(form.get('staffNumber')).trim(),
+            ...picked,
             basicSalary: Number(form.get('basicSalary')),
             allowances: Number(form.get('allowances') || 0),
             deductions: Number(form.get('deductions') || 0),
           }).then(() => { toast.success('Payslip item added.'); refresh() })
             .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add payslip item.'))
         }}>
-          <label>Staff name<input name="staffName" required /></label>
-          <label>Staff #<input name="staffNumber" required /></label>
+          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((s) => <option key={s.accountId} value={s.accountId}>{s.employeeNumber} · {s.firstName} {s.lastName}</option>)}</select></label>
           <label>Basic salary<input name="basicSalary" type="number" step="0.01" min="0" required /></label>
           <label>Allowances<input name="allowances" type="number" step="0.01" min="0" defaultValue="0" /></label>
           <label>Deductions<input name="deductions" type="number" step="0.01" min="0" defaultValue="0" /></label>
@@ -1195,9 +1205,10 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
         {canManage && <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
+          let picked: { staffName: string; staffNumber: string }
+          try { picked = staffFromForm(form) } catch (err) { toast.error((err as Error).message); return }
           void admissionsApi.createStaffAppraisal({
-            staffName: String(form.get('staffName')).trim(),
-            staffNumber: String(form.get('staffNumber')).trim(),
+            ...picked,
             reviewPeriod: String(form.get('reviewPeriod')).trim(),
             objectivesSummary: String(form.get('objectivesSummary')).trim(),
             score: Number(form.get('score')),
@@ -1205,8 +1216,7 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
           }).then(() => { toast.success('Appraisal recorded.'); refresh() })
             .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save appraisal.'))
         }}>
-          <label>Staff name<input name="staffName" required /></label>
-          <label>Staff #<input name="staffNumber" required /></label>
+          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((s) => <option key={s.accountId} value={s.accountId}>{s.employeeNumber} · {s.firstName} {s.lastName}</option>)}</select></label>
           <label>Review period<input name="reviewPeriod" required defaultValue="2026 Annual" /></label>
           <label>Score (0-100)<input name="score" type="number" min="0" max="100" defaultValue="85" required /></label>
           <label>Rating<select name="rating"><option value="EXCEEDS_EXPECTATIONS">Exceeds expectations</option><option value="MEETS_EXPECTATIONS">Meets expectations</option><option value="NEEDS_IMPROVEMENT">Needs improvement</option></select></label>
@@ -1228,9 +1238,10 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
         {canManage && <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
+          let picked: { staffName: string; staffNumber: string }
+          try { picked = staffFromForm(form) } catch (err) { toast.error((err as Error).message); return }
           void admissionsApi.createStaffMovement({
-            staffName: String(form.get('staffName')).trim(),
-            staffNumber: String(form.get('staffNumber')).trim(),
+            ...picked,
             requestType: String(form.get('requestType')),
             currentRoleOrUnit: String(form.get('currentRoleOrUnit')).trim(),
             targetRoleOrUnit: String(form.get('targetRoleOrUnit')).trim(),
@@ -1238,8 +1249,7 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
           }).then(() => { toast.success('Staff movement submitted.'); refresh() })
             .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit movement.'))
         }}>
-          <label>Staff name<input name="staffName" required /></label>
-          <label>Staff #<input name="staffNumber" required /></label>
+          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((s) => <option key={s.accountId} value={s.accountId}>{s.employeeNumber} · {s.firstName} {s.lastName}</option>)}</select></label>
           <label>Type<select name="requestType"><option value="PROMOTION">Promotion</option><option value="TRANSFER">Transfer</option></select></label>
           <label>Current role / unit<input name="currentRoleOrUnit" required /></label>
           <label>Target role / unit<input name="targetRoleOrUnit" required /></label>

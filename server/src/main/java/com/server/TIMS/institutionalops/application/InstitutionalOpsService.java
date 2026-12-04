@@ -133,7 +133,14 @@ public class InstitutionalOpsService {
         UUID inst = TenantContext.requireInstitutionId();
         PayrollRun run = payrollRuns.findByIdAndInstitutionId(id, inst)
             .orElseThrow(() -> new IllegalArgumentException("Payroll run not found"));
-        run.setStatus(status.trim().toUpperCase());
+        String normalized = status.trim().toUpperCase();
+        if ("APPROVED".equals(normalized) || "PAID".equals(normalized)) {
+            if (payrollItems.findByInstitutionIdAndPayrollRunIdOrderByStaffNameAsc(inst, id).isEmpty()
+                || run.getTotalNet().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Cannot approve or pay an empty payroll run with zero net pay");
+            }
+        }
+        run.setStatus(normalized);
         payrollRuns.save(run);
         audit.record(currentActorId(), "UPDATE_PAYROLL_RUN", "PAYROLL_RUN", id.toString(), run.getStatus());
         return toPayrollRunResponse(run);

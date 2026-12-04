@@ -43,7 +43,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class DocumentTemplateService {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([^{}]+)}}");
     private static final Set<String> ALLOWED_PLACEHOLDERS = Set.of(
-        "studentName", "studentNumber", "issuedDate", "documentReference");
+        "studentName", "studentNumber", "issuedDate", "documentReference",
+        "applicationReference", "applicantName", "intake", "studyMode", "programmeChoices", "stage");
     private final DocumentTemplateRepository templates;
     private final DocumentBrandingAssetRepository brandingAssets;
     private final IssuedDocumentRepository issuedDocuments;

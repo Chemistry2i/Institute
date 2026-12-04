@@ -231,7 +231,7 @@ export function StudentWorkflowsAdminPage() {
               <td>{pr.standing}</td><td><Badge tone={statusTone(pr.status)}>{pr.status}</Badge></td>
               <td>{pr.status === 'ACTIVE' && <div className="student-row-actions">
                 <Button type="button" size="sm" onClick={() => void admissionsApi.updateProbationRecord(pr.id, { standing: 'CLEARED', status: 'CLEARED' }).then(() => { toast.success('Probation cleared.'); refresh() })}>Clear</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.updateProbationRecord(pr.id, { status: 'DISCONTINUED' }).then(() => { toast.success('Student discontinued.'); refresh() })}>Discontinue</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => { if (window.confirm(`Discontinue ${pr.studentLabel}? This will mark the student as WITHDRAWN.`)) void admissionsApi.updateProbationRecord(pr.id, { status: 'DISCONTINUED' }).then(() => { toast.success('Student discontinued.'); refresh() }) }}>Discontinue</Button>
               </div>}</td>
             </tr>) : <TableEmptyRow colSpan={6} message="No probation records logged." />}</tbody>
           </table></div>

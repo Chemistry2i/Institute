@@ -460,7 +460,7 @@ export function LifecycleClearancePage() {
             <td><strong>{p.studentLabel}</strong></td><td>v{p.versionNumber}</td>
             <td><Badge tone={p.status === 'REVOKED' ? 'danger' : 'success'}>{p.status}</Badge></td>
             <td>{new Date(p.issuedAt).toLocaleString()}</td>
-            <td>{p.status !== 'REVOKED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() })}>Revoke</Button>}</td>
+            <td>{p.status !== 'REVOKED' && <Button type="button" size="sm" variant="outline" onClick={() => { if (window.confirm(`Revoke Proof of Enrolment ${p.documentNumber}?`)) void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() }) }}>Revoke</Button>}</td>
           </tr>) : <TableEmptyRow colSpan={7} message="No Proofs of Enrolment issued yet." />}</tbody>
         </table></div>
       </Card>

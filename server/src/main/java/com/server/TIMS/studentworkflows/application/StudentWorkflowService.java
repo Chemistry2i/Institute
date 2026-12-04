@@ -45,13 +45,41 @@ public class StudentWorkflowService {
     private final AuditService audit;
     private AcademicProbationRecordRepository probationRecords;
     private StudentProfileChangeRequestRepository profileChangeRequests;
+    private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
+    private com.server.TIMS.registration.repository.CourseRegistrationRepository courseRegistrations;
+    private com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository registrationPeriods;
+    private com.server.TIMS.governance.application.OrganisationalScopeService organisationalScope;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedWorkflowRepos(
             AcademicProbationRecordRepository probationRecords,
-            StudentProfileChangeRequestRepository profileChangeRequests) {
+            StudentProfileChangeRequestRepository profileChangeRequests,
+            com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules,
+            com.server.TIMS.registration.repository.CourseRegistrationRepository courseRegistrations,
+            com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository registrationPeriods,
+            com.server.TIMS.governance.application.OrganisationalScopeService organisationalScope) {
         this.probationRecords = probationRecords;
         this.profileChangeRequests = profileChangeRequests;
+        this.institutionalRules = institutionalRules;
+        this.courseRegistrations = courseRegistrations;
+        this.registrationPeriods = registrationPeriods;
+        this.organisationalScope = organisationalScope;
+    }
+
+    private com.server.TIMS.institutionalops.domain.InstitutionalRule currentRule(UUID inst) {
+        if (institutionalRules == null) return new com.server.TIMS.institutionalops.domain.InstitutionalRule();
+        return institutionalRules.findByInstitutionId(inst)
+            .orElseGet(com.server.TIMS.institutionalops.domain.InstitutionalRule::new);
+    }
+
+    private boolean isStudentInScope(UUID inst, UUID studentId) {
+        if (organisationalScope == null) return true;
+        var scopedUnits = organisationalScope.scopedUnitIdsIfRestricted();
+        if (scopedUnits.isEmpty()) return true;
+        return students.findByIdAndInstitutionId(studentId, inst)
+            .flatMap(s -> programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst))
+            .map(p -> p.getAcademicUnitId() != null && scopedUnits.get().contains(p.getAcademicUnitId()))
+            .orElse(false);
     }
 
     public StudentWorkflowService(
@@ -145,6 +173,7 @@ public class StudentWorkflowService {
     public List<StudentWorkflowDtos.ProgrammeChangeResponse> listProgrammeChanges() {
         UUID inst = TenantContext.requireInstitutionId();
         return programmeChanges.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
             .map(r -> toProgrammeChangeResponse(r, inst)).toList();
     }
 
@@ -192,6 +221,7 @@ public class StudentWorkflowService {
     public List<StudentWorkflowDtos.CourseAddDropResponse> listCourseAddDrops() {
         UUID inst = TenantContext.requireInstitutionId();
         return courseAddDrops.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
             .map(r -> toCourseAddDropResponse(r, inst)).toList();
     }
 
@@ -204,6 +234,14 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
         courseUnits.findByIdAndInstitutionId(req.courseUnitId(), inst)
             .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        if (selfOnly && registrationPeriods != null) {
+            var activeWindow = registrationPeriods
+                .findFirstByInstitutionIdAndAcademicPeriodIdAndActiveTrue(inst, req.academicPeriodId())
+                .orElse(null);
+            if (activeWindow != null && !activeWindow.isOpenOn(java.time.LocalDate.now())) {
+                throw new IllegalArgumentException("Course add/drop window is currently closed for this academic period");
+            }
+        }
         CourseAddDropRequest entity = new CourseAddDropRequest(
             student.getId(), req.academicPeriodId(), req.courseUnitId(),
             req.actionType().trim().toUpperCase(), req.reason().trim());
@@ -222,6 +260,42 @@ public class StudentWorkflowService {
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
         entity.decide(status, req.prerequisiteChecked(), req.creditLimitChecked(), req.decisionNotes(), actor);
+        if ("APPROVED".equals(status) && courseRegistrations != null) {
+            List<com.server.TIMS.registration.domain.CourseRegistration> existingRegs =
+                courseRegistrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                    inst, entity.getStudentId(), entity.getAcademicPeriodId());
+            if ("ADD".equals(entity.getActionType())) {
+                boolean alreadyRegistered = existingRegs.stream().anyMatch(r ->
+                    r.getCourseUnitId().equals(entity.getCourseUnitId())
+                        && r.getStatus() == com.server.TIMS.registration.domain.RegistrationStatus.REGISTERED);
+                if (!alreadyRegistered) {
+                    int maxCredits = currentRule(inst).getMaxCreditsPerSemester();
+                    int currentCredits = existingRegs.stream()
+                        .filter(r -> r.getStatus() == com.server.TIMS.registration.domain.RegistrationStatus.REGISTERED)
+                        .mapToInt(r -> courseUnits.findByIdAndInstitutionId(r.getCourseUnitId(), inst)
+                            .map(CourseUnit::getCreditUnits).orElse(3))
+                        .sum();
+                    int addingCredits = courseUnits.findByIdAndInstitutionId(entity.getCourseUnitId(), inst)
+                        .map(CourseUnit::getCreditUnits).orElse(3);
+                    if (currentCredits + addingCredits > maxCredits) {
+                        throw new IllegalArgumentException("Adding this course exceeds the maximum semester credit limit (" + maxCredits + ")");
+                    }
+                    var reg = new com.server.TIMS.registration.domain.CourseRegistration(
+                        entity.getStudentId(), entity.getCourseUnitId(), entity.getAcademicPeriodId());
+                    reg.assignInstitutionId(inst);
+                    courseRegistrations.save(reg);
+                }
+            } else if ("DROP".equals(entity.getActionType())) {
+                existingRegs.stream()
+                    .filter(r -> r.getCourseUnitId().equals(entity.getCourseUnitId())
+                        && r.getStatus() == com.server.TIMS.registration.domain.RegistrationStatus.REGISTERED)
+                    .forEach(r -> {
+                        r.requestDrop();
+                        r.approveDrop();
+                        courseRegistrations.save(r);
+                    });
+            }
+        }
         courseAddDrops.save(entity);
         audit.record(actor, "DECIDE_ADD_DROP", "COURSE_ADD_DROP", id.toString(), status);
         return toCourseAddDropResponse(entity, inst);
@@ -232,6 +306,7 @@ public class StudentWorkflowService {
     public List<StudentWorkflowDtos.CreditTransferResponse> listCreditTransfers() {
         UUID inst = TenantContext.requireInstitutionId();
         return creditTransfers.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
             .map(r -> toCreditTransferResponse(r, inst)).toList();
     }
 
@@ -286,9 +361,10 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
         courseUnits.findByIdAndInstitutionId(req.courseUnitId(), inst)
             .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        java.math.BigDecimal fee = req.feeAmount() != null ? req.feeAmount() : currentRule(inst).getRetakeFeeAmount();
         RetakeRegistration entity = new RetakeRegistration(
             student.getId(), req.academicPeriodId(), req.courseUnitId(),
-            req.examType().trim().toUpperCase(), req.attemptNumber(), req.feeAmount(), req.notes());
+            req.examType().trim().toUpperCase(), req.attemptNumber(), fee, req.notes());
         entity.assignInstitutionId(inst);
         retakes.save(entity);
         audit.record(currentActorId(), "REGISTER_RETAKE", "RETAKE_REGISTRATION", entity.getId().toString(), entity.getExamType());
@@ -391,8 +467,17 @@ public class StudentWorkflowService {
         Student student = resolveStudent(inst, req.studentId(), selfOnly);
         periods.findByIdAndInstitutionId(req.academicPeriodId(), inst)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        String requestType = req.requestType().trim().toUpperCase();
+        if (selfOnly && "DEFERMENT".equals(requestType)) {
+            int maxSem = currentRule(inst).getDefermentMaxSemesters();
+            long approvedDeferments = deferments.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, student.getId())
+                .stream().filter(d -> "DEFERMENT".equals(d.getRequestType()) && "APPROVED".equals(d.getStatus())).count();
+            if (approvedDeferments >= maxSem) {
+                throw new IllegalArgumentException("Maximum allowed deferments (" + maxSem + ") reached under institutional policy");
+            }
+        }
         StudentDefermentRequest entity = new StudentDefermentRequest(
-            student.getId(), req.requestType().trim().toUpperCase(),
+            student.getId(), requestType,
             req.academicPeriodId(), req.expectedReturnPeriod(), req.reason().trim());
         entity.assignInstitutionId(inst);
         deferments.save(entity);
@@ -583,6 +668,7 @@ public class StudentWorkflowService {
         UUID inst = TenantContext.requireInstitutionId();
         if (probationRecords == null) return List.of();
         return probationRecords.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
             .map(r -> toProbationResponse(r, inst)).toList();
     }
 
@@ -637,9 +723,16 @@ public class StudentWorkflowService {
     public StudentWorkflowDtos.ProfileChangeResponse createProfileChange(
             StudentWorkflowDtos.ProfileChangeCreateRequest req, boolean selfOnly) {
         UUID inst = TenantContext.requireInstitutionId();
+        if (selfOnly && !currentRule(inst).isAllowSelfProfileUpdate()) {
+            throw new IllegalArgumentException("Self-service profile update requests are currently disabled by institutional policy");
+        }
+        String fieldName = req.fieldName().trim().toUpperCase();
+        if (selfOnly && "EMAIL".equals(fieldName)) {
+            throw new IllegalArgumentException("Institutional email changes must be processed directly by Identity Administration");
+        }
         Student student = resolveStudent(inst, req.studentId(), selfOnly);
         StudentProfileChangeRequest entity = new StudentProfileChangeRequest(
-            student.getId(), req.fieldName().trim().toUpperCase(),
+            student.getId(), fieldName,
             req.currentValue(), req.requestedValue().trim(), req.reason().trim(), req.supportingReference());
         entity.assignInstitutionId(inst);
         profileChangeRequests.save(entity);
