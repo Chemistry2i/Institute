@@ -180,8 +180,8 @@ export function LifecycleClearancePage() {
           <form className="modal-form-grid" onSubmit={(e) => void savePolicy(e)}>
             <label>Activity<select name="activityType"><option value="ENROLMENT">Initial enrolment</option><option value="REGISTRATION">Semester registration</option><option value="EXAM_PERMIT">Examination permit</option><option value="GRADUATION">Graduation clearance</option></select></label>
             <label>Min payment %<input name="minPaymentPercent" type="number" min="0" max="100" step="0.01" defaultValue="50" required /></label>
-            <label><input name="allowApprovedPaymentPlan" type="checkbox" defaultChecked /> Allow approved payment plan</label>
-            <label><input name="requireNoFinancialHold" type="checkbox" defaultChecked /> Require no active financial hold</label>
+            <label className="settings-inline-toggle"><input name="allowApprovedPaymentPlan" type="checkbox" defaultChecked /> Allow approved payment plan</label>
+            <label className="settings-inline-toggle"><input name="requireNoFinancialHold" type="checkbox" defaultChecked /> Require no active financial hold</label>
             <div className="modal-form-wide"><Button type="submit">Save policy</Button></div>
           </form>
           {policies.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Activity</th><th>Min %</th><th>Payment plan</th><th>Hold check</th></tr></thead><tbody>
@@ -314,7 +314,7 @@ export function LifecycleClearancePage() {
             <StudentSearchSelect label="Student" name="studentId" required />
             <div className="modal-form-wide"><Button type="submit">Evaluate & generate permit</Button></div>
           </form>
-          <div className="modal-form-grid" style={{ marginTop: 12 }}>
+          <div className="modal-form-grid governance-inline-panel">
             <label>Verify permit / QR code<input value={verifyInput} onChange={(e) => setVerifyInput(e.target.value)} placeholder="PRM-... or VRF-..." /></label>
             <div className="toolbar-actions"><Button type="button" size="sm" variant="outline" onClick={() => {
               if (!verifyInput.trim()) return

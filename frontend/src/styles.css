@@ -2024,3 +2024,11 @@ button.settings-role-row { cursor: pointer; }
     box-shadow: 2px 0 8px rgba(0, 0, 0, 0.35);
   }
 }
+
+.governance-meeting-copy {
+  flex: 1;
+}
+
+.governance-inline-panel {
+  margin-top: 12px;
+}

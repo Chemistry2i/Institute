@@ -109,4 +109,14 @@ public final class LifecycleDtos {
         boolean valid, String permitNumber, String eligibilityStatus,
         String sessionTitle, String studentNumber, String message
     ) {}
+
+    public record StudentLifecycleSummaryResponse(
+        UUID studentId,
+        String studentNumber,
+        String studentName,
+        List<FinancialClearanceResponse> clearances,
+        List<FinancialHoldResponse> activeHolds,
+        List<SemesterRegistrationResponse> semesterRegistrations,
+        List<ExamPermitResponse> examPermits
+    ) {}
 }

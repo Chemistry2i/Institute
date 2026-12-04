@@ -132,4 +132,10 @@ public class LifecycleController {
     public LifecycleDtos.PermitVerificationResponse verifyPermit(@RequestParam String code) {
         return service.verifyPermit(code);
     }
+
+    @GetMapping("/me/summary")
+    @PreAuthorize("hasAuthority('student:self:read')")
+    public LifecycleDtos.StudentLifecycleSummaryResponse mySummary() {
+        return service.myLifecycleSummary();
+    }
 }

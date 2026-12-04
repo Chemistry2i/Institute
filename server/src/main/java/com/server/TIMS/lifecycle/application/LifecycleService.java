@@ -433,6 +433,34 @@ public class LifecycleService {
             valid, permit.getPermitNumber(), permit.getEligibilityStatus(), sessionTitle, studentNumber, message);
     }
 
+    @Transactional(readOnly = true)
+    public LifecycleDtos.StudentLifecycleSummaryResponse myLifecycleSummary() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID accountId = actorId(institutionId);
+        if (accountId == null) {
+            throw new IllegalArgumentException("Authenticated student account not found");
+        }
+        Student student = students.findByInstitutionIdAndAccountId(institutionId, accountId)
+            .orElseThrow(() -> new IllegalArgumentException("Student profile is not linked to this account"));
+        UUID studentId = student.getId();
+        List<LifecycleDtos.FinancialClearanceResponse> studentClearances = clearances
+            .findAllByInstitutionIdAndStudentIdOrderByEvaluatedAtDesc(institutionId, studentId).stream()
+            .map(c -> toClearanceResponse(c, institutionId)).toList();
+        List<LifecycleDtos.FinancialHoldResponse> activeHolds = holds
+            .findAllByInstitutionIdAndStudentIdAndActiveTrue(institutionId, studentId).stream()
+            .map(h -> toHoldResponse(h, institutionId)).toList();
+        List<LifecycleDtos.SemesterRegistrationResponse> regRows = semesterRegistrations
+            .findAllByInstitutionIdAndStudentIdOrderByRegisteredAtDesc(institutionId, studentId).stream()
+            .map(r -> toSemesterRegistrationResponse(r, institutionId)).toList();
+        List<LifecycleDtos.ExamPermitResponse> permitRows = examPermits
+            .findAllByInstitutionIdAndStudentIdOrderByIssuedAtDesc(institutionId, studentId).stream()
+            .map(p -> toExamPermitResponse(p, institutionId)).toList();
+        return new LifecycleDtos.StudentLifecycleSummaryResponse(
+            studentId, student.getStudentNumber(),
+            student.getFirstName() + " " + student.getLastName(),
+            studentClearances, activeHolds, regRows, permitRows);
+    }
+
     // --- Helpers ---
 
     private UUID actorId(UUID institutionId) {

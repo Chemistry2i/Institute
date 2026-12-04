@@ -694,13 +694,13 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Meetings & resolutions</h3><p>{meetings.length} recorded meetings</p></div></div>
         {meetings.length ? meetings.map((m) => <div className="reports-schedule-row" key={m.id}>
-          <div style={{ flex: 1 }}>
+          <div className="governance-meeting-copy">
             <strong>{m.title}</strong> <Badge tone="info">{m.scopeLevel}</Badge> <Badge tone={m.status === 'MINUTES_APPROVED' ? 'success' : 'warning'}>{m.status}</Badge>
             <small>{m.unitName} · {new Date(m.scheduledAt).toLocaleString()} {m.location ? `· ${m.location}` : ''}</small>
             {m.agenda && <small>Agenda: {m.agenda}</small>}
             {m.minutes && <small>Minutes: {m.minutes}</small>}
             {m.resolutions.length > 0 && <small>{m.resolutions.length} resolution(s): {m.resolutions.map((r) => `${r.resolutionNumber} (${r.status})`).join(', ')}</small>}
-            {activeMeetingId === m.id && <div className="modal-form-grid" style={{ marginTop: 10 }}>
+            {activeMeetingId === m.id && <div className="modal-form-grid governance-inline-panel">
               <label className="modal-form-wide">Minutes<textarea rows={2} value={minutesDraft} onChange={(e) => setMinutesDraft(e.target.value)} /></label>
               <div className="toolbar-actions"><Button type="button" size="sm" onClick={() => {
                 if (!minutesDraft.trim()) return

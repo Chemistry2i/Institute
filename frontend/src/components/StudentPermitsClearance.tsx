@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ClipboardCheck, Download, FileCheck2, Lock, RefreshCw, ShieldCheck } from 'lucide-react'
+import { jsPDF } from 'jspdf'
+import toast from 'react-hot-toast'
+import { admissionsApi, type ApiExamPermit, type ApiSemesterRegistration, type ApiStudentLifecycleSummary } from '../admissions-api'
+import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
+
+export function StudentPermitsClearancePage() {
+  const [summary, setSummary] = useState<ApiStudentLifecycleSummary | null>(null)
+  const [institutionName, setInstitutionName] = useState('Institution Management System')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    Promise.all([
+      admissionsApi.myLifecycleSummary(),
+      admissionsApi.currentInstitution().catch(() => null),
+    ])
+      .then(([data, inst]) => {
+        if (!active) return
+        setSummary(data)
+        if (inst?.name) setInstitutionName(inst.name)
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Clearance and permits could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const downloadPermitPdf = (permit: ApiExamPermit) => {
+    if (!summary) return
+    const doc = new jsPDF()
+    doc.setFontSize(14)
+    doc.text(institutionName.toUpperCase(), 14, 18)
+    doc.setFontSize(11)
+    doc.text('EXAMINATIONS OFFICE · OFFICIAL EXAMINATION PERMIT', 14, 26)
+    doc.line(14, 29, 196, 29)
+    doc.setFontSize(10)
+    const lines = [
+      `Permit Number: ${permit.permitNumber}`,
+      `Verification Code: ${permit.verificationCode}`,
+      `Candidate Name: ${summary.studentName}`,
+      `Student Number: ${summary.studentNumber}`,
+      `Examination Session: ${permit.sessionTitle}`,
+      `Eligibility Status: ${permit.eligibilityStatus}`,
+      `Academic Status: ${permit.academicStatus}`,
+      `Financial Status: ${permit.financialStatus}`,
+      `Registered Courses: ${permit.courseCodes.join(', ') || 'See semester registration slip'}`,
+      `Issued At: ${permit.issuedAt ? new Date(permit.issuedAt).toLocaleString() : '—'}`,
+      '',
+      'Present this permit with your Student ID at the examination venue.',
+      `Verify online using code: ${permit.verificationCode}`,
+    ]
+    let y = 38
+    for (const line of lines) {
+      const wrapped = doc.splitTextToSize(line, 180) as string[]
+      doc.text(wrapped, 14, y)
+      y += wrapped.length * 6.5
+    }
+    doc.save(`${permit.permitNumber}.pdf`)
+    toast.success('Examination permit PDF downloaded.')
+  }
+
+  const downloadRegistrationPdf = (reg: ApiSemesterRegistration) => {
+    if (!summary) return
+    const doc = new jsPDF()
+    doc.setFontSize(14)
+    doc.text(institutionName.toUpperCase(), 14, 18)
+    doc.setFontSize(11)
+    doc.text('OFFICE OF THE ACADEMIC REGISTRAR · SEMESTER REGISTRATION CONFIRMATION', 14, 26)
+    doc.line(14, 29, 196, 29)
+    doc.setFontSize(10)
+    const lines = [
+      `Confirmation Reference: ${reg.confirmationReference}`,
+      `Student Name: ${summary.studentName}`,
+      `Student Number: ${summary.studentNumber}`,
+      `Programme: ${reg.programmeLabel}`,
+      `Academic Period: ${reg.periodLabel}`,
+      `Year of Study: Year ${reg.yearOfStudy}`,
+      `Financial Status: ${reg.financialStatus}`,
+      `Registration Status: ${reg.status}`,
+      `Registered At: ${new Date(reg.registeredAt).toLocaleString()}`,
+    ]
+    let y = 38
+    for (const line of lines) {
+      const wrapped = doc.splitTextToSize(line, 180) as string[]
+      doc.text(wrapped, 14, y)
+      y += wrapped.length * 6.5
+    }
+    doc.save(`${reg.confirmationReference}.pdf`)
+    toast.success('Registration confirmation PDF downloaded.')
+  }
+
+  const latestClearance = summary?.clearances[0] ?? null
+
+  return <>
+    <div className="admissions-page-heading">
+      <div>
+        <div className="eyebrow">Student portal</div>
+        <h2>Clearance, registration & exam permits</h2>
+        <p>Review your live financial clearance status, semester registration confirmations, and examination permits.</p>
+      </div>
+      <div className="toolbar-actions">
+        <Link className="ui-button ui-button-outline" to="/student/documents">Request official documents</Link>
+        <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+      </div>
+    </div>
+
+    {error && <ErrorState title="Clearance and permits unavailable" description={error} onRetry={refresh} />}
+    {loading && <TableSkeleton rows={4} columns={5} label="Loading your clearance and permits" />}
+
+    {!loading && !error && summary && <>
+      <section className="stats-grid module-kpi-strip" aria-label="Student clearance summary">
+        <KpiCard label="Student number" value={summary.studentNumber} detail={summary.studentName} tone="blue" icon={ShieldCheck} />
+        <KpiCard label="Financial clearance" value={latestClearance ? latestClearance.status.replace(/_/g, ' ') : 'Not evaluated'} detail={latestClearance?.notes ?? 'Evaluated at registration/permits'} tone={latestClearance?.eligible ? 'teal' : 'amber'} icon={ShieldCheck} />
+        <KpiCard label="Active holds" value={String(summary.activeHolds.length)} detail={summary.activeHolds.length ? 'Contact Finance Office' : 'No active financial holds'} tone={summary.activeHolds.length ? 'amber' : 'teal'} icon={Lock} />
+        <KpiCard label="Semester registrations" value={String(summary.semesterRegistrations.length)} detail="Confirmed periods" tone="purple" icon={ClipboardCheck} />
+        <KpiCard label="Exam permits" value={String(summary.examPermits.filter((p) => p.eligibilityStatus === 'PERMIT_GENERATED').length)} detail={`${summary.examPermits.length} total evaluations`} tone="teal" icon={FileCheck2} />
+      </section>
+
+      {summary.activeHolds.length > 0 && <Card className="live-table-card" role="alert">
+        <div className="table-card-head"><div><h3>Active financial holds</h3><p>Resolve these holds with the Finance Office to restore registration and permit eligibility.</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Reason</th><th>Placed on</th></tr></thead>
+          <tbody>{summary.activeHolds.map((h) => <tr key={h.id}><td>{h.reason}</td><td>{new Date(h.placedAt).toLocaleString()}</td></tr>)}</tbody>
+        </table></div>
+      </Card>}
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Examination permits</h3><p>{summary.examPermits.length} permit record(s)</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Permit #</th><th>Session</th><th>Verification code</th><th>Academic</th><th>Financial</th><th>Status</th><th>Download</th></tr></thead>
+          <tbody>{summary.examPermits.length ? summary.examPermits.map((p) => <tr key={p.id}>
+            <td className="reference-code">{p.permitNumber}</td><td><strong>{p.sessionTitle}</strong></td>
+            <td><code>{p.verificationCode}</code></td><td>{p.academicStatus}</td><td>{p.financialStatus}</td>
+            <td><Badge tone={p.eligibilityStatus === 'PERMIT_GENERATED' ? 'success' : p.eligibilityStatus === 'PERMIT_REVOKED' ? 'danger' : 'warning'}>{p.eligibilityStatus}</Badge>{p.reason && <small>{p.reason}</small>}</td>
+            <td>{p.eligibilityStatus === 'PERMIT_GENERATED' ? <Button type="button" size="sm" variant="outline" onClick={() => downloadPermitPdf(p)}><Download size={13} /> Permit PDF</Button> : '—'}</td>
+          </tr>) : <TableEmptyRow colSpan={7} message="No examination permits issued yet." />}</tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Semester registration confirmations</h3><p>{summary.semesterRegistrations.length} confirmed registration(s)</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Confirmation #</th><th>Period</th><th>Programme</th><th>Year</th><th>Financial status</th><th>Download</th></tr></thead>
+          <tbody>{summary.semesterRegistrations.length ? summary.semesterRegistrations.map((r) => <tr key={r.id}>
+            <td className="reference-code">{r.confirmationReference}</td><td><strong>{r.periodLabel}</strong></td>
+            <td>{r.programmeLabel}</td><td>Year {r.yearOfStudy}</td>
+            <td><Badge tone="success">{r.financialStatus}</Badge></td>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => downloadRegistrationPdf(r)}><Download size={13} /> Confirmation PDF</Button></td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No semester registrations confirmed yet." />}</tbody>
+        </table></div>
+      </Card>
+    </>}
+  </>
+}

@@ -73,6 +73,7 @@ import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { AcademicGovernance } from './components/AcademicGovernance'
 import { LifecycleClearancePage } from './components/LifecycleClearancePage'
+import { StudentPermitsClearancePage } from './components/StudentPermitsClearance'
 import { AuditLogPage } from './components/AuditLogPage'
 import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
 import { SecurityOperationsPage } from './components/SecurityOperationsPage'
@@ -573,6 +574,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/student/welfare" element={<StudentWelfarePage />} />
     <Route path="/student/quality-surveys" element={<StudentQualitySurveysPage />} />
     <Route path="/student/results" element={<StudentResultsPage />} />
+    <Route path="/student/permits" element={<StudentPermitsClearancePage />} />
     <Route path="/student/finance" element={<StudentFinancePage />} />
     <Route path="/student/documents" element={<StudentOfficialDocumentsPage />} />
     <Route path="/student/uploads" element={<StudentDocumentUploadsPage />} />

@@ -3400,6 +3400,9 @@ export const admissionsApi = {
   verifyExamPermit(code: string) {
     return request<ApiPermitVerification>(`/lifecycle/exam-permits/verify?code=${encodeURIComponent(code)}`)
   },
+  myLifecycleSummary() {
+    return request<ApiStudentLifecycleSummary>('/lifecycle/me/summary')
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3559,6 +3562,11 @@ export type ApiExamPermit = {
 export type ApiPermitVerification = {
   valid: boolean; permitNumber: string; eligibilityStatus: string
   sessionTitle: string; studentNumber: string; message: string
+}
+export type ApiStudentLifecycleSummary = {
+  studentId: string; studentNumber: string; studentName: string
+  clearances: ApiFinancialClearance[]; activeHolds: ApiFinancialHold[]
+  semesterRegistrations: ApiSemesterRegistration[]; examPermits: ApiExamPermit[]
 }
 
 export function saveStaffToken(token: string, remember = true) {
