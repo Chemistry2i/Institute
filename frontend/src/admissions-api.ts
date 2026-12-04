@@ -263,6 +263,17 @@ export type ApiIdentityAuditHistory = {
   action:string; resource:string; details:string; actorUserId:string|null
   actorName:string; occurredAt:string
 }
+export type ApiRoleApprovalStatus = 'PENDING'|'APPROVED'|'REJECTED'
+export type ApiRoleApprovalRequest = {
+  id:string; accountId:string; accountName:string; email:string
+  previousRoleNames:string[]; requestedRoleNames:string[]; reason:string
+  requestedBy:string; requesterName:string; status:ApiRoleApprovalStatus
+  decidedBy:string|null; deciderName:string|null; decisionNote:string|null
+  requestedAt:string; decidedAt:string|null
+}
+export type ApiRoleAssignmentResult = {
+  approvalRequired:boolean; user:ApiIdentityUser|null; approvalRequest:ApiRoleApprovalRequest|null
+}
 export type ApiCourseRegistration = { id: string; studentId: string; courseUnitId: string; academicPeriodId: string; status: 'REGISTERED'|'PENDING_ADD'|'PENDING_DROP'|'DROPPED' }
 export type ApiStudentRegistrationHistory = {
   id: string; courseCode: string; courseTitle: string; creditUnits: number
@@ -1428,6 +1439,14 @@ export const admissionsApi = {
   studentImportBatches() {
     return request<ApiStudentImportBatch[]>('/students/imports')
   },
+  studentImportRowsExport(batchId: string) {
+    return requestBlob(`/students/imports/${encodeURIComponent(batchId)}/rows/export`)
+  },
+  reconcileStudentImport(batchId: string) {
+    return request<ApiStudentImportBatch>(`/students/imports/${encodeURIComponent(batchId)}/reconcile`, {
+      method: 'POST',
+    })
+  },
   staff(query = '', page = 0, size = 25) {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     if (query.trim()) params.set('query', query.trim())
@@ -1558,6 +1577,9 @@ export const admissionsApi = {
   updateRole(name: string, payload: Pick<ApiRoleTemplate, 'name'|'description'|'permissionCodes'>) {
     return request<ApiRoleTemplate>(`/identity/roles/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
+  deleteRole(name:string) {
+    return request<void>(`/identity/roles/${encodeURIComponent(name)}`, {method:'DELETE'})
+  },
   roleHistory(name:string) {
     return request<ApiIdentityAuditHistory[]>(`/identity/roles/${encodeURIComponent(name)}/history`)
   },
@@ -1569,11 +1591,21 @@ export const admissionsApi = {
   updateIdentityUserRoles(id:string,payload:{
     expectedRoleNames:string[];roleNames:string[];reason:string;sensitiveRoleConfirmations:string[]
   }) {
-    return request<ApiIdentityUser>(`/identity/users/${encodeURIComponent(id)}/roles`,
+    return request<ApiRoleAssignmentResult>(`/identity/users/${encodeURIComponent(id)}/roles`,
       {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  pendingRoleAssignmentApprovals() {
+    return request<ApiRoleApprovalRequest[]>('/identity/role-assignment-approvals/pending')
+  },
+  decideRoleAssignmentApproval(id:string,approved:boolean,note:string) {
+    return request<ApiRoleApprovalRequest>(`/identity/role-assignment-approvals/${encodeURIComponent(id)}/decision`,
+      {method:'POST',body:JSON.stringify({approved,note})})
   },
   identityUserRoleHistory(id:string) {
     return request<ApiIdentityRoleHistory[]>(`/identity/users/${encodeURIComponent(id)}/role-history`)
+  },
+  identityUserRoleApprovalHistory(id:string) {
+    return request<ApiRoleApprovalRequest[]>(`/identity/users/${encodeURIComponent(id)}/role-approval-history`)
   },
   changeStudentStatus(id: string, status: ApiStudentStatus, reason: string) {
     return request<ApiStudent>(`/students/${encodeURIComponent(id)}/status`, {

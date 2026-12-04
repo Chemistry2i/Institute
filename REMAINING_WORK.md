@@ -138,13 +138,13 @@ The dashboard API and UI integrations are complete. Frontend and backend builds/
 
 ### 8. Jobs, imports, and integration UI
 
-- [ ] Real background job list
-- [ ] Job state, attempts, next retry, logs, and cancellation
-- [ ] Import batch list linked to `/students/imports`
-- [ ] Row-level import export and reconciliation
-- [ ] Integration health status
-- [ ] Retry and exception actions
-- [ ] Import/notification audit timeline
+- [x] Real background job list
+- [x] Job state, attempts, next retry, logs, and cancellation
+- [x] Import batch list linked to `/students/imports`
+- [x] Row-level import export and reconciliation
+- [x] Integration health status
+- [x] Retry and exception actions
+- [x] Import/notification audit timeline
 
 ### 9. Administration and security UI
 

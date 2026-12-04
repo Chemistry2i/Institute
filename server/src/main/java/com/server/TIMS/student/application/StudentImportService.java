@@ -260,6 +260,59 @@ public class StudentImportService {
         return response(batch, institutionId);
     }
 
+    @Transactional
+    public String exportRows(UUID batchId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        StudentImportBatch batch = batches.findByIdAndInstitutionId(batchId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student import batch not found"));
+        StringBuilder csv = new StringBuilder(
+            "rowNumber,studentNumber,firstName,lastName,email,programmeCode,admissionYear,status,errorMessage,studentId\n");
+        for (var item : items.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(institutionId, batchId)) {
+            csv.append(csvRow(List.of(
+                String.valueOf(item.getRowNumber()),
+                item.getStudentNumber(),
+                item.getFirstName(),
+                item.getLastName(),
+                item.getEmail(),
+                item.getProgrammeCode(),
+                item.getAdmissionYear() == null ? null : item.getAdmissionYear().toString(),
+                item.getStatus().name(),
+                item.getErrorMessage(),
+                item.getStudentId() == null ? null : item.getStudentId().toString()
+            ))).append('\n');
+        }
+        return csv.toString();
+    }
+
+    @Transactional
+    public StudentImportDtos.BatchResponse reconcile(UUID batchId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        StudentImportBatch batch = batches.findByIdAndInstitutionIdForUpdate(batchId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student import batch not found"));
+        int created = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batchId, StudentImportItemStatus.CREATED);
+        int rejected = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batchId, StudentImportItemStatus.REJECTED);
+        int failed = (int) items.countByInstitutionIdAndBatchIdAndStatus(
+            institutionId, batchId, StudentImportItemStatus.FAILED);
+        batch.setCounts(batch.getValidRows(), created, rejected, failed);
+        batches.save(batch);
+        audit.record(actorId, "STUDENT_IMPORT_RECONCILE", "STUDENT_IMPORT", batchId.toString(),
+            created + " created, " + rejected + " rejected, " + failed + " failed");
+        return response(batch, institutionId);
+    }
+
+    private String csvRow(List<String> values) {
+        StringBuilder row = new StringBuilder();
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) row.append(',');
+            String value = values.get(index) == null ? "" : values.get(index);
+            row.append('"').append(value.replace("\"", "\"\"")).append('"');
+        }
+        return row.toString();
+    }
+
     private StudentImportDtos.BatchResponse response(StudentImportBatch batch, UUID institutionId) {
         List<StudentImportDtos.ItemResponse> rows = items
             .findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(institutionId, batch.getId())

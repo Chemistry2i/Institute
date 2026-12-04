@@ -393,12 +393,14 @@ export function SystemDataOperationsWorkspace() {
   const canManage = can('administration.manage')
   const canRead = can('students.view')
   const canWrite = can('students.manage')
+  const canAudit = can('audit.read') || can('administration.read')
   const [batches, setBatches] = useState<ApiStudentImportBatch[]>([])
   const [batchError, setBatchError] = useState('')
   const [loading, setLoading] = useState(canRead)
   const [reloadKey, setReloadKey] = useState(0)
   const [preview, setPreview] = useState<ApiStudentImportBatch | null>(null)
   const [busy, setBusy] = useState(false)
+  const [timeline, setTimeline] = useState<Resource<ApiAuditEvent[]>>(() => resource<ApiAuditEvent[]>())
 
   useEffect(() => {
     if (!canManage || !canRead) {
@@ -415,6 +417,28 @@ export function SystemDataOperationsWorkspace() {
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [reloadKey, canManage, canRead])
+
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canAudit) {
+      setTimeline({ data: null, error: 'Audit read permission is required.', loading: false })
+      return () => { active = false }
+    }
+    setTimeline(resource<ApiAuditEvent[]>())
+    void Promise.all([
+      admissionsApi.auditEvents('STUDENT_IMPORT', 0, 12),
+      admissionsApi.auditEvents('NOTIFICATION', 0, 12),
+    ]).then(([imports, notifications]) => {
+      if (!active) return
+      const combined = [...imports.content, ...notifications.content]
+        .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
+        .slice(0, 20)
+      setTimeline({ data: combined, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setTimeline({ data: null, error: errorMessage(error, 'Import and notification audit history could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage, canAudit])
 
   const previewFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -455,6 +479,36 @@ export function SystemDataOperationsWorkspace() {
 
   const downloadTemplate = () => downloadCsv('student-import-template.csv',
     ['studentNumber', 'firstName', 'lastName', 'email', 'programmeCode', 'admissionYear'], [])
+  const downloadRows = async (batch: ApiStudentImportBatch) => {
+    try {
+      const blob = await admissionsApi.studentImportRowsExport(batch.id)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `student-import-${batch.id}-rows.csv`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      toast.error(errorMessage(error, 'The import rows could not be exported.'))
+    }
+  }
+  const reconcileBatch = async (batch: ApiStudentImportBatch) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const updated = await admissionsApi.reconcileStudentImport(batch.id)
+      setPreview(updated)
+      setBatches((current) => [updated, ...current.filter((item) => item.id !== updated.id)])
+      setReloadKey((key) => key + 1)
+      toast.success('Import batch reconciled from row-level records.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'The import batch could not be reconciled.'))
+    } finally {
+      setBusy(false)
+    }
+  }
   const retryable = (batch: ApiStudentImportBatch) =>
     (batch.status === 'FAILED' || batch.status === 'PARTIALLY_IMPORTED') && batch.failedRows > 0
 
@@ -486,6 +540,10 @@ export function SystemDataOperationsWorkspace() {
         onClick={() => void commitBatch(preview)}>Import {preview.validRows} valid rows</Button>}
       {canWrite && retryable(preview) && <Button type="button" disabled={busy} onClick={() => void commitBatch(preview)}>
         Retry {preview.failedRows} failed rows</Button>}
+      <div className="system-admin-table-actions">
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void downloadRows(preview)}>Export row-level CSV</Button>
+        {canWrite && <Button type="button" variant="ghost" disabled={busy} onClick={() => void reconcileBatch(preview)}>Reconcile counts</Button>}
+      </div>
       {preview.items.some((item) => item.status === 'REJECTED' || item.status === 'FAILED') && <div className="system-import-errors" role="alert">
         <strong>Rows requiring attention</strong>
         <ul>{preview.items.filter((item) => item.status === 'REJECTED' || item.status === 'FAILED').slice(0, 30)
@@ -515,11 +573,25 @@ export function SystemDataOperationsWorkspace() {
               <td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.replace(/_/g, ' ')}</Badge></td>
               <td><div className="system-admin-table-actions">
                 <Button type="button" size="sm" variant="outline" onClick={() => setPreview(batch)}>Review</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadRows(batch)}>Export rows</Button>
                 {canWrite && retryable(batch) && <Button type="button" size="sm" variant="ghost" disabled={busy}
                   onClick={() => void commitBatch(batch)}>Retry</Button>}
               </div></td>
             </tr>)}</tbody>
           </table></div> : <EmptyState title="No import batches" description="Choose a student CSV file above to validate and create the first batch." />}
+    </Card>
+    <Card className="system-admin-panel">
+      <div className="card-header"><div><h2>Import and notification audit timeline</h2>
+        <p>Combined tenant audit events for import and delivery operations.</p></div></div>
+      {timeline.loading ? <ContentSkeleton label="Loading operation audit timeline" />
+        : timeline.error ? <p className="system-admin-error" role="alert">{timeline.error}</p>
+          : timeline.data?.length ? <div className="system-admin-audit-list">{timeline.data.map((event) =>
+            <div key={event.id}>
+              <span><strong>{event.action.replace(/_/g, ' ')}</strong>
+                <small>{event.resource} · {event.resourceId.slice(0, 8)} · {event.actorName}</small></span>
+              <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString()}</time>
+            </div>)}</div>
+            : <EmptyState title="No operation audit events" description="Import previews, commits, retries, and notification actions will appear here." />}
     </Card>
   </div>
 }

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.MediaType;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -54,5 +55,21 @@ public class StudentImportController {
     @PreAuthorize("hasAuthority('student:read')")
     public StudentImportDtos.BatchResponse get(@PathVariable UUID batchId) {
         return importService.get(batchId);
+    }
+
+    @GetMapping(value = "/{batchId}/rows/export", produces = "text/csv")
+    @PreAuthorize("hasAuthority('student:read')")
+    public ResponseEntity<byte[]> exportRows(@PathVariable UUID batchId) {
+        byte[] csv = importService.exportRows(batchId).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+            .header("Content-Disposition", "attachment; filename=\"student-import-" + batchId + "-rows.csv\"")
+            .contentType(MediaType.parseMediaType("text/csv"))
+            .body(csv);
+    }
+
+    @PostMapping("/{batchId}/reconcile")
+    @PreAuthorize("hasAuthority('student:write')")
+    public StudentImportDtos.BatchResponse reconcile(@PathVariable UUID batchId) {
+        return importService.reconcile(batchId);
     }
 }
