@@ -247,6 +247,6 @@ public final class LifecycleDtos {
     ) {}
 
     public record BulkDocumentResponse(
-        String documentType, int evaluatedCount, int generatedCount, int skippedCount
+        String documentType, int evaluatedCount, int generatedCount, int skippedCount, List<String> skippedReasons
     ) {}
 }

@@ -1089,23 +1089,23 @@ public class LifecycleService {
                 throw new IllegalArgumentException("sessionId is required for bulk EXAMINATION_PERMIT generation");
             }
             var res = bulkGenerateExamPermits(request.sessionId());
-            return new LifecycleDtos.BulkDocumentResponse(docType, res.evaluatedCount(), res.generatedCount(), res.ineligibleCount());
+            return new LifecycleDtos.BulkDocumentResponse(docType, res.evaluatedCount(), res.generatedCount(), res.ineligibleCount(), List.of());
         }
         List<Student> activeStudents = students.findByInstitutionId(institutionId).stream()
             .filter(s -> s.getStatus() == StudentStatus.ACTIVE)
             .toList();
         int generated = 0;
-        int skipped = 0;
+        List<String> skippedReasons = new ArrayList<>();
         if ("PROOF_OF_ENROLMENT".equals(docType)) {
             for (Student s : activeStudents) {
                 try {
                     issueProofOfEnrolment(new LifecycleDtos.ProofOfEnrolmentRequest(s.getId(), "Bulk generation"));
                     generated++;
                 } catch (RuntimeException ex) {
-                    skipped++;
+                    skippedReasons.add(s.getStudentNumber() + ": " + ex.getMessage());
                 }
             }
-            return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skipped);
+            return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skippedReasons.size(), skippedReasons);
         }
         if ("REGISTRATION_CONFIRMATION".equals(docType)) {
             if (request.academicPeriodId() == null) {
@@ -1116,10 +1116,10 @@ public class LifecycleService {
                     registerSemester(new LifecycleDtos.SemesterRegistrationRequest(s.getId(), request.academicPeriodId()));
                     generated++;
                 } catch (RuntimeException ex) {
-                    skipped++;
+                    skippedReasons.add(s.getStudentNumber() + ": " + ex.getMessage());
                 }
             }
-            return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skipped);
+            return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skippedReasons.size(), skippedReasons);
         }
         throw new IllegalArgumentException("Unsupported bulk document type: " + request.documentType());
     }

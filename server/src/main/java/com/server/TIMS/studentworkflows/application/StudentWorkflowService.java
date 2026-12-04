@@ -49,6 +49,10 @@ public class StudentWorkflowService {
     private com.server.TIMS.registration.repository.CourseRegistrationRepository courseRegistrations;
     private com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository registrationPeriods;
     private com.server.TIMS.governance.application.OrganisationalScopeService organisationalScope;
+    private com.server.TIMS.finance.repository.InvoiceRepository invoices;
+    private com.server.TIMS.finance.repository.InvoiceLineRepository invoiceLines;
+    private jakarta.persistence.EntityManager entityManager;
+    private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedWorkflowRepos(
@@ -57,13 +61,35 @@ public class StudentWorkflowService {
             com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules,
             com.server.TIMS.registration.repository.CourseRegistrationRepository courseRegistrations,
             com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository registrationPeriods,
-            com.server.TIMS.governance.application.OrganisationalScopeService organisationalScope) {
+            com.server.TIMS.governance.application.OrganisationalScopeService organisationalScope,
+            com.server.TIMS.finance.repository.InvoiceRepository invoices,
+            com.server.TIMS.finance.repository.InvoiceLineRepository invoiceLines,
+            jakarta.persistence.EntityManager entityManager,
+            com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
         this.probationRecords = probationRecords;
         this.profileChangeRequests = profileChangeRequests;
         this.institutionalRules = institutionalRules;
         this.courseRegistrations = courseRegistrations;
         this.registrationPeriods = registrationPeriods;
         this.organisationalScope = organisationalScope;
+        this.invoices = invoices;
+        this.invoiceLines = invoiceLines;
+        this.entityManager = entityManager;
+        this.approvalEngine = approvalEngine;
+    }
+
+    private void trySubmitApprovalEngine(UUID inst, UUID studentId, String entityType, UUID entityId, String title) {
+        if (approvalEngine == null) return;
+        try {
+            UUID unitId = students.findByIdAndInstitutionId(studentId, inst)
+                .flatMap(s -> programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst))
+                .map(Programme::getAcademicUnitId)
+                .orElse(null);
+            approvalEngine.submit(new com.server.TIMS.governance.api.GovernanceDtos.ApprovalSubmitRequest(
+                entityType, entityType, entityId.toString(), unitId, title, title));
+        } catch (RuntimeException ignored) {
+            // Workflow template optional per institution
+        }
     }
 
     private com.server.TIMS.institutionalops.domain.InstitutionalRule currentRule(UUID inst) {
@@ -191,6 +217,8 @@ public class StudentWorkflowService {
             student.getId(), student.getProgrammeId(), req.toProgrammeId(), req.reason().trim());
         entity.assignInstitutionId(inst);
         programmeChanges.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "PROGRAMME_CHANGE", entity.getId(),
+            "Programme change for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_PROGRAMME_CHANGE", "PROGRAMME_CHANGE_REQUEST",
             entity.getId().toString(), student.getStudentNumber());
         return toProgrammeChangeResponse(entity, inst);
@@ -367,6 +395,19 @@ public class StudentWorkflowService {
             req.examType().trim().toUpperCase(), req.attemptNumber(), fee, req.notes());
         entity.assignInstitutionId(inst);
         retakes.save(entity);
+        if (fee != null && fee.compareTo(java.math.BigDecimal.ZERO) > 0 && invoices != null && invoiceLines != null) {
+            String invNo = "INV-RTK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            var inv = new com.server.TIMS.finance.domain.Invoice(
+                invNo, student.getId(), req.academicPeriodId(), "UGX", fee, java.time.LocalDate.now().plusDays(14));
+            inv.assignInstitutionId(inst);
+            inv.post();
+            invoices.save(inv);
+            var line = new com.server.TIMS.finance.domain.InvoiceLine(
+                inv.getId(), entity.getExamType() + " examination fee (" + courseLabel(inst, req.courseUnitId()) + ")",
+                java.math.BigDecimal.ONE, fee, fee);
+            line.assignInstitutionId(inst);
+            invoiceLines.save(line);
+        }
         audit.record(currentActorId(), "REGISTER_RETAKE", "RETAKE_REGISTRATION", entity.getId().toString(), entity.getExamType());
         return toRetakeResponse(entity, inst);
     }
@@ -447,6 +488,23 @@ public class StudentWorkflowService {
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
         entity.decide(status, req.amendedGrade(), req.decisionNotes(), actor);
+        if ("ACCEPTED".equals(status) && req.amendedGrade() != null && !req.amendedGrade().isBlank() && entityManager != null) {
+            List<com.server.TIMS.examinations.domain.CourseResult> matches = entityManager.createQuery(
+                "SELECT r FROM CourseResult r JOIN CourseOffering o ON o.id = r.offeringId "
+                    + "WHERE r.institutionId = :inst AND r.studentId = :sid "
+                    + "AND o.academicPeriodId = :pid AND o.courseUnitId = :cid",
+                com.server.TIMS.examinations.domain.CourseResult.class)
+                .setParameter("inst", inst)
+                .setParameter("sid", entity.getStudentId())
+                .setParameter("pid", entity.getAcademicPeriodId())
+                .setParameter("cid", entity.getCourseUnitId())
+                .getResultList();
+            for (var r : matches) {
+                if (r.getStatus() == com.server.TIMS.examinations.domain.ResultStatus.PUBLISHED) {
+                    r.applyCorrection(r.getTotalScore(), req.amendedGrade().trim(), r.getGradePoints(), r.isPassStatus());
+                }
+            }
+        }
         resultsAppeals.save(entity);
         audit.record(actor, "DECIDE_RESULTS_APPEAL", "RESULTS_APPEAL", id.toString(), status);
         return toResultsAppealResponse(entity, inst);

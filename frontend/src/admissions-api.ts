@@ -3856,7 +3856,7 @@ export type ApiRegistrationPeriod = {
   active: boolean; notes: string | null; createdAt: string
 }
 export type ApiBulkDocumentResult = {
-  documentType: string; evaluatedCount: number; generatedCount: number; skippedCount: number
+  documentType: string; evaluatedCount: number; generatedCount: number; skippedCount: number; skippedReasons?: string[]
 }
 export type ApiProgrammeChangeRequest = {
   id: string; studentId: string; studentLabel: string; fromProgrammeId: string; fromProgrammeLabel: string
