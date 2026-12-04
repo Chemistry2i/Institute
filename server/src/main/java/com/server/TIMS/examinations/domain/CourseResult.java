@@ -12,6 +12,8 @@ public class CourseResult extends InstitutionScopedEntity {
     @Column(name="student_id",nullable=false,length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID studentId;
     @Column(name="grading_scale_id",nullable=false,length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID gradingScaleId;
     @Column(name="total_score",nullable=false,precision=7,scale=3) private BigDecimal totalScore;
+    @Column(name="coursework_mark",precision=7,scale=3) private BigDecimal courseworkMark;
+    @Column(name="exam_mark",precision=7,scale=3) private BigDecimal examMark;
     @Column(nullable=false,length=10) private String grade;
     @Column(name="grade_points",precision=5,scale=3) private BigDecimal gradePoints;
     @Column(name="pass_status",nullable=false) private boolean passStatus;
@@ -29,7 +31,10 @@ public class CourseResult extends InstitutionScopedEntity {
         this.offeringId=offeringId;this.studentId=studentId;this.gradingScaleId=gradingScaleId;this.totalScore=totalScore;this.grade=grade;this.gradePoints=gradePoints;this.passStatus=passStatus;
     }
     public UUID getOfferingId(){return offeringId;} public UUID getStudentId(){return studentId;} public UUID getGradingScaleId(){return gradingScaleId;}
-    public BigDecimal getTotalScore(){return totalScore;} public String getGrade(){return grade;} public BigDecimal getGradePoints(){return gradePoints;}
+    public BigDecimal getTotalScore(){return totalScore;}
+    public BigDecimal getCourseworkMark(){return courseworkMark;}
+    public BigDecimal getExamMark(){return examMark;}
+    public void setComponentMarks(BigDecimal courseworkMark, BigDecimal examMark){this.courseworkMark=courseworkMark;this.examMark=examMark;} public String getGrade(){return grade;} public BigDecimal getGradePoints(){return gradePoints;}
     public boolean isPassStatus(){return passStatus;} public ResultStatus getStatus(){return status;}
     public UUID getModeratedBy(){return moderatedBy;} public LocalDateTime getModeratedAt(){return moderatedAt;}
     public Boolean getModerationApproved(){return moderationApproved;} public String getModerationNote(){return moderationNote;}

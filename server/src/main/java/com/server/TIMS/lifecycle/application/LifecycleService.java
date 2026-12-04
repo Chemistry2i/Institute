@@ -38,6 +38,7 @@ import com.server.TIMS.lifecycle.repository.InstitutionClearancePolicyRepository
 import com.server.TIMS.lifecycle.repository.PaymentPlanInstalmentRepository;
 import com.server.TIMS.lifecycle.repository.ProofOfEnrolmentRecordRepository;
 import com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository;
+import com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository;
 import com.server.TIMS.lifecycle.repository.StudentFeeAssessmentRepository;
 import com.server.TIMS.lifecycle.repository.StudentPaymentPlanRepository;
 import com.server.TIMS.lifecycle.repository.StudentSemesterRegistrationRepository;

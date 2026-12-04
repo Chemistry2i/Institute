@@ -87,7 +87,8 @@ public class StudentAcademicSelfService {
                 AcademicPeriod period = periods.findByIdAndInstitutionId(offering.getAcademicPeriodId(), institutionId)
                     .orElseThrow(() -> new IllegalStateException("Published result academic period is unavailable"));
                 return new StudentAcademicDtos.PublishedResult(result.id(), course.getCode(), course.getTitle(),
-                    period.getAcademicYear(), period.getSemester().name(), result.totalScore(), result.grade(),
+                    period.getAcademicYear(), period.getSemester().name(),
+                    result.courseworkMark(), result.examMark(), result.totalScore(), result.grade(),
                     result.gradePoints(), result.passStatus());
             }).toList();
         return new StudentAcademicDtos.TranscriptResponse(transcript.studentId(), transcript.gpa(),

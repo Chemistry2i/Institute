@@ -11,7 +11,8 @@ public final class ExaminationDtos {
     public record MarkResponse(UUID id,UUID componentId,UUID studentId,BigDecimal score,MarkStatus status){}
     public record AssignedStudentResponse(UUID id,String studentNumber,String firstName,String lastName){}
     public record ResultRequest(@NotNull UUID offeringId,@NotNull UUID studentId,@NotNull UUID gradingScaleId){}
-    public record ResultResponse(UUID id,UUID offeringId,UUID studentId,UUID gradingScaleId,BigDecimal totalScore,
+    public record ResultResponse(UUID id,UUID offeringId,UUID studentId,UUID gradingScaleId,
+                                 BigDecimal courseworkMark,BigDecimal examMark,BigDecimal totalScore,
                                  String grade,BigDecimal gradePoints,boolean passStatus,ResultStatus status,
                                  UUID moderatedBy,java.time.LocalDateTime moderatedAt,Boolean moderationApproved,String moderationNote,
                                  UUID approvedBy,java.time.LocalDateTime approvedAt,String approvalNote){}

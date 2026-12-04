@@ -108,21 +108,32 @@ public class ExaminationService {
   if(componentRows.isEmpty())throw new IllegalArgumentException("No assessment components configured");
   BigDecimal componentWeight=componentRows.stream().map(AssessmentComponent::getWeight).reduce(BigDecimal.ZERO,BigDecimal::add);
   if(componentWeight.compareTo(new BigDecimal("100"))!=0)throw new IllegalArgumentException("Assessment weights must total 100%");
-  BigDecimal total=BigDecimal.ZERO;
+  BigDecimal courseworkTotal=BigDecimal.ZERO;
+  BigDecimal examTotal=BigDecimal.ZERO;
   for(AssessmentComponent component:componentRows){
    AssessmentMark mark=marks.findByInstitutionIdAndComponentIdAndStudentId(institution,component.getId(),request.studentId()).orElseThrow(()->new IllegalArgumentException("Missing mark for "+component.getName()));
    if(mark.getStatus()!=MarkStatus.SUBMITTED&&mark.getStatus()!=MarkStatus.APPROVED)throw new IllegalArgumentException("All marks must be submitted before calculation");
    BigDecimal normalized=mark.getScore().divide(component.getMaximumScore(),12,RoundingMode.HALF_UP).multiply(new BigDecimal("100"));
-   total=total.add(normalized.multiply(component.getWeight()).divide(new BigDecimal("100"),6,RoundingMode.HALF_UP));
+   BigDecimal weighted=normalized.multiply(component.getWeight()).divide(new BigDecimal("100"),6,RoundingMode.HALF_UP);
+   String label=(component.getCode()+" "+component.getName()).toUpperCase(Locale.ROOT);
+   if((label.contains("EXAM")||label.contains("FINAL"))&&!label.contains("COURSEWORK")&&!label.contains("MID")){
+    examTotal=examTotal.add(weighted);
+   }else{
+    courseworkTotal=courseworkTotal.add(weighted);
+   }
   }
-  total=total.setScale(3,RoundingMode.HALF_UP);
+  courseworkTotal=courseworkTotal.setScale(3,RoundingMode.HALF_UP);
+  examTotal=examTotal.setScale(3,RoundingMode.HALF_UP);
+  BigDecimal total=courseworkTotal.add(examTotal).setScale(3,RoundingMode.HALF_UP);
   if(total.compareTo(scale.getMinimumScore())<0||total.compareTo(scale.getMaximumScore())>0)throw new IllegalArgumentException("Calculated result is outside grading scale range");
   final UUID gradingScaleId=scale.getId();
   final BigDecimal calculatedTotal=total;
   GradeBand band=bands.findAllByInstitutionIdAndGradingScaleId(institution,gradingScaleId).stream().filter(row->calculatedTotal.compareTo(row.getMinimumScore())>=0&&calculatedTotal.compareTo(row.getMaximumScore())<=0).findFirst().orElseThrow(()->new IllegalArgumentException("No grade band matches the calculated score"));
   CourseResult row=results.findByInstitutionIdAndOfferingIdAndStudentId(institution,request.offeringId(),request.studentId()).orElse(null);
   if(row!=null){throw new IllegalArgumentException("A course result already exists; use the correction workflow");}
-  row=new CourseResult(request.offeringId(),request.studentId(),scale.getId(),total,band.getGrade(),band.getGradePoints(),band.isPassGrade());row.assignInstitutionId(institution);results.save(row);
+  row=new CourseResult(request.offeringId(),request.studentId(),scale.getId(),total,band.getGrade(),band.getGradePoints(),band.isPassGrade());
+  row.setComponentMarks(courseworkTotal,examTotal);
+  row.assignInstitutionId(institution);results.save(row);
   audit.record(null,"CALCULATE","COURSE_RESULT",row.getId().toString(),"Course result calculated using grading scale "+scale.getCode());return result(row);
  }
  @Transactional public ExaminationDtos.ResultResponse submitResult(UUID id){
@@ -206,7 +217,7 @@ public class ExaminationService {
  private CourseResult resultRequired(UUID id,UUID institution){return results.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Course result not found"));}
  private ExaminationDtos.ComponentResponse component(AssessmentComponent r){return new ExaminationDtos.ComponentResponse(r.getId(),r.getOfferingId(),r.getCode(),r.getName(),r.getWeight(),r.getMaximumScore(),r.getStatus());}
  private ExaminationDtos.MarkResponse mark(AssessmentMark r){return new ExaminationDtos.MarkResponse(r.getId(),r.getComponentId(),r.getStudentId(),r.getScore(),r.getStatus());}
- private ExaminationDtos.ResultResponse result(CourseResult r){return new ExaminationDtos.ResultResponse(r.getId(),r.getOfferingId(),r.getStudentId(),r.getGradingScaleId(),r.getTotalScore(),r.getGrade(),r.getGradePoints(),r.isPassStatus(),r.getStatus(),r.getModeratedBy(),r.getModeratedAt(),r.getModerationApproved(),r.getModerationNote(),r.getApprovedBy(),r.getApprovedAt(),r.getApprovalNote());}
+ private ExaminationDtos.ResultResponse result(CourseResult r){return new ExaminationDtos.ResultResponse(r.getId(),r.getOfferingId(),r.getStudentId(),r.getGradingScaleId(),r.getCourseworkMark(),r.getExamMark(),r.getTotalScore(),r.getGrade(),r.getGradePoints(),r.isPassStatus(),r.getStatus(),r.getModeratedBy(),r.getModeratedAt(),r.getModerationApproved(),r.getModerationNote(),r.getApprovedBy(),r.getApprovedAt(),r.getApprovalNote());}
  private ExaminationDtos.CorrectionResponse correction(ResultCorrection r){return new ExaminationDtos.CorrectionResponse(r.getId(),r.getCourseResultId(),r.getReason(),r.getPreviousTotal(),r.getNewTotal(),r.getStatus(),r.getReviewedBy(),r.getReviewedAt(),r.getReviewNote());}
  private UUID actorId(){
   Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();
