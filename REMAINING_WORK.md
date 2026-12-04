@@ -278,7 +278,7 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 - [ ] Provider secrets and webhook configuration
 - [ ] Idempotent provider event processing
 - [ ] Card-data exclusion and PCI threat-model review
-- [ ] Finance report reconciliation endpoints
+- [x] Finance report reconciliation endpoints
 
 ### Cross-cutting production controls
 
