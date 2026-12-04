@@ -16,9 +16,13 @@ public class FinanceAdjustment extends InstitutionScopedEntity {
  @Column(name="idempotency_key",nullable=false,length=100) private String idempotencyKey;
  @Enumerated(EnumType.STRING) @Column(nullable=false,length=20) private AdjustmentStatus status=AdjustmentStatus.PENDING;
  @Column(name="reviewed_at") private LocalDateTime reviewedAt;
+ @Column(name="reviewed_by",length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID reviewedBy;
+ @Column(name="decision_note",length=500) private String decisionNote;
  protected FinanceAdjustment(){}
  public FinanceAdjustment(UUID studentId,String currency,BigDecimal amount,AdjustmentType type,String reason,String key){this.studentId=studentId;this.currency=currency;this.amount=amount;this.adjustmentType=type;this.reason=reason;this.idempotencyKey=key;}
  public UUID getStudentId(){return studentId;} public String getCurrency(){return currency;} public BigDecimal getAmount(){return amount;} public AdjustmentType getAdjustmentType(){return adjustmentType;} public String getReason(){return reason;} public String getIdempotencyKey(){return idempotencyKey;} public AdjustmentStatus getStatus(){return status;}
- public void approve(){if(status!=AdjustmentStatus.PENDING)throw new IllegalArgumentException("Adjustment is not pending");status=AdjustmentStatus.APPROVED;reviewedAt=LocalDateTime.now();}
- public void reject(){if(status!=AdjustmentStatus.PENDING)throw new IllegalArgumentException("Adjustment is not pending");status=AdjustmentStatus.REJECTED;reviewedAt=LocalDateTime.now();}
+ public UUID getReviewedBy(){return reviewedBy;} public LocalDateTime getReviewedAt(){return reviewedAt;} public String getDecisionNote(){return decisionNote;}
+ public void approve(UUID reviewer,String note){decide(reviewer,note,AdjustmentStatus.APPROVED);}
+ public void reject(UUID reviewer,String note){decide(reviewer,note,AdjustmentStatus.REJECTED);}
+ private void decide(UUID reviewer,String note,AdjustmentStatus outcome){if(status!=AdjustmentStatus.PENDING)throw new IllegalArgumentException("Adjustment is not pending");status=outcome;reviewedBy=reviewer;reviewedAt=LocalDateTime.now();decisionNote=note;}
 }

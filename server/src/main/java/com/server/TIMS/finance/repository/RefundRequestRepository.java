@@ -4,5 +4,6 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest,UUI
  Optional<RefundRequest> findByInstitutionIdAndIdempotencyKey(UUID institutionId,String key);
  Optional<RefundRequest> findByIdAndInstitutionId(UUID id,UUID institutionId);
  List<RefundRequest> findAllByInstitutionIdAndStatus(UUID institutionId,RefundStatus status);
+ List<RefundRequest> findAllByInstitutionId(UUID institutionId);
  long countByInstitutionIdAndStatus(UUID institutionId,RefundStatus status);
 }

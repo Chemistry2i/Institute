@@ -9,8 +9,10 @@ import com.server.TIMS.examinations.api.ExaminationDtos;
 import com.server.TIMS.examinations.domain.*;
 import com.server.TIMS.examinations.repository.*;
 import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.teaching.repository.CourseOfferingRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.*;
@@ -113,11 +115,14 @@ public class ExaminationService {
  }
  @Transactional public ExaminationDtos.ResultResponse moderate(UUID id,ExaminationDtos.ModerationDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
-  if(!decision.approved()){audit.record(null,"REJECT_MODERATION","COURSE_RESULT",id.toString(),"Course result returned from moderation");return result(row);}
-  row.moderate();audit.record(null,"MODERATE","COURSE_RESULT",id.toString(),"Course result moderated");return result(row);
+  row.moderate(actorId(),decision.note().trim(),decision.approved());
+  audit.record(actorId(),decision.approved()?"MODERATE":"RETURN_MODERATION","COURSE_RESULT",id.toString(),
+   "Course result moderation decision: "+decision.note().trim());return result(row);
  }
- @Transactional public ExaminationDtos.ResultResponse approve(UUID id){
-  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);row.approve();audit.record(null,"APPROVE","COURSE_RESULT",id.toString(),"Course result approved");return result(row);
+ @Transactional public ExaminationDtos.ResultResponse approve(UUID id,ExaminationDtos.ApprovalDecision decision){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  row.approve(actorId(),decision.note().trim());
+  audit.record(actorId(),"APPROVE","COURSE_RESULT",id.toString(),"Course result approved: "+decision.note().trim());return result(row);
  }
  @Transactional public ExaminationDtos.ResultResponse publish(UUID id){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);row.publish();audit.record(null,"PUBLISH","COURSE_RESULT",id.toString(),"Course result published");return result(row);
@@ -136,18 +141,25 @@ public class ExaminationService {
   ResultCorrection correction=new ResultCorrection(row.getId(),request.reason().trim(),row.getTotalScore(),request.newTotal());correction.assignInstitutionId(institution);corrections.save(correction);
   audit.record(null,"REQUEST_CORRECTION","COURSE_RESULT",row.getId().toString(),"Published result correction requested");return correction(correction);
  }
- @Transactional(readOnly=true) public List<ExaminationDtos.CorrectionResponse> pendingCorrections(){UUID institution=TenantContext.requireInstitutionId();return corrections.findAllByInstitutionIdAndStatus(institution,CorrectionStatus.PENDING).stream().map(this::correction).toList();}
- @Transactional public ExaminationDtos.CorrectionResponse decideCorrection(UUID id,boolean approved){
+ @Transactional(readOnly=true) public List<ExaminationDtos.CorrectionResponse> pendingCorrections(){UUID institution=TenantContext.requireInstitutionId();return corrections.findAllByInstitutionId(institution).stream().map(this::correction).toList();}
+ @Transactional public ExaminationDtos.CorrectionResponse decideCorrection(UUID id,ExaminationDtos.CorrectionDecision decision){
   UUID institution=TenantContext.requireInstitutionId();ResultCorrection correction=corrections.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Correction not found"));
-  if(approved){CourseResult row=resultRequired(correction.getCourseResultId(),institution);GradingScale scale=scales.findByIdAndInstitutionId(row.getGradingScaleId(),institution).orElseThrow(()->new IllegalArgumentException("Grading scale not found"));
+  UUID reviewer=actorId();
+  if(decision.approved()){CourseResult row=resultRequired(correction.getCourseResultId(),institution);GradingScale scale=scales.findByIdAndInstitutionId(row.getGradingScaleId(),institution).orElseThrow(()->new IllegalArgumentException("Grading scale not found"));
    GradeBand band=bands.findAllByInstitutionIdAndGradingScaleId(institution,scale.getId()).stream().filter(r->correction.getNewTotal().compareTo(r.getMinimumScore())>=0&&correction.getNewTotal().compareTo(r.getMaximumScore())<=0).findFirst().orElseThrow(()->new IllegalArgumentException("Corrected score is outside a grade band"));
-   row.applyCorrection(correction.getNewTotal(),band.getGrade(),band.getGradePoints(),band.isPassGrade());correction.approve();}
-  else correction.reject();
-  audit.record(null,approved?"APPROVE_CORRECTION":"REJECT_CORRECTION","COURSE_RESULT",correction.getCourseResultId().toString(),"Published result correction reviewed");return correction(correction);
+   row.applyCorrection(correction.getNewTotal(),band.getGrade(),band.getGradePoints(),band.isPassGrade());correction.approve(reviewer,decision.note().trim());}
+  else correction.reject(reviewer,decision.note().trim());
+  audit.record(reviewer,decision.approved()?"APPROVE_CORRECTION":"REJECT_CORRECTION","COURSE_RESULT",correction.getCourseResultId().toString(),
+   "Published result correction reviewed: "+decision.note().trim());return correction(correction);
  }
  private CourseResult resultRequired(UUID id,UUID institution){return results.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Course result not found"));}
  private ExaminationDtos.ComponentResponse component(AssessmentComponent r){return new ExaminationDtos.ComponentResponse(r.getId(),r.getOfferingId(),r.getCode(),r.getName(),r.getWeight(),r.getMaximumScore(),r.getStatus());}
  private ExaminationDtos.MarkResponse mark(AssessmentMark r){return new ExaminationDtos.MarkResponse(r.getId(),r.getComponentId(),r.getStudentId(),r.getScore(),r.getStatus());}
- private ExaminationDtos.ResultResponse result(CourseResult r){return new ExaminationDtos.ResultResponse(r.getId(),r.getOfferingId(),r.getStudentId(),r.getGradingScaleId(),r.getTotalScore(),r.getGrade(),r.getGradePoints(),r.isPassStatus(),r.getStatus());}
- private ExaminationDtos.CorrectionResponse correction(ResultCorrection r){return new ExaminationDtos.CorrectionResponse(r.getId(),r.getCourseResultId(),r.getReason(),r.getPreviousTotal(),r.getNewTotal(),r.getStatus());}
+ private ExaminationDtos.ResultResponse result(CourseResult r){return new ExaminationDtos.ResultResponse(r.getId(),r.getOfferingId(),r.getStudentId(),r.getGradingScaleId(),r.getTotalScore(),r.getGrade(),r.getGradePoints(),r.isPassStatus(),r.getStatus(),r.getModeratedBy(),r.getModeratedAt(),r.getModerationApproved(),r.getModerationNote(),r.getApprovedBy(),r.getApprovedAt(),r.getApprovalNote());}
+ private ExaminationDtos.CorrectionResponse correction(ResultCorrection r){return new ExaminationDtos.CorrectionResponse(r.getId(),r.getCourseResultId(),r.getReason(),r.getPreviousTotal(),r.getNewTotal(),r.getStatus(),r.getReviewedBy(),r.getReviewedAt(),r.getReviewNote());}
+ private UUID actorId(){
+  Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+  if(principal instanceof TenantUserDetails user)return user.getUserId();
+  throw new IllegalStateException("Authenticated examination reviewer is required");
+ }
 }

@@ -1,0 +1,48 @@
+# TIMS UI/UX Audit Implementation Tracker
+
+This tracker follows the page-by-page audit. Mark work complete only after the relevant workflow uses authoritative server data, exposes appropriate permissions and loading/empty/error states, and has been reviewed. Per the current instruction, do not run backend or frontend builds/tests.
+
+## P0 — Data trust and workflow correctness
+
+- [x] Replace fabricated module-overview charts, KPI cards, and demo-store queue counts with tenant-scoped generic operational summaries where available; show explicit unavailable states for unsupported modules. This does not substitute for full domain aggregates.
+- [x] Ensure declared admissions, student, and academic routes use live dedicated components; redirect unmatched subroutes instead of showing browser-only generic preview records.
+- [x] Confirm the active student directory uses server-side search, status filtering, sorting, pagination, and counts; improve its additional filters under P1.
+- [x] Give registration, timetable, attendance, and examination subroutes distinct live workflows; redirect unsupported paths and label missing queue/report APIs instead of implying unsupported functionality.
+- [x] Replace UUID/manual-ID entry with searchable, human-readable entity selectors in registration, attendance, examinations, finance, curriculum, and scheduling. Finance uses minimal tenant-scoped lookup endpoints guarded by `finance:read`.
+- [x] Capture required decision reasons and show reviewer, timestamp, outcome, and next step for moderation, corrections, attendance, and finance approvals.
+
+## P1 — List management controls
+
+- [ ] Standardize search, filters, sorting, server pagination, page-size selection, total/matching counts, empty states, and filtered-export scope across live lists.
+- [ ] Admissions: make controls and counts consistent across intake planning, application review, offers, clearance, and matriculation.
+- [x] Students: add server-side programme, campus, and admission-year filters to the live directory.
+- [ ] Academic structure: add list controls and replace comma-separated IDs/text input with searchable selectors in curricula and grading.
+- [ ] Registration, attendance, timetable, and examinations: add workflow-specific filters, counts, pagination, and actionable queue views.
+- [ ] Finance: add search, status/date/currency filters, counts, sorting, and pagination to invoices, payments, allocations, adjustments, refunds, and reconciliation.
+- [ ] Library: complete reservation/loan queue controls and keep catalogue, circulation, and clearance controls consistent.
+- [ ] Staff: add unit, employment type/status, and role filters; clarify counts in leave, workload, and import-history queues.
+- [ ] Reports: add record-level drill-down and make schedule delivery/run status and recovery actions discoverable.
+- [ ] Users and roles: expose configurable page size, account status/role filters, counts, and approval-queue filters.
+- [ ] Security: filter events by time, type/outcome, and account.
+
+## P2 — Accessibility, responsive behavior, and configuration clarity
+
+- [ ] Improve mobile table usability by prioritizing identity/status/actions or presenting compact cards for key queues.
+- [ ] Make list counts and export scope explicit: current page, selected rows, or all filtered results.
+- [ ] Clearly distinguish server-persisted settings from browser-local preferences, drafts, and previews; label disconnected actions.
+- [ ] Keep tenant-locked report scope explicit and avoid presenting it as a selectable institution filter.
+- [ ] Review keyboard interaction, focus order, live announcements, and recovery paths across operational dialogs and tables.
+
+## P3 — Documentation and acceptance
+
+- [ ] Reconcile `REMAINING_WORK.md` completion checkboxes with deferred work and the suggested implementation order.
+- [ ] Review each completed workflow against its route label, permissions, source of truth, loading/error/empty states, and responsive layout.
+- [ ] Run builds/tests only when explicitly requested.
+
+## Current work
+
+- [x] P0.1 — Remove fabricated module overview analytics/KPIs and connect tenant-scoped generic operational summaries where available; show explicit unavailable states for unsupported modules.
+- [x] P0.2 — Ensure declared admissions, student, and academic routes use live dedicated components; redirect unmatched subroutes instead of showing browser-only generic preview records.
+- [x] P1 Students — Add tenant-safe server-side programme, campus, and admission-year filters.
+- [x] P0.4 — Replace manual UUID fields with searchable student/entity selectors, searchable curriculum course selection, and finance-authorized tenant-scoped lookup APIs.
+- [x] P0.5 — Capture required moderation/correction/attendance/finance decision reasons, authenticated reviewer IDs, timestamps, outcomes, persisted history, and next-step messaging.

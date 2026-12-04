@@ -20,6 +20,7 @@ public final class TeachingDtos {
     public record AttendanceResponse(UUID id,UUID teachingSessionId,UUID studentId,AttendanceStatus status){}
     public record CorrectionRequest(@NotNull UUID attendanceRecordId,@NotNull AttendanceStatus requestedStatus,
                                     @NotBlank @Size(max=500) String reason){}
-    public record CorrectionResponse(UUID id,UUID attendanceRecordId,AttendanceStatus requestedStatus,String reason,CorrectionStatus status){}
-    public record CorrectionDecision(@Size(max=500) String note,@NotNull Boolean approved){}
+    public record CorrectionResponse(UUID id,UUID attendanceRecordId,AttendanceStatus requestedStatus,String reason,
+                                     CorrectionStatus status,UUID reviewedBy,java.time.LocalDateTime reviewedAt,String reviewNote){}
+    public record CorrectionDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
 }

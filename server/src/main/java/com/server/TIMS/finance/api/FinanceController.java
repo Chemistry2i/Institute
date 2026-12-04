@@ -17,10 +17,16 @@ public class FinanceController {
     public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){return service.feeSchedules();}
     @GetMapping("/dashboard-summary") @PreAuthorize("hasAuthority('finance:read')")
     public FinanceDtos.DashboardSummaryResponse dashboardSummary(){return service.dashboardSummary();}
+    @GetMapping("/academic-periods") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.AcademicPeriodLookupResponse> academicPeriods(){return service.academicPeriodLookups();}
+    @GetMapping("/programmes") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.ProgrammeLookupResponse> programmes(){return service.programmeLookups();}
     @PostMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.FeeScheduleResponse createFeeSchedule(@Valid @RequestBody FinanceDtos.FeeScheduleRequest request){return service.createFeeSchedule(request);}
     @GetMapping("/invoices") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.InvoiceResponse> invoices(@RequestParam(required=false) UUID studentId){return service.invoices(studentId);}
+    @GetMapping("/students/search") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.StudentLookupResponse> searchStudents(@RequestParam String query){return service.searchStudents(query);}
     @PostMapping("/invoices") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.InvoiceResponse createInvoice(@Valid @RequestBody FinanceDtos.CreateInvoiceRequest request){return service.createInvoice(request);}
     @PostMapping("/invoices/{id}/post") @PreAuthorize("hasAuthority('finance:write')")
@@ -39,14 +45,18 @@ public class FinanceController {
     public FinanceDtos.AdjustmentResponse adjustment(@Valid @RequestBody FinanceDtos.AdjustmentRequest request){return service.postAdjustment(request);}
     @GetMapping("/adjustments/pending") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.AdjustmentResponse> pendingAdjustments(){return service.pendingAdjustments();}
+    @GetMapping("/adjustments") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.AdjustmentResponse> adjustments(){return service.adjustments();}
     @PostMapping("/adjustments/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
-    public FinanceDtos.AdjustmentResponse decideAdjustment(@PathVariable UUID id,@RequestParam boolean approved){return service.decideAdjustment(id,approved);}
+    public FinanceDtos.AdjustmentResponse decideAdjustment(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.AdjustmentDecision decision){return service.decideAdjustment(id,decision);}
     @PostMapping("/refunds") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.RefundResponse requestRefund(@Valid @RequestBody FinanceDtos.RefundRequestDto request){return service.requestRefund(request);}
     @GetMapping("/refunds/pending") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.RefundResponse> pendingRefunds(){return service.pendingRefunds();}
+    @GetMapping("/refunds") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.RefundResponse> refunds(){return service.refunds();}
     @PostMapping("/refunds/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
-    public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@RequestParam boolean approved){return service.decideRefund(id,approved);}
+    public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundDecision decision){return service.decideRefund(id,decision);}
     @PostMapping("/reconciliation/import") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.ReconciliationBatchResponse importReconciliation(@Valid @RequestBody FinanceDtos.ReconciliationImportRequest request){return service.importReconciliation(request);}
 }

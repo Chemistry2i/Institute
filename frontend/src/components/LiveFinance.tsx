@@ -5,8 +5,28 @@ import { CreditCard, RotateCcw } from 'lucide-react'
 import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInvoice, type ApiPayment, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableSkeleton } from './ui'
+import { EntitySearchSelect, StudentSearchSelect as BaseStudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 
 const currencyInput = (form: FormData, key: string) => String(form.get(key)).trim().toUpperCase()
+
+function StudentSearchSelect({ label, name, onSelect, selectedStudent, required, placeholder }: {
+  label: string
+  name: string
+  onSelect?: (student: StudentSearchOption | null) => void
+  selectedStudent?: StudentSearchOption | null
+  required?: boolean
+  placeholder?: string
+}) {
+  return <BaseStudentSearchSelect
+    label={label}
+    name={name}
+    onSelect={onSelect}
+    selectedStudent={selectedStudent}
+    required={required}
+    placeholder={placeholder ?? 'Search by student name or number'}
+    lookup={admissionsApi.financeStudentLookup}
+  />
+}
 
 export function LiveFinance({ path }: { path: string }) {
   const { can } = useAppContext()
@@ -17,11 +37,21 @@ export function LiveFinance({ path }: { path: string }) {
   const [invoices,setInvoices]=useState<ApiInvoice[]>([])
   const [refunds,setRefunds]=useState<ApiRefund[]>([])
   const [adjustments,setAdjustments]=useState<ApiAdjustment[]>([])
-  const [studentId,setStudentId]=useState('')
   const [statement,setStatement]=useState<ApiAccountStatement|null>(null)
   const [payments,setPayments]=useState<ApiPayment[]>([])
   const [activePaymentId,setActivePaymentId]=useState('')
+  const [allocationStudentId,setAllocationStudentId]=useState('')
+  const [paymentStudent,setPaymentStudent]=useState<StudentSearchOption|null>(null)
+  const [allocationStudent,setAllocationStudent]=useState<StudentSearchOption|null>(null)
+  const [allocationPayments,setAllocationPayments]=useState<ApiPayment[]>([])
+  const [allocationLookupVersion,setAllocationLookupVersion]=useState(0)
+  const [periods,setPeriods]=useState<Awaited<ReturnType<typeof admissionsApi.financeAcademicPeriods>>>([])
+  const [programmes,setProgrammes]=useState<Awaited<ReturnType<typeof admissionsApi.financeProgrammes>>>([])
+  const [reconciliationRows,setReconciliationRows]=useState<number[]>([0])
+  const [nextReconciliationRow,setNextReconciliationRow]=useState(1)
   const [batch,setBatch]=useState<ApiReconciliationBatch|null>(null)
+  const [refundDecisionNote,setRefundDecisionNote]=useState('')
+  const [adjustmentDecisionNote,setAdjustmentDecisionNote]=useState('')
 
   useEffect(()=>{
     let active=true
@@ -29,10 +59,16 @@ export function LiveFinance({ path }: { path: string }) {
     void (async()=>{
       try{
         if(path==='/finance'||path==='/finance/billing'){
-          const [feeRows,invoiceRows,refundRows]=await Promise.all([admissionsApi.financeFeeSchedules(),admissionsApi.financeInvoices(),admissionsApi.pendingFinanceRefunds()])
-          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows)}
+          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows]=await Promise.all([
+            admissionsApi.financeFeeSchedules(),
+            admissionsApi.financeInvoices(),
+            admissionsApi.pendingFinanceRefunds(),
+            path==='/finance/billing'?admissionsApi.financeAcademicPeriods():Promise.resolve([]),
+            path==='/finance/billing'?admissionsApi.financeProgrammes():Promise.resolve([]),
+          ])
+          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows)}
         }else if(path==='/finance/refunds'){
-          const [refundRows,adjustmentRows]=await Promise.all([admissionsApi.pendingFinanceRefunds(),admissionsApi.pendingFinanceAdjustments()])
+          const [refundRows,adjustmentRows]=await Promise.all([admissionsApi.financeRefunds(),admissionsApi.financeAdjustments()])
           if(active){setRefunds(refundRows);setAdjustments(adjustmentRows)}
         }else if(path==='/finance/accounts'||path==='/finance/reconciliation'){
           const invoiceRows=await admissionsApi.financeInvoices()
@@ -43,6 +79,16 @@ export function LiveFinance({ path }: { path: string }) {
     })()
     return()=>{active=false}
   },[path,refreshKey])
+
+  useEffect(()=>{
+    let active=true
+    setAllocationPayments([])
+    if(!allocationStudentId)return()=>{active=false}
+    void admissionsApi.financePayments(allocationStudentId)
+      .then(rows=>{if(active)setAllocationPayments(rows)})
+      .catch(reason=>{if(active)toast.error(reason instanceof Error?reason.message:'Student payments could not be loaded')})
+    return()=>{active=false}
+  },[allocationStudentId,allocationLookupVersion])
 
   if(!can('finance.view'))return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to finance records.</p></Card>
   const refresh=()=>setRefreshKey(value=>value+1)
@@ -68,17 +114,17 @@ export function LiveFinance({ path }: { path: string }) {
     try{
       const sponsorEmail=String(form.get('sponsorEmail')).trim()
       const payment=await admissionsApi.recordFinancePayment({paymentReference:String(form.get('paymentReference')).trim(),idempotencyKey:String(form.get('idempotencyKey')).trim(),studentId:String(form.get('studentId')).trim(),currency:currencyInput(form,'currency'),amount:Number(form.get('amount')),paymentMethod:String(form.get('paymentMethod')),sponsorEmail:sponsorEmail||undefined})
-      setActivePaymentId(payment.id);setStudentId(payment.studentId);toast.success('Payment receipt recorded; funds remain unapplied until allocated');refresh()
+      setAllocationStudent(paymentStudent);setAllocationStudentId(payment.studentId);setActivePaymentId(payment.id);setAllocationLookupVersion(value=>value+1);toast.success('Payment receipt recorded; funds remain unapplied until allocated');refresh()
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Payment could not be recorded')}
   }
   const allocate=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget);const id=String(form.get('paymentId')).trim()
-    try{const payment=await admissionsApi.allocateFinancePayment(id,String(form.get('invoiceId')),Number(form.get('amount')));setActivePaymentId(payment.id);toast.success('Payment allocation posted');refresh()}
+    try{const payment=await admissionsApi.allocateFinancePayment(id,String(form.get('invoiceId')),Number(form.get('amount')));setActivePaymentId(payment.unappliedAmount>0?payment.id:'');setAllocationLookupVersion(value=>value+1);toast.success('Payment allocation posted');refresh()}
     catch(reason){toast.error(reason instanceof Error?reason.message:'Payment could not be allocated')}
   }
   const loadStatement=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget);const id=String(form.get('studentId')).trim();const currency=currencyInput(form,'currency')
-    try{const [account,paymentRows]=await Promise.all([admissionsApi.financeStatement(id,currency),admissionsApi.financePayments(id)]);setStudentId(id);setStatement(account);setPayments(paymentRows)}
+    try{const [account,paymentRows]=await Promise.all([admissionsApi.financeStatement(id,currency),admissionsApi.financePayments(id)]);setStatement(account);setPayments(paymentRows)}
     catch(reason){toast.error(reason instanceof Error?reason.message:'Student statement could not be loaded')}
   }
   const refund=async(event:FormEvent<HTMLFormElement>)=>{
@@ -91,8 +137,14 @@ export function LiveFinance({ path }: { path: string }) {
     try{await admissionsApi.createFinanceAdjustment({studentId:String(form.get('studentId')).trim(),currency:currencyInput(form,'currency'),amount:Number(form.get('amount')),type:String(form.get('type')) as 'CREDIT'|'DEBIT',reason:String(form.get('reason')).trim(),idempotencyKey:String(form.get('idempotencyKey')).trim()});toast.success('Adjustment submitted for approval');refresh()}
     catch(reason){toast.error(reason instanceof Error?reason.message:'Adjustment could not be submitted')}
   }
-  const decideRefund=async(id:string,approved:boolean)=>{try{await admissionsApi.decideFinanceRefund(id,approved);toast.success(approved?'Refund approved':'Refund rejected');refresh()}catch(reason){toast.error(reason instanceof Error?reason.message:'Refund decision failed')}}
-  const decideAdjustment=async(id:string,approved:boolean)=>{try{await admissionsApi.decideFinanceAdjustment(id,approved);toast.success(approved?'Adjustment approved and posted':'Adjustment rejected');refresh()}catch(reason){toast.error(reason instanceof Error?reason.message:'Adjustment decision failed')}}
+  const decideRefund=async(id:string,approved:boolean)=>{
+    if(!refundDecisionNote.trim()){toast.error('Enter a refund decision reason');return}
+    try{await admissionsApi.decideFinanceRefund(id,approved,refundDecisionNote.trim());toast.success(approved?'Refund approved':'Refund rejected');setRefundDecisionNote('');refresh()}catch(reason){toast.error(reason instanceof Error?reason.message:'Refund decision failed')}
+  }
+  const decideAdjustment=async(id:string,approved:boolean)=>{
+    if(!adjustmentDecisionNote.trim()){toast.error('Enter an adjustment decision reason');return}
+    try{await admissionsApi.decideFinanceAdjustment(id,approved,adjustmentDecisionNote.trim());toast.success(approved?'Adjustment approved and posted':'Adjustment rejected');setAdjustmentDecisionNote('');refresh()}catch(reason){toast.error(reason instanceof Error?reason.message:'Adjustment decision failed')}
+  }
   const reversePayment=async(payment:ApiPayment)=>{
     const reason=window.prompt(`Reverse unapplied payment ${payment.paymentReference}. Enter the reason:`)?.trim()
     if(!reason)return
@@ -102,7 +154,14 @@ export function LiveFinance({ path }: { path: string }) {
   const importReconciliation=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
     try{
-      const transactions=JSON.parse(String(form.get('transactions'))) as Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string;sponsorEmail?:string}>
+      const transactions=reconciliationRows.map((key)=>({
+        externalReference:String(form.get(`externalReference-${key}`)).trim(),
+        studentId:String(form.get(`studentId-${key}`)).trim(),
+        invoiceNumber:String(form.get(`invoiceNumber-${key}`)).trim()||undefined,
+        amount:Number(form.get(`amount-${key}`)),
+        paymentMethod:String(form.get(`paymentMethod-${key}`)),
+        sponsorEmail:String(form.get(`sponsorEmail-${key}`)).trim()||undefined,
+      }))
       const result=await admissionsApi.importFinanceReconciliation({idempotencyKey:String(form.get('idempotencyKey')).trim(),currency:currencyInput(form,'currency'),transactions})
       setBatch(result);toast.success('Reconciliation import processed')
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Import must contain valid JSON transaction rows')}
@@ -115,13 +174,14 @@ export function LiveFinance({ path }: { path: string }) {
       path==='/finance/billing'?<>
         <Card className="live-form-card"><form onSubmit={createSchedule}><div className="live-form-heading"><strong>Create fee schedule</strong></div><div className="live-form-grid">
           <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>
-          <label className="live-field"><span>Academic period ID</span><input name="academicPeriodId" required/></label><label className="live-field"><span>Programme ID (optional)</span><input name="programmeId"/></label>
+          <EntitySearchSelect label="Academic period" name="academicPeriodId" options={periods.map(row=>({value:row.id,label:`${row.academicYear} · ${row.semester.replace('_',' ')}`,detail:`${row.startsOn} – ${row.endsOn}`}))} required emptyMessage="No academic periods are available."/>
+          <EntitySearchSelect label="Programme (optional)" name="programmeId" options={programmes.map(row=>({value:row.id,label:`${row.code} — ${row.name}`,detail:row.faculty}))} emptyMessage="No programmes are available."/>
           <label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
           <label className="live-field"><span>Fee items</span><textarea name="items" rows={4} required placeholder={'TUITION | Tuition fees | 1200000\\nREG | Registration fee | 50000'}/></label>
         </div><p className="live-form-hint">One item per line: code | description | amount. Amounts use decimal precision.</p><Button type="submit">Save schedule</Button></form></Card>
         <Card className="live-table-card"><div className="live-form-heading"><strong>Fee schedules</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Schedule</th><th>Period</th><th>Currency</th><th>Items</th><th>Total</th></tr></thead><tbody>{schedules.length===0?<TableEmptyRow colSpan={5} message="No fee schedules configured."/>:schedules.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.academicPeriodId}</td><td>{row.currency}</td><td>{row.items.length}</td><td>{row.items.reduce((sum,item)=>sum+item.amount,0).toLocaleString()}</td></tr>)}</tbody></table></div></Card>
         <Card className="live-form-card"><form onSubmit={createInvoice}><div className="live-form-heading"><strong>Create student invoice</strong></div><div className="live-form-grid">
-          <label className="live-field"><span>Invoice number</span><input name="invoiceNumber" required maxLength={40}/></label><label className="live-field"><span>Student ID</span><input name="studentId" required/></label>
+          <label className="live-field"><span>Invoice number</span><input name="invoiceNumber" required maxLength={40}/></label><StudentSearchSelect label="Student" name="studentId" required/>
           <label className="live-field"><span>Fee schedule</span><select name="feeScheduleId" required defaultValue=""><option value="" disabled>Select schedule</option>{schedules.map(row=><option value={row.id} key={row.id}>{row.code} — {row.name}</option>)}</select></label>
           <label className="live-field"><span>Due date</span><input name="dueOn" type="date" required/></label>
         </div><Button type="submit" disabled={!schedules.length}>Create draft invoice</Button></form></Card>
@@ -130,38 +190,51 @@ export function LiveFinance({ path }: { path: string }) {
       path==='/finance/reconciliation'?<>
         <Card className="live-form-card"><form onSubmit={recordPayment}><div className="live-form-heading"><strong>Record payment receipt</strong></div><div className="live-form-grid">
           <label className="live-field"><span>Payment reference</span><input name="paymentReference" required maxLength={60}/></label><label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label>
-          <label className="live-field"><span>Student ID</span><input name="studentId" required/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
+          <StudentSearchSelect label="Student" name="studentId" selectedStudent={paymentStudent} onSelect={setPaymentStudent} required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
           <label className="live-field"><span>Amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label><label className="live-field"><span>Payment method</span><select name="paymentMethod"><option>Bank transfer</option><option>Cash</option><option>Mobile money</option><option>Cheque</option><option>Other</option></select></label>
           <label className="live-field"><span>Sponsor payer email (optional)</span><input name="sponsorEmail" type="email" maxLength={180} placeholder="Must have active consent for this student"/></label>
         </div><Button type="submit">Record payment</Button></form></Card>
         <Card className="live-form-card"><form onSubmit={allocate}><div className="live-form-heading"><strong>Allocate received funds</strong></div><div className="live-form-grid">
-          <label className="live-field"><span>Payment ID</span><input name="paymentId" defaultValue={activePaymentId} required/></label><label className="live-field"><span>Posted invoice</span><select name="invoiceId" required defaultValue=""><option value="" disabled>Select invoice</option>{invoices.filter(row=>row.status==='POSTED'&&row.outstanding>0).map(row=><option value={row.id} key={row.id}>{row.invoiceNumber} — {row.outstanding} {row.currency}</option>)}</select></label>
+          <StudentSearchSelect label="Student with received payment" name="allocationStudentSelection" selectedStudent={allocationStudent} onSelect={student=>{setAllocationStudent(student);setAllocationStudentId(student?.id??'');setActivePaymentId('')}} required/>
+          <EntitySearchSelect label="Payment receipt" name="paymentId" value={activePaymentId} options={allocationPayments.filter(row=>!row.reversed&&row.unappliedAmount>0).map(row=>({value:row.id,label:row.paymentReference,detail:`${row.amount.toLocaleString()} ${row.currency} · ${row.unappliedAmount.toLocaleString()} unapplied · ${new Date(row.receivedAt).toLocaleDateString()}`}))} onChange={setActivePaymentId} required emptyMessage="No unapplied payment receipts found for this student." placeholder="Search the selected student's payments"/>
+          <label className="live-field"><span>Posted invoice</span><select name="invoiceId" required defaultValue=""><option value="" disabled>Select invoice</option>{invoices.filter(row=>row.studentId===allocationStudentId&&row.status==='POSTED'&&row.outstanding>0).map(row=><option value={row.id} key={row.id}>{row.invoiceNumber} — {row.outstanding} {row.currency}</option>)}</select></label>
           <label className="live-field"><span>Allocation amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label>
         </div><Button type="submit">Allocate payment</Button></form></Card>
         <Card className="live-form-card"><form onSubmit={importReconciliation}><div className="live-form-heading"><strong>Import bank / mobile-money transactions</strong></div><div className="live-form-grid">
           <label className="live-field"><span>Import idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
-          <label className="live-field"><span>Transactions (JSON)</span><textarea name="transactions" rows={6} required placeholder={'[{"externalReference":"BANK-001","studentId":"UUID","invoiceNumber":"INV-001","amount":100000,"paymentMethod":"Bank transfer"}]'}/></label>
-        </div><Button type="submit">Import and reconcile</Button></form></Card>
+        </div>
+        <div className="reconciliation-import-rows">
+          {reconciliationRows.map(key=><div className="reconciliation-import-row" key={key}>
+            <label className="live-field"><span>External reference</span><input name={`externalReference-${key}`} required maxLength={100}/></label>
+            <StudentSearchSelect label="Student" name={`studentId-${key}`} required/>
+            <label className="live-field"><span>Invoice number (optional)</span><input name={`invoiceNumber-${key}`} maxLength={40}/></label>
+            <label className="live-field"><span>Amount</span><input name={`amount-${key}`} type="number" min="0.0001" step="0.0001" required/></label>
+            <label className="live-field"><span>Payment method</span><select name={`paymentMethod-${key}`}><option>Bank transfer</option><option>Cash</option><option>Mobile money</option><option>Cheque</option><option>Other</option></select></label>
+            <label className="live-field"><span>Sponsor payer email (optional)</span><input name={`sponsorEmail-${key}`} type="email" maxLength={180}/></label>
+            {reconciliationRows.length>1&&<Button type="button" variant="outline" size="sm" onClick={()=>setReconciliationRows(rows=>rows.filter(row=>row!==key))}>Remove transaction</Button>}
+          </div>)}
+        </div>
+        <div className="settings-actions"><Button type="button" variant="outline" onClick={()=>{setReconciliationRows(rows=>[...rows,nextReconciliationRow]);setNextReconciliationRow(value=>value+1)}}>Add transaction</Button><Button type="submit">Import and reconcile</Button></div></form></Card>
         {batch&&<Card className="live-table-card"><div className="live-form-heading"><strong>Import {batch.idempotencyKey}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{batch.items.length ? batch.items.map(row=><tr key={row.externalReference}><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {batch.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message}</td></tr>) : <TableEmptyRow colSpan={5} message="No transactions in this import batch." />}</tbody></table></div></Card>}
       </>:
       path==='/finance/accounts'?<>
-        <Card className="live-form-card"><form onSubmit={loadStatement}><div className="live-form-heading"><strong>Load student account</strong></div><div className="live-form-grid"><label className="live-field"><span>Student ID</span><input name="studentId" value={studentId} onChange={event=>setStudentId(event.target.value)} required/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label></div><Button type="submit">Load statement</Button></form></Card>
+        <Card className="live-form-card"><form onSubmit={loadStatement}><div className="live-form-heading"><strong>Load student account</strong></div><div className="live-form-grid"><StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label></div><Button type="submit">Load statement</Button></form></Card>
         {statement&&<><Card className="live-table-card"><div className="live-form-heading"><strong>Account balance: {statement.balance.toLocaleString()} {statement.currency}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Posted</th><th>Entry</th><th>Source</th><th>Description</th><th>Amount</th></tr></thead><tbody>{statement.entries.length===0?<TableEmptyRow colSpan={5} message="No posted ledger entries."/>:statement.entries.map(row=><tr key={row.id}><td>{new Date(row.postedAt).toLocaleString()}</td><td><Badge tone={row.entryType==='DEBIT'?'warning':'success'}>{row.entryType}</Badge></td><td>{row.sourceType}</td><td>{row.description}</td><td>{row.amount.toLocaleString()} {row.currency}</td></tr>)}</tbody></table></div></Card>
         <Card className="live-table-card"><div className="live-form-heading"><strong>Receipts and unapplied funds</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Received</th><th>Method</th><th>Amount</th><th>Unapplied</th><th>Action</th></tr></thead><tbody>{payments.length===0?<TableEmptyRow colSpan={6} message="No payment receipts."/>:payments.map(row=><tr key={row.id}><td>{row.paymentReference}<small>{row.id}</small></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td>{can('finance.approve')&&!row.reversed&&row.unappliedAmount===row.amount&&<Button size="sm" variant="outline" onClick={()=>void reversePayment(row)}>Reverse payment</Button>}</td></tr>)}</tbody></table></div></Card></>}
       </>:
       path==='/finance/refunds'?<>
         <Card className="live-form-card"><form onSubmit={refund}><div className="live-form-heading"><strong>Request refund</strong></div><div className="live-form-grid">
-          <label className="live-field"><span>Student ID</span><input name="studentId" required/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
+          <StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
           <label className="live-field"><span>Amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label><label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label>
           <label className="live-field"><span>Reason</span><input name="reason" required maxLength={500}/></label>
         </div><Button type="submit">Submit refund request</Button></form></Card>
         <Card className="live-form-card"><form onSubmit={adjustment}><div className="live-form-heading"><strong>Post controlled account adjustment</strong></div><div className="live-form-grid">
-          <label className="live-field"><span>Student ID</span><input name="studentId" required/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
+          <StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
           <label className="live-field"><span>Type</span><select name="type"><option value="CREDIT">Credit</option><option value="DEBIT">Debit</option></select></label><label className="live-field"><span>Amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label>
           <label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Reason</span><input name="reason" required maxLength={500}/></label>
         </div><Button type="submit">Request adjustment</Button></form></Card>
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Pending refunds</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Amount</th><th>Reason</th><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={4} message="No pending refund requests."/>:refunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td>{can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Pending adjustments</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Type</th><th>Amount</th><th>Reason</th><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={5} message="No pending adjustments."/>:adjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td>{can('finance.approve')&&<><Button size="sm" onClick={()=>void decideAdjustment(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideAdjustment(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Refund decisions</strong></div><label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Amount</th><th>Request</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:refunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: debit posted to student ledger.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong></div><label className="live-field decision-reason-form"><span>Adjustment decision reason (required)</span><textarea value={adjustmentDecisionNote} onChange={event=>setAdjustmentDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Type</th><th>Amount</th><th>Request</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments."/>:adjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: adjustment ledger entry posted.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideAdjustment(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideAdjustment(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>
       </>:
       <FinanceOverview invoices={invoices} refunds={refunds}/>}
   </section>

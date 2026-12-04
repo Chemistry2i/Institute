@@ -20,6 +20,8 @@ import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -40,6 +42,23 @@ class StudentServiceTest {
     void clearSecurityContext() {
         TenantContext.clear();
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void searchesWithinInstitutionUsingDirectoryFilters() {
+        UUID institutionId = UUID.randomUUID();
+        UUID programmeId = UUID.randomUUID();
+        UUID campusId = UUID.randomUUID();
+        setActor(institutionId, UUID.randomUUID());
+        var pageable = PageRequest.of(0, 25);
+        StudentRepository students = mock(StudentRepository.class);
+        when(students.searchFiltered(institutionId, "alex", StudentStatus.ACTIVE, programmeId, campusId, 2025, pageable))
+            .thenReturn(Page.empty(pageable));
+        StudentService service = service(students, mock(StudentLifecycleRequestRepository.class));
+
+        service.search(" alex ", StudentStatus.ACTIVE, programmeId, campusId, 2025, pageable);
+
+        verify(students).searchFiltered(institutionId, "alex", StudentStatus.ACTIVE, programmeId, campusId, 2025, pageable);
     }
 
     @Test

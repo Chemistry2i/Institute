@@ -257,6 +257,35 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .live-field textarea:focus { border-color: var(--primary); }
 .live-field input:disabled { opacity: .6; }
 .live-field small { color: var(--muted); font-size: 8px; }
+.entity-search-control { position: relative; }
+.entity-search-options { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; left: 0; display: grid; max-height: 240px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.entity-search-options > button { display: grid; gap: 3px; width: 100%; padding: 8px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.entity-search-options > button:hover, .entity-search-options > button[aria-selected="true"] { background: var(--surface-muted); }
+.entity-search-options > button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.entity-search-options > button strong { font-size: 10px; }
+.entity-search-options > button small, .entity-search-options > span { color: var(--muted); font-size: 9px; }
+.entity-search-options > span { padding: 9px; }
+.entity-search-selected { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.entity-search-selected > span { display: grid; gap: 3px; min-width: 0; }
+.entity-search-selected strong { overflow: hidden; color: var(--ink); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.entity-search-selected small, .entity-search-hint { color: var(--muted); font-size: 9px; }
+.entity-search-selected small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entity-search-field > input[type="hidden"] { display: none; }
+.curriculum-course-picker > label { color: var(--muted); }
+.curriculum-course-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 7px; }
+.curriculum-course-options legend { padding: 0 5px; color: var(--muted); font-size: 9px; }
+.curriculum-course-option { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px; border-radius: 6px; background: var(--surface-muted); cursor: pointer; }
+.curriculum-course-option > input { flex: 0 0 auto; width: 14px; min-height: 14px; margin: 1px 0 0; padding: 0; border: 0; background: transparent; font: inherit; accent-color: var(--primary); }
+.curriculum-course-option > span { display: grid; gap: 3px; min-width: 0; }
+.curriculum-course-option strong { color: var(--ink); font-size: 9px; }
+.curriculum-course-option small { color: var(--muted); font-size: 8px; }
+.reconciliation-import-rows { display: grid; gap: 10px; }
+.reconciliation-import-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.reconciliation-import-row > button { justify-self: start; }
+@media (max-width: 640px) {
+  .reconciliation-import-row { grid-template-columns: 1fr; }
+  .entity-search-options { max-height: 180px; }
+}
 .live-checkbox { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: 10px; }
 .live-form-hint { color: var(--muted); font-size: 10px; }
 .academic-assignment-control { display: flex; align-items: center; gap: 6px; min-width: 220px; }

@@ -12,10 +12,15 @@ public final class ExaminationDtos {
     public record AssignedStudentResponse(UUID id,String studentNumber,String firstName,String lastName){}
     public record ResultRequest(@NotNull UUID offeringId,@NotNull UUID studentId,@NotNull UUID gradingScaleId){}
     public record ResultResponse(UUID id,UUID offeringId,UUID studentId,UUID gradingScaleId,BigDecimal totalScore,
-                                 String grade,BigDecimal gradePoints,boolean passStatus,ResultStatus status){}
-    public record ModerationDecision(@Size(max=500) String note,@NotNull Boolean approved){}
+                                 String grade,BigDecimal gradePoints,boolean passStatus,ResultStatus status,
+                                 UUID moderatedBy,java.time.LocalDateTime moderatedAt,Boolean moderationApproved,String moderationNote,
+                                 UUID approvedBy,java.time.LocalDateTime approvedAt,String approvalNote){}
+    public record ModerationDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
+    public record ApprovalDecision(@NotBlank @Size(max=500) String note){}
     public record CorrectionRequest(@NotNull UUID courseResultId,@NotBlank @Size(max=500) String reason,@NotNull BigDecimal newTotal){}
-    public record CorrectionResponse(UUID id,UUID courseResultId,String reason,BigDecimal previousTotal,BigDecimal newTotal,CorrectionStatus status){}
+    public record CorrectionResponse(UUID id,UUID courseResultId,String reason,BigDecimal previousTotal,BigDecimal newTotal,
+                                     CorrectionStatus status,UUID reviewedBy,java.time.LocalDateTime reviewedAt,String reviewNote){}
+    public record CorrectionDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
     public record TranscriptResponse(UUID studentId,BigDecimal gpa,BigDecimal cgpa,String progression,List<ResultResponse> publishedResults){}
     public record ComponentStatusCount(AssessmentStatus status,long count){}
     public record MarkStatusCount(MarkStatus status,long count){}

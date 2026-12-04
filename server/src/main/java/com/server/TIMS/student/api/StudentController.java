@@ -38,8 +38,11 @@ public class StudentController {
     @PreAuthorize("hasAuthority('student:read')")
     public Page<StudentDtos.Response> search(@RequestParam(required = false) String query,
                                              @RequestParam(required = false) StudentStatus status,
+                                             @RequestParam(required = false) UUID programmeId,
+                                             @RequestParam(required = false) UUID campusId,
+                                             @RequestParam(required = false) Integer admissionYear,
                                              Pageable pageable) {
-        return studentService.search(query, status, pageable);
+        return studentService.search(query, status, programmeId, campusId, admissionYear, pageable);
     }
 
     @GetMapping("/overview")

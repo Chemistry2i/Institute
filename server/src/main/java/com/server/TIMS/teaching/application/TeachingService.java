@@ -8,6 +8,8 @@ import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.teaching.api.TeachingDtos;
 import com.server.TIMS.teaching.domain.*;
 import com.server.TIMS.teaching.repository.*;
+import com.server.TIMS.security.TenantUserDetails;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -98,18 +100,24 @@ public class TeachingService {
         audit.record(null,"REQUEST_CORRECTION","ATTENDANCE",row.getId().toString(),"Attendance correction requested");return correction(row);
     }
     @Transactional(readOnly=true)
-    public List<TeachingDtos.CorrectionResponse> corrections(){UUID institution=TenantContext.requireInstitutionId();return corrections.findAllByInstitutionIdAndStatus(institution,CorrectionStatus.PENDING).stream().map(this::correction).toList();}
+    public List<TeachingDtos.CorrectionResponse> corrections(){UUID institution=TenantContext.requireInstitutionId();return corrections.findAllByInstitutionId(institution).stream().map(this::correction).toList();}
     @Transactional
     public TeachingDtos.CorrectionResponse decideCorrection(UUID id,TeachingDtos.CorrectionDecision decision){
         UUID institution=TenantContext.requireInstitutionId();
         AttendanceCorrection row=corrections.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Correction request not found"));
-        if(decision.approved()){AttendanceRecord record=attendance.findByIdAndInstitutionId(row.getAttendanceRecordId(),institution).orElseThrow(()->new IllegalArgumentException("Attendance record not found"));record.setStatus(row.getRequestedStatus());row.approve(null,decision.note());}
-        else row.reject(null,decision.note());
-        audit.record(null,decision.approved()?"APPROVE_CORRECTION":"REJECT_CORRECTION","ATTENDANCE_CORRECTION",id.toString(),"Attendance correction reviewed");return correction(row);
+        UUID reviewer=actorId();
+        if(decision.approved()){AttendanceRecord record=attendance.findByIdAndInstitutionId(row.getAttendanceRecordId(),institution).orElseThrow(()->new IllegalArgumentException("Attendance record not found"));record.setStatus(row.getRequestedStatus());row.approve(reviewer,decision.note().trim());}
+        else row.reject(reviewer,decision.note().trim());
+        audit.record(reviewer,decision.approved()?"APPROVE_CORRECTION":"REJECT_CORRECTION","ATTENDANCE_CORRECTION",id.toString(),"Attendance correction reviewed: "+decision.note().trim());return correction(row);
     }
     private TeachingDtos.RoomResponse room(Room r){return new TeachingDtos.RoomResponse(r.getId(),r.getCode(),r.getName(),r.getLocation(),r.getCapacity(),r.isActive());}
     private TeachingDtos.OfferingResponse offering(CourseOffering r){return new TeachingDtos.OfferingResponse(r.getId(),r.getCourseUnitId(),r.getAcademicPeriodId(),r.getProgrammeId(),r.getCohort(),r.getCapacity(),r.getAssignedStaffId(),r.isActive());}
     private TeachingDtos.SessionResponse session(TeachingSession r){return new TeachingDtos.SessionResponse(r.getId(),r.getOfferingId(),r.getRoomId(),r.getLecturerId(),r.getSessionDate(),r.getStartsAt(),r.getEndsAt(),r.getSessionType(),r.getStatus());}
     private TeachingDtos.AttendanceResponse attendance(AttendanceRecord r){return new TeachingDtos.AttendanceResponse(r.getId(),r.getTeachingSessionId(),r.getStudentId(),r.getStatus());}
-    private TeachingDtos.CorrectionResponse correction(AttendanceCorrection r){return new TeachingDtos.CorrectionResponse(r.getId(),r.getAttendanceRecordId(),r.getRequestedStatus(),r.getReason(),r.getStatus());}
+    private TeachingDtos.CorrectionResponse correction(AttendanceCorrection r){return new TeachingDtos.CorrectionResponse(r.getId(),r.getAttendanceRecordId(),r.getRequestedStatus(),r.getReason(),r.getStatus(),r.getReviewedBy(),r.getReviewedAt(),r.getReviewNote());}
+    private UUID actorId(){
+        Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        if(principal instanceof TenantUserDetails user)return user.getUserId();
+        throw new IllegalStateException("Authenticated attendance reviewer is required");
+    }
 }

@@ -12,6 +12,7 @@ import {
   type ApiGradingScale,
 } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { EntitySearchSelect } from './EntitySearchSelect'
 
 const tabs = [
   { label: 'Institutions & campuses', href: '/academics/institutions', icon: Building2 },
@@ -114,11 +115,13 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [programmeId, setProgrammeId] = useState('')
+  const [courseSearch, setCourseSearch] = useState('')
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([])
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const courseIds = String(form.get('courseIds')).split(',').map((value) => value.trim()).filter(Boolean)
-    if (!courseIds.length) { setError('Add at least one course unit ID.'); return }
+    if (!selectedCourseIds.length) { setError('Select at least one course unit.'); return }
     setBusy(true); setError('')
     try {
       await admissionsApi.createCurriculum({
@@ -126,7 +129,7 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
         name: String(form.get('name')).trim(),
         programmeId: String(form.get('programmeId')),
         academicYear: String(form.get('academicYear')).trim(),
-        items: courseIds.map((courseUnitId) => ({
+        items: selectedCourseIds.map((courseUnitId) => ({
           courseUnitId,
           yearLevel: Number(form.get('yearLevel')),
           semester: String(form.get('semester')) as 'SEMESTER_ONE' | 'SEMESTER_TWO' | 'SUMMER',
@@ -134,6 +137,9 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
         })),
       })
       ;(event.currentTarget as HTMLFormElement).reset()
+      setProgrammeId('')
+      setCourseSearch('')
+      setSelectedCourseIds([])
       toast.success('Curriculum draft created.')
       onChanged()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Curriculum could not be created.') }
@@ -145,16 +151,29 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Curriculum could not be published.') }
     finally { setBusy(false) }
   }
+  const matchingCourses = courses.filter((course) =>
+    (!programmeId || course.programmeId === programmeId) &&
+    `${course.code} ${course.title}`.toLocaleLowerCase().includes(courseSearch.trim().toLocaleLowerCase()))
   return <>
     <Card className="live-form-card"><form onSubmit={submit}><div className="live-form-heading"><strong>Create curriculum draft</strong></div><div className="live-form-grid">
       <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
       <label className="live-field"><span>Name / version</span><input name="name" required maxLength={150} /></label>
-      <label className="live-field"><span>Programme</span><select name="programmeId" required defaultValue=""><option value="" disabled>Select programme</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} — {programme.name}</option>)}</select></label>
+      <EntitySearchSelect label="Programme" name="programmeId" value={programmeId} options={programmes.map((programme) => ({ value: programme.id, label: `${programme.code} — ${programme.name}`, detail: `${programme.durationYears} years` }))} onChange={(value) => { setProgrammeId(value); setSelectedCourseIds([]) }} required emptyMessage="No programmes are available." />
       <label className="live-field"><span>Academic year</span><input name="academicYear" required maxLength={9} placeholder="2026/27" /></label>
       <label className="live-field"><span>Year level</span><input name="yearLevel" type="number" min="1" defaultValue="1" required /></label>
       <label className="live-field"><span>Semester</span><select name="semester"><option value="SEMESTER_ONE">Semester I</option><option value="SEMESTER_TWO">Semester II</option><option value="SUMMER">Summer</option></select></label>
       <label className="live-field"><span>Requirement</span><select name="requirementType"><option value="REQUIRED">Required</option><option value="ELECTIVE">Elective</option></select></label>
-      <label className="live-field"><span>Course unit IDs</span><input name="courseIds" required placeholder="Comma-separated IDs" /></label>
+      <div className="live-field live-field-full curriculum-course-picker">
+        <label htmlFor="curriculum-course-search">Search course units</label>
+        <input id="curriculum-course-search" type="search" value={courseSearch} onChange={(event) => setCourseSearch(event.target.value)} placeholder="Search by course code or title" />
+        <fieldset className="curriculum-course-options" aria-label="Select curriculum course units">
+          <legend>{selectedCourseIds.length} course unit{selectedCourseIds.length === 1 ? '' : 's'} selected</legend>
+          {matchingCourses.length ? matchingCourses.map((course) => <label className="curriculum-course-option" key={course.id}>
+            <input type="checkbox" checked={selectedCourseIds.includes(course.id)} onChange={(event) => setSelectedCourseIds((current) => event.target.checked ? [...current, course.id] : current.filter((id) => id !== course.id))} />
+            <span><strong>{course.code} — {course.title}</strong><small>{course.creditUnits} credit units</small></span>
+          </label>) : <p>No course units match the search.</p>}
+        </fieldset>
+      </div>
     </div>{error && <p className="live-form-error">{error}</p>}<Button type="submit" loading={busy}><Plus size={14} /> Create draft</Button></form></Card>
     {loading ? <TableSkeleton rows={5} columns={6} label="Loading curricula" /> : <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Curriculum</th><th>Programme</th><th>Year</th><th>Credits</th><th>Status</th><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={6} message="No curricula have been created." /> : curricula.map((curriculum) => <tr key={curriculum.id}><td><strong>{curriculum.name}</strong><small>{curriculum.code}</small></td><td>{curriculum.programmeCode}</td><td>{curriculum.academicYear}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td>{curriculum.status === 'DRAFT' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void publish(curriculum.id)}>Publish</Button>}</td></tr>)}</tbody></table></div></Card>}
   </>

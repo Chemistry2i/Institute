@@ -18,8 +18,11 @@ public class CourseResult extends InstitutionScopedEntity {
     @Enumerated(EnumType.STRING) @Column(nullable=false,length=20) private ResultStatus status=ResultStatus.DRAFT;
     @Column(name="moderated_by",length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID moderatedBy;
     @Column(name="moderated_at") private LocalDateTime moderatedAt;
+    @Column(name="moderation_approved") private Boolean moderationApproved;
+    @Column(name="moderation_note",length=500) private String moderationNote;
     @Column(name="approved_by",length=36) @JdbcTypeCode(SqlTypes.CHAR) private UUID approvedBy;
     @Column(name="approved_at") private LocalDateTime approvedAt;
+    @Column(name="approval_note",length=500) private String approvalNote;
     @Column(name="published_at") private LocalDateTime publishedAt;
     protected CourseResult(){}
     public CourseResult(UUID offeringId,UUID studentId,UUID gradingScaleId,BigDecimal totalScore,String grade,BigDecimal gradePoints,boolean passStatus){
@@ -28,8 +31,18 @@ public class CourseResult extends InstitutionScopedEntity {
     public UUID getOfferingId(){return offeringId;} public UUID getStudentId(){return studentId;} public UUID getGradingScaleId(){return gradingScaleId;}
     public BigDecimal getTotalScore(){return totalScore;} public String getGrade(){return grade;} public BigDecimal getGradePoints(){return gradePoints;}
     public boolean isPassStatus(){return passStatus;} public ResultStatus getStatus(){return status;}
-    public void moderate(){if(status!=ResultStatus.DRAFT)throw new IllegalArgumentException("Only draft results can be moderated");status=ResultStatus.MODERATED;moderatedAt=LocalDateTime.now();}
-    public void approve(){if(status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only moderated results can be approved");status=ResultStatus.APPROVED;approvedAt=LocalDateTime.now();}
+    public UUID getModeratedBy(){return moderatedBy;} public LocalDateTime getModeratedAt(){return moderatedAt;}
+    public Boolean getModerationApproved(){return moderationApproved;} public String getModerationNote(){return moderationNote;}
+    public UUID getApprovedBy(){return approvedBy;} public LocalDateTime getApprovedAt(){return approvedAt;} public String getApprovalNote(){return approvalNote;}
+    public void moderate(UUID reviewer,String note,boolean approved){
+        if(status!=ResultStatus.DRAFT)throw new IllegalArgumentException("Only draft results can be moderated");
+        moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=approved;moderationNote=note;
+        if(approved)status=ResultStatus.MODERATED;
+    }
+    public void approve(UUID reviewer,String note){
+        if(status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only moderated results can be approved");
+        status=ResultStatus.APPROVED;approvedBy=reviewer;approvedAt=LocalDateTime.now();approvalNote=note;
+    }
     public void publish(){if(status!=ResultStatus.APPROVED)throw new IllegalArgumentException("Only approved results can be published");status=ResultStatus.PUBLISHED;publishedAt=LocalDateTime.now();}
     public void applyCorrection(BigDecimal total,String grade,BigDecimal points,boolean passed){if(status!=ResultStatus.PUBLISHED)throw new IllegalArgumentException("Correction is only available after publication");this.totalScore=total;this.grade=grade;this.gradePoints=points;this.passStatus=passed;}
 }

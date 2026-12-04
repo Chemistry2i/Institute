@@ -11,4 +11,5 @@ public interface ResultCorrectionRepository extends JpaRepository<ResultCorrecti
  List<StatusCount> dashboardCounts(@Param("institutionId") UUID institutionId);
  Optional<ResultCorrection> findByIdAndInstitutionId(UUID id,UUID institutionId);
  List<ResultCorrection> findAllByInstitutionIdAndStatus(UUID institutionId,CorrectionStatus status);
+ List<ResultCorrection> findAllByInstitutionId(UUID institutionId);
 }

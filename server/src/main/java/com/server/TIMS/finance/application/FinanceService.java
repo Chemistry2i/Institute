@@ -13,6 +13,8 @@ import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.domain.SponsorConsentStatus;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentSponsorRelationshipRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,6 +87,23 @@ public class FinanceService {
         UUID tenant=TenantContext.requireInstitutionId();return feeSchedules.findAllByInstitutionId(tenant).stream().map(row->feeSchedule(row,tenant)).toList();
     }
 
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.AcademicPeriodLookupResponse> academicPeriodLookups(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return periods.findAllByInstitutionId(tenant).stream()
+            .map(row->new FinanceDtos.AcademicPeriodLookupResponse(row.getId(),row.getAcademicYear(),
+                row.getSemester().name(),row.getStartsOn(),row.getEndsOn()))
+            .toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.ProgrammeLookupResponse> programmeLookups(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return programmes.findAllByInstitutionId(tenant).stream()
+            .map(row->new FinanceDtos.ProgrammeLookupResponse(row.getId(),row.getCode(),row.getName(),row.getFaculty()))
+            .toList();
+    }
+
     @Transactional
     public FinanceDtos.InvoiceResponse createInvoice(FinanceDtos.CreateInvoiceRequest request){
         UUID tenant=TenantContext.requireInstitutionId();
@@ -107,6 +126,18 @@ public class FinanceService {
         UUID tenant=TenantContext.requireInstitutionId();
         List<Invoice> rows=studentId==null?invoices.findAllByInstitutionId(tenant):invoices.findAllByInstitutionIdAndStudentId(tenant,studentId);
         return rows.stream().map(row->invoice(row,tenant)).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.StudentLookupResponse> searchStudents(String query){
+        String normalized=query==null?"":query.trim();
+        if(normalized.length()<2)return List.of();
+        UUID tenant=TenantContext.requireInstitutionId();
+        return students.search(tenant,normalized,PageRequest.of(0,10,Sort.by(Sort.Direction.ASC,"studentNumber")))
+            .getContent().stream()
+            .map(student->new FinanceDtos.StudentLookupResponse(student.getId(),student.getStudentNumber(),
+                student.getFirstName(),student.getLastName()))
+            .toList();
     }
 
     @Transactional(readOnly=true)
@@ -279,19 +310,25 @@ public class FinanceService {
         UUID tenant=TenantContext.requireInstitutionId();
         return adjustments.findAllByInstitutionIdAndStatus(tenant,AdjustmentStatus.PENDING).stream().map(this::adjustment).toList();
     }
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.AdjustmentResponse> adjustments(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return adjustments.findAllByInstitutionId(tenant).stream().map(this::adjustment).toList();
+    }
 
     @Transactional
-    public FinanceDtos.AdjustmentResponse decideAdjustment(UUID id,boolean approved){
+    public FinanceDtos.AdjustmentResponse decideAdjustment(UUID id,FinanceDtos.AdjustmentDecision decision){
         UUID tenant=TenantContext.requireInstitutionId();
         FinanceAdjustment row=adjustments.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Adjustment not found"));
         students.findByIdAndInstitutionIdForUpdate(row.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
         row=adjustments.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Adjustment not found"));
-        if(approved){
-            row.approve();
+        UUID reviewer=actorId();
+        if(decision.approved()){
+            row.approve(reviewer,decision.note().trim());
             LedgerEntryType type=row.getAdjustmentType()==AdjustmentType.CREDIT?LedgerEntryType.CREDIT:LedgerEntryType.DEBIT;
             postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),type,"ADJUSTMENT",row.getId(),row.getReason());
-        }else row.reject();
-        audit.record(actorId(),approved?"APPROVE_ADJUSTMENT":"REJECT_ADJUSTMENT","FINANCE_ADJUSTMENT",id.toString(),"Student account adjustment reviewed");
+        }else row.reject(reviewer,decision.note().trim());
+        audit.record(reviewer,decision.approved()?"APPROVE_ADJUSTMENT":"REJECT_ADJUSTMENT","FINANCE_ADJUSTMENT",id.toString(),"Student account adjustment reviewed: "+decision.note().trim());
         return adjustment(row);
     }
 
@@ -319,24 +356,27 @@ public class FinanceService {
 
     @Transactional(readOnly=true)
     public List<FinanceDtos.RefundResponse> pendingRefunds(){UUID tenant=TenantContext.requireInstitutionId();return refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream().map(this::refund).toList();}
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.RefundResponse> refunds(){UUID tenant=TenantContext.requireInstitutionId();return refunds.findAllByInstitutionId(tenant).stream().map(this::refund).toList();}
 
     @Transactional
-    public FinanceDtos.RefundResponse decideRefund(UUID id,boolean approved){
+    public FinanceDtos.RefundResponse decideRefund(UUID id,FinanceDtos.RefundDecision decision){
         UUID tenant=TenantContext.requireInstitutionId();
         RefundRequest initial=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
         students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
         RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
-        if(approved){
+        UUID reviewer=actorId();
+        if(decision.approved()){
             BigDecimal balance=balance(row.getStudentId(),row.getCurrency(),tenant);
             BigDecimal pending=refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream()
                 .filter(candidate->candidate.getStudentId().equals(row.getStudentId())&&candidate.getCurrency().equals(row.getCurrency()))
                 .map(RefundRequest::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
             if(row.getAmount().compareTo(balance.negate().subtract(pending.subtract(row.getAmount())))>0)
                 throw new IllegalArgumentException("Refund exceeds the student's available credit");
-            row.approve();
+            row.approve(reviewer,decision.note().trim());
             postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),LedgerEntryType.DEBIT,"REFUND",row.getId(),"Refund approved: "+row.getReason());
-        }else row.reject();
-        audit.record(actorId(),approved?"APPROVE_REFUND":"REJECT_REFUND","REFUND",id.toString(),"Refund request reviewed");
+        }else row.reject(reviewer,decision.note().trim());
+        audit.record(reviewer,decision.approved()?"APPROVE_REFUND":"REJECT_REFUND","REFUND",id.toString(),"Refund request reviewed: "+decision.note().trim());
         return refund(row);
     }
 
@@ -454,8 +494,8 @@ public class FinanceService {
     private FinanceDtos.LedgerEntryResponse ledgerEntry(LedgerEntry row){
         return new FinanceDtos.LedgerEntryResponse(row.getId(),row.getCurrency(),row.getAmount(),row.getEntryType(),row.getSourceType(),row.getSourceId(),row.getDescription(),row.getPostedAt());
     }
-    private FinanceDtos.RefundResponse refund(RefundRequest row){return new FinanceDtos.RefundResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getReason(),row.getStatus());}
-    private FinanceDtos.AdjustmentResponse adjustment(FinanceAdjustment row){return new FinanceDtos.AdjustmentResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getAdjustmentType(),row.getReason(),row.getStatus());}
+    private FinanceDtos.RefundResponse refund(RefundRequest row){return new FinanceDtos.RefundResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote());}
+    private FinanceDtos.AdjustmentResponse adjustment(FinanceAdjustment row){return new FinanceDtos.AdjustmentResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getAdjustmentType(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote());}
     private UUID actorId(){
         Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         if(principal instanceof TenantUserDetails user)return user.getUserId();

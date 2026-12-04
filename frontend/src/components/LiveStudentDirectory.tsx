@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, Upload, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
-import { admissionsApi, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
+import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Button, Card, ContentSkeleton, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -45,9 +45,13 @@ export function LiveStudentDirectory() {
   const location = useLocation()
   const [students, setStudents] = useState<ApiStudent[]>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
+  const [campuses, setCampuses] = useState<ApiCampus[]>([])
   const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [statusFilter, setStatusFilter] = useState<ApiStudentStatus | ''>('')
+  const [programmeFilter, setProgrammeFilter] = useState('')
+  const [campusFilter, setCampusFilter] = useState('')
+  const [admissionYearFilter, setAdmissionYearFilter] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
   const [total, setTotal] = useState(0)
@@ -93,7 +97,11 @@ export function LiveStudentDirectory() {
     let active = true
     setLoading(true)
     setLoadError('')
-    admissionsApi.students(searchTerm, statusFilter, page, pageSize, `${sortKey},${sortDirection}`)
+    admissionsApi.students(searchTerm, statusFilter, page, pageSize, `${sortKey},${sortDirection}`, {
+      programmeId: programmeFilter || undefined,
+      campusId: campusFilter || undefined,
+      admissionYear: admissionYearFilter ? Number(admissionYearFilter) : undefined,
+    })
       .then((response) => {
         if (!active) return
         setStudents(response.content)
@@ -109,7 +117,7 @@ export function LiveStudentDirectory() {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [page, pageSize, reloadKey, searchTerm, sortDirection, sortKey, statusFilter])
+  }, [admissionYearFilter, campusFilter, page, pageSize, programmeFilter, reloadKey, searchTerm, sortDirection, sortKey, statusFilter])
 
   useEffect(() => {
     let active = true
@@ -117,6 +125,11 @@ export function LiveStudentDirectory() {
       if (active) setProgrammes(results)
     }).catch((error: unknown) => {
       if (active) toast.error(error instanceof Error ? `Programmes unavailable: ${error.message}` : 'Programmes could not be loaded.')
+    })
+    admissionsApi.campuses().then((results) => {
+      if (active) setCampuses(results.filter((campus) => campus.active))
+    }).catch((error: unknown) => {
+      if (active) toast.error(error instanceof Error ? `Campuses unavailable: ${error.message}` : 'Campuses could not be loaded.')
     })
     return () => { active = false }
   }, [])
@@ -149,13 +162,18 @@ export function LiveStudentDirectory() {
   const exportStudents = async (format: 'csv' | 'json', selectedOnly = false) => {
     if (exporting) return
     setExporting(true)
+    const filters = {
+      programmeId: programmeFilter || undefined,
+      campusId: campusFilter || undefined,
+      admissionYear: admissionYearFilter ? Number(admissionYearFilter) : undefined,
+    }
     try {
       let exported = students.filter((student) => !selectedOnly || selectedIds.includes(student.id))
       if (!selectedOnly) {
-        const firstPage = await admissionsApi.students(searchTerm, statusFilter, 0, 200, `${sortKey},${sortDirection}`)
+        const firstPage = await admissionsApi.students(searchTerm, statusFilter, 0, 200, `${sortKey},${sortDirection}`, filters)
         exported = [...firstPage.content]
         for (let nextPage = 1; nextPage < firstPage.totalPages; nextPage += 1) {
-          const response = await admissionsApi.students(searchTerm, statusFilter, nextPage, 200, `${sortKey},${sortDirection}`)
+          const response = await admissionsApi.students(searchTerm, statusFilter, nextPage, 200, `${sortKey},${sortDirection}`, filters)
           exported.push(...response.content)
         }
       }
@@ -174,7 +192,7 @@ export function LiveStudentDirectory() {
           ['Student number', 'First name', 'Last name', 'Email', 'Programme', 'Programme ID', 'Admission year', 'Status'],
           rows.map((student) => [student.studentNumber, student.firstName, student.lastName, student.email, student.programme, student.programmeId, student.admissionYear, statusLabel(student.status)]))
       } else {
-        downloadJson('student-directory.json', { exportedAt: new Date().toISOString(), filters: { query: searchTerm, status: statusFilter || null }, students: rows })
+        downloadJson('student-directory.json', { exportedAt: new Date().toISOString(), filters: { query: searchTerm, status: statusFilter || null, ...filters }, students: rows })
       }
       toast.success(`${rows.length} ${selectedOnly ? 'selected ' : ''}student records exported.`)
     } catch (error) {
@@ -355,6 +373,10 @@ export function LiveStudentDirectory() {
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, student number, or email" aria-label="Search live student records" /></label>
       <label className="student-status-filter"><span className="visually-hidden">Filter by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentStatus | ''); setPage(0); setSelectedIds([]) }} aria-label="Filter by student status"><option value="">All statuses</option>{studentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
+      <label className="student-status-filter"><span className="visually-hidden">Filter by programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0); setSelectedIds([]) }} aria-label="Filter by programme"><option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+      <label className="student-status-filter"><span className="visually-hidden">Filter by campus</span><select value={campusFilter} onChange={(event) => { setCampusFilter(event.target.value); setPage(0); setSelectedIds([]) }} aria-label="Filter by campus"><option value="">All campuses</option>{campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}</select></label>
+      <label className="student-status-filter"><span className="visually-hidden">Filter by admission year</span><input type="number" min="1900" max={new Date().getFullYear() + 1} step="1" value={admissionYearFilter} onChange={(event) => { setAdmissionYearFilter(event.target.value); setPage(0); setSelectedIds([]) }} placeholder="Admission year" aria-label="Filter by admission year" /></label>
+      {(statusFilter || programmeFilter || campusFilter || admissionYearFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter(''); setProgrammeFilter(''); setCampusFilter(''); setAdmissionYearFilter(''); setPage(0); setSelectedIds([]) }}>Clear filters</Button>}
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" onClick={downloadImportTemplate}><Download size={14} />CSV template</Button>
         <label className="ui-button ui-button-outline ui-button-sm live-student-import"><Upload size={14} />Import CSV<input type="file" accept=".csv,text/csv" onChange={(event) => void prepareImport(event)} aria-label="Import student CSV" /></label>

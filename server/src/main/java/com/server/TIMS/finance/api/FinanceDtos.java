@@ -22,6 +22,9 @@ public final class FinanceDtos {
     public record InvoiceLineResponse(UUID id,String description,BigDecimal quantity,BigDecimal unitAmount,BigDecimal lineAmount){}
     public record InvoiceResponse(UUID id,String invoiceNumber,UUID studentId,UUID academicPeriodId,String currency,
                                   BigDecimal totalAmount,BigDecimal outstanding,InvoiceStatus status,LocalDate dueOn,List<InvoiceLineResponse> lines){}
+    public record StudentLookupResponse(UUID id,String studentNumber,String firstName,String lastName){}
+    public record AcademicPeriodLookupResponse(UUID id,String academicYear,String semester,LocalDate startsOn,LocalDate endsOn){}
+    public record ProgrammeLookupResponse(UUID id,String code,String name,String faculty){}
     public record PaymentRequest(@NotBlank @Size(max=60) String paymentReference,@NotBlank @Size(max=100) String idempotencyKey,
                                  @NotNull UUID studentId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                  @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotBlank @Size(max=30) String paymentMethod,
@@ -39,11 +42,15 @@ public final class FinanceDtos {
     public record AdjustmentRequest(@NotNull UUID studentId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                     @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotNull AdjustmentType type,
                                     @NotBlank @Size(max=500) String reason,@NotBlank @Size(max=100) String idempotencyKey){}
-    public record AdjustmentResponse(UUID id,UUID studentId,String currency,BigDecimal amount,AdjustmentType type,String reason,AdjustmentStatus status){}
+    public record AdjustmentResponse(UUID id,UUID studentId,String currency,BigDecimal amount,AdjustmentType type,String reason,
+                                     AdjustmentStatus status,UUID reviewedBy,LocalDateTime reviewedAt,String decisionNote){}
+    public record AdjustmentDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
     public record RefundRequestDto(@NotNull UUID studentId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                    @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotBlank @Size(max=500) String reason,
                                    @NotBlank @Size(max=100) String idempotencyKey){}
-    public record RefundResponse(UUID id,UUID studentId,String currency,BigDecimal amount,String reason,RefundStatus status){}
+    public record RefundResponse(UUID id,UUID studentId,String currency,BigDecimal amount,String reason,RefundStatus status,
+                                 UUID reviewedBy,LocalDateTime reviewedAt,String decisionNote){}
+    public record RefundDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
     public record ReconciliationLineRequest(@NotBlank @Size(max=100) String externalReference,@NotNull UUID studentId,
                                             String invoiceNumber,@NotNull @DecimalMin("0.0001") BigDecimal amount,
                                             @NotBlank @Size(max=30) String paymentMethod,@Email @Size(max=180) String sponsorEmail) {

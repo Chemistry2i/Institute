@@ -87,19 +87,12 @@ public class StudentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<StudentDtos.Response> search(String query, StudentStatus status, Pageable pageable) {
+    public Page<StudentDtos.Response> search(String query, StudentStatus status, UUID programmeId,
+                                             UUID campusId, Integer admissionYear, Pageable pageable) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        boolean hasQuery = query != null && !query.isBlank();
-        Page<Student> result;
-        if (hasQuery && status != null) {
-            result = students.searchByStatus(institutionId, status, query.trim(), pageable);
-        } else if (hasQuery) {
-            result = students.search(institutionId, query.trim(), pageable);
-        } else if (status != null) {
-            result = students.findAllByInstitutionIdAndStatus(institutionId, status, pageable);
-        } else {
-            result = students.findAllByInstitutionId(institutionId, pageable);
-        }
+        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        Page<Student> result = students.searchFiltered(
+            institutionId, normalizedQuery, status, programmeId, campusId, admissionYear, pageable);
         return result.map(this::toResponse);
     }
 

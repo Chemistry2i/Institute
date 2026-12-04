@@ -20,10 +20,10 @@ public class ExaminationController {
  @PostMapping("/results/calculate") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse calculate(@Valid @RequestBody ExaminationDtos.ResultRequest request){return service.calculateResult(request);}
  @GetMapping("/offerings/{id}/results") @PreAuthorize("hasAuthority('examinations:read')") public List<ExaminationDtos.ResultResponse> offeringResults(@PathVariable UUID id){return service.offeringResults(id);}
  @PostMapping("/results/{id}/moderate") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse moderate(@PathVariable UUID id,@Valid @RequestBody ExaminationDtos.ModerationDecision decision){return service.moderate(id,decision);}
- @PostMapping("/results/{id}/approve") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse approve(@PathVariable UUID id){return service.approve(id);}
+ @PostMapping("/results/{id}/approve") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse approve(@PathVariable UUID id,@Valid @RequestBody ExaminationDtos.ApprovalDecision decision){return service.approve(id,decision);}
  @PostMapping("/results/{id}/publish") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse publish(@PathVariable UUID id){return service.publish(id);}
  @GetMapping("/students/{id}/transcript") @PreAuthorize("hasAuthority('examinations:read')") public ExaminationDtos.TranscriptResponse transcript(@PathVariable UUID id){return service.transcript(id);}
  @GetMapping("/corrections") @PreAuthorize("hasAuthority('examinations:read')") public List<ExaminationDtos.CorrectionResponse> corrections(){return service.pendingCorrections();}
  @PostMapping("/corrections") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.CorrectionResponse correction(@Valid @RequestBody ExaminationDtos.CorrectionRequest request){return service.requestCorrection(request);}
- @PostMapping("/corrections/{id}/decision") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.CorrectionResponse decideCorrection(@PathVariable UUID id,@RequestParam boolean approved){return service.decideCorrection(id,approved);}
+ @PostMapping("/corrections/{id}/decision") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.CorrectionResponse decideCorrection(@PathVariable UUID id,@Valid @RequestBody ExaminationDtos.CorrectionDecision decision){return service.decideCorrection(id,decision);}
 }

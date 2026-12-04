@@ -294,7 +294,7 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [profileError, setProfileError] = useState('')
-  const { role, setRole, mode, setMode, can } = useAppContext()
+  const { role, setRole, mode, setMode, setColors, can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
   const isPublicApplicantRoute = location.pathname === '/admissions/online-application'
@@ -338,6 +338,26 @@ function Shell() {
     })
     return () => { active = false }
   }, [navigate, setRole])
+
+  useEffect(() => {
+    if (!currentUser) return
+    let active = true
+    void admissionsApi.institutionAppearance().then((appearance) => {
+      if (!active) return
+      setColors({
+        primary: appearance.primaryColor,
+        secondary: appearance.secondaryColor,
+        success: appearance.successColor,
+        warning: appearance.warningColor,
+        danger: appearance.dangerColor,
+        info: appearance.infoColor,
+      })
+      setMode(appearance.mode)
+    }).catch((error: unknown) => {
+      if (active) toast.error(error instanceof Error ? error.message : 'Institution appearance could not be loaded.')
+    })
+    return () => { active = false }
+  }, [currentUser?.id, setColors, setMode])
 
   if (!hasStaffToken() && !isPublicApplicantRoute) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />
@@ -530,6 +550,7 @@ function AccountNotificationsRoute() {
 
 function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUser | null; profileError: string }) {
   const location = useLocation()
+  const pathname = location.pathname.replace(/\/+$/, '') || '/'
   return <AnimatePresence mode="wait">
     <motion.div key={location.pathname} className="route-content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.2, ease: 'easeOut' }}><Routes location={location}>
     <Route path="/" element={<Dashboard />} />
@@ -558,11 +579,27 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
     <Route path="/reports" element={<LiveReportsOverview />} />
-    <Route path="/registration/*" element={location.pathname === '/registration' ? <OperationalModuleRoute basePath="/registration" items={registrationItems} /> : <LiveRegistrationControls />} />
-    <Route path="/examinations/*" element={location.pathname === '/examinations' ? <OperationalModuleRoute basePath="/examinations" items={examinationItems} /> : <LiveExaminations path={location.pathname} />} />
-    <Route path="/finance/*" element={<LiveFinance path={location.pathname} />} />
-    <Route path="/timetabling/*" element={location.pathname === '/timetabling' ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} /> : <LiveTimetabling path={location.pathname} />} />
-    <Route path="/attendance/*" element={location.pathname === '/attendance' ? <OperationalModuleRoute basePath="/attendance" items={attendanceItems} /> : <LiveAttendance path={location.pathname} />} />
+    <Route path="/registration/*" element={pathname === '/registration'
+      ? <OperationalModuleRoute basePath="/registration" items={registrationItems} />
+      : ['/registration/course-registration', '/registration/approvals', '/registration/add-drop', '/registration/credit-load'].includes(pathname)
+        ? <LiveRegistrationControls path={pathname} />
+        : <Navigate to="/registration" replace />} />
+    <Route path="/examinations/*" element={pathname === '/examinations'
+      ? <OperationalModuleRoute basePath="/examinations" items={examinationItems} />
+      : ['/examinations/assessment-setup', '/examinations/marks-entry', '/examinations/moderation', '/examinations/publication'].includes(pathname)
+        ? <LiveExaminations path={pathname} />
+        : <Navigate to="/examinations" replace />} />
+    <Route path="/finance/*" element={<LiveFinance path={pathname} />} />
+    <Route path="/timetabling/*" element={pathname === '/timetabling'
+      ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} />
+      : ['/timetabling/schedules', '/timetabling/venues', '/timetabling/lecturer-allocation', '/timetabling/conflicts'].includes(pathname)
+        ? <LiveTimetabling path={pathname} />
+        : <Navigate to="/timetabling" replace />} />
+    <Route path="/attendance/*" element={pathname === '/attendance'
+      ? <OperationalModuleRoute basePath="/attendance" items={attendanceItems} />
+      : ['/attendance/sessions', '/attendance/alerts', '/attendance/corrections', '/attendance/reports'].includes(pathname)
+        ? <LiveAttendance path={pathname} />
+        : <Navigate to="/attendance" replace />} />
     <Route path="/library/*" element={<LiveLibrary />} />
     <Route path="/learning/*" element={<LearningManagement />} />
     <Route path="/staff/*" element={<StaffManagement />} />

@@ -23,6 +23,11 @@ public class AttendanceCorrection extends InstitutionScopedEntity {
     }
     public UUID getAttendanceRecordId(){return attendanceRecordId;} public AttendanceStatus getRequestedStatus(){return requestedStatus;}
     public String getReason(){return reason;} public CorrectionStatus getStatus(){return status;}
-    public void approve(UUID reviewer,String note){status=CorrectionStatus.APPROVED;reviewedBy=reviewer;reviewedAt=LocalDateTime.now();reviewNote=note;}
-    public void reject(UUID reviewer,String note){status=CorrectionStatus.REJECTED;reviewedBy=reviewer;reviewedAt=LocalDateTime.now();reviewNote=note;}
+    public UUID getReviewedBy(){return reviewedBy;} public LocalDateTime getReviewedAt(){return reviewedAt;} public String getReviewNote(){return reviewNote;}
+    public void approve(UUID reviewer,String note){decide(reviewer,note,CorrectionStatus.APPROVED);}
+    public void reject(UUID reviewer,String note){decide(reviewer,note,CorrectionStatus.REJECTED);}
+    private void decide(UUID reviewer,String note,CorrectionStatus outcome){
+        if(status!=CorrectionStatus.PENDING)throw new IllegalArgumentException("Correction is not pending");
+        status=outcome;reviewedBy=reviewer;reviewedAt=LocalDateTime.now();reviewNote=note;
+    }
 }
