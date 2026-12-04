@@ -17,6 +17,7 @@ public interface StaffProfileRepository extends JpaRepository<StaffProfile, UUID
     Optional<StaffProfile> findByAccountIdAndInstitutionId(UUID accountId, UUID institutionId);
     Optional<StaffProfile> findByEmployeeNumberIgnoreCaseAndInstitutionId(String employeeNumber, UUID institutionId);
     Page<StaffProfile> findAllByInstitutionId(UUID institutionId, Pageable pageable);
+    java.util.List<StaffProfile> findAllByInstitutionIdOrderByEmployeeNumberAsc(UUID institutionId);
     java.util.List<StaffProfile> findAllByInstitutionIdAndEmploymentStatusOrderByEmployeeNumberAsc(
         UUID institutionId, StaffEmploymentStatus employmentStatus);
 

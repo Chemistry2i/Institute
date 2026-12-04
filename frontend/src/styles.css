@@ -887,6 +887,13 @@ button.settings-role-row { cursor: pointer; }
 .staff-facts dd { margin: 0; color: var(--ink); font-size: 11px; }
 .staff-decision-controls { display: grid; min-width: 190px; gap: 7px; }
 .staff-decision-controls > input { min-width: 150px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 10px; }
+.staff-workload-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 0 0 14px; }
+.staff-workload-summary > div { display: grid; gap: 4px; padding: 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.staff-workload-summary span { color: var(--muted); font-size: 9px; }
+.staff-workload-summary strong { color: var(--ink); font-size: 16px; }
+.staff-import-review { display: grid; gap: 10px; }
+.staff-import-review > p { margin: 0; color: var(--muted); font-size: 11px; }
+.staff-import-review .data-table { min-width: 760px; }
 .staff-profile-grid .data-table { min-width: 680px; }
 .staff-profile-grid .table-responsive, .staff-profile-workspace .table-responsive { margin: 0; }
 @media (max-width: 760px) {
@@ -895,6 +902,7 @@ button.settings-role-row { cursor: pointer; }
   .staff-profile-grid > .ui-card:has(.table-responsive), .staff-profile-grid > .ui-card:has(.student-status-timeline) { grid-column: auto; }
   .staff-profile-heading { flex-direction: column; }
   .staff-workspace-nav { width: 100%; }
+  .staff-workload-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .learning-workspace, .student-learning-workspace { display: grid; gap: 15px; }
 .learning-tabs { flex: 1 1 640px; }

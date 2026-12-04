@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, CalendarDays, FileText, History, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
+import { Award, BriefcaseBusiness, CalendarDays, Download, FileText, History, ShieldCheck, Upload, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -11,6 +11,7 @@ import {
   type ApiStaffAccessRole,
   type ApiStaffDetail,
   type ApiStaffEmploymentStatus,
+  type ApiStaffImportBatch,
   type ApiStaffLeadershipAppointment,
   type ApiStaffLeadershipCampus,
   type ApiStaffLeadershipPosition,
@@ -69,6 +70,12 @@ export function StaffManagement() {
   const [pageSize, setPageSize] = useState(25)
   const [total, setTotal] = useState(0)
   const [reloadKey, setReloadKey] = useState(0)
+  const [importBatch, setImportBatch] = useState<ApiStaffImportBatch | null>(null)
+  const [importSubmitting, setImportSubmitting] = useState(false)
+  const [importHistory, setImportHistory] = useState<ApiStaffImportBatch[]>([])
+  const [importHistoryOpen, setImportHistoryOpen] = useState(false)
+  const [importHistoryLoading, setImportHistoryLoading] = useState(false)
+  const importInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setQuery(new URLSearchParams(location.search).get('search') ?? '')
@@ -150,6 +157,72 @@ export function StaffManagement() {
   }
 
   const refresh = () => setReloadKey((current) => current + 1)
+  const downloadBlob = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = fileName
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+  const downloadImportTemplate = () => {
+    const template = 'employeeNumber,firstName,lastName,email,jobTitle,employmentType,startDate,roleNames,phone,academicUnitCode\n'
+    downloadBlob(new Blob([template], { type: 'text/csv;charset=utf-8' }), 'staff-import-template.csv')
+  }
+  const previewImport = async (file: File) => {
+    setImportSubmitting(true)
+    try {
+      const batch = await admissionsApi.previewStaffImport(file, crypto.randomUUID())
+      setImportBatch(batch)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff import preview could not be created.'))
+    } finally {
+      setImportSubmitting(false)
+      if (importInput.current) importInput.current.value = ''
+    }
+  }
+  const commitImport = async (retry = false) => {
+    if (!importBatch) return
+    setImportSubmitting(true)
+    try {
+      const batch = retry
+        ? await admissionsApi.retryStaffImport(importBatch.id)
+        : await admissionsApi.commitStaffImport(importBatch.id)
+      setImportBatch(batch)
+      refresh()
+      if (importHistoryOpen) {
+        const jobs = await admissionsApi.staffImportBatches()
+        setImportHistory(jobs)
+      }
+      toast.success(`${batch.createdRows} staff accounts created; ${batch.failedRows + batch.rejectedRows} rows need attention.`)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff import could not be committed.'))
+    } finally {
+      setImportSubmitting(false)
+    }
+  }
+  const loadImportHistory = async () => {
+    setImportHistoryLoading(true)
+    try {
+      setImportHistory(await admissionsApi.staffImportBatches())
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff import history could not be loaded.'))
+    } finally {
+      setImportHistoryLoading(false)
+    }
+  }
+  const toggleImportHistory = () => {
+    const opening = !importHistoryOpen
+    setImportHistoryOpen(opening)
+    if (opening) void loadImportHistory()
+  }
+  const exportStaff = async () => {
+    try {
+      downloadBlob(await admissionsApi.exportStaffCsv(), 'staff-directory.csv')
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff directory export could not be downloaded.'))
+    }
+  }
 
   return <>
     <div className="module-toolbar student-toolbar">
@@ -158,7 +231,17 @@ export function StaffManagement() {
         <Link className={route.section === 'leave' ? 'active' : ''} to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
       </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search staff name or email" aria-label="Search staff" /></label>
-      {can('staff.manage') && <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>}
+      <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export CSV</Button>
+      {can('staff.manage') && <>
+        <input ref={importInput} className="dashboard-sr-only" type="file" accept=".csv,text/csv" aria-label="Choose staff CSV file" onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          if (file) void previewImport(file)
+        }} />
+        <Button type="button" size="sm" variant="outline" loading={importSubmitting} onClick={() => importInput.current?.click()}><Upload size={14} /> Import CSV</Button>
+        <Button type="button" size="sm" variant="outline" onClick={downloadImportTemplate}>Template</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>Import history</Button>
+        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>
+      </>}
     </div>
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
@@ -182,6 +265,13 @@ export function StaffManagement() {
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
     </Card>
+    {importHistoryOpen && <Card className="module-table-card">
+      <div className="table-card-head"><div><h2>Staff import jobs</h2><p>Durable, tenant-scoped CSV import batches and row outcomes.</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
+      {importHistoryLoading ? <TableSkeleton rows={3} columns={5} label="Loading staff import jobs" /> : importHistory.length ?
+        <div className="table-responsive"><table className="data-table"><thead><tr><th>File</th><th>Created</th><th>Status</th><th>Rows</th><th>Outcome</th></tr></thead><tbody>
+          {importHistory.map((batch) => <tr key={batch.id}><td>{batch.sourceFileName}</td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
+        </tbody></table></div> : <p className="section-empty">No staff imports have been run.</p>}
+    </Card>}
     {createOpen && <StaffCreateModal
       units={units}
       accessRoles={accessRoles}
@@ -189,7 +279,38 @@ export function StaffManagement() {
       onClose={() => setCreateOpen(false)}
       onCreated={() => { setCreateOpen(false); refresh() }}
     />}
+    {importBatch && <StaffImportReview batch={importBatch} submitting={importSubmitting}
+      onClose={() => setImportBatch(null)} onCommit={() => void commitImport()}
+      onRetry={() => void commitImport(true)} />}
   </>
+}
+
+function StaffImportReview({ batch, submitting, onClose, onCommit, onRetry }: {
+  batch: ApiStaffImportBatch; submitting: boolean; onClose: () => void
+  onCommit: () => void; onRetry: () => void
+}) {
+  const preview = batch.status === 'PREVIEWED'
+  const canRetry = batch.failedRows > 0 && batch.status !== 'COMPLETED'
+  const footer = <>
+    <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+    {preview && batch.validRows > 0 && <Button type="button" loading={submitting} onClick={onCommit}>Create {batch.validRows} staff accounts</Button>}
+    {canRetry && <Button type="button" loading={submitting} onClick={onRetry}>Retry failed rows</Button>}
+  </>
+  return <Modal title={preview ? 'Review staff CSV import' : 'Staff import results'}
+    description={`${batch.sourceFileName} · ${batch.totalRows} rows · ${batch.validRows} valid · ${batch.rejectedRows} rejected · ${batch.failedRows} failed`}
+    onClose={onClose} footer={footer}>
+    <div className="staff-import-review">
+      {preview && <p>Valid rows create staff accounts and send account invitations. Rejected rows are excluded; review row-level messages before continuing.</p>}
+      {!preview && <p role="status" aria-live="polite">{batch.createdRows} staff accounts created. Existing successful rows are not duplicated on retry.</p>}
+      <div className="table-responsive"><table className="data-table"><thead><tr><th>Row</th><th>Employee</th><th>Name</th><th>Email</th><th>Roles</th><th>Result</th></tr></thead><tbody>
+        {batch.items.map((item) => <tr key={item.id}><td>{item.rowNumber}</td><td>{item.employeeNumber ?? '—'}</td>
+          <td>{[item.firstName, item.lastName].filter(Boolean).join(' ') || '—'}</td><td>{item.email ?? '—'}</td>
+          <td>{item.roleNames.join(', ') || '—'}</td><td><Badge tone={item.status === 'CREATED' ? 'success' : item.status === 'FAILED' || item.status === 'REJECTED' ? 'danger' : 'neutral'}>
+            {item.errorMessage ?? item.status.toLowerCase()}
+          </Badge></td></tr>)}
+      </tbody></table></div>
+    </div>
+  </Modal>
 }
 
 function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated }: {
@@ -788,6 +909,12 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
       </form>
     </Card>}
     <Card><div className="table-card-head"><div><h3>Planned workload</h3><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active assignments</p></div></div>
+      <div className="staff-workload-summary" aria-label="Workload summary">
+        <div><span>Teaching hours</span><strong>{detail.workloadSummary.plannedTeachingHours}</strong></div>
+        <div><span>Service hours</span><strong>{detail.workloadSummary.plannedServiceHours}</strong></div>
+        <div><span>Total planned hours</span><strong>{detail.workloadSummary.totalPlannedHours}</strong></div>
+        <div><span>Active course offerings</span><strong>{detail.workloadSummary.activeCourseOfferingCount}</strong></div>
+      </div>
       {detail.workloadAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Academic target</th><th>Period</th><th>Hours</th><th>Dates</th><th>Status</th><th /></tr></thead><tbody>
         {detail.workloadAssignments.map((assignment) => <tr key={assignment.id}><td>{assignment.assignmentTitle}</td><td>{assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : assignment.academicUnitName ?? '—'}</td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.workloadHours}</td><td>{formatDate(assignment.startsOn)} – {formatDate(assignment.endsOn)}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'ended'}</Badge></td><td>{canManage && assignment.active && <Button type="button" size="sm" variant="outline" onClick={() => void endAssignment(assignment.id)}>End</Button>}</td></tr>)}</tbody></table></div> : <Empty>No workload assignments planned.</Empty>}
     </Card>

@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from 'react'
 import { Activity, ArrowRight, Database, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
-import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
+import { admissionsApi, type ApiAuditEvent, type ApiBackgroundJob, type ApiInstitutionReport, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, EmptyState, ErrorState, KpiCard, KpiSkeleton, TableEmptyRow, TableSkeleton } from './ui'
@@ -230,6 +230,7 @@ export function SystemJobsWorkspace() {
   const [report, setReport] = useState<Resource<ApiInstitutionReport>>(() => resource<ApiInstitutionReport>())
   const [schedules, setSchedules] = useState<Resource<ApiNotificationSchedule[]>>(() => resource<ApiNotificationSchedule[]>())
   const [integrations, setIntegrations] = useState<Resource<ApiSystemIntegration[]>>(() => resource<ApiSystemIntegration[]>())
+  const [jobs, setJobs] = useState<Resource<ApiBackgroundJob[]>>(() => resource<ApiBackgroundJob[]>())
 
   useEffect(() => {
     let active = true
@@ -276,9 +277,44 @@ export function SystemJobsWorkspace() {
     return () => { active = false }
   }, [reloadKey, canManage, canReadAdmin])
 
-  const loading = report.loading || schedules.loading || integrations.loading
+  useEffect(() => {
+    let active = true
+    if (!canManage || !canReadAdmin) {
+      setJobs({ data: null, error: 'System administration read permission is required.', loading: false })
+      return () => { active = false }
+    }
+    setJobs(resource<ApiBackgroundJob[]>())
+    void admissionsApi.backgroundJobs().then((data) => {
+      if (active) setJobs({ data, error: '', loading: false })
+    }).catch((error: unknown) => {
+      if (active) setJobs({ data: null, error: errorMessage(error, 'Background jobs could not be loaded.'), loading: false })
+    })
+    return () => { active = false }
+  }, [reloadKey, canManage, canReadAdmin])
+
+  const loading = report.loading || schedules.loading || integrations.loading || jobs.loading
   const activeSchedules = schedules.data?.filter((schedule) => schedule.active) ?? []
   const nextRuns = [...activeSchedules].sort((left, right) => left.nextRunAt.localeCompare(right.nextRunAt)).slice(0, 8)
+
+  const cancelJob = async (job: ApiBackgroundJob) => {
+    try {
+      const updated = await admissionsApi.cancelBackgroundJob(job.id)
+      setJobs((current) => ({ ...current, data: (current.data ?? []).map((item) => item.id === updated.id ? updated : item) }))
+      toast.success('Background job cancelled.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'The background job could not be cancelled.'))
+    }
+  }
+
+  const retryJob = async (job: ApiBackgroundJob) => {
+    try {
+      const updated = await admissionsApi.retryBackgroundJob(job.id)
+      setJobs((current) => ({ ...current, data: (current.data ?? []).map((item) => item.id === updated.id ? updated : item) }))
+      toast.success('Background job queued for retry.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'The background job could not be retried.'))
+    }
+  }
 
   if (!canManage) return <AdminPermissionRequired />
 
@@ -327,6 +363,26 @@ export function SystemJobsWorkspace() {
                   {integration.configurationStatus.replace(/_/g, ' ')}
                 </Badge>
               </div>) : <EmptyNotice>No delivery integrations are configured.</EmptyNotice>}</div>}
+      </Card>
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Background jobs</h2><p>Durable execution history, retries, and cancellation state.</p></div></div>
+        {jobs.loading ? <ContentSkeleton label="Loading background jobs" />
+          : jobs.error ? <p className="system-admin-error" role="alert">{jobs.error}</p>
+            : jobs.data?.length ? <div className="table-responsive"><table className="data-table">
+              <thead><tr><th>Job</th><th>State</th><th>Attempts</th><th>Next retry</th><th>Action</th></tr></thead>
+              <tbody>{jobs.data.slice(0, 12).map((job) => <tr key={job.id}>
+                <td><strong>{job.jobType.replace(/_/g, ' ')}</strong><small>{job.referenceId ?? 'No reference'}</small></td>
+                <td><Badge tone={job.status === 'SUCCEEDED' ? 'success' : job.status === 'FAILED' || job.status === 'DEAD_LETTER' ? 'danger' : job.status === 'RUNNING' ? 'info' : 'warning'}>{job.status.replace(/_/g, ' ')}</Badge></td>
+                <td>{job.attemptCount} / {job.maxAttempts}</td>
+                <td>{job.nextRetryAt ? new Date(job.nextRetryAt).toLocaleString() : '—'}</td>
+                <td><div className="system-admin-table-actions">
+                  {canManage && (job.status === 'FAILED' || job.status === 'DEAD_LETTER' || job.status === 'CANCELLED') &&
+                    <Button type="button" size="sm" variant="outline" onClick={() => void retryJob(job)}>Retry</Button>}
+                  {canManage && job.status !== 'SUCCEEDED' && job.status !== 'CANCELLED' && job.status !== 'DEAD_LETTER' &&
+                    <Button type="button" size="sm" variant="ghost" onClick={() => void cancelJob(job)}>Cancel</Button>}
+                </div></td>
+              </tr>)}</tbody>
+            </table></div> : <EmptyState title="No background jobs" description="Jobs are recorded as tenant operations begin execution." />}
       </Card>
     </div>
   </div>

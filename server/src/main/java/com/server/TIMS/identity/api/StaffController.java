@@ -1,10 +1,14 @@
 package com.server.TIMS.identity.api;
 
 import com.server.TIMS.identity.application.StaffService;
+import com.server.TIMS.identity.application.StaffImportService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -15,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -23,9 +28,11 @@ import java.util.UUID;
 @RequestMapping("/staff")
 public class StaffController {
     private final StaffService staffService;
+    private final StaffImportService importService;
 
-    public StaffController(StaffService staffService) {
+    public StaffController(StaffService staffService, StaffImportService importService) {
         this.staffService = staffService;
+        this.importService = importService;
     }
 
     @GetMapping
@@ -43,6 +50,47 @@ public class StaffController {
     @PreAuthorize("hasAuthority('staff:write')")
     public List<StaffDtos.AccessRoleOption> availableRoles() {
         return staffService.availableRoles();
+    }
+
+    @PostMapping("/imports/preview")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public ResponseEntity<StaffImportDtos.BatchResponse> previewImport(
+        @RequestParam("file") MultipartFile file, @RequestParam("idempotencyKey") String idempotencyKey) {
+        return ResponseEntity.status(201).body(importService.preview(file, idempotencyKey));
+    }
+
+    @PostMapping("/imports/{batchId}/commit")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffImportDtos.BatchResponse commitImport(@PathVariable UUID batchId) {
+        return importService.commit(batchId);
+    }
+
+    @PostMapping("/imports/{batchId}/retry")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffImportDtos.BatchResponse retryImport(@PathVariable UUID batchId) {
+        return importService.commit(batchId);
+    }
+
+    @GetMapping("/imports")
+    @PreAuthorize("hasAuthority('staff:read')")
+    public List<StaffImportDtos.BatchResponse> staffImportBatches() {
+        return importService.list();
+    }
+
+    @GetMapping("/imports/{batchId}")
+    @PreAuthorize("hasAuthority('staff:read')")
+    public StaffImportDtos.BatchResponse staffImportBatch(@PathVariable UUID batchId) {
+        return importService.get(batchId);
+    }
+
+    @GetMapping(value = "/export.csv", produces = "text/csv")
+    @PreAuthorize("hasAuthority('staff:read')")
+    public ResponseEntity<byte[]> exportCsv() {
+        byte[] content = staffService.exportCsv().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+            .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"staff-directory.csv\"")
+            .body(content);
     }
 
     @PostMapping

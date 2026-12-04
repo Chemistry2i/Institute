@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -179,6 +180,34 @@ public class StaffService {
         return toResponse(user, institutionId);
     }
 
+    @Transactional(readOnly = true)
+    public String exportCsv() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<StaffProfile> staffProfiles = profiles.findAllByInstitutionIdOrderByEmployeeNumberAsc(institutionId);
+        Map<UUID, UserAccount> accounts = users.findAllByInstitutionIdAndIdIn(institutionId,
+            staffProfiles.stream().map(StaffProfile::getAccountId).toList()).stream()
+            .collect(java.util.stream.Collectors.toMap(UserAccount::getId, user -> user));
+        Map<UUID, String> unitCodes = academicUnits.findAllByInstitutionIdOrderByTypeAscCodeAsc(institutionId).stream()
+            .collect(java.util.stream.Collectors.toMap(AcademicUnit::getId, AcademicUnit::getCode));
+        StringBuilder csv = new StringBuilder(
+            "employeeNumber,firstName,lastName,email,jobTitle,employmentType,startDate,roleNames,phone,academicUnitCode,department,endDate,employmentStatus\n");
+        for (StaffProfile profile : staffProfiles) {
+            UserAccount user = accounts.get(profile.getAccountId());
+            if (user == null) throw new IllegalStateException("Staff profile references a missing account");
+            List<String> values = List.of(profile.getEmployeeNumber(), user.getFirstName(), user.getLastName(),
+                user.getEmail(), profile.getJobTitle(), profile.getEmploymentType(), profile.getStartDate().toString(),
+                user.getRoles().stream().map(Role::getName).sorted()
+                    .collect(java.util.stream.Collectors.joining("|")), csvValue(profile.getPhone()),
+                unitCodes.getOrDefault(profile.getPrimaryAcademicUnitId(), ""),
+                csvValue(profile.getDepartment()),
+                profile.getEndDate() == null ? "" : profile.getEndDate().toString(),
+                profile.getEmploymentStatus().name());
+            csv.append(values.stream().map(this::csvCell).collect(java.util.stream.Collectors.joining(",")))
+                .append('\n');
+        }
+        return csv.toString();
+    }
+
     public void resendInvitation(UUID accountId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
@@ -267,6 +296,17 @@ public class StaffService {
 
     private String clean(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private String csvCell(String value) {
+        String safe = value == null ? "" : value;
+        if (safe.matches("^\\s*[=+\\-@].*")) safe = "'" + safe;
+        String escaped = safe.replace("\"", "\"\"");
+        return "\"" + escaped + "\"";
+    }
+
+    private String csvValue(String value) {
+        return value == null ? "" : value;
     }
 
     private UUID actorId() {

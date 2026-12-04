@@ -162,6 +162,12 @@ export type ApiStudentImportBatch = {
   createdAt:string; completedAt:string|null; totalRows:number; validRows:number; createdRows:number
   rejectedRows:number; failedRows:number; items:ApiStudentImportItem[]
 }
+export type ApiBackgroundJob = {
+  id:string; jobType:string; referenceId:string|null
+  status:'QUEUED'|'RUNNING'|'SUCCEEDED'|'FAILED'|'CANCELLED'|'DEAD_LETTER'
+  attemptCount:number; maxAttempts:number; createdAt:string; startedAt:string|null
+  completedAt:string|null; nextRetryAt:string|null; lastError:string|null; logs:string|null
+}
 export type ApiStaffEmploymentStatus = 'ACTIVE'|'ON_LEAVE'|'SUSPENDED'|'TERMINATED'
 export type ApiStaff = {
   id:string; employeeNumber:string; email:string; firstName:string; lastName:string
@@ -223,6 +229,23 @@ export type ApiStaffDetail = {
   workloadAssignments:ApiStaffWorkload[]; courseAssignments:ApiStaffCourseAssignment[]
   statusHistory:ApiStaffHistory[]; roleHistory:ApiStaffRoleHistory[]
   leadershipAppointments:ApiStaffLeadershipAppointment[]
+  workloadSummary:ApiStaffWorkloadSummary
+}
+export type ApiStaffWorkloadSummary = {
+  plannedTeachingHours:number; plannedServiceHours:number; totalPlannedHours:number
+  activeCourseOfferingCount:number
+}
+export type ApiStaffImportItem = {
+  id:string; rowNumber:number; employeeNumber:string|null; firstName:string|null; lastName:string|null
+  email:string|null; jobTitle:string|null; employmentType:string|null; startDate:string|null
+  phone:string|null; roleNames:string[]; academicUnitCode:string|null; academicUnitId:string|null
+  status:'PENDING'|'CREATED'|'REJECTED'|'FAILED'; errorMessage:string|null; staffAccountId:string|null
+}
+export type ApiStaffImportBatch = {
+  id:string; idempotencyKey:string; sourceFileName:string
+  status:'PREVIEWED'|'PARTIALLY_IMPORTED'|'COMPLETED'|'FAILED'
+  createdAt:string; completedAt:string|null; totalRows:number; validRows:number
+  createdRows:number; rejectedRows:number; failedRows:number; items:ApiStaffImportItem[]
 }
 export type ApiPermission = { code:string; description:string }
 export type ApiRoleTemplate = {
@@ -1412,6 +1435,24 @@ export const admissionsApi = {
   staffAvailableRoles() {
     return request<ApiStaffAccessRole[]>('/staff/available-roles')
   },
+  previewStaffImport(file: File, idempotencyKey: string) {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('idempotencyKey', idempotencyKey)
+    return request<ApiStaffImportBatch>('/staff/imports/preview', { method: 'POST', body: form })
+  },
+  commitStaffImport(batchId: string) {
+    return request<ApiStaffImportBatch>(`/staff/imports/${encodeURIComponent(batchId)}/commit`, { method: 'POST' })
+  },
+  retryStaffImport(batchId: string) {
+    return request<ApiStaffImportBatch>(`/staff/imports/${encodeURIComponent(batchId)}/retry`, { method: 'POST' })
+  },
+  staffImportBatches() {
+    return request<ApiStaffImportBatch[]>('/staff/imports')
+  },
+  exportStaffCsv() {
+    return requestBlob('/staff/export.csv')
+  },
   staffLeadershipCampuses() {
     return request<ApiStaffLeadershipCampus[]>('/staff/leadership-campuses')
   },
@@ -2499,6 +2540,15 @@ export const admissionsApi = {
   },
   systemIntegrations() {
     return request<ApiSystemIntegration[]>('/administration/integrations')
+  },
+  backgroundJobs() {
+    return request<ApiBackgroundJob[]>('/administration/jobs')
+  },
+  cancelBackgroundJob(id:string) {
+    return request<ApiBackgroundJob>(`/administration/jobs/${encodeURIComponent(id)}/cancel`, { method:'POST' })
+  },
+  retryBackgroundJob(id:string) {
+    return request<ApiBackgroundJob>(`/administration/jobs/${encodeURIComponent(id)}/retry`, { method:'POST' })
   },
   auditEvents(query = '', page = 0, size = 25) {
     const params = pageParams(page, size)

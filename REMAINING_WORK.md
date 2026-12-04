@@ -189,11 +189,13 @@ The dashboard charts, filters, backend reporting aggregates, and accessibility u
 
 ### Staff and human resources
 
-- [ ] Staff profiles/credentials/contracts/leave/workload entities
-- [ ] Staff contract and employment history APIs
-- [ ] Leave eligibility, balance, approval, and carry-forward rules
-- [ ] Teaching/service workload calculations
-- [ ] Staff import/export jobs
+- [x] Staff profiles/credentials/contracts/leave/workload entities
+- [x] Staff contract and employment history APIs
+- [x] Leave eligibility, balance, approval, and explicitly configured carry-over rules
+- [x] Teaching/service workload calculations
+- [x] Tenant-scoped staff CSV import preview/commit/retry jobs and directory export
+
+Leave carry-over remains explicitly configured per staff member and leave year; automatic rollover and institution-wide caps are not inferred without an institution-defined policy. Staff CSV imports require `employeeNumber`, `firstName`, `lastName`, `email`, `jobTitle`, `employmentType`, `startDate` (YYYY-MM-DD), and `roleNames` (role names separated by `|`). `phone` and `academicUnitCode` are optional.
 
 ### Parent/sponsor and student self-service
 

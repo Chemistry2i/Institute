@@ -106,6 +106,8 @@ public final class StaffDtos {
     public record CourseAssignmentResponse(UUID offeringId, UUID courseUnitId, String courseCode,
                                            String courseTitle, UUID academicPeriodId,
                                            UUID programmeId, String cohort, boolean active) {}
+    public record WorkloadSummary(BigDecimal plannedTeachingHours, BigDecimal plannedServiceHours,
+                                  BigDecimal totalPlannedHours, long activeCourseOfferingCount) {}
     public record DetailResponse(Response profile, List<ContractResponse> contracts,
                                  List<QualificationResponse> qualifications,
                                  List<LeaveBalanceResponse> leaveBalances,
@@ -114,5 +116,6 @@ public final class StaffDtos {
                                  List<CourseAssignmentResponse> courseAssignments,
                                  List<HistoryResponse> statusHistory,
                                  List<RoleHistoryResponse> roleHistory,
-                                 List<StaffLeadershipDtos.Response> leadershipAppointments) {}
+                                 List<StaffLeadershipDtos.Response> leadershipAppointments,
+                                 WorkloadSummary workloadSummary) {}
 }

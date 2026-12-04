@@ -103,7 +103,8 @@ public class StaffHrService {
             staff.statusHistory(accountId),
             roleHistory.findAllByInstitutionIdAndAccountIdOrderByChangedAtDesc(institutionId, accountId)
                 .stream().map(this::roleHistoryResponse).toList(),
-            leadership.list(accountId));
+            leadership.list(accountId),
+            workloadSummary(institutionId, accountId));
     }
 
     @Transactional
@@ -197,8 +198,9 @@ public class StaffHrService {
     public StaffDtos.LeaveBalanceResponse setLeaveBalance(UUID accountId, StaffDtos.LeaveBalanceRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
-        requireStaff(accountId, institutionId);
-        var existingBalance = leaveBalances.findByInstitutionIdAndAccountIdAndLeaveYear(
+        profiles.findByAccountIdAndInstitutionIdForUpdate(accountId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
+        var existingBalance = leaveBalances.findByInstitutionIdAndAccountIdAndLeaveYearForUpdate(
             institutionId, accountId, request.leaveYear());
         StaffLeaveBalance balance = existingBalance.orElseGet(() -> {
                 StaffLeaveBalance created = new StaffLeaveBalance(accountId, request.leaveYear(),
@@ -225,7 +227,11 @@ public class StaffHrService {
         UUID accountId, StaffDtos.LeaveRequestCreate request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
-        requireStaff(accountId, institutionId);
+        StaffProfile profile = profiles.findByAccountIdAndInstitutionIdForUpdate(accountId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
+        if (profile.getEmploymentStatus() == StaffEmploymentStatus.TERMINATED) {
+            throw new IllegalArgumentException("Leave cannot be requested for terminated staff");
+        }
         validateLeaveDates(request.startsOn(), request.endsOn(), request.requestedDays());
         List<StaffLeaveRequest> existing = leaveRequests
             .findAllByInstitutionIdAndAccountIdOrderByRequestedAtDesc(institutionId, accountId);
@@ -249,15 +255,26 @@ public class StaffHrService {
         UUID actorId = actorId();
         StaffLeaveRequest leaveRequest = leaveRequests.findByIdAndInstitutionIdForUpdate(requestId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Staff leave request not found"));
+        StaffProfile profile = profiles.findByAccountIdAndInstitutionIdForUpdate(
+                leaveRequest.getAccountId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
+        if (leaveRequest.getStatus() != LeaveRequestStatus.PENDING) {
+            throw new IllegalArgumentException("Only pending leave requests can be decided");
+        }
+        if (leaveRequest.getRequestedBy().equals(actorId)) {
+            throw new IllegalArgumentException("A leave request cannot be approved by its requester");
+        }
         if (request.status() == LeaveRequestStatus.APPROVED) {
+            if (profile.getEmploymentStatus() == StaffEmploymentStatus.TERMINATED) {
+                throw new IllegalArgumentException("Leave cannot be approved for terminated staff");
+            }
             int leaveYear = leaveRequest.getStartsOn().getYear();
-            StaffLeaveBalance balance = leaveBalances.findByInstitutionIdAndAccountIdAndLeaveYear(
+            StaffLeaveBalance balance = leaveBalances.findByInstitutionIdAndAccountIdAndLeaveYearForUpdate(
                     institutionId, leaveRequest.getAccountId(), leaveYear)
                 .orElseThrow(() -> new IllegalArgumentException("Configure a leave balance before approving this request"));
             BigDecimal available = balance.getAnnualAllowanceDays().add(balance.getCarryOverDays())
                 .subtract(approvedLeaveDays(leaveRequest.getAccountId(), leaveYear, institutionId));
-            if (request.status() == LeaveRequestStatus.APPROVED
-                && leaveRequest.getRequestedDays().compareTo(available) > 0) {
+            if (leaveRequest.getRequestedDays().compareTo(available) > 0) {
                 throw new IllegalArgumentException("Leave request exceeds the available balance");
             }
         }
@@ -385,6 +402,30 @@ public class StaffHrService {
             .stream().filter(row -> row.getStatus() == LeaveRequestStatus.APPROVED
                 && row.getStartsOn().getYear() == year)
             .map(StaffLeaveRequest::getRequestedDays).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private StaffDtos.WorkloadSummary workloadSummary(UUID institutionId, UUID accountId) {
+        LocalDate asOf = LocalDate.now();
+        List<StaffWorkloadAssignment> assignments =
+            workloads.findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(institutionId, accountId);
+        BigDecimal plannedTeachingHours = assignments.stream()
+            .filter(StaffWorkloadAssignment::isActive)
+            .filter(row -> !row.getStartsOn().isAfter(asOf)
+                && (row.getEndsOn() == null || !row.getEndsOn().isBefore(asOf)))
+            .filter(row -> row.getCourseUnitId() != null)
+            .map(StaffWorkloadAssignment::getWorkloadHours)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal plannedServiceHours = assignments.stream()
+            .filter(StaffWorkloadAssignment::isActive)
+            .filter(row -> !row.getStartsOn().isAfter(asOf)
+                && (row.getEndsOn() == null || !row.getEndsOn().isBefore(asOf)))
+            .filter(row -> row.getAcademicUnitId() != null)
+            .map(StaffWorkloadAssignment::getWorkloadHours)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long activeCourseOfferings = offerings.findAllByInstitutionIdAndAssignedStaffId(institutionId, accountId)
+            .stream().filter(CourseOffering::isActive).count();
+        return new StaffDtos.WorkloadSummary(plannedTeachingHours, plannedServiceHours,
+            plannedTeachingHours.add(plannedServiceHours), activeCourseOfferings);
     }
 
     private void validateLeaveDates(LocalDate startsOn, LocalDate endsOn, BigDecimal days) {

@@ -2,6 +2,7 @@ package com.server.TIMS.student.application;
 
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.operations.application.BackgroundJobService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.api.StudentImportDtos;
@@ -45,16 +46,19 @@ public class StudentImportService {
     private final ProgrammeRepository programmes;
     private final StudentStatusHistoryRepository statusHistory;
     private final AuditService audit;
+    private final BackgroundJobService jobs;
 
     public StudentImportService(StudentImportBatchRepository batches, StudentImportItemRepository items,
                                 StudentRepository students, ProgrammeRepository programmes,
-                                StudentStatusHistoryRepository statusHistory, AuditService audit) {
+                                StudentStatusHistoryRepository statusHistory, AuditService audit,
+                                BackgroundJobService jobs) {
         this.batches = batches;
         this.items = items;
         this.students = students;
         this.programmes = programmes;
         this.statusHistory = statusHistory;
         this.audit = audit;
+        this.jobs = jobs;
     }
 
     @Transactional
@@ -103,6 +107,9 @@ public class StudentImportService {
         StudentImportBatch batch = new StudentImportBatch(key, hash, sourceName, actorId, rows.size() - 1);
         batch.assignInstitutionId(institutionId);
         batches.save(batch);
+        var previewJob = jobs.create("STUDENT_IMPORT_PREVIEW", batch.getId().toString());
+        jobs.start(previewJob.id());
+        jobs.succeed(previewJob.id(), "CSV preview and row validation completed");
 
         Set<String> seenNumbers = new HashSet<>();
         Set<String> seenEmails = new HashSet<>();
@@ -178,6 +185,8 @@ public class StudentImportService {
             && batch.getStatus() != com.server.TIMS.student.domain.StudentImportStatus.FAILED) {
             throw new IllegalArgumentException("Student import batch cannot be committed in its current state");
         }
+        var commitJob = jobs.create("STUDENT_IMPORT_COMMIT", batchId.toString());
+        jobs.start(commitJob.id());
         for (StudentImportItem item : items.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(institutionId, batchId)) {
             if (item.getStatus() == StudentImportItemStatus.CREATED
                 || item.getStatus() == StudentImportItemStatus.REJECTED) continue;
@@ -228,6 +237,11 @@ public class StudentImportService {
         batches.save(batch);
         audit.record(actorId, "STUDENT_IMPORT_COMMIT", "STUDENT_IMPORT", batchId.toString(),
             created + " created, " + rejected + " rejected, " + failed + " failed");
+        if (failed > 0) {
+            jobs.fail(commitJob.id(), failed + " import row(s) failed", true);
+        } else {
+            jobs.succeed(commitJob.id(), created + " student(s) created; " + rejected + " row(s) rejected");
+        }
         return response(batch, institutionId);
     }
 
