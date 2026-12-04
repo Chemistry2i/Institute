@@ -287,4 +287,46 @@ public class StudentWorkflowController {
             @Valid @RequestBody StudentWorkflowDtos.ExamTimetableCreateRequest req) {
         return service.createExamTimetable(req);
     }
+
+    // ---- 1.7 Academic Probation & Discontinuation ----
+    @GetMapping("/probation")
+    @PreAuthorize("hasAnyAuthority('academics:read', 'registration:confirm', 'administration:manage')")
+    public List<StudentWorkflowDtos.ProbationResponse> probationRecords() {
+        return service.listProbationRecords();
+    }
+
+    @PostMapping("/probation")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'registration:confirm', 'administration:manage')")
+    public StudentWorkflowDtos.ProbationResponse createProbationRecord(
+            @Valid @RequestBody StudentWorkflowDtos.ProbationCreateRequest req) {
+        return service.createProbationRecord(req);
+    }
+
+    @PostMapping("/probation/{id}/update")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'registration:confirm', 'administration:manage')")
+    public StudentWorkflowDtos.ProbationResponse updateProbationRecord(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.ProbationUpdateRequest req) {
+        return service.updateProbationRecord(id, req);
+    }
+
+    // ---- 2.1 Student Profile Change Requests ----
+    @PostMapping("/me/profile-changes")
+    @PreAuthorize("hasAuthority('student:portal')")
+    public StudentWorkflowDtos.ProfileChangeResponse submitMyProfileChange(
+            @Valid @RequestBody StudentWorkflowDtos.ProfileChangeCreateRequest req) {
+        return service.createProfileChange(req, true);
+    }
+
+    @GetMapping("/profile-changes")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'students:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.ProfileChangeResponse> profileChanges() {
+        return service.listProfileChanges();
+    }
+
+    @PostMapping("/profile-changes/{id}/decide")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'students:manage', 'administration:manage')")
+    public StudentWorkflowDtos.ProfileChangeResponse decideProfileChange(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.ProfileChangeDecisionRequest req) {
+        return service.decideProfileChange(id, req);
+    }
 }

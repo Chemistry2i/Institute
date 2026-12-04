@@ -7,8 +7,11 @@ import {
   type ApiAcademicCourse,
   type ApiAcademicPeriod,
   type ApiAcademicUnit,
+  type ApiPayrollItem,
+  type ApiPayrollRun,
   type ApiStaff,
   type ApiStaffAccessRole,
+  type ApiStaffAppraisal,
   type ApiStaffDetail,
   type ApiStaffEmploymentStatus,
   type ApiStaffImportBatch,
@@ -17,18 +20,19 @@ import {
   type ApiStaffLeadershipCampus,
   type ApiStaffLeadershipPosition,
   type ApiStaffLeaveRequest,
+  type ApiStaffMovementRequest,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
-type StaffRoute = { staffId?: string; section: 'directory' | 'leave' }
+type StaffRoute = { staffId?: string; section: 'directory' | 'leave' | 'hr-operations' }
 
 function routeFromPath(path: string): StaffRoute {
   const detail = path.match(/^\/staff\/profile\/([^/]+)\/?$/)
   if (detail) return { staffId: decodeURIComponent(detail[1]), section: 'directory' }
-  const section = path.match(/^\/staff\/(leave)\/?$/)?.[1]
-  return { section: section === 'leave' ? 'leave' : 'directory' }
+  const section = path.match(/^\/staff\/(leave|hr-operations)\/?$/)?.[1]
+  return { section: section === 'leave' ? 'leave' : section === 'hr-operations' ? 'hr-operations' : 'directory' }
 }
 
 function statusLabel(status: ApiStaffEmploymentStatus) {
@@ -166,8 +170,20 @@ export function StaffManagement() {
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link to="/staff"><UsersRound size={15} />Profiles</Link>
         <Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
       </nav>
       <LeaveApprovals canManage={can('staff.manage')} />
+    </>
+  }
+
+  if (route.section === 'hr-operations') {
+    return <>
+      <nav className="staff-workspace-nav" aria-label="Staff HR sections">
+        <Link to="/staff"><UsersRound size={15} />Profiles</Link>
+        <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link className="active" to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
+      </nav>
+      <StaffHrOperationsView canManage={can('staff.manage')} />
     </>
   }
 
@@ -269,6 +285,7 @@ export function StaffManagement() {
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
         <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
       </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
       <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export matching CSV ({total})</Button>
@@ -1076,4 +1093,172 @@ function Modal({ title, description, children, footer, onClose }: {
 
 function Empty({ children }: { children: ReactNode }) {
   return <p className="application-details-empty">{children}</p>
+}
+
+function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
+  const [runs, setRuns] = useState<ApiPayrollRun[]>([])
+  const [selectedRunId, setSelectedRunId] = useState('')
+  const [items, setItems] = useState<ApiPayrollItem[]>([])
+  const [appraisals, setAppraisals] = useState<ApiStaffAppraisal[]>([])
+  const [movements, setMovements] = useState<ApiStaffMovementRequest[]>([])
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  useEffect(() => {
+    Promise.all([
+      admissionsApi.payrollRuns().catch(() => [] as ApiPayrollRun[]),
+      admissionsApi.staffAppraisals().catch(() => [] as ApiStaffAppraisal[]),
+      admissionsApi.staffMovements().catch(() => [] as ApiStaffMovementRequest[]),
+    ]).then(([r, a, m]) => {
+      setRuns(r)
+      setAppraisals(a)
+      setMovements(m)
+      if (!selectedRunId && r[0]) setSelectedRunId(r[0].id)
+    })
+  }, [reloadKey])
+
+  useEffect(() => {
+    if (!selectedRunId) { setItems([]); return }
+    admissionsApi.payrollItems(selectedRunId).then(setItems).catch(() => setItems([]))
+  }, [selectedRunId, reloadKey])
+
+  return <div className="staff-profile-workspace module-workspace">
+    <div className="reports-schedule-grid">
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Payroll runs ({runs.length})</h3><p>Manage monthly payroll periods, payslip items, and approval status.</p></div></div>
+        {canManage && <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createPayrollRun({
+            periodLabel: String(form.get('periodLabel')).trim(),
+            payDate: String(form.get('payDate')),
+            currency: String(form.get('currency')).trim() || 'UGX',
+          }).then((run) => { toast.success(`Payroll run ${run.periodLabel} created.`); setSelectedRunId(run.id); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create payroll run.'))
+        }}>
+          <label>Period label<input name="periodLabel" required placeholder="e.g. December 2026" /></label>
+          <label>Pay date<input name="payDate" type="date" required /></label>
+          <label>Currency<input name="currency" defaultValue="UGX" maxLength={12} /></label>
+          <div className="modal-form-wide"><Button type="submit">Create payroll run</Button></div>
+        </form>}
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Period</th><th>Pay date</th><th>Net total</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{runs.length ? runs.map((r) => <tr key={r.id}>
+            <td><strong>{r.periodLabel}</strong></td><td>{r.payDate}</td>
+            <td>{r.totalNet.toLocaleString()} {r.currency}</td>
+            <td><Badge tone={r.status === 'PAID' ? 'success' : r.status === 'APPROVED' ? 'info' : 'warning'}>{r.status}</Badge></td>
+            <td><div className="student-row-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRunId(r.id)}>Items</Button>
+              {canManage && r.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() })}>Approve</Button>}
+              {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'PAID').then(() => { toast.success('Marked paid.'); refresh() })}>Mark paid</Button>}
+            </div></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Payslip items {selectedRunId ? `(${items.length})` : ''}</h3><p>Add staff earnings and deductions to the selected payroll run.</p></div></div>
+        {canManage && selectedRunId && <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.addPayrollItem(selectedRunId, {
+            staffName: String(form.get('staffName')).trim(),
+            staffNumber: String(form.get('staffNumber')).trim(),
+            basicSalary: Number(form.get('basicSalary')),
+            allowances: Number(form.get('allowances') || 0),
+            deductions: Number(form.get('deductions') || 0),
+          }).then(() => { toast.success('Payslip item added.'); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add payslip item.'))
+        }}>
+          <label>Staff name<input name="staffName" required /></label>
+          <label>Staff #<input name="staffNumber" required /></label>
+          <label>Basic salary<input name="basicSalary" type="number" step="0.01" min="0" required /></label>
+          <label>Allowances<input name="allowances" type="number" step="0.01" min="0" defaultValue="0" /></label>
+          <label>Deductions<input name="deductions" type="number" step="0.01" min="0" defaultValue="0" /></label>
+          <div className="modal-form-wide"><Button type="submit">Add payslip item</Button></div>
+        </form>}
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net pay</th></tr></thead>
+          <tbody>{items.length ? items.map((i) => <tr key={i.id}>
+            <td><strong>{i.staffName}</strong><br /><small>{i.staffNumber}</small></td>
+            <td>{i.basicSalary.toLocaleString()}</td><td>{i.allowances.toLocaleString()}</td>
+            <td>{i.deductions.toLocaleString()}</td><td><strong>{i.netPay.toLocaleString()}</strong></td>
+          </tr>) : <TableEmptyRow colSpan={5} message={selectedRunId ? 'No payslip items in this run.' : 'Select a payroll run.'} />}</tbody>
+        </table></div>
+      </Card>
+    </div>
+
+    <div className="reports-schedule-grid">
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Staff performance appraisals ({appraisals.length})</h3></div></div>
+        {canManage && <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createStaffAppraisal({
+            staffName: String(form.get('staffName')).trim(),
+            staffNumber: String(form.get('staffNumber')).trim(),
+            reviewPeriod: String(form.get('reviewPeriod')).trim(),
+            objectivesSummary: String(form.get('objectivesSummary')).trim(),
+            score: Number(form.get('score')),
+            rating: String(form.get('rating')).trim(),
+          }).then(() => { toast.success('Appraisal recorded.'); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save appraisal.'))
+        }}>
+          <label>Staff name<input name="staffName" required /></label>
+          <label>Staff #<input name="staffNumber" required /></label>
+          <label>Review period<input name="reviewPeriod" required defaultValue="2026 Annual" /></label>
+          <label>Score (0-100)<input name="score" type="number" min="0" max="100" defaultValue="85" required /></label>
+          <label>Rating<select name="rating"><option value="EXCEEDS_EXPECTATIONS">Exceeds expectations</option><option value="MEETS_EXPECTATIONS">Meets expectations</option><option value="NEEDS_IMPROVEMENT">Needs improvement</option></select></label>
+          <label className="modal-form-wide">Objectives summary<input name="objectivesSummary" required maxLength={1000} /></label>
+          <div className="modal-form-wide"><Button type="submit">Record appraisal</Button></div>
+        </form>}
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Staff</th><th>Period</th><th>Score & Rating</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{appraisals.length ? appraisals.map((a) => <tr key={a.id}>
+            <td><strong>{a.staffName}</strong> ({a.staffNumber})</td><td>{a.reviewPeriod}</td>
+            <td>{a.score}/100 · {a.rating}</td><td><Badge tone={a.status === 'APPROVED' ? 'success' : 'warning'}>{a.status}</Badge></td>
+            <td>{canManage && a.status !== 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveStaffAppraisal(a.id).then(() => { toast.success('Appraisal approved.'); refresh() })}>Approve</Button>}</td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No appraisals recorded yet." />}</tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Staff promotions & transfers ({movements.length})</h3></div></div>
+        {canManage && <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createStaffMovement({
+            staffName: String(form.get('staffName')).trim(),
+            staffNumber: String(form.get('staffNumber')).trim(),
+            requestType: String(form.get('requestType')),
+            currentRoleOrUnit: String(form.get('currentRoleOrUnit')).trim(),
+            targetRoleOrUnit: String(form.get('targetRoleOrUnit')).trim(),
+            reason: String(form.get('reason')).trim(),
+          }).then(() => { toast.success('Staff movement submitted.'); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit movement.'))
+        }}>
+          <label>Staff name<input name="staffName" required /></label>
+          <label>Staff #<input name="staffNumber" required /></label>
+          <label>Type<select name="requestType"><option value="PROMOTION">Promotion</option><option value="TRANSFER">Transfer</option></select></label>
+          <label>Current role / unit<input name="currentRoleOrUnit" required /></label>
+          <label>Target role / unit<input name="targetRoleOrUnit" required /></label>
+          <label className="modal-form-wide">Reason<input name="reason" required maxLength={600} /></label>
+          <div className="modal-form-wide"><Button type="submit">Submit movement request</Button></div>
+        </form>}
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Staff</th><th>Type</th><th>Move</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{movements.length ? movements.map((m) => <tr key={m.id}>
+            <td><strong>{m.staffName}</strong> ({m.staffNumber})</td><td>{m.requestType}</td>
+            <td>{m.currentRoleOrUnit} → {m.targetRoleOrUnit}</td>
+            <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
+            <td>{canManage && m.status === 'SUBMITTED' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'APPROVED', decisionNotes: 'Approved by HR' }).then(() => { toast.success('Approved.'); refresh() })}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No promotion or transfer requests yet." />}</tbody>
+        </table></div>
+      </Card>
+    </div>
+  </div>
 }

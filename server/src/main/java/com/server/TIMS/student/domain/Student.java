@@ -137,4 +137,18 @@ public class Student extends InstitutionScopedEntity {
         this.nextOfKinPhone = nextOfKinPhone;
         this.nextOfKinEmail = nextOfKinEmail;
     }
+
+    public void applyProfileChange(String fieldName, String value) {
+        if (fieldName == null || value == null) return;
+        switch (fieldName.trim().toUpperCase()) {
+            case "PHONE" -> this.phone = value;
+            case "ADDRESS" -> this.address = value;
+            case "NEXT_OF_KIN_NAME", "EMERGENCY_CONTACT" -> this.nextOfKinName = value;
+            case "NEXT_OF_KIN_PHONE" -> this.nextOfKinPhone = value;
+            case "NEXT_OF_KIN_EMAIL" -> this.nextOfKinEmail = value;
+            case "FIRST_NAME" -> this.firstName = value;
+            case "LAST_NAME" -> this.lastName = value;
+            default -> { }
+        }
+    }
 }

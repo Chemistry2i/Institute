@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
-import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
@@ -502,10 +502,50 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
 }
 
 function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRefund[]}){
+  const [budgets, setBudgets] = useState<ApiInstitutionalBudget[]>([])
+  const [budgetReload, setBudgetReload] = useState(0)
+  useEffect(() => {
+    admissionsApi.institutionalBudgets().then(setBudgets).catch(() => setBudgets([]))
+  }, [budgetReload])
   const totals=new Map<string,{billed:number;outstanding:number}>()
   invoices.filter(row=>row.status==='POSTED').forEach(row=>{
     const total=totals.get(row.currency)??{billed:0,outstanding:0}
     total.billed+=row.totalAmount;total.outstanding+=row.outstanding;totals.set(row.currency,total)
   })
-  return <><div className="stats-grid module-kpi-strip">{[...totals].map(([currency,total])=><KpiCard key={currency} label={`${currency} posted billing`} value={total.billed.toLocaleString()} detail={`Allocated ${(total.billed-total.outstanding).toLocaleString()} · Outstanding ${total.outstanding.toLocaleString()}`} tone="blue" icon={CreditCard} />)}<KpiCard label="Refund requests" value={`${refunds.length}`} detail="Pending approval" tone="amber" icon={RotateCcw} /></div><InvoiceTable invoices={invoices} onPost={()=>{}}/><Link className="ui-button ui-button-primary" to="/finance/billing">Open billing</Link></>
+  return <><div className="stats-grid module-kpi-strip">{[...totals].map(([currency,total])=><KpiCard key={currency} label={`${currency} posted billing`} value={total.billed.toLocaleString()} detail={`Allocated ${(total.billed-total.outstanding).toLocaleString()} · Outstanding ${total.outstanding.toLocaleString()}`} tone="blue" icon={CreditCard} />)}<KpiCard label="Refund requests" value={`${refunds.length}`} detail="Pending approval" tone="amber" icon={RotateCcw} /></div><InvoiceTable invoices={invoices} onPost={()=>{}}/>
+    <Card className="live-table-card">
+      <div className="live-form-heading"><strong>Institutional budgets ({budgets.length})</strong><small>Departmental & academic year budget allocations</small></div>
+      <form className="modal-form-grid" onSubmit={(e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        void admissionsApi.createInstitutionalBudget({
+          academicYear: String(form.get('academicYear')).trim(),
+          unitOrDepartment: String(form.get('unitOrDepartment')).trim(),
+          category: String(form.get('category')).trim(),
+          allocatedAmount: Number(form.get('allocatedAmount')),
+          currency: String(form.get('currency')).trim() || 'UGX',
+          notes: String(form.get('notes')).trim() || undefined,
+        }).then(() => { toast.success('Budget created.'); setBudgetReload((k) => k + 1) })
+          .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create budget.'))
+      }}>
+        <label>Academic year<input name="academicYear" required defaultValue="2026/2027" /></label>
+        <label>Unit / Department<input name="unitOrDepartment" required placeholder="Faculty of Science" /></label>
+        <label>Category<input name="category" required defaultValue="Operations" /></label>
+        <label>Allocated amount<input name="allocatedAmount" type="number" step="0.01" min="0" required /></label>
+        <label>Currency<input name="currency" defaultValue="UGX" maxLength={12} /></label>
+        <label>Notes<input name="notes" maxLength={500} /></label>
+        <div className="modal-form-wide"><Button type="submit">Create budget allocation</Button></div>
+      </form>
+      <div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Year</th><th>Unit / Department</th><th>Category</th><th>Allocated</th><th>Spent</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{budgets.length ? budgets.map((b) => <tr key={b.id}>
+          <td>{b.academicYear}</td><td><strong>{b.unitOrDepartment}</strong></td><td>{b.category}</td>
+          <td>{b.allocatedAmount.toLocaleString()} {b.currency}</td>
+          <td>{b.spentAmount.toLocaleString()} {b.currency}</td>
+          <td><Badge tone={b.status === 'APPROVED' ? 'success' : b.status === 'CLOSED' ? 'neutral' : 'warning'}>{b.status}</Badge></td>
+          <td>{b.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateInstitutionalBudget(b.id, { status: 'APPROVED' }).then(() => { toast.success('Budget approved.'); setBudgetReload((k) => k + 1) })}>Approve</Button>}</td>
+        </tr>) : <TableEmptyRow colSpan={7} message="No institutional budgets created yet." />}</tbody>
+      </table></div>
+    </Card>
+    <Link className="ui-button ui-button-primary" to="/finance/billing">Open billing</Link></>
 }

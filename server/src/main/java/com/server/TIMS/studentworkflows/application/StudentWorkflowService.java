@@ -43,6 +43,16 @@ public class StudentWorkflowService {
     private final AcademicPeriodRepository periods;
     private final UserAccountRepository users;
     private final AuditService audit;
+    private AcademicProbationRecordRepository probationRecords;
+    private StudentProfileChangeRequestRepository profileChangeRequests;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExtendedWorkflowRepos(
+            AcademicProbationRecordRepository probationRecords,
+            StudentProfileChangeRequestRepository profileChangeRequests) {
+        this.probationRecords = probationRecords;
+        this.profileChangeRequests = profileChangeRequests;
+    }
 
     public StudentWorkflowService(
             ProgrammeChangeRequestRepository programmeChanges,
@@ -561,8 +571,115 @@ public class StudentWorkflowService {
             specialExams.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toSpecialExamResponse(r, inst)).toList(),
             resultsAppeals.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toResultsAppealResponse(r, inst)).toList(),
             deferments.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toDefermentResponse(r, inst)).toList(),
-            complaints.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toComplaintResponse(r, inst)).toList()
+            complaints.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toComplaintResponse(r, inst)).toList(),
+            probationRecords == null ? List.of() : probationRecords.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toProbationResponse(r, inst)).toList(),
+            profileChangeRequests == null ? List.of() : profileChangeRequests.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId()).stream().map(r -> toProfileChangeResponse(r, inst)).toList()
         );
+    }
+
+    // ---- 1.7 Academic Probation & Discontinuation ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.ProbationResponse> listProbationRecords() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (probationRecords == null) return List.of();
+        return probationRecords.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .map(r -> toProbationResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ProbationResponse createProbationRecord(
+            StudentWorkflowDtos.ProbationCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        Student student = students.findByIdAndInstitutionId(req.studentId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        periods.findByIdAndInstitutionId(req.academicPeriodId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        AcademicProbationRecord entity = new AcademicProbationRecord(
+            student.getId(), req.academicPeriodId(), req.gpa(),
+            req.standing().trim().toUpperCase(), req.improvementPlan(), req.notes());
+        entity.assignInstitutionId(inst);
+        probationRecords.save(entity);
+        audit.record(currentActorId(), "RECORD_PROBATION", "ACADEMIC_PROBATION", entity.getId().toString(), entity.getStanding());
+        return toProbationResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ProbationResponse updateProbationRecord(
+            UUID id, StudentWorkflowDtos.ProbationUpdateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        AcademicProbationRecord entity = probationRecords.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Probation record not found"));
+        entity.updateStanding(
+            req.standing() == null ? null : req.standing().trim().toUpperCase(),
+            req.status() == null ? null : req.status().trim().toUpperCase(),
+            req.improvementPlan(), req.notes());
+        if ("DISCONTINUED".equals(entity.getStatus())) {
+            students.findByIdAndInstitutionId(entity.getStudentId(), inst).ifPresent(s -> {
+                s.changeStatus(StudentStatus.WITHDRAWN);
+                students.save(s);
+            });
+        }
+        probationRecords.save(entity);
+        audit.record(currentActorId(), "UPDATE_PROBATION", "ACADEMIC_PROBATION", id.toString(), entity.getStatus());
+        return toProbationResponse(entity, inst);
+    }
+
+    // ---- 2.1 Student Profile Update Requests ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.ProfileChangeResponse> listProfileChanges() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (profileChangeRequests == null) return List.of();
+        return profileChangeRequests.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .map(r -> toProfileChangeResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ProfileChangeResponse createProfileChange(
+            StudentWorkflowDtos.ProfileChangeCreateRequest req, boolean selfOnly) {
+        UUID inst = TenantContext.requireInstitutionId();
+        Student student = resolveStudent(inst, req.studentId(), selfOnly);
+        StudentProfileChangeRequest entity = new StudentProfileChangeRequest(
+            student.getId(), req.fieldName().trim().toUpperCase(),
+            req.currentValue(), req.requestedValue().trim(), req.reason().trim(), req.supportingReference());
+        entity.assignInstitutionId(inst);
+        profileChangeRequests.save(entity);
+        audit.record(currentActorId(), "SUBMIT_PROFILE_CHANGE", "PROFILE_CHANGE_REQUEST",
+            entity.getId().toString(), entity.getFieldName());
+        return toProfileChangeResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ProfileChangeResponse decideProfileChange(
+            UUID id, StudentWorkflowDtos.ProfileChangeDecisionRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        StudentProfileChangeRequest entity = profileChangeRequests.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Profile change request not found"));
+        UUID actor = currentActorId();
+        String status = req.status().trim().toUpperCase();
+        entity.decide(status, req.decisionNotes(), actor);
+        if ("APPROVED".equals(status)) {
+            students.findByIdAndInstitutionId(entity.getStudentId(), inst).ifPresent(s -> {
+                s.applyProfileChange(entity.getFieldName(), entity.getRequestedValue());
+                students.save(s);
+            });
+        }
+        profileChangeRequests.save(entity);
+        audit.record(actor, "DECIDE_PROFILE_CHANGE", "PROFILE_CHANGE_REQUEST", id.toString(), status);
+        return toProfileChangeResponse(entity, inst);
+    }
+
+    private StudentWorkflowDtos.ProbationResponse toProbationResponse(AcademicProbationRecord r, UUID inst) {
+        return new StudentWorkflowDtos.ProbationResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getAcademicPeriodId(), periodLabel(inst, r.getAcademicPeriodId()),
+            r.getGpa(), r.getStanding(), r.getImprovementPlan(), r.getStatus(), r.getNotes(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.ProfileChangeResponse toProfileChangeResponse(StudentProfileChangeRequest r, UUID inst) {
+        return new StudentWorkflowDtos.ProfileChangeResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getFieldName(), r.getCurrentValue(), r.getRequestedValue(),
+            r.getReason(), r.getSupportingReference(), r.getStatus(), r.getDecisionNotes(), r.getCreatedAt());
     }
 
     // ---- Mappers ----

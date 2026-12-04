@@ -13,6 +13,8 @@ import {
   type ApiExamPaper,
   type ApiExamTimetable,
   type ApiMyStudentWorkflowsSummary,
+  type ApiProbationRecord,
+  type ApiProfileChangeRequest,
   type ApiProgramme,
   type ApiProgrammeChangeRequest,
   type ApiResultsAppeal,
@@ -53,6 +55,8 @@ export function StudentWorkflowsAdminPage() {
   const [deferments, setDeferments] = useState<ApiDefermentRequest[]>([])
   const [disciplinary, setDisciplinary] = useState<ApiDisciplinaryCase[]>([])
   const [complaints, setComplaints] = useState<ApiStudentComplaint[]>([])
+  const [probations, setProbations] = useState<ApiProbationRecord[]>([])
+  const [profileChanges, setProfileChanges] = useState<ApiProfileChangeRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -78,8 +82,10 @@ export function StudentWorkflowsAdminPage() {
       admissionsApi.deferments().catch(() => [] as ApiDefermentRequest[]),
       admissionsApi.disciplinaryCases().catch(() => [] as ApiDisciplinaryCase[]),
       admissionsApi.studentComplaints().catch(() => [] as ApiStudentComplaint[]),
+      admissionsApi.probationRecords().catch(() => [] as ApiProbationRecord[]),
+      admissionsApi.profileChanges().catch(() => [] as ApiProfileChangeRequest[]),
     ])
-      .then(([p, prog, cu, pc, ad, ct, rt, se, ap, ep, tt, df, dc, cmp]) => {
+      .then(([p, prog, cu, pc, ad, ct, rt, se, ap, ep, tt, df, dc, cmp, prob, prof]) => {
         if (!active) return
         setPeriods(p)
         setProgrammes(prog)
@@ -95,6 +101,8 @@ export function StudentWorkflowsAdminPage() {
         setDeferments(df)
         setDisciplinary(dc)
         setComplaints(cmp)
+        setProbations(prob)
+        setProfileChanges(prof)
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'Student workflows could not be loaded.')
@@ -188,6 +196,46 @@ export function StudentWorkflowsAdminPage() {
           </tr>) : <TableEmptyRow colSpan={7} message="No credit transfer requests yet." />}</tbody>
         </table></div>
       </Card>
+
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Record academic probation / standing</h3></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createProbationRecord({
+              studentId: String(form.get('studentId')),
+              academicPeriodId: String(form.get('academicPeriodId')),
+              gpa: Number(form.get('gpa')),
+              standing: String(form.get('standing')),
+              improvementPlan: String(form.get('improvementPlan')).trim() || undefined,
+              notes: String(form.get('notes')).trim() || undefined,
+            }).then(() => { toast.success('Probation record saved.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save probation record.'))
+          }}>
+            <StudentSearchSelect label="Student" name="studentId" required />
+            <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+            <label>GPA<input name="gpa" type="number" step="0.01" min="0" max="5" defaultValue="1.80" required /></label>
+            <label>Standing<select name="standing"><option value="PROBATION">Probation</option><option value="DISCONTINUATION_RECOMMENDED">Discontinuation recommended</option><option value="CLEARED">Cleared</option></select></label>
+            <label className="modal-form-wide">Improvement plan<input name="improvementPlan" maxLength={1000} /></label>
+            <div className="modal-form-wide"><Button type="submit">Record standing</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Probation & discontinuation records ({probations.length})</h3></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Student</th><th>Period</th><th>GPA</th><th>Standing</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{probations.length ? probations.map((pr) => <tr key={pr.id}>
+              <td><strong>{pr.studentLabel}</strong></td><td>{pr.periodLabel}</td><td>{pr.gpa}</td>
+              <td>{pr.standing}</td><td><Badge tone={statusTone(pr.status)}>{pr.status}</Badge></td>
+              <td>{pr.status === 'ACTIVE' && <div className="student-row-actions">
+                <Button type="button" size="sm" onClick={() => void admissionsApi.updateProbationRecord(pr.id, { standing: 'CLEARED', status: 'CLEARED' }).then(() => { toast.success('Probation cleared.'); refresh() })}>Clear</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.updateProbationRecord(pr.id, { status: 'DISCONTINUED' }).then(() => { toast.success('Student discontinued.'); refresh() })}>Discontinue</Button>
+              </div>}</td>
+            </tr>) : <TableEmptyRow colSpan={6} message="No probation records logged." />}</tbody>
+          </table></div>
+        </Card>
+      </div>
     </>}
 
     {!loading && !error && tab === 'exams' && <>
@@ -337,6 +385,21 @@ export function StudentWorkflowsAdminPage() {
           </table></div>
         </Card>
       </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Student profile update requests ({profileChanges.length})</h3><p>Approving applies the requested change directly to the student profile.</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student</th><th>Field</th><th>Requested value</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{profileChanges.length ? profileChanges.map((pc) => <tr key={pc.id}>
+            <td><strong>{pc.studentLabel}</strong></td><td>{pc.fieldName}</td><td>{pc.requestedValue}</td><td>{pc.reason}</td>
+            <td><Badge tone={statusTone(pc.status)}>{pc.status}</Badge></td>
+            <td>{pc.status === 'SUBMITTED' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideProfileChange(pc.id, { status: 'APPROVED', decisionNotes: 'Verified & applied' }).then(() => { toast.success('Profile updated.'); refresh() })}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideProfileChange(pc.id, { status: 'REJECTED', decisionNotes: 'Insufficient evidence' }).then(() => { toast.success('Request rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No profile update requests yet." />}</tbody>
+        </table></div>
+      </Card>
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Disciplinary cases ({disciplinary.length}) & Student complaints ({complaints.length})</h3></div></div>
@@ -507,6 +570,24 @@ export function StudentSelfWorkflowsPage() {
             <div className="modal-form-wide"><Button type="submit">Submit</Button></div>
           </form>
         </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Profile update request</h3></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.submitMyProfileChange({
+              fieldName: String(form.get('fieldName')),
+              requestedValue: String(form.get('requestedValue')).trim(),
+              reason: String(form.get('reason')).trim(),
+            }).then(() => { toast.success('Profile update request submitted.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit request.'))
+          }}>
+            <label>Field<select name="fieldName"><option value="PHONE">Phone number</option><option value="ADDRESS">Address</option><option value="EMERGENCY_CONTACT">Emergency contact</option><option value="FIRST_NAME">First name</option><option value="LAST_NAME">Last name</option></select></label>
+            <label>Requested value<input name="requestedValue" required maxLength={255} /></label>
+            <label className="modal-form-wide">Reason<input name="reason" required maxLength={600} /></label>
+            <div className="modal-form-wide"><Button type="submit">Submit profile update</Button></div>
+          </form>
+        </Card>
       </div>
 
       <Card className="live-table-card">
@@ -520,6 +601,8 @@ export function StudentSelfWorkflowsPage() {
             {summary.specialExams.map((r) => <tr key={`se-${r.id}`}><td>Special exam</td><td>{r.courseLabel} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.deferments.map((r) => <tr key={`df-${r.id}`}><td>{r.requestType}</td><td>{r.periodLabel} · {r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.complaints.map((r) => <tr key={`cm-${r.id}`}><td>Complaint ({r.ticketReference})</td><td>{r.subject}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
+            {summary.profileChanges.map((r) => <tr key={`pr-${r.id}`}><td>Profile change ({r.fieldName})</td><td>{r.requestedValue}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
+            {summary.probationRecords.map((r) => <tr key={`pb-${r.id}`}><td>Academic standing</td><td>{r.standing} · GPA {r.gpa} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.programmeChanges.length === 0 && summary.courseAddDrops.length === 0 && summary.resultsAppeals.length === 0 && summary.specialExams.length === 0 && summary.deferments.length === 0 && summary.complaints.length === 0 && <TableEmptyRow colSpan={4} message="You have not submitted any workflow requests yet." />}
           </tbody>
         </table></div>

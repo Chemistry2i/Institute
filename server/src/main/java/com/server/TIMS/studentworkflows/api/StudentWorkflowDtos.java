@@ -239,6 +239,49 @@ public final class StudentWorkflowDtos {
         List<SpecialExamResponse> specialExams,
         List<ResultsAppealResponse> resultsAppeals,
         List<DefermentResponse> deferments,
-        List<ComplaintResponse> complaints
+        List<ComplaintResponse> complaints,
+        List<ProbationResponse> probationRecords,
+        List<ProfileChangeResponse> profileChanges
+    ) {}
+
+    public record ProbationCreateRequest(
+        @NotNull UUID studentId,
+        @NotNull UUID academicPeriodId,
+        @NotNull BigDecimal gpa,
+        @NotBlank String standing,
+        @Size(max = 1000) String improvementPlan,
+        @Size(max = 500) String notes
+    ) {}
+
+    public record ProbationUpdateRequest(
+        String standing,
+        String status,
+        @Size(max = 1000) String improvementPlan,
+        @Size(max = 500) String notes
+    ) {}
+
+    public record ProbationResponse(
+        UUID id, UUID studentId, String studentLabel, UUID academicPeriodId, String periodLabel,
+        BigDecimal gpa, String standing, String improvementPlan, String status, String notes, Instant createdAt
+    ) {}
+
+    public record ProfileChangeCreateRequest(
+        UUID studentId,
+        @NotBlank @Size(max = 60) String fieldName,
+        @Size(max = 255) String currentValue,
+        @NotBlank @Size(max = 255) String requestedValue,
+        @NotBlank @Size(max = 600) String reason,
+        @Size(max = 255) String supportingReference
+    ) {}
+
+    public record ProfileChangeDecisionRequest(
+        @NotBlank String status,
+        @Size(max = 500) String decisionNotes
+    ) {}
+
+    public record ProfileChangeResponse(
+        UUID id, UUID studentId, String studentLabel, String fieldName,
+        String currentValue, String requestedValue, String reason,
+        String supportingReference, String status, String decisionNotes, Instant createdAt
     ) {}
 }

@@ -5,6 +5,8 @@ import {
   type ApiConfigurationBaseline,
   type ApiConfigurationBaselineRequest,
   type ApiCurrentUser,
+  type ApiInstitutionalPolicy,
+  type ApiInstitutionalRules,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, TableSkeleton } from './ui'
@@ -30,6 +32,8 @@ export function ConfigurationBaselinePage() {
   const [baseline, setBaseline] = useState<ApiConfigurationBaseline | null>(null)
   const [requests, setRequests] = useState<ApiConfigurationBaselineRequest[]>([])
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
+  const [rules, setRules] = useState<ApiInstitutionalRules | null>(null)
+  const [policies, setPolicies] = useState<ApiInstitutionalPolicy[]>([])
   const [reason, setReason] = useState('')
   const [decisionReason, setDecisionReason] = useState('')
   const [loading, setLoading] = useState(true)
@@ -44,12 +48,20 @@ export function ConfigurationBaselinePage() {
     setError('')
     const requestList = canManage ? admissionsApi.configurationBaselineRequests() : Promise.resolve([])
     const user = canManage ? admissionsApi.currentUser() : Promise.resolve(null)
-    void Promise.all([admissionsApi.configurationBaseline(), requestList, user])
-      .then(([snapshot, baselineRequests, identity]) => {
+    void Promise.all([
+      admissionsApi.configurationBaseline(),
+      requestList,
+      user,
+      admissionsApi.institutionalRules().catch(() => null),
+      admissionsApi.institutionalPolicies().catch(() => [] as ApiInstitutionalPolicy[]),
+    ])
+      .then(([snapshot, baselineRequests, identity, instRules, instPolicies]) => {
         if (!active) return
         setBaseline(snapshot)
         setRequests(baselineRequests)
         setCurrentUser(identity)
+        setRules(instRules)
+        setPolicies(instPolicies)
       })
       .catch((failure: unknown) => {
         if (!active) return
@@ -144,6 +156,68 @@ export function ConfigurationBaselinePage() {
           </table></div>
         </>}
       </Card>
+      {canManage && rules && <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Institutional academic & lifecycle rules</h2>
+          <p>Configurable progression thresholds, credit limits, retake policy, deferment limits, and self-service profile rules.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.updateInstitutionalRules({
+            minProbationGpa: Number(form.get('minProbationGpa')),
+            maxConsecutiveProbations: Number(form.get('maxConsecutiveProbations')),
+            maxCreditsPerSemester: Number(form.get('maxCreditsPerSemester')),
+            retakeFeeAmount: Number(form.get('retakeFeeAmount')),
+            retakeGradePolicy: String(form.get('retakeGradePolicy')),
+            defermentMaxSemesters: Number(form.get('defermentMaxSemesters')),
+            allowSelfProfileUpdate: form.get('allowSelfProfileUpdate') === 'on',
+          }).then((saved) => { setRules(saved); toast.success('Institutional rules saved.') })
+            .catch((err) => toast.error(messageOf(err, 'Could not save institutional rules.')))
+        }}>
+          <label>Minimum probation GPA<input name="minProbationGpa" type="number" step="0.01" min="0" max="5" defaultValue={rules.minProbationGpa} required /></label>
+          <label>Max consecutive probations<input name="maxConsecutiveProbations" type="number" min="1" max="6" defaultValue={rules.maxConsecutiveProbations} required /></label>
+          <label>Max credits per semester<input name="maxCreditsPerSemester" type="number" min="1" max="60" defaultValue={rules.maxCreditsPerSemester} required /></label>
+          <label>Default retake fee<input name="retakeFeeAmount" type="number" step="0.01" min="0" defaultValue={rules.retakeFeeAmount} required /></label>
+          <label>Retake grade policy<select name="retakeGradePolicy" defaultValue={rules.retakeGradePolicy}><option value="REPLACE">Replace original grade</option><option value="AVERAGE">Average attempts</option><option value="CAP_PASS">Cap at pass mark</option></select></label>
+          <label>Max deferment semesters<input name="defermentMaxSemesters" type="number" min="1" max="8" defaultValue={rules.defermentMaxSemesters} required /></label>
+          <label className="settings-inline-toggle"><input name="allowSelfProfileUpdate" type="checkbox" defaultChecked={rules.allowSelfProfileUpdate} /> Allow student profile update requests</label>
+          <div className="modal-form-wide"><Button type="submit">Save institutional rules</Button></div>
+        </form>
+      </Card>}
+
+      {canManage && <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Institutional policies ({policies.length})</h2>
+          <p>Manage and publish official institutional policies and governance regulations.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createInstitutionalPolicy({
+            policyCode: String(form.get('policyCode')).trim(),
+            title: String(form.get('title')).trim(),
+            category: String(form.get('category')).trim(),
+            versionNumber: Number(form.get('versionNumber')),
+            effectiveDate: String(form.get('effectiveDate')) || undefined,
+            summary: String(form.get('summary')).trim(),
+          }).then(() => { toast.success('Policy created.'); setReloadKey((k) => k + 1) })
+            .catch((err) => toast.error(messageOf(err, 'Could not create policy.')))
+        }}>
+          <label>Policy code<input name="policyCode" required placeholder="e.g. POL-ACAD-01" /></label>
+          <label>Title<input name="title" required placeholder="Academic Progression & Probation Policy" /></label>
+          <label>Category<input name="category" required defaultValue="Academic" /></label>
+          <label>Version<input name="versionNumber" type="number" min="1" defaultValue="1" required /></label>
+          <label>Effective date<input name="effectiveDate" type="date" /></label>
+          <label className="modal-form-wide">Summary<input name="summary" required maxLength={1200} /></label>
+          <div className="modal-form-wide"><Button type="submit">Create policy</Button></div>
+        </form>
+        {policies.length > 0 && <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Code</th><th>Title</th><th>Category</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{policies.map((p) => <tr key={p.id}>
+            <td className="reference-code">{p.policyCode}</td><td><strong>{p.title}</strong></td><td>{p.category}</td><td>v{p.versionNumber}</td>
+            <td><Badge tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'ARCHIVED' ? 'neutral' : 'warning'}>{p.status}</Badge></td>
+            <td>{p.status !== 'PUBLISHED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateInstitutionalPolicyStatus(p.id, 'PUBLISHED').then(() => { toast.success('Policy published.'); setReloadKey((k) => k + 1) })}>Publish</Button>}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </Card>}
+
       {canManage && <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Propose a baseline</h2>
           <p>Captures current redacted statuses. A different administrator must approve it before it becomes active.</p></div></div>
@@ -155,6 +229,68 @@ export function ConfigurationBaselinePage() {
           Propose current configuration
         </Button>
       </Card>}
+      {canManage && rules && <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Institutional academic & lifecycle rules</h2>
+          <p>Configurable progression thresholds, credit limits, retake policy, deferment limits, and self-service profile rules.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.updateInstitutionalRules({
+            minProbationGpa: Number(form.get('minProbationGpa')),
+            maxConsecutiveProbations: Number(form.get('maxConsecutiveProbations')),
+            maxCreditsPerSemester: Number(form.get('maxCreditsPerSemester')),
+            retakeFeeAmount: Number(form.get('retakeFeeAmount')),
+            retakeGradePolicy: String(form.get('retakeGradePolicy')),
+            defermentMaxSemesters: Number(form.get('defermentMaxSemesters')),
+            allowSelfProfileUpdate: form.get('allowSelfProfileUpdate') === 'on',
+          }).then((saved) => { setRules(saved); toast.success('Institutional rules saved.') })
+            .catch((err) => toast.error(messageOf(err, 'Could not save institutional rules.')))
+        }}>
+          <label>Minimum probation GPA<input name="minProbationGpa" type="number" step="0.01" min="0" max="5" defaultValue={rules.minProbationGpa} required /></label>
+          <label>Max consecutive probations<input name="maxConsecutiveProbations" type="number" min="1" max="6" defaultValue={rules.maxConsecutiveProbations} required /></label>
+          <label>Max credits per semester<input name="maxCreditsPerSemester" type="number" min="1" max="60" defaultValue={rules.maxCreditsPerSemester} required /></label>
+          <label>Default retake fee<input name="retakeFeeAmount" type="number" step="0.01" min="0" defaultValue={rules.retakeFeeAmount} required /></label>
+          <label>Retake grade policy<select name="retakeGradePolicy" defaultValue={rules.retakeGradePolicy}><option value="REPLACE">Replace original grade</option><option value="AVERAGE">Average attempts</option><option value="CAP_PASS">Cap at pass mark</option></select></label>
+          <label>Max deferment semesters<input name="defermentMaxSemesters" type="number" min="1" max="8" defaultValue={rules.defermentMaxSemesters} required /></label>
+          <label className="settings-inline-toggle"><input name="allowSelfProfileUpdate" type="checkbox" defaultChecked={rules.allowSelfProfileUpdate} /> Allow student profile update requests</label>
+          <div className="modal-form-wide"><Button type="submit">Save institutional rules</Button></div>
+        </form>
+      </Card>}
+
+      {canManage && <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Institutional policies ({policies.length})</h2>
+          <p>Manage and publish official institutional policies and governance regulations.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createInstitutionalPolicy({
+            policyCode: String(form.get('policyCode')).trim(),
+            title: String(form.get('title')).trim(),
+            category: String(form.get('category')).trim(),
+            versionNumber: Number(form.get('versionNumber')),
+            effectiveDate: String(form.get('effectiveDate')) || undefined,
+            summary: String(form.get('summary')).trim(),
+          }).then(() => { toast.success('Policy created.'); setReloadKey((k) => k + 1) })
+            .catch((err) => toast.error(messageOf(err, 'Could not create policy.')))
+        }}>
+          <label>Policy code<input name="policyCode" required placeholder="e.g. POL-ACAD-01" /></label>
+          <label>Title<input name="title" required placeholder="Academic Progression & Probation Policy" /></label>
+          <label>Category<input name="category" required defaultValue="Academic" /></label>
+          <label>Version<input name="versionNumber" type="number" min="1" defaultValue="1" required /></label>
+          <label>Effective date<input name="effectiveDate" type="date" /></label>
+          <label className="modal-form-wide">Summary<input name="summary" required maxLength={1200} /></label>
+          <div className="modal-form-wide"><Button type="submit">Create policy</Button></div>
+        </form>
+        {policies.length > 0 && <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Code</th><th>Title</th><th>Category</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{policies.map((p) => <tr key={p.id}>
+            <td className="reference-code">{p.policyCode}</td><td><strong>{p.title}</strong></td><td>{p.category}</td><td>v{p.versionNumber}</td>
+            <td><Badge tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'ARCHIVED' ? 'neutral' : 'warning'}>{p.status}</Badge></td>
+            <td>{p.status !== 'PUBLISHED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateInstitutionalPolicyStatus(p.id, 'PUBLISHED').then(() => { toast.success('Policy published.'); setReloadKey((k) => k + 1) })}>Publish</Button>}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </Card>}
+
       {canManage && <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Baseline approval history</h2><p>Only approved snapshots become active.</p></div></div>
         <label className="baseline-reason-field">Decision reason

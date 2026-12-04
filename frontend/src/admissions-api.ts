@@ -3586,6 +3586,63 @@ export const admissionsApi = {
   createExamTimetable(payload: { academicPeriodId: string; courseUnitId: string; examDate: string; startTime: string; endTime: string; venue: string; invigilatorName?: string }) {
     return request<ApiExamTimetable>('/student-workflows/exam-timetables', { method: 'POST', body: JSON.stringify(payload) })
   },
+  probationRecords() { return request<ApiProbationRecord[]>('/student-workflows/probation') },
+  createProbationRecord(payload: { studentId: string; academicPeriodId: string; gpa: number; standing: string; improvementPlan?: string; notes?: string }) {
+    return request<ApiProbationRecord>('/student-workflows/probation', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateProbationRecord(id: string, payload: { standing?: string; status?: string; improvementPlan?: string; notes?: string }) {
+    return request<ApiProbationRecord>(`/student-workflows/probation/${encodeURIComponent(id)}/update`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyProfileChange(payload: { fieldName: string; currentValue?: string; requestedValue: string; reason: string; supportingReference?: string }) {
+    return request<ApiProfileChangeRequest>('/student-workflows/me/profile-changes', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  profileChanges() { return request<ApiProfileChangeRequest[]>('/student-workflows/profile-changes') },
+  decideProfileChange(id: string, payload: { status: string; decisionNotes?: string }) {
+    return request<ApiProfileChangeRequest>(`/student-workflows/profile-changes/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  institutionalRules() { return request<ApiInstitutionalRules>('/institutional-ops/rules') },
+  updateInstitutionalRules(payload: Omit<ApiInstitutionalRules, 'id' | 'updatedAt'>) {
+    return request<ApiInstitutionalRules>('/institutional-ops/rules', { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  institutionalBudgets() { return request<ApiInstitutionalBudget[]>('/institutional-ops/budgets') },
+  createInstitutionalBudget(payload: { academicYear: string; unitOrDepartment: string; category: string; allocatedAmount: number; currency?: string; notes?: string }) {
+    return request<ApiInstitutionalBudget>('/institutional-ops/budgets', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateInstitutionalBudget(id: string, payload: { status: string; spentAmount?: number }) {
+    return request<ApiInstitutionalBudget>(`/institutional-ops/budgets/${encodeURIComponent(id)}/update`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  payrollRuns() { return request<ApiPayrollRun[]>('/institutional-ops/payroll-runs') },
+  createPayrollRun(payload: { periodLabel: string; payDate: string; currency?: string }) {
+    return request<ApiPayrollRun>('/institutional-ops/payroll-runs', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updatePayrollRunStatus(id: string, status: string) {
+    return request<ApiPayrollRun>(`/institutional-ops/payroll-runs/${encodeURIComponent(id)}/status?status=${encodeURIComponent(status)}`, { method: 'POST' })
+  },
+  payrollItems(runId: string) { return request<ApiPayrollItem[]>(`/institutional-ops/payroll-runs/${encodeURIComponent(runId)}/items`) },
+  addPayrollItem(runId: string, payload: { staffName: string; staffNumber: string; basicSalary: number; allowances?: number; deductions?: number }) {
+    return request<ApiPayrollItem>(`/institutional-ops/payroll-runs/${encodeURIComponent(runId)}/items`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  staffAppraisals() { return request<ApiStaffAppraisal[]>('/institutional-ops/staff-appraisals') },
+  createStaffAppraisal(payload: { staffName: string; staffNumber: string; reviewPeriod: string; objectivesSummary: string; score: number; rating: string; reviewerNotes?: string }) {
+    return request<ApiStaffAppraisal>('/institutional-ops/staff-appraisals', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  approveStaffAppraisal(id: string) {
+    return request<ApiStaffAppraisal>(`/institutional-ops/staff-appraisals/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+  },
+  staffMovements() { return request<ApiStaffMovementRequest[]>('/institutional-ops/staff-movements') },
+  createStaffMovement(payload: { staffName: string; staffNumber: string; requestType: string; currentRoleOrUnit: string; targetRoleOrUnit: string; reason: string }) {
+    return request<ApiStaffMovementRequest>('/institutional-ops/staff-movements', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  decideStaffMovement(id: string, payload: { status: string; decisionNotes?: string }) {
+    return request<ApiStaffMovementRequest>(`/institutional-ops/staff-movements/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  institutionalPolicies() { return request<ApiInstitutionalPolicy[]>('/institutional-ops/policies') },
+  createInstitutionalPolicy(payload: { policyCode: string; title: string; category: string; versionNumber: number; effectiveDate?: string; summary: string }) {
+    return request<ApiInstitutionalPolicy>('/institutional-ops/policies', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateInstitutionalPolicyStatus(id: string, status: string) {
+    return request<ApiInstitutionalPolicy>(`/institutional-ops/policies/${encodeURIComponent(id)}/status?status=${encodeURIComponent(status)}`, { method: 'POST' })
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3868,6 +3925,49 @@ export type ApiMyStudentWorkflowsSummary = {
   resultsAppeals: ApiResultsAppeal[]
   deferments: ApiDefermentRequest[]
   complaints: ApiStudentComplaint[]
+  probationRecords: ApiProbationRecord[]
+  profileChanges: ApiProfileChangeRequest[]
+}
+export type ApiProbationRecord = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string; periodLabel: string
+  gpa: number; standing: string; improvementPlan: string | null; status: string; notes: string | null; createdAt: string
+}
+export type ApiProfileChangeRequest = {
+  id: string; studentId: string; studentLabel: string; fieldName: string
+  currentValue: string | null; requestedValue: string; reason: string
+  supportingReference: string | null; status: string; decisionNotes: string | null; createdAt: string
+}
+export type ApiInstitutionalRules = {
+  id: string; minProbationGpa: number; maxConsecutiveProbations: number
+  maxCreditsPerSemester: number; retakeFeeAmount: number; retakeGradePolicy: string
+  defermentMaxSemesters: number; allowSelfProfileUpdate: boolean; updatedAt: string
+}
+export type ApiInstitutionalBudget = {
+  id: string; academicYear: string; unitOrDepartment: string; category: string
+  allocatedAmount: number; committedAmount: number; spentAmount: number
+  currency: string; status: string; notes: string | null; createdAt: string
+}
+export type ApiPayrollRun = {
+  id: string; periodLabel: string; payDate: string
+  totalGross: number; totalDeductions: number; totalNet: number
+  currency: string; status: string; createdAt: string
+}
+export type ApiPayrollItem = {
+  id: string; payrollRunId: string; staffName: string; staffNumber: string
+  basicSalary: number; allowances: number; deductions: number; netPay: number; status: string; createdAt: string
+}
+export type ApiStaffAppraisal = {
+  id: string; staffName: string; staffNumber: string; reviewPeriod: string
+  objectivesSummary: string; score: number; rating: string; reviewerNotes: string | null; status: string; createdAt: string
+}
+export type ApiStaffMovementRequest = {
+  id: string; staffName: string; staffNumber: string; requestType: string
+  currentRoleOrUnit: string; targetRoleOrUnit: string; reason: string
+  status: string; decisionNotes: string | null; createdAt: string
+}
+export type ApiInstitutionalPolicy = {
+  id: string; policyCode: string; title: string; category: string
+  versionNumber: number; effectiveDate: string | null; summary: string; status: string; createdAt: string
 }
 
 export function saveStaffToken(token: string, remember = true) {
