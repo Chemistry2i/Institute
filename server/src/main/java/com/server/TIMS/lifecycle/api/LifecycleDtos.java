@@ -220,4 +220,33 @@ public final class LifecycleDtos {
         long graduationClearedCount,
         long graduationPendingCount
     ) {}
+
+    public record RegistrationPeriodRequest(
+        @NotNull UUID academicPeriodId,
+        @NotNull LocalDate opensOn,
+        @NotNull LocalDate closesOn,
+        LocalDate lateClosesOn,
+        boolean active,
+        @Size(max = 500) String notes
+    ) {}
+
+    public record RegistrationPeriodResponse(
+        UUID id, UUID academicPeriodId, String periodLabel,
+        LocalDate opensOn, LocalDate closesOn, LocalDate lateClosesOn,
+        boolean active, String notes, Instant createdAt
+    ) {}
+
+    public record StudentEnrolmentSelfVerifyRequest(
+        @Size(max = 500) String notes
+    ) {}
+
+    public record BulkDocumentRequest(
+        @NotBlank String documentType,
+        UUID academicPeriodId,
+        UUID sessionId
+    ) {}
+
+    public record BulkDocumentResponse(
+        String documentType, int evaluatedCount, int generatedCount, int skippedCount
+    ) {}
 }

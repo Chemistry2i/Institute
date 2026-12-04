@@ -86,6 +86,7 @@ public class LifecycleService {
     private EnrolmentVerificationRepository enrolmentVerifications;
     private ProofOfEnrolmentRecordRepository proofOfEnrolments;
     private RegistrationRequirementRepository registrationRequirements;
+    private RegistrationPeriodRepository registrationPeriods;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedDependencies(
@@ -95,7 +96,8 @@ public class LifecycleService {
             PaymentPlanInstalmentRepository instalments,
             EnrolmentVerificationRepository enrolmentVerifications,
             ProofOfEnrolmentRecordRepository proofOfEnrolments,
-            RegistrationRequirementRepository registrationRequirements) {
+            RegistrationRequirementRepository registrationRequirements,
+            RegistrationPeriodRepository registrationPeriods) {
         this.entityManager = entityManager;
         this.feeCategories = feeCategories;
         this.feeAssessments = feeAssessments;
@@ -103,6 +105,7 @@ public class LifecycleService {
         this.enrolmentVerifications = enrolmentVerifications;
         this.proofOfEnrolments = proofOfEnrolments;
         this.registrationRequirements = registrationRequirements;
+        this.registrationPeriods = registrationPeriods;
     }
 
     public LifecycleService(
@@ -335,6 +338,17 @@ public class LifecycleService {
             institutionId, request.studentId(), request.academicPeriodId());
         if (existing.isPresent()) {
             return toSemesterRegistrationResponse(existing.get(), institutionId);
+        }
+
+        if (registrationPeriods != null) {
+            RegistrationPeriod activeWindow = registrationPeriods
+                .findFirstByInstitutionIdAndAcademicPeriodIdAndActiveTrue(institutionId, request.academicPeriodId())
+                .orElse(null);
+            if (activeWindow != null && !activeWindow.isOpenOn(java.time.LocalDate.now())) {
+                throw new IllegalArgumentException("Semester registration window (" + activeWindow.getOpensOn()
+                    + " to " + (activeWindow.getLateClosesOn() != null ? activeWindow.getLateClosesOn() : activeWindow.getClosesOn())
+                    + ") is currently closed");
+            }
         }
 
         RegistrationRequirement req = registrationRequirements == null ? null : registrationRequirements
@@ -960,5 +974,153 @@ public class LifecycleService {
             p.getPermitNumber(), p.getVerificationCode(), p.getEligibilityStatus(),
             p.getAcademicStatus(), p.getFinancialStatus(), codes, p.getReason(),
             p.getRevokedReason(), p.getIssuedAt(), p.getRevokedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.RegistrationPeriodResponse> listRegistrationPeriods() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (registrationPeriods == null) return List.of();
+        return registrationPeriods.findByInstitutionIdOrderByOpensOnDesc(institutionId).stream()
+            .map(p -> new LifecycleDtos.RegistrationPeriodResponse(
+                p.getId(), p.getAcademicPeriodId(), p.getPeriodLabel(),
+                p.getOpensOn(), p.getClosesOn(), p.getLateClosesOn(),
+                p.isActive(), p.getNotes(), p.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.RegistrationPeriodResponse saveRegistrationPeriod(
+            LifecycleDtos.RegistrationPeriodRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (request.closesOn().isBefore(request.opensOn())) {
+            throw new IllegalArgumentException("Close date cannot be before open date");
+        }
+        AcademicPeriod period = periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        String label = period.getAcademicYear() + " · " + period.getSemester().name();
+        RegistrationPeriod entity = new RegistrationPeriod(
+            request.academicPeriodId(), label, request.opensOn(),
+            request.closesOn(), request.lateClosesOn(), request.active(), request.notes());
+        entity.assignInstitutionId(institutionId);
+        registrationPeriods.save(entity);
+        audit.record(currentActorId(), "CREATE_REGISTRATION_PERIOD", "REGISTRATION_PERIOD",
+            entity.getId().toString(), label);
+        return new LifecycleDtos.RegistrationPeriodResponse(
+            entity.getId(), entity.getAcademicPeriodId(), entity.getPeriodLabel(),
+            entity.getOpensOn(), entity.getClosesOn(), entity.getLateClosesOn(),
+            entity.isActive(), entity.getNotes(), entity.getCreatedAt());
+    }
+
+    @Transactional
+    public LifecycleDtos.RegistrationPeriodResponse toggleRegistrationPeriod(UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        RegistrationPeriod entity = registrationPeriods.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Registration period not found"));
+        entity.setActive(!entity.isActive());
+        registrationPeriods.save(entity);
+        return new LifecycleDtos.RegistrationPeriodResponse(
+            entity.getId(), entity.getAcademicPeriodId(), entity.getPeriodLabel(),
+            entity.getOpensOn(), entity.getClosesOn(), entity.getLateClosesOn(),
+            entity.isActive(), entity.getNotes(), entity.getCreatedAt());
+    }
+
+    @Transactional
+    public LifecycleDtos.EnrolmentVerificationResponse submitMyEnrolmentVerification(String notes) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = requireCurrentStudent(institutionId);
+        EnrolmentVerification ev = enrolmentVerifications.findByInstitutionIdAndStudentId(institutionId, student.getId())
+            .orElseGet(() -> {
+                EnrolmentVerification created = new EnrolmentVerification(student.getId());
+                created.assignInstitutionId(institutionId);
+                return created;
+            });
+        if ("VERIFIED".equals(ev.getStatus())) {
+            throw new IllegalArgumentException("Your enrolment is already verified");
+        }
+        ev.submitForReview(notes);
+        enrolmentVerifications.save(ev);
+        audit.record(currentActorId(), "SELF_SUBMIT_ENROLMENT", "ENROLMENT_VERIFICATION",
+            ev.getId().toString(), student.getStudentNumber());
+        return new LifecycleDtos.EnrolmentVerificationResponse(
+            ev.getId(), ev.getStudentId(), studentLabel(institutionId, ev.getStudentId()),
+            ev.isOfferAccepted(), ev.isIdentityVerified(), ev.isDocumentsVerified(),
+            ev.isStudentNumberAssigned(), ev.isEnrolmentApproved(), ev.isInitialFinanceCleared(),
+            ev.getStatus(), ev.getVerifiedAt(), ev.getNotes());
+    }
+
+    @Transactional
+    public LifecycleDtos.EnrolmentVerificationResponse approveEnrolmentVerification(UUID id, String notes) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        EnrolmentVerification ev = enrolmentVerifications.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Enrolment verification record not found"));
+        UUID actor = currentActorId();
+        ev.approve(actor, notes);
+        enrolmentVerifications.save(ev);
+        audit.record(actor, "APPROVE_ENROLMENT", "ENROLMENT_VERIFICATION", ev.getId().toString(),
+            studentLabel(institutionId, ev.getStudentId()));
+        return new LifecycleDtos.EnrolmentVerificationResponse(
+            ev.getId(), ev.getStudentId(), studentLabel(institutionId, ev.getStudentId()),
+            ev.isOfferAccepted(), ev.isIdentityVerified(), ev.isDocumentsVerified(),
+            ev.isStudentNumberAssigned(), ev.isEnrolmentApproved(), ev.isInitialFinanceCleared(),
+            ev.getStatus(), ev.getVerifiedAt(), ev.getNotes());
+    }
+
+    @Transactional
+    public LifecycleDtos.EnrolmentVerificationResponse rejectEnrolmentVerification(UUID id, String reason) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        EnrolmentVerification ev = enrolmentVerifications.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Enrolment verification record not found"));
+        ev.reject(reason);
+        enrolmentVerifications.save(ev);
+        audit.record(currentActorId(), "REJECT_ENROLMENT", "ENROLMENT_VERIFICATION", ev.getId().toString(), reason);
+        return new LifecycleDtos.EnrolmentVerificationResponse(
+            ev.getId(), ev.getStudentId(), studentLabel(institutionId, ev.getStudentId()),
+            ev.isOfferAccepted(), ev.isIdentityVerified(), ev.isDocumentsVerified(),
+            ev.isStudentNumberAssigned(), ev.isEnrolmentApproved(), ev.isInitialFinanceCleared(),
+            ev.getStatus(), ev.getVerifiedAt(), ev.getNotes());
+    }
+
+    @Transactional
+    public LifecycleDtos.BulkDocumentResponse bulkGenerateDocuments(LifecycleDtos.BulkDocumentRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        String docType = request.documentType().trim().toUpperCase(java.util.Locale.ROOT);
+        if ("EXAMINATION_PERMIT".equals(docType)) {
+            if (request.sessionId() == null) {
+                throw new IllegalArgumentException("sessionId is required for bulk EXAMINATION_PERMIT generation");
+            }
+            var res = bulkGenerateExamPermits(request.sessionId());
+            return new LifecycleDtos.BulkDocumentResponse(docType, res.evaluatedCount(), res.generatedCount(), res.ineligibleCount());
+        }
+        List<Student> activeStudents = students.findByInstitutionId(institutionId).stream()
+            .filter(s -> s.getStatus() == StudentStatus.ACTIVE)
+            .toList();
+        int generated = 0;
+        int skipped = 0;
+        if ("PROOF_OF_ENROLMENT".equals(docType)) {
+            for (Student s : activeStudents) {
+                try {
+                    issueProofOfEnrolment(new LifecycleDtos.ProofOfEnrolmentRequest(s.getId(), "Bulk generation"));
+                    generated++;
+                } catch (RuntimeException ex) {
+                    skipped++;
+                }
+            }
+            return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skipped);
+        }
+        if ("REGISTRATION_CONFIRMATION".equals(docType)) {
+            if (request.academicPeriodId() == null) {
+                throw new IllegalArgumentException("academicPeriodId is required for bulk REGISTRATION_CONFIRMATION generation");
+            }
+            for (Student s : activeStudents) {
+                try {
+                    registerSemester(new LifecycleDtos.SemesterRegistrationRequest(s.getId(), request.academicPeriodId()));
+                    generated++;
+                } catch (RuntimeException ex) {
+                    skipped++;
+                }
+            }
+            return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skipped);
+        }
+        throw new IllegalArgumentException("Unsupported bulk document type: " + request.documentType());
     }
 }

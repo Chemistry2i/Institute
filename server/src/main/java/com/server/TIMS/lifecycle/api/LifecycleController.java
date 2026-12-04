@@ -242,4 +242,51 @@ public class LifecycleController {
     public LifecycleDtos.InstitutionalLifecycleDashboardResponse institutionalDashboards() {
         return service.institutionalDashboards();
     }
+
+    @GetMapping("/registration-periods")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'registration:read', 'administration:manage', 'student:portal')")
+    public List<LifecycleDtos.RegistrationPeriodResponse> registrationPeriods() {
+        return service.listRegistrationPeriods();
+    }
+
+    @PostMapping("/registration-periods")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    public LifecycleDtos.RegistrationPeriodResponse saveRegistrationPeriod(
+            @Valid @RequestBody LifecycleDtos.RegistrationPeriodRequest request) {
+        return service.saveRegistrationPeriod(request);
+    }
+
+    @PatchMapping("/registration-periods/{id}/toggle")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    public LifecycleDtos.RegistrationPeriodResponse toggleRegistrationPeriod(@PathVariable UUID id) {
+        return service.toggleRegistrationPeriod(id);
+    }
+
+    @PostMapping("/me/enrolment-verification")
+    @PreAuthorize("hasAuthority('student:portal')")
+    public LifecycleDtos.EnrolmentVerificationResponse submitMyEnrolmentVerification(
+            @Valid @RequestBody(required = false) LifecycleDtos.StudentEnrolmentSelfVerifyRequest request) {
+        return service.submitMyEnrolmentVerification(request == null ? null : request.notes());
+    }
+
+    @PostMapping("/enrolment-verifications/{id}/approve")
+    @PreAuthorize("hasAnyAuthority('admissions:matriculate', 'registration:confirm', 'administration:manage')")
+    public LifecycleDtos.EnrolmentVerificationResponse approveEnrolmentVerification(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) LifecycleDtos.StudentEnrolmentSelfVerifyRequest request) {
+        return service.approveEnrolmentVerification(id, request == null ? null : request.notes());
+    }
+
+    @PostMapping("/enrolment-verifications/{id}/reject")
+    @PreAuthorize("hasAnyAuthority('admissions:matriculate', 'registration:confirm', 'administration:manage')")
+    public LifecycleDtos.EnrolmentVerificationResponse rejectEnrolmentVerification(
+            @PathVariable UUID id, @Valid @RequestBody LifecycleDtos.RevokePermitRequest request) {
+        return service.rejectEnrolmentVerification(id, request.reason());
+    }
+
+    @PostMapping("/documents/bulk")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'registration:confirm', 'administration:manage')")
+    public LifecycleDtos.BulkDocumentResponse bulkGenerateDocuments(
+            @Valid @RequestBody LifecycleDtos.BulkDocumentRequest request) {
+        return service.bulkGenerateDocuments(request);
+    }
 }

@@ -3471,6 +3471,41 @@ export const admissionsApi = {
   institutionalLifecycleDashboard() {
     return request<ApiInstitutionalLifecycleDashboard>('/lifecycle/dashboards/summary')
   },
+  registrationPeriods() {
+    return request<ApiRegistrationPeriod[]>('/lifecycle/registration-periods')
+  },
+  saveRegistrationPeriod(payload: {
+    academicPeriodId: string; opensOn: string; closesOn: string; lateClosesOn?: string; active: boolean; notes?: string
+  }) {
+    return request<ApiRegistrationPeriod>('/lifecycle/registration-periods', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  toggleRegistrationPeriod(id: string) {
+    return request<ApiRegistrationPeriod>(`/lifecycle/registration-periods/${encodeURIComponent(id)}/toggle`, {
+      method: 'PATCH',
+    })
+  },
+  submitMyEnrolmentVerification(notes?: string) {
+    return request<ApiEnrolmentVerification>('/lifecycle/me/enrolment-verification', {
+      method: 'POST', body: JSON.stringify({ notes }),
+    })
+  },
+  approveEnrolmentVerification(id: string, notes?: string) {
+    return request<ApiEnrolmentVerification>(`/lifecycle/enrolment-verifications/${encodeURIComponent(id)}/approve`, {
+      method: 'POST', body: JSON.stringify({ notes }),
+    })
+  },
+  rejectEnrolmentVerification(id: string, reason: string) {
+    return request<ApiEnrolmentVerification>(`/lifecycle/enrolment-verifications/${encodeURIComponent(id)}/reject`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    })
+  },
+  bulkGenerateDocuments(payload: { documentType: string; academicPeriodId?: string; sessionId?: string }) {
+    return request<ApiBulkDocumentResult>('/lifecycle/documents/bulk', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3677,6 +3712,14 @@ export type ApiInstitutionalLifecycleDashboard = {
   activeFinancialHolds: number; activePaymentPlans: number; registeredStudents: number
   pendingSemesterRegistrations: number; examSessionsCount: number; permitsGenerated: number
   permitsRevoked: number; graduationClearedCount: number; graduationPendingCount: number
+}
+export type ApiRegistrationPeriod = {
+  id: string; academicPeriodId: string; periodLabel: string
+  opensOn: string; closesOn: string; lateClosesOn: string | null
+  active: boolean; notes: string | null; createdAt: string
+}
+export type ApiBulkDocumentResult = {
+  documentType: string; evaluatedCount: number; generatedCount: number; skippedCount: number
 }
 
 export function saveStaffToken(token: string, remember = true) {

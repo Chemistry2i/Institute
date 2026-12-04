@@ -50,6 +50,12 @@ public class DocumentTemplateService {
     private final StudentRepository students;
     private final AuditService auditService;
     private final DocumentStorageService documentStorage;
+    private DocumentGenerationService documentGenerationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDocumentGenerationService(DocumentGenerationService documentGenerationService) {
+        this.documentGenerationService = documentGenerationService;
+    }
 
     public DocumentTemplateService(DocumentTemplateRepository templates,
                                    DocumentBrandingAssetRepository brandingAssets,
@@ -241,7 +247,10 @@ public class DocumentTemplateService {
             student.getStudentNumber(), studentName, actorId, template, reissuedFromId);
         issued.assignInstitutionId(institutionId);
         issuedDocuments.save(issued);
-        byte[] pdf = renderPdf(template, issued);
+        DocumentGenerationService generator = documentGenerationService != null
+            ? documentGenerationService
+            : new DocumentGenerationService(brandingAssets, documentStorage);
+        byte[] pdf = generator.renderTemplatePdf(template, issued);
         String hash = sha256(pdf);
         DocumentStorageService.StoredDocument stored = documentStorage.storePdf(reference, pdf);
         issued.attachFile(stored.key(), stored.secureUrl(), stored.publicId(), stored.resourceType(),

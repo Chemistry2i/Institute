@@ -82,4 +82,34 @@ public class EnrolmentVerification extends InstitutionScopedEntity {
         this.verifiedBy = complete ? actorId : null;
         this.verifiedAt = complete ? Instant.now() : null;
     }
+
+    public void submitForReview(String notes) {
+        this.status = "PENDING_APPROVAL";
+        if (notes != null && !notes.isBlank()) {
+            this.notes = notes;
+        }
+    }
+
+    public void approve(UUID actorId, String notes) {
+        this.offerAccepted = true;
+        this.identityVerified = true;
+        this.documentsVerified = true;
+        this.studentNumberAssigned = true;
+        this.enrolmentApproved = true;
+        this.initialFinanceCleared = true;
+        this.status = "VERIFIED";
+        this.verifiedBy = actorId;
+        this.verifiedAt = Instant.now();
+        if (notes != null && !notes.isBlank()) {
+            this.notes = notes;
+        }
+    }
+
+    public void reject(String notes) {
+        this.enrolmentApproved = false;
+        this.status = "REJECTED";
+        this.verifiedBy = null;
+        this.verifiedAt = null;
+        this.notes = notes;
+    }
 }

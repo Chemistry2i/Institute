@@ -18,6 +18,7 @@ import {
   type ApiAcademicPeriod,
   type ApiClearancePolicy,
   type ApiEnrolmentVerification,
+  type ApiRegistrationPeriod,
   type ApiExamPermit,
   type ApiExamSession,
   type ApiFeeAssessment,
@@ -64,6 +65,7 @@ export function LifecycleClearancePage() {
   const [verifications, setVerifications] = useState<ApiEnrolmentVerification[]>([])
   const [proofs, setProofs] = useState<ApiProofOfEnrolment[]>([])
   const [regRequirements, setRegRequirements] = useState<ApiRegistrationRequirement[]>([])
+  const [regPeriods, setRegPeriods] = useState<ApiRegistrationPeriod[]>([])
   const [semRegs, setSemRegs] = useState<ApiSemesterRegistration[]>([])
   const [sessions, setSessions] = useState<ApiExamSession[]>([])
   const [permits, setPermits] = useState<ApiExamPermit[]>([])
@@ -92,11 +94,12 @@ export function LifecycleClearancePage() {
       admissionsApi.enrolmentVerifications().catch(() => [] as ApiEnrolmentVerification[]),
       admissionsApi.proofOfEnrolments().catch(() => [] as ApiProofOfEnrolment[]),
       admissionsApi.registrationRequirements().catch(() => [] as ApiRegistrationRequirement[]),
+      admissionsApi.registrationPeriods().catch(() => [] as ApiRegistrationPeriod[]),
       admissionsApi.semesterRegistrations().catch(() => [] as ApiSemesterRegistration[]),
       admissionsApi.examSessions().catch(() => [] as ApiExamSession[]),
       admissionsApi.examPermits().catch(() => [] as ApiExamPermit[]),
     ])
-      .then(([p, dash, pol, h, pl, cl, cats, assess, verif, poe, reqs, sr, ses, perm]) => {
+      .then(([p, dash, pol, h, pl, cl, cats, assess, verif, poe, reqs, rper, sr, ses, perm]) => {
         if (!active) return
         setPeriods(p)
         setDashboard(dash)
@@ -109,6 +112,7 @@ export function LifecycleClearancePage() {
         setVerifications(verif)
         setProofs(poe)
         setRegRequirements(reqs)
+        setRegPeriods(rper)
         setSemRegs(sr)
         setSessions(ses)
         setPermits(perm)
@@ -428,7 +432,27 @@ export function LifecycleClearancePage() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Issued Proofs of Enrolment ({proofs.length}) · Checklists ({verifications.length})</h3></div></div>
+        <div className="table-card-head">
+          <div><h3>Enrolment verification checklists ({verifications.length})</h3><p>Review student self-verification submissions and approve or reject enrolment.</p></div>
+          <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.bulkGenerateDocuments({ documentType: 'PROOF_OF_ENROLMENT' }).then((r) => { toast.success(`Bulk Proof of Enrolment: ${r.generatedCount} generated, ${r.skippedCount} skipped.`); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Bulk generation failed.'))}>Bulk issue Proof of Enrolment</Button>
+        </div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student</th><th>Checks</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead>
+          <tbody>{verifications.length ? verifications.map((v) => <tr key={v.id}>
+            <td><strong>{v.studentLabel}</strong></td>
+            <td>{[v.offerAccepted && 'Offer', v.identityVerified && 'ID', v.documentsVerified && 'Docs', v.studentNumberAssigned && 'No.', v.enrolmentApproved && 'Approved', v.initialFinanceCleared && 'Finance'].filter(Boolean).join(' · ') || 'Pending'}</td>
+            <td><Badge tone={v.status === 'VERIFIED' ? 'success' : v.status === 'REJECTED' ? 'danger' : 'warning'}>{v.status}</Badge></td>
+            <td>{v.notes || '—'}</td>
+            <td><div className="student-row-actions">
+              {v.status !== 'VERIFIED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveEnrolmentVerification(v.id).then(() => { toast.success('Enrolment verified.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not approve.'))}>Approve</Button>}
+              {v.status !== 'REJECTED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.rejectEnrolmentVerification(v.id, 'Rejected by Registry').then(() => { toast.success('Verification rejected.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not reject.'))}>Reject</Button>}
+            </div></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No enrolment verification checklists recorded yet." />}</tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Issued Proofs of Enrolment ({proofs.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Document #</th><th>Verification code</th><th>Student</th><th>Version</th><th>Status</th><th>Issued</th><th>Action</th></tr></thead>
           <tbody>{proofs.length ? proofs.map((p) => <tr key={p.id}>
@@ -485,6 +509,48 @@ export function LifecycleClearancePage() {
             <label>Year of study<input name="yearOfStudy" type="number" min="1" max="7" defaultValue="1" required /></label>
             <div className="modal-form-wide"><Button type="submit">Confirm semester registration</Button></div>
           </form>
+        </Card>
+      </div>
+
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Configure registration period window</h3><p>Explicit open/close dates enforced during semester registration.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.saveRegistrationPeriod({
+              academicPeriodId: String(form.get('academicPeriodId')),
+              opensOn: String(form.get('opensOn')),
+              closesOn: String(form.get('closesOn')),
+              lateClosesOn: String(form.get('lateClosesOn')) || undefined,
+              active: form.get('active') === 'on',
+              notes: String(form.get('notes')).trim() || undefined,
+            }).then(() => { toast.success('Registration period saved.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save period.'))
+          }}>
+            <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+            <label>Opens on<input name="opensOn" type="date" required /></label>
+            <label>Closes on<input name="closesOn" type="date" required /></label>
+            <label>Late closes on<input name="lateClosesOn" type="date" /></label>
+            <label className="settings-inline-toggle"><input name="active" type="checkbox" defaultChecked /> Active window</label>
+            <label className="modal-form-wide">Notes<input name="notes" maxLength={500} /></label>
+            <div className="modal-form-wide"><Button type="submit">Save registration period</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Registration periods ({regPeriods.length})</h3><p>Active registration windows and bulk confirmation.</p></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Period</th><th>Window</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{regPeriods.length ? regPeriods.map((rp) => <tr key={rp.id}>
+              <td><strong>{rp.periodLabel}</strong></td>
+              <td>{rp.opensOn} → {rp.closesOn}{rp.lateClosesOn ? ` (Late: ${rp.lateClosesOn})` : ''}</td>
+              <td><Badge tone={rp.active ? 'success' : 'neutral'}>{rp.active ? 'ACTIVE' : 'CLOSED'}</Badge></td>
+              <td><div className="student-row-actions">
+                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.toggleRegistrationPeriod(rp.id).then(() => { toast.success('Window toggled.'); refresh() })}>{rp.active ? 'Close' : 'Open'}</Button>
+                <Button type="button" size="sm" onClick={() => void admissionsApi.bulkGenerateDocuments({ documentType: 'REGISTRATION_CONFIRMATION', academicPeriodId: rp.academicPeriodId }).then((r) => { toast.success(`Bulk registrations: ${r.generatedCount} confirmed, ${r.skippedCount} skipped.`); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Bulk registration failed.'))}>Bulk Confirm</Button>
+              </div></td>
+            </tr>) : <TableEmptyRow colSpan={4} message="No registration windows configured yet." />}</tbody>
+          </table></div>
         </Card>
       </div>
 

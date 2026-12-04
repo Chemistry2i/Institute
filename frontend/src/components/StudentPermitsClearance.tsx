@@ -139,7 +139,9 @@ export function StudentPermitsClearancePage() {
         <p>Review your live financial clearance status, semester registration confirmations, and examination permits.</p>
       </div>
       <div className="toolbar-actions">
-        <Link className="ui-button ui-button-outline" to="/student/documents">Request official documents</Link>
+        <Link className="ui-button ui-button-outline" to="/student/finance">Finance & invoices</Link>
+        <Link className="ui-button ui-button-outline" to="/student/registrations">Course registrations</Link>
+        <Link className="ui-button ui-button-outline" to="/student/documents">Official documents</Link>
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
     </div>
@@ -164,6 +166,25 @@ export function StudentPermitsClearancePage() {
         </table></div>
       </Card>}
 
+      {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
+        <div className="table-card-head">
+          <div>
+            <h3>Enrolment verification checklist</h3>
+            <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
+          </div>
+        </div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.submitMyEnrolmentVerification(String(form.get('notes')).trim() || undefined)
+            .then((v) => { toast.success(`Enrolment verification submitted (${v.status}).`); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit self-verification.'))
+        }}>
+          <label className="modal-form-wide">Confirm your details & submit for Registry approval (notes optional)<input name="notes" maxLength={500} placeholder="e.g. Confirming ID, offer acceptance, and fee payment for verification" /></label>
+          <div className="modal-form-wide"><Button type="submit">Submit enrolment self-verification</Button></div>
+        </form>
+      </Card>}
+
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Proof of Enrolment</h3><p>{summary.proofOfEnrolments.length} issued record(s)</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
@@ -176,6 +197,25 @@ export function StudentPermitsClearancePage() {
           </tr>) : <TableEmptyRow colSpan={6} message="No Proof of Enrolment issued yet." />}</tbody>
         </table></div>
       </Card>
+
+      {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
+        <div className="table-card-head">
+          <div>
+            <h3>Enrolment verification checklist</h3>
+            <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
+          </div>
+        </div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.submitMyEnrolmentVerification(String(form.get('notes')).trim() || undefined)
+            .then((v) => { toast.success(`Enrolment verification submitted (${v.status}).`); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit self-verification.'))
+        }}>
+          <label className="modal-form-wide">Confirm your details & submit for Registry approval (notes optional)<input name="notes" maxLength={500} placeholder="e.g. Confirming ID, offer acceptance, and fee payment for verification" /></label>
+          <div className="modal-form-wide"><Button type="submit">Submit enrolment self-verification</Button></div>
+        </form>
+      </Card>}
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Fee assessments</h3><p>{summary.feeAssessments.length} assessment(s)</p></div></div>
@@ -190,6 +230,25 @@ export function StudentPermitsClearancePage() {
         </table></div>
       </Card>
 
+      {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
+        <div className="table-card-head">
+          <div>
+            <h3>Enrolment verification checklist</h3>
+            <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
+          </div>
+        </div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.submitMyEnrolmentVerification(String(form.get('notes')).trim() || undefined)
+            .then((v) => { toast.success(`Enrolment verification submitted (${v.status}).`); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit self-verification.'))
+        }}>
+          <label className="modal-form-wide">Confirm your details & submit for Registry approval (notes optional)<input name="notes" maxLength={500} placeholder="e.g. Confirming ID, offer acceptance, and fee payment for verification" /></label>
+          <div className="modal-form-wide"><Button type="submit">Submit enrolment self-verification</Button></div>
+        </form>
+      </Card>}
+
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Examination permits</h3><p>{summary.examPermits.length} permit record(s)</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
@@ -202,6 +261,25 @@ export function StudentPermitsClearancePage() {
           </tr>) : <TableEmptyRow colSpan={7} message="No examination permits issued yet." />}</tbody>
         </table></div>
       </Card>
+
+      {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
+        <div className="table-card-head">
+          <div>
+            <h3>Enrolment verification checklist</h3>
+            <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
+          </div>
+        </div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.submitMyEnrolmentVerification(String(form.get('notes')).trim() || undefined)
+            .then((v) => { toast.success(`Enrolment verification submitted (${v.status}).`); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit self-verification.'))
+        }}>
+          <label className="modal-form-wide">Confirm your details & submit for Registry approval (notes optional)<input name="notes" maxLength={500} placeholder="e.g. Confirming ID, offer acceptance, and fee payment for verification" /></label>
+          <div className="modal-form-wide"><Button type="submit">Submit enrolment self-verification</Button></div>
+        </form>
+      </Card>}
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Semester registration confirmations</h3><p>{summary.semesterRegistrations.length} confirmed registration(s)</p></div></div>
