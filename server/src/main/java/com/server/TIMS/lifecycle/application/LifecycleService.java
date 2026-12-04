@@ -15,18 +15,30 @@ import com.server.TIMS.finance.repository.PaymentReceiptRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.lifecycle.api.LifecycleDtos;
+import com.server.TIMS.lifecycle.domain.EnrolmentVerification;
 import com.server.TIMS.lifecycle.domain.ExaminationPermit;
 import com.server.TIMS.lifecycle.domain.ExaminationSession;
+import com.server.TIMS.lifecycle.domain.FeeCategory;
 import com.server.TIMS.lifecycle.domain.FinancialClearanceRecord;
 import com.server.TIMS.lifecycle.domain.FinancialHold;
 import com.server.TIMS.lifecycle.domain.InstitutionClearancePolicy;
+import com.server.TIMS.lifecycle.domain.PaymentPlanInstalment;
+import com.server.TIMS.lifecycle.domain.ProofOfEnrolmentRecord;
+import com.server.TIMS.lifecycle.domain.RegistrationRequirement;
+import com.server.TIMS.lifecycle.domain.StudentFeeAssessment;
 import com.server.TIMS.lifecycle.domain.StudentPaymentPlan;
 import com.server.TIMS.lifecycle.domain.StudentSemesterRegistration;
+import com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository;
 import com.server.TIMS.lifecycle.repository.ExaminationPermitRepository;
 import com.server.TIMS.lifecycle.repository.ExaminationSessionRepository;
+import com.server.TIMS.lifecycle.repository.FeeCategoryRepository;
 import com.server.TIMS.lifecycle.repository.FinancialClearanceRecordRepository;
 import com.server.TIMS.lifecycle.repository.FinancialHoldRepository;
 import com.server.TIMS.lifecycle.repository.InstitutionClearancePolicyRepository;
+import com.server.TIMS.lifecycle.repository.PaymentPlanInstalmentRepository;
+import com.server.TIMS.lifecycle.repository.ProofOfEnrolmentRecordRepository;
+import com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository;
+import com.server.TIMS.lifecycle.repository.StudentFeeAssessmentRepository;
 import com.server.TIMS.lifecycle.repository.StudentPaymentPlanRepository;
 import com.server.TIMS.lifecycle.repository.StudentSemesterRegistrationRepository;
 import com.server.TIMS.registration.domain.CourseRegistration;
@@ -67,6 +79,31 @@ public class LifecycleService {
     private final PaymentReceiptRepository receipts;
     private final UserAccountRepository users;
     private final AuditService audit;
+    private jakarta.persistence.EntityManager entityManager;
+    private FeeCategoryRepository feeCategories;
+    private StudentFeeAssessmentRepository feeAssessments;
+    private PaymentPlanInstalmentRepository instalments;
+    private EnrolmentVerificationRepository enrolmentVerifications;
+    private ProofOfEnrolmentRecordRepository proofOfEnrolments;
+    private RegistrationRequirementRepository registrationRequirements;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExtendedDependencies(
+            jakarta.persistence.EntityManager entityManager,
+            FeeCategoryRepository feeCategories,
+            StudentFeeAssessmentRepository feeAssessments,
+            PaymentPlanInstalmentRepository instalments,
+            EnrolmentVerificationRepository enrolmentVerifications,
+            ProofOfEnrolmentRecordRepository proofOfEnrolments,
+            RegistrationRequirementRepository registrationRequirements) {
+        this.entityManager = entityManager;
+        this.feeCategories = feeCategories;
+        this.feeAssessments = feeAssessments;
+        this.instalments = instalments;
+        this.enrolmentVerifications = enrolmentVerifications;
+        this.proofOfEnrolments = proofOfEnrolments;
+        this.registrationRequirements = registrationRequirements;
+    }
 
     public LifecycleService(
             InstitutionClearancePolicyRepository policies,
@@ -184,6 +221,16 @@ public class LifecycleService {
             request.nextDueOn(), actor, request.notes());
         plan.assignInstitutionId(institutionId);
         StudentPaymentPlan saved = paymentPlans.save(plan);
+        if (instalments != null) {
+            int count = Math.max(1, saved.getInstalmentsCount());
+            BigDecimal each = saved.getAgreedAmount().divide(new BigDecimal(count), 2, RoundingMode.HALF_UP);
+            for (int i = 1; i <= count; i++) {
+                PaymentPlanInstalment inst = new PaymentPlanInstalment(
+                    saved.getId(), i, saved.getNextDueOn().plusMonths(i - 1L), each);
+                inst.assignInstitutionId(institutionId);
+                instalments.save(inst);
+            }
+        }
         audit.record(actor, "CREATE_PAYMENT_PLAN", "PAYMENT_PLAN", saved.getId().toString(),
             "Approved payment plan " + saved.getCurrency() + " " + saved.getAgreedAmount());
         return toPaymentPlanResponse(saved, institutionId);
@@ -290,9 +337,26 @@ public class LifecycleService {
             return toSemesterRegistrationResponse(existing.get(), institutionId);
         }
 
+        RegistrationRequirement req = registrationRequirements == null ? null : registrationRequirements
+            .findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId()).orElse(null);
+        if (req != null) {
+            if (req.isRequireEnrolmentVerified() && enrolmentVerifications != null) {
+                boolean verified = enrolmentVerifications
+                    .findByInstitutionIdAndStudentId(institutionId, request.studentId())
+                    .map(v -> "VERIFIED".equals(v.getStatus())).orElse(false);
+                if (!verified) {
+                    throw new IllegalArgumentException("Enrolment verification must be completed before semester registration");
+                }
+            }
+            if (req.getRegistrationDeadline() != null && !req.isLateRegistrationAllowed()
+                && java.time.LocalDate.now().isAfter(req.getRegistrationDeadline())) {
+                throw new IllegalArgumentException("Semester registration deadline (" + req.getRegistrationDeadline() + ") has passed");
+            }
+        }
+
         LifecycleDtos.FinancialClearanceResponse clearance = evaluateFinancialClearance(
             request.studentId(), request.academicPeriodId(), "REGISTRATION");
-        if (!clearance.eligible()) {
+        if ((req == null || req.isRequireFinancialClearance()) && !clearance.eligible()) {
             throw new IllegalArgumentException("Financial clearance required for semester registration ("
                 + clearance.status() + ": " + clearance.notes() + ")");
         }
@@ -455,10 +519,368 @@ public class LifecycleService {
         List<LifecycleDtos.ExamPermitResponse> permitRows = examPermits
             .findAllByInstitutionIdAndStudentIdOrderByIssuedAtDesc(institutionId, studentId).stream()
             .map(p -> toExamPermitResponse(p, institutionId)).toList();
+        List<LifecycleDtos.FeeAssessmentResponse> assessmentRows = feeAssessments == null ? List.of()
+            : feeAssessments.findAllByInstitutionIdAndStudentIdOrderByAssessedAtDesc(institutionId, studentId)
+                .stream().map(a -> toFeeAssessmentResponse(a, institutionId)).toList();
+        LifecycleDtos.EnrolmentVerificationResponse verifRow = enrolmentVerifications == null ? null
+            : enrolmentVerifications.findByInstitutionIdAndStudentId(institutionId, studentId)
+                .map(v -> toEnrolmentVerificationResponse(v, institutionId)).orElse(null);
+        List<LifecycleDtos.ProofOfEnrolmentResponse> poeRows = proofOfEnrolments == null ? List.of()
+            : proofOfEnrolments.findAllByInstitutionIdAndStudentIdOrderByVersionNumberDesc(institutionId, studentId)
+                .stream().map(p -> toProofOfEnrolmentResponse(p, institutionId)).toList();
         return new LifecycleDtos.StudentLifecycleSummaryResponse(
             studentId, student.getStudentNumber(),
             student.getFirstName() + " " + student.getLastName(),
-            studentClearances, activeHolds, regRows, permitRows);
+            studentClearances, activeHolds, regRows, permitRows, assessmentRows, verifRow, poeRows);
+    }
+
+    // --- Fee Categories, Assessments, Instalments, Enrolment Proof, Reg Requirements, Bulk Permits, Dashboards ---
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.FeeCategoryResponse> listFeeCategories() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return feeCategories.findAllByInstitutionIdOrderByCodeAsc(institutionId).stream()
+            .map(c -> new LifecycleDtos.FeeCategoryResponse(
+                c.getId(), c.getCode(), c.getName(), c.getDescription(),
+                c.isCompulsory(), c.isRecurring(), c.isActive()))
+            .toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.FeeCategoryResponse createFeeCategory(LifecycleDtos.FeeCategoryRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        String code = request.code().trim().toUpperCase();
+        if (feeCategories.findByInstitutionIdAndCodeIgnoreCase(institutionId, code).isPresent()) {
+            throw new IllegalArgumentException("Fee category code already exists: " + code);
+        }
+        FeeCategory cat = new FeeCategory(code, request.name().trim(), request.description(),
+            request.compulsory(), request.recurring());
+        cat.assignInstitutionId(institutionId);
+        FeeCategory saved = feeCategories.save(cat);
+        return new LifecycleDtos.FeeCategoryResponse(
+            saved.getId(), saved.getCode(), saved.getName(), saved.getDescription(),
+            saved.isCompulsory(), saved.isRecurring(), saved.isActive());
+    }
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.FeeAssessmentResponse> listFeeAssessments() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return feeAssessments.findAllByInstitutionIdOrderByAssessedAtDesc(institutionId).stream()
+            .map(a -> toFeeAssessmentResponse(a, institutionId)).toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.FeeAssessmentResponse generateFeeAssessment(LifecycleDtos.FeeAssessmentRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByIdAndInstitutionId(request.studentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+
+        BigDecimal tuition = BigDecimal.ZERO;
+        BigDecimal compulsory = BigDecimal.ZERO;
+        String currency = "UGX";
+
+        if (entityManager != null) {
+            List<Object[]> items = entityManager.createQuery("""
+                select item.description, item.amount, schedule.currency
+                from FeeScheduleItem item, FeeSchedule schedule
+                where item.institutionId = :institutionId and schedule.institutionId = :institutionId
+                  and item.feeScheduleId = schedule.id
+                  and schedule.programmeId = :programmeId
+                  and schedule.academicPeriodId = :periodId
+                  and schedule.active = true
+                """, Object[].class)
+                .setParameter("institutionId", institutionId)
+                .setParameter("programmeId", student.getProgrammeId())
+                .setParameter("periodId", request.academicPeriodId())
+                .getResultList();
+            for (Object[] row : items) {
+                String desc = String.valueOf(row[0]).toLowerCase();
+                BigDecimal amt = (BigDecimal) row[1];
+                currency = String.valueOf(row[2]);
+                if (desc.contains("tuition")) tuition = tuition.add(amt);
+                else compulsory = compulsory.add(amt);
+            }
+        }
+
+        BigDecimal prevAssessed = invoices.findAllByInstitutionIdAndStudentId(institutionId, student.getId()).stream()
+            .filter(i -> i.getStatus() != InvoiceStatus.CANCELLED && i.getStatus() != InvoiceStatus.DRAFT
+                && !request.academicPeriodId().equals(i.getAcademicPeriodId()))
+            .map(Invoice::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal prevPaid = receipts.findAllByInstitutionIdAndStudentId(institutionId, student.getId()).stream()
+            .filter(r -> !r.isReversed()).map(PaymentReceipt::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal previousBalance = prevAssessed.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        BigDecimal scholarshipDiscount = BigDecimal.ZERO;
+        if (entityManager != null) {
+            BigDecimal awards = entityManager.createQuery("""
+                select coalesce(sum(a.amount), 0) from ScholarshipAward a
+                where a.institutionId = :institutionId and a.studentId = :studentId
+                  and a.academicPeriodId = :periodId
+                  and a.status = com.server.TIMS.scholarship.domain.ScholarshipAwardStatus.APPROVED
+                """, BigDecimal.class)
+                .setParameter("institutionId", institutionId)
+                .setParameter("studentId", student.getId())
+                .setParameter("periodId", request.academicPeriodId())
+                .getSingleResult();
+            if (awards != null) scholarshipDiscount = awards;
+        }
+
+        BigDecimal total = tuition.add(compulsory).add(previousBalance).subtract(scholarshipDiscount).max(BigDecimal.ZERO);
+        StudentFeeAssessment assessment = new StudentFeeAssessment(
+            student.getId(), request.academicPeriodId(), student.getProgrammeId(),
+            Math.max(1, request.yearOfStudy()), tuition, compulsory, BigDecimal.ZERO,
+            previousBalance, scholarshipDiscount, total, currency, actorId(institutionId));
+        assessment.assignInstitutionId(institutionId);
+        return toFeeAssessmentResponse(feeAssessments.save(assessment), institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.PaymentPlanInstalmentResponse> listPlanInstalments(UUID planId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return instalments.findAllByInstitutionIdAndPaymentPlanIdOrderByInstalmentNumberAsc(institutionId, planId)
+            .stream().map(i -> new LifecycleDtos.PaymentPlanInstalmentResponse(
+                i.getId(), i.getPaymentPlanId(), i.getInstalmentNumber(), i.getDueOn(),
+                i.getAmount(), i.getPaidAmount(), i.getStatus(), i.getPaidAt()))
+            .toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.PaymentPlanInstalmentResponse markInstalmentPaid(UUID instalmentId, BigDecimal amount) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        PaymentPlanInstalment inst = instalments.findByIdAndInstitutionId(instalmentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Payment plan instalment not found"));
+        inst.markPaid(amount != null ? amount : inst.getAmount());
+        return new LifecycleDtos.PaymentPlanInstalmentResponse(
+            inst.getId(), inst.getPaymentPlanId(), inst.getInstalmentNumber(), inst.getDueOn(),
+            inst.getAmount(), inst.getPaidAmount(), inst.getStatus(), inst.getPaidAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.EnrolmentVerificationResponse> listEnrolmentVerifications() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return enrolmentVerifications.findAllByInstitutionIdOrderByStudentIdAsc(institutionId).stream()
+            .map(v -> toEnrolmentVerificationResponse(v, institutionId)).toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.EnrolmentVerificationResponse saveEnrolmentVerification(
+            LifecycleDtos.EnrolmentVerificationRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(request.studentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        EnrolmentVerification verif = enrolmentVerifications
+            .findByInstitutionIdAndStudentId(institutionId, request.studentId())
+            .orElseGet(() -> {
+                EnrolmentVerification created = new EnrolmentVerification(request.studentId());
+                created.assignInstitutionId(institutionId);
+                return created;
+            });
+        verif.updateChecklist(request.offerAccepted(), request.identityVerified(), request.documentsVerified(),
+            request.studentNumberAssigned(), request.enrolmentApproved(), request.initialFinanceCleared(),
+            actorId(institutionId), request.notes());
+        return toEnrolmentVerificationResponse(enrolmentVerifications.save(verif), institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.ProofOfEnrolmentResponse> listProofOfEnrolments() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return proofOfEnrolments.findAllByInstitutionIdOrderByIssuedAtDesc(institutionId).stream()
+            .map(p -> toProofOfEnrolmentResponse(p, institutionId)).toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.ProofOfEnrolmentResponse generateProofOfEnrolment(LifecycleDtos.ProofOfEnrolmentRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(request.studentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        EnrolmentVerification verif = enrolmentVerifications
+            .findByInstitutionIdAndStudentId(institutionId, request.studentId())
+            .orElseThrow(() -> new IllegalArgumentException("Complete enrolment verification checklist before generating Proof of Enrolment"));
+        if (!"VERIFIED".equals(verif.getStatus())) {
+            throw new IllegalArgumentException("Enrolment verification is incomplete (" + verif.getStatus() + ")");
+        }
+        int nextVersion = proofOfEnrolments
+            .findAllByInstitutionIdAndStudentIdOrderByVersionNumberDesc(institutionId, request.studentId())
+            .size() + 1;
+        String docNum = "POE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String verifCode = "VRF-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        ProofOfEnrolmentRecord poe = new ProofOfEnrolmentRecord(
+            request.studentId(), verif.getId(), docNum, verifCode, nextVersion, actorId(institutionId));
+        poe.assignInstitutionId(institutionId);
+        ProofOfEnrolmentRecord saved = proofOfEnrolments.save(poe);
+        audit.record(actorId(institutionId), "GENERATE_PROOF_OF_ENROLMENT", "PROOF_OF_ENROLMENT",
+            saved.getId().toString(), docNum + " v" + nextVersion);
+        return toProofOfEnrolmentResponse(saved, institutionId);
+    }
+
+    @Transactional
+    public LifecycleDtos.ProofOfEnrolmentResponse revokeProofOfEnrolment(UUID id, String reason) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ProofOfEnrolmentRecord poe = proofOfEnrolments.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Proof of enrolment record not found"));
+        poe.revoke(reason.trim());
+        audit.record(actorId(institutionId), "REVOKE_PROOF_OF_ENROLMENT", "PROOF_OF_ENROLMENT",
+            id.toString(), reason.trim());
+        return toProofOfEnrolmentResponse(poe, institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LifecycleDtos.RegistrationRequirementResponse> listRegistrationRequirements() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return registrationRequirements.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId).stream()
+            .map(r -> {
+                String periodLabel = periods.findByIdAndInstitutionId(r.getAcademicPeriodId(), institutionId)
+                    .map(p -> p.getAcademicYear() + " · " + p.getSemester().name()).orElse("");
+                return new LifecycleDtos.RegistrationRequirementResponse(
+                    r.getId(), r.getAcademicPeriodId(), periodLabel,
+                    r.isRequireActiveStudent(), r.isRequireEnrolmentVerified(),
+                    r.isRequireFinancialClearance(), r.isLateRegistrationAllowed(),
+                    r.getRegistrationDeadline(), r.getUpdatedAt());
+            }).toList();
+    }
+
+    @Transactional
+    public LifecycleDtos.RegistrationRequirementResponse saveRegistrationRequirement(
+            LifecycleDtos.RegistrationRequirementRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        RegistrationRequirement req = registrationRequirements
+            .findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId())
+            .orElseGet(() -> {
+                RegistrationRequirement created = new RegistrationRequirement(
+                    request.academicPeriodId(), request.requireActiveStudent(),
+                    request.requireEnrolmentVerified(), request.requireFinancialClearance(),
+                    request.lateRegistrationAllowed(), request.registrationDeadline());
+                created.assignInstitutionId(institutionId);
+                return created;
+            });
+        req.update(request.requireActiveStudent(), request.requireEnrolmentVerified(),
+            request.requireFinancialClearance(), request.lateRegistrationAllowed(), request.registrationDeadline());
+        RegistrationRequirement saved = registrationRequirements.save(req);
+        String periodLabel = periods.findByIdAndInstitutionId(saved.getAcademicPeriodId(), institutionId)
+            .map(p -> p.getAcademicYear() + " · " + p.getSemester().name()).orElse("");
+        return new LifecycleDtos.RegistrationRequirementResponse(
+            saved.getId(), saved.getAcademicPeriodId(), periodLabel,
+            saved.isRequireActiveStudent(), saved.isRequireEnrolmentVerified(),
+            saved.isRequireFinancialClearance(), saved.isLateRegistrationAllowed(),
+            saved.getRegistrationDeadline(), saved.getUpdatedAt());
+    }
+
+    @Transactional
+    public LifecycleDtos.BulkExamPermitResponse bulkGenerateExamPermits(UUID sessionId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ExaminationSession session = examSessions.findByIdAndInstitutionId(sessionId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Examination session not found"));
+        List<UUID> studentIds = semesterRegistrations.findAllByInstitutionIdOrderByRegisteredAtDesc(institutionId).stream()
+            .filter(r -> session.getAcademicPeriodId().equals(r.getAcademicPeriodId()))
+            .map(StudentSemesterRegistration::getStudentId)
+            .distinct().toList();
+        int generated = 0;
+        int ineligible = 0;
+        for (UUID studentId : studentIds) {
+            LifecycleDtos.ExamPermitResponse res = generateExamPermit(new LifecycleDtos.ExamPermitRequest(sessionId, studentId));
+            if ("PERMIT_GENERATED".equals(res.eligibilityStatus())) generated++;
+            else ineligible++;
+        }
+        return new LifecycleDtos.BulkExamPermitResponse(studentIds.size(), generated, ineligible);
+    }
+
+    @Transactional(readOnly = true)
+    public LifecycleDtos.UnifiedDocumentVerificationResponse verifyAnyLifecycleDocument(String codeOrNumber) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        String trimmed = codeOrNumber.trim();
+        if (proofOfEnrolments != null) {
+            var poe = proofOfEnrolments.findByInstitutionIdAndVerificationCode(institutionId, trimmed)
+                .or(() -> proofOfEnrolments.findByInstitutionIdAndDocumentNumber(institutionId, trimmed))
+                .orElse(null);
+            if (poe != null) {
+                boolean valid = !"REVOKED".equals(poe.getStatus());
+                String num = students.findByIdAndInstitutionId(poe.getStudentId(), institutionId)
+                    .map(Student::getStudentNumber).orElse("");
+                return new LifecycleDtos.UnifiedDocumentVerificationResponse(
+                    valid, "PROOF_OF_ENROLMENT", poe.getDocumentNumber(), poe.getStatus(), num,
+                    valid ? "Valid Proof of Enrolment (v" + poe.getVersionNumber() + ")" : "Revoked: " + poe.getRevokedReason());
+            }
+        }
+        var semReg = semesterRegistrations.findAllByInstitutionIdOrderByRegisteredAtDesc(institutionId).stream()
+            .filter(r -> r.getConfirmationReference().equalsIgnoreCase(trimmed)).findFirst().orElse(null);
+        if (semReg != null) {
+            String num = students.findByIdAndInstitutionId(semReg.getStudentId(), institutionId)
+                .map(Student::getStudentNumber).orElse("");
+            return new LifecycleDtos.UnifiedDocumentVerificationResponse(
+                true, "REGISTRATION_CONFIRMATION", semReg.getConfirmationReference(),
+                semReg.getStatus(), num, "Valid Semester Registration Confirmation");
+        }
+        LifecycleDtos.PermitVerificationResponse permitRes = verifyPermit(trimmed);
+        return new LifecycleDtos.UnifiedDocumentVerificationResponse(
+            permitRes.valid(), "EXAMINATION_PERMIT", permitRes.permitNumber(),
+            permitRes.eligibilityStatus(), permitRes.studentNumber(), permitRes.message());
+    }
+
+    @Transactional(readOnly = true)
+    public LifecycleDtos.InstitutionalLifecycleDashboardResponse institutionalDashboards() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        BigDecimal totalAssessed = invoices.findAllByInstitutionIdOrderByPostedAtDesc(institutionId).stream()
+            .filter(i -> i.getStatus() != InvoiceStatus.CANCELLED && i.getStatus() != InvoiceStatus.DRAFT)
+            .map(Invoice::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalPaid = receipts.findAllByInstitutionIdOrderByReceivedAtDesc(institutionId).stream()
+            .filter(r -> !r.isReversed()).map(PaymentReceipt::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal outstanding = totalAssessed.subtract(totalPaid).max(BigDecimal.ZERO);
+        long activeHolds = holds.findAllByInstitutionIdOrderByPlacedAtDesc(institutionId).stream()
+            .filter(FinancialHold::isActive).count();
+        long activePlans = paymentPlans.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
+            .filter(p -> "ACTIVE".equals(p.getStatus())).count();
+        long registeredStudents = semesterRegistrations.findAllByInstitutionIdOrderByRegisteredAtDesc(institutionId).size();
+        long pendingRegs = Math.max(0, students.countByInstitutionId(institutionId) - registeredStudents);
+        long sessionsCount = examSessions.findAllByInstitutionIdOrderByStartsOnDesc(institutionId).size();
+        List<ExaminationPermit> allPermits = examPermits.findAllByInstitutionIdOrderByIssuedAtDesc(institutionId);
+        long permitsGen = allPermits.stream().filter(p -> "PERMIT_GENERATED".equals(p.getEligibilityStatus())).count();
+        long permitsRev = allPermits.stream().filter(p -> "PERMIT_REVOKED".equals(p.getEligibilityStatus())).count();
+        long gradCleared = clearances.findAllByInstitutionIdOrderByEvaluatedAtDesc(institutionId).stream()
+            .filter(c -> "GRADUATION".equals(c.getActivityType())
+                && ("FINANCIALLY_CLEARED".equals(c.getStatus()) || "FINANCIALLY_ELIGIBLE".equals(c.getStatus())))
+            .count();
+        long gradPending = clearances.findAllByInstitutionIdOrderByEvaluatedAtDesc(institutionId).stream()
+            .filter(c -> "GRADUATION".equals(c.getActivityType())
+                && !"FINANCIALLY_CLEARED".equals(c.getStatus()) && !"FINANCIALLY_ELIGIBLE".equals(c.getStatus()))
+            .count();
+        return new LifecycleDtos.InstitutionalLifecycleDashboardResponse(
+            totalAssessed, totalPaid, outstanding, activeHolds, activePlans,
+            registeredStudents, pendingRegs, sessionsCount, permitsGen, permitsRev,
+            gradCleared, gradPending);
+    }
+
+    private LifecycleDtos.FeeAssessmentResponse toFeeAssessmentResponse(StudentFeeAssessment a, UUID institutionId) {
+        String periodLabel = periods.findByIdAndInstitutionId(a.getAcademicPeriodId(), institutionId)
+            .map(p -> p.getAcademicYear() + " · " + p.getSemester().name()).orElse("");
+        String progLabel = programmes.findByIdAndInstitutionId(a.getProgrammeId(), institutionId)
+            .map(p -> p.getCode() + " · " + p.getName()).orElse("");
+        return new LifecycleDtos.FeeAssessmentResponse(
+            a.getId(), a.getStudentId(), studentLabel(institutionId, a.getStudentId()),
+            a.getAcademicPeriodId(), periodLabel, a.getProgrammeId(), progLabel,
+            a.getYearOfStudy(), a.getTuitionAmount(), a.getCompulsoryAmount(),
+            a.getOptionalAmount(), a.getPreviousBalance(), a.getDiscountOrScholarship(),
+            a.getTotalAssessed(), a.getCurrency(), a.getStatus(), a.getAssessedAt());
+    }
+
+    private LifecycleDtos.EnrolmentVerificationResponse toEnrolmentVerificationResponse(
+            EnrolmentVerification v, UUID institutionId) {
+        return new LifecycleDtos.EnrolmentVerificationResponse(
+            v.getId(), v.getStudentId(), studentLabel(institutionId, v.getStudentId()),
+            v.isOfferAccepted(), v.isIdentityVerified(), v.isDocumentsVerified(),
+            v.isStudentNumberAssigned(), v.isEnrolmentApproved(), v.isInitialFinanceCleared(),
+            v.getStatus(), v.getVerifiedAt(), v.getNotes());
+    }
+
+    private LifecycleDtos.ProofOfEnrolmentResponse toProofOfEnrolmentResponse(
+            ProofOfEnrolmentRecord p, UUID institutionId) {
+        return new LifecycleDtos.ProofOfEnrolmentResponse(
+            p.getId(), p.getStudentId(), studentLabel(institutionId, p.getStudentId()),
+            p.getEnrolmentVerificationId(), p.getDocumentNumber(), p.getVerificationCode(),
+            p.getStatus(), p.getVersionNumber(), p.getRevokedReason(), p.getIssuedAt());
     }
 
     // --- Helpers ---

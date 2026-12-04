@@ -3403,6 +3403,64 @@ export const admissionsApi = {
   myLifecycleSummary() {
     return request<ApiStudentLifecycleSummary>('/lifecycle/me/summary')
   },
+  feeCategories() {
+    return request<ApiFeeCategory[]>('/lifecycle/fee-categories')
+  },
+  createFeeCategory(payload: { code: string; name: string; description?: string; compulsory: boolean; recurring: boolean }) {
+    return request<ApiFeeCategory>('/lifecycle/fee-categories', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  feeAssessments() {
+    return request<ApiFeeAssessment[]>('/lifecycle/fee-assessments')
+  },
+  generateFeeAssessment(payload: { studentId: string; academicPeriodId: string; yearOfStudy: number }) {
+    return request<ApiFeeAssessment>('/lifecycle/fee-assessments/generate', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  paymentPlanInstalments(planId: string) {
+    return request<ApiPaymentPlanInstalment[]>(`/lifecycle/payment-plans/${encodeURIComponent(planId)}/instalments`)
+  },
+  markInstalmentPaid(instalmentId: string, amount?: number) {
+    const q = amount != null ? `?amount=${encodeURIComponent(String(amount))}` : ''
+    return request<ApiPaymentPlanInstalment>(`/lifecycle/payment-plans/instalments/${encodeURIComponent(instalmentId)}/mark-paid${q}`, { method: 'POST' })
+  },
+  enrolmentVerifications() {
+    return request<ApiEnrolmentVerification[]>('/lifecycle/enrolment-verifications')
+  },
+  saveEnrolmentVerification(payload: {
+    studentId: string; offerAccepted: boolean; identityVerified: boolean; documentsVerified: boolean
+    studentNumberAssigned: boolean; enrolmentApproved: boolean; initialFinanceCleared: boolean; notes?: string
+  }) {
+    return request<ApiEnrolmentVerification>('/lifecycle/enrolment-verifications', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  proofOfEnrolments() {
+    return request<ApiProofOfEnrolment[]>('/lifecycle/proof-of-enrolment')
+  },
+  generateProofOfEnrolment(studentId: string) {
+    return request<ApiProofOfEnrolment>('/lifecycle/proof-of-enrolment', { method: 'POST', body: JSON.stringify({ studentId }) })
+  },
+  revokeProofOfEnrolment(id: string, reason: string) {
+    return request<ApiProofOfEnrolment>(`/lifecycle/proof-of-enrolment/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    })
+  },
+  registrationRequirements() {
+    return request<ApiRegistrationRequirement[]>('/lifecycle/registration-requirements')
+  },
+  saveRegistrationRequirement(payload: {
+    academicPeriodId: string; requireActiveStudent: boolean; requireEnrolmentVerified: boolean
+    requireFinancialClearance: boolean; lateRegistrationAllowed: boolean; registrationDeadline?: string
+  }) {
+    return request<ApiRegistrationRequirement>('/lifecycle/registration-requirements', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  bulkGenerateExamPermits(sessionId: string) {
+    return request<{ evaluatedCount: number; generatedCount: number; ineligibleCount: number }>(
+      `/lifecycle/exam-permits/bulk?sessionId=${encodeURIComponent(sessionId)}`, { method: 'POST' })
+  },
+  verifyLifecycleDocument(code: string) {
+    return request<ApiUnifiedDocumentVerification>(`/lifecycle/documents/verify?code=${encodeURIComponent(code)}`)
+  },
+  institutionalLifecycleDashboard() {
+    return request<ApiInstitutionalLifecycleDashboard>('/lifecycle/dashboards/summary')
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3567,6 +3625,48 @@ export type ApiStudentLifecycleSummary = {
   studentId: string; studentNumber: string; studentName: string
   clearances: ApiFinancialClearance[]; activeHolds: ApiFinancialHold[]
   semesterRegistrations: ApiSemesterRegistration[]; examPermits: ApiExamPermit[]
+  feeAssessments: ApiFeeAssessment[]; enrolmentVerification: ApiEnrolmentVerification | null
+  proofOfEnrolments: ApiProofOfEnrolment[]
+}
+export type ApiFeeCategory = {
+  id: string; code: string; name: string; description: string | null; compulsory: boolean; recurring: boolean; active: boolean
+}
+export type ApiFeeAssessment = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string; periodLabel: string
+  programmeId: string; programmeLabel: string; yearOfStudy: number
+  tuitionAmount: number; compulsoryAmount: number; optionalAmount: number
+  previousBalance: number; discountOrScholarship: number; totalAssessed: number
+  currency: string; status: string; assessedAt: string
+}
+export type ApiPaymentPlanInstalment = {
+  id: string; paymentPlanId: string; instalmentNumber: number; dueOn: string
+  amount: number; paidAmount: number; status: string; paidAt: string | null
+}
+export type ApiEnrolmentVerification = {
+  id: string; studentId: string; studentLabel: string
+  offerAccepted: boolean; identityVerified: boolean; documentsVerified: boolean
+  studentNumberAssigned: boolean; enrolmentApproved: boolean; initialFinanceCleared: boolean
+  status: string; verifiedAt: string | null; notes: string | null
+}
+export type ApiProofOfEnrolment = {
+  id: string; studentId: string; studentLabel: string; enrolmentVerificationId: string
+  documentNumber: string; verificationCode: string; status: string; versionNumber: number
+  revokedReason: string | null; issuedAt: string
+}
+export type ApiRegistrationRequirement = {
+  id: string; academicPeriodId: string; periodLabel: string
+  requireActiveStudent: boolean; requireEnrolmentVerified: boolean
+  requireFinancialClearance: boolean; lateRegistrationAllowed: boolean
+  registrationDeadline: string | null; updatedAt: string
+}
+export type ApiUnifiedDocumentVerification = {
+  valid: boolean; documentType: string; documentNumber: string; status: string; holderNumber: string; message: string
+}
+export type ApiInstitutionalLifecycleDashboard = {
+  totalAssessedFees: number; totalConfirmedPayments: number; totalOutstandingBalances: number
+  activeFinancialHolds: number; activePaymentPlans: number; registeredStudents: number
+  pendingSemesterRegistrations: number; examSessionsCount: number; permitsGenerated: number
+  permitsRevoked: number; graduationClearedCount: number; graduationPendingCount: number
 }
 
 export function saveStaffToken(token: string, remember = true) {

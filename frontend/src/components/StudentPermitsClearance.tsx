@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ClipboardCheck, Download, FileCheck2, Lock, RefreshCw, ShieldCheck } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import toast from 'react-hot-toast'
-import { admissionsApi, type ApiExamPermit, type ApiSemesterRegistration, type ApiStudentLifecycleSummary } from '../admissions-api'
+import { admissionsApi, type ApiExamPermit, type ApiProofOfEnrolment, type ApiSemesterRegistration, type ApiStudentLifecycleSummary } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
 
 export function StudentPermitsClearancePage() {
@@ -99,6 +99,36 @@ export function StudentPermitsClearancePage() {
     toast.success('Registration confirmation PDF downloaded.')
   }
 
+  const downloadProofPdf = (poe: ApiProofOfEnrolment) => {
+    if (!summary) return
+    const doc = new jsPDF()
+    doc.setFontSize(14)
+    doc.text(institutionName.toUpperCase(), 14, 18)
+    doc.setFontSize(11)
+    doc.text('OFFICE OF THE ACADEMIC REGISTRAR · OFFICIAL PROOF OF ENROLMENT', 14, 26)
+    doc.line(14, 29, 196, 29)
+    doc.setFontSize(10)
+    const lines = [
+      `Document Number: ${poe.documentNumber} (v${poe.versionNumber})`,
+      `Verification Code: ${poe.verificationCode}`,
+      `Student Name: ${summary.studentName}`,
+      `Student Number: ${summary.studentNumber}`,
+      `Status: ${poe.status}`,
+      `Issued At: ${new Date(poe.issuedAt).toLocaleString()}`,
+      '',
+      `This certifies that ${summary.studentName} is formally enrolled at ${institutionName}.`,
+      `Verify authenticity online using code: ${poe.verificationCode}`,
+    ]
+    let y = 38
+    for (const line of lines) {
+      const wrapped = doc.splitTextToSize(line, 180) as string[]
+      doc.text(wrapped, 14, y)
+      y += wrapped.length * 6.5
+    }
+    doc.save(`${poe.documentNumber}.pdf`)
+    toast.success('Proof of Enrolment PDF downloaded.')
+  }
+
   const latestClearance = summary?.clearances[0] ?? null
 
   return <>
@@ -133,6 +163,32 @@ export function StudentPermitsClearancePage() {
           <tbody>{summary.activeHolds.map((h) => <tr key={h.id}><td>{h.reason}</td><td>{new Date(h.placedAt).toLocaleString()}</td></tr>)}</tbody>
         </table></div>
       </Card>}
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Proof of Enrolment</h3><p>{summary.proofOfEnrolments.length} issued record(s)</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Document #</th><th>Verification code</th><th>Version</th><th>Status</th><th>Issued</th><th>Download</th></tr></thead>
+          <tbody>{summary.proofOfEnrolments.length ? summary.proofOfEnrolments.map((poe) => <tr key={poe.id}>
+            <td className="reference-code">{poe.documentNumber}</td><td><code>{poe.verificationCode}</code></td>
+            <td>v{poe.versionNumber}</td><td><Badge tone={poe.status === 'REVOKED' ? 'danger' : 'success'}>{poe.status}</Badge></td>
+            <td>{new Date(poe.issuedAt).toLocaleString()}</td>
+            <td>{poe.status !== 'REVOKED' ? <Button type="button" size="sm" variant="outline" onClick={() => downloadProofPdf(poe)}><Download size={13} /> Proof PDF</Button> : '—'}</td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No Proof of Enrolment issued yet." />}</tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Fee assessments</h3><p>{summary.feeAssessments.length} assessment(s)</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Period</th><th>Programme</th><th>Tuition</th><th>Compulsory</th><th>Prev balance</th><th>Scholarship</th><th>Total assessed</th></tr></thead>
+          <tbody>{summary.feeAssessments.length ? summary.feeAssessments.map((a) => <tr key={a.id}>
+            <td><strong>{a.periodLabel}</strong></td><td>{a.programmeLabel}</td>
+            <td>{a.currency} {a.tuitionAmount.toLocaleString()}</td><td>{a.compulsoryAmount.toLocaleString()}</td>
+            <td>{a.previousBalance.toLocaleString()}</td><td>-{a.discountOrScholarship.toLocaleString()}</td>
+            <td><strong>{a.currency} {a.totalAssessed.toLocaleString()}</strong></td>
+          </tr>) : <TableEmptyRow colSpan={7} message="No fee assessments recorded yet." />}</tbody>
+        </table></div>
+      </Card>
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Examination permits</h3><p>{summary.examPermits.length} permit record(s)</p></div></div>

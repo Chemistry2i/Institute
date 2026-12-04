@@ -138,4 +138,108 @@ public class LifecycleController {
     public LifecycleDtos.StudentLifecycleSummaryResponse mySummary() {
         return service.myLifecycleSummary();
     }
+
+    @GetMapping("/fee-categories")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:read', 'administration:manage')")
+    public List<LifecycleDtos.FeeCategoryResponse> feeCategories() {
+        return service.listFeeCategories();
+    }
+
+    @PostMapping("/fee-categories")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:write', 'administration:manage')")
+    public ResponseEntity<LifecycleDtos.FeeCategoryResponse> createFeeCategory(
+            @Valid @RequestBody LifecycleDtos.FeeCategoryRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createFeeCategory(request));
+    }
+
+    @GetMapping("/fee-assessments")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:read', 'administration:manage')")
+    public List<LifecycleDtos.FeeAssessmentResponse> feeAssessments() {
+        return service.listFeeAssessments();
+    }
+
+    @PostMapping("/fee-assessments/generate")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:write', 'administration:manage')")
+    public ResponseEntity<LifecycleDtos.FeeAssessmentResponse> generateFeeAssessment(
+            @Valid @RequestBody LifecycleDtos.FeeAssessmentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.generateFeeAssessment(request));
+    }
+
+    @GetMapping("/payment-plans/{planId}/instalments")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:read', 'administration:manage')")
+    public List<LifecycleDtos.PaymentPlanInstalmentResponse> planInstalments(@PathVariable UUID planId) {
+        return service.listPlanInstalments(planId);
+    }
+
+    @PostMapping("/payment-plans/instalments/{instalmentId}/mark-paid")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:write', 'administration:manage')")
+    public LifecycleDtos.PaymentPlanInstalmentResponse markInstalmentPaid(
+            @PathVariable UUID instalmentId,
+            @RequestParam(required = false) java.math.BigDecimal amount) {
+        return service.markInstalmentPaid(instalmentId, amount);
+    }
+
+    @GetMapping("/enrolment-verifications")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'student:read', 'administration:manage')")
+    public List<LifecycleDtos.EnrolmentVerificationResponse> enrolmentVerifications() {
+        return service.listEnrolmentVerifications();
+    }
+
+    @PostMapping("/enrolment-verifications")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'student:write', 'administration:manage')")
+    public LifecycleDtos.EnrolmentVerificationResponse saveEnrolmentVerification(
+            @Valid @RequestBody LifecycleDtos.EnrolmentVerificationRequest request) {
+        return service.saveEnrolmentVerification(request);
+    }
+
+    @GetMapping("/proof-of-enrolment")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'student:read', 'administration:manage')")
+    public List<LifecycleDtos.ProofOfEnrolmentResponse> proofOfEnrolments() {
+        return service.listProofOfEnrolments();
+    }
+
+    @PostMapping("/proof-of-enrolment")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'student:write', 'administration:manage')")
+    public ResponseEntity<LifecycleDtos.ProofOfEnrolmentResponse> generateProofOfEnrolment(
+            @Valid @RequestBody LifecycleDtos.ProofOfEnrolmentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.generateProofOfEnrolment(request));
+    }
+
+    @PostMapping("/proof-of-enrolment/{id}/revoke")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    public LifecycleDtos.ProofOfEnrolmentResponse revokeProofOfEnrolment(
+            @PathVariable UUID id, @Valid @RequestBody LifecycleDtos.RevokePermitRequest request) {
+        return service.revokeProofOfEnrolment(id, request.reason());
+    }
+
+    @GetMapping("/registration-requirements")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'registration:read', 'administration:manage')")
+    public List<LifecycleDtos.RegistrationRequirementResponse> registrationRequirements() {
+        return service.listRegistrationRequirements();
+    }
+
+    @PostMapping("/registration-requirements")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    public LifecycleDtos.RegistrationRequirementResponse saveRegistrationRequirement(
+            @Valid @RequestBody LifecycleDtos.RegistrationRequirementRequest request) {
+        return service.saveRegistrationRequirement(request);
+    }
+
+    @PostMapping("/exam-permits/bulk")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'administration:manage')")
+    public LifecycleDtos.BulkExamPermitResponse bulkGenerateExamPermits(@RequestParam UUID sessionId) {
+        return service.bulkGenerateExamPermits(sessionId);
+    }
+
+    @GetMapping("/documents/verify")
+    @PreAuthorize("isAuthenticated()")
+    public LifecycleDtos.UnifiedDocumentVerificationResponse verifyAnyDocument(@RequestParam String code) {
+        return service.verifyAnyLifecycleDocument(code);
+    }
+
+    @GetMapping("/dashboards/summary")
+    @PreAuthorize("hasAnyAuthority('finance:clearance', 'registration:confirm', 'examinations:permits', 'reports:read', 'administration:manage')")
+    public LifecycleDtos.InstitutionalLifecycleDashboardResponse institutionalDashboards() {
+        return service.institutionalDashboards();
+    }
 }

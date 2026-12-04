@@ -1,26 +1,46 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { CheckCircle2, ClipboardCheck, FileCheck2, Lock, RefreshCw, ShieldCheck, Unlock } from 'lucide-react'
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  CreditCard,
+  FileCheck2,
+  GraduationCap,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Unlock,
+  UsersRound,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
   type ApiAcademicPeriod,
   type ApiClearancePolicy,
+  type ApiEnrolmentVerification,
   type ApiExamPermit,
   type ApiExamSession,
+  type ApiFeeAssessment,
+  type ApiFeeCategory,
   type ApiFinancialClearance,
   type ApiFinancialHold,
-  type ApiPermitVerification,
+  type ApiInstitutionalLifecycleDashboard,
+  type ApiPaymentPlanInstalment,
+  type ApiProofOfEnrolment,
+  type ApiRegistrationRequirement,
   type ApiSemesterRegistration,
   type ApiStudentPaymentPlan,
+  type ApiUnifiedDocumentVerification,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
 
-type LifecycleTab = 'policies' | 'registration' | 'permits'
+type LifecycleTab = 'policies' | 'assessments' | 'enrolment' | 'registration' | 'permits'
 
 function tabFromPath(pathname: string): LifecycleTab {
+  if (pathname.startsWith('/lifecycle-clearance/assessments')) return 'assessments'
+  if (pathname.startsWith('/lifecycle-clearance/enrolment')) return 'enrolment'
   if (pathname.startsWith('/lifecycle-clearance/registration')) return 'registration'
   if (pathname.startsWith('/lifecycle-clearance/permits')) return 'permits'
   return 'policies'
@@ -32,14 +52,23 @@ export function LifecycleClearancePage() {
   const tab = tabFromPath(pathname)
 
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const [dashboard, setDashboard] = useState<ApiInstitutionalLifecycleDashboard | null>(null)
   const [policies, setPolicies] = useState<ApiClearancePolicy[]>([])
   const [holds, setHolds] = useState<ApiFinancialHold[]>([])
   const [plans, setPlans] = useState<ApiStudentPaymentPlan[]>([])
+  const [selectedPlanId, setSelectedPlanId] = useState('')
+  const [instalments, setInstalments] = useState<ApiPaymentPlanInstalment[]>([])
   const [clearances, setClearances] = useState<ApiFinancialClearance[]>([])
+  const [feeCategories, setFeeCategories] = useState<ApiFeeCategory[]>([])
+  const [feeAssessments, setFeeAssessments] = useState<ApiFeeAssessment[]>([])
+  const [verifications, setVerifications] = useState<ApiEnrolmentVerification[]>([])
+  const [proofs, setProofs] = useState<ApiProofOfEnrolment[]>([])
+  const [regRequirements, setRegRequirements] = useState<ApiRegistrationRequirement[]>([])
   const [semRegs, setSemRegs] = useState<ApiSemesterRegistration[]>([])
   const [sessions, setSessions] = useState<ApiExamSession[]>([])
   const [permits, setPermits] = useState<ApiExamPermit[]>([])
-  const [verification, setVerification] = useState<ApiPermitVerification | null>(null)
+  const [bulkSessionId, setBulkSessionId] = useState('')
+  const [verification, setVerification] = useState<ApiUnifiedDocumentVerification | null>(null)
   const [verifyInput, setVerifyInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -53,24 +82,37 @@ export function LifecycleClearancePage() {
     setError('')
     Promise.all([
       admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]),
+      admissionsApi.institutionalLifecycleDashboard().catch(() => null),
       admissionsApi.clearancePolicies().catch(() => [] as ApiClearancePolicy[]),
       admissionsApi.financialHolds().catch(() => [] as ApiFinancialHold[]),
       admissionsApi.studentPaymentPlans().catch(() => [] as ApiStudentPaymentPlan[]),
       admissionsApi.financialClearances().catch(() => [] as ApiFinancialClearance[]),
+      admissionsApi.feeCategories().catch(() => [] as ApiFeeCategory[]),
+      admissionsApi.feeAssessments().catch(() => [] as ApiFeeAssessment[]),
+      admissionsApi.enrolmentVerifications().catch(() => [] as ApiEnrolmentVerification[]),
+      admissionsApi.proofOfEnrolments().catch(() => [] as ApiProofOfEnrolment[]),
+      admissionsApi.registrationRequirements().catch(() => [] as ApiRegistrationRequirement[]),
       admissionsApi.semesterRegistrations().catch(() => [] as ApiSemesterRegistration[]),
       admissionsApi.examSessions().catch(() => [] as ApiExamSession[]),
       admissionsApi.examPermits().catch(() => [] as ApiExamPermit[]),
     ])
-      .then(([p, pol, h, pl, cl, sr, ses, perm]) => {
+      .then(([p, dash, pol, h, pl, cl, cats, assess, verif, poe, reqs, sr, ses, perm]) => {
         if (!active) return
         setPeriods(p)
+        setDashboard(dash)
         setPolicies(pol)
         setHolds(h)
         setPlans(pl)
         setClearances(cl)
+        setFeeCategories(cats)
+        setFeeAssessments(assess)
+        setVerifications(verif)
+        setProofs(poe)
+        setRegRequirements(reqs)
         setSemRegs(sr)
         setSessions(ses)
         setPermits(perm)
+        if (!bulkSessionId && ses[0]) setBulkSessionId(ses[0].id)
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'Lifecycle clearance data could not be loaded.')
@@ -78,6 +120,14 @@ export function LifecycleClearancePage() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [reloadKey])
+
+  useEffect(() => {
+    if (!selectedPlanId) {
+      setInstalments([])
+      return
+    }
+    void admissionsApi.paymentPlanInstalments(selectedPlanId).then(setInstalments).catch(() => setInstalments([]))
+  }, [selectedPlanId, reloadKey])
 
   if (!can('finance.view') && !can('registration.view') && !can('examinations.view') && !can('administration.read')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your current role does not have access to financial clearance and examination permits.</p></Card>
@@ -121,7 +171,7 @@ export function LifecycleClearancePage() {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     try {
-      await admissionsApi.createStudentPaymentPlan({
+      const created = await admissionsApi.createStudentPaymentPlan({
         studentId: String(form.get('studentId')),
         academicPeriodId: String(form.get('academicPeriodId')),
         agreedAmount: Number(form.get('agreedAmount')),
@@ -130,7 +180,8 @@ export function LifecycleClearancePage() {
         nextDueOn: String(form.get('nextDueOn')),
         notes: String(form.get('notes')).trim() || undefined,
       })
-      toast.success('Payment plan approved.')
+      setSelectedPlanId(created.id)
+      toast.success('Payment plan & instalments created.')
       e.currentTarget.reset()
       refresh()
     } catch (err) {
@@ -159,15 +210,25 @@ export function LifecycleClearancePage() {
       <div>
         <div className="eyebrow">Student lifecycle integration</div>
         <h2>Financial clearance, registration & exam permits</h2>
-        <p>Configurable institutional fee thresholds, financial holds, payment plans, semester registration confirmations, and examination permits.</p>
+        <p>Configurable fee structures, assessments, enrolment proof, registration rules, payment plans, and examination permits.</p>
       </div>
       <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
     </div>
 
+    {dashboard && <section className="stats-grid module-kpi-strip" aria-label="Institutional lifecycle dashboards">
+      <KpiCard label="Assessed fees" value={dashboard.totalAssessedFees.toLocaleString()} detail={`Paid: ${dashboard.totalConfirmedPayments.toLocaleString()}`} tone="blue" icon={CreditCard} />
+      <KpiCard label="Outstanding" value={dashboard.totalOutstandingBalances.toLocaleString()} detail={`${dashboard.activeFinancialHolds} active holds · ${dashboard.activePaymentPlans} plans`} tone="amber" icon={Lock} />
+      <KpiCard label="Registered students" value={String(dashboard.registeredStudents)} detail={`${dashboard.pendingSemesterRegistrations} unregistered`} tone="teal" icon={UsersRound} />
+      <KpiCard label="Exam permits" value={String(dashboard.permitsGenerated)} detail={`${dashboard.examSessionsCount} sessions · ${dashboard.permitsRevoked} revoked`} tone="purple" icon={FileCheck2} />
+      <KpiCard label="Graduation clearance" value={String(dashboard.graduationClearedCount)} detail={`${dashboard.graduationPendingCount} pending clearance`} tone="teal" icon={GraduationCap} />
+    </section>}
+
     <nav className="staff-workspace-nav" aria-label="Lifecycle clearance sections">
       <Link className={tab === 'policies' ? 'active' : ''} to="/lifecycle-clearance"><ShieldCheck size={15} />Clearance policies, holds & plans</Link>
-      <Link className={tab === 'registration' ? 'active' : ''} to="/lifecycle-clearance/registration"><ClipboardCheck size={15} />Semester registration confirmation</Link>
-      <Link className={tab === 'permits' ? 'active' : ''} to="/lifecycle-clearance/permits"><FileCheck2 size={15} />Examination sessions & permits</Link>
+      <Link className={tab === 'assessments' ? 'active' : ''} to="/lifecycle-clearance/assessments"><CreditCard size={15} />Fee categories & assessments</Link>
+      <Link className={tab === 'enrolment' ? 'active' : ''} to="/lifecycle-clearance/enrolment"><FileCheck2 size={15} />Enrolment verification & proof</Link>
+      <Link className={tab === 'registration' ? 'active' : ''} to="/lifecycle-clearance/registration"><ClipboardCheck size={15} />Semester registration</Link>
+      <Link className={tab === 'permits' ? 'active' : ''} to="/lifecycle-clearance/permits"><GraduationCap size={15} />Exam sessions, permits & verify</Link>
     </nav>
 
     {error && <ErrorState title="Lifecycle clearance unavailable" description={error} onRetry={refresh} />}
@@ -210,18 +271,38 @@ export function LifecycleClearancePage() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Approve student payment plan</h3><p>{plans.length} plans</p></div></div>
+          <div className="table-card-head"><div><h3>Approve student payment plan</h3><p>{plans.length} plans with instalment tracking</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void createPlan(e)}>
             <StudentSearchSelect label="Student" name="studentId" required />
             <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
             <label>Agreed amount<input name="agreedAmount" type="number" min="1" step="0.01" required /></label>
             <label>Currency<input name="currency" defaultValue="UGX" maxLength={3} required /></label>
             <label>Instalments<input name="instalmentsCount" type="number" min="1" defaultValue="2" required /></label>
-            <label>Next due date<input name="nextDueOn" type="date" required /></label>
+            <label>First due date<input name="nextDueOn" type="date" required /></label>
             <div className="modal-form-wide"><Button type="submit">Approve payment plan</Button></div>
           </form>
         </Card>
       </div>
+
+      {plans.length > 0 && <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Payment plans & instalments ({plans.length})</h3><p>Select a plan to view and record instalment payments.</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student</th><th>Agreed</th><th>Instalments</th><th>Next due</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{plans.map((pl) => <tr key={pl.id}>
+            <td><strong>{pl.studentLabel}</strong></td><td>{pl.currency} {pl.agreedAmount.toLocaleString()}</td>
+            <td>{pl.instalmentsCount}</td><td>{pl.nextDueOn}</td><td><Badge tone="info">{pl.status}</Badge></td>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => setSelectedPlanId(selectedPlanId === pl.id ? '' : pl.id)}>{selectedPlanId === pl.id ? 'Hide' : 'Instalments'}</Button></td>
+          </tr>)}</tbody>
+        </table></div>
+        {selectedPlanId && instalments.length > 0 && <div className="table-responsive governance-inline-panel"><table className="data-table live-data-table">
+          <thead><tr><th>#</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{instalments.map((inst) => <tr key={inst.id}>
+            <td>Instalment {inst.instalmentNumber}</td><td>{inst.dueOn}</td><td>{inst.amount.toLocaleString()}</td>
+            <td>{inst.paidAmount.toLocaleString()}</td><td><Badge tone={inst.status === 'PAID' ? 'success' : 'warning'}>{inst.status}</Badge></td>
+            <td>{inst.status !== 'PAID' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.markInstalmentPaid(inst.id).then(() => { toast.success('Instalment marked paid.'); refresh() })}>Mark paid</Button>}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </Card>}
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Evaluated clearances ({clearances.length}) · Active holds ({holds.filter((h) => h.active).length})</h3></div></div>
@@ -243,25 +324,182 @@ export function LifecycleClearancePage() {
       </Card>
     </>}
 
-    {!loading && !error && tab === 'registration' && <>
+    {!loading && !error && tab === 'assessments' && <>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Standardized fee categories</h3><p>{feeCategories.length} configured categories</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createFeeCategory({
+              code: String(form.get('code')).trim(),
+              name: String(form.get('name')).trim(),
+              description: String(form.get('description')).trim() || undefined,
+              compulsory: form.get('compulsory') === 'on',
+              recurring: form.get('recurring') === 'on',
+            }).then(() => { toast.success('Fee category created.'); e.currentTarget.reset(); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create category.'))
+          }}>
+            <label>Code<input name="code" placeholder="e.g. TUITION, ICT, EXAM" required /></label>
+            <label>Name<input name="name" placeholder="Academic Tuition" required /></label>
+            <label className="modal-form-wide">Description<input name="description" maxLength={300} /></label>
+            <label className="settings-inline-toggle"><input name="compulsory" type="checkbox" defaultChecked /> Compulsory</label>
+            <label className="settings-inline-toggle"><input name="recurring" type="checkbox" defaultChecked /> Recurring per period</label>
+            <div className="modal-form-wide"><Button type="submit">Add fee category</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Generate student fee assessment</h3><p>Auto-calculates from active fee schedules, scholarships, and prior balance.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.generateFeeAssessment({
+              studentId: String(form.get('studentId')),
+              academicPeriodId: String(form.get('academicPeriodId')),
+              yearOfStudy: Number(form.get('yearOfStudy')),
+            }).then((a) => { toast.success(`Assessed: ${a.currency} ${a.totalAssessed.toLocaleString()}`); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not generate assessment.'))
+          }}>
+            <StudentSearchSelect label="Student" name="studentId" required />
+            <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+            <label>Year of study<input name="yearOfStudy" type="number" min="1" max="7" defaultValue="1" required /></label>
+            <div className="modal-form-wide"><Button type="submit">Auto-generate fee assessment</Button></div>
+          </form>
+        </Card>
+      </div>
+
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Confirm semester registration</h3><p>Validates active student status and financial eligibility policy before issuing a confirmation reference.</p></div></div>
-        <form className="modal-form-grid" onSubmit={(e) => {
-          e.preventDefault()
-          const form = new FormData(e.currentTarget)
-          void admissionsApi.registerSemester({
-            studentId: String(form.get('studentId')),
-            academicPeriodId: String(form.get('academicPeriodId')),
-            yearOfStudy: Number(form.get('yearOfStudy')),
-          }).then((res) => { toast.success(`Registered: ${res.confirmationReference}`); refresh() })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Semester registration failed.'))
-        }}>
-          <StudentSearchSelect label="Student" name="studentId" required />
-          <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
-          <label>Year of study<input name="yearOfStudy" type="number" min="1" max="7" defaultValue="1" required /></label>
-          <div className="modal-form-wide"><Button type="submit">Confirm semester registration</Button></div>
-        </form>
+        <div className="table-card-head"><div><h3>Student fee assessments ({feeAssessments.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student</th><th>Period</th><th>Programme</th><th>Tuition</th><th>Compulsory</th><th>Prev bal</th><th>Scholarship</th><th>Total assessed</th></tr></thead>
+          <tbody>{feeAssessments.length ? feeAssessments.map((a) => <tr key={a.id}>
+            <td><strong>{a.studentLabel}</strong></td><td>{a.periodLabel}</td><td>{a.programmeLabel}</td>
+            <td>{a.currency} {a.tuitionAmount.toLocaleString()}</td><td>{a.compulsoryAmount.toLocaleString()}</td>
+            <td>{a.previousBalance.toLocaleString()}</td><td>-{a.discountOrScholarship.toLocaleString()}</td>
+            <td><strong>{a.currency} {a.totalAssessed.toLocaleString()}</strong></td>
+          </tr>) : <TableEmptyRow colSpan={8} message="No student fee assessments generated yet." />}</tbody>
+        </table></div>
       </Card>
+    </>}
+
+    {!loading && !error && tab === 'enrolment' && <>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Enrolment verification checklist</h3><p>Verify all prerequisites before generating Proof of Enrolment.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.saveEnrolmentVerification({
+              studentId: String(form.get('studentId')),
+              offerAccepted: form.get('offerAccepted') === 'on',
+              identityVerified: form.get('identityVerified') === 'on',
+              documentsVerified: form.get('documentsVerified') === 'on',
+              studentNumberAssigned: form.get('studentNumberAssigned') === 'on',
+              enrolmentApproved: form.get('enrolmentApproved') === 'on',
+              initialFinanceCleared: form.get('initialFinanceCleared') === 'on',
+              notes: String(form.get('notes')).trim() || undefined,
+            }).then((v) => { toast.success(`Checklist status: ${v.status}`); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save checklist.'))
+          }}>
+            <StudentSearchSelect label="Student" name="studentId" required />
+            <label className="settings-inline-toggle"><input name="offerAccepted" type="checkbox" defaultChecked /> Offer accepted</label>
+            <label className="settings-inline-toggle"><input name="identityVerified" type="checkbox" defaultChecked /> Identity verified</label>
+            <label className="settings-inline-toggle"><input name="documentsVerified" type="checkbox" defaultChecked /> Documents verified</label>
+            <label className="settings-inline-toggle"><input name="studentNumberAssigned" type="checkbox" defaultChecked /> Student number assigned</label>
+            <label className="settings-inline-toggle"><input name="enrolmentApproved" type="checkbox" defaultChecked /> Enrolment approved</label>
+            <label className="settings-inline-toggle"><input name="initialFinanceCleared" type="checkbox" defaultChecked /> Initial finance cleared</label>
+            <label className="modal-form-wide">Notes<input name="notes" maxLength={500} /></label>
+            <div className="modal-form-wide"><Button type="submit">Save verification checklist</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Generate Proof of Enrolment</h3><p>Requires a VERIFIED enrolment checklist.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.generateProofOfEnrolment(String(form.get('studentId')))
+              .then((p) => { toast.success(`Issued ${p.documentNumber}`); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not generate Proof of Enrolment.'))
+          }}>
+            <StudentSearchSelect label="Student" name="studentId" required />
+            <div className="modal-form-wide"><Button type="submit">Issue Proof of Enrolment</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Issued Proofs of Enrolment ({proofs.length}) · Checklists ({verifications.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Document #</th><th>Verification code</th><th>Student</th><th>Version</th><th>Status</th><th>Issued</th><th>Action</th></tr></thead>
+          <tbody>{proofs.length ? proofs.map((p) => <tr key={p.id}>
+            <td className="reference-code">{p.documentNumber}</td><td><code>{p.verificationCode}</code></td>
+            <td><strong>{p.studentLabel}</strong></td><td>v{p.versionNumber}</td>
+            <td><Badge tone={p.status === 'REVOKED' ? 'danger' : 'success'}>{p.status}</Badge></td>
+            <td>{new Date(p.issuedAt).toLocaleString()}</td>
+            <td>{p.status !== 'REVOKED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() })}>Revoke</Button>}</td>
+          </tr>) : <TableEmptyRow colSpan={7} message="No Proofs of Enrolment issued yet." />}</tbody>
+        </table></div>
+      </Card>
+    </>}
+
+    {!loading && !error && tab === 'registration' && <>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Configure registration requirements</h3><p>Per-period deadline, enrolment verification, and financial clearance rules.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.saveRegistrationRequirement({
+              academicPeriodId: String(form.get('academicPeriodId')),
+              requireActiveStudent: form.get('requireActiveStudent') === 'on',
+              requireEnrolmentVerified: form.get('requireEnrolmentVerified') === 'on',
+              requireFinancialClearance: form.get('requireFinancialClearance') === 'on',
+              lateRegistrationAllowed: form.get('lateRegistrationAllowed') === 'on',
+              registrationDeadline: String(form.get('registrationDeadline')) || undefined,
+            }).then(() => { toast.success('Registration requirements saved.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save requirements.'))
+          }}>
+            <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+            <label>Registration deadline<input name="registrationDeadline" type="date" /></label>
+            <label className="settings-inline-toggle"><input name="requireActiveStudent" type="checkbox" defaultChecked /> Require active student</label>
+            <label className="settings-inline-toggle"><input name="requireEnrolmentVerified" type="checkbox" /> Require enrolment verified</label>
+            <label className="settings-inline-toggle"><input name="requireFinancialClearance" type="checkbox" defaultChecked /> Require financial clearance</label>
+            <label className="settings-inline-toggle"><input name="lateRegistrationAllowed" type="checkbox" /> Allow late registration</label>
+            <div className="modal-form-wide"><Button type="submit">Save registration rules</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Confirm semester registration</h3><p>Validates configured requirements before issuing a confirmation reference.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.registerSemester({
+              studentId: String(form.get('studentId')),
+              academicPeriodId: String(form.get('academicPeriodId')),
+              yearOfStudy: Number(form.get('yearOfStudy')),
+            }).then((res) => { toast.success(`Registered: ${res.confirmationReference}`); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Semester registration failed.'))
+          }}>
+            <StudentSearchSelect label="Student" name="studentId" required />
+            <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+            <label>Year of study<input name="yearOfStudy" type="number" min="1" max="7" defaultValue="1" required /></label>
+            <div className="modal-form-wide"><Button type="submit">Confirm semester registration</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      {regRequirements.length > 0 && <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Configured period registration rules ({regRequirements.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Period</th><th>Enrolment check</th><th>Finance check</th><th>Late reg</th><th>Deadline</th></tr></thead>
+          <tbody>{regRequirements.map((r) => <tr key={r.id}>
+            <td><strong>{r.periodLabel}</strong></td><td>{r.requireEnrolmentVerified ? 'Required' : 'Optional'}</td>
+            <td>{r.requireFinancialClearance ? 'Required' : 'Optional'}</td><td>{r.lateRegistrationAllowed ? 'Allowed' : 'No'}</td>
+            <td>{r.registrationDeadline ?? '—'}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </Card>}
+
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Semester registrations ({semRegs.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
@@ -278,7 +516,7 @@ export function LifecycleClearancePage() {
     {!loading && !error && tab === 'permits' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Create examination session</h3><p>{sessions.length} sessions</p></div></div>
+          <div className="table-card-head"><div><h3>Create examination session & bulk permits</h3><p>{sessions.length} sessions</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -298,9 +536,16 @@ export function LifecycleClearancePage() {
             <label>Ends on<input name="endsOn" type="date" required /></label>
             <div className="modal-form-wide"><Button type="submit">Create session</Button></div>
           </form>
+          <div className="modal-form-grid governance-inline-panel">
+            <label>Bulk generate for session<select value={bulkSessionId} onChange={(e) => setBulkSessionId(e.target.value)}>
+              <option value="">Select session</option>
+              {sessions.map((s) => <option key={s.id} value={s.id}>{s.code} · {s.title}</option>)}
+            </select></label>
+            <div className="toolbar-actions"><Button type="button" variant="outline" disabled={!bulkSessionId} onClick={() => void admissionsApi.bulkGenerateExamPermits(bulkSessionId).then((r) => { toast.success(`Evaluated ${r.evaluatedCount}: ${r.generatedCount} issued, ${r.ineligibleCount} ineligible.`); refresh() })}>Bulk generate permits</Button></div>
+          </div>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Generate or verify examination permit</h3><p>Checks active registration and financial eligibility policy.</p></div></div>
+          <div className="table-card-head"><div><h3>Generate permit or verify any document</h3><p>Verifies Proof of Enrolment (POE-), Registration (REG-), or Exam Permits (PRM-/VRF-).</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -315,13 +560,13 @@ export function LifecycleClearancePage() {
             <div className="modal-form-wide"><Button type="submit">Evaluate & generate permit</Button></div>
           </form>
           <div className="modal-form-grid governance-inline-panel">
-            <label>Verify permit / QR code<input value={verifyInput} onChange={(e) => setVerifyInput(e.target.value)} placeholder="PRM-... or VRF-..." /></label>
+            <label>Verify document / QR code<input value={verifyInput} onChange={(e) => setVerifyInput(e.target.value)} placeholder="POE-..., REG-..., PRM-..., or VRF-..." /></label>
             <div className="toolbar-actions"><Button type="button" size="sm" variant="outline" onClick={() => {
               if (!verifyInput.trim()) return
-              void admissionsApi.verifyExamPermit(verifyInput.trim()).then(setVerification)
-            }}>Verify permit</Button></div>
+              void admissionsApi.verifyLifecycleDocument(verifyInput.trim()).then(setVerification)
+            }}>Verify document</Button></div>
           </div>
-          {verification && <div className="settings-footnote"><Badge tone={verification.valid ? 'success' : 'danger'}>{verification.eligibilityStatus}</Badge><span>{verification.message} {verification.studentNumber ? `· Student ${verification.studentNumber}` : ''} {verification.sessionTitle ? `· ${verification.sessionTitle}` : ''}</span></div>}
+          {verification && <div className="settings-footnote"><Badge tone={verification.valid ? 'success' : 'danger'}>{verification.documentType} · {verification.status}</Badge><span>{verification.message} {verification.holderNumber ? `· Student ${verification.holderNumber}` : ''}</span></div>}
         </Card>
       </div>
 

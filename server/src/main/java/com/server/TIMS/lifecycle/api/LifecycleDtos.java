@@ -117,6 +117,107 @@ public final class LifecycleDtos {
         List<FinancialClearanceResponse> clearances,
         List<FinancialHoldResponse> activeHolds,
         List<SemesterRegistrationResponse> semesterRegistrations,
-        List<ExamPermitResponse> examPermits
+        List<ExamPermitResponse> examPermits,
+        List<FeeAssessmentResponse> feeAssessments,
+        EnrolmentVerificationResponse enrolmentVerification,
+        List<ProofOfEnrolmentResponse> proofOfEnrolments
+    ) {}
+
+    public record FeeCategoryRequest(
+        @NotBlank @Size(max = 40) String code,
+        @NotBlank @Size(max = 120) String name,
+        @Size(max = 300) String description,
+        boolean compulsory,
+        boolean recurring
+    ) {}
+
+    public record FeeCategoryResponse(
+        UUID id, String code, String name, String description,
+        boolean compulsory, boolean recurring, boolean active
+    ) {}
+
+    public record FeeAssessmentRequest(
+        @NotNull UUID studentId,
+        @NotNull UUID academicPeriodId,
+        int yearOfStudy
+    ) {}
+
+    public record FeeAssessmentResponse(
+        UUID id, UUID studentId, String studentLabel, UUID academicPeriodId, String periodLabel,
+        UUID programmeId, String programmeLabel, int yearOfStudy,
+        BigDecimal tuitionAmount, BigDecimal compulsoryAmount, BigDecimal optionalAmount,
+        BigDecimal previousBalance, BigDecimal discountOrScholarship, BigDecimal totalAssessed,
+        String currency, String status, Instant assessedAt
+    ) {}
+
+    public record PaymentPlanInstalmentResponse(
+        UUID id, UUID paymentPlanId, int instalmentNumber, LocalDate dueOn,
+        BigDecimal amount, BigDecimal paidAmount, String status, Instant paidAt
+    ) {}
+
+    public record EnrolmentVerificationRequest(
+        @NotNull UUID studentId,
+        boolean offerAccepted,
+        boolean identityVerified,
+        boolean documentsVerified,
+        boolean studentNumberAssigned,
+        boolean enrolmentApproved,
+        boolean initialFinanceCleared,
+        @Size(max = 500) String notes
+    ) {}
+
+    public record EnrolmentVerificationResponse(
+        UUID id, UUID studentId, String studentLabel,
+        boolean offerAccepted, boolean identityVerified, boolean documentsVerified,
+        boolean studentNumberAssigned, boolean enrolmentApproved, boolean initialFinanceCleared,
+        String status, Instant verifiedAt, String notes
+    ) {}
+
+    public record ProofOfEnrolmentRequest(@NotNull UUID studentId) {}
+
+    public record ProofOfEnrolmentResponse(
+        UUID id, UUID studentId, String studentLabel, UUID enrolmentVerificationId,
+        String documentNumber, String verificationCode, String status,
+        int versionNumber, String revokedReason, Instant issuedAt
+    ) {}
+
+    public record RegistrationRequirementRequest(
+        @NotNull UUID academicPeriodId,
+        boolean requireActiveStudent,
+        boolean requireEnrolmentVerified,
+        boolean requireFinancialClearance,
+        boolean lateRegistrationAllowed,
+        LocalDate registrationDeadline
+    ) {}
+
+    public record RegistrationRequirementResponse(
+        UUID id, UUID academicPeriodId, String periodLabel,
+        boolean requireActiveStudent, boolean requireEnrolmentVerified,
+        boolean requireFinancialClearance, boolean lateRegistrationAllowed,
+        LocalDate registrationDeadline, Instant updatedAt
+    ) {}
+
+    public record BulkExamPermitResponse(
+        int evaluatedCount, int generatedCount, int ineligibleCount
+    ) {}
+
+    public record UnifiedDocumentVerificationResponse(
+        boolean valid, String documentType, String documentNumber,
+        String status, String holderNumber, String message
+    ) {}
+
+    public record InstitutionalLifecycleDashboardResponse(
+        BigDecimal totalAssessedFees,
+        BigDecimal totalConfirmedPayments,
+        BigDecimal totalOutstandingBalances,
+        long activeFinancialHolds,
+        long activePaymentPlans,
+        long registeredStudents,
+        long pendingSemesterRegistrations,
+        long examSessionsCount,
+        long permitsGenerated,
+        long permitsRevoked,
+        long graduationClearedCount,
+        long graduationPendingCount
     ) {}
 }
