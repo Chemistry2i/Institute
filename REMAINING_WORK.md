@@ -152,13 +152,15 @@ The dashboard API and UI integrations are complete. Frontend and backend builds/
 - [x] SMTP/SMS configuration status, with no external test requests and no secret values exposed
 - [x] Tenant-scoped security event review for login failures, logins, MFA changes, and privileged-role decisions
 - [x] Read-only account MFA enrollment visibility, with user self-service links
+- [x] Session inventory and audited per-session or account-wide revocation
+- [x] Independent administrator MFA recovery approval; approval clears MFA methods and revokes active sessions
+- [x] Tenant-scoped scheduled maintenance windows and signed-in user notices
+- [x] Configurable audit-event retention policy, dry-run counts, and independent approval/rejection review
 - [ ] Backup/restore freshness, integrity, and restore-drill status from a real provider
 - [ ] Secret/configuration drift comparison against an approved deployment baseline (health UI only reports redacted configuration presence)
-- [ ] Scheduled maintenance windows and institution-wide maintenance notices
-- [ ] Session inventory, revocation, and administrator MFA recovery (authentication currently uses stateless bearer tokens; MFA settings are user-managed)
-- [ ] Data-retention and deletion controls
+- [ ] Retention policies for data categories beyond audit events and an approved deletion execution workflow
 
-The health page distinguishes connectivity checks from configuration-only indicators. Failed sign-in events are recorded starting with this release; prior attempts cannot be reconstructed. Backup execution, session inventory/revocation, retention enforcement, and deletion remain unavailable until their infrastructure and policy requirements are defined.
+The health page distinguishes connectivity checks from configuration-only indicators. Failed sign-in events are recorded starting with this release; prior attempts cannot be reconstructed. Session inventory applies to sessions issued after session tracking was deployed; legacy tokens expire naturally. Retention dry-runs and independent approvals do not delete records, and no automated cleanup is enabled. Backup status still requires a provider integration, and configuration drift is not claimed without an approved baseline.
 
 ### 10. Reporting UI
 
@@ -235,18 +237,18 @@ Privileged permissions are kept on approved system roles rather than custom role
 
 - [ ] SMTP/SMS/Push provider abstraction
 - [ ] Notification templates and versions
-- [ ] Recipient preferences
-- [ ] Durable worker or scheduler
+- [x] Recipient preferences
+- [x] Durable worker or scheduler
 - [ ] Exponential retry and dead-letter handling
-- [ ] Delivery provider callbacks
+- [x] Delivery provider callbacks
 
 ### Background jobs and monitoring
 
-- [ ] Durable job entity and execution history
+- [x] Durable job entity and execution history
 - [ ] Job claim/retry/dead-letter state
 - [ ] Metrics for latency, failure, queue depth, and storage
 - [ ] Alerting and incident events
-- [ ] Integration health checks
+- [x] Integration health checks
 
 ### Reports
 
