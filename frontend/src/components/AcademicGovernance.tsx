@@ -1,0 +1,924 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  FileText,
+  GitBranch,
+  GraduationCap,
+  RefreshCw,
+  ShieldCheck,
+  UsersRound,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import {
+  admissionsApi,
+  type ApiAcademicAdvisingCase,
+  type ApiAcademicPartnership,
+  type ApiAcademicRisk,
+  type ApiAcademicWorkPlan,
+  type ApiApprovalInstance,
+  type ApiApprovalWorkflow,
+  type ApiAuthorityDelegation,
+  type ApiCourseCoverageRecord,
+  type ApiCourseOffering,
+  type ApiDeanDashboard,
+  type ApiGovernanceMeeting,
+  type ApiGovernanceScope,
+  type ApiHodDashboard,
+  type ApiProgramme,
+  type ApiProgrammeAccreditation,
+  type ApiProjectDefenceSchedule,
+  type ApiReportingRelationship,
+  type ApiResearchFundingRequest,
+  type ApiResearchProject,
+  type ApiResearchPublication,
+  type ApiStaff,
+  type ApiStaffDevelopmentRecord,
+  type ApiUnitResourceRequest,
+} from '../admissions-api'
+import { useAppContext } from '../app-context'
+import { StudentSearchSelect } from './EntitySearchSelect'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+
+type GovernanceTab = 'dean' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
+
+function tabFromPath(pathname: string): GovernanceTab {
+  if (pathname.startsWith('/governance/hod')) return 'hod'
+  if (pathname.startsWith('/governance/coverage')) return 'coverage'
+  if (pathname.startsWith('/governance/meetings')) return 'meetings'
+  if (pathname.startsWith('/governance/approvals')) return 'approvals'
+  if (pathname.startsWith('/governance/planning')) return 'planning'
+  if (pathname.startsWith('/governance/research-advising')) return 'research-advising'
+  return 'dean'
+}
+
+export function AcademicGovernance() {
+  const { can } = useAppContext()
+  const { pathname } = useLocation()
+  const tab = tabFromPath(pathname)
+
+  const [scope, setScope] = useState<ApiGovernanceScope | null>(null)
+  const [selectedDeanUnitId, setSelectedDeanUnitId] = useState('')
+  const [selectedHodUnitId, setSelectedHodUnitId] = useState('')
+  const [deanData, setDeanData] = useState<ApiDeanDashboard | null>(null)
+  const [hodData, setHodData] = useState<ApiHodDashboard | null>(null)
+  const [coverage, setCoverage] = useState<ApiCourseCoverageRecord[]>([])
+  const [meetings, setMeetings] = useState<ApiGovernanceMeeting[]>([])
+  const [workflows, setWorkflows] = useState<ApiApprovalWorkflow[]>([])
+  const [instances, setInstances] = useState<ApiApprovalInstance[]>([])
+  const [delegations, setDelegations] = useState<ApiAuthorityDelegation[]>([])
+  const [reportingLines, setReportingLines] = useState<ApiReportingRelationship[]>([])
+  const [workPlans, setWorkPlans] = useState<ApiAcademicWorkPlan[]>([])
+  const [accreditations, setAccreditations] = useState<ApiProgrammeAccreditation[]>([])
+  const [staffDev, setStaffDev] = useState<ApiStaffDevelopmentRecord[]>([])
+  const [resourceRequests, setResourceRequests] = useState<ApiUnitResourceRequest[]>([])
+  const [risks, setRisks] = useState<ApiAcademicRisk[]>([])
+  const [partnerships, setPartnerships] = useState<ApiAcademicPartnership[]>([])
+  const [publications, setPublications] = useState<ApiResearchPublication[]>([])
+  const [fundingRequests, setFundingRequests] = useState<ApiResearchFundingRequest[]>([])
+  const [advisingCases, setAdvisingCases] = useState<ApiAcademicAdvisingCase[]>([])
+  const [defences, setDefences] = useState<ApiProjectDefenceSchedule[]>([])
+  const [researchProjects, setResearchProjects] = useState<ApiResearchProject[]>([])
+  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null)
+  const [minutesDraft, setMinutesDraft] = useState('')
+  const [resolutionTitleDraft, setResolutionTitleDraft] = useState('')
+  const [offerings, setOfferings] = useState<ApiCourseOffering[]>([])
+  const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
+  const [staffList, setStaffList] = useState<ApiStaff[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
+  const [approvalNotes, setApprovalNotes] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    setPage(0)
+    setSearch('')
+    setStatusFilter('')
+  }, [tab])
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    Promise.all([
+      admissionsApi.governanceScope(),
+      admissionsApi.academicProgrammes().catch(() => [] as ApiProgramme[]),
+      admissionsApi.courseOfferings().catch(() => [] as ApiCourseOffering[]),
+      admissionsApi.staff('', 0, 100).then((r) => r.content).catch(() => [] as ApiStaff[]),
+    ])
+      .then(([scopeRes, progRows, offeringRows, staffRows]) => {
+        if (!active) return
+        setScope(scopeRes)
+        setProgrammes(progRows)
+        setOfferings(offeringRows)
+        setStaffList(staffRows)
+        if (!selectedDeanUnitId && scopeRes.deanUnits[0]) setSelectedDeanUnitId(scopeRes.deanUnits[0].id)
+        if (!selectedHodUnitId && scopeRes.hodUnits[0]) setSelectedHodUnitId(scopeRes.hodUnits[0].id)
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Governance scope could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  useEffect(() => {
+    if (!scope) return
+    let active = true
+    const loadTab = async () => {
+      try {
+        if (tab === 'dean') {
+          const data = await admissionsApi.deanDashboard(selectedDeanUnitId || undefined)
+          if (active) setDeanData(data)
+        } else if (tab === 'hod') {
+          const data = await admissionsApi.hodDashboard(selectedHodUnitId || undefined)
+          if (active) setHodData(data)
+        } else if (tab === 'coverage') {
+          const rows = await admissionsApi.courseCoverage()
+          if (active) setCoverage(rows)
+        } else if (tab === 'meetings') {
+          const rows = await admissionsApi.governanceMeetings()
+          if (active) setMeetings(rows)
+        } else if (tab === 'approvals') {
+          const [wfRows, instRows, delRows, repRows] = await Promise.all([
+            admissionsApi.approvalWorkflows(),
+            admissionsApi.approvalInstances(),
+            admissionsApi.governanceDelegations(),
+            admissionsApi.governanceReportingLines(),
+          ])
+          if (!active) return
+          setWorkflows(wfRows)
+          setInstances(instRows)
+          setDelegations(delRows)
+          setReportingLines(repRows)
+        } else if (tab === 'planning') {
+          const [planRows, accRows, devRows, resRows, riskRows] = await Promise.all([
+            admissionsApi.academicWorkPlans(),
+            admissionsApi.programmeAccreditations(),
+            admissionsApi.staffDevelopmentRecords(),
+            admissionsApi.unitResourceRequests(),
+            admissionsApi.academicRisks(),
+          ])
+          if (!active) return
+          setWorkPlans(planRows)
+          setAccreditations(accRows)
+          setStaffDev(devRows)
+          setResourceRequests(resRows)
+          setRisks(riskRows)
+        } else if (tab === 'research-advising') {
+          const [partRows, pubRows, fundRows, advRows, defRows, projRows] = await Promise.all([
+            admissionsApi.academicPartnerships(),
+            admissionsApi.researchPublications(),
+            admissionsApi.researchFundingRequests(),
+            admissionsApi.academicAdvisingCases(),
+            admissionsApi.projectDefences(),
+            admissionsApi.researchProjects().catch(() => [] as ApiResearchProject[]),
+          ])
+          if (!active) return
+          setPartnerships(partRows)
+          setPublications(pubRows)
+          setFundingRequests(fundRows)
+          setAdvisingCases(advRows)
+          setDefences(defRows)
+          setResearchProjects(projRows)
+        }
+      } catch (err: unknown) {
+        if (active) toast.error(err instanceof Error ? err.message : 'Governance data could not be loaded.')
+      }
+    }
+    void loadTab()
+    return () => { active = false }
+  }, [scope, tab, selectedDeanUnitId, selectedHodUnitId, reloadKey])
+
+  if (!can('governance.view') && !can('dean.dashboard') && !can('hod.dashboard') && !can('administration.read')) {
+    return <Card className="permission-empty"><h2>Permission required</h2><p>Your current role does not have access to academic governance.</p></Card>
+  }
+
+  const refresh = () => setReloadKey((k) => k + 1)
+  const units = scope?.accessibleUnits ?? []
+
+  const submitCoverage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createCourseCoverage({
+        offeringId: String(form.get('offeringId')),
+        academicUnitId: String(form.get('academicUnitId')) || undefined,
+        lecturerAccountId: String(form.get('lecturerAccountId')) || undefined,
+        topicTitle: String(form.get('topicTitle')).trim(),
+        plannedDate: String(form.get('plannedDate')),
+        notes: String(form.get('notes')).trim() || undefined,
+      })
+      toast.success('Course coverage topic scheduled.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add coverage topic.')
+    }
+  }
+
+  const markCoverage = async (row: ApiCourseCoverageRecord, status: string) => {
+    const delayReason = status === 'DELAYED' ? window.prompt('Reason for delay:') ?? '' : undefined
+    if (status === 'DELAYED' && !delayReason?.trim()) return
+    try {
+      await admissionsApi.updateCourseCoverage(row.id, {
+        status,
+        actualDate: status === 'COVERED' ? new Date().toISOString().slice(0, 10) : undefined,
+        delayReason: delayReason?.trim() || undefined,
+      })
+      toast.success(`Topic marked ${status.toLowerCase()}.`)
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update coverage status.')
+    }
+  }
+
+  const submitMeeting = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createGovernanceMeeting({
+        academicUnitId: String(form.get('academicUnitId')),
+        scopeLevel: String(form.get('scopeLevel')),
+        title: String(form.get('title')).trim(),
+        scheduledAt: new Date(String(form.get('scheduledAt'))).toISOString(),
+        location: String(form.get('location')).trim() || undefined,
+        agenda: String(form.get('agenda')).trim() || undefined,
+      })
+      toast.success('Governance meeting scheduled.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not schedule meeting.')
+    }
+  }
+
+  const submitWorkflow = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createApprovalWorkflow({
+        code: String(form.get('code')).trim(),
+        name: String(form.get('name')).trim(),
+        moduleKey: String(form.get('moduleKey')),
+        scopeLevel: String(form.get('scopeLevel')),
+        sequential: true,
+        steps: [
+          {
+            stepOrder: 1,
+            stepName: String(form.get('step1Name')).trim() || 'HOD Verification',
+            approverRole: String(form.get('step1Role')).trim() || 'HEAD_OF_DEPARTMENT',
+            allowReturn: true,
+            allowDelegate: true,
+          },
+          {
+            stepOrder: 2,
+            stepName: String(form.get('step2Name')).trim() || 'Dean Review',
+            approverRole: String(form.get('step2Role')).trim() || 'DEAN',
+            allowReturn: true,
+            allowDelegate: true,
+          },
+        ],
+      })
+      toast.success('Approval workflow created.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not create approval workflow.')
+    }
+  }
+
+  const decideInstance = async (instance: ApiApprovalInstance, decision: 'APPROVE' | 'REJECT' | 'RETURN') => {
+    const comment = approvalNotes[instance.id]?.trim()
+    if (!comment) {
+      toast.error('Enter a decision comment before acting.')
+      return
+    }
+    try {
+      await admissionsApi.decideApprovalInstance(instance.id, decision, comment)
+      toast.success(`Request ${decision.toLowerCase()}ed.`)
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Decision could not be recorded.')
+    }
+  }
+
+  const submitDelegation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createGovernanceDelegation({
+        delegateAccountId: String(form.get('delegateAccountId')),
+        academicUnitId: String(form.get('academicUnitId')) || undefined,
+        scopeType: String(form.get('scopeType')),
+        permissions: String(form.get('permissions')).split(',').map((s) => s.trim()).filter(Boolean),
+        reason: String(form.get('reason')).trim(),
+        startsOn: String(form.get('startsOn')),
+        endsOn: String(form.get('endsOn')),
+      })
+      toast.success('Authority delegation recorded.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not create delegation.')
+    }
+  }
+
+  const submitResourceRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const amountRaw = String(form.get('estimatedAmount') ?? '').trim()
+    try {
+      await admissionsApi.createUnitResourceRequest({
+        academicUnitId: String(form.get('academicUnitId')),
+        requestType: String(form.get('requestType')),
+        title: String(form.get('title')).trim(),
+        justification: String(form.get('justification')).trim(),
+        estimatedAmount: amountRaw ? Number(amountRaw) : undefined,
+        currency: String(form.get('currency')).trim() || undefined,
+        priority: String(form.get('priority')),
+      })
+      toast.success('Department/School resource request submitted.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not submit resource request.')
+    }
+  }
+
+  const submitWorkPlan = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createAcademicWorkPlan({
+        academicUnitId: String(form.get('academicUnitId')),
+        planType: String(form.get('planType')),
+        title: String(form.get('title')).trim(),
+        objectives: String(form.get('objectives')).trim(),
+      })
+      toast.success('Academic work plan created.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not create work plan.')
+    }
+  }
+
+  const submitAccreditation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createProgrammeAccreditation({
+        programmeId: String(form.get('programmeId')),
+        academicUnitId: String(form.get('academicUnitId')) || undefined,
+        accreditingBody: String(form.get('accreditingBody')).trim(),
+        referenceNumber: String(form.get('referenceNumber')).trim() || undefined,
+        status: String(form.get('status')),
+        expiresOn: String(form.get('expiresOn')) || undefined,
+        nextReviewOn: String(form.get('nextReviewOn')) || undefined,
+      })
+      toast.success('Programme accreditation saved.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save accreditation.')
+    }
+  }
+
+  const submitRisk = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.createAcademicRisk({
+        academicUnitId: String(form.get('academicUnitId')),
+        title: String(form.get('title')).trim(),
+        category: String(form.get('category')),
+        severity: String(form.get('severity')),
+        mitigationPlan: String(form.get('mitigationPlan')).trim(),
+        identifiedOn: String(form.get('identifiedOn')),
+      })
+      toast.success('Risk register entry recorded.')
+      event.currentTarget.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add risk.')
+    }
+  }
+
+  return <>
+    <div className="admissions-page-heading">
+      <div>
+        <div className="eyebrow">Academic leadership & governance</div>
+        <h2>Dean & HOD workspace</h2>
+        <p>Organisational scoping, School/Department dashboards, course coverage, meetings, configurable approvals, and delegations.</p>
+      </div>
+      <div className="toolbar-actions">
+        {scope && <Badge tone={scope.unrestricted ? 'info' : 'success'}>{scope.unrestricted ? 'Institution-wide oversight' : `Scoped to ${scope.accessibleUnits.length} unit(s)`}</Badge>}
+        <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+      </div>
+    </div>
+
+    <nav className="staff-workspace-nav" aria-label="Academic governance sections">
+      <Link className={tab === 'dean' ? 'active' : ''} to="/governance"><Building2 size={15} />Dean dashboard</Link>
+      <Link className={tab === 'hod' ? 'active' : ''} to="/governance/hod"><GraduationCap size={15} />HOD dashboard</Link>
+      <Link className={tab === 'coverage' ? 'active' : ''} to="/governance/coverage"><BookOpen size={15} />Course coverage</Link>
+      <Link className={tab === 'meetings' ? 'active' : ''} to="/governance/meetings"><CalendarClock size={15} />Meetings & resolutions</Link>
+      <Link className={tab === 'approvals' ? 'active' : ''} to="/governance/approvals"><GitBranch size={15} />Approvals & delegations</Link>
+      <Link className={tab === 'planning' ? 'active' : ''} to="/governance/planning"><Award size={15} />Planning, accreditation & risks</Link>
+      <Link className={tab === 'research-advising' ? 'active' : ''} to="/governance/research-advising"><UsersRound size={15} />Research, advising & partnerships</Link>
+    </nav>
+
+    {error && <ErrorState title="Governance workspace unavailable" description={error} onRetry={refresh} />}
+    {loading && <TableSkeleton rows={5} columns={6} label="Loading academic governance" />}
+
+    {!loading && !error && tab === 'dean' && deanData && <>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field">
+          <span>Faculty / School scope</span>
+          <select value={selectedDeanUnitId} onChange={(e) => setSelectedDeanUnitId(e.target.value)}>
+            <option value="">All accessible Schools / Faculties</option>
+            {(scope?.deanUnits.length ? scope.deanUnits : units).map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <section className="stats-grid module-kpi-strip" aria-label="Dean KPIs">
+        <KpiCard label="Departments" value={String(deanData.departmentCount)} detail={deanData.selectedUnitName} tone="blue" icon={Building2} />
+        <KpiCard label="Academic staff" value={String(deanData.academicStaffCount)} detail="Active in School" tone="teal" icon={UsersRound} />
+        <KpiCard label="Students" value={String(deanData.studentCount)} detail={`${deanData.programmeCount} programmes`} tone="purple" icon={GraduationCap} />
+        <KpiCard label="Pending approvals" value={String(deanData.pendingApprovalsCount)} detail={`${deanData.openResourceRequestsCount} resource requests`} tone="amber" icon={ClipboardCheck} />
+        <KpiCard label="Accreditation alerts" value={String(deanData.expiringAccreditationsCount)} detail="Expiring or pending renewal" tone={deanData.expiringAccreditationsCount > 0 ? 'amber' : 'teal'} icon={ShieldCheck} />
+      </section>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Department performance comparison</h3><p>{deanData.departments.length} departments in scope</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Department</th><th>Staff</th><th>Students</th><th>Programmes</th><th>Offerings</th><th>Pending results</th><th>Coverage %</th><th>Open requests</th></tr></thead>
+          <tbody>
+            {deanData.departments.length ? deanData.departments.map((d) => <tr key={d.departmentId}>
+              <td><strong>{d.code} · {d.name}</strong></td><td>{d.staffCount}</td><td>{d.studentCount}</td><td>{d.programmeCount}</td>
+              <td>{d.offeringCount}</td><td>{d.pendingResultsCount}</td><td>{d.coverageRatePercent}%</td><td>{d.openResourceRequests}</td>
+            </tr>) : <TableEmptyRow colSpan={8} message="No departments found in the selected School scope." />}
+          </tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>School-wide lecturer workload alerts</h3><p>{deanData.workloadAlerts.length} active staff monitored</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Staff</th><th>Unit</th><th>Planned hours</th><th>Active offerings</th><th>Status</th></tr></thead>
+          <tbody>
+            {deanData.workloadAlerts.length ? deanData.workloadAlerts.map((w) => <tr key={w.accountId}>
+              <td><strong>{w.staffName}</strong><small>{w.employeeNumber}</small></td>
+              <td>{w.unitName || '—'}</td><td>{w.plannedHours}</td><td>{w.activeOfferings}</td>
+              <td><Badge tone={w.flag === 'OVERLOADED' ? 'danger' : w.flag === 'UNDERUTILISED' ? 'warning' : 'success'}>{w.flag}</Badge></td>
+            </tr>) : <TableEmptyRow colSpan={5} message="No staff workload records in scope." />}
+          </tbody>
+        </table></div>
+      </Card>
+    </>}
+
+    {!loading && !error && tab === 'hod' && hodData && <>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field">
+          <span>Department scope</span>
+          <select value={selectedHodUnitId} onChange={(e) => setSelectedHodUnitId(e.target.value)}>
+            <option value="">All accessible Departments</option>
+            {(scope?.hodUnits.length ? scope.hodUnits : units).map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <section className="stats-grid module-kpi-strip" aria-label="HOD KPIs">
+        <KpiCard label="Students" value={String(hodData.studentCount)} detail={hodData.selectedUnitName} tone="blue" icon={GraduationCap} />
+        <KpiCard label="Lecturers" value={String(hodData.lecturerCount)} detail={`${hodData.offeringCount} active offerings`} tone="teal" icon={UsersRound} />
+        <KpiCard label="Results verification" value={String(hodData.pendingResultVerificationCount)} detail={`${hodData.returnedResultCount} returned`} tone="amber" icon={ClipboardCheck} />
+        <KpiCard label="Course coverage" value={`${hodData.coverageRatePercent}%`} detail={`${hodData.openResourceRequestsCount} open requests`} tone="purple" icon={BookOpen} />
+      </section>
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Department lecturer workload</h3><p>{hodData.lecturerWorkloads.length} lecturers</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Lecturer</th><th>Employee #</th><th>Planned hours</th><th>Active offerings</th><th>Status</th></tr></thead>
+          <tbody>
+            {hodData.lecturerWorkloads.length ? hodData.lecturerWorkloads.map((w) => <tr key={w.accountId}>
+              <td><strong>{w.staffName}</strong></td><td className="reference-code">{w.employeeNumber}</td>
+              <td>{w.plannedHours}</td><td>{w.activeOfferings}</td>
+              <td><Badge tone={w.flag === 'OVERLOADED' ? 'danger' : w.flag === 'UNDERUTILISED' ? 'warning' : 'success'}>{w.flag}</Badge></td>
+            </tr>) : <TableEmptyRow colSpan={5} message="No departmental lecturer workload records found." />}
+          </tbody>
+        </table></div>
+      </Card>
+    </>}
+
+    {!loading && !error && tab === 'coverage' && <>
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Schedule syllabus topic</h3><p>Track topics scheduled, covered, and delayed across course offerings.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => void submitCoverage(e)}>
+          <label>Course offering<select name="offeringId" required><option value="">Select offering</option>{offerings.map((o) => <option key={o.id} value={o.id}>{o.courseCode} · {o.courseTitle} ({o.cohort ?? 'Standard'})</option>)}</select></label>
+          <label>Academic unit<select name="academicUnitId"><option value="">Unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+          <label>Lecturer<select name="lecturerAccountId"><option value="">Assign lecturer</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
+          <label>Topic title<input name="topicTitle" maxLength={180} required /></label>
+          <label>Planned date<input name="plannedDate" type="date" required /></label>
+          <label>Notes<input name="notes" maxLength={500} /></label>
+          <div className="modal-form-wide"><Button type="submit">Add coverage topic</Button></div>
+        </form>
+      </Card>
+      {(() => {
+        const filtered = coverage.filter((c) => {
+          const q = search.trim().toLowerCase()
+          return (!q || c.topicTitle.toLowerCase().includes(q) || c.offeringLabel.toLowerCase().includes(q))
+            && (!statusFilter || c.status === statusFilter)
+        })
+        const paged = filtered.slice(page * pageSize, page * pageSize + pageSize)
+        return <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Course coverage records</h3><p>{filtered.length} matching of {coverage.length} topics</p></div><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.notifyDelayedCourseCoverage().then((res) => { toast.success(`${res.flaggedCount} overdue topic(s) flagged as delayed.`); refresh() })}>Flag delayed topics</Button></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search</span><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} placeholder="Search offering or topic" /></label>
+            <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }}><option value="">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COVERED">Covered</option><option value="DELAYED">Delayed</option><option value="SKIPPED">Skipped</option></select></label>
+          </div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Offering</th><th>Topic</th><th>Lecturer</th><th>Planned</th><th>Actual</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>{paged.length ? paged.map((row) => <tr key={row.id}>
+              <td>{row.offeringLabel}</td><td><strong>{row.topicTitle}</strong>{row.delayReason && <small>{row.delayReason}</small>}</td>
+              <td>{row.lecturerName || '—'}</td><td>{row.plannedDate}</td><td>{row.actualDate ?? '—'}</td>
+              <td><Badge tone={row.status === 'COVERED' ? 'success' : row.status === 'DELAYED' ? 'danger' : 'warning'}>{row.status}</Badge></td>
+              <td><div className="toolbar-actions"><Button type="button" size="sm" variant="outline" onClick={() => void markCoverage(row, 'COVERED')}><CheckCircle2 size={13} />Covered</Button><Button type="button" size="sm" variant="ghost" onClick={() => void markCoverage(row, 'DELAYED')}>Delayed</Button></div></td>
+            </tr>) : <TableEmptyRow colSpan={7} message="No course coverage records match." />}</tbody>
+          </table></div>
+          <TablePagination page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(0) }} />
+        </Card>
+      })()}
+    </>}
+
+    {!loading && !error && tab === 'meetings' && <>
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Schedule School or Department meeting</h3><p>Capture agendas, minutes, attendance, and tracked resolutions.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => void submitMeeting(e)}>
+          <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+          <label>Scope<select name="scopeLevel"><option value="DEPARTMENT">Department meeting</option><option value="SCHOOL">School / Faculty board</option></select></label>
+          <label>Meeting title<input name="title" maxLength={180} required /></label>
+          <label>Date & time<input name="scheduledAt" type="datetime-local" required /></label>
+          <label>Location<input name="location" maxLength={140} /></label>
+          <label className="modal-form-wide">Agenda<textarea name="agenda" rows={2} maxLength={2000} /></label>
+          <div className="modal-form-wide"><Button type="submit">Schedule meeting</Button></div>
+        </form>
+      </Card>
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Meetings & resolutions</h3><p>{meetings.length} recorded meetings</p></div></div>
+        {meetings.length ? meetings.map((m) => <div className="reports-schedule-row" key={m.id}>
+          <div style={{ flex: 1 }}>
+            <strong>{m.title}</strong> <Badge tone="info">{m.scopeLevel}</Badge> <Badge tone={m.status === 'MINUTES_APPROVED' ? 'success' : 'warning'}>{m.status}</Badge>
+            <small>{m.unitName} · {new Date(m.scheduledAt).toLocaleString()} {m.location ? `· ${m.location}` : ''}</small>
+            {m.agenda && <small>Agenda: {m.agenda}</small>}
+            {m.minutes && <small>Minutes: {m.minutes}</small>}
+            {m.resolutions.length > 0 && <small>{m.resolutions.length} resolution(s): {m.resolutions.map((r) => `${r.resolutionNumber} (${r.status})`).join(', ')}</small>}
+            {activeMeetingId === m.id && <div className="modal-form-grid" style={{ marginTop: 10 }}>
+              <label className="modal-form-wide">Minutes<textarea rows={2} value={minutesDraft} onChange={(e) => setMinutesDraft(e.target.value)} /></label>
+              <div className="toolbar-actions"><Button type="button" size="sm" onClick={() => {
+                if (!minutesDraft.trim()) return
+                void admissionsApi.recordGovernanceMinutes(m.id, { minutes: minutesDraft.trim(), status: 'MINUTES_APPROVED' })
+                  .then(() => { toast.success('Minutes recorded.'); setActiveMeetingId(null); refresh() })
+              }}>Save minutes</Button></div>
+              <label>New resolution title<input value={resolutionTitleDraft} onChange={(e) => setResolutionTitleDraft(e.target.value)} /></label>
+              <div className="toolbar-actions"><Button type="button" size="sm" variant="outline" onClick={() => {
+                if (!resolutionTitleDraft.trim()) return
+                void admissionsApi.addGovernanceResolution(m.id, { resolutionNumber: `RES-${m.resolutions.length + 1}`, title: resolutionTitleDraft.trim() })
+                  .then(() => { toast.success('Resolution added.'); setResolutionTitleDraft(''); refresh() })
+              }}>Add resolution</Button><Button type="button" size="sm" variant="ghost" onClick={() => setActiveMeetingId(null)}>Close</Button></div>
+            </div>}
+          </div>
+          <div className="toolbar-actions">
+            <Button type="button" size="sm" variant="outline" onClick={() => { setActiveMeetingId(activeMeetingId === m.id ? null : m.id); setMinutesDraft(m.minutes ?? ''); setResolutionTitleDraft('') }}><FileText size={13} />{activeMeetingId === m.id ? 'Hide editor' : 'Minutes & resolutions'}</Button>
+          </div>
+        </div>) : <EmptyNotice>No governance meetings scheduled yet.</EmptyNotice>}
+      </Card>
+    </>}
+
+    {!loading && !error && tab === 'approvals' && <>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Configure reusable approval workflow</h3><p>Define multi-step sequential approval chains (HOD → Dean → Registrar/Finance).</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitWorkflow(e)}>
+            <label>Workflow code<input name="code" placeholder="e.g. RESULTS_APPROVAL" required /></label>
+            <label>Name<input name="name" placeholder="Departmental to Dean Results Review" required /></label>
+            <label>Module<select name="moduleKey"><option value="EXAMINATIONS">Examinations</option><option value="CURRICULUM">Curriculum</option><option value="FINANCE">Finance / Budget</option><option value="HR">Staff / Recruitment</option><option value="GOVERNANCE">Governance</option></select></label>
+            <label>Scope level<select name="scopeLevel"><option value="DEPARTMENT">Department</option><option value="FACULTY">Faculty / School</option><option value="INSTITUTION">Institution</option></select></label>
+            <label>Step 1 name<input name="step1Name" defaultValue="HOD Verification" /></label>
+            <label>Step 1 role<input name="step1Role" defaultValue="HEAD_OF_DEPARTMENT" /></label>
+            <label>Step 2 name<input name="step2Name" defaultValue="Dean Review" /></label>
+            <label>Step 2 role<input name="step2Role" defaultValue="DEAN" /></label>
+            <div className="modal-form-wide"><Button type="submit">Create workflow</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Temporary authority delegation</h3><p>Delegate unit-scoped permissions with mandatory start/end dates.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitDelegation(e)}>
+            <label>Delegate staff<select name="delegateAccountId" required><option value="">Select staff</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
+            <label>Academic unit<select name="academicUnitId"><option value="">Institution / All</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Scope<select name="scopeType"><option value="DEPARTMENT">Department</option><option value="FACULTY">Faculty / School</option><option value="PROGRAMME">Programme</option></select></label>
+            <label>Permissions (comma-separated)<input name="permissions" defaultValue="governance:approve,approval:act" required /></label>
+            <label>Starts on<input name="startsOn" type="date" required /></label>
+            <label>Ends on<input name="endsOn" type="date" required /></label>
+            <label className="modal-form-wide">Reason<input name="reason" maxLength={500} required /></label>
+            <div className="modal-form-wide"><Button type="submit">Grant temporary delegation</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Approval queue ({instances.length} total · {instances.filter((i) => i.status === 'PENDING').length} pending)</h3><p>Configured workflows: {workflows.length}. Requesters cannot approve their own submissions.</p></div></div>
+        {instances.length ? instances.map((inst) => <div className="role-approval-item" key={inst.id}>
+          <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge></div>
+          <small>{inst.workflowName} · Step {inst.currentStepOrder}: {inst.currentStepName} · Requested by {inst.requesterName} {inst.unitName ? `· ${inst.unitName}` : ''}</small>
+          {inst.status === 'PENDING' && <div className="staff-decision-controls">
+            <input placeholder="Decision comment" value={approvalNotes[inst.id] ?? ''} onChange={(e) => setApprovalNotes((prev) => ({ ...prev, [inst.id]: e.target.value }))} />
+            <div className="toolbar-actions">
+              <Button type="button" size="sm" onClick={() => void decideInstance(inst, 'APPROVE')}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void decideInstance(inst, 'RETURN')}>Return</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => void decideInstance(inst, 'REJECT')}>Reject</Button>
+            </div>
+          </div>}
+        </div>) : <EmptyNotice>No approval requests in queue.</EmptyNotice>}
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Active delegations & reporting lines</h3><p>{delegations.length} delegations · {reportingLines.length} reporting lines</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createGovernanceReportingLine({
+            subordinateAccountId: String(form.get('subordinateAccountId')),
+            supervisorAccountId: String(form.get('supervisorAccountId')),
+            academicUnitId: String(form.get('academicUnitId')) || undefined,
+            relationshipType: String(form.get('relationshipType')),
+            startsOn: String(form.get('startsOn')),
+          }).then(() => { toast.success('Reporting line added.'); e.currentTarget.reset(); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add reporting line.'))
+        }}>
+          <label>Subordinate<select name="subordinateAccountId" required><option value="">Select staff</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
+          <label>Reports to<select name="supervisorAccountId" required><option value="">Select supervisor</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
+          <label>Unit<select name="academicUnitId"><option value="">All / Institution</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+          <label>Line type<select name="relationshipType"><option value="ACADEMIC_LINE">Academic line</option><option value="ADMINISTRATIVE_LINE">Administrative line</option></select></label>
+          <label>Effective from<input name="startsOn" type="date" required /></label>
+          <div className="toolbar-actions"><Button type="submit" size="sm">Add reporting line</Button></div>
+        </form>
+        {reportingLines.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Staff</th><th>Reports to</th><th>Unit</th><th>Type</th><th>Effective</th></tr></thead><tbody>
+          {reportingLines.map((r) => <tr key={r.id}><td>{r.subordinateName}</td><td>{r.supervisorName}</td><td>{r.unitName ?? '—'}</td><td>{r.relationshipType}</td><td>{r.startsOn}</td></tr>)}
+        </tbody></table></div>}
+        {delegations.length ? delegations.map((d) => <div className="reports-schedule-row" key={d.id}>
+          <div><strong>{d.delegatorName} → {d.delegateName}</strong> <Badge tone={d.active ? 'success' : 'neutral'}>{d.active ? 'Active' : 'Revoked'}</Badge>
+            <small>{d.scopeType} {d.unitName ? `(${d.unitName})` : ''} · {d.startsOn} to {d.endsOn} · {d.permissions.join(', ')}</small>
+            <small>{d.reason}</small>
+          </div>
+          {d.active && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.revokeGovernanceDelegation(d.id).then(() => { toast.success('Delegation revoked.'); refresh() })}>Revoke</Button>}
+        </div>) : <EmptyNotice>No temporary delegations recorded.</EmptyNotice>}
+      </Card>
+    </>}
+
+    {!loading && !error && tab === 'planning' && <>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Department / School resource & budget request</h3><p>Submit equipment, budget, facility, or recruitment requests.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitResourceRequest(e)}>
+            <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Type<select name="requestType"><option value="BUDGET">Budget</option><option value="EQUIPMENT">Equipment / Lab</option><option value="FACILITY">Classroom / Facility</option><option value="STAFF_RECRUITMENT">Staff Recruitment</option></select></label>
+            <label>Title<input name="title" maxLength={180} required /></label>
+            <label>Priority<select name="priority"><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option><option value="LOW">Low</option></select></label>
+            <label>Estimated amount<input name="estimatedAmount" type="number" min="0" step="0.01" /></label>
+            <label>Currency<input name="currency" defaultValue="UGX" maxLength={3} /></label>
+            <label className="modal-form-wide">Justification<textarea name="justification" rows={2} maxLength={1000} required /></label>
+            <div className="modal-form-wide"><Button type="submit">Submit request</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Programme accreditation tracking</h3><p>Monitor regulator status, expiry, and review dates.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitAccreditation(e)}>
+            <label>Programme<select name="programmeId" required><option value="">Select programme</option>{programmes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+            <label>Unit<select name="academicUnitId"><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Accrediting body<input name="accreditingBody" defaultValue="NCHE" required /></label>
+            <label>Reference #<input name="referenceNumber" maxLength={80} /></label>
+            <label>Status<select name="status"><option value="ACCREDITED">Accredited</option><option value="PROVISIONAL">Provisional</option><option value="PENDING_RENEWAL">Pending renewal</option><option value="EXPIRED">Expired</option></select></label>
+            <label>Expires on<input name="expiresOn" type="date" /></label>
+            <div className="modal-form-wide"><Button type="submit">Save accreditation</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Academic work plan</h3><p>{workPlans.length} School/Department plans</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitWorkPlan(e)}>
+            <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Plan type<select name="planType"><option value="DEPARTMENT_PLAN">Department work plan</option><option value="SCHOOL_PLAN">School academic plan</option></select></label>
+            <label className="modal-form-wide">Title<input name="title" maxLength={180} required /></label>
+            <label className="modal-form-wide">Objectives<textarea name="objectives" rows={2} maxLength={2000} required /></label>
+            <div className="modal-form-wide"><Button type="submit">Create work plan</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Academic risk register</h3><p>{risks.length} tracked risks</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitRisk(e)}>
+            <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Category<select name="category"><option value="ACADEMIC">Academic</option><option value="STAFFING">Staffing</option><option value="ACCREDITATION">Accreditation</option><option value="FACILITIES">Facilities</option><option value="COMPLIANCE">Compliance</option></select></label>
+            <label>Title<input name="title" maxLength={180} required /></label>
+            <label>Severity<select name="severity"><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option><option value="LOW">Low</option></select></label>
+            <label>Identified on<input name="identifiedOn" type="date" required /></label>
+            <label className="modal-form-wide">Mitigation plan<textarea name="mitigationPlan" rows={2} maxLength={1000} required /></label>
+            <div className="modal-form-wide"><Button type="submit">Log risk</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Resource requests ({resourceRequests.length}) · Accreditations ({accreditations.length}) · Staff development ({staffDev.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Unit</th><th>Request</th><th>Type</th><th>Priority</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{resourceRequests.length ? resourceRequests.map((r) => <tr key={r.id}>
+            <td>{r.unitName}</td><td><strong>{r.title}</strong><small>{r.requesterName}</small></td>
+            <td>{r.requestType}</td><td>{r.priority}</td>
+            <td>{r.estimatedAmount != null ? `${r.currency ?? ''} ${r.estimatedAmount.toLocaleString()}` : '—'}</td>
+            <td><Badge tone={r.status === 'FINANCE_APPROVED' ? 'success' : r.status === 'REJECTED' ? 'danger' : 'warning'}>{r.status}</Badge></td>
+            <td>{can('governance.approve') && <div className="toolbar-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.transitionUnitResourceRequest(r.id, 'DEAN_RECOMMENDED').then(() => { toast.success('Recommended by Dean.'); refresh() })}>Recommend</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => void admissionsApi.transitionUnitResourceRequest(r.id, 'REJECTED').then(() => { toast.success('Rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>) : <TableEmptyRow colSpan={7} message="No unit resource requests submitted." />}</tbody>
+        </table></div>
+      </Card>
+
+      {accreditations.length > 0 && <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Accreditation register</h3><p>{accreditations.length} programmes tracked</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Programme</th><th>Body</th><th>Reference</th><th>Status</th><th>Expires</th><th>Next review</th></tr></thead>
+          <tbody>{accreditations.map((a) => <tr key={a.id}>
+            <td><strong>{a.programmeLabel}</strong></td><td>{a.accreditingBody}</td><td>{a.referenceNumber ?? '—'}</td>
+            <td><Badge tone={a.status === 'ACCREDITED' ? 'success' : a.status === 'EXPIRED' ? 'danger' : 'warning'}>{a.status}</Badge></td>
+            <td>{a.expiresOn ?? '—'}</td><td>{a.nextReviewOn ?? '—'}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </Card>}
+
+      {risks.length > 0 && <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Academic risk register</h3><p>{risks.length} risks</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Unit</th><th>Risk</th><th>Category</th><th>Severity</th><th>Status</th><th>Identified</th></tr></thead>
+          <tbody>{risks.map((r) => <tr key={r.id}>
+            <td>{r.unitName}</td><td><strong>{r.title}</strong><small>{r.mitigationPlan}</small></td>
+            <td>{r.category}</td><td><Badge tone={r.severity === 'CRITICAL' || r.severity === 'HIGH' ? 'danger' : 'warning'}><AlertTriangle size={12} /> {r.severity}</Badge></td>
+            <td>{r.status}</td><td>{r.identifiedOn}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </Card>}
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Staff development & appraisals</h3><p>{staffDev.length} records</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createStaffDevelopmentRecord({
+            accountId: String(form.get('accountId')),
+            academicUnitId: String(form.get('academicUnitId')) || undefined,
+            recordType: String(form.get('recordType')),
+            title: String(form.get('title')).trim(),
+            providerOrInstitution: String(form.get('providerOrInstitution')).trim() || undefined,
+            status: String(form.get('status')),
+          }).then(() => { toast.success('Staff development record saved.'); e.currentTarget.reset(); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save record.'))
+        }}>
+          <label>Staff member<select name="accountId" required><option value="">Select staff</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
+          <label>Unit<select name="academicUnitId"><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+          <label>Type<select name="recordType"><option value="TRAINING">Training</option><option value="QUALIFICATION">Qualification</option><option value="CONFERENCE">Conference</option><option value="APPRAISAL">Appraisal</option><option value="PROMOTION_REC">Promotion recommendation</option></select></label>
+          <label>Title<input name="title" maxLength={180} required /></label>
+          <label>Provider / Institution<input name="providerOrInstitution" maxLength={160} /></label>
+          <label>Status<select name="status"><option value="PLANNED">Planned</option><option value="IN_PROGRESS">In progress</option><option value="COMPLETED">Completed</option><option value="APPROVED">Approved</option></select></label>
+          <div className="modal-form-wide"><Button type="submit" size="sm">Add staff development record</Button></div>
+        </form>
+        {staffDev.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Staff</th><th>Type</th><th>Title</th><th>Provider</th><th>Status</th></tr></thead><tbody>
+          {staffDev.map((d) => <tr key={d.id}><td>{d.staffName}</td><td>{d.recordType}</td><td>{d.title}</td><td>{d.providerOrInstitution ?? '—'}</td><td><Badge tone={d.status === 'COMPLETED' || d.status === 'APPROVED' ? 'success' : 'info'}>{d.status}</Badge></td></tr>)}
+        </tbody></table></div>}
+      </Card>
+    </>}
+
+    {!loading && !error && tab === 'research-advising' && <>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Student academic advising case</h3><p>Track probation, retakes, missing marks, progression, and appeals.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createAcademicAdvisingCase({
+              studentId: String(form.get('studentId')),
+              academicUnitId: String(form.get('academicUnitId')),
+              caseType: String(form.get('caseType')),
+              summary: String(form.get('summary')).trim(),
+              recommendation: String(form.get('recommendation')).trim() || undefined,
+            }).then(() => { toast.success('Advising case recorded.'); e.currentTarget.reset(); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save advising case.'))
+          }}>
+            <StudentSearchSelect label="Student" name="studentId" required />
+            <label>Department / Unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Case type<select name="caseType"><option value="PROBATION">Academic probation</option><option value="RETAKE">Retake / repeated course</option><option value="MISSING_MARKS">Missing marks</option><option value="PROGRESSION">Progression challenge</option><option value="APPEAL">Academic appeal</option></select></label>
+            <label className="modal-form-wide">Summary<textarea name="summary" rows={2} maxLength={1000} required /></label>
+            <label className="modal-form-wide">Advisor recommendation<textarea name="recommendation" rows={2} maxLength={1000} /></label>
+            <div className="modal-form-wide"><Button type="submit">Log advising case</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Academic partnership agreement</h3><p>Track School/Department collaborations and MoUs.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createAcademicPartnership({
+              academicUnitId: String(form.get('academicUnitId')),
+              partnerName: String(form.get('partnerName')).trim(),
+              partnershipType: String(form.get('partnershipType')),
+              scopeSummary: String(form.get('scopeSummary')).trim(),
+              startsOn: String(form.get('startsOn')),
+              endsOn: String(form.get('endsOn')) || undefined,
+            }).then(() => { toast.success('Partnership saved.'); e.currentTarget.reset(); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save partnership.'))
+          }}>
+            <label>Unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Partner organisation<input name="partnerName" maxLength={180} required /></label>
+            <label>Type<select name="partnershipType"><option value="RESEARCH">Research collaboration</option><option value="INDUSTRY">Industry / Internship</option><option value="EXCHANGE">Academic exchange</option></select></label>
+            <label>Starts on<input name="startsOn" type="date" required /></label>
+            <label>Ends on<input name="endsOn" type="date" /></label>
+            <label className="modal-form-wide">Scope summary<textarea name="scopeSummary" rows={2} maxLength={1000} required /></label>
+            <div className="modal-form-wide"><Button type="submit">Save partnership</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Research publication</h3><p>{publications.length} publications</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createResearchPublication({
+              academicUnitId: String(form.get('academicUnitId')),
+              leadAccountId: String(form.get('leadAccountId')),
+              title: String(form.get('title')).trim(),
+              publicationVenue: String(form.get('publicationVenue')).trim(),
+              publicationYear: Number(form.get('publicationYear')),
+              doiOrIsbn: String(form.get('doiOrIsbn')).trim() || undefined,
+            }).then(() => { toast.success('Publication recorded.'); e.currentTarget.reset(); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record publication.'))
+          }}>
+            <label>Unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Lead author<select name="leadAccountId" required><option value="">Select staff</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
+            <label className="modal-form-wide">Title<input name="title" maxLength={240} required /></label>
+            <label>Journal / Venue<input name="publicationVenue" maxLength={180} required /></label>
+            <label>Year<input name="publicationYear" type="number" defaultValue={new Date().getFullYear()} required /></label>
+            <label>DOI / ISBN<input name="doiOrIsbn" maxLength={100} /></label>
+            <div className="modal-form-wide"><Button type="submit">Record publication</Button></div>
+          </form>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Project defence schedule</h3><p>{defences.length} scheduled defences</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createProjectDefence({
+              researchProjectId: String(form.get('researchProjectId')),
+              academicUnitId: String(form.get('academicUnitId')),
+              scheduledAt: new Date(String(form.get('scheduledAt'))).toISOString(),
+              venue: String(form.get('venue')).trim(),
+              panelChair: String(form.get('panelChair')).trim() || undefined,
+            }).then(() => { toast.success('Defence scheduled.'); e.currentTarget.reset(); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not schedule defence.'))
+          }}>
+            <label>Research project<select name="researchProjectId" required><option value="">Select project</option>{researchProjects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
+            <label>Unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+            <label>Date & time<input name="scheduledAt" type="datetime-local" required /></label>
+            <label>Venue<input name="venue" maxLength={140} required /></label>
+            <label>Panel chair<input name="panelChair" maxLength={140} /></label>
+            <div className="modal-form-wide"><Button type="submit">Schedule defence</Button></div>
+          </form>
+        </Card>
+      </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Advising cases ({advisingCases.length}) · Partnerships ({partnerships.length}) · Funding ({fundingRequests.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student</th><th>Unit</th><th>Type</th><th>Summary</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{advisingCases.length ? advisingCases.map((c) => <tr key={c.id}>
+            <td><strong>{c.studentLabel}</strong></td><td>{c.unitName}</td><td>{c.caseType}</td>
+            <td>{c.summary}{c.recommendation && <small>{c.recommendation}</small>}</td>
+            <td><Badge tone={c.status === 'RESOLVED' ? 'success' : c.status === 'ESCALATED' ? 'danger' : 'warning'}>{c.status}</Badge></td>
+            <td>{c.status !== 'RESOLVED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.updateAcademicAdvisingCaseStatus(c.id, 'RESOLVED').then(() => { toast.success('Advising case resolved.'); refresh() })}>Resolve</Button>}</td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No academic advising cases logged." />}</tbody>
+        </table></div>
+      </Card>
+    </>}
+  </>
+}

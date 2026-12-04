@@ -29,11 +29,18 @@ public class ExaminationService {
  private final GradeBandRepository bands;
  private final AcademicPeriodRepository periods;
  private final AuditService audit;
+ private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+ private com.server.TIMS.academic.repository.ProgrammeRepository programmes;
  public ExaminationService(AssessmentComponentRepository components,AssessmentMarkRepository marks,CourseResultRepository results,
                            ResultCorrectionRepository corrections,CourseOfferingRepository offerings,StudentRepository students,
                            GradingScaleRepository scales,GradeBandRepository bands,AcademicPeriodRepository periods,AuditService audit){
   this.components=components;this.marks=marks;this.results=results;this.corrections=corrections;this.offerings=offerings;
   this.students=students;this.scales=scales;this.bands=bands;this.periods=periods;this.audit=audit;
+ }
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setGovernanceDependencies(com.server.TIMS.governance.application.OrganisationalScopeService scopeService,
+                                       com.server.TIMS.academic.repository.ProgrammeRepository programmes){
+  this.scopeService=scopeService;this.programmes=programmes;
  }
  @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
   UUID institution=TenantContext.requireInstitutionId();
@@ -62,6 +69,11 @@ public class ExaminationService {
   UUID institution=TenantContext.requireInstitutionId();
   AssessmentComponent component=components.findByIdAndInstitutionIdForUpdate(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
   if(component.getStatus()!=AssessmentStatus.DRAFT)throw new IllegalArgumentException("Marks can only be entered for draft assessment components");
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(component.getOfferingId(),institution).orElse(null);
+  UUID actor=actorId();
+  if(offering!=null&&actor!=null&&offering.getAssignedStaffId()!=null&&!offering.getAssignedStaffId().equals(actor)&&!hasExamOversightAuthority()){
+   throw new org.springframework.security.access.AccessDeniedException("Lecturers can only enter marks for their assigned course offerings");
+  }
   if(request.score().compareTo(BigDecimal.ZERO)<0||request.score().compareTo(component.getMaximumScore())>0)throw new IllegalArgumentException("Mark is outside the component maximum");
   students.findByIdAndInstitutionId(request.studentId(),institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
   AssessmentMark row=marks.findByInstitutionIdAndComponentIdAndStudentIdForUpdate(institution,componentId,request.studentId()).orElse(null);
@@ -112,6 +124,45 @@ public class ExaminationService {
   if(row!=null){throw new IllegalArgumentException("A course result already exists; use the correction workflow");}
   row=new CourseResult(request.offeringId(),request.studentId(),scale.getId(),total,band.getGrade(),band.getGradePoints(),band.isPassGrade());row.assignInstitutionId(institution);results.save(row);
   audit.record(null,"CALCULATE","COURSE_RESULT",row.getId().toString(),"Course result calculated using grading scale "+scale.getCode());return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse submitResult(UUID id){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  row.submit();
+  audit.record(actorId(),"SUBMIT_RESULT","COURSE_RESULT",id.toString(),"Course result submitted for HOD verification");
+  return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse hodVerify(UUID id,ExaminationDtos.ApprovalDecision decision){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  assertOfferingUnitScope(row.getOfferingId(),institution);
+  row.hodVerify(actorId(),decision.note().trim());
+  audit.record(actorId(),"HOD_VERIFY","COURSE_RESULT",id.toString(),"Course result verified by HOD: "+decision.note().trim());
+  return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse returnForCorrection(UUID id,ExaminationDtos.ApprovalDecision decision){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  assertOfferingUnitScope(row.getOfferingId(),institution);
+  row.returnForCorrection(actorId(),decision.note().trim());
+  audit.record(actorId(),"RETURN_FOR_CORRECTION","COURSE_RESULT",id.toString(),"Course result returned for correction: "+decision.note().trim());
+  return result(row);
+ }
+ @Transactional public ExaminationDtos.ResultResponse deanReview(UUID id,ExaminationDtos.ApprovalDecision decision){
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  assertOfferingUnitScope(row.getOfferingId(),institution);
+  row.deanReview(actorId(),decision.note().trim());
+  audit.record(actorId(),"DEAN_REVIEW","COURSE_RESULT",id.toString(),"Course result reviewed by Dean: "+decision.note().trim());
+  return result(row);
+ }
+ private void assertOfferingUnitScope(UUID offeringId,UUID institution){
+  if(scopeService==null||programmes==null)return;
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(offeringId,institution).orElse(null);
+  if(offering==null)return;
+  programmes.findByIdAndInstitutionId(offering.getProgrammeId(),institution)
+   .ifPresent(prog->scopeService.assertCanAccessUnit(prog.getDepartmentId()));
+ }
+ private boolean hasExamOversightAuthority(){
+  var auth=SecurityContextHolder.getContext().getAuthentication();
+  if(auth==null)return false;
+  return auth.getAuthorities().stream().anyMatch(a->Set.of("examinations:moderate","examinations:approve","administration:manage","ROLE_SUPER_ADMINISTRATOR").contains(a.getAuthority()));
  }
  @Transactional public ExaminationDtos.ResultResponse moderate(UUID id,ExaminationDtos.ModerationDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);

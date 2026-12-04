@@ -71,6 +71,7 @@ import { LiveStudentDirectory } from './components/LiveStudentDirectory'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
+import { AcademicGovernance } from './components/AcademicGovernance'
 import { AuditLogPage } from './components/AuditLogPage'
 import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
 import { SecurityOperationsPage } from './components/SecurityOperationsPage'
@@ -619,6 +620,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/welfare/*" element={<WelfareManagement />} />
     <Route path="/graduation/*" element={<GraduationManagement />} />
     <Route path="/quality/*" element={<QualityManagement />} />
+    <Route path="/governance/*" element={<AcademicGovernance />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
       ? <OfficialDocumentTemplates />

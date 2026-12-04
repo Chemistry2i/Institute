@@ -112,6 +112,11 @@ export type Permission =
   | 'settings.manage'
   | 'operations:read'
   | 'operations:write'
+  | 'governance.view'
+  | 'governance.manage'
+  | 'governance.approve'
+  | 'dean.dashboard'
+  | 'hod.dashboard'
 
 export type RoleName =
   | 'Super Administrator'
@@ -147,6 +152,14 @@ export type RoleName =
   | 'Learning Coordinator'
   | 'Lecturer'
   | 'Class Tutor'
+  | 'Dean of Faculty / School'
+  | 'Head of Department'
+  | 'Deputy Dean'
+  | 'Course Coordinator'
+  | 'Academic Advisor'
+  | 'Research Coordinator'
+  | 'Departmental Administrator'
+  | 'Faculty / School Administrator'
   | 'Student'
   | 'Parent / Sponsor'
 
@@ -241,6 +254,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Graduation & alumni', href: '/graduation', icon: GraduationCap, permission: 'graduation.view' },
   { label: 'Communications', href: '/communications', icon: ClipboardList, permission: 'communications.view' },
   { label: 'Quality assurance', href: '/quality', icon: ChartNoAxesCombined, permission: 'quality.view' },
+  { label: 'Academic governance', href: '/governance', icon: ShieldCheck, permission: 'governance.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
 ]
@@ -491,7 +505,64 @@ export const roles: RoleTemplate[] = [
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
         'documents:read', 'documents:write', 'documents:approve',
         'communications.read', 'communications.write', 'communications.approve', 'administration.read', 'accommodation.write', 'accommodation.manage',
-        'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets'),
+        'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets',
+        'governance.view', 'governance.manage', 'governance.approve', 'dean.dashboard', 'hod.dashboard'),
+  },
+  {
+    name: 'Dean of Faculty / School',
+    shortName: 'DN',
+    description: 'School/Faculty academic oversight, department performance, accreditation, and approvals.',
+    color: '#174A84',
+    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.approve', 'academics.view', 'students.view', 'staff.view', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
+  },
+  {
+    name: 'Head of Department',
+    shortName: 'HD',
+    description: 'Departmental teaching coordination, course coverage, advising, and results verification.',
+    color: '#0F766E',
+    permissions: ['dashboard.view', 'hod.dashboard', 'governance.view', 'governance.manage', 'governance.approve', 'academics.view', 'students.view', 'staff.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
+  },
+  {
+    name: 'Deputy Dean',
+    shortName: 'DD',
+    description: 'Assists the Dean and acts under delegated School-level authority.',
+    color: '#1D4ED8',
+    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'academics.view', 'examinations.view', 'reports.view'],
+  },
+  {
+    name: 'Course Coordinator',
+    shortName: 'CC',
+    description: 'Coordinates delivery, syllabus coverage, and assessments for assigned course units.',
+    color: '#0369A1',
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'timetabling.view', 'examinations.view'],
+  },
+  {
+    name: 'Academic Advisor',
+    shortName: 'AA',
+    description: 'Guides students on progression, retakes, probation, and academic appeals.',
+    color: '#7C3AED',
+    permissions: ['dashboard.view', 'governance.view', 'students.view', 'registration.view', 'examinations.view'],
+  },
+  {
+    name: 'Research Coordinator',
+    shortName: 'RC',
+    description: 'Coordinates departmental and School research projects, publications, and defences.',
+    color: '#0D9488',
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'internship.view', 'internship.review'],
+  },
+  {
+    name: 'Departmental Administrator',
+    shortName: 'DA',
+    description: 'Supports departmental timetabling, meetings, and operational records.',
+    color: '#475569',
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'timetabling.view', 'registration.view'],
+  },
+  {
+    name: 'Faculty / School Administrator',
+    shortName: 'FA',
+    description: 'Supports Faculty/School administration, accreditation, and reporting.',
+    color: '#334155',
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'academics.view', 'quality.view', 'reports.view'],
   },
   {
     name: 'ICT Administrator',

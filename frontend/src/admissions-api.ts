@@ -3112,6 +3112,329 @@ export const admissionsApi = {
   verifyMyIssuedDocument(id: string) {
     return request<ApiDocumentVerification>(`/students/me/issued-documents/${encodeURIComponent(id)}/verify`)
   },
+  governanceScope() {
+    return request<ApiGovernanceScope>('/governance/scope')
+  },
+  deanDashboard(unitId?: string) {
+    const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
+    return request<ApiDeanDashboard>(`/governance/dean-dashboard${q}`)
+  },
+  hodDashboard(unitId?: string) {
+    const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
+    return request<ApiHodDashboard>(`/governance/hod-dashboard${q}`)
+  },
+  governanceReportingLines() {
+    return request<ApiReportingRelationship[]>('/governance/reporting-lines')
+  },
+  createGovernanceReportingLine(payload: {
+    subordinateAccountId: string; supervisorAccountId: string; academicUnitId?: string
+    relationshipType: string; startsOn: string; endsOn?: string; notes?: string
+  }) {
+    return request<ApiReportingRelationship>('/governance/reporting-lines', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  governanceDelegations() {
+    return request<ApiAuthorityDelegation[]>('/governance/delegations')
+  },
+  createGovernanceDelegation(payload: {
+    delegateAccountId: string; academicUnitId?: string; scopeType: string
+    permissions: string[]; reason: string; startsOn: string; endsOn: string
+  }) {
+    return request<ApiAuthorityDelegation>('/governance/delegations', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  revokeGovernanceDelegation(id: string) {
+    return request<ApiAuthorityDelegation>(`/governance/delegations/${encodeURIComponent(id)}/revoke`, { method: 'POST' })
+  },
+  approvalWorkflows() {
+    return request<ApiApprovalWorkflow[]>('/governance/approvals/workflows')
+  },
+  createApprovalWorkflow(payload: {
+    code: string; name: string; moduleKey: string; scopeLevel: string; sequential: boolean
+    steps: Array<{ stepOrder: number; stepName: string; approverRole: string; requiredPermission?: string; allowReturn: boolean; allowDelegate: boolean; slaHours?: number }>
+  }) {
+    return request<ApiApprovalWorkflow>('/governance/approvals/workflows', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  approvalInstances(status?: string) {
+    const q = status ? `?status=${encodeURIComponent(status)}` : ''
+    return request<ApiApprovalInstance[]>(`/governance/approvals/instances${q}`)
+  },
+  submitApprovalInstance(payload: {
+    workflowCode: string; entityType: string; entityId: string; academicUnitId?: string; title: string; summary?: string
+  }) {
+    return request<ApiApprovalInstance>('/governance/approvals/instances', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  decideApprovalInstance(id: string, decision: 'APPROVE' | 'REJECT' | 'RETURN', comment: string) {
+    return request<ApiApprovalInstance>(`/governance/approvals/instances/${encodeURIComponent(id)}/decision`, {
+      method: 'POST', body: JSON.stringify({ decision, comment }),
+    })
+  },
+  courseCoverage(unitId?: string) {
+    const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
+    return request<ApiCourseCoverageRecord[]>(`/governance/course-coverage${q}`)
+  },
+  createCourseCoverage(payload: {
+    offeringId: string; academicUnitId?: string; lecturerAccountId?: string
+    topicTitle: string; plannedDate: string; notes?: string
+  }) {
+    return request<ApiCourseCoverageRecord>('/governance/course-coverage', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateCourseCoverage(id: string, payload: { status: string; actualDate?: string; delayReason?: string; notes?: string }) {
+    return request<ApiCourseCoverageRecord>(`/governance/course-coverage/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    })
+  },
+  governanceMeetings(unitId?: string) {
+    const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
+    return request<ApiGovernanceMeeting[]>(`/governance/meetings${q}`)
+  },
+  createGovernanceMeeting(payload: {
+    academicUnitId: string; scopeLevel: string; title: string; scheduledAt: string; location?: string; agenda?: string
+  }) {
+    return request<ApiGovernanceMeeting>('/governance/meetings', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  recordGovernanceMinutes(id: string, payload: { minutes: string; attendanceSummary?: string; status: string }) {
+    return request<ApiGovernanceMeeting>(`/governance/meetings/${encodeURIComponent(id)}/minutes`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    })
+  },
+  addGovernanceResolution(meetingId: string, payload: {
+    resolutionNumber: string; title: string; description?: string; assignedToAccountId?: string; dueOn?: string
+  }) {
+    return request<ApiGovernanceResolution>(`/governance/meetings/${encodeURIComponent(meetingId)}/resolutions`, {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  updateGovernanceResolutionStatus(id: string, status: string) {
+    return request<ApiGovernanceResolution>(`/governance/resolutions/${encodeURIComponent(id)}/status?status=${encodeURIComponent(status)}`, {
+      method: 'PATCH',
+    })
+  },
+  academicWorkPlans() {
+    return request<ApiAcademicWorkPlan[]>('/governance/work-plans')
+  },
+  createAcademicWorkPlan(payload: { academicUnitId: string; academicPeriodId?: string; planType: string; title: string; objectives: string }) {
+    return request<ApiAcademicWorkPlan>('/governance/work-plans', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  programmeAccreditations() {
+    return request<ApiProgrammeAccreditation[]>('/governance/accreditations')
+  },
+  createProgrammeAccreditation(payload: {
+    programmeId: string; academicUnitId?: string; accreditingBody: string; referenceNumber?: string
+    status: string; accreditedOn?: string; expiresOn?: string; nextReviewOn?: string; notes?: string
+  }) {
+    return request<ApiProgrammeAccreditation>('/governance/accreditations', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  staffDevelopmentRecords() {
+    return request<ApiStaffDevelopmentRecord[]>('/governance/staff-development')
+  },
+  createStaffDevelopmentRecord(payload: {
+    accountId: string; academicUnitId?: string; recordType: string; title: string
+    providerOrInstitution?: string; status: string; startsOn?: string; completedOn?: string; notes?: string
+  }) {
+    return request<ApiStaffDevelopmentRecord>('/governance/staff-development', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  unitResourceRequests() {
+    return request<ApiUnitResourceRequest[]>('/governance/resource-requests')
+  },
+  createUnitResourceRequest(payload: {
+    academicUnitId: string; requestType: string; title: string; justification: string
+    estimatedAmount?: number; currency?: string; priority: string
+  }) {
+    return request<ApiUnitResourceRequest>('/governance/resource-requests', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  transitionUnitResourceRequest(id: string, status: string) {
+    return request<ApiUnitResourceRequest>(`/governance/resource-requests/${encodeURIComponent(id)}/status?status=${encodeURIComponent(status)}`, {
+      method: 'PATCH',
+    })
+  },
+  academicRisks() {
+    return request<ApiAcademicRisk[]>('/governance/risks')
+  },
+  createAcademicRisk(payload: {
+    academicUnitId: string; title: string; category: string; severity: string
+    mitigationPlan: string; ownerAccountId?: string; identifiedOn: string
+  }) {
+    return request<ApiAcademicRisk>('/governance/risks', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  notifyDelayedCourseCoverage() {
+    return request<{ flaggedCount: number }>('/governance/course-coverage/notify-delayed', { method: 'POST' })
+  },
+  academicPartnerships() {
+    return request<ApiAcademicPartnership[]>('/governance/partnerships')
+  },
+  createAcademicPartnership(payload: {
+    academicUnitId: string; partnerName: string; partnershipType: string; scopeSummary: string; startsOn: string; endsOn?: string
+  }) {
+    return request<ApiAcademicPartnership>('/governance/partnerships', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  researchPublications() {
+    return request<ApiResearchPublication[]>('/governance/publications')
+  },
+  createResearchPublication(payload: {
+    academicUnitId: string; leadAccountId: string; title: string; publicationVenue: string; publicationYear: number; doiOrIsbn?: string
+  }) {
+    return request<ApiResearchPublication>('/governance/publications', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  researchFundingRequests() {
+    return request<ApiResearchFundingRequest[]>('/governance/research-funding')
+  },
+  createResearchFundingRequest(payload: {
+    academicUnitId: string; projectTitle: string; funderName: string; requestedAmount: number; currency: string; submittedOn: string
+  }) {
+    return request<ApiResearchFundingRequest>('/governance/research-funding', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  academicAdvisingCases() {
+    return request<ApiAcademicAdvisingCase[]>('/governance/advising-cases')
+  },
+  createAcademicAdvisingCase(payload: {
+    studentId: string; academicUnitId: string; advisorAccountId?: string; caseType: string; summary: string; recommendation?: string
+  }) {
+    return request<ApiAcademicAdvisingCase>('/governance/advising-cases', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateAcademicAdvisingCaseStatus(id: string, status: string, recommendation?: string) {
+    const params = new URLSearchParams({ status })
+    if (recommendation) params.set('recommendation', recommendation)
+    return request<ApiAcademicAdvisingCase>(`/governance/advising-cases/${encodeURIComponent(id)}/status?${params}`, { method: 'PATCH' })
+  },
+  projectDefences() {
+    return request<ApiProjectDefenceSchedule[]>('/governance/project-defences')
+  },
+  createProjectDefence(payload: {
+    researchProjectId: string; academicUnitId: string; scheduledAt: string; venue: string; panelChair?: string
+  }) {
+    return request<ApiProjectDefenceSchedule>('/governance/project-defences', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitCourseResult(id: string) {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/submit`, { method: 'POST' })
+  },
+  hodVerifyCourseResult(id: string, note: string) {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/hod-verify`, {
+      method: 'POST', body: JSON.stringify({ note }),
+    })
+  },
+  returnCourseResultForCorrection(id: string, note: string) {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/return`, {
+      method: 'POST', body: JSON.stringify({ note }),
+    })
+  },
+  deanReviewCourseResult(id: string, note: string) {
+    return request<ApiCourseResult>(`/examinations/results/${encodeURIComponent(id)}/dean-review`, {
+      method: 'POST', body: JSON.stringify({ note }),
+    })
+  },
+}
+
+export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
+export type ApiGovernanceScope = {
+  accountId: string; unrestricted: boolean
+  accessibleUnits: ApiGovernanceUnitOption[]; deanUnits: ApiGovernanceUnitOption[]
+  hodUnits: ApiGovernanceUnitOption[]; delegatedPermissions: string[]
+}
+export type ApiDepartmentComparisonRow = {
+  departmentId: string; code: string; name: string; staffCount: number; studentCount: number
+  programmeCount: number; offeringCount: number; pendingResultsCount: number
+  coverageRatePercent: number; openResourceRequests: number
+}
+export type ApiWorkloadAlertRow = {
+  accountId: string; staffName: string; employeeNumber: string; unitName: string
+  plannedHours: number; activeOfferings: number; flag: string
+}
+export type ApiDeanDashboard = {
+  selectedUnitId: string | null; selectedUnitName: string; departmentCount: number
+  academicStaffCount: number; studentCount: number; programmeCount: number
+  pendingApprovalsCount: number; openResourceRequestsCount: number; expiringAccreditationsCount: number
+  departments: ApiDepartmentComparisonRow[]; workloadAlerts: ApiWorkloadAlertRow[]
+}
+export type ApiHodDashboard = {
+  selectedUnitId: string | null; selectedUnitName: string; studentCount: number; lecturerCount: number
+  offeringCount: number; pendingResultVerificationCount: number; returnedResultCount: number
+  openResourceRequestsCount: number; coverageRatePercent: number; lecturerWorkloads: ApiWorkloadAlertRow[]
+}
+export type ApiReportingRelationship = {
+  id: string; subordinateAccountId: string; subordinateName: string
+  supervisorAccountId: string; supervisorName: string; academicUnitId: string | null; unitName: string | null
+  relationshipType: string; startsOn: string; endsOn: string | null; active: boolean; notes: string | null
+}
+export type ApiAuthorityDelegation = {
+  id: string; delegatorAccountId: string; delegatorName: string; delegateAccountId: string; delegateName: string
+  academicUnitId: string | null; unitName: string | null; scopeType: string; permissions: string[]
+  reason: string; startsOn: string; endsOn: string; active: boolean; revokedAt: string | null
+}
+export type ApiApprovalWorkflowStep = {
+  id: string; stepOrder: number; stepName: string; approverRole: string
+  requiredPermission: string | null; allowReturn: boolean; allowDelegate: boolean; slaHours: number | null
+}
+export type ApiApprovalWorkflow = {
+  id: string; code: string; name: string; moduleKey: string; scopeLevel: string
+  sequential: boolean; active: boolean; steps: ApiApprovalWorkflowStep[]
+}
+export type ApiApprovalAction = {
+  id: string; stepOrder: number; actorUserId: string; actorName: string; decision: string; comment: string; actedAt: string
+}
+export type ApiApprovalInstance = {
+  id: string; workflowId: string; workflowCode: string; workflowName: string
+  entityType: string; entityId: string; academicUnitId: string | null; unitName: string | null
+  title: string; summary: string | null; requestedBy: string; requesterName: string
+  currentStepOrder: number; currentStepName: string; status: string
+  createdAt: string; updatedAt: string; actions: ApiApprovalAction[]
+}
+export type ApiCourseCoverageRecord = {
+  id: string; offeringId: string; offeringLabel: string; academicUnitId: string | null; unitName: string | null
+  lecturerAccountId: string | null; lecturerName: string | null; topicTitle: string
+  plannedDate: string; actualDate: string | null; status: string; delayReason: string | null; notes: string | null; updatedAt: string
+}
+export type ApiGovernanceResolution = {
+  id: string; meetingId: string; resolutionNumber: string; title: string; description: string | null
+  assignedToAccountId: string | null; assigneeName: string | null; dueOn: string | null; status: string; completedAt: string | null
+}
+export type ApiGovernanceMeeting = {
+  id: string; academicUnitId: string; unitName: string; scopeLevel: string; title: string
+  scheduledAt: string; location: string | null; agenda: string | null; minutes: string | null
+  attendanceSummary: string | null; status: string; resolutions: ApiGovernanceResolution[]
+}
+export type ApiAcademicWorkPlan = {
+  id: string; academicUnitId: string; unitName: string; academicPeriodId: string | null
+  planType: string; title: string; objectives: string; status: string; createdAt: string
+}
+export type ApiProgrammeAccreditation = {
+  id: string; programmeId: string; programmeLabel: string; academicUnitId: string | null; unitName: string | null
+  accreditingBody: string; referenceNumber: string | null; status: string
+  accreditedOn: string | null; expiresOn: string | null; nextReviewOn: string | null; notes: string | null
+}
+export type ApiStaffDevelopmentRecord = {
+  id: string; accountId: string; staffName: string; academicUnitId: string | null; unitName: string | null
+  recordType: string; title: string; providerOrInstitution: string | null; status: string
+  startsOn: string | null; completedOn: string | null; notes: string | null
+}
+export type ApiUnitResourceRequest = {
+  id: string; academicUnitId: string; unitName: string; requestType: string; title: string; justification: string
+  estimatedAmount: number | null; currency: string | null; priority: string; status: string
+  requestedBy: string; requesterName: string; createdAt: string
+}
+export type ApiAcademicRisk = {
+  id: string; academicUnitId: string; unitName: string; title: string; category: string
+  severity: string; mitigationPlan: string; ownerAccountId: string | null; ownerName: string | null
+  status: string; identifiedOn: string
+}
+export type ApiAcademicPartnership = {
+  id: string; academicUnitId: string; unitName: string; partnerName: string; partnershipType: string
+  scopeSummary: string; startsOn: string; endsOn: string | null; status: string
+}
+export type ApiResearchPublication = {
+  id: string; academicUnitId: string; unitName: string; leadAccountId: string; leadName: string
+  title: string; publicationVenue: string; publicationYear: number; doiOrIsbn: string | null; status: string
+}
+export type ApiResearchFundingRequest = {
+  id: string; academicUnitId: string; unitName: string; applicantAccountId: string; applicantName: string
+  projectTitle: string; funderName: string; requestedAmount: number; currency: string; status: string; submittedOn: string
+}
+export type ApiAcademicAdvisingCase = {
+  id: string; studentId: string; studentLabel: string; academicUnitId: string; unitName: string
+  advisorAccountId: string | null; advisorName: string | null; caseType: string; summary: string
+  recommendation: string | null; status: string; createdAt: string
+}
+export type ApiProjectDefenceSchedule = {
+  id: string; researchProjectId: string; academicUnitId: string; unitName: string
+  scheduledAt: string; venue: string; panelChair: string | null; outcome: string | null; status: string
 }
 
 export function saveStaffToken(token: string, remember = true) {

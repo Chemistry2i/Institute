@@ -34,13 +34,34 @@ public class CourseResult extends InstitutionScopedEntity {
     public UUID getModeratedBy(){return moderatedBy;} public LocalDateTime getModeratedAt(){return moderatedAt;}
     public Boolean getModerationApproved(){return moderationApproved;} public String getModerationNote(){return moderationNote;}
     public UUID getApprovedBy(){return approvedBy;} public LocalDateTime getApprovedAt(){return approvedAt;} public String getApprovalNote(){return approvalNote;}
+    public void submit(){
+        if(status!=ResultStatus.DRAFT&&status!=ResultStatus.RETURNED)throw new IllegalArgumentException("Only draft or returned results can be submitted");
+        status=ResultStatus.SUBMITTED;
+    }
+    public void hodVerify(UUID reviewer,String note){
+        if(status!=ResultStatus.DRAFT&&status!=ResultStatus.SUBMITTED)throw new IllegalArgumentException("Only draft or submitted results can be HOD-verified");
+        moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=true;moderationNote=note;
+        status=ResultStatus.HOD_VERIFIED;
+    }
+    public void returnForCorrection(UUID reviewer,String note){
+        if(status!=ResultStatus.SUBMITTED&&status!=ResultStatus.HOD_VERIFIED&&status!=ResultStatus.MODERATED&&status!=ResultStatus.DEAN_REVIEWED)
+            throw new IllegalArgumentException("Only submitted or under-review results can be returned for correction");
+        moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=false;moderationNote=note;
+        status=ResultStatus.RETURNED;
+    }
+    public void deanReview(UUID reviewer,String note){
+        if(status!=ResultStatus.HOD_VERIFIED&&status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only HOD-verified or moderated results can be reviewed by the Dean");
+        moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=true;moderationNote=note;
+        status=ResultStatus.DEAN_REVIEWED;
+    }
     public void moderate(UUID reviewer,String note,boolean approved){
-        if(status!=ResultStatus.DRAFT)throw new IllegalArgumentException("Only draft results can be moderated");
+        if(status!=ResultStatus.DRAFT&&status!=ResultStatus.SUBMITTED&&status!=ResultStatus.HOD_VERIFIED)throw new IllegalArgumentException("Only draft, submitted, or HOD-verified results can be moderated");
         moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=approved;moderationNote=note;
-        if(approved)status=ResultStatus.MODERATED;
+        status=approved?ResultStatus.MODERATED:ResultStatus.RETURNED;
     }
     public void approve(UUID reviewer,String note){
-        if(status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only moderated results can be approved");
+        if(status!=ResultStatus.MODERATED&&status!=ResultStatus.HOD_VERIFIED&&status!=ResultStatus.DEAN_REVIEWED)
+            throw new IllegalArgumentException("Only moderated, HOD-verified, or Dean-reviewed results can be approved");
         status=ResultStatus.APPROVED;approvedBy=reviewer;approvedAt=LocalDateTime.now();approvalNote=note;
     }
     public void publish(){if(status!=ResultStatus.APPROVED)throw new IllegalArgumentException("Only approved results can be published");status=ResultStatus.PUBLISHED;publishedAt=LocalDateTime.now();}
