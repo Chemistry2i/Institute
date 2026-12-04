@@ -41,6 +41,19 @@ public class InstitutionController {
         return institutionService.current();
     }
 
+    @GetMapping("/current/appearance")
+    @PreAuthorize("hasAuthority('institution:read')")
+    public InstitutionDtos.AppearanceResponse currentAppearance() {
+        return institutionService.currentAppearance();
+    }
+
+    @PutMapping("/current/appearance")
+    @PreAuthorize("hasAuthority('institution:write')")
+    public InstitutionDtos.AppearanceResponse updateCurrentAppearance(
+            @Valid @RequestBody InstitutionDtos.AppearanceRequest request) {
+        return institutionService.updateCurrentAppearance(request);
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('institution:write')")
     public InstitutionDtos.Response update(@PathVariable UUID id, @Valid @RequestBody InstitutionDtos.UpdateRequest request) {

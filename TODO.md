@@ -16,7 +16,7 @@ This tracker follows the page-by-page audit. Mark work complete only after the r
 - [ ] Standardize search, filters, sorting, server pagination, page-size selection, total/matching counts, empty states, and filtered-export scope across live lists.
 - [ ] Admissions: make controls and counts consistent across intake planning, application review, offers, clearance, and matriculation.
 - [x] Students: add server-side programme, campus, and admission-year filters to the live directory.
-- [ ] Academic structure: add list controls and replace comma-separated IDs/text input with searchable selectors in curricula and grading.
+- [x] Academic structure: add list controls and replace comma-separated IDs/text input with searchable selectors in curricula and grading.
 - [ ] Registration, attendance, timetable, and examinations: add workflow-specific filters, counts, pagination, and actionable queue views.
 - [ ] Finance: add search, status/date/currency filters, counts, sorting, and pagination to invoices, payments, allocations, adjustments, refunds, and reconciliation.
 - [ ] Library: complete reservation/loan queue controls and keep catalogue, circulation, and clearance controls consistent.
@@ -46,3 +46,4 @@ This tracker follows the page-by-page audit. Mark work complete only after the r
 - [x] P1 Students — Add tenant-safe server-side programme, campus, and admission-year filters.
 - [x] P0.4 — Replace manual UUID fields with searchable student/entity selectors, searchable curriculum course selection, and finance-authorized tenant-scoped lookup APIs.
 - [x] P0.5 — Capture required moderation/correction/attendance/finance decision reasons, authenticated reviewer IDs, timestamps, outcomes, persisted history, and next-step messaging.
+- [x] P1 Academic structure — Add search, status filters, matching/total counts, and configurable pagination for campuses, curricula, and grading scales; curriculum course units use searchable selection.

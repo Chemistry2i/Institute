@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
+import { CalendarDays, MapPin, UserRound } from 'lucide-react'
 import { admissionsApi, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
 import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { ModalShell } from './ModuleWorkspace'
 
 export function LiveTimetabling({ path }: { path: string }) {
   const page = path.split('/').pop()
@@ -22,6 +24,7 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [correctionDecisionNote, setCorrectionDecisionNote] = useState('')
   const [staff, setStaff] = useState<Awaited<ReturnType<typeof admissionsApi.staff>>['content']>([])
+  const [dialog, setDialog] = useState<'room' | 'session' | 'lecturer' | null>(null)
 
   useEffect(() => {
     let active = true
@@ -83,11 +86,13 @@ export function LiveTimetabling({ path }: { path: string }) {
 
   const createRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     try {
       await admissionsApi.createTeachingRoom({ code: String(form.get('code')).trim(), name: String(form.get('name')).trim(), location: String(form.get('location')).trim(), capacity: Number(form.get('capacity')), active: true })
       toast.success('Room created')
-      ;(event.currentTarget as HTMLFormElement).reset()
+      formElement.reset()
+      setDialog(null)
       setRefreshKey((value) => value + 1)
     } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Room could not be created') }
   }
@@ -98,51 +103,64 @@ export function LiveTimetabling({ path }: { path: string }) {
     try {
       await admissionsApi.createTeachingSession({ offeringId: String(form.get('offeringId')), roomId: String(form.get('roomId')), lecturerId: String(form.get('lecturerId')).trim() || undefined, sessionDate: String(form.get('sessionDate')), startsAt: String(form.get('startsAt')), endsAt: String(form.get('endsAt')), sessionType: String(form.get('sessionType')) as ApiTeachingSession['sessionType'] })
       toast.success('Teaching session scheduled')
+      setDialog(null)
       setRefreshKey((value) => value + 1)
     } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Session could not be scheduled') }
+  }
+
+  const assignLecturer = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.assignLecturer(String(form.get('offeringId')), String(form.get('staffAccountId')))
+      toast.success('Lecturer assigned')
+      setDialog(null)
+      setRefreshKey((value) => value + 1)
+    } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Lecturer could not be assigned') }
   }
 
   if (error) return <ErrorState title="Timetabling unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
     <h2>{isVenues ? 'Rooms & venues' : isSchedules ? 'Weekly schedules' : isLecturerAllocation ? 'Lecturer allocation' : 'Conflict resolution'}</h2>
-    {isVenues && <Card className="live-form-card"><form onSubmit={createRoom}><div className="live-form-heading"><strong>Add room</strong></div><div className="live-form-grid">
-      <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
-      <label className="live-field"><span>Name</span><input name="name" required maxLength={150} /></label>
-      <label className="live-field"><span>Location</span><input name="location" maxLength={200} /></label>
-      <label className="live-field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
-    </div><Button type="submit">Create room</Button></form></Card>
+    {isVenues && <>
+      <Button onClick={() => setDialog('room')}><MapPin size={14} /> Add room</Button>
+      {dialog === 'room' && <ModalShell title="Add teaching room" description="Add a venue with a code, location, and seating capacity." icon={<MapPin size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-room-form">Create room</Button></>}>
+        <form id="create-room-form" onSubmit={createRoom}><div className="live-form-grid">
+          <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
+          <label className="live-field"><span>Name</span><input name="name" required maxLength={150} /></label>
+          <label className="live-field"><span>Location</span><input name="location" maxLength={200} /></label>
+          <label className="live-field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
+        </div></form>
+      </ModalShell>}
+    </>
     }
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading teaching operations" /> : <>
       {isVenues && <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Room</th><th>Location</th><th>Capacity</th><th>Status</th></tr></thead><tbody>{rooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms configured." /> : rooms.map((room) => <tr key={room.id}><td><strong>{room.name}</strong><small>{room.code}</small></td><td>{room.location ?? '—'}</td><td>{room.capacity}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div></Card>}
-      {(isSchedules || isConflicts) && <Card className="live-form-card"><form onSubmit={createSession}><div className="live-form-heading"><strong>{isConflicts ? 'Schedule around conflicts' : 'Schedule teaching session'}</strong></div><div className="live-form-grid">
-        <EntitySearchSelect label="Offering" name="offeringId" options={offeringOptions} required />
-        <EntitySearchSelect label="Room" name="roomId" options={rooms.filter((row) => row.active).map((row) => ({ value: row.id, label: `${row.name} (${row.code})`, detail: `${row.capacity} seats${row.location ? ` · ${row.location}` : ''}` }))} required />
-        <EntitySearchSelect label="Session lecturer (optional)" name="lecturerId" options={staff.map((row) => ({ value: row.id, label: `${row.firstName} ${row.lastName}`, detail: row.employeeNumber }))} placeholder="Search staff members" />
-        <label className="live-field"><span>Date</span><input name="sessionDate" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
-        <label className="live-field"><span>Starts</span><input name="startsAt" type="time" required /></label>
-        <label className="live-field"><span>Ends</span><input name="endsAt" type="time" required /></label>
-        <label className="live-field"><span>Type</span><select name="sessionType"><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="SEMINAR">Seminar</option></select></label>
-      </div><Button type="submit">Schedule session</Button></form></Card>
+      {(isSchedules || isConflicts) && <>
+        <Button onClick={() => setDialog('session')}><CalendarDays size={14} /> {isConflicts ? 'Schedule session' : 'Add session'}</Button>
+        {dialog === 'session' && <ModalShell title={isConflicts ? 'Schedule around conflicts' : 'Schedule teaching session'} description="Choose an offering, venue, date, and time. TIMS checks for room and lecturer conflicts when you submit." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-session-form">Schedule session</Button></>}>
+          <form id="create-session-form" onSubmit={createSession}><div className="live-form-grid">
+            <EntitySearchSelect label="Offering" name="offeringId" options={offeringOptions} required />
+            <EntitySearchSelect label="Room" name="roomId" options={rooms.filter((row) => row.active).map((row) => ({ value: row.id, label: `${row.name} (${row.code})`, detail: `${row.capacity} seats${row.location ? ` · ${row.location}` : ''}` }))} required />
+            <EntitySearchSelect label="Session lecturer (optional)" name="lecturerId" options={staff.map((row) => ({ value: row.id, label: `${row.firstName} ${row.lastName}`, detail: row.employeeNumber }))} placeholder="Search staff members" />
+            <label className="live-field"><span>Date</span><input name="sessionDate" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
+            <label className="live-field"><span>Starts</span><input name="startsAt" type="time" required /></label>
+            <label className="live-field"><span>Ends</span><input name="endsAt" type="time" required /></label>
+            <label className="live-field"><span>Type</span><select name="sessionType"><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="SEMINAR">Seminar</option></select></label>
+          </div></form>
+        </ModalShell>}
+      </>
       }
       {(isSchedules || isConflicts) && <Card className="live-table-card"><div className="live-form-heading"><strong>{isConflicts ? 'Sessions to review' : 'Sessions for'}</strong><input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="Session date" /></div>{isConflicts && <p>The server checks room and lecturer conflicts when a session is submitted. The current API does not expose a separate unresolved-conflicts queue.</p>}<div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Room</th><th>Time</th><th>Type</th><th>Status</th></tr></thead><tbody>{sessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions scheduled for this date." /> : sessions.map((row) => <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.offeringId)?.label ?? 'Offering'}</td><td>{rooms.find((room) => room.id === row.roomId)?.name ?? 'Room'}</td><td>{row.startsAt}–{row.endsAt}</td><td>{row.sessionType}</td><td><Badge tone={row.status === 'SCHEDULED' ? 'success' : 'neutral'}>{row.status}</Badge></td></tr>)}</tbody></table></div></Card>}
-      {isLecturerAllocation && <Card className="live-form-card">
-        <form onSubmit={async (event) => {
-          event.preventDefault()
-          const form = new FormData(event.currentTarget)
-          try {
-            await admissionsApi.assignLecturer(String(form.get('offeringId')), String(form.get('staffAccountId')))
-            toast.success('Lecturer assigned')
-            setRefreshKey((value) => value + 1)
-          } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Lecturer could not be assigned') }
-        }}>
-          <div className="live-form-heading"><strong>Assign lecturer to offering</strong></div>
-          <div className="live-form-grid">
+      {isLecturerAllocation && <>
+        <Button onClick={() => setDialog('lecturer')}><UserRound size={14} /> Assign lecturer</Button>
+        {dialog === 'lecturer' && <ModalShell title="Assign lecturer" description="Assign a staff member to a course offering for the active academic period." icon={<UserRound size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="assign-lecturer-form">Assign lecturer</Button></>}>
+          <form id="assign-lecturer-form" onSubmit={assignLecturer}><div className="live-form-grid">
             <EntitySearchSelect label="Offering" name="offeringId" options={offeringOptions} required />
             <EntitySearchSelect label="Staff member" name="staffAccountId" options={staff.map((row) => ({ value: row.id, label: `${row.firstName} ${row.lastName}`, detail: row.employeeNumber }))} required />
-          </div>
-          <Button type="submit">Assign lecturer</Button>
-        </form>
-      </Card>}
+          </div></form>
+        </ModalShell>}
+      </>}
       {isLecturerAllocation && <Card className="live-table-card"><div className="live-form-heading"><strong>Current offering assignments</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Programme</th><th>Cohort</th><th>Assigned staff</th><th>Status</th></tr></thead><tbody>{offerings.length === 0 ? <TableEmptyRow colSpan={5} message="No course offerings in the active academic period." /> : offerings.map((row) => {
         const assignedStaff = staff.find((member) => member.id === row.assignedStaffId)
         return <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.id)?.label ?? 'Course offering'}</td><td>{programmes.find((programme) => programme.id === row.programmeId)?.name ?? 'Programme'}</td><td>{row.cohort ?? '—'}</td><td>{assignedStaff ? `${assignedStaff.firstName} ${assignedStaff.lastName}` : row.assignedStaffId ? 'Assigned staff member' : 'Unassigned'}</td><td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>

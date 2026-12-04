@@ -11,6 +11,7 @@ import {
   type ApiAcademicUnit,
 } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { ModalShell } from './ModuleWorkspace'
 
 const academicTabs = [
   { label: 'Faculties & schools', href: '/academics/faculties', icon: Building2 },
@@ -88,6 +89,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [unitType, setUnitType] = useState<'FACULTY' | 'SCHOOL'>('FACULTY')
+  const [dialogOpen, setDialogOpen] = useState(false)
   const parents = units.filter((unit) => unit.active && (unit.type === 'FACULTY' || unit.type === 'SCHOOL'))
   const rows = kind === 'faculty'
     ? units.filter((unit) => unit.type === 'FACULTY' || unit.type === 'SCHOOL')
@@ -111,6 +113,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
       formElement.reset()
       setUnitType('FACULTY')
       toast.success(`${type === 'DEPARTMENT' ? 'Department' : type.toLowerCase()} created.`)
+      setDialogOpen(false)
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
@@ -126,9 +129,9 @@ function UnitPage({ kind, units, loading, onChanged }: {
   }
 
   return <>
-    <Card className="live-form-card">
-      <form onSubmit={submit}>
-        <div className="live-form-heading"><strong>Add {kind === 'department' ? 'department' : 'faculty or school'}</strong></div>
+    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
+    {dialogOpen && <ModalShell title={`Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description="Add an academic unit to the institution's organisational structure." icon={<Building2 size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={kind === 'department' && parents.length === 0}>Create unit</Button></>}>
+      <form id="create-academic-unit" onSubmit={submit}>
         <div className="live-form-grid">
           {kind === 'faculty' && <label className="live-field"><span>Unit type</span><select name="type" value={unitType} onChange={(event) => setUnitType(event.target.value as 'FACULTY' | 'SCHOOL')}><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option></select></label>}
           <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
@@ -136,10 +139,11 @@ function UnitPage({ kind, units, loading, onChanged }: {
           {kind === 'department' && <label className="live-field"><span>Faculty or school</span><select name="parentUnitId" required defaultValue=""><option value="" disabled>Select a parent unit</option>{parents.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
           {kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
         </div>
-        {error && <p className="live-form-error">{error}</p>}
-        <Button type="submit" loading={busy}><Plus size={14} /> Create unit</Button>
+        {kind === 'department' && parents.length === 0 && <p className="live-form-hint">Create an active faculty or school before adding a department.</p>}
+        {error && <p className="live-form-error" role="alert">{error}</p>}
       </form>
-    </Card>
+    </ModalShell>}
+    {error && !dialogOpen && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic units" /> :
       <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Unit</th><th>Type</th><th>Parent</th><th>Status</th><th>Action</th></tr></thead>
@@ -157,6 +161,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
   const departments = units.filter((unit) => unit.type === 'DEPARTMENT' && unit.active)
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -171,11 +176,14 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       })
       formElement.reset()
       toast.success('Programme created and assigned to its department.')
+      setDialogOpen(false)
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <>
-    <Card className="live-form-card"><form onSubmit={create}><div className="live-form-heading"><strong>Add programme</strong></div>
+    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>
+    {dialogOpen && <ModalShell title="Add programme" description="Create an academic programme and assign it to an active department." icon={<GraduationCap size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>Create programme</Button></>}>
+      <form id="create-academic-programme" onSubmit={create}>
       <div className="live-form-grid">
         <label className="live-field"><span>Programme code</span><input name="code" required maxLength={20} /></label>
         <label className="live-field"><span>Programme name</span><input name="name" required maxLength={150} /></label>
@@ -184,9 +192,8 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
         <label className="live-field"><span>Total credits</span><input name="totalCredits" type="number" min="1" required /></label>
       </div>
       {departments.length === 0 && <p className="live-form-hint">Create an active department before adding a programme.</p>}
-      {error && <p className="live-form-error">{error}</p>}
-      <Button type="submit" loading={busy} disabled={departments.length === 0}><Plus size={14} /> Create programme</Button>
-    </form></Card>
+      {error && <p className="live-form-error" role="alert">{error}</p>}
+    </form></ModalShell>}
     {loading ? <TableSkeleton rows={5} columns={6} label="Loading programmes" /> :
       <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Programme</th><th>Faculty</th><th>Department</th><th>Duration</th><th>Credits</th><th>Status</th></tr></thead>
@@ -232,6 +239,7 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
   const activeProgrammes = programmes.filter((programme) => programme.active)
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -245,12 +253,15 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
       })
       formElement.reset()
       toast.success('Course unit created.')
+      setDialogOpen(false)
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   const programmeName = (id: string) => programmes.find((programme) => programme.id === id)?.name ?? 'Unknown programme'
   return <>
-    <Card className="live-form-card"><form onSubmit={create}><div className="live-form-heading"><strong>Add course unit</strong></div>
+    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>
+    {dialogOpen && <ModalShell title="Add course unit" description="Create a course unit and connect it to an active programme." icon={<BookOpenText size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>Create course unit</Button></>}>
+      <form id="create-academic-course" onSubmit={create}>
       <div className="live-form-grid">
         <label className="live-field"><span>Course code</span><input name="code" required maxLength={20} /></label>
         <label className="live-field"><span>Course title</span><input name="title" required maxLength={150} /></label>
@@ -258,9 +269,8 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
         <label className="live-field"><span>Programme</span><select name="programmeId" required defaultValue=""><option value="" disabled>Select a programme</option>{activeProgrammes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
       </div>
       {activeProgrammes.length === 0 && <p className="live-form-hint">Create or activate a programme before adding course units.</p>}
-      {error && <p className="live-form-error">{error}</p>}
-      <Button type="submit" loading={busy} disabled={activeProgrammes.length === 0}><Plus size={14} /> Create course unit</Button>
-    </form></Card>
+      {error && <p className="live-form-error" role="alert">{error}</p>}
+    </form></ModalShell>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading course units" /> :
       <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Course unit</th><th>Programme</th><th>Credits</th><th>Status</th></tr></thead>
@@ -273,6 +283,7 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
 function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPeriod[]; loading: boolean; onChanged: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -287,6 +298,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       })
       formElement.reset()
       toast.success('Academic period created.')
+      setDialogOpen(false)
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
@@ -299,7 +311,9 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <>
-    <Card className="live-form-card"><form onSubmit={create}><div className="live-form-heading"><strong>Add academic period</strong></div>
+    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add academic period</Button>
+    {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
+      <form id="create-academic-period" onSubmit={create}>
       <div className="live-form-grid">
         <label className="live-field"><span>Academic year</span><input name="academicYear" required minLength={4} maxLength={9} placeholder="2025/2026" /></label>
         <label className="live-field"><span>Semester</span><select name="semester" defaultValue="SEMESTER_ONE"><option value="SEMESTER_ONE">Semester one</option><option value="SEMESTER_TWO">Semester two</option><option value="SUMMER">Summer</option></select></label>
@@ -307,9 +321,8 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
         <label className="live-field"><span>Ends on</span><input name="endsOn" type="date" required /></label>
       </div>
       <label className="live-checkbox"><input type="checkbox" name="active" defaultChecked /> Set this as the active academic period</label>
-      {error && <p className="live-form-error">{error}</p>}
-      <Button type="submit" loading={busy}><Plus size={14} /> Create period</Button>
-    </form></Card>
+      {error && <p className="live-form-error" role="alert">{error}</p>}
+    </form></ModalShell>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic periods" /> :
       <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Academic year</th><th>Semester</th><th>Dates</th><th>Status</th><th>Action</th></tr></thead>

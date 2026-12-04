@@ -352,7 +352,8 @@ function Shell() {
         danger: appearance.dangerColor,
         info: appearance.infoColor,
       })
-      setMode(appearance.mode)
+      const personalMode = localStorage.getItem('tims-mode-user-override')
+      setMode(personalMode === 'light' || personalMode === 'dark' ? personalMode : appearance.mode)
     }).catch((error: unknown) => {
       if (active) toast.error(error instanceof Error ? error.message : 'Institution appearance could not be loaded.')
     })
@@ -381,6 +382,15 @@ function Shell() {
     toast.success('You have been logged out successfully.')
     navigate('/login', { replace: true })
   }
+  const toggleThemeMode = () => {
+    const nextMode = mode === 'light' ? 'dark' : 'light'
+    try {
+      localStorage.setItem('tims-mode-user-override', nextMode)
+    } catch {
+      toast.error('Your theme choice could not be saved in this browser.')
+    }
+    setMode(nextMode)
+  }
 
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content">Skip to content</a>
@@ -398,7 +408,7 @@ function Shell() {
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           <HelpPopover />
           <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>
-          <button className="theme-toggle" aria-label="Toggle dark mode" onClick={() => setMode(mode === 'light' ? 'dark' : 'light')}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+          <button type="button" className="theme-toggle" aria-label="Toggle dark mode" onClick={toggleThemeMode}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
         </div>
       </header>

@@ -25,6 +25,16 @@ public final class InstitutionDtos {
                                 @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency) {}
     public record Response(UUID id, String name, String code, String timezone, String currency, boolean active,
                            String shortName, String location, String email, String phone, String address, String locale) {}
+    public record AppearanceRequest(
+            @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String primaryColor,
+            @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String secondaryColor,
+            @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String successColor,
+            @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String warningColor,
+            @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String dangerColor,
+            @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String infoColor,
+            @NotBlank @Pattern(regexp = "(?i)light|dark") String mode) {}
+    public record AppearanceResponse(String primaryColor, String secondaryColor, String successColor,
+                                     String warningColor, String dangerColor, String infoColor, String mode) {}
     public record CampusRequest(@NotBlank @Size(max = 24) String code,
                                 @NotBlank @Size(max = 150) String name,
                                 @Size(max = 200) String location,

@@ -63,6 +63,27 @@ public class InstitutionService {
             .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
     }
 
+    @Transactional(readOnly = true)
+    public InstitutionDtos.AppearanceResponse currentAppearance() {
+        Institution institution = institutions.findById(TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
+        return toAppearanceResponse(institution);
+    }
+
+    @Transactional
+    public InstitutionDtos.AppearanceResponse updateCurrentAppearance(InstitutionDtos.AppearanceRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Institution institution = institutions.findById(institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
+        institution.updateAppearance(request.primaryColor().toUpperCase(), request.secondaryColor().toUpperCase(),
+            request.successColor().toUpperCase(), request.warningColor().toUpperCase(),
+            request.dangerColor().toUpperCase(), request.infoColor().toUpperCase(),
+            request.mode().toLowerCase());
+        auditService.record(null, "UPDATE", "INSTITUTION_APPEARANCE", institutionId.toString(),
+            "Institution appearance settings updated");
+        return toAppearanceResponse(institution);
+    }
+
     private void requireCurrentInstitution(UUID id) {
         if (!TenantContext.requireInstitutionId().equals(id)) {
             throw new IllegalArgumentException("Institution not found");
@@ -74,6 +95,13 @@ public class InstitutionService {
             institution.getTimezone(), institution.getCurrency(), institution.isActive(),
             institution.getShortName(), institution.getLocation(), institution.getEmail(),
             institution.getPhone(), institution.getAddress(), institution.getLocale());
+    }
+
+    private InstitutionDtos.AppearanceResponse toAppearanceResponse(Institution institution) {
+        return new InstitutionDtos.AppearanceResponse(institution.getThemePrimaryColor(),
+            institution.getThemeSecondaryColor(), institution.getThemeSuccessColor(),
+            institution.getThemeWarningColor(), institution.getThemeDangerColor(),
+            institution.getThemeInfoColor(), institution.getThemeMode());
     }
 
     @Transactional(readOnly = true)

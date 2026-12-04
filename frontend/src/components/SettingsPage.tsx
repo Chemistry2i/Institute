@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction } from 'react'
-import { Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Building2, CalendarDays, CircleHelp, DatabaseBackup, FileCheck2, Mail, Moon, PlugZap, Settings2, ShieldCheck, SlidersHorizontal, Sun, UsersRound } from 'lucide-react'
-import Swal from 'sweetalert2'
+import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
+import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZap, Settings2, ShieldCheck, SlidersHorizontal, Sun, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useAppContext, defaultColors, type ThemeColors } from '../app-context'
-import { adminNavigationItems, institutionDefaults, navigationItems, roles, type Permission, type RoleName } from '../data'
-import { Badge, Button, Card, EmptyNotice, Skeleton } from './ui'
-import { admissionsApi, type MfaStatus, type TotpSetup } from '../admissions-api'
+import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
+import { institutionDefaults } from '../data'
+import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton } from './ui'
+import { admissionsApi, type ApiAcademicPeriod, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
 type SettingsWorkflow = (key: string, dirty: boolean) => void
@@ -194,7 +193,6 @@ function InstitutionIdentitySettings() {
     timezone: 'Africa/Kampala',
     locale: 'en-UG',
     currency: 'UGX',
-    logoDataUrl: '',
     campuses: [
       { id: 'main', code: 'MAIN', name: 'Main campus', location: 'Kampala', active: true },
       { id: 'east', code: 'EAST', name: 'East campus', location: 'Jinja', active: true },
@@ -244,17 +242,6 @@ function InstitutionIdentitySettings() {
     ...current,
     campuses: [...current.campuses, { id: `campus-${Date.now()}`, code: '', name: '', location: '', active: true }],
   }))
-  const [logoError, setLogoError] = useState('')
-  const replaceLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (file.size > 500_000) { setLogoError('Choose an image smaller than 500 KB.'); return }
-    const reader = new FileReader()
-    reader.onload = () => setDraft((current) => ({ ...current, logoDataUrl: String(reader.result ?? '') }))
-    reader.onerror = () => setLogoError('The selected logo could not be read.')
-    reader.readAsDataURL(file)
-    setLogoError('')
-  }
   const saveIdentity = () => void (async () => {
     const validation = (value: typeof draft) => {
     if (!value.name.trim() || !value.shortName.trim()) return 'Institution name and short name are required.'
@@ -305,9 +292,8 @@ function InstitutionIdentitySettings() {
     }
   })()
 
-  return <SettingsPanel eyebrow="Institution profile" title="Institution identity" description="Maintain the identity and contact details used across official views.">
-    <div className="identity-block"><div className="identity-logo">{draft.logoDataUrl ? <img src={draft.logoDataUrl} alt="Institution logo preview" /> : draft.shortName.slice(0, 1)}</div><div><strong>{draft.name}</strong><span>{institutionDefaults.type} · {draft.location}</span><small>{draft.address}</small></div><label className="settings-upload-button">Replace logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={replaceLogo} /></label></div>
-    {logoError && <div className="settings-form-message settings-form-error" role="alert">{logoError}</div>}
+  return <SettingsPanel eyebrow="Institution profile" title="Institution identity" description="Maintain the identity and contact details stored by the institution API.">
+    <div className="identity-block"><div className="identity-logo">{draft.shortName.slice(0, 1)}</div><div><strong>{draft.name}</strong><span>{institutionDefaults.type} · {draft.location}</span><small>{draft.address}</small></div></div>
     <div className="identity-fields">
       <label>Institution name<input value={draft.name} onChange={(event) => update('name', event.target.value)} /></label>
       <label>Short name<input value={draft.shortName} onChange={(event) => update('shortName', event.target.value)} /></label>
@@ -327,162 +313,182 @@ function InstitutionIdentitySettings() {
       <div><span>Campuses</span><strong>{draft.campuses.length}</strong></div>
       <div><span>Accreditation status</span><strong>{institutionDefaults.accreditation}</strong></div>
     </div>
+    <div className="settings-footnote"><CircleHelp size={15} /><span>Institution logo management is not yet available through the institution API; no browser-only upload is offered here.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={saveIdentity} onDiscard={discard}
-      saveLabel="Save institution details" savedMessage="Institution details saved to TIMS. The logo preview is stored in this browser only." />
+      saveLabel="Save institution details" savedMessage="Institution details and campus records saved to TIMS." />
   </SettingsPanel>
 }
 
 function AppearanceSettings() {
   const { colors, setColors, mode, setMode } = useAppContext()
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('appearance', { colors, mode })
+  const [draft, setDraft] = useState<{ colors: ThemeColors; mode: ThemeMode }>({ colors, mode })
+  const [savedValue, setSavedValue] = useState(draft)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(savedValue)
+  useEffect(() => {
+    let active = true
+    void admissionsApi.institutionAppearance().then((appearance) => {
+      if (!active) return
+      const value = { colors: appearanceColors(appearance), mode: appearance.mode }
+      setDraft(value)
+      setSavedValue(value)
+      setColors(value.colors)
+      const personalMode = localStorage.getItem('tims-mode-user-override')
+      setMode(personalMode === 'light' || personalMode === 'dark' ? personalMode : value.mode)
+      setLoadError(false)
+    }).catch((failure: unknown) => {
+      if (active) {
+        setError(failure instanceof Error ? failure.message : 'Institution appearance could not be loaded.')
+        setLoadError(true)
+      }
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [refreshKey, setColors, setMode])
   const updateColor = (key: keyof ThemeColors, value: string) => setDraft((current) => ({ ...current, colors: { ...current.colors, [key]: value } }))
-  const saveAppearance = () => void save(undefined, (value) => { setColors(value.colors); setMode(value.mode) })
-  const reset = async () => {
-    const result = await Swal.fire({ title: 'Reset theme colours?', text: 'This will restore the TIMS institutional palette.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Reset colours', cancelButtonText: 'Keep current', confirmButtonColor: '#174A84' })
-    if (result.isConfirmed) setDraft((current) => ({ ...current, colors: defaultColors }))
+  const saveAppearance = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      const appearance = await admissionsApi.updateInstitutionAppearance({
+        primaryColor: draft.colors.primary,
+        secondaryColor: draft.colors.secondary,
+        successColor: draft.colors.success,
+        warningColor: draft.colors.warning,
+        dangerColor: draft.colors.danger,
+        infoColor: draft.colors.info,
+        mode: draft.mode,
+      })
+      const saved = { colors: appearanceColors(appearance), mode: appearance.mode }
+      try {
+        localStorage.removeItem('tims-mode-user-override')
+      } catch {
+        toast.error('Institution appearance was saved, but the personal theme override could not be cleared.')
+      }
+      setSavedValue(saved)
+      setDraft(saved)
+      setColors(saved.colors)
+      setMode(saved.mode)
+      toast.success('Institution appearance saved.')
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Institution appearance could not be saved.')
+      setLoadError(false)
+    } finally {
+      setSaving(false)
+    }
   }
+  const discard = () => { setDraft(savedValue); setError('') }
 
   return <SettingsPanel eyebrow="Interface system" title="Theme & appearance" description="Set the visual language teams use throughout their workspace.">
     <div className="settings-theme-preview" aria-label="Current theme preview"><span className="theme-preview-primary" style={{ background: draft.colors.primary }} /><span className="theme-preview-secondary" style={{ background: draft.colors.secondary }} /><div><strong>Workspace preview</strong><small>Buttons, links, status accents, and KPI tones follow these tokens.</small></div></div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Color tokens</h3><p>Customize semantic colors without changing component code.</p></div><Badge tone="info">Admin only</Badge></div>
-      <div className="color-grid">{(Object.keys(draft.colors) as Array<keyof ThemeColors>).map((key) => <label className="color-field" key={key}><span><i className="color-swatch" style={{ background: draft.colors[key] }} />{key[0].toUpperCase() + key.slice(1)}</span><div className="color-input-wrap"><input type="color" value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} color`} /><input value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} hex value`} /></div></label>)}</div>
+      {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> : <div className="color-grid">{(Object.keys(draft.colors) as Array<keyof ThemeColors>).map((key) => <label className="color-field" key={key}><span><i className="color-swatch" style={{ background: draft.colors[key] }} />{key[0].toUpperCase() + key.slice(1)}</span><div className="color-input-wrap"><input type="color" value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} color`} /><input value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} hex value`} /></div></label>)}</div>}
     </div>
     <div className="settings-section"><div className="settings-section-heading"><div><h3>Interface mode</h3><p>Choose the default viewing mode for your workspace.</p></div></div>
-      <div className="mode-options"><button className={`mode-option ${draft.mode === 'light' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'light' }))}><Sun size={18} /><span><strong>Light mode</strong><small>Bright and print-friendly</small></span>{draft.mode === 'light' && <span className="mode-selected" />}</button><button className={`mode-option ${draft.mode === 'dark' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'dark' }))}><Moon size={18} /><span><strong>Dark mode</strong><small>Reduced glare for late sessions</small></span>{draft.mode === 'dark' && <span className="mode-selected" />}</button></div>
+      <div className="mode-options"><button type="button" className={`mode-option ${draft.mode === 'light' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'light' }))}><Sun size={18} /><span><strong>Light mode</strong><small>Bright and print-friendly</small></span>{draft.mode === 'light' && <span className="mode-selected" />}</button><button type="button" className={`mode-option ${draft.mode === 'dark' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'dark' }))}><Moon size={18} /><span><strong>Dark mode</strong><small>Reduced glare for late sessions</small></span>{draft.mode === 'dark' && <span className="mode-selected" />}</button></div>
     </div>
-    <div className="settings-actions"><Button variant="outline" onClick={() => void reset()}>Reset palette</Button></div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={saveAppearance} onDiscard={discard} />
+    {error && <div className="settings-form-message settings-form-error" role="alert">{error}</div>}
+    {loadError && <div className="settings-actions"><Button type="button" variant="outline" onClick={() => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading appearance</Button></div>}
+    <div className="settings-actions"><Button variant="ghost" onClick={discard} disabled={!isDirty || saving}>Discard changes</Button><Button variant="outline" onClick={() => setDraft({ colors: defaultColors, mode: 'light' })} disabled={loading || saving}>Reset to default</Button><Button onClick={() => void saveAppearance()} loading={saving} disabled={loading || saving || !isDirty}>{saving ? 'Saving' : 'Save appearance'}</Button></div>
   </SettingsPanel>
 }
 
-function AcademicCalendarSettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('calendar', {
-    academicYear: '2026/27',
-    activeTermId: 'semester-2',
-    terms: [
-      { id: 'semester-1', name: 'Semester I', start: '2026-02-02', end: '2026-06-26', registrationOpen: '2026-01-05', registrationDeadline: '2026-02-13', addDropDeadline: '2026-02-27', examinationStart: '2026-06-01', resultsDeadline: '2026-07-10' },
-      { id: 'semester-2', name: 'Semester II', start: '2026-08-03', end: '2026-12-18', registrationOpen: '2026-07-06', registrationDeadline: '2026-08-21', addDropDeadline: '2026-09-04', examinationStart: '2026-11-23', resultsDeadline: '2027-01-08' },
-    ],
-    holidays: [{ id: 'holiday-1', name: 'Independence Day', date: '2026-10-09' }],
-  })
-  const addTerm = () => setDraft((current) => ({ ...current, terms: [...current.terms, { id: `term-${Date.now()}`, name: '', start: '', end: '', registrationOpen: '', registrationDeadline: '', addDropDeadline: '', examinationStart: '', resultsDeadline: '' }] }))
-  const updateTerm = (id: string, key: string, value: string) => setDraft((current) => ({ ...current, terms: current.terms.map((term) => term.id === id ? { ...term, [key]: value } : term) }))
-  const addHoliday = () => setDraft((current) => ({ ...current, holidays: [...current.holidays, { id: `holiday-${Date.now()}`, name: '', date: '' }] }))
-  const validate = (value: typeof draft) => {
-    if (!/^\d{4}\/\d{2}$/.test(value.academicYear)) return 'Academic year must use the YYYY/YY format.'
-    if (!value.terms.length) return 'Add at least one academic term.'
-    const sorted = [...value.terms].sort((a, b) => a.start.localeCompare(b.start))
-    if (sorted.some((term) => !term.name.trim() || !term.start || !term.end || term.start >= term.end)) return 'Each term needs a name and a valid start and end date.'
-    if (sorted.some((term, index) => index > 0 && term.start <= sorted[index - 1].end)) return 'Academic terms cannot overlap.'
-    if (!value.terms.some((term) => term.id === value.activeTermId)) return 'Select an active term.'
-    if (value.holidays.some((holiday) => !holiday.name.trim() || !holiday.date)) return 'Each holiday needs a name and date.'
-    return null
+function appearanceColors(appearance: { primaryColor: string; secondaryColor: string; successColor: string; warningColor: string; dangerColor: string; infoColor: string }): ThemeColors {
+  return {
+    primary: appearance.primaryColor,
+    secondary: appearance.secondaryColor,
+    success: appearance.successColor,
+    warning: appearance.warningColor,
+    danger: appearance.dangerColor,
+    info: appearance.infoColor,
   }
+}
 
-  return <SettingsPanel eyebrow="Academic configuration" title="Academic calendar" description="Configure the active academic year, semester, teaching dates, registration windows, and result milestones.">
-    <div className="identity-fields">
-      <label>Academic year<input value={draft.academicYear} onChange={(event) => setDraft((current) => ({ ...current, academicYear: event.target.value }))} /></label>
-      <label>Active term<select value={draft.activeTermId} onChange={(event) => setDraft((current) => ({ ...current, activeTermId: event.target.value }))}>{draft.terms.map((term) => <option value={term.id} key={term.id}>{term.name || 'Untitled term'}</option>)}</select></label>
-    </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Academic terms</h3><p>Term dates are checked for invalid ranges and overlaps before saving.</p></div><Button variant="outline" size="sm" onClick={addTerm}>Add term</Button></div>
-      <div className="settings-term-list">{draft.terms.map((term) => <div className="settings-term-card" key={term.id}>
-        <div className="settings-term-heading"><label>Term name<input value={term.name} onChange={(event) => updateTerm(term.id, 'name', event.target.value)} /></label></div>
-        <div className="identity-fields">
-          <label>Start date<input type="date" value={term.start} onChange={(event) => updateTerm(term.id, 'start', event.target.value)} /></label><label>End date<input type="date" value={term.end} onChange={(event) => updateTerm(term.id, 'end', event.target.value)} /></label>
-          <label>Registration opens<input type="date" value={term.registrationOpen} onChange={(event) => updateTerm(term.id, 'registrationOpen', event.target.value)} /></label><label>Registration deadline<input type="date" value={term.registrationDeadline} onChange={(event) => updateTerm(term.id, 'registrationDeadline', event.target.value)} /></label>
-          <label>Add/drop deadline<input type="date" value={term.addDropDeadline} onChange={(event) => updateTerm(term.id, 'addDropDeadline', event.target.value)} /></label><label>Examinations begin<input type="date" value={term.examinationStart} onChange={(event) => updateTerm(term.id, 'examinationStart', event.target.value)} /></label>
-          <label>Results due<input type="date" value={term.resultsDeadline} onChange={(event) => updateTerm(term.id, 'resultsDeadline', event.target.value)} /></label>
-        </div>
-      </div>)}</div>
-    </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Holidays</h3><p>Institution-wide dates are shown on calendar previews.</p></div><Button variant="outline" size="sm" onClick={addHoliday}>Add holiday</Button></div>
-      <div className="settings-holiday-list">{draft.holidays.map((holiday) => <div className="settings-holiday-row" key={holiday.id}><label>Holiday<input value={holiday.name} onChange={(event) => setDraft((current) => ({ ...current, holidays: current.holidays.map((item) => item.id === holiday.id ? { ...item, name: event.target.value } : item) }))} /></label><label>Date<input type="date" value={holiday.date} onChange={(event) => setDraft((current) => ({ ...current, holidays: current.holidays.map((item) => item.id === holiday.id ? { ...item, date: event.target.value } : item) }))} /></label></div>)}</div>
-    </div>
-    <div className="settings-footnote"><CalendarDays size={15} /><span>Calendar values are saved locally for this preview and will be ready for the academic calendar API.</span></div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
+function formatAcademicSemester(semester: ApiAcademicPeriod['semester']) {
+  if (semester === 'SEMESTER_ONE') return 'Semester I'
+  if (semester === 'SEMESTER_TWO') return 'Semester II'
+  return 'Summer'
+}
+
+function AcademicCalendarSettings() {
+  const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    void admissionsApi.academicPeriods().then((rows) => {
+      if (active) setPeriods(rows)
+    }).catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Academic periods could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [refreshKey])
+
+  const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
+
+  return <SettingsPanel eyebrow="Academic configuration" title="Academic calendar" description="Review institution academic periods. Calendar changes are managed by the live academic calendar workflow.">
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
+      error ? <ErrorState title="Academic calendar unavailable" description={error} onRetry={retry} /> :
+        periods.length ? <div className="settings-live-list">{periods.map((period) => <div className="settings-live-row" key={period.id}>
+          <div><strong>{period.academicYear} · {formatAcademicSemester(period.semester)}</strong><small>{period.startsOn} – {period.endsOn}</small></div>
+          <Badge tone={period.active ? 'success' : 'neutral'}>{period.active ? 'Active' : 'Scheduled'}</Badge>
+        </div>)}</div> : <EmptyNotice>No academic periods are configured.</EmptyNotice>}
+    <div className="settings-actions"><Link className="ui-button" to="/academics/calendar"><CalendarDays size={14} />Manage academic calendar</Link></div>
   </SettingsPanel>
 }
 
 function NotificationSettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('notifications', {
-    channels: { email: true, inApp: true, sms: false, weeklyDigest: true },
-    categories: { admissions: true, registration: true, finance: false, academic: true, welfare: true, system: true },
-    recipients: { admissions: 'Admissions Officer', registration: 'Academic Registrar', finance: 'Finance Officer', academic: 'Academic Registrar', welfare: 'Welfare Officer', system: 'ICT Administrator' },
-    quietStart: '21:00',
-    quietEnd: '07:00',
-    templates: [
-      { id: 'template-deadline', name: 'Deadline reminder', channel: 'Email', subject: 'Action required: upcoming deadline', active: true },
-      { id: 'template-alert', name: 'Urgent operational alert', channel: 'In-app', subject: 'Urgent update from TIMS', active: true },
-    ],
-  })
-  const channelOptions = [
-    { key: 'email', label: 'Email notifications', detail: 'Operational updates and assigned tasks' },
-    { key: 'inApp', label: 'In-app notifications', detail: 'Approvals, alerts, and workflow changes' },
-    { key: 'sms', label: 'SMS for urgent alerts', detail: 'Time-sensitive student and system alerts' },
-    { key: 'weeklyDigest', label: 'Weekly summary', detail: 'A digest of activity and outstanding work' },
-  ] as const
-  const categoryOptions = [
-    { key: 'admissions', label: 'Admissions decisions and applicant follow-up' },
-    { key: 'registration', label: 'Registration approvals and deadlines' },
-    { key: 'finance', label: 'Finance exceptions and payment reconciliation' },
-    { key: 'academic', label: 'Teaching, assessments, and results' },
-    { key: 'welfare', label: 'Student support assignments' },
-    { key: 'system', label: 'System health and integration failures' },
-  ] as const
-  const validate = (value: typeof draft) => {
-    if (value.quietStart === value.quietEnd) return 'Quiet hours must have different start and end times.'
-    if (!Object.values(value.recipients).every((recipient) => recipient.trim())) return 'Each enabled category needs a recipient rule.'
-    if (value.templates.some((template) => !template.name.trim() || !template.subject.trim())) return 'Each notification template needs a name and subject.'
-    return null
-  }
-  return <SettingsPanel eyebrow="Workspace preferences" title="Notifications" description="Choose delivery channels, operational categories, recipients, templates, and quiet hours.">
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Delivery channels</h3><p>Select where operational updates should be delivered.</p></div></div>
-      <div className="notification-preferences">{channelOptions.map((option) => <label className="notification-preference" key={option.key}><span><strong>{option.label}</strong><small>{option.detail}</small></span><input type="checkbox" checked={draft.channels[option.key]} onChange={(event) => setDraft((current) => ({ ...current, channels: { ...current.channels, [option.key]: event.target.checked } }))} /></label>)}</div>
-    </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Notification categories</h3><p>Choose the areas that should generate notifications.</p></div></div>
-      <div className="notification-category-grid">{categoryOptions.map((option) => <div className="notification-category" key={option.key}><label><input type="checkbox" checked={draft.categories[option.key]} onChange={(event) => setDraft((current) => ({ ...current, categories: { ...current.categories, [option.key]: event.target.checked } }))} /><span>{option.label}</span></label><select value={draft.recipients[option.key]} onChange={(event) => setDraft((current) => ({ ...current, recipients: { ...current.recipients, [option.key]: event.target.value } }))}><option>Admissions Officer</option><option>Academic Registrar</option><option>Finance Officer</option><option>Welfare Officer</option><option>ICT Administrator</option></select></div>)}</div>
-    </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Message templates</h3><p>Preview approved message subjects and channel routing.</p></div></div><div className="settings-template-list">{draft.templates.map((template) => <div className="settings-template-row" key={template.id}><label>Template name<input value={template.name} onChange={(event) => setDraft((current) => ({ ...current, templates: current.templates.map((item) => item.id === template.id ? { ...item, name: event.target.value } : item) }))} /></label><label>Channel<select value={template.channel} onChange={(event) => setDraft((current) => ({ ...current, templates: current.templates.map((item) => item.id === template.id ? { ...item, channel: event.target.value } : item) }))}><option>Email</option><option>SMS</option><option>In-app</option></select></label><label>Subject<input value={template.subject} onChange={(event) => setDraft((current) => ({ ...current, templates: current.templates.map((item) => item.id === template.id ? { ...item, subject: event.target.value } : item) }))} /></label></div>)}</div></div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Quiet hours</h3><p>Urgent system alerts are not affected.</p></div></div><div className="identity-fields"><label>Start time<input type="time" value={draft.quietStart} onChange={(event) => setDraft((current) => ({ ...current, quietStart: event.target.value }))} /></label><label>End time<input type="time" value={draft.quietEnd} onChange={(event) => setDraft((current) => ({ ...current, quietEnd: event.target.value }))} /></label></div></div>
-    <div className="settings-actions"><Button variant="outline" disabled title="Connect a notification delivery service to enable a real test."><Mail size={14} /> Test send unavailable</Button></div>
-    <div className="settings-footnote"><Mail size={15} /><span>Test delivery is disabled until a notification service is connected. Saving these preferences updates this browser preview only.</span></div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
+  const [preferences, setPreferences] = useState<{ emailEnabled: boolean; smsEnabled: boolean; updatedAt: string | null } | null>(null)
+  const [templates, setTemplates] = useState<Array<{ id: string; name: string; channel: string; active: boolean }>>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    void Promise.all([admissionsApi.notificationPreferences(), admissionsApi.notificationTemplates()])
+      .then(([preferenceData, templateRows]) => {
+        if (!active) return
+        setPreferences(preferenceData)
+        setTemplates(templateRows)
+      }).catch((failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : 'Notification settings could not be loaded.')
+      }).finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [refreshKey])
+
+  const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
+
+  return <SettingsPanel eyebrow="Workspace preferences" title="Notifications" description="Review live notification preferences and templates configured in TIMS.">
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
+      error ? <ErrorState title="Notification settings unavailable" description={error} onRetry={retry} /> :
+        <>
+          <div className="settings-live-list">
+            <div className="settings-live-row"><div><strong>Email delivery preference</strong><small>Current signed-in account</small></div><Badge tone={preferences?.emailEnabled ? 'success' : 'neutral'}>{preferences?.emailEnabled ? 'Enabled' : 'Disabled'}</Badge></div>
+            <div className="settings-live-row"><div><strong>SMS delivery preference</strong><small>Current signed-in account</small></div><Badge tone={preferences?.smsEnabled ? 'success' : 'neutral'}>{preferences?.smsEnabled ? 'Enabled' : 'Disabled'}</Badge></div>
+            <div className="settings-live-row"><div><strong>Active templates</strong><small>Institution notification templates stored by TIMS</small></div><strong>{templates.filter((template) => template.active).length} / {templates.length}</strong></div>
+          </div>
+          {preferences?.updatedAt && <p className="settings-last-updated">Preferences updated {new Date(preferences.updatedAt).toLocaleString()}.</p>}
+        </>}
+    <div className="settings-actions"><Link className="ui-button ui-button-outline" to="/notifications/preferences"><Mail size={14} />Manage my preferences</Link><Link className="ui-button" to="/communications"><Settings2 size={14} />Manage notification templates</Link></div>
+    <div className="settings-footnote"><CircleHelp size={15} /><span>Delivery provider credentials and routing are managed through protected deployment configuration, not browser-side settings.</span></div>
   </SettingsPanel>
 }
 
 function SecuritySettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('security', {
-    enforceMfaForAdministrators: true,
-    sessionTimeoutMinutes: 30,
-    idleWarningMinutes: 5,
-    maxFailedAttempts: 5,
-    lockoutMinutes: 15,
-    minimumPasswordLength: 12,
-    requireNumber: true,
-    requireSymbol: true,
-    privilegedActionReview: true,
-  })
-  const validate = (value: typeof draft) => {
-    if (value.sessionTimeoutMinutes < 5 || value.sessionTimeoutMinutes > 720) return 'Session timeout must be between 5 and 720 minutes.'
-    if (value.idleWarningMinutes < 1 || value.idleWarningMinutes >= value.sessionTimeoutMinutes) return 'Idle warning must be shorter than the session timeout.'
-    if (value.maxFailedAttempts < 3 || value.maxFailedAttempts > 20) return 'Failed sign-in limit must be between 3 and 20 attempts.'
-    if (value.minimumPasswordLength < 8 || value.minimumPasswordLength > 64) return 'Password length must be between 8 and 64 characters.'
-    return null
-  }
-  const toggle = (key: 'enforceMfaForAdministrators' | 'requireNumber' | 'requireSymbol' | 'privilegedActionReview', checked: boolean) => setDraft((current) => ({ ...current, [key]: checked }))
-
   return <SettingsPanel eyebrow="Access governance" title="Security policy" description="Configure account verification and multi-factor sign-in, alongside institution policy guidance.">
     <AccountMfaSettings />
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Sign-in and sessions</h3><p>Session and password policy values are saved as institutional guidance; server enforcement is configured separately.</p></div></div>
-      <div className="settings-toggle-list">
-        <label className="settings-toggle-row"><span><strong>Require MFA for administrators</strong><small>Apply multi-factor authentication to privileged roles.</small></span><input type="checkbox" checked={draft.enforceMfaForAdministrators} onChange={(event) => toggle('enforceMfaForAdministrators', event.target.checked)} /></label>
-        <label className="settings-toggle-row"><span><strong>Review privileged actions</strong><small>Require a second review for high-impact administrative actions.</small></span><input type="checkbox" checked={draft.privilegedActionReview} onChange={(event) => toggle('privilegedActionReview', event.target.checked)} /></label>
-      </div>
-      <div className="identity-fields"><label>Session timeout (minutes)<input type="number" min="5" max="720" value={draft.sessionTimeoutMinutes} onChange={(event) => setDraft((current) => ({ ...current, sessionTimeoutMinutes: Number(event.target.value) }))} /></label><label>Idle warning (minutes before timeout)<input type="number" min="1" value={draft.idleWarningMinutes} onChange={(event) => setDraft((current) => ({ ...current, idleWarningMinutes: Number(event.target.value) }))} /></label><label>Failed attempts before lockout<input type="number" min="3" max="20" value={draft.maxFailedAttempts} onChange={(event) => setDraft((current) => ({ ...current, maxFailedAttempts: Number(event.target.value) }))} /></label><label>Lockout duration (minutes)<input type="number" min="1" value={draft.lockoutMinutes} onChange={(event) => setDraft((current) => ({ ...current, lockoutMinutes: Number(event.target.value) }))} /></label></div>
-    </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Password guidance</h3><p>Set complexity recommendations for the future identity provider.</p></div></div><div className="identity-fields"><label>Minimum password length<input type="number" min="8" max="64" value={draft.minimumPasswordLength} onChange={(event) => setDraft((current) => ({ ...current, minimumPasswordLength: Number(event.target.value) }))} /></label></div><div className="settings-toggle-list"><label className="settings-toggle-row"><span><strong>Require a number</strong></span><input type="checkbox" checked={draft.requireNumber} onChange={(event) => toggle('requireNumber', event.target.checked)} /></label><label className="settings-toggle-row"><span><strong>Require a symbol</strong></span><input type="checkbox" checked={draft.requireSymbol} onChange={(event) => toggle('requireSymbol', event.target.checked)} /></label></div></div>
-    <div className="settings-footnote"><ShieldCheck size={15} /><span>MFA enrollment and sign-in verification are enforced by the TIMS authentication service. Other policy values on this page are saved as browser-side configuration only.</span></div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
+    <div className="settings-footnote"><ShieldCheck size={15} /><span>Account MFA actions above use the TIMS identity API. Password rules, lockout thresholds, and session timeouts are deployment-managed and are not presented as editable tenant settings.</span></div>
+    <div className="settings-actions"><Link className="ui-button ui-button-outline" to="/administration/security"><ShieldCheck size={14} />Review security events</Link></div>
   </SettingsPanel>
 }
 
@@ -573,185 +579,129 @@ function AccountMfaSettings() {
 }
 
 function SystemDefaultsSettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('defaults', {
-    studentIdFormat: 'STU-{YY}-{FAC}-{SEQ}',
-    applicationIdFormat: 'APP-{YY}-{SEQ}',
-    staffIdFormat: 'STF-{DEPT}-{SEQ}',
-    defaultAcademicYear: '2026/27',
-    defaultTerm: 'Semester II',
-    gradingScale: 'Undergraduate 0–100',
-    attendanceThreshold: 75,
-    maximumCreditUnits: 24,
-    documentRetentionYears: 7,
-    auditRetentionYears: 10,
-  })
-  const update = (key: keyof typeof draft, value: string | number) => setDraft((current) => ({ ...current, [key]: value }))
-  const validate = (value: typeof draft) => {
-    if (![value.studentIdFormat, value.applicationIdFormat, value.staffIdFormat].every((format) => format.includes('{SEQ}'))) return 'Every identifier format must include a {SEQ} token.'
-    if (!/^\d{4}\/\d{2}$/.test(value.defaultAcademicYear)) return 'Academic year must use the YYYY/YY format.'
-    if (value.attendanceThreshold < 0 || value.attendanceThreshold > 100) return 'Attendance threshold must be between 0 and 100 percent.'
-    if (value.maximumCreditUnits < 1 || value.maximumCreditUnits > 60) return 'Maximum credit units must be between 1 and 60.'
-    if (value.documentRetentionYears < 1 || value.auditRetentionYears < 1) return 'Retention periods must be at least one year.'
-    return null
-  }
+  const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const [gradingScaleCount, setGradingScaleCount] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    void Promise.all([admissionsApi.academicPeriods(), admissionsApi.gradingScales()])
+      .then(([periodRows, scales]) => {
+        if (!active) return
+        setPeriods(periodRows)
+        setGradingScaleCount(scales.length)
+      }).catch((failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : 'Institution defaults could not be loaded.')
+      }).finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [refreshKey])
+  const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
+  const activePeriod = periods.find((period) => period.active)
 
-  return <SettingsPanel eyebrow="Platform configuration" title="System defaults" description="Define institution-wide identifier formats, academic defaults, and retention periods without editing operational records.">
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Record identifiers</h3><p>Use {`{YY}`}, {`{FAC}`}, {`{DEPT}`}, and {`{SEQ}`} tokens.</p></div></div><div className="identity-fields"><label>Student ID format<input value={draft.studentIdFormat} onChange={(event) => update('studentIdFormat', event.target.value)} /></label><label>Application ID format<input value={draft.applicationIdFormat} onChange={(event) => update('applicationIdFormat', event.target.value)} /></label><label>Staff ID format<input value={draft.staffIdFormat} onChange={(event) => update('staffIdFormat', event.target.value)} /></label></div></div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Academic defaults</h3><p>Defaults used when creating new academic periods and records.</p></div></div><div className="identity-fields"><label>Default academic year<input value={draft.defaultAcademicYear} onChange={(event) => update('defaultAcademicYear', event.target.value)} /></label><label>Default term<select value={draft.defaultTerm} onChange={(event) => update('defaultTerm', event.target.value)}><option>Semester I</option><option>Semester II</option><option>Summer term</option></select></label><label>Default grading scale<select value={draft.gradingScale} onChange={(event) => update('gradingScale', event.target.value)}><option>Undergraduate 0–100</option><option>Diploma 0–100</option><option>Postgraduate 4-point GPA</option></select></label><label>Attendance threshold (%)<input type="number" min="0" max="100" value={draft.attendanceThreshold} onChange={(event) => update('attendanceThreshold', Number(event.target.value))} /></label><label>Maximum credit units<input type="number" min="1" max="60" value={draft.maximumCreditUnits} onChange={(event) => update('maximumCreditUnits', Number(event.target.value))} /></label></div></div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Data retention</h3><p>Retention policy settings are previews until connected to data governance services.</p></div></div><div className="identity-fields"><label>Student document retention (years)<input type="number" min="1" value={draft.documentRetentionYears} onChange={(event) => update('documentRetentionYears', Number(event.target.value))} /></label><label>Audit event retention (years)<input type="number" min="1" value={draft.auditRetentionYears} onChange={(event) => update('auditRetentionYears', Number(event.target.value))} /></label></div></div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
+  return <SettingsPanel eyebrow="Platform configuration" title="System defaults" description="Review defaults backed by live institution and academic records. Editable previews without runtime support have been removed.">
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
+      error ? <ErrorState title="System defaults unavailable" description={error} onRetry={retry} /> :
+        <div className="settings-info-grid">
+          <div><span>Active academic period</span><strong>{activePeriod ? `${activePeriod.academicYear} · ${formatAcademicSemester(activePeriod.semester)}` : 'Not configured'}</strong></div>
+          <div><span>Academic periods</span><strong>{periods.length}</strong></div>
+          <div><span>Grading scales</span><strong>{gradingScaleCount}</strong></div>
+        </div>}
+    <div className="settings-actions"><Link className="ui-button ui-button-outline" to="/academics/calendar"><CalendarDays size={14} />Manage academic periods</Link><Link className="ui-button" to="/academics/grading"><ShieldCheck size={14} />Manage grading scales</Link></div>
   </SettingsPanel>
 }
 
 function IntegrationSettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('integrations', {
-    connectors: [
-      { id: 'sis', name: 'Student information system', category: 'Core records', enabled: true, endpoint: 'https://sis.mmi.ac.ug/api', mode: 'Live preview' },
-      { id: 'email', name: 'Email delivery', category: 'Communications', enabled: true, endpoint: 'https://mail.mmi.ac.ug/api', mode: 'Live preview' },
-      { id: 'sms', name: 'SMS gateway', category: 'Communications', enabled: false, endpoint: '', mode: 'Test' },
-      { id: 'payments', name: 'Payment gateway', category: 'Finance', enabled: false, endpoint: '', mode: 'Test' },
-    ],
-  })
-  const updateConnector = (id: string, key: 'enabled' | 'endpoint' | 'mode', value: string | boolean) => setDraft((current) => ({
-    ...current,
-    connectors: current.connectors.map((connector) => connector.id === id ? { ...connector, [key]: value } : connector),
-  }))
-  const validate = (value: typeof draft) => {
-    for (const connector of value.connectors.filter((item) => item.enabled)) {
-      if (!connector.endpoint.trim()) return `${connector.name} needs an endpoint before it can be enabled.`
-      try {
-        const url = new URL(connector.endpoint)
-        if (url.protocol !== 'https:') return `${connector.name} must use a secure HTTPS endpoint.`
-      } catch {
-        return `${connector.name} has an invalid endpoint URL.`
-      }
-    }
-    return null
-  }
+  const [integrations, setIntegrations] = useState<ApiSystemIntegration[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    void admissionsApi.systemIntegrations().then((rows) => {
+      if (active) setIntegrations(rows)
+    }).catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Integration status could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [refreshKey])
+  const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
 
-  return <SettingsPanel eyebrow="Platform connectivity" title="Integrations" description="Configure connector endpoints, enablement, and preview connection checks. Credentials are intentionally not stored in this frontend.">
-    <div className="integration-list">{draft.connectors.map((connector) => <section className="integration-card" key={connector.id}>
-      <div className="integration-heading"><div><div className="eyebrow">{connector.category}</div><h3>{connector.name}</h3></div><label className="settings-inline-toggle"><input type="checkbox" checked={connector.enabled} onChange={(event) => updateConnector(connector.id, 'enabled', event.target.checked)} /> Enabled</label></div>
-      <div className="identity-fields"><label>HTTPS endpoint<input type="url" placeholder="https://service.institution.ac.ug/api" value={connector.endpoint} onChange={(event) => updateConnector(connector.id, 'endpoint', event.target.value)} /></label><label>Environment<select value={connector.mode} onChange={(event) => updateConnector(connector.id, 'mode', event.target.value)}><option>Live preview</option><option>Test</option><option>Disabled</option></select></label></div>
-      <div className="integration-actions"><Button variant="outline" size="sm" disabled title="Connect an integration service to enable a live test."><PlugZap size={14} /> Test unavailable</Button><Badge tone={connector.enabled ? 'success' : 'neutral'}>{connector.enabled ? 'Enabled' : 'Disabled'}</Badge></div>
-    </section>)}</div>
-    <div className="settings-footnote"><PlugZap size={15} /><span>Connection checks are simulated. API credentials should be stored in a secured backend vault, never in browser storage.</span></div>
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
+  return <SettingsPanel eyebrow="Platform connectivity" title="Integrations" description="Integration status is read from the server. Endpoint changes and credentials are managed in protected deployment configuration.">
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
+      error ? <ErrorState title="Integration status unavailable" description={error} onRetry={retry} /> :
+        integrations.length ? <div className="settings-live-list">{integrations.map((integration) => <div className="settings-live-row" key={integration.id}>
+          <div><strong>{integration.name}</strong><small>{integration.channel}</small></div>
+          <Badge tone={integration.configurationStatus === 'CONFIGURED' ? 'success' : 'warning'}>{integration.configurationStatus === 'CONFIGURED' ? 'Configured' : 'Not configured'}</Badge>
+        </div>)}</div> : <EmptyNotice>No integrations are currently reported by the server.</EmptyNotice>}
+    <div className="settings-actions"><Link className="ui-button" to="/administration/jobs-integrations"><PlugZap size={14} />Open integrations monitoring</Link></div>
+    <div className="settings-footnote"><PlugZap size={15} /><span>Secrets are never collected or saved in browser storage.</span></div>
   </SettingsPanel>
 }
 
-type BackupSnapshot = { id: string; createdAt: string; filename: string; size: number }
-type SettingsBackupFile = { product: 'TIMS Admin'; schemaVersion: number; exportedAt: string; entries: Record<string, string> }
-
 function BackupSettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('backups', {
-    automated: true,
-    frequency: 'Weekly',
-    retainCount: 12,
-    includeDrafts: false,
-  })
-  const [history, setHistory] = useState<BackupSnapshot[]>(() => {
-    try { return JSON.parse(localStorage.getItem('tims-settings-backup-history') ?? '[]') as BackupSnapshot[] } catch { return [] }
-  })
-  const [creating, setCreating] = useState(false)
-  const [backupMessage, setBackupMessage] = useState('')
+  const [health, setHealth] = useState<ApiSystemHealth | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    void admissionsApi.systemHealth().then((result) => {
+      if (active) setHealth(result)
+    }).catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Backup health could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [refreshKey])
+  const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
+  const backupCheck = health?.checks.find((check) => check.key === 'backup')
 
-  const validate = (value: typeof draft) => value.retainCount < 1 || value.retainCount > 100
-    ? 'Retained backup count must be between 1 and 100.'
-    : null
-
-  const createBackup = async () => {
-    setCreating(true)
-    setBackupMessage('')
-    await new Promise((resolve) => window.setTimeout(resolve, 350))
-    try {
-      const entries: Record<string, string> = {}
-      for (let index = 0; index < localStorage.length; index += 1) {
-        const key = localStorage.key(index)
-        if (!key || key === 'tims-settings-backup-history') continue
-        const isSettingsValue = key.startsWith('tims-settings-') && (draft.includeDrafts || !key.startsWith('tims-settings-draft-'))
-        if (isSettingsValue || key === 'tims-colors' || key === 'tims-mode') {
-          const value = localStorage.getItem(key)
-          if (value !== null) entries[key] = value
-        }
-      }
-      const exportedAt = new Date().toISOString()
-      const filename = `tims-settings-backup-${exportedAt.slice(0, 10)}.json`
-      const file: SettingsBackupFile = { product: 'TIMS Admin', schemaVersion: 1, exportedAt, entries }
-      const contents = JSON.stringify(file, null, 2)
-      const blob = new Blob([contents], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      link.click()
-      URL.revokeObjectURL(url)
-      const snapshot: BackupSnapshot = { id: `${Date.now()}`, createdAt: exportedAt, filename, size: blob.size }
-      const nextHistory = [snapshot, ...history].slice(0, draft.retainCount)
-      localStorage.setItem('tims-settings-backup-history', JSON.stringify(nextHistory))
-      setHistory(nextHistory)
-      setBackupMessage('Settings backup downloaded successfully.')
-    } catch {
-      setBackupMessage('Backup could not be created. Check available browser storage and try again.')
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  const restoreBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    setBackupMessage('')
-    if (file.size > 5_000_000) { setBackupMessage('Backup files must be smaller than 5 MB.'); return }
-    try {
-      const parsed = JSON.parse(await file.text()) as Partial<SettingsBackupFile>
-      const validEntries = parsed.entries && typeof parsed.entries === 'object' && !Array.isArray(parsed.entries)
-        && Object.entries(parsed.entries).every(([key, value]) => (key.startsWith('tims-settings-') && key !== 'tims-settings-backup-history' || key === 'tims-colors' || key === 'tims-mode') && typeof value === 'string')
-      if (parsed.product !== 'TIMS Admin' || parsed.schemaVersion !== 1 || !validEntries) {
-        setBackupMessage('This file is not a supported TIMS settings backup.')
-        return
-      }
-      const entries = parsed.entries as Record<string, string>
-      const settingCount = Object.keys(entries).length
-      const result = await Swal.fire({ title: 'Restore settings backup?', text: `This file contains ${settingCount} settings values from ${parsed.exportedAt ?? 'an unknown date'}. Matching values will be updated; settings not included in the backup will be kept.`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Restore backup', cancelButtonText: 'Cancel', confirmButtonColor: '#174A84' })
-      if (!result.isConfirmed) return
-      for (const [key, value] of Object.entries(entries)) {
-        if ((key.startsWith('tims-settings-') && key !== 'tims-settings-backup-history') || key === 'tims-colors' || key === 'tims-mode') localStorage.setItem(key, value)
-      }
-      window.location.reload()
-    } catch {
-      setBackupMessage('The backup file could not be read as valid JSON.')
-    } finally {
-      event.target.value = ''
-    }
-  }
-
-  return <SettingsPanel eyebrow="Data protection" title="Backups & restore" description="Export local settings, configure a preview schedule, and restore an approved JSON backup.">
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Automated backup policy</h3><p>Schedule and retention controls are saved locally for this frontend preview.</p></div></div><div className="settings-toggle-list"><label className="settings-toggle-row"><span><strong>Enable scheduled backups</strong><small>Record the desired schedule for the future backup service.</small></span><input type="checkbox" checked={draft.automated} onChange={(event) => setDraft((current) => ({ ...current, automated: event.target.checked }))} /></label></div><div className="identity-fields"><label>Frequency<select value={draft.frequency} onChange={(event) => setDraft((current) => ({ ...current, frequency: event.target.value }))}><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label><label>Retain copies<input type="number" min="1" max="100" value={draft.retainCount} onChange={(event) => setDraft((current) => ({ ...current, retainCount: Number(event.target.value) }))} /></label></div><label className="settings-inline-toggle"><input type="checkbox" checked={draft.includeDrafts} onChange={(event) => setDraft((current) => ({ ...current, includeDrafts: event.target.checked }))} /> Include unsaved local drafts</label></div>
-    <div className="settings-backup-actions"><Button onClick={() => void createBackup()} loading={creating}><DatabaseBackup size={15} /> Download settings backup</Button><label className="settings-upload-button"><FileCheck2 size={14} /> Restore from JSON<input type="file" accept="application/json,.json" onChange={(event) => void restoreBackup(event)} /></label></div>
-    {backupMessage && <div className="settings-form-message" role="status">{backupMessage}</div>}
-    <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={() => void save(validate)} onDiscard={discard} />
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Backup history</h3><p>History is local to this browser and does not contain the backup file itself.</p></div></div>{history.length ? <div className="settings-backup-history">{history.map((snapshot) => <div className="settings-backup-row" key={snapshot.id}><div><strong>{snapshot.filename}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {(snapshot.size / 1024).toFixed(1)} KB</small></div></div>)}</div> : <EmptyNotice>No settings backups have been created in this browser.</EmptyNotice>}</div>
-    <div className="settings-footnote"><CircleHelp size={15} /><span>This exports TIMS settings and theme preferences only. It does not back up student, finance, or academic records; those require secured server-side backup services.</span></div>
+  return <SettingsPanel eyebrow="Data protection" title="Backups & restore" description="Review server-reported backup configuration. Backup execution and restore drills are managed outside this settings page.">
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
+      error ? <ErrorState title="Backup status unavailable" description={error} onRetry={retry} /> :
+        backupCheck ? <div className="settings-live-list"><div className="settings-live-row"><div><strong>{backupCheck.label}</strong><small>{backupCheck.detail}</small></div><Badge tone={backupCheck.status === 'UP' ? 'success' : 'warning'}>{backupCheck.status.replace(/_/g, ' ')}</Badge></div></div> :
+          <EmptyNotice>The server did not report a backup provider status.</EmptyNotice>}
+    {health?.checkedAt && <p className="settings-last-updated">Health checked {new Date(health.checkedAt).toLocaleString()}.</p>}
+    <div className="settings-actions"><Link className="ui-button" to="/administration/system-health"><DatabaseBackup size={14} />Review system health</Link></div>
+    <div className="settings-footnote"><CircleHelp size={15} /><span>A configured provider is not evidence that a recent backup or restore drill succeeded. Do not use this status as restore evidence.</span></div>
   </SettingsPanel>
 }
 
 function RoleSettings() {
-  const navigate = useNavigate()
-  const { role: activeRole, setRole } = useAppContext()
   const [query, setQuery] = useState('')
-  const [compareRole, setCompareRole] = useState<RoleName>('Academic Registrar')
-  const permissionItems = [...navigationItems, ...adminNavigationItems]
-  const visibleRoles = roles.filter((roleTemplate) => `${roleTemplate.name} ${roleTemplate.description}`.toLowerCase().includes(query.toLowerCase()))
-  const primaryTemplate = roles.find((item) => item.name === activeRole) ?? roles[0]
-  const comparedTemplate = roles.find((item) => item.name === compareRole) ?? roles[0]
-  return <SettingsPanel eyebrow="Access governance" title="Roles & permissions" description="Review permission-led access templates and who can manage them.">
-    <div className="settings-role-summary"><span className="settings-role-icon"><UsersRound size={20} /></span><div><strong>{roles.length} role templates configured</strong><p>Current access preview: {activeRole}. Permissions are evaluated by module access ID.</p></div></div>
-    <div className="settings-role-toolbar"><label className="toolbar-search"><UsersRound size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search all role templates" aria-label="Search role templates" /></label><label>Compare with<select value={compareRole} onChange={(event) => setCompareRole(event.target.value as RoleName)}>{roles.map((roleTemplate) => <option key={roleTemplate.name}>{roleTemplate.name}</option>)}</select></label></div>
-    <div className="settings-role-list">{visibleRoles.map((roleTemplate) => <button type="button" className={`settings-role-row ${roleTemplate.name === activeRole ? 'selected' : ''}`} key={roleTemplate.name} onClick={() => setRole(roleTemplate.name)}><span className="role-avatar" style={{ background: roleTemplate.color }}>{roleTemplate.shortName}</span><span><strong>{roleTemplate.name}</strong><small>{roleTemplate.description}</small></span><Badge tone={roleTemplate.name === activeRole ? 'success' : 'neutral'}>{roleTemplate.permissions.length} grants</Badge></button>)}</div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Permission comparison</h3><p>{primaryTemplate.name} compared with {comparedTemplate.name}</p></div></div><div className="settings-permission-matrix"><div className="settings-permission-row settings-permission-header"><strong>Module permission</strong><strong>{primaryTemplate.shortName}</strong><strong>{comparedTemplate.shortName}</strong></div>{permissionItems.map((item) => <div className="settings-permission-row" key={item.permission}><span>{item.label}</span><span>{primaryTemplate.permissions.includes(item.permission) ? 'Granted' : 'Not granted'}</span><span>{comparedTemplate.permissions.includes(item.permission) ? 'Granted' : 'Not granted'}</span></div>)}</div></div>
-    <div className="permission-note"><CircleHelp size={16} /><span>Permission checks are active in the frontend preview. API authorization should enforce the same access boundaries.</span></div>
-    <div className="settings-actions"><Button onClick={() => navigate('/users')}>Open users & roles</Button><Button variant="outline" disabled title="Access review requests are not connected to a server workflow.">Access review unavailable</Button></div>
-    <div className="settings-footnote"><CircleHelp size={15} /><span>Access review requests are not submitted to the server from this preview.</span></div>
+  const [roleRows, setRoleRows] = useState<Array<{ name: string; displayName: string; description: string; permissionCodes: string[]; systemRole: boolean }>>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    void admissionsApi.roles().then((rows) => {
+      if (active) setRoleRows(rows)
+    }).catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Role templates could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [refreshKey])
+  const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
+  const visibleRoles = roleRows.filter((roleTemplate) =>
+    `${roleTemplate.displayName} ${roleTemplate.name} ${roleTemplate.description}`.toLowerCase().includes(query.toLowerCase()))
+
+  return <SettingsPanel eyebrow="Access governance" title="Roles & permissions" description="Review server-managed role templates and permission grants. Make changes in the protected roles workspace.">
+    <label className="toolbar-search settings-role-search"><UsersRound size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search server role templates" aria-label="Search role templates" /></label>
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
+      error ? <ErrorState title="Role templates unavailable" description={error} onRetry={retry} /> :
+        visibleRoles.length ? <div className="settings-live-list">{visibleRoles.map((roleTemplate) => <div className="settings-live-row" key={roleTemplate.name}>
+          <div><strong>{roleTemplate.displayName}</strong><small>{roleTemplate.description} · {roleTemplate.permissionCodes.length} permissions</small></div>
+          <Badge tone={roleTemplate.systemRole ? 'info' : 'neutral'}>{roleTemplate.systemRole ? 'System role' : 'Custom role'}</Badge>
+        </div>)}</div> : <EmptyNotice>No matching role templates.</EmptyNotice>}
+    <div className="settings-actions"><Link className="ui-button" to="/users"><UsersRound size={14} />Manage users and roles</Link></div>
   </SettingsPanel>
 }
