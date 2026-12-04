@@ -247,6 +247,7 @@ export type ApiStaffImportBatch = {
   createdAt:string; completedAt:string|null; totalRows:number; validRows:number
   createdRows:number; rejectedRows:number; failedRows:number; items:ApiStaffImportItem[]
 }
+export type ApiStaffImportBatchSummary = Omit<ApiStaffImportBatch, 'items'>
 export type ApiPermission = { code:string; description:string }
 export type ApiRoleTemplate = {
   name:string; displayName:string; description:string; permissionCodes:string[]; systemRole:boolean
@@ -1448,7 +1449,10 @@ export const admissionsApi = {
     return request<ApiStaffImportBatch>(`/staff/imports/${encodeURIComponent(batchId)}/retry`, { method: 'POST' })
   },
   staffImportBatches() {
-    return request<ApiStaffImportBatch[]>('/staff/imports')
+    return request<ApiStaffImportBatchSummary[]>('/staff/imports')
+  },
+  staffImportBatch(batchId: string) {
+    return request<ApiStaffImportBatch>(`/staff/imports/${encodeURIComponent(batchId)}`)
   },
   exportStaffCsv() {
     return requestBlob('/staff/export.csv')

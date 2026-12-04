@@ -73,7 +73,7 @@ public class StaffController {
 
     @GetMapping("/imports")
     @PreAuthorize("hasAuthority('staff:read')")
-    public List<StaffImportDtos.BatchResponse> staffImportBatches() {
+    public List<StaffImportDtos.BatchSummaryResponse> staffImportBatches() {
         return importService.list();
     }
 

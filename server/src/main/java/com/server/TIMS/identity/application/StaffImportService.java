@@ -27,7 +27,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
-import java.time.Year;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -245,10 +244,13 @@ public class StaffImportService {
     }
 
     @Transactional(readOnly = true)
-    public List<StaffImportDtos.BatchResponse> list() {
+    public List<StaffImportDtos.BatchSummaryResponse> list() {
         UUID institutionId = TenantContext.requireInstitutionId();
-        return batches.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
-            .map(batch -> response(batch, institutionId)).toList();
+        return batches.findTop50ByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
+            .map(batch -> new StaffImportDtos.BatchSummaryResponse(batch.getId(), batch.getIdempotencyKey(),
+                batch.getSourceFileName(), batch.getStatus(), batch.getCreatedAt(), batch.getCompletedAt(),
+                batch.getTotalRows(), batch.getValidRows(), batch.getCreatedRows(), batch.getRejectedRows(),
+                batch.getFailedRows())).toList();
     }
 
     @Transactional(readOnly = true)

@@ -12,6 +12,7 @@ import {
   type ApiStaffDetail,
   type ApiStaffEmploymentStatus,
   type ApiStaffImportBatch,
+  type ApiStaffImportBatchSummary,
   type ApiStaffLeadershipAppointment,
   type ApiStaffLeadershipCampus,
   type ApiStaffLeadershipPosition,
@@ -72,7 +73,7 @@ export function StaffManagement() {
   const [reloadKey, setReloadKey] = useState(0)
   const [importBatch, setImportBatch] = useState<ApiStaffImportBatch | null>(null)
   const [importSubmitting, setImportSubmitting] = useState(false)
-  const [importHistory, setImportHistory] = useState<ApiStaffImportBatch[]>([])
+  const [importHistory, setImportHistory] = useState<ApiStaffImportBatchSummary[]>([])
   const [importHistoryOpen, setImportHistoryOpen] = useState(false)
   const [importHistoryLoading, setImportHistoryLoading] = useState(false)
   const importInput = useRef<HTMLInputElement>(null)
@@ -162,8 +163,10 @@ export function StaffManagement() {
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = fileName
+    document.body.appendChild(anchor)
     anchor.click()
-    URL.revokeObjectURL(url)
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const downloadImportTemplate = () => {
     const template = 'employeeNumber,firstName,lastName,email,jobTitle,employmentType,startDate,roleNames,phone,academicUnitCode\n'
@@ -223,6 +226,13 @@ export function StaffManagement() {
       toast.error(errorMessage(error, 'Staff directory export could not be downloaded.'))
     }
   }
+  const openImportBatch = async (batchId: string) => {
+    try {
+      setImportBatch(await admissionsApi.staffImportBatch(batchId))
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff import details could not be loaded.'))
+    }
+  }
 
   return <>
     <div className="module-toolbar student-toolbar">
@@ -269,7 +279,7 @@ export function StaffManagement() {
       <div className="table-card-head"><div><h2>Staff import jobs</h2><p>Durable, tenant-scoped CSV import batches and row outcomes.</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
       {importHistoryLoading ? <TableSkeleton rows={3} columns={5} label="Loading staff import jobs" /> : importHistory.length ?
         <div className="table-responsive"><table className="data-table"><thead><tr><th>File</th><th>Created</th><th>Status</th><th>Rows</th><th>Outcome</th></tr></thead><tbody>
-          {importHistory.map((batch) => <tr key={batch.id}><td>{batch.sourceFileName}</td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
+          {importHistory.map((batch) => <tr key={batch.id}><td><Button type="button" size="sm" variant="outline" onClick={() => void openImportBatch(batch.id)}>{batch.sourceFileName}</Button></td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
         </tbody></table></div> : <p className="section-empty">No staff imports have been run.</p>}
     </Card>}
     {createOpen && <StaffCreateModal

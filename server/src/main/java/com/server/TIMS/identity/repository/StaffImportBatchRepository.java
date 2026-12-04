@@ -13,7 +13,7 @@ import java.util.UUID;
 
 public interface StaffImportBatchRepository extends JpaRepository<StaffImportBatch, UUID> {
     Optional<StaffImportBatch> findByInstitutionIdAndIdempotencyKey(UUID institutionId, String idempotencyKey);
-    List<StaffImportBatch> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
+    List<StaffImportBatch> findTop50ByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
     Optional<StaffImportBatch> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

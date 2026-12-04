@@ -16,6 +16,11 @@ public final class StaffImportDtos {
                                 int totalRows, int validRows, int createdRows, int rejectedRows,
                                 int failedRows, List<ItemResponse> items) {}
 
+    public record BatchSummaryResponse(UUID id, String idempotencyKey, String sourceFileName,
+                                       StaffImportStatus status, Instant createdAt, Instant completedAt,
+                                       int totalRows, int validRows, int createdRows, int rejectedRows,
+                                       int failedRows) {}
+
     public record ItemResponse(UUID id, int rowNumber, String employeeNumber, String firstName,
                                String lastName, String email, String jobTitle, String employmentType,
                                LocalDate startDate, String phone, List<String> roleNames,
