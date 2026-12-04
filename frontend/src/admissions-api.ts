@@ -837,7 +837,16 @@ export type ApiRetentionPreview = {
 }
 export type ApiRetentionApproval = {
   id:string;policyId:string;retentionDaysSnapshot:number;cutoffAt:string;candidateCount:number
-  requestedBy:string;requestedAt:string;status:'PENDING'|'APPROVED'|'REJECTED'
+  requestReason:string|null;requestedBy:string;requestedAt:string;status:'PENDING'|'APPROVED'|'REJECTED'
+  decidedBy:string|null;decidedAt:string|null;decisionReason:string|null
+}
+export type ApiConfigurationBaseline = {
+  baselineAvailable:boolean;checkedAt:string;approvedAt:string|null;approvedBy:string|null
+  approvalReason:string|null;currentSnapshot:Record<string,string>;approvedSnapshot:Record<string,string>
+  drifts:Array<{key:string;approvedStatus:string;currentStatus:string}>
+}
+export type ApiConfigurationBaselineRequest = {
+  id:string;reason:string;requestedBy:string;requestedAt:string;status:'PENDING'|'APPROVED'|'REJECTED'
   decidedBy:string|null;decidedAt:string|null;decisionReason:string|null
 }
 export type ApiSecurityAccount = {
@@ -847,6 +856,11 @@ export type ApiSecurityAccount = {
 export type ApiSecurityEvent = { id:string;relatedRecordId:string|null;occurredAt:string;summary:string }
 export type ApiUserSession = {
   id:string;issuedAt:string;expiresAt:string;revokedAt:string|null;revokeReason:string|null
+}
+export type ApiMfaRecoveryRequest = {
+  id:string;targetAccountId:string;requestedBy:string;reason:string
+  status:'PENDING'|'APPROVED'|'REJECTED';requestedAt:string
+  decidedBy:string|null;decidedAt:string|null;decisionReason:string|null
 }
 export type ApiNotification = {
   id:string; recipientUserId:string|null; recipient:string|null; recipientPhone:string|null
@@ -2646,6 +2660,22 @@ export const admissionsApi = {
       method:'POST',body:JSON.stringify({approved,reason}),
     })
   },
+  configurationBaseline() {
+    return request<ApiConfigurationBaseline>('/administration/configuration-baseline')
+  },
+  configurationBaselineRequests() {
+    return request<ApiConfigurationBaselineRequest[]>('/administration/configuration-baseline/requests')
+  },
+  requestConfigurationBaseline(reason:string) {
+    return request<ApiConfigurationBaselineRequest>('/administration/configuration-baseline/requests', {
+      method:'POST',body:JSON.stringify({reason}),
+    })
+  },
+  decideConfigurationBaseline(id:string,approved:boolean,reason:string) {
+    return request<ApiConfigurationBaselineRequest>(`/administration/configuration-baseline/requests/${encodeURIComponent(id)}/decision`, {
+      method:'POST',body:JSON.stringify({approved,reason}),
+    })
+  },
   securityAccounts(query = '', page = 0, size = 25) {
     const params = pageParams(page, size)
     if (query.trim()) params.set('query', query.trim())
@@ -2666,6 +2696,19 @@ export const admissionsApi = {
   revokeAllSecuritySessions(accountId:string, reason:string) {
     return request<{revokedCount:number}>(`/administration/security/accounts/${encodeURIComponent(accountId)}/sessions/revoke-all`, {
       method:'POST',body:JSON.stringify({reason}),
+    })
+  },
+  mfaRecoveryRequests() {
+    return request<ApiMfaRecoveryRequest[]>('/administration/security/mfa-recovery-requests')
+  },
+  requestMfaRecovery(accountId:string, reason:string) {
+    return request<ApiMfaRecoveryRequest>(`/administration/security/accounts/${encodeURIComponent(accountId)}/mfa-recovery-requests`, {
+      method:'POST',body:JSON.stringify({reason}),
+    })
+  },
+  decideMfaRecoveryRequest(id:string, approved:boolean, reason:string) {
+    return request<ApiMfaRecoveryRequest>(`/administration/security/mfa-recovery-requests/${encodeURIComponent(id)}/decision`, {
+      method:'POST',body:JSON.stringify({approved,reason}),
     })
   },
   systemIntegrations() {

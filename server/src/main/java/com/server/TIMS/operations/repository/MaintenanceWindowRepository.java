@@ -10,7 +10,7 @@ import java.util.UUID;
 
 public interface MaintenanceWindowRepository extends JpaRepository<MaintenanceWindow, UUID> {
     List<MaintenanceWindow> findTop100ByInstitutionIdOrderByStartsAtDesc(UUID institutionId);
-    List<MaintenanceWindow> findAllByInstitutionIdAndPublishedTrueAndCancelledAtIsNullAndStartsAtLessThanEqualAndEndsAtAfterOrderByStartsAtAsc(
-        UUID institutionId, Instant nowForStart, Instant nowForEnd);
+    List<MaintenanceWindow> findTop20ByInstitutionIdAndPublishedTrueAndCancelledAtIsNullAndEndsAtAfterOrderByStartsAtAsc(
+        UUID institutionId, Instant now);
     Optional<MaintenanceWindow> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

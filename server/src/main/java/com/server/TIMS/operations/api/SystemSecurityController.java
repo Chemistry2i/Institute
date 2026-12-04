@@ -5,11 +5,16 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.audit.repository.AuditEventRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.domain.UserSession;
+import com.server.TIMS.identity.domain.AuthActionPurpose;
+import com.server.TIMS.identity.repository.AuthActionTokenRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.identity.repository.UserSessionRepository;
+import com.server.TIMS.operations.domain.MfaRecoveryRequest;
+import com.server.TIMS.operations.repository.MfaRecoveryRequestRepository;
 import com.server.TIMS.security.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,17 +39,24 @@ public class SystemSecurityController {
     private static final List<String> SECURITY_ACTIONS = List.of(
         "LOGIN_FAILED", "LOGIN", "MFA_CHALLENGE", "MFA_TOTP_ENABLE", "MFA_TOTP_DISABLE",
         "MFA_EMAIL_ENABLE", "MFA_EMAIL_DISABLE", "REQUEST_PRIVILEGED_ROLE_ASSIGNMENT",
-        "APPROVE_PRIVILEGED_ROLE_ASSIGNMENT", "REJECT_PRIVILEGED_ROLE_ASSIGNMENT");
+        "APPROVE_PRIVILEGED_ROLE_ASSIGNMENT", "REJECT_PRIVILEGED_ROLE_ASSIGNMENT",
+        "MFA_RECOVERY_REQUESTED", "MFA_RECOVERY_APPROVED", "MFA_RECOVERY_REJECTED",
+        "CONFIGURATION_BASELINE_REQUESTED", "CONFIGURATION_BASELINE_APPROVED", "CONFIGURATION_BASELINE_REJECTED");
 
     private final UserAccountRepository users;
     private final UserSessionRepository sessions;
+    private final AuthActionTokenRepository authTokens;
+    private final MfaRecoveryRequestRepository mfaRecoveryRequests;
     private final AuditEventRepository auditEvents;
     private final AuditService audit;
 
     public SystemSecurityController(UserAccountRepository users, UserSessionRepository sessions,
-                                   AuditEventRepository auditEvents, AuditService audit) {
+        AuthActionTokenRepository authTokens, MfaRecoveryRequestRepository mfaRecoveryRequests,
+        AuditEventRepository auditEvents, AuditService audit) {
         this.users = users;
         this.sessions = sessions;
+        this.authTokens = authTokens;
+        this.mfaRecoveryRequests = mfaRecoveryRequests;
         this.auditEvents = auditEvents;
         this.audit = audit;
     }
@@ -111,6 +123,74 @@ public class SystemSecurityController {
         return new RevokeSessionsResponse(activeSessions.size());
     }
 
+    @PostMapping("/accounts/{accountId}/mfa-recovery-requests")
+    @PreAuthorize("hasAuthority('administration:manage')")
+    @Transactional
+    public MfaRecoveryResponse requestMfaRecovery(@PathVariable UUID accountId,
+        @Valid @RequestBody MfaRecoveryRequestBody request, Authentication authentication) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount target = users.findByIdAndInstitutionIdForUpdate(accountId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Account not found"));
+        UUID actorId = actorId(authentication, institutionId);
+        if (actorId.equals(accountId)) {
+            throw new IllegalArgumentException("An administrator cannot request MFA recovery for their own account");
+        }
+        if (!target.isMfaEnabled()) throw new IllegalArgumentException("The account has no enabled MFA method to recover");
+        if (mfaRecoveryRequests.existsByInstitutionIdAndTargetAccountIdAndStatus(
+            institutionId, accountId, "PENDING")) {
+            throw new IllegalArgumentException("An MFA recovery request is already pending for this account");
+        }
+        MfaRecoveryRequest recovery = new MfaRecoveryRequest(accountId, actorId, request.reason().trim());
+        recovery.assignInstitutionId(institutionId);
+        mfaRecoveryRequests.save(recovery);
+        audit.record(actorId, "MFA_RECOVERY_REQUESTED", "MFA_RECOVERY", recovery.getId().toString(),
+            "Recovery requested for account " + accountId + ". Reason: " + request.reason().trim());
+        return toMfaRecoveryResponse(recovery);
+    }
+
+    @GetMapping("/mfa-recovery-requests")
+    @PreAuthorize("hasAuthority('administration:manage')")
+    public List<MfaRecoveryResponse> mfaRecoveryRequests() {
+        return mfaRecoveryRequests.findTop100ByInstitutionIdOrderByRequestedAtDesc(
+                TenantContext.requireInstitutionId()).stream()
+            .map(SystemSecurityController::toMfaRecoveryResponse).toList();
+    }
+
+    @PostMapping("/mfa-recovery-requests/{requestId}/decision")
+    @PreAuthorize("hasAuthority('administration:manage')")
+    @Transactional
+    public MfaRecoveryResponse decideMfaRecovery(@PathVariable UUID requestId,
+        @Valid @RequestBody MfaRecoveryDecisionRequest request, Authentication authentication) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        MfaRecoveryRequest recovery = mfaRecoveryRequests.findByIdAndInstitutionIdForUpdate(requestId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("MFA recovery request not found"));
+        UUID actorId = actorId(authentication, institutionId);
+        recovery.decide(request.approved(), actorId, request.reason().trim());
+        if (request.approved()) {
+            UserAccount target = users.findByIdAndInstitutionIdForUpdate(
+                recovery.getTargetAccountId(), institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("MFA recovery target account not found"));
+            if (!target.isMfaEnabled()) {
+                throw new IllegalArgumentException("The target account no longer has MFA enabled");
+            }
+            target.setMfaEmailEnabled(false);
+            target.setMfaTotpEnabled(false);
+            authTokens.deleteByUser_IdAndPurposeAndConsumedAtIsNull(target.getId(), AuthActionPurpose.MFA_CHALLENGE);
+            authTokens.deleteByUser_IdAndPurposeAndConsumedAtIsNull(target.getId(), AuthActionPurpose.MFA_EMAIL_ENROLLMENT);
+            List<UserSession> activeSessions = sessions
+                .findAllByInstitutionIdAndAccountIdAndRevokedAtIsNullAndExpiresAtAfter(
+                    institutionId, target.getId(), java.time.Instant.now());
+            activeSessions.forEach(session -> session.revoke(actorId, "MFA recovery request approved"));
+            sessions.saveAll(activeSessions);
+        }
+        audit.record(actorId, request.approved() ? "MFA_RECOVERY_APPROVED" : "MFA_RECOVERY_REJECTED",
+            "MFA_RECOVERY", requestId.toString(),
+            "Recovery request for account " + recovery.getTargetAccountId() + " "
+                + (request.approved() ? "approved; MFA methods cleared and active sessions revoked." : "rejected.")
+                + " Reason: " + request.reason().trim());
+        return toMfaRecoveryResponse(recovery);
+    }
+
     @GetMapping("/events")
     @PreAuthorize("hasAuthority('administration:read') or hasAuthority('audit:read')")
     public Page<SecurityEventResponse> securityEvents(
@@ -150,6 +230,12 @@ public class SystemSecurityController {
             session.getRevokedAt(), session.getRevokeReason());
     }
 
+    private static MfaRecoveryResponse toMfaRecoveryResponse(MfaRecoveryRequest request) {
+        return new MfaRecoveryResponse(request.getId(), request.getTargetAccountId(), request.getRequestedBy(),
+            request.getReason(), request.getStatus(), request.getRequestedAt(), request.getDecidedBy(),
+            request.getDecidedAt(), request.getDecisionReason());
+    }
+
     private static SecurityEventResponse toSecurityEventResponse(AuditEvent event) {
         return new SecurityEventResponse(event.getId(), event.getResourceId(), event.getOccurredAt(),
             event.getAction().replace('_', ' '));
@@ -173,4 +259,9 @@ public class SystemSecurityController {
                                   java.time.Instant revokedAt, String revokeReason) { }
     public record RevokeSessionsResponse(int revokedCount) { }
     public record SessionRevokeRequest(@NotBlank @Size(max = 500) String reason) { }
+    public record MfaRecoveryRequestBody(@NotBlank @Size(max = 500) String reason) { }
+    public record MfaRecoveryDecisionRequest(@NotNull Boolean approved, @NotBlank @Size(max = 500) String reason) { }
+    public record MfaRecoveryResponse(UUID id, UUID targetAccountId, UUID requestedBy, String reason,
+        String status, java.time.Instant requestedAt, UUID decidedBy, java.time.Instant decidedAt,
+        String decisionReason) { }
 }

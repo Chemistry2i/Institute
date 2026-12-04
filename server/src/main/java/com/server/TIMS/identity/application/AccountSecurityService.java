@@ -40,7 +40,7 @@ public class AccountSecurityService {
     private static final java.util.Set<String> PRIVILEGED_PERMISSIONS = java.util.Set.of(
         "user:write", "institution:write", "finance:approve", "procurement:approve",
         "scholarships:approve", "communications:approve", "documents:approve",
-        "student:lifecycle:approve", "welfare:manage", "administration:read", "audit:read");
+        "student:lifecycle:approve", "welfare:manage", "administration:read", "administration:manage", "audit:read");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountSecurityService.class);
     private static final SecureRandom RANDOM = new SecureRandom();

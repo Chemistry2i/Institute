@@ -448,6 +448,7 @@ export const administrationItems = [
   { label: 'Jobs & integrations', href: '/administration/jobs-integrations', icon: ArrowRightLeft, description: 'Monitor notification queues and schedules; connector status is shown only when available.' },
   { label: 'Scheduled maintenance', href: '/administration/maintenance', icon: CalendarDays, description: 'Schedule, publish, and cancel tenant-scoped service notices.' },
   { label: 'Data retention review', href: '/administration/retention', icon: ClipboardList, description: 'Configure audit-event retention and request a dry-run approval review.' },
+  { label: 'Configuration baseline', href: '/administration/configuration-baseline', icon: ShieldCheck, description: 'Compare redacted configuration statuses to an independently approved baseline.' },
   { label: 'Imports & data quality', href: '/administration/imports', icon: FileText, description: 'Validate import batches and resolve data quality exceptions.' },
   { label: 'Official document templates', href: '/administration/document-templates', icon: FileText, description: 'Design, publish, and issue versioned institutional PDFs.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
@@ -475,6 +476,7 @@ export const adminNavigationItems: NavigationItem[] = [
   { label: 'Security & access', href: '/administration/security', icon: ShieldCheck, permission: 'administration.read' },
   { label: 'Maintenance notices', href: '/administration/maintenance', icon: CalendarDays, permission: 'administration.manage' },
   { label: 'Data retention', href: '/administration/retention', icon: ClipboardList, permission: 'administration.manage' },
+  { label: 'Configuration baseline', href: '/administration/configuration-baseline', icon: ShieldCheck, permission: 'administration.read' },
   { label: 'Settings', href: '/settings', icon: Settings2, permission: 'settings.manage' },
 ]
 
@@ -803,6 +805,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/administration/security': { eyebrow: 'Platform governance', title: 'Security & access', description: 'Review security events and institution account MFA enrollment status.' },
   '/administration/maintenance': { eyebrow: 'Platform governance', title: 'Scheduled maintenance', description: 'Schedule tenant-scoped maintenance notices and review published windows.' },
   '/administration/retention': { eyebrow: 'Platform governance', title: 'Data retention review', description: 'Configure retention and submit dry-run counts for independent review.' },
+  '/administration/configuration-baseline': { eyebrow: 'Platform governance', title: 'Configuration baseline', description: 'Compare redacted configuration statuses with the latest approved deployment baseline.' },
   '/administration/jobs-integrations': { eyebrow: 'Platform governance', title: 'Jobs & integrations', description: 'Monitor scheduled jobs and connected service health.' },
   '/administration/imports': { eyebrow: 'Platform governance', title: 'Data imports', description: 'Review import batches, validation results, and processing status.' },
   '/administration/document-templates': { eyebrow: 'Institution administration', title: 'Official document templates', description: 'Design branded, versioned templates and issue traceable student documents.' },

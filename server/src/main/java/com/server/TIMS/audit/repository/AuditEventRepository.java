@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.time.Instant;
-import java.util.Optional;
 
 public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
     long countByInstitutionIdAndOccurredAtBefore(UUID institutionId, Instant cutoff);

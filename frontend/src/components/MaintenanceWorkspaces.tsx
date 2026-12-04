@@ -158,12 +158,12 @@ export function MaintenanceNoticeBanner() {
   }, [])
 
   if (!notices.length && !error) return null
-  return <div className="maintenance-notice-list" aria-label="Current maintenance notices">
+  return <div className="maintenance-notice-list" aria-label="Maintenance notices">
     {error && <section className="maintenance-notice maintenance-notice-error" role="alert">
       Current maintenance notices could not be refreshed: {error}
     </section>}
     {notices.map((notice) => <section key={notice.id} className="maintenance-notice" role="status">
-      <Badge tone="warning">Maintenance</Badge>
+      <Badge tone="warning">Scheduled maintenance</Badge>
       <div><strong>{notice.title}</strong><p>{notice.message}</p>
         <small>{new Date(notice.startsAt).toLocaleString()} – {new Date(notice.endsAt).toLocaleString()}</small></div>
     </section>)}

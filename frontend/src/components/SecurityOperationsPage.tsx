@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { admissionsApi, type ApiSecurityAccount, type ApiSecurityEvent, type ApiUserSession } from '../admissions-api'
+import {
+  admissionsApi,
+  type ApiCurrentUser,
+  type ApiMfaRecoveryRequest,
+  type ApiSecurityAccount,
+  type ApiSecurityEvent,
+  type ApiUserSession,
+} from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
@@ -9,6 +16,7 @@ export function SecurityOperationsPage() {
   const { can } = useAppContext()
   const canRead = can('administration.read')
   const canReadAccounts = can('users.manage') || can('administration.manage')
+  const canManage = can('administration.manage')
   const [accounts, setAccounts] = useState<ApiSecurityAccount[]>([])
   const [accountQuery, setAccountQuery] = useState('')
   const [accountPage, setAccountPage] = useState(0)
@@ -21,6 +29,11 @@ export function SecurityOperationsPage() {
   const [sessionsLoading, setSessionsLoading] = useState(false)
   const [sessionsError, setSessionsError] = useState('')
   const [sessionReason, setSessionReason] = useState('')
+  const [mfaRecoveryTargetId, setMfaRecoveryTargetId] = useState<string | null>(null)
+  const [mfaRecoveryReason, setMfaRecoveryReason] = useState('')
+  const [mfaRecoveryRequests, setMfaRecoveryRequests] = useState<ApiMfaRecoveryRequest[]>([])
+  const [mfaDecisionReason, setMfaDecisionReason] = useState('')
+  const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [events, setEvents] = useState<ApiSecurityEvent[]>([])
   const [eventTotal, setEventTotal] = useState(0)
   const [eventPage, setEventPage] = useState(0)
@@ -70,6 +83,21 @@ export function SecurityOperationsPage() {
       .finally(() => { if (active) setEventsLoading(false) })
     return () => { active = false }
   }, [reloadKey, eventPage, eventPageSize, canRead])
+
+  useEffect(() => {
+    if (!canManage) return
+    let active = true
+    void Promise.all([admissionsApi.mfaRecoveryRequests(), admissionsApi.currentUser()])
+      .then(([requests, user]) => {
+        if (!active) return
+        setMfaRecoveryRequests(requests)
+        setCurrentUser(user)
+      })
+      .catch((error: unknown) => {
+        if (active) toast.error(error instanceof Error ? error.message : 'MFA recovery requests could not be loaded.')
+      })
+    return () => { active = false }
+  }, [reloadKey, canManage])
 
   useEffect(() => {
     if (!selectedAccountId) {
@@ -127,7 +155,41 @@ export function SecurityOperationsPage() {
     }
   }
 
+  const requestMfaRecovery = async () => {
+    if (!mfaRecoveryTargetId || !mfaRecoveryReason.trim()) {
+      toast.error('Enter a reason before requesting MFA recovery.')
+      return
+    }
+    if (!window.confirm('Request an independent administrator review to reset MFA and revoke all active sessions for this account?')) return
+    try {
+      await admissionsApi.requestMfaRecovery(mfaRecoveryTargetId, mfaRecoveryReason.trim())
+      setMfaRecoveryReason('')
+      setMfaRecoveryTargetId(null)
+      setReloadKey((key) => key + 1)
+      toast.success('Independent MFA recovery review requested.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'MFA recovery could not be requested.')
+    }
+  }
+
+  const decideMfaRecovery = async (item: ApiMfaRecoveryRequest, approved: boolean) => {
+    if (!mfaDecisionReason.trim()) {
+      toast.error('Enter a reason for the MFA recovery decision.')
+      return
+    }
+    if (approved && !window.confirm("Reset this account's MFA methods and revoke every active session?")) return
+    try {
+      await admissionsApi.decideMfaRecoveryRequest(item.id, approved, mfaDecisionReason.trim())
+      setMfaDecisionReason('')
+      setReloadKey((key) => key + 1)
+      toast.success(approved ? 'MFA reset; active sessions were revoked.' : 'MFA recovery request rejected.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'MFA recovery decision could not be saved.')
+    }
+  }
+
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId)
+  const mfaRecoveryTarget = accounts.find((account) => account.id === mfaRecoveryTargetId)
 
   return <div className="system-admin-workspace">
     <div className="admissions-page-heading system-admin-heading">
@@ -167,7 +229,7 @@ export function SecurityOperationsPage() {
       {accountsError && <p className="system-admin-error" role="alert">{accountsError}</p>}
       {accountsLoading ? <TableSkeleton rows={5} columns={4} label="Loading account MFA status" />
         : <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Account</th><th>Roles</th><th>Account status</th><th>MFA methods</th><th>Sessions</th></tr></thead>
+          <thead><tr><th>Account</th><th>Roles</th><th>Account status</th><th>MFA methods</th><th>Sessions</th>{canManage && <th>Recovery</th>}</tr></thead>
           <tbody>{accounts.length ? accounts.map((account) => {
             const methods = [
               account.emailMfaEnabled ? 'Email' : '',
@@ -184,8 +246,13 @@ export function SecurityOperationsPage() {
                   onClick={() => setSelectedAccountId((current) => current === account.id ? null : account.id)}>
                   {selectedAccountId === account.id ? 'Hide' : 'View'}
                 </Button></div></td>
+              {canManage && <td><Button type="button" size="sm" variant="outline"
+                disabled={(!account.emailMfaEnabled && !account.totpMfaEnabled) || account.id === currentUser?.id}
+                onClick={() => setMfaRecoveryTargetId((current) => current === account.id ? null : account.id)}>
+                {mfaRecoveryTargetId === account.id ? 'Close' : 'Request reset'}
+              </Button></td>}
             </tr>
-          }) : <TableEmptyRow colSpan={4} message="No matching accounts."
+          }) : <TableEmptyRow colSpan={canManage ? 6 : 5} message="No matching accounts."
             description="Try a different name or email search." />}</tbody>
         </table></div>}
       {accountTotal > 0 && <TablePagination page={accountPage} pageSize={accountPageSize} total={accountTotal}
@@ -194,7 +261,49 @@ export function SecurityOperationsPage() {
       <div className="system-admin-workload-note" role="note">
         MFA state is read-only here. Account holders manage their own methods in <Link to="/settings/security">Security settings</Link>.
         New sessions are inventoried and can be revoked here; older tokens from before session tracking expire naturally.
+        MFA recovery requires a second administrator and revokes the target account's active sessions.
       </div>
+      {mfaRecoveryTarget && <div className="system-admin-session-detail">
+        <div className="card-header"><div><h3>Request MFA recovery</h3>
+          <p>{mfaRecoveryTarget.firstName} {mfaRecoveryTarget.lastName} · {mfaRecoveryTarget.email}</p></div></div>
+        <label className="system-admin-session-reason">Recovery reason
+          <input value={mfaRecoveryReason} maxLength={500} onChange={(event) => setMfaRecoveryReason(event.target.value)}
+            placeholder="Required for independent review and audit history" />
+        </label>
+        <Button type="button" variant="danger" disabled={!mfaRecoveryReason.trim()} onClick={() => void requestMfaRecovery()}>
+          Submit MFA recovery request
+        </Button>
+      </div>}
+      {canManage && <div className="system-admin-session-detail">
+        <div className="card-header"><div><h3>Administrator MFA recovery approvals</h3>
+          <p>Approval disables configured MFA methods and revokes all active sessions for the target.</p></div></div>
+        <label className="system-admin-session-reason">Decision reason
+          <input value={mfaDecisionReason} maxLength={500} onChange={(event) => setMfaDecisionReason(event.target.value)}
+            placeholder="Required to approve or reject" />
+        </label>
+        {mfaRecoveryRequests.length ? <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Target account</th><th>Request</th><th>Status</th><th>Decision</th></tr></thead>
+          <tbody>{mfaRecoveryRequests.map((item) => {
+            const target = accounts.find((account) => account.id === item.targetAccountId)
+            const canDecide = item.status === 'PENDING' && currentUser?.id !== item.requestedBy
+            return <tr key={item.id}>
+              <td><strong>{target ? `${target.firstName} ${target.lastName}` : item.targetAccountId}</strong>
+                {target && <small>{target.email}</small>}</td>
+              <td>{item.reason}<small>Requested {new Date(item.requestedAt).toLocaleString()} by {item.requestedBy}</small>
+                {item.decisionReason && <small>Decision: {item.decisionReason}</small>}</td>
+              <td><Badge tone={item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'warning'}>{item.status}</Badge></td>
+              <td>{canDecide
+                ? <div className="system-admin-table-actions">
+                  <Button type="button" size="sm" variant="danger" disabled={!mfaDecisionReason.trim()}
+                    onClick={() => void decideMfaRecovery(item, true)}>Approve reset</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={!mfaDecisionReason.trim()}
+                    onClick={() => void decideMfaRecovery(item, false)}>Reject</Button>
+                </div>
+                : item.status === 'PENDING' ? <span className="system-admin-muted">Awaiting another administrator</span> : '—'}</td>
+            </tr>
+          })}</tbody>
+        </table></div> : <p className="system-admin-muted">No MFA recovery requests are pending or recorded.</p>}
+      </div>}
       {selectedAccountId && <div className="system-admin-session-detail">
         <div className="card-header"><div><h3>Sessions · {selectedAccount ? `${selectedAccount.firstName} ${selectedAccount.lastName}` : selectedAccountId}</h3>
           <p>Session list is limited to the latest 50 records for this account.</p></div>

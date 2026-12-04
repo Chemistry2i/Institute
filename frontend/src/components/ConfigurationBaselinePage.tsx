@@ -1,0 +1,186 @@
+import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import {
+  admissionsApi,
+  type ApiConfigurationBaseline,
+  type ApiConfigurationBaselineRequest,
+  type ApiCurrentUser,
+} from '../admissions-api'
+import { useAppContext } from '../app-context'
+import { Badge, Button, Card, EmptyNotice, TableSkeleton } from './ui'
+
+const checkLabels: Record<string, string> = {
+  'document-storage': 'Document storage configuration',
+  smtp: 'SMTP configuration',
+  sms: 'SMS integration',
+  'jwt-secret': 'JWT signing secret configuration',
+  'database-credential': 'Database credential presence',
+  'smtp-credential': 'SMTP credential presence',
+  backup: 'Backup provider configuration',
+}
+
+function messageOf(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
+export function ConfigurationBaselinePage() {
+  const { can } = useAppContext()
+  const canRead = can('administration.read') || can('administration.manage')
+  const canManage = can('administration.manage')
+  const [baseline, setBaseline] = useState<ApiConfigurationBaseline | null>(null)
+  const [requests, setRequests] = useState<ApiConfigurationBaselineRequest[]>([])
+  const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
+  const [reason, setReason] = useState('')
+  const [decisionReason, setDecisionReason] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    if (!canRead) return
+    let active = true
+    setLoading(true)
+    setError('')
+    const requestList = canManage ? admissionsApi.configurationBaselineRequests() : Promise.resolve([])
+    const user = canManage ? admissionsApi.currentUser() : Promise.resolve(null)
+    void Promise.all([admissionsApi.configurationBaseline(), requestList, user])
+      .then(([snapshot, baselineRequests, identity]) => {
+        if (!active) return
+        setBaseline(snapshot)
+        setRequests(baselineRequests)
+        setCurrentUser(identity)
+      })
+      .catch((failure: unknown) => {
+        if (!active) return
+        const detail = messageOf(failure, 'Configuration baseline information could not be loaded.')
+        setError(detail)
+        toast.error(detail)
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [canRead, canManage, reloadKey])
+
+  const createRequest = async () => {
+    if (!reason.trim()) {
+      setError('Enter why this deployment baseline is being proposed.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await admissionsApi.requestConfigurationBaseline(reason.trim())
+      setReason('')
+      setReloadKey((key) => key + 1)
+      toast.success('Baseline approval requested.')
+    } catch (failure) {
+      const detail = messageOf(failure, 'Baseline approval could not be requested.')
+      setError(detail)
+      toast.error(detail)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const decide = async (item: ApiConfigurationBaselineRequest, approved: boolean) => {
+    if (!decisionReason.trim()) {
+      setError('Enter a reason for the baseline decision.')
+      return
+    }
+    if (approved && !window.confirm('Make this captured configuration snapshot the approved deployment baseline?')) return
+    setBusy(true)
+    setError('')
+    try {
+      await admissionsApi.decideConfigurationBaseline(item.id, approved, decisionReason.trim())
+      setDecisionReason('')
+      setReloadKey((key) => key + 1)
+      toast.success(approved ? 'Configuration baseline approved.' : 'Configuration baseline rejected.')
+    } catch (failure) {
+      const detail = messageOf(failure, 'Baseline decision could not be saved.')
+      setError(detail)
+      toast.error(detail)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!canRead) return <Card className="permission-empty" role="alert">
+    <h2>Permission required</h2><p>Your role cannot review configuration baselines.</p>
+  </Card>
+
+  return <div className="system-admin-workspace">
+    <div className="admissions-page-heading system-admin-heading">
+      <div><div className="eyebrow">Platform governance</div><h2>Configuration baseline</h2>
+        <p>Compare redacted configuration statuses with the latest independently approved deployment baseline.</p></div>
+      <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
+    </div>
+    <div className="retention-safety-note" role="note">
+      Only configuration status values are stored; secrets and credential values are never included. Connectivity checks are excluded from this comparison.
+    </div>
+    {error && <p className="system-admin-error" role="alert">{error}</p>}
+    {loading || !baseline ? <TableSkeleton rows={5} columns={3} label="Loading configuration baseline" /> : <>
+      <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Approved baseline comparison</h2>
+          <p>Checked {new Date(baseline.checkedAt).toLocaleString()}</p></div>
+          {baseline.baselineAvailable && <Badge tone={baseline.drifts.length ? 'warning' : 'success'}>
+            {baseline.drifts.length ? `${baseline.drifts.length} drift${baseline.drifts.length === 1 ? '' : 's'}` : 'No drift detected'}
+          </Badge>}
+        </div>
+        {!baseline.baselineAvailable ? <EmptyNotice>No approved deployment baseline is available.</EmptyNotice> : <>
+          <p className="system-admin-muted">Approved {baseline.approvedAt ? new Date(baseline.approvedAt).toLocaleString() : '—'}
+            {baseline.approvedBy ? ` by ${baseline.approvedBy}` : ''}{baseline.approvalReason ? ` · ${baseline.approvalReason}` : ''}</p>
+          <div className="table-responsive"><table className="data-table">
+            <thead><tr><th>Configuration check</th><th>Approved</th><th>Current</th><th>Comparison</th></tr></thead>
+            <tbody>{Array.from(new Set([
+              ...Object.keys(baseline.approvedSnapshot),
+              ...Object.keys(baseline.currentSnapshot),
+            ])).map((key) => {
+              const approved = baseline.approvedSnapshot[key] ?? 'Not recorded'
+              const status = baseline.currentSnapshot[key] ?? 'Not reported'
+              const drifted = approved !== status
+              return <tr key={key}><td>{checkLabels[key] ?? key}</td><td>{approved}</td><td>{status}</td>
+                <td><Badge tone={drifted ? 'warning' : 'success'}>{drifted ? 'Drift' : 'Matches'}</Badge></td></tr>
+            })}</tbody>
+          </table></div>
+        </>}
+      </Card>
+      {canManage && <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Propose a baseline</h2>
+          <p>Captures current redacted statuses. A different administrator must approve it before it becomes active.</p></div></div>
+        <label className="baseline-reason-field">Deployment/change rationale
+          <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500}
+            rows={2} placeholder="Identify the approved deployment/configuration change" />
+        </label>
+        <Button type="button" disabled={busy || !reason.trim()} onClick={() => void createRequest()}>
+          Propose current configuration
+        </Button>
+      </Card>}
+      {canManage && <Card className="system-admin-panel">
+        <div className="card-header"><div><h2>Baseline approval history</h2><p>Only approved snapshots become active.</p></div></div>
+        <label className="baseline-reason-field">Decision reason
+          <input value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)}
+            maxLength={500} placeholder="Required for approval or rejection" />
+        </label>
+        {requests.length ? <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Proposal</th><th>Status</th><th>Decision</th></tr></thead>
+          <tbody>{requests.map((item) => {
+            const canDecide = item.status === 'PENDING' && currentUser?.id !== item.requestedBy
+            return <tr key={item.id}>
+              <td><strong>{item.reason}</strong><small>Requested {new Date(item.requestedAt).toLocaleString()} by {item.requestedBy}</small>
+                {item.decisionReason && <small>Decision note: {item.decisionReason}</small>}</td>
+              <td><Badge tone={item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'warning'}>{item.status}</Badge></td>
+              <td>{canDecide
+                ? <div className="system-admin-table-actions">
+                  <Button type="button" size="sm" disabled={busy || !decisionReason.trim()}
+                    onClick={() => void decide(item, true)}>Approve</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || !decisionReason.trim()}
+                    onClick={() => void decide(item, false)}>Reject</Button>
+                </div>
+                : item.status === 'PENDING' ? <span className="system-admin-muted">Awaiting another administrator</span> : '—'}</td>
+            </tr>
+          })}</tbody>
+        </table></div> : <EmptyNotice>No baseline approval requests have been submitted.</EmptyNotice>}
+      </Card>}
+    </>}
+  </div>
+}

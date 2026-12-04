@@ -26,6 +26,9 @@ public class RetentionApprovalRequest extends InstitutionScopedEntity {
     @Column(name = "candidate_count", nullable = false)
     private long candidateCount;
 
+    @Column(name = "request_reason", length = 500)
+    private String requestReason;
+
     @Column(name = "requested_by", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID requestedBy;
@@ -49,18 +52,20 @@ public class RetentionApprovalRequest extends InstitutionScopedEntity {
     protected RetentionApprovalRequest() { }
 
     public RetentionApprovalRequest(UUID policyId, int retentionDaysSnapshot, Instant cutoffAt,
-                                    long candidateCount, UUID requestedBy) {
+                                    long candidateCount, UUID requestedBy, String requestReason) {
         this.policyId = policyId;
         this.retentionDaysSnapshot = retentionDaysSnapshot;
         this.cutoffAt = cutoffAt;
         this.candidateCount = candidateCount;
         this.requestedBy = requestedBy;
+        this.requestReason = requestReason;
     }
 
     public UUID getPolicyId() { return policyId; }
     public int getRetentionDaysSnapshot() { return retentionDaysSnapshot; }
     public Instant getCutoffAt() { return cutoffAt; }
     public long getCandidateCount() { return candidateCount; }
+    public String getRequestReason() { return requestReason; }
     public UUID getRequestedBy() { return requestedBy; }
     public Instant getRequestedAt() { return requestedAt; }
     public String getStatus() { return status; }

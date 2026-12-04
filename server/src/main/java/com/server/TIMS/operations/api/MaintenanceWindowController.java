@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
@@ -86,8 +85,8 @@ public class MaintenanceWindowController {
     public List<MaintenanceNoticeResponse> currentNotices() {
         UUID institutionId = TenantContext.requireInstitutionId();
         Instant now = Instant.now();
-        return windows.findAllByInstitutionIdAndPublishedTrueAndCancelledAtIsNullAndStartsAtLessThanEqualAndEndsAtAfterOrderByStartsAtAsc(
-                institutionId, now, now).stream()
+        return windows.findTop20ByInstitutionIdAndPublishedTrueAndCancelledAtIsNullAndEndsAtAfterOrderByStartsAtAsc(
+                institutionId, now).stream()
             .map(window -> new MaintenanceNoticeResponse(window.getId(), window.getTitle(), window.getMessage(),
                 window.getStartsAt(), window.getEndsAt()))
             .toList();

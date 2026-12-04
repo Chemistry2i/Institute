@@ -157,10 +157,10 @@ The dashboard API and UI integrations are complete. Frontend and backend builds/
 - [x] Tenant-scoped scheduled maintenance windows and signed-in user notices
 - [x] Configurable audit-event retention policy, dry-run counts, and independent approval/rejection review
 - [ ] Backup/restore freshness, integrity, and restore-drill status from a real provider
-- [ ] Secret/configuration drift comparison against an approved deployment baseline (health UI only reports redacted configuration presence)
+- [x] Redacted secret/configuration-presence drift comparison against an independently approved deployment baseline
 - [ ] Retention policies for data categories beyond audit events and an approved deletion execution workflow
 
-The health page distinguishes connectivity checks from configuration-only indicators. Failed sign-in events are recorded starting with this release; prior attempts cannot be reconstructed. Session inventory applies to sessions issued after session tracking was deployed; legacy tokens expire naturally. Retention dry-runs and independent approvals do not delete records, and no automated cleanup is enabled. Backup status still requires a provider integration, and configuration drift is not claimed without an approved baseline.
+The health page distinguishes connectivity checks from configuration-only indicators. The approved-baseline comparison stores status values only, never secrets or credential contents. Failed sign-in events are recorded starting with this release; prior attempts cannot be reconstructed. Session inventory applies to sessions issued after session tracking was deployed; legacy tokens expire naturally. Retention dry-runs and independent approvals do not delete records, and no automated cleanup is enabled. Backup freshness and restore status still require a provider integration.
 
 ### 10. Reporting UI
 
@@ -307,5 +307,5 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 5. Jobs/import/notification operations page with durable job and delivery APIs
 6. Persistent domain workflows for scholarships, accommodation, and internship (procurement complete)
 7. Real notification delivery providers, templates, preferences, and scheduling
-9. Finance provider callbacks, library fine integration, and report reconciliation
-10. Scheduled reports/exports, then select a managed digital-signature provider; document verification is integrated
+8. Finance provider callbacks, library fine integration, and report reconciliation
+9. Scheduled reports/exports, then select a managed digital-signature provider; document verification is integrated

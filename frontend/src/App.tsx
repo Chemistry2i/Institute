@@ -77,6 +77,7 @@ import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHeal
 import { SecurityOperationsPage } from './components/SecurityOperationsPage'
 import { MaintenanceNoticeBanner, MaintenanceWindowsPage } from './components/MaintenanceWorkspaces'
 import { RetentionOperationsPage } from './components/RetentionOperationsPage'
+import { ConfigurationBaselinePage } from './components/ConfigurationBaselinePage'
 import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
 import { StaffManagement } from './components/StaffManagement'
 import { ScholarshipManagement } from './components/ScholarshipManagement'
@@ -583,6 +584,8 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
           ? <MaintenanceWindowsPage />
         : location.pathname === '/administration/retention'
           ? <RetentionOperationsPage />
+        : location.pathname === '/administration/configuration-baseline'
+          ? <ConfigurationBaselinePage />
           : location.pathname === '/administration/system-health'
             ? <SystemHealthWorkspace />
             : location.pathname === '/administration/jobs-integrations'

@@ -36,7 +36,7 @@ public class StaffService {
     private static final java.util.Set<String> PRIVILEGED_PERMISSIONS = java.util.Set.of(
         "user:write", "institution:write", "finance:approve", "procurement:approve",
         "scholarships:approve", "communications:approve", "documents:approve",
-        "student:lifecycle:approve", "welfare:manage", "administration:read", "audit:read");
+        "student:lifecycle:approve", "welfare:manage", "administration:read", "administration:manage", "audit:read");
     private static final List<java.util.Set<String>> SEPARATION_OF_DUTIES = List.of(
         java.util.Set.of("finance:write", "finance:approve"),
         java.util.Set.of("procurement:manage", "procurement:approve"),

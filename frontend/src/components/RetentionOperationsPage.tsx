@@ -199,6 +199,7 @@ export function RetentionOperationsPage() {
             const canDecide = canManage && item.status === 'PENDING' && currentUser?.id !== item.requestedBy
             return <tr key={item.id}>
               <td><strong>{new Date(item.requestedAt).toLocaleString()}</strong><small>Requester {item.requestedBy}</small>
+                {item.requestReason && <small>Request note: {item.requestReason}</small>}
                 {item.decisionReason && <small>Decision note: {item.decisionReason}</small>}</td>
               <td>{item.candidateCount.toLocaleString()} audit events before {new Date(item.cutoffAt).toLocaleString()}
                 <small>Policy snapshot: {item.retentionDaysSnapshot} days</small></td>

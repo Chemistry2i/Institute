@@ -1569,6 +1569,15 @@ button.settings-role-row { cursor: pointer; }
 .retention-approval-request { display: flex; align-items: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
 .retention-approval-request label { flex: 1; }
 .retention-decision-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.baseline-reason-field { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.baseline-reason-field textarea, .baseline-reason-field input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--surface); font: inherit; }
+.baseline-reason-field textarea { resize: vertical; }
+@media (max-width: 640px) {
+  .maintenance-window-form, .retention-policy-form { grid-template-columns: 1fr; }
+  .maintenance-window-form > label:nth-child(2), .retention-policy-form .retention-reason-field,
+  .retention-policy-form .system-admin-table-actions { grid-column: 1; }
+  .retention-approval-request { align-items: stretch; flex-direction: column; }
+}
 .system-admin-link { display: inline-flex; align-items: center; gap: 5px; color: var(--primary); font-size: 10px; font-weight: 600; text-decoration: none; }
 .system-admin-muted { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .system-admin-error { margin: 0; color: var(--danger); font-size: 10px; line-height: 1.5; }

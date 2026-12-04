@@ -54,11 +54,12 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/identity")
 public class RolePermissionController {
-    private static final Set<String> PLATFORM_ADMIN_PERMISSIONS = Set.of("user:write", "institution:write");
+    private static final Set<String> PLATFORM_ADMIN_PERMISSIONS = Set.of(
+        "user:write", "institution:write", "administration:manage");
     private static final Set<String> PRIVILEGED_PERMISSIONS = Set.of(
         "user:write", "institution:write", "finance:approve", "procurement:approve",
         "scholarships:approve", "communications:approve", "documents:approve",
-        "student:lifecycle:approve", "welfare:manage", "administration:read", "audit:read");
+        "student:lifecycle:approve", "welfare:manage", "administration:read", "administration:manage", "audit:read");
     private static final List<Set<String>> SEPARATION_OF_DUTIES = List.of(
         Set.of("finance:write", "finance:approve"),
         Set.of("procurement:manage", "procurement:approve"),

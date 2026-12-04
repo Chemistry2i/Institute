@@ -79,7 +79,7 @@ public class RetentionOperationsController {
     public PolicyResponse updatePolicy(@PathVariable UUID policyId, @Valid @RequestBody PolicyRequest request,
                                       Authentication authentication) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        RetentionPolicy policy = policies.findByIdAndInstitutionId(policyId, institutionId)
+        RetentionPolicy policy = policies.findByIdAndInstitutionIdForUpdate(policyId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Retention policy not found"));
         UUID actorId = actorId(authentication, institutionId);
         policy.update(request.retentionDays(), request.enabled(), request.reason().trim(), actorId);
@@ -105,7 +105,7 @@ public class RetentionOperationsController {
     public RetentionApprovalResponse requestApproval(@PathVariable UUID policyId,
         @Valid @RequestBody ApprovalRequest request, Authentication authentication) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        RetentionPolicy policy = policies.findByIdAndInstitutionId(policyId, institutionId)
+        RetentionPolicy policy = policies.findByIdAndInstitutionIdForUpdate(policyId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Retention policy not found"));
         if (!policy.isEnabled()) throw new IllegalArgumentException("Enable the policy before requesting approval");
         if (approvals.existsByInstitutionIdAndPolicyIdAndStatus(institutionId, policyId, "PENDING")) {
@@ -115,7 +115,7 @@ public class RetentionOperationsController {
         Instant cutoffAt = Instant.now().minus(policy.getRetentionDays(), ChronoUnit.DAYS);
         long candidateCount = auditEvents.countByInstitutionIdAndOccurredAtBefore(institutionId, cutoffAt);
         RetentionApprovalRequest approval = new RetentionApprovalRequest(policyId, policy.getRetentionDays(),
-            cutoffAt, candidateCount, actorId);
+            cutoffAt, candidateCount, actorId, request.reason().trim());
         approval.assignInstitutionId(institutionId);
         approvals.save(approval);
         audit.record(actorId, "REQUEST_RETENTION_APPROVAL", "RETENTION_APPROVAL", approval.getId().toString(),
@@ -135,7 +135,7 @@ public class RetentionOperationsController {
     public RetentionApprovalResponse decide(@PathVariable UUID requestId,
         @Valid @RequestBody ApprovalDecision request, Authentication authentication) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        RetentionApprovalRequest approval = approvals.findByIdAndInstitutionId(requestId, institutionId)
+        RetentionApprovalRequest approval = approvals.findByIdAndInstitutionIdForUpdate(requestId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Retention approval request not found"));
         UUID actorId = actorId(authentication, institutionId);
         approval.decide(request.approved(), actorId, request.reason().trim());
@@ -162,6 +162,7 @@ public class RetentionOperationsController {
     private static RetentionApprovalResponse toApprovalResponse(RetentionApprovalRequest approval) {
         return new RetentionApprovalResponse(approval.getId(), approval.getPolicyId(),
             approval.getRetentionDaysSnapshot(), approval.getCutoffAt(), approval.getCandidateCount(),
+            approval.getRequestReason(),
             approval.getRequestedBy(), approval.getRequestedAt(), approval.getStatus(),
             approval.getDecidedBy(), approval.getDecidedAt(), approval.getDecisionReason());
     }
@@ -177,6 +178,6 @@ public class RetentionOperationsController {
                                    Instant cutoffAt, long candidateCount, boolean deletionExecuted,
                                    String disclosure) { }
     public record RetentionApprovalResponse(UUID id, UUID policyId, int retentionDaysSnapshot,
-        Instant cutoffAt, long candidateCount, UUID requestedBy, Instant requestedAt, String status,
+        Instant cutoffAt, long candidateCount, String requestReason, UUID requestedBy, Instant requestedAt, String status,
         UUID decidedBy, Instant decidedAt, String decisionReason) { }
 }
