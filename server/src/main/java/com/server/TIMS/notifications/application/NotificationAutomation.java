@@ -11,12 +11,14 @@ public class NotificationAutomation {
     private final NotificationService notifications;
     private final EmailNotificationSender emailSender;
     private final AfricaTalkingSmsSender smsSender;
+    private final PushNotificationSender pushSender;
 
     public NotificationAutomation(NotificationService notifications, EmailNotificationSender emailSender,
-                                  AfricaTalkingSmsSender smsSender) {
+                                  AfricaTalkingSmsSender smsSender, PushNotificationSender pushSender) {
         this.notifications = notifications;
         this.emailSender = emailSender;
         this.smsSender = smsSender;
+        this.pushSender = pushSender;
     }
 
     @Scheduled(fixedDelayString = "${app.notifications.poll-interval-ms:15000}")
@@ -33,9 +35,12 @@ public class NotificationAutomation {
                 if (work.channel() == NotificationChannel.EMAIL) {
                     emailSender.send(work.recipientAddress(), work.subject(), work.body());
                     notifications.finishDelivery(deliveryId, null);
-                } else {
+                } else if (work.channel() == NotificationChannel.SMS) {
                     String providerMessageId = smsSender.send(work.recipientAddress(), work.body());
                     notifications.finishDelivery(deliveryId, providerMessageId);
+                } else {
+                    pushSender.send(work.recipientAddress(), work.subject(), work.body());
+                    notifications.finishDelivery(deliveryId, null);
                 }
             } catch (NotificationDeliveryException exception) {
                 notifications.failDelivery(deliveryId, exception.getMessage(), exception.isRetryable());

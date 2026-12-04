@@ -870,14 +870,14 @@ export type ApiNotification = {
   deliveries:ApiNotificationDelivery[]
 }
 export type ApiNotificationDelivery = {
-  id:string; channel:'EMAIL'|'SMS'; recipientAddress:string
+  id:string; channel:'EMAIL'|'SMS'|'PUSH'; recipientAddress:string
   status:'QUEUE'|'PROCESSING'|'SENT'|'DELIVERED'|'FAILED'; attemptCount:number; lastError:string|null
   nextAttemptAt:string|null; sentAt:string|null; deliveredAt:string|null; providerMessageId:string|null; createdAt:string
 }
 export type ApiNotificationTemplate = {
   id:string; templateKey:string; name:string
   category:ApiNotification['category']; subjectTemplate:string; bodyTemplate:string
-  allowedVariables:string[]; active:boolean; createdAt:string; updatedAt:string
+  allowedVariables:string[]; active:boolean; version:number; createdAt:string; updatedAt:string
 }
 export type ApiNotificationSchedule = {
   id:string; templateId:string; recipientEmail:string|null; recipientPhone:string|null
@@ -1269,6 +1269,22 @@ export const admissionsApi = {
   },
   tutorAssignments() {
     return request<ApiTutorAssignment[]>('/teaching/me/tutor-assignments')
+  },
+  tutorAssignmentAdministration() {
+    return request<ApiTutorAssignment[]>('/teaching/tutor-assignments')
+  },
+  assignTutor(payload:{ groupCode:string; groupName:string; tutorAccountId:string; studentId:string; reason:string }) {
+    return request<ApiTutorAssignment>('/teaching/tutor-assignments',{method:'POST',body:JSON.stringify(payload)})
+  },
+  revokeTutorAssignment(id:string,reason:string) {
+    return request<ApiTutorAssignment>(`/teaching/tutor-assignments/${encodeURIComponent(id)}/revoke`,{
+      method:'POST',body:JSON.stringify({reason})
+    })
+  },
+  assignLecturer(offeringId:string,staffAccountId:string) {
+    return request<ApiOffering>(`/teaching/offerings/${encodeURIComponent(offeringId)}/lecturer`,{
+      method:'PATCH',body:JSON.stringify({assignedStaffId:staffAccountId,reason:'Administrative teaching assignment'})
+    })
   },
   studentAttendanceSummary() {
     return request<ApiStudentAttendanceSummary>('/students/me/attendance-summary')
@@ -2737,7 +2753,7 @@ export const admissionsApi = {
     return request<ApiNotification[]>('/notifications')
   },
   createNotification(payload:{
-    templateId?:string;recipient?:string;phone?:string;channels:Array<'EMAIL'|'SMS'>
+    templateId?:string;recipient?:string;phone?:string;channels:Array<'EMAIL'|'SMS'|'PUSH'>
     variables?:Record<string,string>;scheduledAt?:string;subject?:string;body?:string
   }) {
     return request<ApiNotification>('/notifications',{method:'POST',body:JSON.stringify(payload)})
@@ -2748,10 +2764,10 @@ export const admissionsApi = {
   notificationTemplates() {
     return request<ApiNotificationTemplate[]>('/notifications/templates')
   },
-  createNotificationTemplate(payload:Omit<ApiNotificationTemplate,'id'|'active'|'createdAt'|'updatedAt'>) {
+  createNotificationTemplate(payload:Omit<ApiNotificationTemplate,'id'|'active'|'version'|'createdAt'|'updatedAt'>) {
     return request<ApiNotificationTemplate>('/notifications/templates',{method:'POST',body:JSON.stringify(payload)})
   },
-  updateNotificationTemplate(id:string,payload:Omit<ApiNotificationTemplate,'id'|'active'|'createdAt'|'updatedAt'>) {
+  updateNotificationTemplate(id:string,payload:Omit<ApiNotificationTemplate,'id'|'active'|'version'|'createdAt'|'updatedAt'>) {
     return request<ApiNotificationTemplate>(`/notifications/templates/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)})
   },
   setNotificationTemplateActive(id:string,active:boolean) {

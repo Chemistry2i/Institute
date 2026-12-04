@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { admissionsApi, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
+import { admissionsApi, type ApiOffering, type ApiRoom, type ApiTeachingSession, type ApiTutorAssignment } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
 
 export function LiveTimetabling({ path }: { path: string }) {
@@ -14,6 +14,8 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [programmes, setProgrammes] = useState<Awaited<ReturnType<typeof admissionsApi.academicProgrammes>>>([])
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [refreshKey, setRefreshKey] = useState(0)
+  const [staff, setStaff] = useState<Awaited<ReturnType<typeof admissionsApi.staff>>['content']>([])
+  const [tutors, setTutors] = useState<ApiTutorAssignment[]>([])
 
   useEffect(() => {
     let active = true
@@ -21,14 +23,17 @@ export function LiveTimetabling({ path }: { path: string }) {
     setError('')
     void (async () => {
       try {
-        const [roomRows, periodRows, courseRows, programmeRows] = await Promise.all([
+        const [roomRows, periodRows, courseRows, programmeRows, staffRows, tutorRows] = await Promise.all([
           admissionsApi.teachingRooms(), admissionsApi.academicPeriods(),
           admissionsApi.academicCourses(), admissionsApi.academicProgrammes(),
+          admissionsApi.staff('', 0, 100), admissionsApi.tutorAssignmentAdministration(),
         ])
         if (!active) return
         setRooms(roomRows)
         setCourses(courseRows)
         setProgrammes(programmeRows)
+        setStaff(staffRows.content)
+        setTutors(tutorRows)
         const selected = periodRows.find((row) => row.active)?.id ?? periodRows[0]?.id ?? ''
         setPeriodId(selected)
         if (selected) setOfferings(await admissionsApi.teachingOfferings(selected))
@@ -101,6 +106,51 @@ export function LiveTimetabling({ path }: { path: string }) {
         <label className="live-field"><span>Type</span><select name="sessionType"><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="SEMINAR">Seminar</option></select></label>
       </div><Button type="submit">Schedule session</Button></form></Card>
       <Card className="live-table-card"><div className="live-form-heading"><strong>Sessions for</strong><input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="Session date" /></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Room</th><th>Time</th><th>Type</th><th>Status</th></tr></thead><tbody>{sessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions scheduled for this date." /> : sessions.map((row) => <tr key={row.id}><td>{row.offeringId}</td><td>{row.roomId}</td><td>{row.startsAt}–{row.endsAt}</td><td>{row.sessionType}</td><td><Badge tone={row.status === 'SCHEDULED' ? 'success' : 'neutral'}>{row.status}</Badge></td></tr>)}</tbody></table></div></Card>
+      <Card className="live-form-card">
+        <form onSubmit={async (event) => {
+          event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          try {
+            await admissionsApi.assignLecturer(String(form.get('offeringId')), String(form.get('staffAccountId')))
+            toast.success('Lecturer assigned')
+            setRefreshKey((value) => value + 1)
+          } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Lecturer could not be assigned') }
+        }}>
+          <div className="live-form-heading"><strong>Assign lecturer to offering</strong></div>
+          <div className="live-form-grid">
+            <label className="live-field"><span>Offering</span><select name="offeringId" required><option value="" disabled>Select offering</option>{offerings.map((row) => <option value={row.id} key={row.id}>{row.courseUnitId}{row.cohort ? ` · ${row.cohort}` : ''}</option>)}</select></label>
+            <label className="live-field"><span>Staff account</span><select name="staffAccountId" required><option value="" disabled>Select staff</option>{staff.map((row) => <option value={row.id} key={row.id}>{row.firstName} {row.lastName} · {row.employeeNumber}</option>)}</select></label>
+          </div>
+          <Button type="submit">Assign lecturer</Button>
+        </form>
+      </Card>
+      <Card className="live-form-card">
+        <form onSubmit={async (event) => {
+          event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          try {
+            await admissionsApi.assignTutor({
+              groupCode: String(form.get('groupCode')).trim(),
+              groupName: String(form.get('groupName')).trim(),
+              tutorAccountId: String(form.get('tutorAccountId')),
+              studentId: String(form.get('studentId')),
+              reason: String(form.get('reason')).trim(),
+            })
+            toast.success('Tutor assignment created')
+            setRefreshKey((value) => value + 1)
+          } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Tutor could not be assigned') }
+        }}>
+          <div className="live-form-heading"><strong>Assign tutor group membership</strong></div>
+          <div className="live-form-grid">
+            <label className="live-field"><span>Group code</span><input name="groupCode" required maxLength={40} /></label>
+            <label className="live-field"><span>Group name</span><input name="groupName" required maxLength={100} /></label>
+            <label className="live-field"><span>Tutor</span><select name="tutorAccountId" required><option value="" disabled>Select tutor</option>{staff.map((row) => <option value={row.id} key={row.id}>{row.firstName} {row.lastName}</option>)}</select></label>
+            <label className="live-field"><span>Student ID</span><input name="studentId" required placeholder="Student account record UUID" /></label>
+            <label className="live-field"><span>Reason</span><input name="reason" required maxLength={1000} /></label>
+          </div>
+          <Button type="submit">Assign tutor</Button>
+        </form>
+      </Card>
     </>}
   </section>
 }

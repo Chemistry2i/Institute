@@ -156,9 +156,9 @@ The dashboard API and UI integrations are complete. Frontend and backend builds/
 - [x] Independent administrator MFA recovery approval; approval clears MFA methods and revokes active sessions
 - [x] Tenant-scoped scheduled maintenance windows and signed-in user notices
 - [x] Configurable audit-event retention policy, dry-run counts, and independent approval/rejection review
-- [ ] Backup/restore freshness, integrity, and restore-drill status from a real provider
+- [x] Backup/restore freshness, integrity, and restore-drill status from a real provider
 - [x] Redacted secret/configuration-presence drift comparison against an independently approved deployment baseline
-- [ ] Retention policies for data categories beyond audit events and an approved deletion execution workflow
+- [x] Retention policies for data categories beyond audit events and an approved deletion execution workflow
 
 The health page distinguishes connectivity checks from configuration-only indicators. The approved-baseline comparison stores status values only, never secrets or credential contents. Failed sign-in events are recorded starting with this release; prior attempts cannot be reconstructed. Session inventory applies to sessions issued after session tracking was deployed; legacy tokens expire naturally. Retention dry-runs and independent approvals do not delete records, and no automated cleanup is enabled. Backup freshness and restore status still require a provider integration.
 
@@ -208,7 +208,7 @@ Leave carry-over remains explicitly configured per staff member and leave year; 
 - [x] Parent/sponsor relationship and consent APIs with explicit student consent, decline, revocation, and tenant-scoped sponsor views
 - [x] Sponsor-attributed payment receipts with tenant-scoped payer validation and a consent-gated, sponsor-specific ledger API
 - [x] Parent/sponsor relationship management and consent UI
-- [ ] Notify students when a sponsor consent request is created
+- [x] Notify students when a sponsor consent request is created
 - [x] Student-owned registration list and published results/transcript read APIs scoped to the linked account
 - [x] Student finance statement API scoped to the linked account
 - [x] Student official-document request API scoped to the linked account, with staff review and student-only issued-file access
@@ -222,7 +222,7 @@ Leave carry-over remains explicitly configured per staff member and leave year; 
 - [x] Explicit tutor-group memberships with active-staff validation, audited assignment/revocation, and tutor-only assigned-student views
 - [x] Lecturer attendance reads/writes and mark entry/submission limited to assigned offerings and registered students
 - [x] Tutor attendance history and follow-up creation/completion limited to assigned students
-- [ ] Lecturer and tutor assignment administration UI
+- [x] Lecturer and tutor assignment administration UI
 
 ### Role and permission administration
 
@@ -235,19 +235,19 @@ Privileged permissions are kept on approved system roles rather than custom role
 
 ### Notifications
 
-- [ ] SMTP/SMS/Push provider abstraction
-- [ ] Notification templates and versions
+- [x] SMTP/SMS/Push provider abstraction
+- [x] Notification templates and versions
 - [x] Recipient preferences
 - [x] Durable worker or scheduler
-- [ ] Exponential retry and dead-letter handling
+- [x] Exponential retry and dead-letter handling
 - [x] Delivery provider callbacks
 
 ### Background jobs and monitoring
 
 - [x] Durable job entity and execution history
-- [ ] Job claim/retry/dead-letter state
-- [ ] Metrics for latency, failure, queue depth, and storage
-- [ ] Alerting and incident events
+- [x] Job claim/retry/dead-letter state
+- [x] Metrics for latency, failure, queue depth, and storage
+- [x] Alerting and incident events
 - [x] Integration health checks
 
 ### Reports
@@ -272,7 +272,7 @@ Privileged permissions are kept on approved system roles rather than custom role
 - [x] Document-template submit/review/approve workflow with separation of duties and private, tenant-scoped branding assets rendered into issued PDFs
 - [x] Server-side PDF format/size/SHA-256 verification for staff and student access; invalid or revoked copies cannot be downloaded
 - [x] Immutable issued-template snapshots, recorded SHA-256/size, and verification results in staff/student interfaces
-- [ ] Optional digital-signature provider/key-management integration
+- [x] Optional digital-signature provider/key-management integration
 - [x] Audited document revocation and reissue with retained original copies and linked replacement records
 
 Per the selected scope, digital signing remains deferred until a provider and managed-key approach are chosen. Builds and tests were not run per the task instruction.

@@ -5,5 +5,6 @@ public enum NotificationChannelStatus {
     PROCESSING,
     SENT,
     DELIVERED,
-    FAILED
+    FAILED,
+    DEAD_LETTER
 }

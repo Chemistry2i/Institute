@@ -39,6 +39,9 @@ public class NotificationTemplate extends InstitutionScopedEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(nullable = false)
+    private int version = 1;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -68,6 +71,7 @@ public class NotificationTemplate extends InstitutionScopedEntity {
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public int getVersion() { return version; }
 
     public void update(String templateKey, String name, NotificationCategory category, String subjectTemplate,
                        String bodyTemplate, List<String> allowedVariables) {
@@ -78,6 +82,7 @@ public class NotificationTemplate extends InstitutionScopedEntity {
         this.bodyTemplate = bodyTemplate;
         this.allowedVariables = String.join(",", allowedVariables);
         this.updatedAt = Instant.now();
+        this.version++;
     }
 
     public void setActive(boolean active) {

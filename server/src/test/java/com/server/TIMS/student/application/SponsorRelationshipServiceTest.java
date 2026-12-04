@@ -3,6 +3,7 @@ package com.server.TIMS.student.application;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.notifications.application.NotificationService;
 import com.server.TIMS.registration.api.RegistrationDtos;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
@@ -258,7 +259,8 @@ class SponsorRelationshipServiceTest {
                                                StudentAcademicSelfService academic,
                                                StudentFinanceSelfService finance) {
         return new SponsorRelationshipService(students, relationships,
-            mock(UserAccountRepository.class), mock(AuditService.class), academic, finance);
+            mock(UserAccountRepository.class), mock(AuditService.class), academic, finance,
+            mock(NotificationService.class));
     }
 
     private void authenticate(UUID userId, UUID institutionId) {

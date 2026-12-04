@@ -1,5 +1,6 @@
 package com.server.TIMS.notifications.application;
 
+import com.server.TIMS.notifications.domain.NotificationChannel;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -8,7 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 @Component
-public class EmailNotificationSender {
+public class EmailNotificationSender implements NotificationProvider {
     private final ObjectProvider<JavaMailSender> mailSenders;
     private final String fromAddress;
     private final String host;
@@ -21,7 +22,7 @@ public class EmailNotificationSender {
         this.host = host;
     }
 
-    public void send(String recipient, String subject, String body) {
+    public String send(String recipient, String subject, String body) {
         JavaMailSender sender = mailSenders.getIfAvailable();
         if (sender == null) {
             throw new NotificationDeliveryException("SMTP email delivery is not configured", false);
@@ -33,6 +34,7 @@ public class EmailNotificationSender {
         message.setText(body);
         try {
             sender.send(message);
+            return null;
         } catch (MailException exception) {
             throw new NotificationDeliveryException("SMTP rejected the notification", true, exception);
         }
@@ -41,4 +43,8 @@ public class EmailNotificationSender {
     public boolean isConfigured() {
         return !host.isBlank() && mailSenders.getIfAvailable() != null;
     }
-}
+
+    @Override
+    public NotificationChannel channel() {
+        return NotificationChannel.EMAIL;
+    }

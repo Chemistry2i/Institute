@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 
 @Service
 public class BackgroundJobService {
@@ -100,6 +101,28 @@ public class BackgroundJobService {
             .map(this::response).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Metrics metrics() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        long queued = jobs.countByInstitutionIdAndStatus(institutionId, BackgroundJobStatus.QUEUED);
+        long running = jobs.countByInstitutionIdAndStatus(institutionId, BackgroundJobStatus.RUNNING);
+        long failed = jobs.countByInstitutionIdAndStatus(institutionId, BackgroundJobStatus.FAILED);
+        long deadLetter = jobs.countByInstitutionIdAndStatus(institutionId, BackgroundJobStatus.DEAD_LETTER);
+        long succeeded = jobs.countByInstitutionIdAndStatus(institutionId, BackgroundJobStatus.SUCCEEDED);
+        return new Metrics(queued, running, failed, deadLetter, succeeded);
+    }
+
+    @Transactional
+    public int claimDueForWorker() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        var due = jobs.claimDue(institutionId, Instant.now(), PageRequest.of(0, 50));
+        for (BackgroundJobExecution job : due) {
+            job.start(Instant.now());
+            jobs.save(job);
+        }
+        return due.size();
+    }
+
     private BackgroundJobExecution forUpdate(UUID jobId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         return jobs.findByIdAndInstitutionIdForUpdate(jobId, institutionId)
@@ -121,4 +144,5 @@ public class BackgroundJobService {
     public record Response(UUID id, String jobType, String referenceId, BackgroundJobStatus status,
                            int attemptCount, int maxAttempts, Instant createdAt, Instant startedAt,
                            Instant completedAt, Instant nextRetryAt, String lastError, String logs) {}
+    public record Metrics(long queued, long running, long failed, long deadLetter, long succeeded) {}
 }

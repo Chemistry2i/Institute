@@ -142,7 +142,8 @@ public class Notification extends InstitutionScopedEntity {
             delivery.getStatus() == NotificationChannelStatus.QUEUE
                 || delivery.getStatus() == NotificationChannelStatus.PROCESSING);
         boolean failed = deliveries.stream().anyMatch(delivery ->
-            delivery.getStatus() == NotificationChannelStatus.FAILED);
+            delivery.getStatus() == NotificationChannelStatus.FAILED
+                || delivery.getStatus() == NotificationChannelStatus.DEAD_LETTER);
         status = pending ? NotificationDeliveryStatus.QUEUE
             : failed ? NotificationDeliveryStatus.FAILED : NotificationDeliveryStatus.SENT;
         if (status == NotificationDeliveryStatus.SENT) {

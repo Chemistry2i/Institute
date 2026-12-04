@@ -1,6 +1,7 @@
 package com.server.TIMS.student.application;
 
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.notifications.application.NotificationService;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
@@ -27,18 +28,21 @@ public class SponsorRelationshipService {
     private final AuditService auditService;
     private final StudentAcademicSelfService academicSelfService;
     private final StudentFinanceSelfService financeSelfService;
+    private final NotificationService notifications;
 
     public SponsorRelationshipService(StudentRepository students,
                                       StudentSponsorRelationshipRepository relationships,
                                       UserAccountRepository userAccounts, AuditService auditService,
                                       StudentAcademicSelfService academicSelfService,
-                                      StudentFinanceSelfService financeSelfService) {
+                                      StudentFinanceSelfService financeSelfService,
+                                      NotificationService notifications) {
         this.students = students;
         this.relationships = relationships;
         this.userAccounts = userAccounts;
         this.auditService = auditService;
         this.academicSelfService = academicSelfService;
         this.financeSelfService = financeSelfService;
+        this.notifications = notifications;
     }
 
     @Transactional
@@ -80,6 +84,8 @@ public class SponsorRelationshipService {
         relationships.save(relationship);
         auditService.record(actor.getUserId(), "SPONSOR_CONSENT_REQUESTED", "STUDENT_SPONSOR_RELATIONSHIP",
             relationship.getId().toString(), request.reason().trim());
+        notifications.queueStudentSponsorConsentRequest(institutionId, student.getAccountId(),
+            student.getId(), (student.getFirstName() + " " + student.getLastName()).trim());
         return toRelationshipResponse(relationship, student, sponsor);
     }
 

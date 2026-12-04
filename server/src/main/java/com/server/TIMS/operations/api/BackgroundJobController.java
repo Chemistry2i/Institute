@@ -37,4 +37,16 @@ public class BackgroundJobController {
     public BackgroundJobService.Response retry(@PathVariable UUID jobId) {
         return jobs.retry(jobId);
     }
+
+    @GetMapping("/metrics")
+    @PreAuthorize("hasAuthority('administration:read')")
+    public BackgroundJobService.Metrics metrics() {
+        return jobs.metrics();
+    }
+
+    @PostMapping("/claim-due")
+    @PreAuthorize("hasAuthority('administration:manage')")
+    public int claimDue() {
+        return jobs.claimDueForWorker();
+    }
 }

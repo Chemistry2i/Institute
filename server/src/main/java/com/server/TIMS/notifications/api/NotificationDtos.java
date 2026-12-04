@@ -26,7 +26,7 @@ public final class NotificationDtos {
 
     public record TemplateResponse(UUID id, String templateKey, String name, NotificationCategory category,
                                    String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
-                                   boolean active, Instant createdAt, Instant updatedAt) {}
+                                   boolean active, int version, Instant createdAt, Instant updatedAt) {}
 
     public record CreateRequest(
         UUID templateId,

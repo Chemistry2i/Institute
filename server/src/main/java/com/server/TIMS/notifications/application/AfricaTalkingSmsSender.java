@@ -2,6 +2,7 @@ package com.server.TIMS.notifications.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.server.TIMS.notifications.domain.NotificationChannel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -12,7 +13,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestClientException;
 
 @Component
-public class AfricaTalkingSmsSender {
+public class AfricaTalkingSmsSender implements NotificationProvider {
     private final RestClient restClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final String username;
@@ -78,5 +79,15 @@ public class AfricaTalkingSmsSender {
 
     public boolean isConfigured() {
         return !username.isBlank() && !apiKey.isBlank();
+    }
+
+    @Override
+    public NotificationChannel channel() {
+        return NotificationChannel.SMS;
+    }
+
+    @Override
+    public String send(String recipient, String subject, String body) {
+        return send(recipient, body);
     }
 }

@@ -148,6 +148,28 @@ public class NotificationService {
     }
 
     @Transactional
+    public void queueStudentSponsorConsentRequest(UUID institutionId, UUID studentAccountId,
+                                                   UUID studentId, String studentName) {
+        if (studentAccountId == null) return;
+        String subject = "Sponsor consent request";
+        String body = "A sponsor has requested access to your academic and finance information"
+            + " for " + studentName + ". Review and respond to the request in your student workspace.";
+        Notification notification = new Notification(studentAccountId, null, null,
+            subject, body, NotificationCategory.FINANCE, null, null, actorId());
+        notification.setScheduledAt(Instant.now());
+        notification.assignInstitutionId(institutionId);
+        notifications.save(notification);
+        var account = userAccounts.findByIdAndInstitutionId(studentAccountId, institutionId).orElse(null);
+        if (account == null || !account.isActive() || !account.isEmailVerified()) return;
+        NotificationDelivery delivery = new NotificationDelivery(notification.getId(),
+            NotificationChannel.EMAIL, account.getEmail());
+        delivery.assignInstitutionId(institutionId);
+        deliveries.save(delivery);
+        notification.updateDeliveryState(deliveries.findAllByInstitutionIdAndNotificationId(
+            institutionId, notification.getId()));
+    }
+
+    @Transactional
     public int queueCampaign(UUID campaignId, UUID institutionId, UUID templateId, NotificationCategory category,
                              String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
                              Map<String, String> variables, UUID createdBy, Instant queuedAt,
@@ -508,7 +530,8 @@ public class NotificationService {
     private NotificationDtos.TemplateResponse templateResponse(NotificationTemplate template) {
         return new NotificationDtos.TemplateResponse(template.getId(), template.getTemplateKey(),
             template.getName(), template.getCategory(), template.getSubjectTemplate(), template.getBodyTemplate(),
-            template.getAllowedVariables(), template.isActive(), template.getCreatedAt(), template.getUpdatedAt());
+            template.getAllowedVariables(), template.isActive(), template.getVersion(),
+            template.getCreatedAt(), template.getUpdatedAt());
     }
 
     private NotificationDtos.ScheduleResponse scheduleResponse(NotificationSchedule schedule) {

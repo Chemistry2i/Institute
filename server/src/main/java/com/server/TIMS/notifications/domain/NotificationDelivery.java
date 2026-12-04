@@ -100,7 +100,9 @@ public class NotificationDelivery extends InstitutionScopedEntity {
     }
 
     public void markFailed(String error, boolean retryable) {
-        status = retryable ? NotificationChannelStatus.QUEUE : NotificationChannelStatus.FAILED;
+        status = retryable
+            ? NotificationChannelStatus.QUEUE
+            : attemptCount >= 5 ? NotificationChannelStatus.DEAD_LETTER : NotificationChannelStatus.FAILED;
         lastError = error;
         nextAttemptAt = retryable ? Instant.now().plusSeconds(Math.min(3600, 60L << Math.min(attemptCount, 5))) : null;
     }
