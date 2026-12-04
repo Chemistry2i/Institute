@@ -43,14 +43,30 @@ public class GovernanceController {
 
     @GetMapping("/dean-dashboard")
     @PreAuthorize("hasAnyAuthority('dean:dashboard', 'governance:read', 'administration:manage')")
-    public GovernanceDtos.DeanDashboardResponse deanDashboard(@RequestParam(required = false) UUID unitId) {
-        return governanceService.deanDashboard(unitId);
+    public GovernanceDtos.DeanDashboardResponse deanDashboard(
+            @RequestParam(required = false) UUID unitId,
+            @RequestParam(required = false) UUID academicPeriodId,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) UUID programmeId,
+            @RequestParam(required = false) Integer academicLevel) {
+        return governanceService.deanDashboard(unitId, academicPeriodId, departmentId, programmeId, academicLevel);
     }
 
     @GetMapping("/hod-dashboard")
     @PreAuthorize("hasAnyAuthority('hod:dashboard', 'governance:read', 'administration:manage')")
-    public GovernanceDtos.HodDashboardResponse hodDashboard(@RequestParam(required = false) UUID unitId) {
-        return governanceService.hodDashboard(unitId);
+    public GovernanceDtos.HodDashboardResponse hodDashboard(
+            @RequestParam(required = false) UUID unitId,
+            @RequestParam(required = false) UUID academicPeriodId,
+            @RequestParam(required = false) UUID programmeId,
+            @RequestParam(required = false) Integer academicLevel) {
+        return governanceService.hodDashboard(unitId, academicPeriodId, programmeId, academicLevel);
+    }
+
+    @GetMapping("/dean-students-dashboard")
+    @PreAuthorize("hasAnyAuthority('dean:dashboard', 'governance:read', 'welfare:read', 'administration:manage')")
+    public GovernanceDtos.DeanOfStudentsDashboardResponse deanOfStudentsDashboard(
+            @RequestParam(required = false) UUID campusId) {
+        return governanceService.deanOfStudentsDashboard(campusId);
     }
 
     @GetMapping("/reporting-lines")

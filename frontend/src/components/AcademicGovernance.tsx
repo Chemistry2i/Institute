@@ -20,6 +20,7 @@ import {
   admissionsApi,
   type ApiAcademicAdvisingCase,
   type ApiAcademicPartnership,
+  type ApiAcademicPeriod,
   type ApiAcademicRisk,
   type ApiAcademicWorkPlan,
   type ApiApprovalInstance,
@@ -28,6 +29,7 @@ import {
   type ApiCourseCoverageRecord,
   type ApiCourseOffering,
   type ApiDeanDashboard,
+  type ApiDeanOfStudentsDashboard,
   type ApiGovernanceMeeting,
   type ApiGovernanceScope,
   type ApiHodDashboard,
@@ -46,9 +48,10 @@ import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
-type GovernanceTab = 'dean' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
+type GovernanceTab = 'dean' | 'dean-students' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
 
 function tabFromPath(pathname: string): GovernanceTab {
+  if (pathname.startsWith('/governance/dean-students')) return 'dean-students'
   if (pathname.startsWith('/governance/hod')) return 'hod'
   if (pathname.startsWith('/governance/coverage')) return 'coverage'
   if (pathname.startsWith('/governance/meetings')) return 'meetings'
@@ -66,7 +69,14 @@ export function AcademicGovernance() {
   const [scope, setScope] = useState<ApiGovernanceScope | null>(null)
   const [selectedDeanUnitId, setSelectedDeanUnitId] = useState('')
   const [selectedHodUnitId, setSelectedHodUnitId] = useState('')
+  const [selectedCampusId, setSelectedCampusId] = useState('')
+  const [filterPeriodId, setFilterPeriodId] = useState('')
+  const [filterDepartmentId, setFilterDepartmentId] = useState('')
+  const [filterProgrammeId, setFilterProgrammeId] = useState('')
+  const [filterAcademicLevel, setFilterAcademicLevel] = useState('')
+  const [academicPeriods, setAcademicPeriods] = useState<ApiAcademicPeriod[]>([])
   const [deanData, setDeanData] = useState<ApiDeanDashboard | null>(null)
+  const [deanStudentsData, setDeanStudentsData] = useState<ApiDeanOfStudentsDashboard | null>(null)
   const [hodData, setHodData] = useState<ApiHodDashboard | null>(null)
   const [coverage, setCoverage] = useState<ApiCourseCoverageRecord[]>([])
   const [meetings, setMeetings] = useState<ApiGovernanceMeeting[]>([])
@@ -114,13 +124,15 @@ export function AcademicGovernance() {
     Promise.all([
       admissionsApi.governanceScope(),
       admissionsApi.academicProgrammes().catch(() => [] as ApiProgramme[]),
+      admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]),
       admissionsApi.courseOfferings().catch(() => [] as ApiCourseOffering[]),
       admissionsApi.staff('', 0, 100).then((r) => r.content).catch(() => [] as ApiStaff[]),
     ])
-      .then(([scopeRes, progRows, offeringRows, staffRows]) => {
+      .then(([scopeRes, progRows, periodRows, offeringRows, staffRows]) => {
         if (!active) return
         setScope(scopeRes)
         setProgrammes(progRows)
+        setAcademicPeriods(periodRows)
         setOfferings(offeringRows)
         setStaffList(staffRows)
         if (!selectedDeanUnitId && scopeRes.deanUnits[0]) setSelectedDeanUnitId(scopeRes.deanUnits[0].id)
@@ -139,10 +151,22 @@ export function AcademicGovernance() {
     const loadTab = async () => {
       try {
         if (tab === 'dean') {
-          const data = await admissionsApi.deanDashboard(selectedDeanUnitId || undefined)
+          const data = await admissionsApi.deanDashboard(selectedDeanUnitId || undefined, {
+            academicPeriodId: filterPeriodId || undefined,
+            departmentId: filterDepartmentId || undefined,
+            programmeId: filterProgrammeId || undefined,
+            academicLevel: filterAcademicLevel || undefined,
+          })
           if (active) setDeanData(data)
+        } else if (tab === 'dean-students') {
+          const data = await admissionsApi.deanOfStudentsDashboard(selectedCampusId || undefined)
+          if (active) setDeanStudentsData(data)
         } else if (tab === 'hod') {
-          const data = await admissionsApi.hodDashboard(selectedHodUnitId || undefined)
+          const data = await admissionsApi.hodDashboard(selectedHodUnitId || undefined, {
+            academicPeriodId: filterPeriodId || undefined,
+            programmeId: filterProgrammeId || undefined,
+            academicLevel: filterAcademicLevel || undefined,
+          })
           if (active) setHodData(data)
         } else if (tab === 'coverage') {
           const rows = await admissionsApi.courseCoverage()
@@ -199,7 +223,7 @@ export function AcademicGovernance() {
     }
     void loadTab()
     return () => { active = false }
-  }, [scope, tab, selectedDeanUnitId, selectedHodUnitId, reloadKey])
+  }, [scope, tab, selectedDeanUnitId, selectedHodUnitId, selectedCampusId, filterPeriodId, filterDepartmentId, filterProgrammeId, filterAcademicLevel, reloadKey])
 
   if (!can('governance.view') && !can('dean.dashboard') && !can('hod.dashboard') && !can('administration.read')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your current role does not have access to academic governance.</p></Card>
@@ -430,7 +454,8 @@ export function AcademicGovernance() {
     </div>
 
     <nav className="staff-workspace-nav" aria-label="Academic governance sections">
-      <Link className={tab === 'dean' ? 'active' : ''} to="/governance"><Building2 size={15} />Dean dashboard</Link>
+      <Link className={tab === 'dean' ? 'active' : ''} to="/governance"><Building2 size={15} />Dean of Faculty</Link>
+      <Link className={tab === 'dean-students' ? 'active' : ''} to="/governance/dean-students"><UsersRound size={15} />Dean of Students</Link>
       <Link className={tab === 'hod' ? 'active' : ''} to="/governance/hod"><GraduationCap size={15} />HOD dashboard</Link>
       <Link className={tab === 'coverage' ? 'active' : ''} to="/governance/coverage"><BookOpen size={15} />Course coverage</Link>
       <Link className={tab === 'meetings' ? 'active' : ''} to="/governance/meetings"><CalendarClock size={15} />Meetings & resolutions</Link>
@@ -449,6 +474,37 @@ export function AcademicGovernance() {
           <select value={selectedDeanUnitId} onChange={(e) => setSelectedDeanUnitId(e.target.value)}>
             <option value="">All accessible Schools / Faculties</option>
             {(scope?.deanUnits.length ? scope.deanUnits : units).map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Academic year / semester</span>
+          <select value={filterPeriodId} onChange={(e) => setFilterPeriodId(e.target.value)}>
+            <option value="">All periods</option>
+            {academicPeriods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Department</span>
+          <select value={filterDepartmentId} onChange={(e) => setFilterDepartmentId(e.target.value)}>
+            <option value="">All departments</option>
+            {units.filter((u) => u.type === 'DEPARTMENT').map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Programme</span>
+          <select value={filterProgrammeId} onChange={(e) => setFilterProgrammeId(e.target.value)}>
+            <option value="">All programmes</option>
+            {programmes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Academic level (min years)</span>
+          <select value={filterAcademicLevel} onChange={(e) => setFilterAcademicLevel(e.target.value)}>
+            <option value="">All levels</option>
+            <option value="1">Year 1+ (Certificate/Diploma/Degree)</option>
+            <option value="2">Year 2+ (Diploma/Degree)</option>
+            <option value="3">Year 3+ (Degree)</option>
+            <option value="4">Year 4+ (Honours/Professional)</option>
           </select>
         </label>
       </div>
@@ -488,6 +544,45 @@ export function AcademicGovernance() {
       </Card>
     </>}
 
+    {!loading && !error && tab === 'dean-students' && deanStudentsData && <>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field">
+          <span>Campus scope</span>
+          <select value={selectedCampusId} onChange={(e) => setSelectedCampusId(e.target.value)}>
+            <option value="">All campuses</option>
+            {deanStudentsData.campuses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <section className="stats-grid module-kpi-strip" aria-label="Dean of Students KPIs">
+        <KpiCard label="Enrolled students" value={String(deanStudentsData.totalStudents)} detail={deanStudentsData.selectedCampusName} tone="blue" icon={GraduationCap} />
+        <KpiCard label="Open welfare cases" value={String(deanStudentsData.openWelfareCases)} detail="Counselling, accommodation & support" tone="amber" icon={ShieldCheck} />
+        <KpiCard label="Advising cases" value={String(deanStudentsData.openAdvisingCases)} detail="Probation, retakes & appeals" tone="purple" icon={UsersRound} />
+        <KpiCard label="Active internships" value={String(deanStudentsData.activeInternships)} detail="Industrial training placements" tone="teal" icon={Building2} />
+        <KpiCard label="Pending clearances" value={String(deanStudentsData.pendingClearances)} detail="Library & exit clearances" tone="amber" icon={ClipboardCheck} />
+      </section>
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Students by campus</h3><p>{deanStudentsData.campusBreakdown.length} active campuses</p></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Campus</th><th>Code</th><th>Students</th></tr></thead>
+            <tbody>{deanStudentsData.campusBreakdown.length ? deanStudentsData.campusBreakdown.map((c) => <tr key={c.campusId}>
+              <td><strong>{c.name}</strong></td><td className="reference-code">{c.code}</td><td>{c.studentCount}</td>
+            </tr>) : <TableEmptyRow colSpan={3} message="No campus student breakdown available." />}</tbody>
+          </table></div>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Recent student welfare cases</h3><p>{deanStudentsData.recentWelfareCases.length} latest cases</p></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Reference</th><th>Title</th><th>Status</th></tr></thead>
+            <tbody>{deanStudentsData.recentWelfareCases.length ? deanStudentsData.recentWelfareCases.map((w) => <tr key={w.id}>
+              <td className="reference-code">{w.reference}</td><td>{w.title}</td><td><Badge tone={w.status === 'RESOLVED' || w.status === 'CLOSED' ? 'success' : 'warning'}>{w.status}</Badge></td>
+            </tr>) : <TableEmptyRow colSpan={3} message="No welfare cases recorded." />}</tbody>
+          </table></div>
+        </Card>
+      </div>
+    </>}
+
     {!loading && !error && tab === 'hod' && hodData && <>
       <div className="live-form-grid academic-list-filters">
         <label className="live-field">
@@ -495,6 +590,30 @@ export function AcademicGovernance() {
           <select value={selectedHodUnitId} onChange={(e) => setSelectedHodUnitId(e.target.value)}>
             <option value="">All accessible Departments</option>
             {(scope?.hodUnits.length ? scope.hodUnits : units).map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Academic year / semester</span>
+          <select value={filterPeriodId} onChange={(e) => setFilterPeriodId(e.target.value)}>
+            <option value="">All periods</option>
+            {academicPeriods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Programme</span>
+          <select value={filterProgrammeId} onChange={(e) => setFilterProgrammeId(e.target.value)}>
+            <option value="">All programmes</option>
+            {programmes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+          </select>
+        </label>
+        <label className="live-field">
+          <span>Academic level</span>
+          <select value={filterAcademicLevel} onChange={(e) => setFilterAcademicLevel(e.target.value)}>
+            <option value="">All levels</option>
+            <option value="1">Year 1+</option>
+            <option value="2">Year 2+</option>
+            <option value="3">Year 3+</option>
+            <option value="4">Year 4+</option>
           </select>
         </label>
       </div>
@@ -908,7 +1027,32 @@ export function AcademicGovernance() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Advising cases ({advisingCases.length}) · Partnerships ({partnerships.length}) · Funding ({fundingRequests.length})</h3></div></div>
+        <div className="table-card-head"><div><h3>Research funding request</h3><p>{fundingRequests.length} funding requests</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createResearchFundingRequest({
+            academicUnitId: String(form.get('academicUnitId')),
+            projectTitle: String(form.get('projectTitle')).trim(),
+            funderName: String(form.get('funderName')).trim(),
+            requestedAmount: Number(form.get('requestedAmount')),
+            currency: String(form.get('currency')).trim() || 'UGX',
+            submittedOn: String(form.get('submittedOn')),
+          }).then(() => { toast.success('Research funding request submitted.'); e.currentTarget.reset(); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit funding request.'))
+        }}>
+          <label>Unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
+          <label>Project title<input name="projectTitle" maxLength={180} required /></label>
+          <label>Funder / Grant body<input name="funderName" maxLength={160} required /></label>
+          <label>Requested amount<input name="requestedAmount" type="number" min="1" step="0.01" required /></label>
+          <label>Currency<input name="currency" defaultValue="UGX" maxLength={3} required /></label>
+          <label>Submitted on<input name="submittedOn" type="date" required /></label>
+          <div className="modal-form-wide"><Button type="submit">Submit funding request</Button></div>
+        </form>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Academic advising cases ({advisingCases.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Unit</th><th>Type</th><th>Summary</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{advisingCases.length ? advisingCases.map((c) => <tr key={c.id}>
@@ -917,6 +1061,52 @@ export function AcademicGovernance() {
             <td><Badge tone={c.status === 'RESOLVED' ? 'success' : c.status === 'ESCALATED' ? 'danger' : 'warning'}>{c.status}</Badge></td>
             <td>{c.status !== 'RESOLVED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.updateAcademicAdvisingCaseStatus(c.id, 'RESOLVED').then(() => { toast.success('Advising case resolved.'); refresh() })}>Resolve</Button>}</td>
           </tr>) : <TableEmptyRow colSpan={6} message="No academic advising cases logged." />}</tbody>
+        </table></div>
+      </Card>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Academic partnerships ({partnerships.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Partner</th><th>Unit</th><th>Type</th><th>Scope</th><th>Dates</th><th>Status</th></tr></thead>
+          <tbody>{partnerships.length ? partnerships.map((p) => <tr key={p.id}>
+            <td><strong>{p.partnerName}</strong></td><td>{p.unitName}</td><td>{p.partnershipType}</td>
+            <td>{p.scopeSummary}</td><td>{p.startsOn}{p.endsOn ? ` – ${p.endsOn}` : ''}</td>
+            <td><Badge tone="success">{p.status}</Badge></td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No academic partnerships recorded." />}</tbody>
+        </table></div>
+      </Card>
+
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Research publications ({publications.length})</h3></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Title</th><th>Lead author</th><th>Venue</th><th>Year</th><th>DOI / ISBN</th></tr></thead>
+            <tbody>{publications.length ? publications.map((pub) => <tr key={pub.id}>
+              <td><strong>{pub.title}</strong></td><td>{pub.leadName}</td><td>{pub.publicationVenue}</td>
+              <td>{pub.publicationYear}</td><td>{pub.doiOrIsbn ?? '—'}</td>
+            </tr>) : <TableEmptyRow colSpan={5} message="No research publications recorded." />}</tbody>
+          </table></div>
+        </Card>
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Research funding requests ({fundingRequests.length})</h3></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Project</th><th>Funder</th><th>Amount</th><th>Status</th><th>Submitted</th></tr></thead>
+            <tbody>{fundingRequests.length ? fundingRequests.map((f) => <tr key={f.id}>
+              <td><strong>{f.projectTitle}</strong><small>{f.applicantName}</small></td><td>{f.funderName}</td>
+              <td>{f.currency} {f.requestedAmount.toLocaleString()}</td><td><Badge tone="info">{f.status}</Badge></td><td>{f.submittedOn}</td>
+            </tr>) : <TableEmptyRow colSpan={5} message="No research funding requests submitted." />}</tbody>
+          </table></div>
+        </Card>
+      </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Project defence schedules ({defences.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Unit</th><th>Date & time</th><th>Venue</th><th>Panel chair</th><th>Status</th></tr></thead>
+          <tbody>{defences.length ? defences.map((d) => <tr key={d.id}>
+            <td>{d.unitName}</td><td>{new Date(d.scheduledAt).toLocaleString()}</td><td>{d.venue}</td>
+            <td>{d.panelChair ?? '—'}</td><td><Badge tone={d.status === 'COMPLETED' ? 'success' : 'info'}>{d.status}</Badge></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No project defences scheduled." />}</tbody>
         </table></div>
       </Card>
     </>}

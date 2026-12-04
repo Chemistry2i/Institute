@@ -380,4 +380,27 @@ public final class GovernanceDtos {
     ) {}
 
     public record DelayedCoverageNotificationResult(int flaggedCount) {}
+
+    public record CampusOption(UUID id, String code, String name) {}
+
+    public record CampusStudentSummaryRow(
+        UUID campusId, String code, String name, long studentCount
+    ) {}
+
+    public record WelfareCaseSummaryRow(
+        UUID id, String reference, String title, String status
+    ) {}
+
+    public record DeanOfStudentsDashboardResponse(
+        UUID selectedCampusId,
+        String selectedCampusName,
+        long totalStudents,
+        long openWelfareCases,
+        long openAdvisingCases,
+        long activeInternships,
+        long pendingClearances,
+        List<CampusOption> campuses,
+        List<CampusStudentSummaryRow> campusBreakdown,
+        List<WelfareCaseSummaryRow> recentWelfareCases
+    ) {}
 }

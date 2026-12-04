@@ -3115,13 +3115,28 @@ export const admissionsApi = {
   governanceScope() {
     return request<ApiGovernanceScope>('/governance/scope')
   },
-  deanDashboard(unitId?: string) {
-    const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
-    return request<ApiDeanDashboard>(`/governance/dean-dashboard${q}`)
+  deanDashboard(unitId?: string, filters?: { academicPeriodId?: string; departmentId?: string; programmeId?: string; academicLevel?: string }) {
+    const params = new URLSearchParams()
+    if (unitId) params.set('unitId', unitId)
+    if (filters?.academicPeriodId) params.set('academicPeriodId', filters.academicPeriodId)
+    if (filters?.departmentId) params.set('departmentId', filters.departmentId)
+    if (filters?.programmeId) params.set('programmeId', filters.programmeId)
+    if (filters?.academicLevel) params.set('academicLevel', filters.academicLevel)
+    const q = params.toString()
+    return request<ApiDeanDashboard>(`/governance/dean-dashboard${q ? `?${q}` : ''}`)
   },
-  hodDashboard(unitId?: string) {
-    const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
-    return request<ApiHodDashboard>(`/governance/hod-dashboard${q}`)
+  hodDashboard(unitId?: string, filters?: { academicPeriodId?: string; programmeId?: string; academicLevel?: string }) {
+    const params = new URLSearchParams()
+    if (unitId) params.set('unitId', unitId)
+    if (filters?.academicPeriodId) params.set('academicPeriodId', filters.academicPeriodId)
+    if (filters?.programmeId) params.set('programmeId', filters.programmeId)
+    if (filters?.academicLevel) params.set('academicLevel', filters.academicLevel)
+    const q = params.toString()
+    return request<ApiHodDashboard>(`/governance/hod-dashboard${q ? `?${q}` : ''}`)
+  },
+  deanOfStudentsDashboard(campusId?: string) {
+    const q = campusId ? `?campusId=${encodeURIComponent(campusId)}` : ''
+    return request<ApiDeanOfStudentsDashboard>(`/governance/dean-students-dashboard${q}`)
   },
   governanceReportingLines() {
     return request<ApiReportingRelationship[]>('/governance/reporting-lines')
@@ -3435,6 +3450,13 @@ export type ApiAcademicAdvisingCase = {
 export type ApiProjectDefenceSchedule = {
   id: string; researchProjectId: string; academicUnitId: string; unitName: string
   scheduledAt: string; venue: string; panelChair: string | null; outcome: string | null; status: string
+}
+export type ApiDeanOfStudentsDashboard = {
+  selectedCampusId: string | null; selectedCampusName: string; totalStudents: number
+  openWelfareCases: number; openAdvisingCases: number; activeInternships: number; pendingClearances: number
+  campuses: Array<{ id: string; code: string; name: string }>
+  campusBreakdown: Array<{ campusId: string; code: string; name: string; studentCount: number }>
+  recentWelfareCases: Array<{ id: string; reference: string; title: string; status: string }>
 }
 
 export function saveStaffToken(token: string, remember = true) {

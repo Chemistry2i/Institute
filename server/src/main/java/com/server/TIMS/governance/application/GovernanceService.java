@@ -144,6 +144,12 @@ public class GovernanceService {
 
     @Transactional(readOnly = true)
     public GovernanceDtos.DeanDashboardResponse deanDashboard(UUID unitId) {
+        return deanDashboard(unitId, null, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public GovernanceDtos.DeanDashboardResponse deanDashboard(
+            UUID unitId, UUID academicPeriodId, UUID departmentId, UUID programmeId, Integer academicLevel) {
         UUID institutionId = TenantContext.requireInstitutionId();
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
         List<AcademicUnit> allUnits = academicUnits.findAllByInstitutionIdOrderByTypeAscCodeAsc(institutionId);
@@ -153,12 +159,16 @@ public class GovernanceService {
         Set<UUID> scopedUnitIds = collectSubtreeIds(selectedUnit, allUnits, scope);
         List<AcademicUnit> deptUnits = allUnits.stream()
             .filter(u -> u.getType() == AcademicUnitType.DEPARTMENT && scopedUnitIds.contains(u.getId()))
+            .filter(u -> departmentId == null || departmentId.equals(u.getId()))
             .toList();
-        if (deptUnits.isEmpty() && selectedUnit != null) {
+        if (deptUnits.isEmpty() && selectedUnit != null && departmentId == null) {
             deptUnits = List.of(selectedUnit);
         }
 
-        List<Programme> allProgrammes = programmes.findAllByInstitutionIdOrderByCodeAsc(institutionId);
+        List<Programme> allProgrammes = programmes.findAllByInstitutionIdOrderByCodeAsc(institutionId).stream()
+            .filter(p -> programmeId == null || programmeId.equals(p.getId()))
+            .filter(p -> academicLevel == null || p.getDurationYears() >= academicLevel)
+            .toList();
         List<StaffProfile> allStaff = staffProfiles.findAllByInstitutionIdOrderByEmployeeNumberAsc(institutionId);
         List<CourseCoverageRecord> allCoverage = coverageRecords.findAllByInstitutionIdOrderByPlannedDateAsc(institutionId);
         List<UnitResourceRequest> allResourceRequests = resourceRequests.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId);
@@ -179,9 +189,9 @@ public class GovernanceService {
                 .filter(p -> deptSet.contains(p.getDepartmentId()))
                 .map(Programme::getId).toList();
             long studentCount = countStudentsByProgrammes(institutionId, deptProgrammeIds);
-            long offeringCount = countOfferingsByProgrammes(institutionId, deptProgrammeIds);
+            long offeringCount = countOfferingsByProgrammes(institutionId, deptProgrammeIds, academicPeriodId);
             long pendingResults = countResultsByProgrammesAndStatuses(
-                institutionId, deptProgrammeIds, List.of("HOD_VERIFIED", "MODERATED"));
+                institutionId, deptProgrammeIds, academicPeriodId, List.of("HOD_VERIFIED", "MODERATED"));
 
             List<CourseCoverageRecord> deptCoverage = allCoverage.stream()
                 .filter(c -> dept.getId().equals(c.getAcademicUnitId())).toList();
@@ -229,6 +239,12 @@ public class GovernanceService {
 
     @Transactional(readOnly = true)
     public GovernanceDtos.HodDashboardResponse hodDashboard(UUID unitId) {
+        return hodDashboard(unitId, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public GovernanceDtos.HodDashboardResponse hodDashboard(
+            UUID unitId, UUID academicPeriodId, UUID programmeId, Integer academicLevel) {
         UUID institutionId = TenantContext.requireInstitutionId();
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
         List<AcademicUnit> allUnits = academicUnits.findAllByInstitutionIdOrderByTypeAscCodeAsc(institutionId);
@@ -244,14 +260,16 @@ public class GovernanceService {
 
         List<UUID> progIds = programmes.findAllByInstitutionIdOrderByCodeAsc(institutionId).stream()
             .filter(p -> scopedUnitIds.contains(p.getDepartmentId()))
+            .filter(p -> programmeId == null || programmeId.equals(p.getId()))
+            .filter(p -> academicLevel == null || p.getDurationYears() >= academicLevel)
             .map(Programme::getId).toList();
 
         long studentCount = countStudentsByProgrammes(institutionId, progIds);
-        long offeringCount = countOfferingsByProgrammes(institutionId, progIds);
+        long offeringCount = countOfferingsByProgrammes(institutionId, progIds, academicPeriodId);
         long pendingVerification = countResultsByProgrammesAndStatuses(
-            institutionId, progIds, List.of("DRAFT", "SUBMITTED"));
+            institutionId, progIds, academicPeriodId, List.of("DRAFT", "SUBMITTED"));
         long returnedCount = countResultsByProgrammesAndStatuses(
-            institutionId, progIds, List.of("RETURNED"));
+            institutionId, progIds, academicPeriodId, List.of("RETURNED"));
 
         long openResReqs = resourceRequests.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
             .filter(r -> scopedUnitIds.contains(r.getAcademicUnitId())
@@ -272,6 +290,84 @@ public class GovernanceService {
             selectedUnit != null ? selectedUnit.getName() : "All accessible departments",
             studentCount, lecturerCount, offeringCount, pendingVerification, returnedCount,
             openResReqs, coverageRate, workloads);
+    }
+
+    @Transactional(readOnly = true)
+    public GovernanceDtos.DeanOfStudentsDashboardResponse deanOfStudentsDashboard(UUID campusId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<Object[]> campusRows = entityManager.createQuery("""
+            select c.id, c.code, c.name from Campus c
+            where c.institutionId = :institutionId and c.active = true order by c.code asc
+            """, Object[].class)
+            .setParameter("institutionId", institutionId)
+            .getResultList();
+        List<GovernanceDtos.CampusOption> campuses = campusRows.stream()
+            .map(r -> new GovernanceDtos.CampusOption((UUID) r[0], String.valueOf(r[1]), String.valueOf(r[2])))
+            .toList();
+
+        List<GovernanceDtos.CampusStudentSummaryRow> breakdown = new ArrayList<>();
+        String selectedCampusName = "All campuses";
+        long totalStudents = 0;
+        for (GovernanceDtos.CampusOption campus : campuses) {
+            if (campusId != null && campusId.equals(campus.id())) selectedCampusName = campus.name();
+            long count = entityManager.createQuery("""
+                select count(s) from Student s where s.institutionId = :institutionId and s.campusId = :campusId
+                """, Long.class)
+                .setParameter("institutionId", institutionId)
+                .setParameter("campusId", campus.id())
+                .getSingleResult();
+            breakdown.add(new GovernanceDtos.CampusStudentSummaryRow(campus.id(), campus.code(), campus.name(), count));
+            if (campusId == null || campusId.equals(campus.id())) totalStudents += count;
+        }
+        if (campusId == null && campuses.isEmpty()) {
+            totalStudents = entityManager.createQuery(
+                "select count(s) from Student s where s.institutionId = :institutionId", Long.class)
+                .setParameter("institutionId", institutionId).getSingleResult();
+        }
+
+        long openWelfareCases = entityManager.createQuery("""
+            select count(w) from WelfareCase w
+            where w.institutionId = :institutionId
+              and w.status not in (com.server.TIMS.welfare.domain.WelfareCaseStatus.RESOLVED,
+                                   com.server.TIMS.welfare.domain.WelfareCaseStatus.CLOSED)
+            """, Long.class)
+            .setParameter("institutionId", institutionId)
+            .getSingleResult();
+
+        long openAdvisingCases = advisingCases == null ? 0 : advisingCases.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId)
+            .stream().filter(c -> !"RESOLVED".equals(c.getStatus())).count();
+
+        long activeInternships = entityManager.createQuery("""
+            select count(i) from InternshipPlacement i
+            where i.institutionId = :institutionId
+              and i.status in (com.server.TIMS.internship.domain.InternshipPlacementStatus.ACTIVE,
+                               com.server.TIMS.internship.domain.InternshipPlacementStatus.APPROVED)
+            """, Long.class)
+            .setParameter("institutionId", institutionId)
+            .getSingleResult();
+
+        long pendingClearances = entityManager.createQuery("""
+            select count(l) from LibraryClearance l
+            where l.institutionId = :institutionId and l.status <> 'CLEARED'
+            """, Long.class)
+            .setParameter("institutionId", institutionId)
+            .getSingleResult();
+
+        List<Object[]> recentWelfare = entityManager.createQuery("""
+            select w.id, w.reference, w.title, w.status from WelfareCase w
+            where w.institutionId = :institutionId order by w.id desc
+            """, Object[].class)
+            .setParameter("institutionId", institutionId)
+            .setMaxResults(10)
+            .getResultList();
+        List<GovernanceDtos.WelfareCaseSummaryRow> welfareRows = recentWelfare.stream()
+            .map(r -> new GovernanceDtos.WelfareCaseSummaryRow(
+                (UUID) r[0], String.valueOf(r[1]), String.valueOf(r[2]), String.valueOf(r[3])))
+            .toList();
+
+        return new GovernanceDtos.DeanOfStudentsDashboardResponse(
+            campusId, selectedCampusName, totalStudents, openWelfareCases, openAdvisingCases,
+            activeInternships, pendingClearances, campuses, breakdown, welfareRows);
     }
 
     // --- Reporting Relationships & Delegations ---
@@ -924,28 +1020,34 @@ public class GovernanceService {
             .getSingleResult();
     }
 
-    private long countOfferingsByProgrammes(UUID institutionId, List<UUID> programmeIds) {
+    private long countOfferingsByProgrammes(UUID institutionId, List<UUID> programmeIds, UUID academicPeriodId) {
         if (programmeIds.isEmpty()) return 0;
         return entityManager.createQuery("""
             select count(o) from CourseOffering o
             where o.institutionId = :institutionId and o.programmeId in :programmeIds and o.active = true
+              and (:periodId is null or o.academicPeriodId = :periodId)
             """, Long.class)
             .setParameter("institutionId", institutionId)
             .setParameter("programmeIds", programmeIds)
+            .setParameter("periodId", academicPeriodId)
             .getSingleResult();
     }
 
-    private long countResultsByProgrammesAndStatuses(UUID institutionId, List<UUID> programmeIds, List<String> statuses) {
+    private long countResultsByProgrammesAndStatuses(
+            UUID institutionId, List<UUID> programmeIds, UUID academicPeriodId, List<String> statuses) {
         if (programmeIds.isEmpty()) return 0;
         List<com.server.TIMS.examinations.domain.ResultStatus> enumStatuses = statuses.stream()
             .map(com.server.TIMS.examinations.domain.ResultStatus::valueOf).toList();
         return entityManager.createQuery("""
             select count(r) from CourseResult r, CourseOffering o
             where r.institutionId = :institutionId and o.institutionId = :institutionId
-              and r.offeringId = o.id and o.programmeId in :programmeIds and r.status in :statuses
+              and r.offeringId = o.id and o.programmeId in :programmeIds
+              and (:periodId is null or o.academicPeriodId = :periodId)
+              and r.status in :statuses
             """, Long.class)
             .setParameter("institutionId", institutionId)
             .setParameter("programmeIds", programmeIds)
+            .setParameter("periodId", academicPeriodId)
             .setParameter("statuses", enumStatuses)
             .getSingleResult();
     }
