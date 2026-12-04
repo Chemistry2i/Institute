@@ -255,6 +255,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Communications', href: '/communications', icon: ClipboardList, permission: 'communications.view' },
   { label: 'Quality assurance', href: '/quality', icon: ChartNoAxesCombined, permission: 'quality.view' },
   { label: 'Academic governance', href: '/governance', icon: ShieldCheck, permission: 'governance.view' },
+  { label: 'Clearance & permits', href: '/lifecycle-clearance', icon: ClipboardList, permission: 'finance.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
 ]

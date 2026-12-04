@@ -55,6 +55,13 @@ public class RegistrationService {
         this.auditService = auditService;
     }
 
+    private com.server.TIMS.lifecycle.application.LifecycleService lifecycleService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLifecycleService(com.server.TIMS.lifecycle.application.LifecycleService lifecycleService) {
+        this.lifecycleService = lifecycleService;
+    }
+
     @Transactional
     public RegistrationDtos.Response register(RegistrationDtos.CreateRequest request) {
         return register(request, null);
@@ -76,6 +83,14 @@ public class RegistrationService {
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
         if (student.getStatus() != StudentStatus.ACTIVE) {
             throw new IllegalArgumentException("Only active students may register courses");
+        }
+        if (lifecycleService != null) {
+            var clearance = lifecycleService.evaluateFinancialClearance(
+                student.getId(), request.academicPeriodId(), "REGISTRATION");
+            if (!clearance.eligible()) {
+                throw new IllegalArgumentException("Financial clearance required for registration ("
+                    + clearance.status() + ": " + clearance.notes() + ")");
+            }
         }
         CourseUnit course = courses.findByIdAndInstitutionId(request.courseUnitId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));

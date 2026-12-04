@@ -3336,6 +3336,70 @@ export const admissionsApi = {
       method: 'POST', body: JSON.stringify({ note }),
     })
   },
+  clearancePolicies() {
+    return request<ApiClearancePolicy[]>('/lifecycle/policies')
+  },
+  saveClearancePolicy(payload: {
+    activityType: string; minPaymentPercent: number; allowApprovedPaymentPlan: boolean
+    requireNoFinancialHold: boolean; minAttendancePercent?: number; active: boolean
+  }) {
+    return request<ApiClearancePolicy>('/lifecycle/policies', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  financialHolds() {
+    return request<ApiFinancialHold[]>('/lifecycle/holds')
+  },
+  placeFinancialHold(payload: { studentId: string; reason: string }) {
+    return request<ApiFinancialHold>('/lifecycle/holds', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  releaseFinancialHold(id: string, releaseNote: string) {
+    return request<ApiFinancialHold>(`/lifecycle/holds/${encodeURIComponent(id)}/release`, {
+      method: 'POST', body: JSON.stringify({ releaseNote }),
+    })
+  },
+  studentPaymentPlans() {
+    return request<ApiStudentPaymentPlan[]>('/lifecycle/payment-plans')
+  },
+  createStudentPaymentPlan(payload: {
+    studentId: string; academicPeriodId: string; agreedAmount: number; currency: string
+    instalmentsCount: number; nextDueOn: string; notes?: string
+  }) {
+    return request<ApiStudentPaymentPlan>('/lifecycle/payment-plans', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  financialClearances() {
+    return request<ApiFinancialClearance[]>('/lifecycle/clearances')
+  },
+  evaluateFinancialClearance(studentId: string, academicPeriodId: string | undefined, activityType: string) {
+    const params = new URLSearchParams({ studentId, activityType })
+    if (academicPeriodId) params.set('academicPeriodId', academicPeriodId)
+    return request<ApiFinancialClearance>(`/lifecycle/clearances/evaluate?${params}`, { method: 'POST' })
+  },
+  semesterRegistrations() {
+    return request<ApiSemesterRegistration[]>('/lifecycle/semester-registrations')
+  },
+  registerSemester(payload: { studentId: string; academicPeriodId: string; yearOfStudy: number }) {
+    return request<ApiSemesterRegistration>('/lifecycle/semester-registrations', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  examSessions() {
+    return request<ApiExamSession[]>('/lifecycle/exam-sessions')
+  },
+  createExamSession(payload: { academicPeriodId: string; code: string; title: string; startsOn: string; endsOn: string }) {
+    return request<ApiExamSession>('/lifecycle/exam-sessions', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  examPermits(sessionId?: string) {
+    const q = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''
+    return request<ApiExamPermit[]>(`/lifecycle/exam-permits${q}`)
+  },
+  generateExamPermit(payload: { sessionId: string; studentId: string }) {
+    return request<ApiExamPermit>('/lifecycle/exam-permits', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  revokeExamPermit(id: string, reason: string) {
+    return request<ApiExamPermit>(`/lifecycle/exam-permits/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    })
+  },
+  verifyExamPermit(code: string) {
+    return request<ApiPermitVerification>(`/lifecycle/exam-permits/verify?code=${encodeURIComponent(code)}`)
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3457,6 +3521,44 @@ export type ApiDeanOfStudentsDashboard = {
   campuses: Array<{ id: string; code: string; name: string }>
   campusBreakdown: Array<{ campusId: string; code: string; name: string; studentCount: number }>
   recentWelfareCases: Array<{ id: string; reference: string; title: string; status: string }>
+}
+export type ApiClearancePolicy = {
+  id: string; activityType: string; minPaymentPercent: number; allowApprovedPaymentPlan: boolean
+  requireNoFinancialHold: boolean; minAttendancePercent: number | null; active: boolean; updatedAt: string
+}
+export type ApiFinancialHold = {
+  id: string; studentId: string; studentLabel: string; reason: string; placedBy: string
+  placedAt: string; active: boolean; releasedBy: string | null; releasedAt: string | null; releaseNote: string | null
+}
+export type ApiStudentPaymentPlan = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string
+  agreedAmount: number; currency: string; instalmentsCount: number; nextDueOn: string
+  status: string; notes: string | null; createdAt: string
+}
+export type ApiFinancialClearance = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string | null
+  activityType: string; totalAssessed: number; totalPaid: number; outstandingBalance: number
+  status: string; eligible: boolean; evaluatedAt: string; notes: string | null
+}
+export type ApiSemesterRegistration = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string; periodLabel: string
+  programmeId: string; programmeLabel: string; yearOfStudy: number; academicEligible: boolean
+  financialStatus: string; status: string; confirmationReference: string; registeredAt: string
+}
+export type ApiExamSession = {
+  id: string; academicPeriodId: string; periodLabel: string; code: string
+  title: string; startsOn: string; endsOn: string; status: string
+}
+export type ApiExamPermit = {
+  id: string; sessionId: string; sessionTitle: string; studentId: string; studentLabel: string
+  academicPeriodId: string; permitNumber: string; verificationCode: string
+  eligibilityStatus: string; academicStatus: string; financialStatus: string
+  courseCodes: string[]; reason: string | null; revokedReason: string | null
+  issuedAt: string | null; revokedAt: string | null
+}
+export type ApiPermitVerification = {
+  valid: boolean; permitNumber: string; eligibilityStatus: string
+  sessionTitle: string; studentNumber: string; message: string
 }
 
 export function saveStaffToken(token: string, remember = true) {

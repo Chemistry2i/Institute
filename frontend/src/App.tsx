@@ -72,6 +72,7 @@ import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { AcademicGovernance } from './components/AcademicGovernance'
+import { LifecycleClearancePage } from './components/LifecycleClearancePage'
 import { AuditLogPage } from './components/AuditLogPage'
 import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
 import { SecurityOperationsPage } from './components/SecurityOperationsPage'
@@ -621,6 +622,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/graduation/*" element={<GraduationManagement />} />
     <Route path="/quality/*" element={<QualityManagement />} />
     <Route path="/governance/*" element={<AcademicGovernance />} />
+    <Route path="/lifecycle-clearance/*" element={<LifecycleClearancePage />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
       ? <OfficialDocumentTemplates />

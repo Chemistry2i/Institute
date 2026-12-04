@@ -207,7 +207,7 @@ export function AcademicGovernance() {
             admissionsApi.researchFundingRequests(),
             admissionsApi.academicAdvisingCases(),
             admissionsApi.projectDefences(),
-            admissionsApi.researchProjects().catch(() => [] as ApiResearchProject[]),
+            admissionsApi.internshipResearchProjects().catch(() => [] as ApiResearchProject[]),
           ])
           if (!active) return
           setPartnerships(partRows)
