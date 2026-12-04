@@ -7,11 +7,13 @@ import com.server.TIMS.identity.api.StaffDtos;
 import com.server.TIMS.identity.domain.StaffEmploymentStatus;
 import com.server.TIMS.identity.domain.StaffProfile;
 import com.server.TIMS.identity.domain.StaffStatusHistory;
+import com.server.TIMS.identity.domain.RoleAssignmentApprovalStatus;
 import com.server.TIMS.identity.domain.Role;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.StaffRoleHistoryRepository;
+import com.server.TIMS.identity.repository.RoleAssignmentApprovalRequestRepository;
 import com.server.TIMS.identity.repository.StaffStatusHistoryRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
@@ -31,11 +33,21 @@ import java.util.UUID;
 
 @Service
 public class StaffService {
+    private static final java.util.Set<String> PRIVILEGED_PERMISSIONS = java.util.Set.of(
+        "user:write", "institution:write", "finance:approve", "procurement:approve",
+        "scholarships:approve", "communications:approve", "documents:approve",
+        "student:lifecycle:approve", "welfare:manage", "administration:read", "audit:read");
+    private static final List<java.util.Set<String>> SEPARATION_OF_DUTIES = List.of(
+        java.util.Set.of("finance:write", "finance:approve"),
+        java.util.Set.of("procurement:manage", "procurement:approve"),
+        java.util.Set.of("communications:write", "communications:approve"),
+        java.util.Set.of("scholarships:write", "scholarships:approve"));
     private final UserAccountRepository users;
     private final StaffProfileRepository profiles;
     private final StaffStatusHistoryRepository history;
     private final StaffRoleHistoryRepository roleHistory;
     private final RoleRepository roles;
+    private final RoleAssignmentApprovalRequestRepository approvalRequests;
     private final AcademicUnitRepository academicUnits;
     private final AccountSecurityService accountSecurity;
     private final PasswordEncoder passwordEncoder;
@@ -44,6 +56,7 @@ public class StaffService {
     public StaffService(UserAccountRepository users, StaffProfileRepository profiles,
                         StaffStatusHistoryRepository history, StaffRoleHistoryRepository roleHistory,
                         RoleRepository roles, AcademicUnitRepository academicUnits,
+                        RoleAssignmentApprovalRequestRepository approvalRequests,
                         AccountSecurityService accountSecurity,
                         PasswordEncoder passwordEncoder, AuditService audit) {
         this.users = users;
@@ -52,6 +65,7 @@ public class StaffService {
         this.roleHistory = roleHistory;
         this.roles = roles;
         this.academicUnits = academicUnits;
+        this.approvalRequests = approvalRequests;
         this.accountSecurity = accountSecurity;
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
@@ -110,7 +124,7 @@ public class StaffService {
     public StaffDtos.Response update(UUID accountId, StaffDtos.UpdateRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
-        UserAccount user = users.findByIdAndInstitutionId(accountId, institutionId)
+        UserAccount user = users.findByIdAndInstitutionIdForUpdate(accountId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
         StaffProfile profile = profiles.findByAccountIdAndInstitutionIdForUpdate(accountId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
@@ -226,15 +240,21 @@ public class StaffService {
             selected.add(roleName.trim().toUpperCase().replace(' ', '_'));
         }
         if (selected.size() != roleNames.size()) throw new IllegalArgumentException("Role names must be unique");
+        List<String> currentRoleNames = existingRoles.stream().map(Role::getName).sorted().toList();
+        if (user.getId() != null && !currentRoleNames.equals(selected.stream().sorted().toList())
+            && approvalRequests.existsByInstitutionIdAndAccountIdAndStatus(
+                institutionId, user.getId(), RoleAssignmentApprovalStatus.PENDING)) {
+            throw new IllegalArgumentException(
+                "This account has a pending privileged role request; resolve it before changing roles");
+        }
         if (existingRoles.stream().anyMatch(role -> {
-            boolean sensitive = "SUPER_ADMINISTRATOR".equals(role.getName())
-                || role.getPermissions().stream().map(permission -> permission.getCode()).anyMatch(
-                    java.util.Set.of("user:write", "institution:write", "finance:approve", "welfare:manage",
-                        "administration:read", "audit:read")::contains);
-            return sensitive && !selected.contains(role.getName());
+            boolean privileged = "SUPER_ADMINISTRATOR".equals(role.getName())
+                || role.getPermissions().stream().map(permission -> permission.getCode())
+                    .anyMatch(PRIVILEGED_PERMISSIONS::contains);
+            return privileged && !selected.contains(role.getName());
         })) {
             throw new IllegalArgumentException(
-                "Sensitive role revocations must be reviewed through Users & roles");
+                "Privileged role revocations must be reviewed through Users & roles");
         }
         for (String roleName : selected) {
             var role = roles.findById(roleName);
@@ -242,15 +262,25 @@ public class StaffService {
                 && !role.get().getInstitutionId().equals(institutionId))) {
                 throw new IllegalArgumentException("Role not available for this institution: " + roleName);
             }
-            boolean sensitive = "SUPER_ADMINISTRATOR".equals(role.get().getName())
-                || role.get().getPermissions().stream().map(permission -> permission.getCode()).anyMatch(
-                    java.util.Set.of("user:write", "institution:write", "finance:approve", "welfare:manage",
-                        "administration:read", "audit:read")::contains);
-            if (sensitive && !existingRoles.contains(role.get())) {
+            boolean privileged = "SUPER_ADMINISTRATOR".equals(role.get().getName())
+                || role.get().getPermissions().stream().map(permission -> permission.getCode())
+                    .anyMatch(PRIVILEGED_PERMISSIONS::contains);
+            if (privileged && !existingRoles.contains(role.get())) {
                 throw new IllegalArgumentException(
-                    "Assign new sensitive roles through Users & roles, where explicit confirmation and a reason are required");
+                    "Request privileged role assignments through Users & roles for independent approval");
             }
             selectedRoles.add(role.get());
+        }
+        if (selectedRoles.stream().noneMatch(role -> role.getName().equals("SUPER_ADMINISTRATOR"))) {
+            java.util.Set<String> permissionCodes = selectedRoles.stream()
+                .flatMap(role -> role.getPermissions().stream()).map(permission -> permission.getCode())
+                .collect(java.util.stream.Collectors.toSet());
+            for (java.util.Set<String> conflict : SEPARATION_OF_DUTIES) {
+                if (permissionCodes.containsAll(conflict)) {
+                    throw new IllegalArgumentException("Role assignment violates separation of duties: "
+                        + String.join(" and ", conflict.stream().sorted().toList()));
+                }
+            }
         }
         user.getRoles().clear();
         user.getRoles().addAll(selectedRoles);

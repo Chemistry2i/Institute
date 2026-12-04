@@ -37,6 +37,11 @@ import java.util.UUID;
 
 @Service
 public class AccountSecurityService {
+    private static final java.util.Set<String> PRIVILEGED_PERMISSIONS = java.util.Set.of(
+        "user:write", "institution:write", "finance:approve", "procurement:approve",
+        "scholarships:approve", "communications:approve", "documents:approve",
+        "student:lifecycle:approve", "welfare:manage", "administration:read", "audit:read");
+
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountSecurityService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -76,12 +81,12 @@ public class AccountSecurityService {
             .filter(candidate -> candidate.getInstitutionId() == null
                 || candidate.getInstitutionId().equals(institutionId))
             .orElseThrow(() -> new IllegalArgumentException("The selected role does not exist"));
-        boolean sensitiveRole = "SUPER_ADMINISTRATOR".equals(role.getName())
+        boolean privilegedRole = "SUPER_ADMINISTRATOR".equals(role.getName())
             || role.getPermissions().stream().map(permission -> permission.getCode()).anyMatch(
-                java.util.Set.of("user:write", "institution:write", "finance:approve", "welfare:manage",
-                    "administration:read", "audit:read")::contains);
-        if (sensitiveRole && !("ASSIGN " + role.getDisplayName()).equals(request.sensitiveRoleConfirmation())) {
-            throw new IllegalArgumentException("Explicit confirmation is required to invite a user with this sensitive role");
+                PRIVILEGED_PERMISSIONS::contains);
+        if (privilegedRole) {
+            throw new IllegalArgumentException(
+                "Invite the account without privileged access, then request the role through Users & roles for independent approval");
         }
         UserAccount user = new UserAccount(email, passwordEncoder.encode(createOpaqueToken()),
             request.firstName().trim(), request.lastName().trim(), institutionId);

@@ -221,10 +221,12 @@ Leave carry-over remains explicitly configured per staff member and leave year; 
 
 ### Role and permission administration
 
-- [ ] Permission and role CRUD APIs
-- [ ] Role assignment authorization history
-- [ ] Separation-of-duties rules
-- [ ] Privileged-role assignment approval
+- [x] Permission CRUD and institution-scoped role CRUD APIs, including safe deletion guards
+- [x] Audited role assignment authorization history with actor, reason, and privileged approval decisions
+- [x] Enforced separation of duties for finance, procurement, communications, and scholarship maker/approver permissions
+- [x] Independent Super Administrator approval workflow for privileged role assignment, with requester/target self-approval blocked
+
+Privileged permissions are kept on approved system roles rather than custom role templates. Adding a privileged role to an account creates a pending request and does not change access until a different Super Administrator approves it; approval and rejection both require a decision note.
 
 ### Notifications
 

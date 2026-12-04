@@ -5,9 +5,12 @@ import com.server.TIMS.audit.domain.AuditEvent;
 import com.server.TIMS.audit.repository.AuditEventRepository;
 import com.server.TIMS.identity.domain.Permission;
 import com.server.TIMS.identity.domain.Role;
+import com.server.TIMS.identity.domain.RoleAssignmentApprovalRequest;
+import com.server.TIMS.identity.domain.RoleAssignmentApprovalStatus;
 import com.server.TIMS.identity.domain.StaffRoleHistory;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.PermissionRepository;
+import com.server.TIMS.identity.repository.RoleAssignmentApprovalRequestRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.StaffRoleHistoryRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
@@ -22,6 +25,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -50,23 +54,34 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/identity")
 public class RolePermissionController {
-    private static final Set<String> SENSITIVE_PERMISSIONS = Set.of(
-        "user:write", "institution:write", "finance:approve", "welfare:manage", "administration:read", "audit:read");
     private static final Set<String> PLATFORM_ADMIN_PERMISSIONS = Set.of("user:write", "institution:write");
+    private static final Set<String> PRIVILEGED_PERMISSIONS = Set.of(
+        "user:write", "institution:write", "finance:approve", "procurement:approve",
+        "scholarships:approve", "communications:approve", "documents:approve",
+        "student:lifecycle:approve", "welfare:manage", "administration:read", "audit:read");
+    private static final List<Set<String>> SEPARATION_OF_DUTIES = List.of(
+        Set.of("finance:write", "finance:approve"),
+        Set.of("procurement:manage", "procurement:approve"),
+        Set.of("communications:write", "communications:approve"),
+        Set.of("scholarships:write", "scholarships:approve"));
 
     private final RoleRepository roles;
     private final PermissionRepository permissions;
     private final UserAccountRepository users;
+    private final RoleAssignmentApprovalRequestRepository approvalRequests;
     private final StaffRoleHistoryRepository roleHistory;
     private final AuditEventRepository auditEvents;
     private final AuditService audit;
 
     public RolePermissionController(RoleRepository roles, PermissionRepository permissions,
-                                    UserAccountRepository users, StaffRoleHistoryRepository roleHistory,
+                                    UserAccountRepository users,
+                                    RoleAssignmentApprovalRequestRepository approvalRequests,
+                                    StaffRoleHistoryRepository roleHistory,
                                     AuditEventRepository auditEvents, AuditService audit) {
         this.roles = roles;
         this.permissions = permissions;
         this.users = users;
+        this.approvalRequests = approvalRequests;
         this.roleHistory = roleHistory;
         this.auditEvents = auditEvents;
         this.audit = audit;
@@ -86,6 +101,16 @@ public class RolePermissionController {
                                            @NotEmpty @Size(max = 15) List<String> roleNames,
                                            @NotBlank @Size(max = 500) String reason,
                                            @Size(max = 15) List<String> sensitiveRoleConfirmations) {}
+    public record RoleAssignmentResult(boolean approvalRequired, UserResponse user,
+                                       RoleApprovalResponse approvalRequest) {}
+    public record RoleApprovalResponse(UUID id, UUID accountId, String accountName, String email,
+                                       List<String> previousRoleNames, List<String> requestedRoleNames,
+                                       String reason, UUID requestedBy, String requesterName,
+                                       UUID decidedBy, String deciderName,
+                                       RoleAssignmentApprovalStatus status, String decisionNote,
+                                       Instant requestedAt, Instant decidedAt) {}
+    public record RoleApprovalDecisionRequest(boolean approved,
+                                              @NotBlank @Size(max = 500) String note) {}
     public record RoleHistoryResponse(UUID id, List<String> previousRoles, List<String> newRoles,
                                       String reason, UUID actorUserId, String actorName, Instant changedAt) {}
     public record AuditHistoryResponse(String action, String resource, String details,
@@ -170,6 +195,8 @@ public class RolePermissionController {
         Role role = new Role(code, displayName, request.description().trim(), institutionId);
         Set<Permission> selectedPermissions = resolvePermissions(request.permissionCodes());
         requirePlatformAdministratorFor(selectedPermissions, authentication);
+        validateSeparationOfDuties(selectedPermissions.stream().map(Permission::getCode).collect(Collectors.toSet()));
+        rejectPrivilegedCustomRolePermissions(selectedPermissions);
         role.replacePermissions(selectedPermissions);
         roles.save(role);
         UUID actorId = actorId(authentication);
@@ -196,6 +223,9 @@ public class RolePermissionController {
 
         Set<Permission> replacement = resolvePermissions(request.permissionCodes());
         requirePlatformAdministratorFor(replacement, authentication);
+        validateSeparationOfDuties(replacement.stream().map(Permission::getCode).collect(Collectors.toSet()));
+        rejectPrivilegedCustomRolePermissions(replacement);
+        validateRoleUpdateForAssignedUsers(role, replacement, institutionId);
         Set<String> oldCodes = role.getPermissions().stream().map(Permission::getCode).collect(Collectors.toSet());
         Set<String> newCodes = replacement.stream().map(Permission::getCode).collect(Collectors.toSet());
         Set<String> granted = new HashSet<>(newCodes);
@@ -225,6 +255,27 @@ public class RolePermissionController {
         granted.stream().sorted().forEach(code -> recordPermissionGrant(actorId, role, code));
         revoked.stream().sorted().forEach(code -> recordPermissionRevoke(actorId, role, code));
         return toRole(role);
+    }
+
+    @DeleteMapping("/roles/{name}")
+    @PreAuthorize("hasAuthority('user:write')")
+    @Transactional
+    public ResponseEntity<Void> deleteRole(@PathVariable String name, Authentication authentication) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Role role = roles.findById(name)
+            .filter(existing -> institutionId.equals(existing.getInstitutionId()))
+            .orElseThrow(() -> new IllegalArgumentException("Editable role template not found"));
+        if (users.existsByRoles_Name(name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Role is still assigned to user accounts");
+        }
+        if (approvalRequests.existsByInstitutionIdAndStatusAndRequestedRoleNamesContaining(
+            institutionId, RoleAssignmentApprovalStatus.PENDING, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Role is included in a pending privileged assignment request");
+        }
+        roles.delete(role);
+        audit.record(actorId(authentication), "DELETE", "ROLE", name, "Role template deleted");
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/roles/{name}/history")
@@ -260,7 +311,7 @@ public class RolePermissionController {
     @PatchMapping("/users/{userId}/roles")
     @PreAuthorize("hasAuthority('user:write')")
     @Transactional
-    public UserResponse updateUserRoles(@PathVariable UUID userId,
+    public RoleAssignmentResult updateUserRoles(@PathVariable UUID userId,
                                         @Valid @RequestBody AccountRoleChangeRequest request,
                                         Authentication authentication) {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -278,7 +329,12 @@ public class RolePermissionController {
         List<String> next = replacement.stream().map(Role::getName).sorted().toList();
         Set<String> previousSet = new HashSet<>(previous);
         Set<String> nextSet = new HashSet<>(next);
-        if (previousSet.equals(nextSet)) return toUser(user);
+        if (previousSet.equals(nextSet)) return new RoleAssignmentResult(false, toUser(user), null);
+        if (approvalRequests.existsByInstitutionIdAndAccountIdAndStatus(
+            institutionId, userId, RoleAssignmentApprovalStatus.PENDING)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This account has a pending privileged role request; resolve it before changing roles");
+        }
 
         if (userId.equals(actorId) && replacement.stream()
             .noneMatch(role -> role.getPermissions().stream().anyMatch(permission -> permission.getCode().equals("user:write")))) {
@@ -299,12 +355,34 @@ public class RolePermissionController {
                 }
             }
         }
+        validateUserSeparationOfDuties(replacement);
         boolean revokesPlatformAdministration = user.getRoles().stream()
             .filter(role -> previousSet.contains(role.getName()) && !nextSet.contains(role.getName()))
             .anyMatch(this::grantsPlatformAdministration);
         if (revokesPlatformAdministration && !isPlatformAdministrator(authentication)) {
             throw new AccessDeniedException(
                 "Only a platform administrator can revoke roles that grant platform administration");
+        }
+
+        List<Role> privilegedAdditions = replacement.stream()
+            .filter(role -> !previousSet.contains(role.getName()) && isPrivileged(role)).toList();
+        if (!privilegedAdditions.isEmpty()) {
+            if (approvalRequests.existsByInstitutionIdAndAccountIdAndStatus(
+                institutionId, userId, RoleAssignmentApprovalStatus.PENDING)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This account already has a pending privileged role assignment request");
+            }
+            if (privilegedAdditions.stream().anyMatch(role -> !confirmations.contains("ASSIGN " + role.getDisplayName()))) {
+                throw new IllegalArgumentException("Explicit confirmation is required for every privileged role assignment");
+            }
+            RoleAssignmentApprovalRequest approval = new RoleAssignmentApprovalRequest(userId, actorId,
+                String.join(",", previous), String.join(",", next), request.reason().trim());
+            approval.assignInstitutionId(institutionId);
+            approvalRequests.save(approval);
+            audit.record(actorId, "REQUEST_PRIVILEGED_ROLE_ASSIGNMENT", "ROLE_ASSIGNMENT_APPROVAL",
+                approval.getId().toString(), "Requested roles [" + String.join(", ", next)
+                    + "] for account " + userId + ". Reason: " + request.reason().trim());
+            return new RoleAssignmentResult(true, null, approvalResponse(approval, institutionId));
         }
 
         user.getRoles().clear();
@@ -316,7 +394,64 @@ public class RolePermissionController {
         audit.record(actorId, "UPDATE_ROLES", "USER_ACCOUNT", userId.toString(),
             "Role assignment changed from [" + String.join(", ", previous) + "] to ["
                 + String.join(", ", next) + "]. Reason: " + request.reason().trim());
-        return toUser(user);
+        return new RoleAssignmentResult(false, toUser(user), null);
+    }
+
+    @GetMapping("/role-assignment-approvals/pending")
+    @PreAuthorize("hasRole('SUPER_ADMINISTRATOR')")
+    public List<RoleApprovalResponse> pendingRoleAssignmentApprovals() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return approvalRequests.findTop100ByInstitutionIdAndStatusOrderByRequestedAtAsc(
+                institutionId, RoleAssignmentApprovalStatus.PENDING).stream()
+            .map(request -> approvalResponse(request, institutionId)).toList();
+    }
+
+    @PostMapping("/role-assignment-approvals/{requestId}/decision")
+    @PreAuthorize("hasRole('SUPER_ADMINISTRATOR')")
+    @Transactional
+    public RoleApprovalResponse decideRoleAssignmentApproval(@PathVariable UUID requestId,
+        @Valid @RequestBody RoleApprovalDecisionRequest decision, Authentication authentication) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId(authentication);
+        RoleAssignmentApprovalRequest approval = approvalRequests.findByIdAndInstitutionIdForUpdate(
+                requestId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Role assignment approval request not found"));
+        if (approval.getStatus() != RoleAssignmentApprovalStatus.PENDING) {
+            throw new IllegalArgumentException("Only pending role assignment requests can be decided");
+        }
+        if (approval.getRequestedBy().equals(actorId) || approval.getAccountId().equals(actorId)) {
+            throw new AccessDeniedException("The requester and target account cannot approve their own privileged role change");
+        }
+        UserAccount target = users.findByIdAndInstitutionIdForUpdate(approval.getAccountId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Target account not found"));
+        List<String> current = target.getRoles().stream().map(Role::getName).sorted().toList();
+        List<String> expected = normalizeRoleNames(splitRoles(approval.getPreviousRoleNames()));
+        if (!current.equals(expected)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "The target account's roles changed after this approval was requested");
+        }
+        if (decision.approved()) {
+            List<Role> replacement = resolveRoles(
+                splitRoles(approval.getRequestedRoleNames()), institutionId);
+            validateUserSeparationOfDuties(replacement);
+            target.getRoles().clear();
+            target.getRoles().addAll(replacement);
+            StaffRoleHistory history = new StaffRoleHistory(target.getId(), String.join(",", current),
+                String.join(",", replacement.stream().map(Role::getName).sorted().toList()),
+                approval.getReason(), actorId);
+            history.assignInstitutionId(institutionId);
+            roleHistory.save(history);
+            users.save(target);
+        }
+        RoleAssignmentApprovalStatus status = decision.approved()
+            ? RoleAssignmentApprovalStatus.APPROVED : RoleAssignmentApprovalStatus.REJECTED;
+        approval.decide(status, decision.note().trim(), actorId);
+        audit.record(actorId, decision.approved() ? "APPROVE_PRIVILEGED_ROLE_ASSIGNMENT"
+                : "REJECT_PRIVILEGED_ROLE_ASSIGNMENT",
+            "ROLE_ASSIGNMENT_APPROVAL", requestId.toString(),
+            "Account " + approval.getAccountId() + "; requester " + approval.getRequestedBy()
+                + "; note: " + decision.note().trim());
+        return approvalResponse(approval, institutionId);
     }
 
     @GetMapping("/users/{userId}/role-history")
@@ -331,6 +466,18 @@ public class RolePermissionController {
                 splitRoles(row.getNewRoles()), row.getReason(), row.getActorUserId(),
                 actorName(row.getActorUserId(), institutionId), row.getChangedAt()))
             .toList();
+    }
+
+    @GetMapping("/users/{userId}/role-approval-history")
+    @PreAuthorize("hasAuthority('user:write')")
+    public List<RoleApprovalResponse> userRoleApprovalHistory(@PathVariable UUID userId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (!users.existsByInstitutionIdAndId(institutionId, userId)) {
+            throw new IllegalArgumentException("User account not found");
+        }
+        return approvalRequests.findTop100ByInstitutionIdAndAccountIdOrderByRequestedAtDesc(
+                institutionId, userId).stream()
+            .map(request -> approvalResponse(request, institutionId)).toList();
     }
 
     private List<AuditHistoryResponse> historyRows(String resource, String resourceId) {
@@ -397,8 +544,70 @@ public class RolePermissionController {
     }
 
     private boolean isSensitive(Role role) {
+        return isPrivileged(role);
+    }
+
+    private boolean isPrivileged(Role role) {
         return "SUPER_ADMINISTRATOR".equals(role.getName())
-            || role.getPermissions().stream().map(Permission::getCode).anyMatch(SENSITIVE_PERMISSIONS::contains);
+            || role.getPermissions().stream().map(Permission::getCode).anyMatch(PRIVILEGED_PERMISSIONS::contains);
+    }
+
+    private void rejectPrivilegedCustomRolePermissions(Set<Permission> selectedPermissions) {
+        Set<String> privileged = selectedPermissions.stream().map(Permission::getCode)
+            .filter(PRIVILEGED_PERMISSIONS::contains).collect(Collectors.toSet());
+        if (!privileged.isEmpty()) {
+            throw new IllegalArgumentException("Privileged permissions are reserved for institution-approved system roles: "
+                + String.join(", ", privileged.stream().sorted().toList()));
+        }
+    }
+
+    private void validateSeparationOfDuties(Set<String> permissionCodes) {
+        for (Set<String> conflict : SEPARATION_OF_DUTIES) {
+            if (permissionCodes.containsAll(conflict)) {
+                throw new IllegalArgumentException("A role cannot combine conflicting permissions: "
+                    + String.join(" and ", conflict.stream().sorted().toList()));
+            }
+        }
+    }
+
+    private void validateUserSeparationOfDuties(List<Role> selectedRoles) {
+        if (selectedRoles.stream().anyMatch(role -> role.getName().equals("SUPER_ADMINISTRATOR"))) return;
+        Set<String> permissionCodes = selectedRoles.stream().flatMap(role -> role.getPermissions().stream())
+            .map(Permission::getCode).collect(Collectors.toSet());
+        validateSeparationOfDuties(permissionCodes);
+    }
+
+    private void validateRoleUpdateForAssignedUsers(Role role, Set<Permission> replacement, UUID institutionId) {
+        Set<String> replacementCodes = replacement.stream().map(Permission::getCode).collect(Collectors.toSet());
+        for (UserAccount account : users.findAllByInstitutionIdAndRoles_Name(institutionId, role.getName())) {
+            if (account.getRoles().stream().anyMatch(assigned -> assigned.getName().equals("SUPER_ADMINISTRATOR"))) {
+                continue;
+            }
+            Set<String> accountPermissions = account.getRoles().stream()
+                .filter(assigned -> !assigned.getName().equals(role.getName()))
+                .flatMap(assigned -> assigned.getPermissions().stream())
+                .map(Permission::getCode).collect(Collectors.toSet());
+            accountPermissions.addAll(replacementCodes);
+            validateSeparationOfDuties(accountPermissions);
+        }
+    }
+
+    private RoleApprovalResponse approvalResponse(RoleAssignmentApprovalRequest request, UUID institutionId) {
+        UserAccount target = users.findByIdAndInstitutionId(request.getAccountId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Approval target account is unavailable"));
+        String requesterName = users.findByIdAndInstitutionId(request.getRequestedBy(), institutionId)
+            .map(user -> user.getFirstName() + " " + user.getLastName())
+            .orElse("Former or unavailable account");
+        String deciderName = request.getDecidedBy() == null ? null
+            : users.findByIdAndInstitutionId(request.getDecidedBy(), institutionId)
+                .map(user -> user.getFirstName() + " " + user.getLastName())
+                .orElse("Former or unavailable account");
+        return new RoleApprovalResponse(request.getId(), target.getId(),
+            target.getFirstName() + " " + target.getLastName(), target.getEmail(),
+            splitRoles(request.getPreviousRoleNames()), splitRoles(request.getRequestedRoleNames()),
+            request.getReason(), request.getRequestedBy(), requesterName, request.getDecidedBy(),
+            deciderName, request.getStatus(),
+            request.getDecisionNote(), request.getRequestedAt(), request.getDecidedAt());
     }
 
     private boolean grantsPlatformAdministration(Role role) {

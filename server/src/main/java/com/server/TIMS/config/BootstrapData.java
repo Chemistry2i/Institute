@@ -213,11 +213,18 @@ public class BootstrapData {
 
         Role procurementOfficer = roles.findById("PROCUREMENT_OFFICER")
             .orElseGet(() -> roles.save(new Role("PROCUREMENT_OFFICER", "Procurement, inventory, and asset operations")));
+        procurementOfficer.getPermissions().removeIf(permission -> permission.getCode().equals("procurement:approve"));
         procurementOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
-            "procurement:read", "procurement:manage", "procurement:approve", "procurement:receive",
+            "procurement:read", "procurement:manage", "procurement:receive",
             "procurement:stock", "procurement:assets", "institution:read", "academic:read",
             "staff:read", "reports:read")));
         roles.save(procurementOfficer);
+
+        Role procurementApprover = roles.findById("PROCUREMENT_APPROVER")
+            .orElseGet(() -> roles.save(new Role("PROCUREMENT_APPROVER", "Procurement requisition approver")));
+        procurementApprover.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("procurement:read", "procurement:approve")));
+        roles.save(procurementApprover);
 
         Role accommodationOfficer = roles.findById("ACCOMMODATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("ACCOMMODATION_OFFICER", "Residence inventory, allocations, and maintenance")));
@@ -287,9 +294,16 @@ public class BootstrapData {
 
         Role communicationsOfficer = roles.findById("COMMUNICATIONS_OFFICER")
             .orElseGet(() -> roles.save(new Role("COMMUNICATIONS_OFFICER", "Institutional communications")));
+        communicationsOfficer.getPermissions().removeIf(permission -> permission.getCode().equals("communications:approve"));
         communicationsOfficer.getPermissions().addAll(permissions.findAllById(
-            java.util.List.of("communications:read", "communications:write", "communications:approve")));
+            java.util.List.of("communications:read", "communications:write")));
         roles.save(communicationsOfficer);
+
+        Role communicationsApprover = roles.findById("COMMUNICATIONS_APPROVER")
+            .orElseGet(() -> roles.save(new Role("COMMUNICATIONS_APPROVER", "Institutional communication approver")));
+        communicationsApprover.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("communications:read", "communications:approve")));
+        roles.save(communicationsApprover);
 
         Role financeOfficer = roles.findById("FINANCE_OFFICER")
             .orElseGet(() -> roles.save(new Role("FINANCE_OFFICER", "Finance and student accounts")));
@@ -304,9 +318,16 @@ public class BootstrapData {
 
         Role scholarshipOfficer = roles.findById("SCHOLARSHIP_OFFICER")
             .orElseGet(() -> roles.save(new Role("SCHOLARSHIP_OFFICER", "Scholarship programs, applications, awards, and sponsor allocations")));
+        scholarshipOfficer.getPermissions().removeIf(permission -> permission.getCode().equals("scholarships:approve"));
         scholarshipOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
-            "scholarships:read", "scholarships:write", "scholarships:approve", "student:read", "academic:read")));
+            "scholarships:read", "scholarships:write", "student:read", "academic:read")));
         roles.save(scholarshipOfficer);
+
+        Role scholarshipApprover = roles.findById("SCHOLARSHIP_APPROVER")
+            .orElseGet(() -> roles.save(new Role("SCHOLARSHIP_APPROVER", "Scholarship application approver")));
+        scholarshipApprover.getPermissions().addAll(permissions.findAllById(
+            java.util.List.of("scholarships:read", "scholarships:approve", "student:read")));
+        roles.save(scholarshipApprover);
 
         if (adminEmail.isBlank() && adminPassword.isBlank()) {
             if (!users.existsByRoles_Name("SUPER_ADMINISTRATOR")) {

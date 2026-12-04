@@ -25,6 +25,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     boolean existsByInstitutionIdAndId(UUID institutionId, UUID id);
     Page<UserAccount> findAllByInstitutionId(UUID institutionId, Pageable pageable);
     java.util.List<UserAccount> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
+    java.util.List<UserAccount> findAllByInstitutionIdAndRoles_Name(UUID institutionId, String roleName);
     long countByInstitutionId(UUID institutionId);
     long countByInstitutionIdAndActiveTrue(UUID institutionId);
 

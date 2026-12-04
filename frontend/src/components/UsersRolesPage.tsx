@@ -1,13 +1,26 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Download, History, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleTemplate } from '../admissions-api'
+import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleApprovalRequest, type ApiRoleTemplate } from '../admissions-api'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TableSkeleton } from './ui'
 
-const sensitivePermissionCodes = new Set([
-  'user:write', 'institution:write', 'finance:approve', 'welfare:manage', 'administration:read', 'audit:read',
+const privilegedPermissionCodes = new Set([
+  'user:write', 'institution:write', 'finance:approve', 'procurement:approve',
+  'scholarships:approve', 'communications:approve', 'documents:approve',
+  'student:lifecycle:approve', 'welfare:manage', 'administration:read', 'audit:read',
 ])
 const platformAdminPermissionCodes = new Set(['user:write', 'institution:write'])
+const separationOfDutiesPairs = [
+  ['finance:write', 'finance:approve'],
+  ['procurement:manage', 'procurement:approve'],
+  ['communications:write', 'communications:approve'],
+  ['scholarships:write', 'scholarships:approve'],
+] as const
+
+function findDutyConflict(permissionCodes: Iterable<string>) {
+  const permissions = new Set(permissionCodes)
+  return separationOfDutiesPairs.find(([maker, approver]) => permissions.has(maker) && permissions.has(approver)) ?? null
+}
 
 function errorText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
@@ -19,7 +32,7 @@ function dateTime(value: string) {
 
 function isSensitiveRole(role: ApiRoleTemplate) {
   return role.name === 'SUPER_ADMINISTRATOR'
-    || role.permissionCodes.some((code) => sensitivePermissionCodes.has(code))
+    || role.permissionCodes.some((code) => privilegedPermissionCodes.has(code))
 }
 
 function permissionLabel(permission: ApiPermission) {
@@ -39,12 +52,17 @@ export function UsersRolesPage() {
   const [userPageNumber, setUserPageNumber] = useState(0)
   const [loading, setLoading] = useState(true)
   const [platformAdmin, setPlatformAdmin] = useState(false)
+  const [currentUserId, setCurrentUserId] = useState('')
+  const [approvalRequests, setApprovalRequests] = useState<ApiRoleApprovalRequest[]>([])
+  const [approvalNotes, setApprovalNotes] = useState<Record<string, string>>({})
+  const [approvalsLoading, setApprovalsLoading] = useState(false)
   const [usersLoading, setUsersLoading] = useState(true)
   const [error, setError] = useState('')
   const [historyError, setHistoryError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [roleHistory, setRoleHistory] = useState<ApiIdentityAuditHistory[]>([])
   const [userHistory, setUserHistory] = useState<ApiIdentityRoleHistory[]>([])
+  const [userApprovalHistory, setUserApprovalHistory] = useState<ApiRoleApprovalRequest[]>([])
   const [permissionHistory, setPermissionHistory] = useState<ApiIdentityAuditHistory[]>([])
   const [draftRoles, setDraftRoles] = useState<string[]>([])
   const [roleChangeReason, setRoleChangeReason] = useState('')
@@ -73,6 +91,9 @@ export function UsersRolesPage() {
     added: draftRoles.filter((name) => !currentUserRoleNames.includes(name)),
     removed: currentUserRoleNames.filter((name) => !draftRoles.includes(name)),
   }), [currentUserRoleNames, draftRoles])
+  const assignmentConflict = draftRoles.includes('SUPER_ADMINISTRATOR') ? null : findDutyConflict(draftRoles
+    .flatMap((name) => roles.find((role) => role.name === name)?.permissionCodes ?? []))
+  const roleEditorConflict = findDutyConflict(editorPermissions)
 
   useEffect(() => {
     let active = true
@@ -84,6 +105,7 @@ export function UsersRolesPage() {
         setRoles(loadedRoles)
         setPermissions(loadedPermissions)
         setPlatformAdmin(currentUser.roles.includes('SUPER_ADMINISTRATOR'))
+        setCurrentUserId(currentUser.id)
         setSelectedRoleName((current) => loadedRoles.some((item) => item.name === current)
           ? current : loadedRoles[0]?.name ?? '')
         setComparisonRoleName((current) => loadedRoles.some((item) => item.name === current)
@@ -95,6 +117,20 @@ export function UsersRolesPage() {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [reloadKey])
+
+  useEffect(() => {
+    if (!platformAdmin) {
+      setApprovalRequests([])
+      return
+    }
+    let active = true
+    setApprovalsLoading(true)
+    admissionsApi.pendingRoleAssignmentApprovals()
+      .then((requests) => { if (active) setApprovalRequests(requests) })
+      .catch((caught) => { if (active) setHistoryError(errorText(caught, 'Privileged role approvals could not be loaded.')) })
+      .finally(() => { if (active) setApprovalsLoading(false) })
+    return () => { active = false }
+  }, [platformAdmin, reloadKey])
 
   useEffect(() => {
     let active = true
@@ -117,6 +153,7 @@ export function UsersRolesPage() {
     if (!selectedUser) {
       setDraftRoles([])
       setUserHistory([])
+      setUserApprovalHistory([])
       return
     }
     setDraftRoles([...selectedUser.roleNames])
@@ -126,6 +163,9 @@ export function UsersRolesPage() {
     admissionsApi.identityUserRoleHistory(selectedUser.id)
       .then((history) => { if (active) setUserHistory(history) })
       .catch((caught) => { if (active) setHistoryError(errorText(caught, 'Account role history could not be loaded.')) })
+    admissionsApi.identityUserRoleApprovalHistory(selectedUser.id)
+      .then((history) => { if (active) setUserApprovalHistory(history) })
+      .catch((caught) => { if (active) setHistoryError(errorText(caught, 'Privileged role approval history could not be loaded.')) })
     return () => { active = false }
   }, [selectedUser?.id, reloadKey])
 
@@ -219,6 +259,18 @@ export function UsersRolesPage() {
     }
   }
 
+  const deleteRole = async (role: ApiRoleTemplate) => {
+    if (role.systemRole || !window.confirm(`Delete the ${role.displayName} role template?`)) return
+    try {
+      await admissionsApi.deleteRole(role.name)
+      setSelectedRoleName('')
+      reload()
+      toast.success('Role template deleted.')
+    } catch (caught) {
+      toast.error(errorText(caught, 'Role template could not be deleted.'))
+    }
+  }
+
   const saveUserRoles = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!selectedUser || savingRoleAssignment) return
@@ -230,18 +282,40 @@ export function UsersRolesPage() {
         reason: roleChangeReason.trim(),
         sensitiveRoleConfirmations: Object.values(sensitiveConfirmations),
       })
-      setUserPage((current) => current ? {
-        ...current,
-        content: current.content.map((user) => user.id === updated.id ? updated : user),
-      } : current)
+      if (updated.approvalRequired) {
+        toast.success('Privileged role assignment submitted for independent Super Administrator approval.')
+      } else {
+        const updatedUser = updated.user
+        if (!updatedUser) throw new Error('Role assignment response did not include the updated account.')
+        setUserPage((current) => current ? {
+          ...current,
+          content: current.content.map((user) => user.id === updatedUser.id ? updatedUser : user),
+        } : current)
+        toast.success('Account roles updated and recorded in the audit history.')
+      }
       setRoleChangeReason('')
       setSensitiveConfirmations({})
       reload()
-      toast.success('Account roles updated and recorded in the audit history.')
     } catch (caught) {
       toast.error(errorText(caught, 'Account roles could not be updated.'))
     } finally {
       setSavingRoleAssignment(false)
+    }
+  }
+
+  const decideApproval = async (request: ApiRoleApprovalRequest, approved: boolean) => {
+    const note = (approvalNotes[request.id] ?? '').trim()
+    if (!note) {
+      toast.error('A decision note is required.')
+      return
+    }
+    try {
+      await admissionsApi.decideRoleAssignmentApproval(request.id, approved, note)
+      setApprovalNotes((current) => ({ ...current, [request.id]: '' }))
+      reload()
+      toast.success(approved ? 'Privileged role assignment approved.' : 'Privileged role assignment rejected.')
+    } catch (caught) {
+      toast.error(errorText(caught, 'Role assignment approval could not be recorded.'))
     }
   }
 
@@ -344,6 +418,8 @@ export function UsersRolesPage() {
             </button>
             {!item.systemRole && <Button type="button" size="sm" variant="ghost" aria-label={`Edit ${item.displayName}`}
               onClick={() => openRoleEditor(item)}><Pencil size={14} /></Button>}
+            {!item.systemRole && <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${item.displayName}`}
+              onClick={() => void deleteRole(item)}><Trash2 size={14} /></Button>}
           </div>)}
           {!filteredRoles.length && <EmptyNotice>No role templates match this search.</EmptyNotice>}</div>
         </Card>
@@ -381,6 +457,37 @@ export function UsersRolesPage() {
           </> : <EmptyNotice>No role templates are available.</EmptyNotice>}
         </Card>
       </div>
+
+      {platformAdmin && <Card className="user-invite-card">
+        <div className="table-card-head"><div><h2>Privileged role approvals</h2>
+          <p>Independent review by a Super Administrator is required before privileged roles take effect.</p></div>
+          <Badge tone={approvalRequests.length ? 'warning' : 'success'}>
+            {approvalsLoading ? 'Loading' : `${approvalRequests.length} pending`}
+          </Badge></div>
+        {historyError && <p role="alert">{historyError}</p>}
+        {approvalsLoading ? <TableSkeleton rows={2} columns={5} label="Loading privileged role approvals" /> :
+          approvalRequests.length ? <div className="role-approval-list">{approvalRequests.map((request) => {
+            const selfReview = request.requestedBy === currentUserId || request.accountId === currentUserId
+            return <article className="role-approval-item" key={request.id}>
+              <div><strong>{request.accountName}</strong><small>{request.email}</small></div>
+              <p><strong>Requested roles:</strong> {request.requestedRoleNames.map((name) =>
+                roles.find((role) => role.name === name)?.displayName ?? name).join(', ')}</p>
+              <p><strong>Previous roles:</strong> {request.previousRoleNames.map((name) =>
+                roles.find((role) => role.name === name)?.displayName ?? name).join(', ') || 'No roles'}</p>
+              <p><strong>Requested by:</strong> {request.requesterName} · {dateTime(request.requestedAt)}</p>
+              <p>{request.reason}</p>
+              <label>Decision note<textarea maxLength={500} required value={approvalNotes[request.id] ?? ''}
+                onChange={(event) => setApprovalNotes((current) => ({ ...current, [request.id]: event.target.value }))} /></label>
+              {selfReview && <p role="note">The requester and target account cannot approve this change.</p>}
+              <div className="settings-actions">
+                <Button type="button" variant="outline" disabled={selfReview || !approvalNotes[request.id]?.trim()}
+                  onClick={() => void decideApproval(request, false)}>Reject request</Button>
+                <Button type="button" disabled={selfReview || !approvalNotes[request.id]?.trim()}
+                  onClick={() => void decideApproval(request, true)}>Approve privileged roles</Button>
+              </div>
+            </article>
+          })}</div> : <EmptyNotice>No privileged role assignments are awaiting approval.</EmptyNotice>}
+      </Card>}
 
       <Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Explicit permission catalogue</h2>
@@ -444,6 +551,9 @@ export function UsersRolesPage() {
             <span><strong>{item.displayName}</strong><small>{item.description}</small></span>
             {isSensitiveRole(item) && <Badge tone="warning">Sensitive</Badge>}
           </label>)}</div>
+          {assignmentConflict && <p className="role-policy-warning" role="alert">
+            Separation of duties prevents combining {assignmentConflict[0]} with {assignmentConflict[1]}.
+          </p>}
           <div className="role-change-preview"><strong>Before</strong><span>{currentUserRoleNames.map((name) =>
             roles.find((item) => item.name === name)?.displayName ?? name).join(', ') || 'No roles'}</span>
             <strong>After</strong><span>{draftRoles.map((name) => roles.find((item) => item.name === name)?.displayName ?? name)
@@ -462,9 +572,9 @@ export function UsersRolesPage() {
             onClick={() => { setDraftRoles([...selectedUser.roleNames]); setRoleChangeReason(''); setSensitiveConfirmations({}) }}>Discard preview</Button>
             <Button type="submit" loading={savingRoleAssignment} disabled={savingRoleAssignment
               || (roleDiff.added.length === 0 && roleDiff.removed.length === 0)
-              || !roleChangeReason.trim() || addedSensitiveRoles.some((item) =>
+              || !roleChangeReason.trim() || Boolean(assignmentConflict) || addedSensitiveRoles.some((item) =>
                 sensitiveConfirmations[item.name] !== `ASSIGN ${item.displayName}`)}>
-              Apply role change
+              {addedSensitiveRoles.length ? 'Request privileged role approval' : 'Apply role change'}
             </Button></div>
           <section className="access-history">
             <h3><History size={15} /> Account role audit history</h3>
@@ -474,6 +584,17 @@ export function UsersRolesPage() {
                 {' → '}{entry.newRoles.map((name) => roles.find((item) => item.name === name)?.displayName ?? name).join(', ')}</strong>
               <span>{entry.reason}</span><small>{entry.actorName} · {dateTime(entry.changedAt)}</small>
             </article>) : <EmptyNotice>No account role changes have been recorded.</EmptyNotice>}
+          </section>
+          <section className="access-history">
+            <h3><History size={15} /> Privileged role approval history</h3>
+            {userApprovalHistory.length ? userApprovalHistory.map((request) => <article key={request.id}>
+              <strong>{request.status}: {request.requestedRoleNames.map((name) =>
+                roles.find((role) => role.name === name)?.displayName ?? name).join(', ')}</strong>
+              <span>{request.reason}</span>
+              <small>Requested by {request.requesterName} · {dateTime(request.requestedAt)}
+                {request.deciderName ? ` · ${request.status.toLowerCase()} by ${request.deciderName}` : ''}</small>
+              {request.decisionNote && <span>Decision: {request.decisionNote}</span>}
+            </article>) : <EmptyNotice>No privileged role approvals have been requested for this account.</EmptyNotice>}
           </section>
         </form>}
       </Card>
@@ -487,16 +608,22 @@ export function UsersRolesPage() {
         <label>Role name<input required maxLength={50} value={editorName} onChange={(event) => setEditorName(event.target.value)} /></label>
         <label>Description<input required maxLength={150} value={editorDescription} onChange={(event) => setEditorDescription(event.target.value)} /></label>
         <div className="role-editor-permissions"><h3>Permissions ({editorPermissions.length})</h3>
+          <p className="settings-footnote">Privileged permissions are reserved for institution-approved system roles. Maker and approver permissions must remain on separate roles.</p>
           {permissions.map((permission) => <label key={permission.code}>
             <input type="checkbox" checked={editorPermissions.includes(permission.code)}
-              disabled={!platformAdmin && platformAdminPermissionCodes.has(permission.code)}
+              disabled={(privilegedPermissionCodes.has(permission.code) && !editorPermissions.includes(permission.code))
+                || (!platformAdmin && platformAdminPermissionCodes.has(permission.code))}
               onChange={(event) => setEditorPermissions((current) => event.target.checked
                 ? [...current, permission.code] : current.filter((code) => code !== permission.code))} />
             <span><strong>{permission.description}</strong><small>{permission.code}
+              {privilegedPermissionCodes.has(permission.code) ? ' · Assigned through privileged-role approval' : ''}
               {!platformAdmin && platformAdminPermissionCodes.has(permission.code) ? ' · Platform administrator only' : ''}</small></span>
           </label>)}</div>
+        {roleEditorConflict && <p className="role-policy-warning" role="alert">
+          This role cannot combine {roleEditorConflict[0]} with {roleEditorConflict[1]}.
+        </p>}
         <div className="settings-actions"><Button type="button" variant="outline" onClick={() => setRoleEditor(false)}>Cancel</Button>
-          <Button type="submit" loading={savingEditor} disabled={savingEditor || permissions.length === 0}>
+          <Button type="submit" loading={savingEditor} disabled={savingEditor || permissions.length === 0 || Boolean(roleEditorConflict)}>
             {roleEditor ? 'Save template' : 'Create template'}
           </Button></div>
       </form>

@@ -1612,6 +1612,13 @@ button.settings-role-row { cursor: pointer; }
 .role-assignment-form { display: grid; gap: 12px; padding-top: 20px; }
 .role-assignment-form > .table-card-head { padding: 0; }
 .role-assignment-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.role-approval-list { display: grid; gap: 12px; }
+.role-approval-item { display: grid; gap: 9px; padding: 14px; border: 1px solid var(--border); border-radius: 9px; }
+.role-approval-item > div:first-child { display: grid; gap: 3px; }
+.role-approval-item > div:first-child small, .role-approval-item > p { margin: 0; color: var(--muted); font-size: 11px; }
+.role-approval-item label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.role-approval-item textarea { min-height: 60px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--surface); resize: vertical; }
+.role-policy-warning { margin: 0; padding: 9px 11px; border-radius: 7px; color: var(--danger, #b42318); background: color-mix(in srgb, #dc2626 8%, var(--surface)); font-size: 11px; }
 .role-assignment-option { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .role-assignment-option > input[type="checkbox"], .role-editor-permissions input[type="checkbox"] { width: 15px; height: 15px; flex: 0 0 auto; accent-color: var(--primary); }
 .role-assignment-option > span, .role-editor-permissions label > span { display: grid; min-width: 0; flex: 1; gap: 3px; }
