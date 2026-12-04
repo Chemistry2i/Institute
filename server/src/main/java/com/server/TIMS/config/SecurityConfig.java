@@ -1,9 +1,12 @@
 package com.server.TIMS.config;
 
 import com.server.TIMS.security.JwtAuthenticationFilter;
+import com.server.TIMS.security.RateLimitingFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.http.HttpMethod;
@@ -19,25 +22,38 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 @EnableMethodSecurity
 public class SecurityConfig {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            RateLimitingFilter rateLimitingFilter,
+            @Value("${app.security.expose-openapi:false}") boolean exposeOpenApi) throws Exception {
         return http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> {})
             .headers(headers -> headers
+                .contentTypeOptions(Customizer.withDefaults())
                 .frameOptions(frame -> frame.deny())
+                .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"))
+                .permissionsPolicy(permissions -> permissions.policy(
+                    "camera=(), microphone=(), geolocation=(), payment=()"))
                 .referrerPolicy(referrer -> referrer.policy(
                     ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
-                    "/auth/forgot-password", "/auth/reset-password", "/auth/activate").permitAll()
-                .requestMatchers("/actuator/health", "/openapi/**", "/swagger-ui/**", "/swagger-ui.html",
-                    "/admissions/catalog/**", "/admissions/portal/**")
-                .permitAll()
-                .requestMatchers(HttpMethod.POST, "/notifications/providers/africastalking/delivery-report").permitAll()
-                .requestMatchers(HttpMethod.POST, "/finance/payment-provider-webhooks/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll()
-                .anyRequest().authenticated())
+            .authorizeHttpRequests(auth -> {
+                auth.requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
+                        "/auth/forgot-password", "/auth/reset-password", "/auth/activate").permitAll()
+                    .requestMatchers("/actuator/health", "/admissions/catalog/**", "/admissions/portal/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/notifications/providers/africastalking/delivery-report").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/finance/payment-provider-webhooks/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll();
+                if (exposeOpenApi) {
+                    auth.requestMatchers("/openapi/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                }
+                auth.anyRequest().authenticated();
+            })
+            .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
             .build();
     }

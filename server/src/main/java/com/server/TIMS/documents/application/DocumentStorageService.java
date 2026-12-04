@@ -68,8 +68,8 @@ public class DocumentStorageService {
         }
         String contentType = validateContent(extension, content);
         String originalName = Path.of(upload.getOriginalFilename() == null ? "document" : upload.getOriginalFilename())
-            .getFileName().toString().replaceAll("[\\p{Cntrl}]", "");
-        if (originalName.isBlank()) originalName = "document" + extension;
+            .getFileName().toString().replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (originalName.isBlank() || originalName.startsWith(".")) originalName = "document" + extension;
         return storeCloudinary(content, originalName.substring(0, Math.min(originalName.length(), 255)),
             contentType, extension);
     }
@@ -272,18 +272,45 @@ public class DocumentStorageService {
 
     private String validateContent(String extension, byte[] content) {
         boolean valid = switch (extension) {
-            case ".pdf" -> startsWith(content, new byte[]{'%', 'P', 'D', 'F', '-'});
+            case ".pdf" -> startsWith(content, new byte[]{'%', 'P', 'D', 'F', '-'}) && !containsDangerousPdfDirectives(content);
             case ".jpg", ".jpeg" -> content.length >= 3 && (content[0] & 0xff) == 0xff
-                && (content[1] & 0xff) == 0xd8 && (content[2] & 0xff) == 0xff;
-            case ".png" -> startsWith(content, new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
+                && (content[1] & 0xff) == 0xd8 && (content[2] & 0xff) == 0xff && isValidImagePayload(content);
+            case ".png" -> startsWith(content, new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10}) && isValidImagePayload(content);
             default -> false;
         };
-        if (!valid) throw new IllegalArgumentException("The uploaded file does not match its PDF or image extension");
+        if (!valid) throw new IllegalArgumentException("The uploaded file failed security/content validation");
         return switch (extension) {
             case ".pdf" -> "application/pdf";
             case ".png" -> "image/png";
             default -> "image/jpeg";
         };
+    }
+
+    private boolean containsDangerousPdfDirectives(byte[] content) {
+        String text = new String(content, java.nio.charset.StandardCharsets.ISO_8859_1);
+        for (String directive : java.util.List.of("/JavaScript", "/JS", "/Launch", "/RichMedia", "/EmbeddedFile", "/SubmitForm", "/ImportData")) {
+            if (text.contains(directive)) return true;
+        }
+        return false;
+    }
+
+    private boolean isValidImagePayload(byte[] content) {
+        try (ImageInputStream imageStream = ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(content))) {
+            if (imageStream == null) return false;
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
+            if (!readers.hasNext()) return false;
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(imageStream, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                return width > 0 && height > 0 && width <= 5000 && height <= 5000 && (long) width * height <= 16_000_000L;
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException exception) {
+            return false;
+        }
     }
 
     private boolean startsWith(byte[] bytes, byte[] signature) {
