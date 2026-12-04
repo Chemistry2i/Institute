@@ -57,6 +57,7 @@ export function StudentWorkflowsAdminPage() {
   const [complaints, setComplaints] = useState<ApiStudentComplaint[]>([])
   const [probations, setProbations] = useState<ApiProbationRecord[]>([])
   const [profileChanges, setProfileChanges] = useState<ApiProfileChangeRequest[]>([])
+  const [amendedGrades, setAmendedGrades] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -292,6 +293,31 @@ export function StudentWorkflowsAdminPage() {
       </div>
 
       <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Register student for retake / supplementary</h3></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createRetake({
+            studentId: String(form.get('studentId')),
+            academicPeriodId: String(form.get('academicPeriodId')),
+            courseUnitId: String(form.get('courseUnitId')),
+            examType: String(form.get('examType')),
+            attemptNumber: Number(form.get('attemptNumber')),
+            feeAmount: Number(form.get('feeAmount') || 0),
+          }).then(() => { toast.success('Retake registration recorded.'); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not register retake.'))
+        }}>
+          <StudentSearchSelect label="Student" name="studentId" required />
+          <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+          <label>Course unit<select name="courseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
+          <label>Type<select name="examType"><option value="RETAKE">Retake</option><option value="SUPPLEMENTARY">Supplementary</option></select></label>
+          <label>Attempt #<input name="attemptNumber" type="number" min="2" max="6" defaultValue="2" required /></label>
+          <label>Fee amount<input name="feeAmount" type="number" step="0.01" min="0" defaultValue="150000" /></label>
+          <div className="modal-form-wide"><Button type="submit">Register retake / supplementary</Button></div>
+        </form>
+      </Card>
+
+      <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Special exams ({specialExams.length}) · Results appeals ({appeals.length}) · Retakes ({retakes.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Type / Ref</th><th>Student</th><th>Course & Period</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
@@ -310,7 +336,8 @@ export function StudentWorkflowsAdminPage() {
               <td>{a.courseLabel}<br /><small>Orig: {a.originalGrade}{a.amendedGrade ? ` → ${a.amendedGrade}` : ''}</small></td><td>{a.reason}</td>
               <td><Badge tone={statusTone(a.status)}>{a.status}</Badge></td>
               <td>{a.status === 'SUBMITTED' && <div className="student-row-actions">
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideResultsAppeal(a.id, { status: 'ACCEPTED', decisionNotes: 'Remarking upheld' }).then(() => { toast.success('Appeal accepted.'); refresh() })}>Accept</Button>
+                <input aria-label="Amended grade" placeholder="New grade" value={amendedGrades[a.id] ?? ''} onChange={(e) => setAmendedGrades((cur) => ({ ...cur, [a.id]: e.target.value }))} style={{ width: 84 }} />
+                <Button type="button" size="sm" onClick={() => void admissionsApi.decideResultsAppeal(a.id, { status: 'ACCEPTED', amendedGrade: amendedGrades[a.id]?.trim() || undefined, decisionNotes: 'Remarking upheld' }).then(() => { toast.success('Appeal accepted.'); refresh() })}>Accept</Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideResultsAppeal(a.id, { status: 'REJECTED', decisionNotes: 'Original mark stands' }).then(() => { toast.success('Appeal rejected.'); refresh() })}>Reject</Button>
               </div>}</td>
             </tr>)}
@@ -431,6 +458,7 @@ export function StudentSelfWorkflowsPage() {
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [courses, setCourses] = useState<ApiCourseUnit[]>([])
+  const [timetables, setTimetables] = useState<ApiExamTimetable[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -446,13 +474,15 @@ export function StudentSelfWorkflowsPage() {
       admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]),
       admissionsApi.programmes().catch(() => [] as ApiProgramme[]),
       admissionsApi.courseUnits().catch(() => [] as ApiCourseUnit[]),
+      admissionsApi.examTimetables().catch(() => [] as ApiExamTimetable[]),
     ])
-      .then(([s, p, pr, cu]) => {
+      .then(([s, p, pr, cu, tt]) => {
         if (!active) return
         setSummary(s)
         setPeriods(p)
         setProgrammes(pr)
         setCourses(cu)
+        setTimetables(tt)
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'Student requests could not be loaded.')
@@ -588,7 +618,69 @@ export function StudentSelfWorkflowsPage() {
             <div className="modal-form-wide"><Button type="submit">Submit profile update</Button></div>
           </form>
         </Card>
+
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Credit transfer / course exemption</h3></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.submitMyCreditTransfer({
+              previousInstitution: String(form.get('previousInstitution')).trim(),
+              previousProgramme: String(form.get('previousProgramme')).trim(),
+              previousCourseCode: String(form.get('previousCourseCode')).trim(),
+              previousCourseTitle: String(form.get('previousCourseTitle')).trim(),
+              previousGrade: String(form.get('previousGrade')).trim(),
+              creditsRequested: Number(form.get('creditsRequested')),
+              targetCourseUnitId: String(form.get('targetCourseUnitId')),
+            }).then(() => { toast.success('Credit transfer request submitted.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit credit transfer.'))
+          }}>
+            <label>Previous institution<input name="previousInstitution" required /></label>
+            <label>Previous programme<input name="previousProgramme" required /></label>
+            <label>Previous course code<input name="previousCourseCode" required /></label>
+            <label>Previous course title<input name="previousCourseTitle" required /></label>
+            <label>Previous grade<input name="previousGrade" required defaultValue="B" /></label>
+            <label>Credits<input name="creditsRequested" type="number" min="1" defaultValue="3" required /></label>
+            <label className="modal-form-wide">Target equivalent course<select name="targetCourseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
+            <div className="modal-form-wide"><Button type="submit">Submit credit transfer</Button></div>
+          </form>
+        </Card>
+
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>Retake / supplementary registration</h3></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.submitMyRetake({
+              academicPeriodId: String(form.get('academicPeriodId')),
+              courseUnitId: String(form.get('courseUnitId')),
+              examType: String(form.get('examType')),
+              attemptNumber: Number(form.get('attemptNumber')),
+              notes: String(form.get('notes')).trim() || undefined,
+            }).then(() => { toast.success('Retake registration submitted.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit retake.'))
+          }}>
+            <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
+            <label>Course unit<select name="courseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
+            <label>Type<select name="examType"><option value="RETAKE">Retake</option><option value="SUPPLEMENTARY">Supplementary</option></select></label>
+            <label>Attempt #<input name="attemptNumber" type="number" min="2" max="6" defaultValue="2" required /></label>
+            <label className="modal-form-wide">Notes<input name="notes" maxLength={500} /></label>
+            <div className="modal-form-wide"><Button type="submit">Register retake / supplementary</Button></div>
+          </form>
+        </Card>
       </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Published examination timetable ({timetables.length})</h3></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Course</th><th>Period</th><th>Date & Time</th><th>Venue</th><th>Status</th></tr></thead>
+          <tbody>{timetables.length ? timetables.map((t) => <tr key={t.id}>
+            <td><strong>{t.courseLabel}</strong></td><td>{t.periodLabel}</td>
+            <td>{t.examDate} · {t.startTime}–{t.endTime}</td><td>{t.venue}</td>
+            <td><Badge tone={statusTone(t.status)}>{t.status}</Badge></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No examination timetable slots published yet." />}</tbody>
+        </table></div>
+      </Card>
 
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>My submitted requests</h3></div></div>
@@ -602,6 +694,8 @@ export function StudentSelfWorkflowsPage() {
             {summary.deferments.map((r) => <tr key={`df-${r.id}`}><td>{r.requestType}</td><td>{r.periodLabel} · {r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.complaints.map((r) => <tr key={`cm-${r.id}`}><td>Complaint ({r.ticketReference})</td><td>{r.subject}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.profileChanges.map((r) => <tr key={`pr-${r.id}`}><td>Profile change ({r.fieldName})</td><td>{r.requestedValue}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
+            {summary.creditTransfers.map((r) => <tr key={`ct-${r.id}`}><td>Credit transfer ({r.exemptionReference || 'Pending'})</td><td>{r.previousCourseCode} → {r.targetCourseLabel}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
+            {summary.retakes.map((r) => <tr key={`rt-${r.id}`}><td>{r.examType} #{r.attemptNumber}</td><td>{r.courseLabel} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.probationRecords.map((r) => <tr key={`pb-${r.id}`}><td>Academic standing</td><td>{r.standing} · GPA {r.gpa} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.programmeChanges.length === 0 && summary.courseAddDrops.length === 0 && summary.resultsAppeals.length === 0 && summary.specialExams.length === 0 && summary.deferments.length === 0 && summary.complaints.length === 0 && <TableEmptyRow colSpan={4} message="You have not submitted any workflow requests yet." />}
           </tbody>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { UserRound } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiStudentProfile } from '../admissions-api'
@@ -131,7 +132,7 @@ export function StudentSelfProfilePage() {
       <span className="settings-preview-mark"><UserRound size={18} /></span>
     </div>
     <section className="settings-section">
-      <div className="settings-section-heading"><h3>Identity details</h3><span className="settings-muted-copy">Read only</span></div>
+      <div className="settings-section-heading"><h3>Identity details</h3><Link className="ui-button ui-button-outline" to="/student/requests">Request official name/identity change</Link></div>
       <dl className="profile-page-details">
         <div><dt>Student number</dt><dd>{profile.studentNumber}</dd></div>
         <div><dt>Name</dt><dd>{profile.firstName} {profile.lastName}</dd></div>
