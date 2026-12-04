@@ -627,10 +627,18 @@ export function LifecycleClearancePage() {
           </form>
           <div className="modal-form-grid governance-inline-panel">
             <label>Verify document / QR code<input value={verifyInput} onChange={(e) => setVerifyInput(e.target.value)} placeholder="POE-..., REG-..., PRM-..., or VRF-..." /></label>
-            <div className="toolbar-actions"><Button type="button" size="sm" variant="outline" onClick={() => {
-              if (!verifyInput.trim()) return
-              void admissionsApi.verifyLifecycleDocument(verifyInput.trim()).then(setVerification)
-            }}>Verify document</Button></div>
+            <div className="toolbar-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                if (!verifyInput.trim()) return
+                void admissionsApi.verifyLifecycleDocument(verifyInput.trim()).then(setVerification)
+              }}>Verify document</Button>
+              <Button type="button" size="sm" onClick={() => {
+                if (!verifyInput.trim()) return
+                void admissionsApi.checkInExamPermit({ code: verifyInput.trim() })
+                  .then((res) => { if (res.allowed) toast.success(`${res.permitNumber}: ${res.message}`); else toast.error(res.message) })
+                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Exam check-in failed.'))
+              }}>Venue check-in</Button>
+            </div>
           </div>
           {verification && <div className="settings-footnote"><Badge tone={verification.valid ? 'success' : 'danger'}>{verification.documentType} · {verification.status}</Badge><span>{verification.message} {verification.holderNumber ? `· Student ${verification.holderNumber}` : ''}</span></div>}
         </Card>

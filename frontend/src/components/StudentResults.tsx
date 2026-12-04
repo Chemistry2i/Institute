@@ -77,14 +77,16 @@ export function StudentResultsPage() {
       </div>
       {hasResults ? <div className="table-responsive">
         <table className="data-table" aria-label="Your published transcript">
-          <thead><tr><th>Academic period</th><th>Course</th><th>Grade</th><th>Total score</th><th>Grade points</th><th>Outcome</th></tr></thead>
+          <thead><tr><th>Academic period</th><th>Course</th><th>Coursework</th><th>Exam</th><th>Final mark</th><th>Grade</th><th>Grade points</th><th>Outcome</th></tr></thead>
           <tbody>{publishedResults.map((result) => <tr key={result.id}>
             <td>{result.academicYear} · {semesterLabel(result.semester)}</td>
             <td><div className="table-person"><span className="table-avatar"><GraduationCap size={14} /></span>
               <div><strong>{result.courseCode}</strong><small>{result.courseTitle}</small></div>
             </div></td>
+            <td>{result.courseworkMark != null ? result.courseworkMark.toFixed(2) : '—'}</td>
+            <td>{result.examMark != null ? result.examMark.toFixed(2) : '—'}</td>
+            <td><strong>{result.totalScore.toFixed(2)}</strong></td>
             <td><strong>{result.grade}</strong></td>
-            <td>{result.totalScore.toFixed(2)}</td>
             <td>{result.gradePoints?.toFixed(2) ?? '—'}</td>
             <td><Badge tone={result.passStatus ? 'success' : 'danger'}>{result.passStatus ? 'Pass' : 'Fail'}</Badge></td>
           </tr>)}</tbody>

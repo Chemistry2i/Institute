@@ -88,6 +88,7 @@ public class LifecycleService {
     private ProofOfEnrolmentRecordRepository proofOfEnrolments;
     private RegistrationRequirementRepository registrationRequirements;
     private RegistrationPeriodRepository registrationPeriods;
+    private ExaminationAttendanceRecordRepository examAttendanceRecords;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedDependencies(
@@ -98,7 +99,8 @@ public class LifecycleService {
             EnrolmentVerificationRepository enrolmentVerifications,
             ProofOfEnrolmentRecordRepository proofOfEnrolments,
             RegistrationRequirementRepository registrationRequirements,
-            RegistrationPeriodRepository registrationPeriods) {
+            RegistrationPeriodRepository registrationPeriods,
+            ExaminationAttendanceRecordRepository examAttendanceRecords) {
         this.entityManager = entityManager;
         this.feeCategories = feeCategories;
         this.feeAssessments = feeAssessments;
@@ -107,6 +109,7 @@ public class LifecycleService {
         this.proofOfEnrolments = proofOfEnrolments;
         this.registrationRequirements = registrationRequirements;
         this.registrationPeriods = registrationPeriods;
+        this.examAttendanceRecords = examAttendanceRecords;
     }
 
     public LifecycleService(
@@ -1123,5 +1126,43 @@ public class LifecycleService {
             return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skippedReasons.size(), skippedReasons);
         }
         throw new IllegalArgumentException("Unsupported bulk document type: " + request.documentType());
+    }
+
+    @Transactional
+    public LifecycleDtos.ExamCheckInResponse checkInExamPermit(LifecycleDtos.ExamCheckInRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        String trimmed = request.code().trim();
+        ExaminationPermit permit = examPermits
+            .findByInstitutionIdAndVerificationCode(institutionId, trimmed)
+            .or(() -> examPermits.findByInstitutionIdAndPermitNumber(institutionId, trimmed))
+            .orElseThrow(() -> new IllegalArgumentException("Examination permit not found for code: " + trimmed));
+
+        String sessionTitle = examSessions.findByIdAndInstitutionId(permit.getSessionId(), institutionId)
+            .map(ExaminationSession::getTitle).orElse("");
+        String holder = studentLabel(institutionId, permit.getStudentId());
+
+        if (!"PERMIT_GENERATED".equals(permit.getEligibilityStatus())) {
+            return new LifecycleDtos.ExamCheckInResponse(
+                false, permit.getPermitNumber(), holder, sessionTitle,
+                permit.getEligibilityStatus(),
+                "Entry denied: permit status is " + permit.getEligibilityStatus()
+                    + (permit.getRevokedReason() != null ? " (" + permit.getRevokedReason() + ")" : ""),
+                null);
+        }
+
+        UUID scheduleId = request.examinationScheduleId() != null
+            ? request.examinationScheduleId() : permit.getSessionId();
+        if (examAttendanceRecords != null) {
+            var rec = new com.server.TIMS.lifecycle.domain.ExaminationAttendanceRecord(
+                scheduleId, permit.getId(), permit.getStudentId(),
+                "CHECKED_IN", currentActorId(), request.notes());
+            rec.assignInstitutionId(institutionId);
+            examAttendanceRecords.save(rec);
+        }
+        audit.record(currentActorId(), "EXAM_CHECK_IN", "EXAMINATION_PERMIT",
+            permit.getId().toString(), permit.getPermitNumber());
+        return new LifecycleDtos.ExamCheckInResponse(
+            true, permit.getPermitNumber(), holder, sessionTitle,
+            "CHECKED_IN", "Candidate verified and checked in for examination.", Instant.now());
     }
 }

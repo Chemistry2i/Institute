@@ -290,4 +290,11 @@ public class LifecycleController {
             @Valid @RequestBody LifecycleDtos.BulkDocumentRequest request) {
         return service.bulkGenerateDocuments(request);
     }
+
+    @PostMapping("/exam-permits/check-in")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'examinations:read', 'administration:manage')")
+    public LifecycleDtos.ExamCheckInResponse checkInExamPermit(
+            @Valid @RequestBody LifecycleDtos.ExamCheckInRequest request) {
+        return service.checkInExamPermit(request);
+    }
 }

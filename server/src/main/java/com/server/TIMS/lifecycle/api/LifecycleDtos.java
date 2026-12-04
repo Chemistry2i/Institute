@@ -249,4 +249,15 @@ public final class LifecycleDtos {
     public record BulkDocumentResponse(
         String documentType, int evaluatedCount, int generatedCount, int skippedCount, List<String> skippedReasons
     ) {}
+
+    public record ExamCheckInRequest(
+        @NotBlank String code,
+        UUID examinationScheduleId,
+        @Size(max = 500) String notes
+    ) {}
+
+    public record ExamCheckInResponse(
+        boolean allowed, String permitNumber, String studentLabel, String sessionTitle,
+        String status, String message, Instant checkedInAt
+    ) {}
 }

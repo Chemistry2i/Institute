@@ -141,14 +141,14 @@ export type ApiAttendance = { id: string; teachingSessionId: string; studentId: 
 export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiAssessmentComponent = { id: string; offeringId: string; code: string; name: string; weight: number; maximumScore: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED' }
 export type ApiAssessmentMark = { id: string; componentId: string; studentId: string; score: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED' }
-export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED'; moderatedBy:string|null; moderatedAt:string|null; moderationApproved:boolean|null; moderationNote:string|null; approvedBy:string|null; approvedAt:string|null; approvalNote:string|null }
+export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; courseworkMark?: number|null; examMark?: number|null; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED'; moderatedBy:string|null; moderatedAt:string|null; moderationApproved:boolean|null; moderationNote:string|null; approvedBy:string|null; approvedAt:string|null; approvalNote:string|null }
 export type ApiResultCorrection = { id:string; courseResultId:string; reason:string; previousTotal:number; newTotal:number; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiTranscript = { studentId:string; gpa:number; cgpa:number; progression:string; publishedResults:ApiCourseResult[] }
 export type ApiStudentTranscript = {
   studentId:string; gpa:number; cgpa:number; progression:string
   publishedResults:Array<{
     id:string; courseCode:string; courseTitle:string; academicYear:string
-    semester:'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'; totalScore:number
+    semester:'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'; courseworkMark?: number|null; examMark?: number|null; totalScore:number
     grade:string; gradePoints:number|null; passStatus:boolean
   }>
 }
@@ -3643,6 +3643,15 @@ export const admissionsApi = {
   updateInstitutionalPolicyStatus(id: string, status: string) {
     return request<ApiInstitutionalPolicy>(`/institutional-ops/policies/${encodeURIComponent(id)}/status?status=${encodeURIComponent(status)}`, { method: 'POST' })
   },
+  evaluatePeriodProbation(academicPeriodId: string) {
+    return request<ApiProbationEvaluationSummary>(`/student-workflows/probation/evaluate-period?academicPeriodId=${encodeURIComponent(academicPeriodId)}`, { method: 'POST' })
+  },
+  myDegreeAudit() {
+    return request<ApiDegreeAudit>('/student-workflows/me/degree-audit')
+  },
+  checkInExamPermit(payload: { code: string; notes?: string }) {
+    return request<ApiExamCheckInResponse>('/lifecycle/exam-permits/check-in', { method: 'POST', body: JSON.stringify(payload) })
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3968,6 +3977,19 @@ export type ApiStaffMovementRequest = {
 export type ApiInstitutionalPolicy = {
   id: string; policyCode: string; title: string; category: string
   versionNumber: number; effectiveDate: string | null; summary: string; status: string; createdAt: string
+}
+export type ApiProbationEvaluationSummary = {
+  academicPeriodId: string; studentsEvaluated: number; probationFlagged: number; discontinuationRecommended: number
+}
+export type ApiDegreeAudit = {
+  studentId: string; studentLabel: string; programmeLabel: string
+  requiredCredits: number; earnedCredits: number; remainingCredits: number
+  cumulativeGpa: number; graduationEligible: boolean
+  courses: Array<{ courseCode: string; courseTitle: string; credits: number; grade: string; gradePoints: number | null; passed: boolean }>
+}
+export type ApiExamCheckInResponse = {
+  allowed: boolean; permitNumber: string; studentLabel: string; sessionTitle: string
+  status: string; message: string; checkedInAt: string | null
 }
 
 export function saveStaffToken(token: string, remember = true) {

@@ -9,6 +9,7 @@ import {
   type ApiCourseUnit,
   type ApiCreditTransferRequest,
   type ApiDefermentRequest,
+  type ApiDegreeAudit,
   type ApiDisciplinaryCase,
   type ApiExamPaper,
   type ApiExamTimetable,
@@ -223,7 +224,20 @@ export function StudentWorkflowsAdminPage() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Probation & discontinuation records ({probations.length})</h3></div></div>
+          <div className="table-card-head">
+            <div><h3>Probation & discontinuation records ({probations.length})</h3></div>
+            <form style={{ display: 'flex', gap: 8, alignItems: 'center' }} onSubmit={(e) => {
+              e.preventDefault()
+              const pid = String(new FormData(e.currentTarget).get('evalPeriodId'))
+              if (!pid) return
+              void admissionsApi.evaluatePeriodProbation(pid)
+                .then((res) => { toast.success(`Evaluated ${res.studentsEvaluated} students: ${res.probationFlagged} flagged.`); refresh() })
+                .catch((err) => toast.error(err instanceof Error ? err.message : 'Evaluation failed.'))
+            }}>
+              <select name="evalPeriodId" required aria-label="Evaluate period"><option value="">Evaluate period…</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select>
+              <Button type="submit" size="sm" variant="outline">Auto-evaluate GPA</Button>
+            </form>
+          </div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Student</th><th>Period</th><th>GPA</th><th>Standing</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>{probations.length ? probations.map((pr) => <tr key={pr.id}>
@@ -459,6 +473,7 @@ export function StudentSelfWorkflowsPage() {
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [courses, setCourses] = useState<ApiCourseUnit[]>([])
   const [timetables, setTimetables] = useState<ApiExamTimetable[]>([])
+  const [degreeAudit, setDegreeAudit] = useState<ApiDegreeAudit | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -475,14 +490,16 @@ export function StudentSelfWorkflowsPage() {
       admissionsApi.programmes().catch(() => [] as ApiProgramme[]),
       admissionsApi.courseUnits().catch(() => [] as ApiCourseUnit[]),
       admissionsApi.examTimetables().catch(() => [] as ApiExamTimetable[]),
+      admissionsApi.myDegreeAudit().catch(() => null),
     ])
-      .then(([s, p, pr, cu, tt]) => {
+      .then(([s, p, pr, cu, tt, da]) => {
         if (!active) return
         setSummary(s)
         setPeriods(p)
         setProgrammes(pr)
         setCourses(cu)
         setTimetables(tt)
+        setDegreeAudit(da)
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'Student requests could not be loaded.')
@@ -508,6 +525,15 @@ export function StudentSelfWorkflowsPage() {
     {loading && <TableSkeleton rows={4} columns={4} label="Loading your requests" />}
 
     {!loading && !error && summary && <>
+      {degreeAudit && <Card className="live-table-card">
+        <div className="table-card-head">
+          <div>
+            <h3>Degree audit & credit progress · {degreeAudit.programmeLabel}</h3>
+            <p>Earned {degreeAudit.earnedCredits} / {degreeAudit.requiredCredits} credits ({degreeAudit.remainingCredits} remaining) · CGPA {degreeAudit.cumulativeGpa}</p>
+          </div>
+          <Badge tone={degreeAudit.graduationEligible ? 'success' : 'info'}>{degreeAudit.graduationEligible ? 'GRADUATION CREDITS MET' : 'IN PROGRESS'}</Badge>
+        </div>
+      </Card>}
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Programme change request</h3></div></div>

@@ -284,4 +284,18 @@ public final class StudentWorkflowDtos {
         String currentValue, String requestedValue, String reason,
         String supportingReference, String status, String decisionNotes, Instant createdAt
     ) {}
+
+    public record ProbationEvaluationSummary(
+        UUID academicPeriodId, int studentsEvaluated, int probationFlagged, int discontinuationRecommended
+    ) {}
+
+    public record DegreeAuditCourse(
+        String courseCode, String courseTitle, int credits, String grade, BigDecimal gradePoints, boolean passed
+    ) {}
+
+    public record DegreeAuditResponse(
+        UUID studentId, String studentLabel, String programmeLabel,
+        int requiredCredits, int earnedCredits, int remainingCredits,
+        BigDecimal cumulativeGpa, boolean graduationEligible, List<DegreeAuditCourse> courses
+    ) {}
 }

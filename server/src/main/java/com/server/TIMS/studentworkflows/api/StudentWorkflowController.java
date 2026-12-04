@@ -329,4 +329,22 @@ public class StudentWorkflowController {
             @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.ProfileChangeDecisionRequest req) {
         return service.decideProfileChange(id, req);
     }
+
+    @PostMapping("/probation/evaluate-period")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'registration:confirm', 'administration:manage')")
+    public StudentWorkflowDtos.ProbationEvaluationSummary evaluatePeriodProbation(@RequestParam UUID academicPeriodId) {
+        return service.evaluatePeriodProbation(academicPeriodId);
+    }
+
+    @GetMapping("/me/degree-audit")
+    @PreAuthorize("hasAuthority('student:portal')")
+    public StudentWorkflowDtos.DegreeAuditResponse myDegreeAudit() {
+        return service.degreeAudit(null, true);
+    }
+
+    @GetMapping("/degree-audit/{studentId}")
+    @PreAuthorize("hasAnyAuthority('academics:read', 'registration:confirm', 'administration:manage')")
+    public StudentWorkflowDtos.DegreeAuditResponse studentDegreeAudit(@PathVariable UUID studentId) {
+        return service.degreeAudit(studentId, false);
+    }
 }

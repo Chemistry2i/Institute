@@ -833,6 +833,113 @@ public class StudentWorkflowService {
             r.getReason(), r.getSupportingReference(), r.getStatus(), r.getDecisionNotes(), r.getCreatedAt());
     }
 
+    // ---- Automated End-of-Semester Probation Evaluation ----
+    @Transactional
+    public StudentWorkflowDtos.ProbationEvaluationSummary evaluatePeriodProbation(UUID academicPeriodId) {
+        UUID inst = TenantContext.requireInstitutionId();
+        periods.findByIdAndInstitutionId(academicPeriodId, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        var rule = currentRule(inst);
+        java.math.BigDecimal minGpa = rule.getMinProbationGpa();
+        int maxConsecutive = rule.getMaxConsecutiveProbations();
+
+        List<Student> activeStudents = students.findByInstitutionId(inst).stream()
+            .filter(s -> s.getStatus() == StudentStatus.ACTIVE)
+            .toList();
+        int evaluated = 0;
+        int flagged = 0;
+        int discontinued = 0;
+
+        for (Student s : activeStudents) {
+            if (entityManager == null) continue;
+            List<com.server.TIMS.examinations.domain.CourseResult> periodResults = entityManager.createQuery(
+                "SELECT r FROM CourseResult r JOIN CourseOffering o ON o.id = r.offeringId "
+                    + "WHERE r.institutionId = :inst AND r.studentId = :sid "
+                    + "AND o.academicPeriodId = :pid AND r.status = :pub",
+                com.server.TIMS.examinations.domain.CourseResult.class)
+                .setParameter("inst", inst)
+                .setParameter("sid", s.getId())
+                .setParameter("pid", academicPeriodId)
+                .setParameter("pub", com.server.TIMS.examinations.domain.ResultStatus.PUBLISHED)
+                .getResultList();
+            if (periodResults.isEmpty()) continue;
+            evaluated++;
+
+            java.math.BigDecimal sumPoints = periodResults.stream()
+                .map(com.server.TIMS.examinations.domain.CourseResult::getGradePoints)
+                .filter(java.util.Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            java.math.BigDecimal gpa = sumPoints.divide(
+                new java.math.BigDecimal(periodResults.size()), 2, java.math.RoundingMode.HALF_UP);
+
+            if (gpa.compareTo(minGpa) < 0 && probationRecords != null) {
+                long priorProbations = probationRecords.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId())
+                    .stream().filter(p -> "ACTIVE".equals(p.getStatus())).count();
+                String standing = priorProbations + 1 >= maxConsecutive
+                    ? "DISCONTINUATION_RECOMMENDED" : "PROBATION";
+                AcademicProbationRecord rec = new AcademicProbationRecord(
+                    s.getId(), academicPeriodId, gpa, standing,
+                    "Automated evaluation: GPA " + gpa + " below minimum " + minGpa, null);
+                rec.assignInstitutionId(inst);
+                probationRecords.save(rec);
+                flagged++;
+                if ("DISCONTINUATION_RECOMMENDED".equals(standing)) discontinued++;
+            }
+        }
+        audit.record(currentActorId(), "EVALUATE_PROBATION", "ACADEMIC_PERIOD", academicPeriodId.toString(),
+            "Evaluated " + evaluated + " students, flagged " + flagged);
+        return new StudentWorkflowDtos.ProbationEvaluationSummary(academicPeriodId, evaluated, flagged, discontinued);
+    }
+
+    // ---- Degree Audit / Curriculum Progress ----
+    @Transactional(readOnly = true)
+    public StudentWorkflowDtos.DegreeAuditResponse degreeAudit(UUID studentId, boolean selfOnly) {
+        UUID inst = TenantContext.requireInstitutionId();
+        Student s = resolveStudent(inst, studentId, selfOnly);
+        Programme prog = programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst).orElse(null);
+        int requiredCredits = prog != null && prog.getMinimumCredits() > 0 ? prog.getMinimumCredits() : 120;
+        String progLabel = prog != null ? prog.getCode() + " · " + prog.getName() : s.getProgrammeId().toString();
+
+        List<StudentWorkflowDtos.DegreeAuditCourse> auditCourses = new java.util.ArrayList<>();
+        int earnedCredits = 0;
+        java.math.BigDecimal sumPoints = java.math.BigDecimal.ZERO;
+        int gradedCount = 0;
+
+        if (entityManager != null) {
+            List<Object[]> rows = entityManager.createQuery(
+                "SELECT c.code, c.title, c.creditUnits, r.grade, r.gradePoints, r.passStatus "
+                    + "FROM CourseResult r "
+                    + "JOIN CourseOffering o ON o.id = r.offeringId "
+                    + "JOIN CourseUnit c ON c.id = o.courseUnitId "
+                    + "WHERE r.institutionId = :inst AND r.studentId = :sid AND r.status = :pub",
+                Object[].class)
+                .setParameter("inst", inst)
+                .setParameter("sid", s.getId())
+                .setParameter("pub", com.server.TIMS.examinations.domain.ResultStatus.PUBLISHED)
+                .getResultList();
+            for (Object[] row : rows) {
+                String code = (String) row[0];
+                String title = (String) row[1];
+                int credits = row[2] != null ? ((Number) row[2]).intValue() : 3;
+                String grade = (String) row[3];
+                java.math.BigDecimal pts = (java.math.BigDecimal) row[4];
+                boolean passed = Boolean.TRUE.equals(row[5]);
+                auditCourses.add(new StudentWorkflowDtos.DegreeAuditCourse(code, title, credits, grade, pts, passed));
+                if (passed) earnedCredits += credits;
+                if (pts != null) {
+                    sumPoints = sumPoints.add(pts);
+                    gradedCount++;
+                }
+            }
+        }
+        int remaining = Math.max(0, requiredCredits - earnedCredits);
+        java.math.BigDecimal cgpa = gradedCount == 0 ? java.math.BigDecimal.ZERO
+            : sumPoints.divide(new java.math.BigDecimal(gradedCount), 2, java.math.RoundingMode.HALF_UP);
+        return new StudentWorkflowDtos.DegreeAuditResponse(
+            s.getId(), studentLabel(inst, s.getId()), progLabel,
+            requiredCredits, earnedCredits, remaining, cgpa, remaining == 0, auditCourses);
+    }
+
     // ---- Mappers ----
     private StudentWorkflowDtos.ProgrammeChangeResponse toProgrammeChangeResponse(ProgrammeChangeRequest r, UUID inst) {
         return new StudentWorkflowDtos.ProgrammeChangeResponse(
