@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
 import { institutionDefaults } from '../data'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton } from './ui'
-import { admissionsApi, type ApiAcademicPeriod, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
+import { admissionsApi, type ApiAcademicPeriod, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
 type SettingsWorkflow = (key: string, dirty: boolean) => void
@@ -447,7 +447,7 @@ function AcademicCalendarSettings() {
 
 function NotificationSettings() {
   const [preferences, setPreferences] = useState<{ emailEnabled: boolean; smsEnabled: boolean; updatedAt: string | null } | null>(null)
-  const [templates, setTemplates] = useState<Array<{ id: string; name: string; channel: string; active: boolean }>>([])
+  const [templates, setTemplates] = useState<ApiNotificationTemplate[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)

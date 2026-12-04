@@ -37,6 +37,32 @@ ALTER TABLE document_templates
     ADD CONSTRAINT fk_document_templates_decided_by
         FOREIGN KEY (institution_id, decided_by) REFERENCES user_accounts (institution_id, id);
 
+SET @issued_documents_tenant_index_exists = (
+    SELECT COUNT(DISTINCT first_column.index_name)
+    FROM information_schema.statistics first_column
+    JOIN information_schema.statistics second_column
+      ON second_column.table_schema = first_column.table_schema
+     AND second_column.table_name = first_column.table_name
+     AND second_column.index_name = first_column.index_name
+    WHERE first_column.table_schema = DATABASE()
+      AND first_column.table_name = 'issued_documents'
+      AND first_column.seq_in_index = 1
+      AND first_column.column_name = 'institution_id'
+      AND second_column.seq_in_index = 2
+      AND second_column.column_name = 'id'
+      AND first_column.non_unique = 0
+);
+
+SET @issued_documents_tenant_index_sql = IF(
+    @issued_documents_tenant_index_exists = 0,
+    'ALTER TABLE issued_documents ADD UNIQUE INDEX uq_issued_documents_institution_id (institution_id, id)',
+    'SELECT 1'
+);
+
+PREPARE add_issued_documents_tenant_index FROM @issued_documents_tenant_index_sql;
+EXECUTE add_issued_documents_tenant_index;
+DEALLOCATE PREPARE add_issued_documents_tenant_index;
+
 ALTER TABLE issued_documents
     ADD COLUMN template_name_snapshot VARCHAR(120) NULL,
     ADD COLUMN document_title_snapshot VARCHAR(160) NULL,

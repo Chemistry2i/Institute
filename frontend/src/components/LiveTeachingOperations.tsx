@@ -22,7 +22,6 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [sessions, setSessions] = useState<ApiTeachingSession[]>([])
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [refreshKey, setRefreshKey] = useState(0)
-  const [correctionDecisionNote, setCorrectionDecisionNote] = useState('')
   const [staff, setStaff] = useState<Awaited<ReturnType<typeof admissionsApi.staff>>['content']>([])
   const [dialog, setDialog] = useState<'room' | 'session' | 'lecturer' | null>(null)
 
@@ -184,6 +183,7 @@ export function LiveAttendance({ path }: { path: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [correctionDecisionNote, setCorrectionDecisionNote] = useState('')
 
   useEffect(() => {
     let active = true

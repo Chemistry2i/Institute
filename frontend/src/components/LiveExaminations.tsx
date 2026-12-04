@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { ClipboardList, FileText, Plus } from 'lucide-react'
-import { admissionsApi, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiCourseResult, type ApiGradingScale, type ApiOffering, type ApiResultCorrection, type ApiStudent } from '../admissions-api'
-import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
+import { admissionsApi, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiCourseResult, type ApiGradingScale, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
+import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
@@ -24,7 +24,7 @@ export function LiveExaminations({ path }: { path:string }) {
   const [results,setResults]=useState<ApiCourseResult[]>([])
   const [corrections,setCorrections]=useState<ApiResultCorrection[]>([])
   const [transcript,setTranscript]=useState<Awaited<ReturnType<typeof admissionsApi.studentTranscript>>|null>(null)
-  const [correctionStudent,setCorrectionStudent]=useState<ApiStudent|null>(null)
+  const [correctionStudent,setCorrectionStudent]=useState<StudentSearchOption|null>(null)
   const [correctionResultId,setCorrectionResultId]=useState('')
   const [refreshKey,setRefreshKey]=useState(0)
   const [moderationNote,setModerationNote]=useState('')
@@ -169,7 +169,7 @@ export function LiveExaminations({ path }: { path:string }) {
         {dialog==='transcript'&&<ModalShell title="Load student transcript" description="Choose a student to view published results, GPA, and progression." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="load-student-transcript">Load transcript</Button></>}>
           <form id="load-student-transcript" onSubmit={loadTranscript}><div className="live-form-grid"><StudentSearchSelect label="Student" name="studentId" required/></div></form>
         </ModalShell>}
-        {transcript&&<Card className="live-table-card"><div className="live-form-heading"><strong>GPA: {transcript.gpa} · CGPA: {transcript.cgpa} · {transcript.progression}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Grade</th><th>Points</th><th>Total</th></tr></thead><tbody>{transcript.publishedResults.length===0?<TableEmptyRow colSpan={4} message="No published results."/>:transcript.publishedResults.map(row=><tr key={row.id}><td>{row.courseCode} — {row.courseTitle}</td><td>{row.grade}</td><td>{row.gradePoints ?? '—'}</td><td>{row.totalScore}</td></tr>)}</tbody></table></div></Card>}
+        {transcript&&<Card className="live-table-card"><div className="live-form-heading"><strong>GPA: {transcript.gpa} · CGPA: {transcript.cgpa} · {transcript.progression}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Grade</th><th>Points</th><th>Total</th></tr></thead><tbody>{transcript.publishedResults.length===0?<TableEmptyRow colSpan={4} message="No published results."/>:transcript.publishedResults.map(row=><tr key={row.id}><td>{offeringOptions.find(option=>option.value===row.offeringId)?.label ?? row.offeringId}</td><td>{row.grade}</td><td>{row.gradePoints ?? '—'}</td><td>{row.totalScore}</td></tr>)}</tbody></table></div></Card>}
       </>}
     </>}
   </section>
