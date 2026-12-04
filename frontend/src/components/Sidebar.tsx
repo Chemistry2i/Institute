@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronRight, Clock3, ExternalLink, Minus, MoreHorizontal, PanelLeft, Plus, X, type LucideIcon } from 'lucide-react'
 import { useAppContext } from '../app-context'
+import { admissionsApi } from '../admissions-api'
 import {
   academicStructureItems,
   admissionsItems,
@@ -10,7 +11,6 @@ import {
   examinationItems,
   financeItems,
   genericOperationalGroups,
-  institutionDefaults,
   moduleIcons,
   notificationItems,
   navigationItems,
@@ -59,6 +59,11 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
   const [modulesOpen, setModulesOpen] = useState(true)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [recentPaths, setRecentPaths] = useState<string[]>([])
+  const [institutionContext, setInstitutionContext] = useState({
+    institution: 'Institution workspace',
+    academicPeriod: 'Loading academic context…',
+    error: '',
+  })
   const { can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
@@ -82,20 +87,68 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
     setRecentPaths((paths) => [location.pathname, ...paths.filter((path) => path !== location.pathname)].slice(0, 3))
   }, [location.pathname])
 
+  useEffect(() => {
+    let active = true
+    if (!currentUser) {
+      setInstitutionContext({ institution: 'Institution workspace', academicPeriod: 'Loading account context…', error: '' })
+      return () => { active = false }
+    }
+
+    const canReadInstitution = can('settings.manage')
+    const canReadAcademicPeriods = can('academics.view')
+    if (!canReadInstitution && !canReadAcademicPeriods) {
+      setInstitutionContext({
+        institution: 'Institution workspace',
+        academicPeriod: 'Academic context is not available to this role',
+        error: '',
+      })
+      return () => { active = false }
+    }
+
+    const institutionRequest = canReadInstitution ? admissionsApi.currentInstitution() : Promise.resolve(null)
+    const periodsRequest = canReadAcademicPeriods ? admissionsApi.academicPeriods() : Promise.resolve(null)
+    void Promise.allSettled([institutionRequest, periodsRequest] as const).then(([institutionResult, periodsResult]) => {
+      if (!active) return
+      const errors: string[] = []
+      const institution = institutionResult.status === 'fulfilled' ? institutionResult.value : null
+      if (institutionResult.status === 'rejected') errors.push('Institution details could not be loaded.')
+
+      const periods = periodsResult.status === 'fulfilled' ? periodsResult.value : null
+      if (periodsResult.status === 'rejected') errors.push('Academic period could not be loaded.')
+      const activePeriod = periods?.find((period) => period.active)
+      const periodName = activePeriod
+        ? `${activePeriod.academicYear} · ${formatSemester(activePeriod.semester)}`
+        : periods
+          ? 'No active academic period'
+          : canReadAcademicPeriods
+            ? 'Academic period unavailable'
+            : 'Academic context is not available to this role'
+
+      setInstitutionContext({
+        institution: institution
+          ? institution.shortName?.trim() || institution.name
+          : canReadInstitution ? 'Institution details unavailable' : 'Institution workspace',
+        academicPeriod: periodName,
+        error: errors.join(' '),
+      })
+    })
+    return () => { active = false }
+  }, [can, currentUser?.id, currentUser?.institutionId])
+
   return <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>
     <div className="sidebar-brand">
       <div className="brand-mark"><span>T</span><i /></div>
       {!collapsed && <div><div className="brand-name">TIMS<span>admin</span></div><div className="brand-caption">Institution operations</div></div>}
       <button className="sidebar-close d-lg-none" onClick={onMobileClose} aria-label="Close navigation"><X size={18} /></button>
     </div>
-    {can('academics.view') ? <button type="button" className="institution-switcher" title="Open institution and campus settings"
+    {can('academics.view') ? <button type="button" className="institution-switcher" title={institutionContext.error || 'Open institution and campus settings'}
       aria-label="Open institution and campus settings" onClick={() => navigate('/academics/institutions')}>
-      <div className="institution-avatar">M</div>
-      {!collapsed && <div className="institution-details"><strong>{institutionDefaults.shortName} Campus</strong><span>{institutionDefaults.activeTerm}</span></div>}
+      <div className="institution-avatar">{institutionContext.institution.slice(0, 1).toUpperCase()}</div>
+      {!collapsed && <div className="institution-details"><strong>{institutionContext.institution}</strong><span>{institutionContext.academicPeriod}</span></div>}
       {!collapsed && <ExternalLink size={14} className="text-muted" aria-hidden="true" />}
     </button> : <div className="institution-switcher">
-      <div className="institution-avatar">M</div>
-      {!collapsed && <div className="institution-details"><strong>{institutionDefaults.shortName} Campus</strong><span>{institutionDefaults.activeTerm}</span></div>}
+      <div className="institution-avatar">{institutionContext.institution.slice(0, 1).toUpperCase()}</div>
+      {!collapsed && <div className="institution-details"><strong>{institutionContext.institution}</strong><span>{institutionContext.academicPeriod}</span></div>}
     </div>}
     <div className="sidebar-scroll">
       {recentPaths.length > 0 && <section className="sidebar-quick-section" aria-label="Recently visited pages">
@@ -175,6 +228,13 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
       {collapsed ? <ChevronRight size={18} /> : <PanelLeft size={17} />}
     </button>
   </aside>
+}
+
+function formatSemester(semester: string) {
+  if (semester === 'SEMESTER_ONE') return 'Semester I'
+  if (semester === 'SEMESTER_TWO') return 'Semester II'
+  if (semester === 'SUMMER') return 'Summer'
+  return semester.replace(/_/g, ' ')
 }
 
 function NavItem({ item, collapsed, onNavigate }: { item: NavigationItem; collapsed: boolean; onNavigate: () => void }) {

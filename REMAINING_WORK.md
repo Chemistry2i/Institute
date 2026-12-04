@@ -319,5 +319,6 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 - [x] Improve legibility of navigation, status, preview, and global-search text
 - [x] Extend accessibility checks to the public application flow and keyboard navigation on sign-in
 - [x] Extend responsive overflow checks to the public application flow
-- [ ] Run accessibility, keyboard, and responsive checks across authenticated operational workflows on a configured test tenant
+- [x] Add authenticated accessibility, skip-link focus, and narrow-screen checks for the academic institution workspace using isolated API fixtures
+- [x] Replace hard-coded institution and academic-period context in the sidebar with permission-aware API data; show the last successful summary refresh time
 - [ ] Replace preview-backed academic and generic module workspaces with server-backed records before production use

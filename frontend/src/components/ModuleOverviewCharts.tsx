@@ -29,6 +29,7 @@ export function ModuleOverviewCharts({ path }: { path: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null)
   const moduleCode = moduleCodes[path]
 
   useEffect(() => {
@@ -44,7 +45,10 @@ export function ModuleOverviewCharts({ path }: { path: string }) {
     setError('')
     void admissionsApi.operationalSummaries()
       .then((result) => {
-        if (active) setSummaries(result)
+        if (active) {
+          setSummaries(result)
+          setLastRefreshedAt(new Date().toISOString())
+        }
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : 'Operational summaries could not be loaded.')
@@ -83,6 +87,7 @@ export function ModuleOverviewCharts({ path }: { path: string }) {
           </Button>
         </div>
       </div>
+      {lastRefreshedAt && <p className="module-summary-timestamp">Last successful refresh: <time dateTime={lastRefreshedAt}>{new Date(lastRefreshedAt).toLocaleString()}</time></p>}
       {loading ? <ContentSkeleton compact label="Loading operational record summary" /> :
         error ? <ErrorState title="Operational summary unavailable" description={error}
           onRetry={() => setRefreshKey((key) => key + 1)} /> :
