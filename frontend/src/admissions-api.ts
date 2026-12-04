@@ -1880,6 +1880,11 @@ export const admissionsApi = {
   applicantApplication(reference: string, token: string) {
     return request<ApiApplication>(`/admissions/portal/application?reference=${encodeURIComponent(reference)}`, {}, { applicantToken: token, omitStaffToken: true })
   },
+  recordApplicantFormDownload(reference: string, token: string) {
+    return request<ApiApplication>(`/admissions/portal/application/form-download?reference=${encodeURIComponent(reference)}`, {
+      method: 'POST',
+    }, { applicantToken: token, omitStaffToken: true })
+  },
   uploadApplicantDocument(documentId: string, token: string, file: File) {
     const form = new FormData()
     form.set('file', file)
@@ -1907,6 +1912,11 @@ export const admissionsApi = {
     if (filters.programmeId) params.set('programmeId', filters.programmeId)
     if (filters.queue) params.set('queue', filters.queue)
     return request<ApiPage<ApiApplication>>(`/admissions/applications?${params}`)
+  },
+  recordStaffFormDownload(id: string) {
+    return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}/form-download`, {
+      method: 'POST',
+    })
   },
   reviewApplication(id: string, stage: string, note?: string) {
     return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}/review`, {

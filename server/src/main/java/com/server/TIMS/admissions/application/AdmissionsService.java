@@ -127,6 +127,16 @@ public class AdmissionsService {
     }
 
     @Transactional
+    public AdmissionsDtos.ApplicationResponse recordApplicantFormDownload(String reference, String token) {
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        application.record("Application form PDF generated", "APPLICANT", null);
+        applications.save(application);
+        return toResponse(application);
+    }
+
+    @Transactional
     public AdmissionsDtos.DocumentResponse uploadApplicantDocument(UUID documentId, String token, MultipartFile upload) {
         AdmissionDocument document = documents.findById(documentId)
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
@@ -198,6 +208,16 @@ public class AdmissionsService {
     @Transactional(readOnly = true)
     public AdmissionsDtos.ApplicationResponse application(UUID id) {
         return toResponse(findApplication(id));
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationResponse recordStaffFormDownload(UUID id, String actorEmail) {
+        AdmissionApplication application = findApplication(id);
+        UUID actor = actorId(actorEmail);
+        application.record("Application form PDF generated", "STAFF", actor);
+        applications.save(application);
+        auditService.record(actor, "DOWNLOAD_FORM", "ADMISSION_APPLICATION", id.toString(), application.getReference());
+        return toResponse(application);
     }
 
     @Transactional

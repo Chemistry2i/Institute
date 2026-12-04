@@ -58,6 +58,12 @@ public class AdmissionsController {
         return admissionsService.applicantApplication(reference, token);
     }
 
+    @PostMapping("/portal/application/form-download")
+    public AdmissionsDtos.ApplicationResponse applicantFormDownload(
+        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
+        return admissionsService.recordApplicantFormDownload(reference, token);
+    }
+
     @PostMapping("/portal/documents/{documentId}")
     public AdmissionsDtos.DocumentResponse uploadDocument(@PathVariable UUID documentId,
         @RequestHeader("X-Applicant-Token") String token, @RequestParam("file") MultipartFile file) {
@@ -89,6 +95,12 @@ public class AdmissionsController {
     @PreAuthorize("hasAuthority('admissions:read')")
     public AdmissionsDtos.ApplicationResponse application(@PathVariable UUID id) {
         return admissionsService.application(id);
+    }
+
+    @PostMapping("/applications/{id}/form-download")
+    @PreAuthorize("hasAuthority('admissions:read')")
+    public AdmissionsDtos.ApplicationResponse staffFormDownload(@PathVariable UUID id, java.security.Principal principal) {
+        return admissionsService.recordStaffFormDownload(id, principal.getName());
     }
 
     @PostMapping("/applications/{id}/review")

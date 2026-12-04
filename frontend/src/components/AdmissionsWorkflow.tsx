@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Rea
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Phone, Plus, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
+import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
@@ -49,6 +50,8 @@ type Application = {
   programmeChoices?: Array<{ id: string; programmeId: string; name: string; code: string; priority: number }>
   offeredProgrammeChoiceId?: string | null
   offerExpiresOn?: string | null
+  createdAt?: string
+  updatedAt?: string
 }
 const applicationSortKeys: ApplicationSortKey[] = ['id', 'name', 'programme', 'intake', 'stage']
 
@@ -153,6 +156,8 @@ function applicationFromApi(application: ApiApplication): Application {
     previousEducation: [{ institution: application.previousInstitution, qualification: application.qualification, completionYear: String(application.completionYear) }],
     academicResults: application.academicResults,
     studyMode: application.studyMode,
+    createdAt: application.createdAt,
+    updatedAt: application.updatedAt,
   }
 }
 
@@ -175,6 +180,186 @@ function allowedStageChanges(stage: ApplicationStage): ApplicationStage[] {
     Waitlisted: ['Offer issued', 'Rejected'],
   }
   return [stage, ...(transitions[stage] ?? [])]
+}
+
+function generateApplicationFormPdf(
+  application: Application,
+  institution?: { name?: string; address?: string; email?: string; phone?: string } | null,
+) {
+  const instName = institution?.name?.trim() || 'Peculiar Metropolitan Institute'
+  const instAddress = institution?.address?.trim() || ''
+  const instContact = [institution?.email?.trim(), institution?.phone?.trim()].filter(Boolean).join(' · ')
+  const doc = new jsPDF()
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  const marginX = 14
+  const contentWidth = pageWidth - marginX * 2
+  let y = 16
+
+  const ensureSpace = (needed = 12) => {
+    if (y + needed > pageHeight - 20) {
+      doc.addPage()
+      y = 18
+    }
+  }
+
+  const drawSectionTitle = (title: string) => {
+    ensureSpace(16)
+    y += 3
+    doc.setFillColor(240, 245, 249)
+    doc.rect(marginX, y - 4.5, contentWidth, 7, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(15, 23, 42)
+    doc.text(title.toUpperCase(), marginX + 2, y)
+    y += 6
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9.5)
+    doc.setTextColor(30, 41, 59)
+  }
+
+  const drawField = (label: string, value: string) => {
+    const safeValue = value?.trim() || 'Not provided'
+    const lines = doc.splitTextToSize(`${label}: ${safeValue}`, contentWidth - 4) as string[]
+    ensureSpace(lines.length * 5.2 + 2)
+    doc.setFont('helvetica', 'bold')
+    doc.text(`${label}:`, marginX + 2, y)
+    const labelWidth = doc.getTextWidth(`${label}: `)
+    doc.setFont('helvetica', 'normal')
+    if (labelWidth < 52) {
+      const wrapped = doc.splitTextToSize(safeValue, contentWidth - labelWidth - 6) as string[]
+      doc.text(wrapped, marginX + 2 + labelWidth, y)
+      y += wrapped.length * 5.2
+    } else {
+      y += 4.8
+      const wrapped = doc.splitTextToSize(safeValue, contentWidth - 6) as string[]
+      doc.text(wrapped, marginX + 4, y)
+      y += wrapped.length * 5.2
+    }
+  }
+
+  // Header
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(14)
+  doc.setTextColor(15, 23, 42)
+  doc.text(instName.toUpperCase(), marginX, y)
+  y += 5.5
+  if (instAddress || instContact) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    doc.setTextColor(71, 85, 105)
+    if (instAddress) {
+      doc.text(instAddress, marginX, y)
+      y += 4.2
+    }
+    if (instContact) {
+      doc.text(instContact, marginX, y)
+      y += 4.2
+    }
+  }
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(13, 148, 136)
+  doc.text('OFFICE OF ADMISSIONS · OFFICIAL APPLICATION FORM', marginX, y + 1)
+  y += 4
+  doc.setDrawColor(203, 213, 225)
+  doc.line(marginX, y, pageWidth - marginX, y)
+  y += 6
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9.5)
+  doc.setTextColor(30, 41, 59)
+  drawField('Application Reference', application.id)
+  drawField('Current Stage', application.stage)
+  drawField('Submitted On', application.createdAt ? new Date(application.createdAt).toLocaleString() : 'Recorded in admissions registry')
+  drawField('Generated On', new Date().toLocaleString())
+
+  drawSectionTitle('1. Applicant Personal Details')
+  drawField('Full Name', application.name)
+  drawField('Email Address', application.email)
+  drawField('Phone Number', application.phone)
+  drawField('Date of Birth', application.dateOfBirth || '')
+  drawField('Gender', application.gender || '')
+  drawField('Nationality', application.nationality || '')
+  drawField('District / Location', [application.district, application.location || application.address].filter(Boolean).join(' · '))
+
+  drawSectionTitle('2. Programme Choices & Intake')
+  drawField('Intake', application.intake)
+  drawField('Study Mode', application.studyMode || '')
+  if (application.programmeChoices && application.programmeChoices.length > 0) {
+    for (const choice of application.programmeChoices) {
+      drawField(`Choice ${choice.priority}`, `${choice.name} (${choice.code})`)
+    }
+  } else {
+    drawField('Programme', application.programme)
+  }
+  if (application.offeredProgrammeChoiceId) {
+    const offered = application.programmeChoices?.find((c) => c.id === application.offeredProgrammeChoiceId)
+    drawField('Offered Programme', offered ? `${offered.name} (${offered.code})` : application.offeredProgrammeChoiceId)
+  }
+  if (application.offerExpiresOn) {
+    drawField('Offer Response Deadline', application.offerExpiresOn)
+  }
+
+  drawSectionTitle('3. Next of Kin / Emergency Contact')
+  const kinName = [application.nextOfKin?.firstName, application.nextOfKin?.middleName, application.nextOfKin?.lastName].filter(Boolean).join(' ')
+  drawField('Full Name', kinName)
+  drawField('Relationship', application.nextOfKin?.relationship || '')
+  drawField('Phone Number', application.nextOfKin?.phone || '')
+  drawField('Email Address', application.nextOfKin?.email || '')
+
+  drawSectionTitle('4. Previous Education & Academic Results')
+  if (application.previousEducation && application.previousEducation.length > 0) {
+    for (const edu of application.previousEducation) {
+      drawField('Previous Institution', `${edu.institution || 'Not provided'} · ${edu.qualification || 'Qualification'} (${edu.completionYear || '—'})`)
+    }
+  } else {
+    drawField('Previous Education', 'None recorded')
+  }
+  if (application.academicResults && application.academicResults.length > 0) {
+    for (const res of application.academicResults) {
+      drawField(`Subject (${res.subject})`, `Grade: ${res.grade}${res.examinationBody ? ` · ${res.examinationBody}` : ''}`)
+    }
+  } else {
+    drawField('Academic Results', 'None recorded')
+  }
+
+  drawSectionTitle('5. Supporting Documents Checklist')
+  if (application.documents.length > 0) {
+    for (const item of application.documents) {
+      drawField(
+        `${item.name}${item.required ? ' (Required)' : ''}`,
+        `${item.status}${item.fileName ? ` — File: ${item.fileName}` : ' — No file attached'}`,
+      )
+    }
+  } else {
+    drawField('Documents', 'No document requirements recorded')
+  }
+
+  drawSectionTitle('6. Declaration & Official Verification')
+  const declaration = `I certify that all information provided in application ${application.id} to ${instName} is accurate and complete. This form is permanently stored in the institution's admissions registry and may be regenerated at any time.`
+  const declLines = doc.splitTextToSize(declaration, contentWidth - 4) as string[]
+  ensureSpace(declLines.length * 5.2 + 18)
+  doc.text(declLines, marginX + 2, y)
+  y += declLines.length * 5.2 + 8
+  doc.text('Applicant Signature: ________________________     Date: _______________', marginX + 2, y)
+  y += 8
+  doc.text('Admissions Officer: _________________________     Stamp / Date: _________', marginX + 2, y)
+
+  // Page footer on every page
+  const pageCount = doc.getNumberOfPages()
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i)
+    doc.setDrawColor(226, 232, 240)
+    doc.line(marginX, pageHeight - 14, pageWidth - marginX, pageHeight - 14)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(100, 116, 139)
+    doc.text(`${instName} · Official Application Form (${application.id})`, marginX, pageHeight - 9)
+    doc.text(`Page ${i} of ${pageCount}`, pageWidth - marginX - 18, pageHeight - 9)
+  }
+
+  doc.save(`Application-Form-${application.id}.pdf`)
 }
 
 export function AdmissionsOverview() {
@@ -562,6 +747,21 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     }
   }
 
+  const downloadStaffApplicationPdf = async (application: Application) => {
+    let latest = application
+    if (application.recordId) {
+      try {
+        const refreshed = await admissionsApi.recordStaffFormDownload(application.recordId)
+        latest = acceptServerApplication(refreshed, false)
+      } catch {
+        // Fallback to currently loaded application record
+      }
+    }
+    const inst = await admissionsApi.currentInstitution().catch(() => null)
+    generateApplicationFormPdf(latest, inst)
+    toast.success(`Application form PDF downloaded for ${latest.id}.`)
+  }
+
   return <>
     <section className="stats-grid student-kpi-grid" aria-label={`${heading.title} metrics`} aria-busy={loading}>
       {loading ? <><span className="visually-hidden" role="status">Loading {heading.title} metrics</span>{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</> : <>
@@ -610,6 +810,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedApplicationIds.includes(app.id)} onChange={() => toggleApplicationSelection(app.id)} aria-label={`Select application ${app.id}`} /></td><td className="reference-code table-key-column">{app.id}</td><td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small></div></div></td><td>{app.programme}</td><td>{app.intake}</td><td>{app.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{app.documents.filter((doc) => doc.required).length} verified</td><td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
           <td><div className="student-row-actions">
             <button type="button" className="student-action-button" onClick={() => setSelected(app)}><Eye size={12} />Details</button>
+            <button type="button" className="student-action-button" onClick={() => void downloadStaffApplicationPdf(app)}><Download size={12} />Form PDF</button>
             {path === '/admissions/applicant-review' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><ClipboardCheck size={12} />Review</button>}
             {path === '/admissions/document-verification' && <button type="button" className="student-action-button" onClick={() => setDocumentsOpen(app)}><FileText size={12} />Verify</button>}
             {path === '/admissions/offers-decisions' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><BadgeCheck size={12} />Decision</button>}
@@ -622,7 +823,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       {totalElements > 0 && <TablePagination page={page} pageSize={pageSize} total={totalElements} pageCountOverride={totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
     </Card>}
     <AnimatePresence>
-    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onClearanceChange={(patch) => updateApplication(selected.id, patch, 'Matriculation clearance updated', false)} onMatriculate={() => matriculate(selected)} />}
+    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onClearanceChange={(patch) => updateApplication(selected.id, patch, 'Matriculation clearance updated', false)} onMatriculate={() => matriculate(selected)} />}
     {documentsOpen && <ApplicationDocumentsDialog key={`documents-${documentsOpen.id}`} application={documentsOpen} onClose={() => setDocumentsOpen(null)} onSave={(documents) => {
       updateApplication(documentsOpen.id, { documents }, 'Document verification updated')
     }} onRequestMissing={(documents) => {
@@ -1034,13 +1235,29 @@ export function OnlineApplicationPage() {
       toast.error(error instanceof Error ? error.message : 'Your offer response could not be saved.')
     }
   }
+  const downloadApplicantApplicationPdf = async () => {
+    if (!tracked) return
+    let latest = tracked
+    if (accessToken) {
+      try {
+        const refreshed = await admissionsApi.recordApplicantFormDownload(tracked.id, accessToken)
+        latest = applicationFromApi(refreshed)
+        setTracked(latest)
+      } catch {
+        // Fallback to currently loaded tracked record
+      }
+    }
+    const inst = await admissionsApi.currentInstitution().catch(() => null)
+    generateApplicationFormPdf(latest, inst)
+    toast.success('Application form PDF downloaded.')
+  }
   return <div className="online-application-wrap">
     <Card className="online-application-card">
       <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>Submit an application or securely track it with your reference and private access token.</p></div></div>
       <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} onClick={() => { setMode('apply'); setTracked(null) }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
       {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Private applicant access token<input type="password" autoComplete="current-password" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
-      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
+      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {createdAccessToken && <div className="online-application-info"><ShieldCheck size={14} /><span>Save this private access token. It is shown only after submission and is required to track or update your application: <code>{createdAccessToken}</code></span></div>}
         {tracked.stage === 'Offer issued' && <div className="online-offer-response"><strong>Your admission offer is ready.</strong><div><Button type="button" onClick={() => respondToOffer(true)}><Check size={14} />Accept offer</Button><Button type="button" variant="outline" onClick={() => respondToOffer(false)}><X size={14} />Decline</Button></div></div>}
         {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span><label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>Documents are stored privately by the admissions service.</small></div>}
@@ -1230,10 +1447,11 @@ function ApplicationField({ label, icon: Icon, children, className = '', optiona
   </label>
 }
 
-function ApplicationActionDialog({ application, path, onClose, onStageChange, onClearanceChange, onMatriculate }: {
+function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf, onStageChange, onClearanceChange, onMatriculate }: {
   application: Application
   path: string
   onClose: () => void
+  onDownloadFormPdf: () => void
   onStageChange: (stage: ApplicationStage, history: string, choiceId?: string, expiresOn?: string) => void
   onClearanceChange: (patch: Partial<Application>) => void
   onMatriculate: () => void
@@ -1275,7 +1493,7 @@ function ApplicationActionDialog({ application, path, onClose, onStageChange, on
     ['application-history', 'History'],
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  return <ModalShell className="application-details-modal" title={isMatriculation ? 'Matriculation clearance' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && application.stage !== 'Enrolled' && <Button type="button" disabled={!canEnroll} title={canEnroll ? 'Create the student record' : 'Complete identity, fee, and required-document clearance first'} onClick={onMatriculate}><GraduationCap size={14} />Enroll student</Button>}</>}>
+  return <ModalShell className="application-details-modal" title={isMatriculation ? 'Matriculation clearance' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} />Download Form PDF</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && application.stage !== 'Enrolled' && <Button type="button" disabled={!canEnroll} title={canEnroll ? 'Create the student record' : 'Complete identity, fee, and required-document clearance first'} onClick={onMatriculate}><GraduationCap size={14} />Enroll student</Button>}</>}>
     <div className="application-details">
       <section className="application-details-hero">
         <span className="application-details-avatar">{initials || <UserRound size={20} />}</span>
