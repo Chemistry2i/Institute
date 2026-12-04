@@ -247,12 +247,12 @@ Privileged permissions are kept on approved system roles rather than custom role
 
 ### Reports
 
-- [ ] Authoritative finance totals
-- [ ] Academic outcome/GPA/progression report definitions
-- [ ] Registration and attendance aggregates
-- [ ] Staff/workload aggregates
-- [ ] Scheduled report runs
-- [ ] Export generation and retention
+- [x] Authoritative finance totals
+- [x] Academic outcome/GPA/progression report definitions
+- [x] Registration and attendance aggregates
+- [x] Staff/workload aggregates
+- [x] Scheduled report runs
+- [x] Export generation and retention
 
 ### Library
 
