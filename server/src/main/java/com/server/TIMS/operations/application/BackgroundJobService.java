@@ -137,7 +137,7 @@ public class BackgroundJobService {
 
     private UUID actorId() {
         Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        if (principal instanceof TenantUserDetails details) return details.accountId();
+        if (principal instanceof TenantUserDetails details) return details.getUserId();
         throw new IllegalStateException("Authenticated account is required");
     }
 

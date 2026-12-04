@@ -159,7 +159,7 @@ public class NotificationService {
         notification.setScheduledAt(Instant.now());
         notification.assignInstitutionId(institutionId);
         notifications.save(notification);
-        var account = userAccounts.findByIdAndInstitutionId(studentAccountId, institutionId).orElse(null);
+        var account = accounts.findByIdAndInstitutionId(studentAccountId, institutionId).orElse(null);
         if (account == null || !account.isActive() || !account.isEmailVerified()) return;
         NotificationDelivery delivery = new NotificationDelivery(notification.getId(),
             NotificationChannel.EMAIL, account.getEmail());
