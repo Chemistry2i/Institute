@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Download, Eye, FileText } from 'lucide-react'
+import { Download, Eye, FileText, ShieldCheck } from 'lucide-react'
 import {
   admissionsApi,
+  type ApiDocumentVerification,
   type ApiOfficialDocumentRequest,
   type ApiPage,
   type ApiRequestableDocumentTemplate,
@@ -34,6 +35,8 @@ export function StudentOfficialDocumentsPage() {
   const [success, setSuccess] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [preview, setPreview] = useState<{ fileName: string; file: Blob } | null>(null)
+  const [verificationByRequest, setVerificationByRequest] = useState<Record<string, ApiDocumentVerification>>({})
+  const [verifyingRequestId, setVerifyingRequestId] = useState('')
 
   useEffect(() => {
     let active = true
@@ -113,6 +116,20 @@ export function StudentOfficialDocumentsPage() {
     }
   }
 
+  const verifyIssuedDocument = async (request: ApiOfficialDocumentRequest) => {
+    if (!request.issuedDocumentId || verifyingRequestId) return
+    setVerifyingRequestId(request.id)
+    setActionError('')
+    try {
+      const verification = await admissionsApi.verifyMyIssuedDocument(request.issuedDocumentId)
+      setVerificationByRequest((current) => ({ ...current, [request.id]: verification }))
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'The issued document could not be verified.')
+    } finally {
+      setVerifyingRequestId('')
+    }
+  }
+
   if (loading) {
     return <Card className="settings-card" role="status" aria-label="Loading official document requests">
       <Skeleton className="skeleton-profile-heading" />
@@ -172,7 +189,7 @@ export function StudentOfficialDocumentsPage() {
       {requests.content.length ? <>
         <div className="table-responsive">
           <table className="data-table" aria-label="Your official document requests">
-            <thead><tr><th>Document</th><th>Requested</th><th>Status</th><th>Review note</th><th>Issued file</th></tr></thead>
+            <thead><tr><th>Document</th><th>Requested</th><th>Status</th><th>Review note</th><th>Verification</th><th>Issued file</th></tr></thead>
             <tbody>{requests.content.map((request) => {
               const status = requestStatus[request.status]
               return <tr key={request.id}>
@@ -182,16 +199,34 @@ export function StudentOfficialDocumentsPage() {
                   </div>
                 </div></td>
                 <td><time dateTime={request.requestedAt}>{new Date(request.requestedAt).toLocaleString()}</time></td>
-                <td><Badge tone={status.tone}>{status.label}</Badge></td>
+                <td><Badge tone={verificationByRequest[request.id]?.documentStatus === 'REVOKED'
+                  ? 'danger' : status.tone}>
+                  {verificationByRequest[request.id]?.documentStatus === 'REVOKED' ? 'Revoked' : status.label}
+                </Badge></td>
                 <td>{request.decisionNote ?? '—'}</td>
+                <td>{request.status === 'ISSUED' && request.issuedDocumentId
+                  ? <div>
+                    {verificationByRequest[request.id]
+                      && <><Badge tone={verificationByRequest[request.id].documentStatus === 'ACTIVE'
+                          && verificationByRequest[request.id].integrityStatus === 'VERIFIED' ? 'success' : 'danger'}>
+                          {verificationByRequest[request.id].documentStatus} · {verificationByRequest[request.id].integrityStatus}
+                        </Badge><small>SHA-256 {verificationByRequest[request.id].recordedSha256 ?? 'unavailable'} · {verificationByRequest[request.id].recordedFileSize?.toLocaleString() ?? 'Size unavailable'} bytes</small></>}
+                    <Button type="button" size="sm" variant="outline" loading={verifyingRequestId === request.id}
+                      disabled={Boolean(verifyingRequestId)} onClick={() => void verifyIssuedDocument(request)}>
+                      <ShieldCheck size={13} /> {verificationByRequest[request.id] ? 'Verify again' : 'Verify integrity'}
+                    </Button>
+                  </div>
+                  : '—'}</td>
                 <td>{request.status === 'ISSUED' && request.issuedDocumentId
                   ? <div className="student-row-actions">
                     <Button type="button" size="sm" variant="outline" loading={downloadingId === request.id}
-                      disabled={Boolean(downloadingId)} onClick={() => void previewIssuedDocument(request)}>
+                      disabled={Boolean(downloadingId) || verificationByRequest[request.id]?.documentStatus === 'REVOKED'
+                        || verificationByRequest[request.id]?.integrityStatus === 'FAILED'} onClick={() => void previewIssuedDocument(request)}>
                       <Eye size={13} /> Preview
                     </Button>
                     <Button type="button" size="sm" variant="outline" loading={downloadingId === request.id}
-                      disabled={Boolean(downloadingId)} onClick={() => void downloadIssuedDocument(request)}>
+                      disabled={Boolean(downloadingId) || verificationByRequest[request.id]?.documentStatus === 'REVOKED'
+                        || verificationByRequest[request.id]?.integrityStatus === 'FAILED'} onClick={() => void downloadIssuedDocument(request)}>
                       <Download size={13} /> Download
                     </Button>
                   </div>

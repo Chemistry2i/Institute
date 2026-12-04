@@ -7,6 +7,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.Iterator;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -55,6 +59,33 @@ public class DocumentStorageService {
     public StoredDocument store(MultipartFile upload) {
         if (upload.isEmpty() || upload.getSize() > MAX_FILE_SIZE) {
             throw new IllegalArgumentException("Documents must be non-empty and no larger than 10 MB");
+        }
+
+        public StoredDocument storeBrandingImage(MultipartFile upload) {
+            String extension = extension(upload.getOriginalFilename());
+            if (!".jpg".equals(extension) && !".jpeg".equals(extension) && !".png".equals(extension)) {
+                throw new IllegalArgumentException("Branding assets must be PNG or JPEG images");
+            }
+            try (ImageInputStream imageStream = ImageIO.createImageInputStream(upload.getInputStream())) {
+                if (imageStream == null) throw new IllegalArgumentException("The branding image could not be decoded");
+                Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
+                if (!readers.hasNext()) throw new IllegalArgumentException("The branding image could not be decoded");
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(imageStream, true, true);
+                    int width = reader.getWidth(0);
+                    int height = reader.getHeight(0);
+                    if (width <= 0 || height <= 0 || width > 5000 || height > 5000
+                        || (long) width * height > 16_000_000L) {
+                        throw new IllegalArgumentException("Branding images must not exceed 16 megapixels");
+                    }
+                } finally {
+                    reader.dispose();
+                }
+            } catch (IOException exception) {
+                throw new IllegalArgumentException("The branding image could not be decoded", exception);
+            }
+            return store(upload);
         }
         String extension = extension(upload.getOriginalFilename());
         byte[] content;

@@ -4,9 +4,10 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
 import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, Settings2, ShieldCheck } from 'lucide-react'
-import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
+import { admissionsApi, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { useAppContext } from '../app-context'
 
 const pageSize = 25
 const libraryTabs = [
@@ -446,6 +447,7 @@ const templateDefaults = {
   institutionName: 'Institution name',
   institutionAddress: '',
   logoUrl: null,
+  logoAssetId: null,
   headerText: 'Registrar’s Office',
   bodyText: 'To whom it may concern,\n\nThis letter confirms that {{studentName}} (student number {{studentNumber}}) is registered with our institution.\n\nIssued on {{issuedDate}}. Reference: {{documentReference}}.',
   signatureLabel: 'Registrar',
@@ -453,11 +455,22 @@ const templateDefaults = {
 }
 
 export function OfficialDocumentTemplates() {
+  const { can } = useAppContext()
+  const canWrite = can('documents:write')
+  const canApprove = can('documents:approve')
   const [templates, setTemplates] = useState<ApiDocumentTemplate[] | null>(null)
   const [issued, setIssued] = useState<ApiIssuedDocument[] | null>(null)
   const [editing, setEditing] = useState<Partial<ApiDocumentTemplate>>(templateDefaults)
   const [activeTemplateId, setActiveTemplateId] = useState('')
   const [studentNumber, setStudentNumber] = useState('')
+  const [reviewNote, setReviewNote] = useState('')
+  const [brandingBusy, setBrandingBusy] = useState(false)
+  const [verifications, setVerifications] = useState<Record<string, ApiDocumentVerification>>({})
+  const [verificationBusyId, setVerificationBusyId] = useState('')
+  const [lifecycleAction, setLifecycleAction] = useState<{ document: ApiIssuedDocument; kind: 'revoke' | 'reissue' } | null>(null)
+  const [lifecycleReason, setLifecycleReason] = useState('')
+  const [replacementTemplateId, setReplacementTemplateId] = useState('')
+  const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -467,10 +480,13 @@ export function OfficialDocumentTemplates() {
       .catch((reason: unknown) => setError(messageOf(reason)))
   }, [refreshKey])
   const selectedTemplate = templates?.find((template) => template.id === activeTemplateId)
+  const templateEditable = canWrite && (!selectedTemplate
+    || ['DRAFT', 'CHANGES_REQUESTED'].includes(selectedTemplate.status))
   const previewTemplate = editing.bodyText !== undefined ? editing : selectedTemplate ?? templateDefaults
 
   const saveDraft = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!templateEditable) return
     setBusy(true)
     try {
       const payload = templatePayload(editing)
@@ -483,14 +499,44 @@ export function OfficialDocumentTemplates() {
       toast.success('Draft saved.')
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
-  const publish = async () => {
+  const submitForApproval = async () => {
     if (!activeTemplateId) return
     setBusy(true)
     try {
-      await admissionsApi.publishDocumentTemplate(activeTemplateId)
+      await admissionsApi.submitDocumentTemplate(activeTemplateId)
       setRefreshKey((value) => value + 1)
-      toast.success('Template version published and locked.')
+      toast.success('Template submitted for independent approval.')
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const approveTemplate = async () => {
+    if (!activeTemplateId) return
+    setBusy(true)
+    try {
+      await admissionsApi.approveDocumentTemplate(activeTemplateId, reviewNote.trim() || undefined)
+      setReviewNote('')
+      setRefreshKey((value) => value + 1)
+      toast.success('Template approved and published.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const requestTemplateChanges = async () => {
+    if (!activeTemplateId || !reviewNote.trim()) return
+    setBusy(true)
+    try {
+      await admissionsApi.requestDocumentTemplateChanges(activeTemplateId, reviewNote.trim())
+      setReviewNote('')
+      setRefreshKey((value) => value + 1)
+      toast.success('Changes requested from the template author.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const uploadBranding = async (file?: File) => {
+    if (!file || brandingBusy) return
+    setBrandingBusy(true)
+    setError('')
+    try {
+      const asset = await admissionsApi.uploadDocumentBrandingAsset(file)
+      setEditing((current) => ({ ...current, logoAssetId: asset.id, logoUrl: null }))
+      toast.success('Branding image uploaded and attached to this draft.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBrandingBusy(false) }
   }
   const issue = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -498,11 +544,39 @@ export function OfficialDocumentTemplates() {
     setBusy(true)
     try {
       const document = await admissionsApi.issueDocument(selectedTemplate.id, studentNumber)
-      await downloadIssuedDocument(document)
+      const downloaded = await downloadIssuedDocument(document)
       setStudentNumber('')
       setRefreshKey((value) => value + 1)
-      toast.success(`Issued ${document.reference}; PDF downloaded.`)
+      if (downloaded) toast.success(`Issued ${document.reference}; PDF integrity was verified and the file downloaded.`)
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const verifyIssue = async (document: ApiIssuedDocument) => {
+    setVerificationBusyId(document.id)
+    setError('')
+    try {
+      const result = await admissionsApi.verifyIssuedDocument(document.id)
+      setVerifications((current) => ({ ...current, [document.id]: result }))
+    } catch (reason) { setError(messageOf(reason)) } finally { setVerificationBusyId('') }
+  }
+  const submitLifecycleAction = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!lifecycleAction || !lifecycleReason.trim() || lifecycleBusy) return
+    setLifecycleBusy(true)
+    setError('')
+    try {
+      if (lifecycleAction.kind === 'revoke') {
+        await admissionsApi.revokeIssuedDocument(lifecycleAction.document.id, lifecycleReason.trim())
+        toast.success('Issued document revoked.')
+      } else {
+        const replacement = await admissionsApi.reissueDocument(
+          lifecycleAction.document.id, lifecycleReason.trim(), replacementTemplateId || undefined)
+        toast.success(`Replacement issued as ${replacement.reference}.`)
+      }
+      setLifecycleAction(null)
+      setLifecycleReason('')
+      setReplacementTemplateId('')
+      setRefreshKey((value) => value + 1)
+    } catch (reason) { setError(messageOf(reason)) } finally { setLifecycleBusy(false) }
   }
 
   return <section className="live-library-page official-documents-page">
@@ -510,29 +584,115 @@ export function OfficialDocumentTemplates() {
     {error && <ErrorState title="Document action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     <div className="document-workspace">
       <Card className="document-editor">
-        <div className="live-table-heading"><div><h2>Template designer</h2><p>Use placeholders: {'{{studentName}}'}, {'{{studentNumber}}'}, {'{{issuedDate}}'}, {'{{documentReference}}'}.</p></div><Button variant="outline" size="sm" onClick={() => { const current = templates?.find((template) => template.id === activeTemplateId); setActiveTemplateId(''); setEditing(current ?? templateDefaults) }}>New version</Button></div>
+        <div className="live-table-heading"><div><h2>Template designer</h2><p>Use placeholders: {'{{studentName}}'}, {'{{studentNumber}}'}, {'{{issuedDate}}'}, {'{{documentReference}}'}.</p></div><Button variant="outline" size="sm" disabled={!canWrite} onClick={() => { const current = templates?.find((template) => template.id === activeTemplateId); setActiveTemplateId(''); setEditing(current ?? templateDefaults) }}>New version</Button></div>
         <label className="document-select-label">Saved templates<select value={activeTemplateId} onChange={(event) => { const id = event.target.value; setActiveTemplateId(id); const template = templates?.find((row) => row.id === id); if (template) setEditing(template) }}><option value="">New template / version</option>{templates?.map((template) => <option key={template.id} value={template.id}>{template.name} · v{template.version} · {template.status}</option>)}</select></label>
         <form className="document-form" onSubmit={saveDraft}>
-          <div className="live-form-grid"><Field label="Template key" value={editing.templateKey ?? ''} disabled={Boolean(selectedTemplate)} onChange={(value) => setEditing((current) => ({ ...current, templateKey: value }))} required /><Field label="Template name" value={editing.name ?? ''} onChange={(value) => setEditing((current) => ({ ...current, name: value }))} required /><Field label="Document title" value={editing.documentTitle ?? ''} onChange={(value) => setEditing((current) => ({ ...current, documentTitle: value }))} required /><Field label="Institution name" value={editing.institutionName ?? ''} onChange={(value) => setEditing((current) => ({ ...current, institutionName: value }))} required /><Field label="Address / contact" value={editing.institutionAddress ?? ''} onChange={(value) => setEditing((current) => ({ ...current, institutionAddress: value }))} /><Field label="Header line" value={editing.headerText ?? ''} onChange={(value) => setEditing((current) => ({ ...current, headerText: value }))} /><Field label="Signature label" value={editing.signatureLabel ?? ''} onChange={(value) => setEditing((current) => ({ ...current, signatureLabel: value }))} required /><Field label="Footer line" value={editing.footerText ?? ''} onChange={(value) => setEditing((current) => ({ ...current, footerText: value }))} /></div>
-          <label className="document-body-label">Document body<textarea value={editing.bodyText ?? ''} onChange={(event) => setEditing((current) => ({ ...current, bodyText: event.target.value }))} rows={8} required maxLength={10000} /></label>
-          <div className="document-editor-actions">{(!selectedTemplate || selectedTemplate.status === 'DRAFT') && <Button type="submit" loading={busy}>Save draft</Button>}{selectedTemplate?.status === 'DRAFT' && <Button type="button" variant="outline" disabled={busy} onClick={() => void publish()}>Publish version</Button>}</div>
+          <div className="live-form-grid"><Field label="Template key" value={editing.templateKey ?? ''} disabled={!templateEditable || Boolean(selectedTemplate)} onChange={(value) => setEditing((current) => ({ ...current, templateKey: value }))} required /><Field label="Template name" value={editing.name ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, name: value }))} required /><Field label="Document title" value={editing.documentTitle ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, documentTitle: value }))} required /><Field label="Institution name" value={editing.institutionName ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, institutionName: value }))} required /><Field label="Address / contact" value={editing.institutionAddress ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, institutionAddress: value }))} /><Field label="Header line" value={editing.headerText ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, headerText: value }))} /><Field label="Signature label" value={editing.signatureLabel ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, signatureLabel: value }))} required /><Field label="Footer line" value={editing.footerText ?? ''} disabled={!templateEditable} onChange={(value) => setEditing((current) => ({ ...current, footerText: value }))} /></div>
+          <label className="live-field">Institution branding image (PNG or JPEG, max 2 MB)
+            <input type="file" accept="image/png,image/jpeg" disabled={!templateEditable || brandingBusy}
+              onChange={(event) => void uploadBranding(event.target.files?.[0])} />
+            {editing.logoAssetId && <small>Saved asset attached: {editing.logoAssetId}</small>}
+          </label>
+          <label className="document-body-label">Document body<textarea value={editing.bodyText ?? ''} disabled={!templateEditable} onChange={(event) => setEditing((current) => ({ ...current, bodyText: event.target.value }))} rows={8} required maxLength={10000} /></label>
+          <div className="document-editor-actions">
+            {templateEditable
+              && <Button type="submit" loading={busy || brandingBusy}>Save draft</Button>}
+            {canWrite && selectedTemplate?.status === 'DRAFT'
+              && <Button type="button" variant="outline" disabled={busy} onClick={() => void submitForApproval()}>Submit for approval</Button>}
+            {canApprove && selectedTemplate?.status === 'PENDING_APPROVAL' && <>
+              <label className="live-field">Review note<textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} rows={2} maxLength={1000} placeholder="Optional approval note or required changes reason" /></label>
+              <Button type="button" disabled={busy} onClick={() => void approveTemplate()}>Approve and publish</Button>
+              <Button type="button" variant="outline" disabled={busy || !reviewNote.trim()} onClick={() => void requestTemplateChanges()}>Request changes</Button>
+            </>}
+            {!canWrite && !canApprove && <small>Document editing and approval require separate document permissions.</small>}
+          </div>
         </form>
       </Card>
       <div className="document-preview-column">
         <DocumentPreview template={previewTemplate} studentName="Sample Student" studentNumber="STU-0001" reference="DOC-PREVIEW" />
-        <Card className="document-issue-card"><form onSubmit={issue}><strong>Issue official PDF</strong><p>Select a published version, enter the student number, and generate a logged PDF.</p><select value={activeTemplateId} onChange={(event) => setActiveTemplateId(event.target.value)} required><option value="">Select published template</option>{templates?.filter((template) => template.status === 'PUBLISHED').map((template) => <option key={template.id} value={template.id}>{template.name} · v{template.version}</option>)}</select><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy} disabled={!selectedTemplate || selectedTemplate.status !== 'PUBLISHED'}><FileText size={14} /> Issue and download PDF</Button></form></Card>
+        {canWrite && <Card className="document-issue-card"><form onSubmit={issue}><strong>Issue official PDF</strong><p>Select a published version, enter the student number, and generate a logged PDF.</p><select value={activeTemplateId} onChange={(event) => setActiveTemplateId(event.target.value)} required><option value="">Select published template</option>{templates?.filter((template) => template.status === 'PUBLISHED').map((template) => <option key={template.id} value={template.id}>{template.name} · v{template.version}</option>)}</select><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy} disabled={!selectedTemplate || selectedTemplate.status !== 'PUBLISHED'}><FileText size={14} /> Issue and download PDF</Button></form></Card>}
       </div>
     </div>
+    {lifecycleAction && <Card className="document-lifecycle-form">
+      <form onSubmit={(event) => void submitLifecycleAction(event)}>
+        <div className="live-table-heading"><div><h2>{lifecycleAction.kind === 'revoke' ? 'Revoke issued document' : 'Reissue official document'}</h2>
+          <p>{lifecycleAction.document.reference} · {lifecycleAction.document.studentName}</p></div>
+          <Button type="button" variant="outline" onClick={() => setLifecycleAction(null)}>Cancel</Button>
+        </div>
+        <label className="live-field">Reason<textarea value={lifecycleReason} onChange={(event) => setLifecycleReason(event.target.value)} maxLength={1000} rows={3} required /></label>
+        {lifecycleAction.kind === 'reissue' && <label className="live-field">Replacement published template (optional)
+          <select value={replacementTemplateId} onChange={(event) => setReplacementTemplateId(event.target.value)}>
+            <option value="">Use latest published version of the original template</option>
+            {templates?.filter((template) => template.status === 'PUBLISHED').map((template) =>
+              <option key={template.id} value={template.id}>{template.name} · v{template.version}</option>)}
+          </select>
+        </label>}
+        <Button type="submit" loading={lifecycleBusy} disabled={!lifecycleReason.trim()}>
+          {lifecycleAction.kind === 'revoke' ? 'Revoke document' : 'Issue replacement and revoke original'}
+        </Button>
+      </form>
+    </Card>}
     <Card className="live-table-card document-issued-table"><div className="live-table-heading"><div><h2>Issued document register</h2><p>Issuance records are stored with the published template version and student identity snapshot.</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print register</Button></div>
-      {!issued ? <TableSkeleton rows={4} columns={4} label="Loading issued documents" /> : <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Document</th><th>Student</th><th>Issued</th><th>PDF</th></tr></thead><tbody>{issued.length === 0 ? <TableEmptyRow colSpan={5} message="No official documents have been issued." /> : issued.map((document) => <tr key={document.id}><td>{document.reference}</td><td>{document.templateName} · v{document.templateVersion}</td><td>{document.studentName}<small>{document.studentNumber}</small></td><td>{new Date(document.issuedAt).toLocaleString()}</td><td><Button size="sm" variant="outline" onClick={() => void downloadIssuedDocument(document)}><ArrowDownToLine size={13} /> Download</Button></td></tr>)}</tbody></table></div>}
+      {!issued ? <TableSkeleton rows={4} columns={7} label="Loading issued documents" /> : <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Document snapshot</th><th>Student</th><th>Issued</th><th>Status</th><th>Integrity</th><th>Actions</th></tr></thead><tbody>{issued.length === 0 ? <TableEmptyRow colSpan={7} message="No official documents have been issued." /> : issued.map((document) => {
+        const verification = verifications[document.id]
+        return <tr key={document.id}>
+          <td>{document.reference}<small>SHA-256 {document.sha256Hash ?? 'unavailable'}</small>
+            <small>{document.fileSize?.toLocaleString() ?? 'Size unavailable'} bytes</small></td>
+          <td>{document.documentTitleSnapshot}<small>{document.templateName} · v{document.templateVersion} · {document.institutionNameSnapshot}</small></td>
+          <td>{document.studentName}<small>{document.studentNumber}</small></td>
+          <td>{new Date(document.issuedAt).toLocaleString()}</td>
+          <td><Badge tone={document.status === 'ACTIVE' ? 'success' : 'danger'}>{document.status}</Badge>
+            {document.revocationReason && <small>{document.revocationReason}</small>}
+            {document.reissuedDocumentId && <small>Replacement record: {document.reissuedDocumentId}</small>}
+          </td>
+          <td>{verification
+            ? <><Badge tone={verification.integrityStatus === 'VERIFIED' ? 'success' : 'danger'}>{verification.integrityStatus}</Badge>
+              <small>Recorded {verification.recordedSha256 ?? 'unavailable'} · retrieved {verification.actualSha256}</small></>
+            : <span>Not checked</span>}</td>
+          <td><div className="student-row-actions">
+            <Button size="sm" variant="outline" loading={verificationBusyId === document.id} disabled={Boolean(verificationBusyId)} onClick={() => void verifyIssue(document)}>Verify</Button>
+            <Button size="sm" variant="outline" disabled={document.status !== 'ACTIVE'} onClick={() => void downloadIssuedDocument(document)}><ArrowDownToLine size={13} /> Download</Button>
+            {canWrite && document.status === 'ACTIVE' && <>
+              <Button size="sm" variant="outline" onClick={() => { setLifecycleAction({ document, kind: 'revoke' }); setLifecycleReason('') }}>Revoke</Button>
+              <Button size="sm" variant="outline" onClick={() => { setLifecycleAction({ document, kind: 'reissue' }); setLifecycleReason('') }}>Reissue</Button>
+            </>}
+          </div></td>
+        </tr>
+      })}</tbody></table></div>}
+      {Object.values(verifications).map((verification) => verification.integrityStatus === 'FAILED' && <p key={verification.reference} className="settings-form-message settings-form-error" role="alert">
+        Integrity verification failed for {verification.reference}. Do not distribute this file.
+      </p>)}
     </Card>
   </section>
 }
 
 function DocumentPreview({ template, studentName, studentNumber, reference }: { template: Partial<ApiDocumentTemplate>; studentName: string; studentNumber: string; reference: string }) {
+  const [logoUrl, setLogoUrl] = useState('')
+  const [logoError, setLogoError] = useState('')
+  useEffect(() => {
+    let active = true
+    let objectUrl = ''
+    setLogoUrl('')
+    setLogoError('')
+    if (!template.logoAssetId) return () => { active = false }
+    void admissionsApi.documentBrandingAssetFile(template.logoAssetId)
+      .then((file) => {
+        if (!active) return
+        objectUrl = URL.createObjectURL(file)
+        setLogoUrl(objectUrl)
+      })
+      .catch((reason: unknown) => { if (active) setLogoError(messageOf(reason)) })
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [template.logoAssetId])
   const body = renderBody(template.bodyText ?? '', { studentName, studentNumber, issuedDate: new Date().toLocaleDateString(), documentReference: reference })
   return <article className="official-document-preview">
-    <header><span className="document-monogram">{(template.institutionName ?? 'IN').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span><div><strong>{template.institutionName || 'Institution name'}</strong><small>{template.institutionAddress || 'Institution address and contact'}</small><small>{template.headerText || 'Office / department'}</small></div></header>
+    <header>{logoUrl ? <img src={logoUrl} alt={`${template.institutionName ?? 'Institution'} logo`} className="document-branding-image" />
+      : <span className="document-monogram">{(template.institutionName ?? 'IN').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>}
+      <div><strong>{template.institutionName || 'Institution name'}</strong><small>{template.institutionAddress || 'Institution address and contact'}</small><small>{template.headerText || 'Office / department'}</small>
+        {logoError && <small role="status">Saved branding image could not be loaded.</small>}</div></header>
     <div className="document-rule" /><div className="document-reference-line">REFERENCE: {reference}</div><h2>{template.documentTitle || 'OFFICIAL DOCUMENT TITLE'}</h2>
     <div className="document-preview-body">{body.split('\n').map((line, index) => <p key={index}>{line || '\u00a0'}</p>)}</div>
     <div className="document-signature"><span /><strong>{template.signatureLabel || 'Authorized signatory'}</strong></div>
@@ -540,7 +700,7 @@ function DocumentPreview({ template, studentName, studentNumber, reference }: { 
   </article>
 }
 
-async function downloadIssuedDocument(issue: ApiIssuedDocument) {
+async function downloadIssuedDocument(issue: ApiIssuedDocument): Promise<boolean> {
   try {
     const blob = await admissionsApi.downloadIssuedDocument(issue.id)
     const url = URL.createObjectURL(blob)
@@ -551,8 +711,10 @@ async function downloadIssuedDocument(issue: ApiIssuedDocument) {
     link.click()
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    return true
   } catch (reason) {
     toast.error(reason instanceof Error ? reason.message : 'The issued PDF could not be downloaded.')
+    return false
   }
 }
 
@@ -622,7 +784,7 @@ async function fetchAllPages<T>(load: (page: number) => Promise<ApiPage<T>>) {
   return rows
 }
 
-function templatePayload(template: Partial<ApiDocumentTemplate>): Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'> {
+function templatePayload(template: Partial<ApiDocumentTemplate>): ApiDocumentTemplatePayload {
   return {
     templateKey: template.templateKey ?? templateDefaults.templateKey,
     name: template.name ?? templateDefaults.name,
@@ -630,6 +792,7 @@ function templatePayload(template: Partial<ApiDocumentTemplate>): Omit<ApiDocume
     institutionName: template.institutionName ?? templateDefaults.institutionName,
     institutionAddress: template.institutionAddress ?? null,
     logoUrl: template.logoUrl ?? null,
+    logoAssetId: template.logoAssetId ?? null,
     headerText: template.headerText ?? null,
     bodyText: template.bodyText ?? templateDefaults.bodyText,
     signatureLabel: template.signatureLabel ?? templateDefaults.signatureLabel,

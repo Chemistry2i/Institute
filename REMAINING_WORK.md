@@ -260,11 +260,13 @@ The dashboard charts, filters, backend reporting aggregates, and accessibility u
 
 ### Official documents
 
-- [ ] Document-template approval and branding assets
-- [ ] Server-side PDF verification endpoint and integrity check
-- [ ] Stable issued-copy metadata and hash verification UI
+- [x] Document-template submit/review/approve workflow with separation of duties and private, tenant-scoped branding assets rendered into issued PDFs
+- [x] Server-side PDF format/size/SHA-256 verification for staff and student access; invalid or revoked copies cannot be downloaded
+- [x] Immutable issued-template snapshots, recorded SHA-256/size, and verification results in staff/student interfaces
 - [ ] Optional digital-signature provider/key-management integration
-- [ ] Document revocation and reissue workflow
+- [x] Audited document revocation and reissue with retained original copies and linked replacement records
+
+Per the selected scope, digital signing remains deferred until a provider and managed-key approach are chosen. Builds and tests were not run per the task instruction.
 
 ### Finance
 
@@ -297,4 +299,4 @@ The dashboard charts, filters, backend reporting aggregates, and accessibility u
 6. Persistent domain workflows for scholarships, accommodation, and internship (procurement complete)
 7. Real notification delivery providers, templates, preferences, and scheduling
 9. Finance provider callbacks, library fine integration, and report reconciliation
-10. Scheduled reports/exports, then digital-signature and document-verification integration
+10. Scheduled reports/exports, then select a managed digital-signature provider; document verification is integrated

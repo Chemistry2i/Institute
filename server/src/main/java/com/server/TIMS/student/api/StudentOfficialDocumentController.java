@@ -66,4 +66,10 @@ public class StudentOfficialDocumentController {
                 ContentDisposition.attachment().filename(file.fileName()).build().toString())
             .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
+
+    @GetMapping("/issued-documents/{id}/verify")
+    @PreAuthorize("hasAuthority('documents:self:request')")
+    public com.server.TIMS.documents.api.DocumentDtos.VerificationResponse verifyIssuedFile(@PathVariable UUID id) {
+        return documents.verify(id);
+    }
 }

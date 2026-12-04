@@ -879,11 +879,34 @@ export type ApiDocumentTemplate = {
   institutionName: string
   institutionAddress: string | null
   logoUrl: string | null
+  logoAssetId: string | null
   headerText: string | null
   bodyText: string
   signatureLabel: string
   footerText: string | null
-  status: 'DRAFT' | 'PUBLISHED'
+  status: 'DRAFT' | 'PENDING_APPROVAL' | 'CHANGES_REQUESTED' | 'PUBLISHED'
+  submittedBy: string | null
+  submittedAt: string | null
+  decidedBy: string | null
+  decidedAt: string | null
+  decisionNote: string | null
+}
+export type ApiDocumentTemplatePayload = Pick<ApiDocumentTemplate,
+  'templateKey' | 'name' | 'documentTitle' | 'institutionName' | 'institutionAddress' |
+  'logoUrl' | 'logoAssetId' | 'headerText' | 'bodyText' | 'signatureLabel' | 'footerText'>
+export type ApiDocumentVerification = {
+  reference: string
+  issuedAt: string
+  documentTitle: string
+  templateName: string
+  institutionName: string
+  templateVersion: number
+  documentStatus: 'ACTIVE' | 'REVOKED'
+  integrityStatus: 'VERIFIED' | 'FAILED'
+  recordedSha256: string | null
+  actualSha256: string
+  recordedFileSize: number | null
+  actualFileSize: number
 }
 export type ApiIssuedDocument = {
   id: string
@@ -898,6 +921,14 @@ export type ApiIssuedDocument = {
   template: ApiDocumentTemplate
   sha256Hash: string | null
   fileSize: number | null
+  documentTitleSnapshot: string
+  institutionNameSnapshot: string
+  status: 'ACTIVE' | 'REVOKED'
+  revokedAt: string | null
+  revokedBy: string | null
+  revocationReason: string | null
+  reissuedFromId: string | null
+  reissuedDocumentId: string | null
 }
 export type ApiOfficialDocumentRequest = {
   id: string
@@ -2647,20 +2678,50 @@ export const admissionsApi = {
       body: JSON.stringify({ approved, note }),
     })
   },
-  createDocumentTemplate(payload: Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'>) {
+  uploadDocumentBrandingAsset(file: File) {
+    const form = new FormData()
+    form.set('file', file)
+    return request<{ id: string; contentType: string; sha256Hash: string; fileSize: number; uploadedAt: string }>(
+      '/documents/branding-assets', { method: 'POST', body: form })
+  },
+  documentBrandingAssetFile(id: string) {
+    return requestBlob(`/documents/branding-assets/${encodeURIComponent(id)}/file`)
+  },
+  createDocumentTemplate(payload: ApiDocumentTemplatePayload) {
     return request<ApiDocumentTemplate>('/documents/templates', { method: 'POST', body: JSON.stringify(payload) })
   },
-  updateDocumentTemplate(id: string, payload: Omit<ApiDocumentTemplate, 'id' | 'version' | 'status'>) {
+  updateDocumentTemplate(id: string, payload: ApiDocumentTemplatePayload) {
     return request<ApiDocumentTemplate>(`/documents/templates/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
-  publishDocumentTemplate(id: string) {
-    return request<{ id: string; status: string }>(`/documents/templates/${encodeURIComponent(id)}/publish`, { method: 'POST' })
+  submitDocumentTemplate(id: string) {
+    return request<{ id: string; status: ApiDocumentTemplate['status'] }>(`/documents/templates/${encodeURIComponent(id)}/submit`, { method: 'POST' })
+  },
+  approveDocumentTemplate(id: string, note?: string) {
+    return request<{ id: string; status: ApiDocumentTemplate['status'] }>(
+      `/documents/templates/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ note }) })
+  },
+  requestDocumentTemplateChanges(id: string, note: string) {
+    return request<{ id: string; status: ApiDocumentTemplate['status'] }>(
+      `/documents/templates/${encodeURIComponent(id)}/request-changes`, { method: 'POST', body: JSON.stringify({ note }) })
   },
   issueDocument(templateId: string, studentNumber: string) {
     return request<ApiIssuedDocument>('/documents/issued', { method: 'POST', body: JSON.stringify({ templateId, studentNumber }) })
   },
   issuedDocuments(page = 0, size = 50) {
     return request<ApiPage<ApiIssuedDocument>>(`/documents/issued?${pageParams(page, size, 'issuedAt,desc')}`)
+  },
+  verifyIssuedDocument(id: string) {
+    return request<ApiDocumentVerification>(`/documents/issued/${encodeURIComponent(id)}/verify`)
+  },
+  revokeIssuedDocument(id: string, reason: string) {
+    return request<ApiIssuedDocument>(`/documents/issued/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    })
+  },
+  reissueDocument(id: string, reason: string, templateId?: string) {
+    return request<ApiIssuedDocument>(`/documents/issued/${encodeURIComponent(id)}/reissue`, {
+      method: 'POST', body: JSON.stringify({ reason, templateId }),
+    })
   },
   libraryReservations(page = 0, size = 25) {
     return request<ApiPage<ApiLibraryReservation>>(`/library/reservations?${pageParams(page, size, 'requestedAt,desc')}`)
@@ -2684,6 +2745,9 @@ export const admissionsApi = {
   },
   downloadMyIssuedDocument(id: string) {
     return requestBlob(`/students/me/issued-documents/${encodeURIComponent(id)}/file`)
+  },
+  verifyMyIssuedDocument(id: string) {
+    return request<ApiDocumentVerification>(`/students/me/issued-documents/${encodeURIComponent(id)}/verify`)
   },
 }
 

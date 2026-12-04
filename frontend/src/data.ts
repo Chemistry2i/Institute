@@ -46,6 +46,9 @@ export type Permission =
   | 'students.lifecycle.approve'
   | 'students.documents.verify'
   | 'documents:self:request'
+  | 'documents:read'
+  | 'documents:write'
+  | 'documents:approve'
   | 'academics.view'
   | 'registration.view'
   | 'timetabling.view'
@@ -477,6 +480,7 @@ export const roles: RoleTemplate[] = [
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
       .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
+        'documents:read', 'documents:write', 'documents:approve',
         'communications.read', 'communications.write', 'communications.approve', 'administration.read', 'accommodation.write', 'accommodation.manage',
         'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets'),
   },
@@ -563,6 +567,8 @@ export const roles: RoleTemplate[] = [
 ]
 
 roles.push(
+  { name: 'Official Document Officer', shortName: 'DO', description: 'Design official templates, issue documents, and manage issued copies.', color: '#92400E', permissions: ['dashboard.view', 'documents:read', 'documents:write'] },
+  { name: 'Document Template Approver', shortName: 'DA', description: 'Independently review and approve official document templates.', color: '#7C3AED', permissions: ['dashboard.view', 'documents:read', 'documents:approve'] },
   { name: 'Graduation Officer', shortName: 'GO', description: 'Verify candidate eligibility, clearances, ceremonies, and graduation records.', color: '#1D4ED8', permissions: ['dashboard.view', 'students.view', 'graduation.view', 'graduation.manage', 'reports.view'] },
   { name: 'Alumni Relations Officer', shortName: 'AR', description: 'Maintain graduate contact profiles and alumni engagement history.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'graduation.view', 'graduation.alumni.manage', 'reports.view'] },
   { name: 'Academic Director', shortName: 'AD', description: 'Institution-wide academic operations and approval oversight.', color: '#5B21B6', permissions: ['dashboard.view', 'academics.view', 'registration.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'reports.view'] },

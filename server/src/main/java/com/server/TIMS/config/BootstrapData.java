@@ -120,6 +120,7 @@ public class BootstrapData {
             Map.entry("library:write", "Manage library catalogue, loans, and clearances"),
             Map.entry("documents:read", "Read official document templates and issue history"),
             Map.entry("documents:write", "Manage and issue official documents"),
+            Map.entry("documents:approve", "Independently review and approve official document templates"),
             Map.entry("documents:self:request", "Request and read the authenticated student's official documents"),
             Map.entry("communications:read", "Read notifications and communications"),
             Map.entry("communications:write", "Create and retry notifications"),
@@ -252,6 +253,12 @@ public class BootstrapData {
             .orElseGet(() -> roles.save(new Role("DOCUMENT_OFFICER", "Official document templates and issuance")));
         documentOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of("documents:read", "documents:write")));
         roles.save(documentOfficer);
+
+        Role documentTemplateApprover = roles.findById("DOCUMENT_TEMPLATE_APPROVER")
+            .orElseGet(() -> roles.save(new Role("DOCUMENT_TEMPLATE_APPROVER", "Approve official document templates")));
+        documentTemplateApprover.getPermissions().addAll(
+            permissions.findAllById(java.util.List.of("documents:read", "documents:approve")));
+        roles.save(documentTemplateApprover);
 
         Role lifecycleApprover = roles.findById("STUDENT_LIFECYCLE_APPROVER")
             .orElseGet(() -> roles.save(new Role("STUDENT_LIFECYCLE_APPROVER", "Student lifecycle approvals")));

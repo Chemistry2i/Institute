@@ -2,6 +2,7 @@ package com.server.TIMS.student.application;
 
 import com.server.TIMS.documents.application.DocumentTemplateService;
 import com.server.TIMS.documents.application.DocumentStorageService;
+import com.server.TIMS.documents.api.DocumentDtos;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,5 +22,10 @@ public class StudentOfficialDocumentService {
     @Transactional(readOnly = true)
     public DocumentStorageService.StoredFile issuedFile(UUID issuedDocumentId) {
         return documents.issuedFileForStudent(issuedDocumentId, currentStudent.currentStudent().getId());
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentDtos.VerificationResponse verify(UUID issuedDocumentId) {
+        return documents.verifyForStudent(issuedDocumentId, currentStudent.currentStudent().getId());
     }
 }

@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.UUID;
 import org.springframework.core.io.Resource;
@@ -44,9 +46,40 @@ public class DocumentTemplateController {
         return service.updateDraft(id, request);
     }
 
-    @PostMapping("/templates/{id}/publish")
+    @PostMapping("/branding-assets")
     @PreAuthorize("hasAuthority('documents:write')")
-    public DocumentDtos.PublishResponse publish(@PathVariable UUID id) { return service.publish(id); }
+    public DocumentDtos.BrandingAssetResponse uploadBrandingAsset(@RequestPart("file") MultipartFile file) {
+        return service.uploadBrandingAsset(file);
+    }
+
+    @GetMapping("/branding-assets/{id}/file")
+    @PreAuthorize("hasAuthority('documents:read')")
+    public ResponseEntity<Resource> brandingAssetFile(@PathVariable UUID id) {
+        var file = service.brandingAssetFile(id);
+        return ResponseEntity.ok()
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.content().length)
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
+    }
+
+    @PostMapping("/templates/{id}/submit")
+    @PreAuthorize("hasAuthority('documents:write')")
+    public DocumentDtos.PublishResponse submit(@PathVariable UUID id) { return service.submitForApproval(id); }
+
+    @PostMapping("/templates/{id}/approve")
+    @PreAuthorize("hasAuthority('documents:approve')")
+    public DocumentDtos.PublishResponse approve(@PathVariable UUID id,
+                                                @Valid @RequestBody DocumentDtos.ReviewRequest request) {
+        return service.approve(id, request.note());
+    }
+
+    @PostMapping("/templates/{id}/request-changes")
+    @PreAuthorize("hasAuthority('documents:approve')")
+    public DocumentDtos.PublishResponse requestChanges(@PathVariable UUID id,
+                                                       @Valid @RequestBody DocumentDtos.ReviewRequest request) {
+        return service.requestChanges(id, request.note());
+    }
 
     @GetMapping("/issued")
     @PreAuthorize("hasAuthority('documents:read')")
@@ -56,6 +89,26 @@ public class DocumentTemplateController {
     @PreAuthorize("hasAuthority('documents:write')")
     public DocumentDtos.IssuedDocumentResponse issue(@Valid @RequestBody DocumentDtos.IssueRequest request) {
         return service.issue(request);
+    }
+
+    @GetMapping("/issued/{id}/verify")
+    @PreAuthorize("hasAuthority('documents:read')")
+    public DocumentDtos.VerificationResponse verify(@PathVariable UUID id) {
+        return service.verify(id);
+    }
+
+    @PostMapping("/issued/{id}/revoke")
+    @PreAuthorize("hasAuthority('documents:write')")
+    public DocumentDtos.IssuedDocumentResponse revoke(@PathVariable UUID id,
+                                                      @Valid @RequestBody DocumentDtos.RevokeRequest request) {
+        return service.revoke(id, request.reason());
+    }
+
+    @PostMapping("/issued/{id}/reissue")
+    @PreAuthorize("hasAuthority('documents:write')")
+    public DocumentDtos.IssuedDocumentResponse reissue(@PathVariable UUID id,
+                                                       @Valid @RequestBody DocumentDtos.ReissueRequest request) {
+        return service.reissue(id, request);
     }
 
     @GetMapping("/issued/{id}/file")
