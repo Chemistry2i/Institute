@@ -5,6 +5,7 @@ public enum NotificationCategory {
     ADMISSIONS,
     FINANCE,
     DOCUMENTS,
+    LIBRARY,
     SECURITY,
     GENERAL
 }

@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,7 +34,9 @@ public final class LibraryDtos {
                                   @NotBlank @Size(max = 30) String studentNumber) {}
     public record LoanResponse(UUID id, String barcode, String title, String studentNumber,
                                String studentName, Instant issuedAt, LocalDate dueOn,
-                               int renewalCount, long overdueDays) {}
+                               int renewalCount, long overdueDays, java.util.List<FineTotal> fines,
+                               String currency) {}
+    public record FineTotal(String currency, java.math.BigDecimal amount) {}
     public record ClearanceRequest(@NotBlank @Size(max = 30) String studentNumber) {}
     public record ClearanceResponse(UUID id, String studentNumber, String studentName, String status,
                                     String reason, Instant checkedAt) {}
@@ -46,4 +50,23 @@ public final class LibraryDtos {
                                       UUID copyId, String copyBarcode, LibraryReservationStatus status,
                                       java.time.Instant requestedAt, java.time.Instant expiresAt,
                                       java.time.Instant readyAt) {}
+    public record LibraryPolicyResponse(int loanDays, int maxRenewals, int holdPickupHours,
+                                        int reservationExpiryDays, int dueReminderDays,
+                                        int firstOverdueNoticeDays, int secondOverdueNoticeDays,
+                                        int finalOverdueNoticeDays, int fineGraceDays,
+                                        java.math.BigDecimal finePerDay, java.math.BigDecimal fineCap,
+                                        String currency, Instant updatedAt) {}
+    public record LibraryPolicyRequest(@Min(1) @Max(365) int loanDays,
+                                       @Min(0) @Max(10) int maxRenewals,
+                                       @Min(1) @Max(720) int holdPickupHours,
+                                       @Min(1) @Max(365) int reservationExpiryDays,
+                                       @Min(0) @Max(30) int dueReminderDays,
+                                       @Min(1) @Max(365) int firstOverdueNoticeDays,
+                                       @Min(1) @Max(365) int secondOverdueNoticeDays,
+                                       @Min(1) @Max(365) int finalOverdueNoticeDays,
+                                       @Min(0) @Max(365) int fineGraceDays,
+                                       @NotNull @DecimalMin("0.0000") @Digits(integer = 15, fraction = 4)
+                                       java.math.BigDecimal finePerDay,
+                                       @DecimalMin("0.0000") @Digits(integer = 15, fraction = 4)
+                                       java.math.BigDecimal fineCap) {}
 }

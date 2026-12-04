@@ -252,11 +252,11 @@ The dashboard charts, filters, backend reporting aggregates, and accessibility u
 
 ### Library
 
-- [ ] Configurable hold pickup window and expiry worker
-- [ ] Reservation notification/reminder worker
-- [ ] Loan/fine policy configuration
-- [ ] Finance-ledger fine charge integration
-- [ ] Renewal/overdue escalation rules
+- [x] Configurable hold pickup window and expiry worker
+- [x] Reservation notification/reminder worker
+- [x] Loan/fine policy configuration
+- [x] Finance-ledger fine charge integration
+- [x] Renewal/overdue escalation rules
 
 ### Official documents
 

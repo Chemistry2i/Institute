@@ -14,11 +14,12 @@ class LibraryReservationTest {
             Instant.now().plusSeconds(604800));
         UUID copyId = UUID.randomUUID();
 
-        reservation.markReady(copyId);
+        reservation.markReady(copyId, 36);
 
         assertThat(reservation.getStatus()).isEqualTo(LibraryReservationStatus.READY);
         assertThat(reservation.getCopyId()).isEqualTo(copyId);
         assertThat(reservation.getReadyAt()).isNotNull();
+        assertThat(reservation.getExpiresAt()).isEqualTo(reservation.getReadyAt().plusSeconds(36 * 3600L));
     }
 
     @Test

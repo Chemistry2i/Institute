@@ -365,6 +365,26 @@ public class FinanceService {
         LedgerEntry entry=new LedgerEntry(studentId,currency,money(amount),type,sourceType,sourceId,description);
         entry.assignInstitutionId(tenant);ledger.save(entry);return entry;
     }
+
+    @Transactional
+    public void postLibraryFine(UUID institutionId, UUID studentId, String currency,
+                                BigDecimal amount, UUID fineChargeId, String description) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Library fine charges must be positive");
+        }
+        students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Library fine student not found"));
+        if (ledger.existsByInstitutionIdAndSourceTypeAndSourceIdAndEntryType(
+            institutionId, "LIBRARY_FINE", fineChargeId, LedgerEntryType.DEBIT)) {
+            return;
+        }
+        LedgerEntry entry = new LedgerEntry(studentId, currency, money(amount), LedgerEntryType.DEBIT,
+            "LIBRARY_FINE", fineChargeId, description);
+        entry.assignInstitutionId(institutionId);
+        ledger.save(entry);
+        audit.recordForInstitution(institutionId, null, "POST_FINE", "LIBRARY_FINE",
+            fineChargeId.toString(), description);
+    }
     private BigDecimal outstanding(Invoice invoice,UUID tenant){
         BigDecimal allocated=allocations.findAllByInstitutionIdAndInvoiceId(tenant,invoice.getId()).stream().map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
         return money(invoice.getTotalAmount().subtract(allocated).max(BigDecimal.ZERO));

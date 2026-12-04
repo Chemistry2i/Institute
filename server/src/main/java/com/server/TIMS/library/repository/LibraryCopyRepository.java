@@ -20,7 +20,13 @@ public interface LibraryCopyRepository extends JpaRepository<LibraryCopy, UUID> 
     @Query("select copy from LibraryCopy copy where lower(copy.barcode) = lower(:barcode) and copy.institutionId = :institutionId")
     Optional<LibraryCopy> lockByBarcodeAndInstitutionId(@Param("barcode") String barcode, @Param("institutionId") UUID institutionId);
     Optional<LibraryCopy> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select copy from LibraryCopy copy where copy.id = :id and copy.institutionId = :institutionId")
+    Optional<LibraryCopy> findByIdAndInstitutionIdForUpdate(
+        @Param("id") UUID id, @Param("institutionId") UUID institutionId);
     Page<LibraryCopy> findAllByInstitutionIdAndCatalogueItemId(UUID institutionId, UUID catalogueItemId, Pageable pageable);
+    Page<LibraryCopy> findAllByInstitutionIdAndCatalogueItemIdAndStatus(
+        UUID institutionId, UUID catalogueItemId, LibraryCopyStatus status, Pageable pageable);
     long countByInstitutionIdAndCatalogueItemIdAndStatus(UUID institutionId, UUID catalogueItemId, LibraryCopyStatus status);
     long countByInstitutionIdAndStatus(UUID institutionId, LibraryCopyStatus status);
 }

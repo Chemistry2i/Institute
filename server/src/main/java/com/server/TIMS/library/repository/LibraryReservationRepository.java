@@ -23,6 +23,12 @@ public interface LibraryReservationRepository extends JpaRepository<LibraryReser
     Optional<LibraryReservation> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Page<LibraryReservation> findAllByInstitutionIdOrderByRequestedAtDesc(UUID institutionId, Pageable pageable);
     List<LibraryReservation> findAllByInstitutionIdAndStatus(UUID institutionId, LibraryReservationStatus status);
+    List<LibraryReservation> findAllByInstitutionIdAndStatusAndExpiresAtLessThanEqual(
+        UUID institutionId, LibraryReservationStatus status, Instant now);
+    List<LibraryReservation> findAllByInstitutionIdAndStatusAndReadyNotificationSentAtIsNull(
+        UUID institutionId, LibraryReservationStatus status);
+    List<LibraryReservation> findAllByInstitutionIdAndStatusAndPickupReminderSentAtIsNull(
+        UUID institutionId, LibraryReservationStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select hold from LibraryReservation hold where hold.id = :id and hold.institutionId = :institutionId")

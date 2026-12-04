@@ -788,7 +788,7 @@ export type ApiSystemIntegration = {
 }
 export type ApiNotification = {
   id:string; recipientUserId:string|null; recipient:string|null; recipientPhone:string|null
-  subject:string; body:string; category:'ACADEMIC'|'ADMISSIONS'|'FINANCE'|'DOCUMENTS'|'SECURITY'|'GENERAL'
+  subject:string; body:string; category:'ACADEMIC'|'ADMISSIONS'|'FINANCE'|'DOCUMENTS'|'LIBRARY'|'SECURITY'|'GENERAL'
   status:'QUEUE'|'SENT'|'FAILED'; attemptCount:number; lastError:string|null
   nextAttemptAt:string|null; sentAt:string|null; createdAt:string; readAt:string|null; scheduledAt:string|null
   deliveries:ApiNotificationDelivery[]
@@ -853,9 +853,17 @@ export type ApiLibraryLoan = {
   dueOn: string
   renewalCount: number
   overdueDays: number
+  fines:Array<{currency:string;amount:number}>
+  currency: string
 }
 export type ApiLibraryClearance = { id: string; studentNumber: string; studentName: string; status: string; reason: string; checkedAt: string }
 export type ApiLibrarySummary = { catalogueTitles: number; availableCopies: number; activeLoans: number; overdueLoans: number }
+export type ApiLibraryPolicy = {
+  loanDays:number; maxRenewals:number; holdPickupHours:number; reservationExpiryDays:number
+  dueReminderDays:number; firstOverdueNoticeDays:number; secondOverdueNoticeDays:number
+  finalOverdueNoticeDays:number; fineGraceDays:number; finePerDay:number; fineCap:number|null
+  currency:string; updatedAt:string
+}
 export type ApiLibraryReservation = {
   id:string; catalogueItemId:string; title:string; studentId:string; studentNumber:string
   studentName:string; copyId:string|null; copyBarcode:string|null
@@ -2568,6 +2576,12 @@ export const admissionsApi = {
   },
   librarySummary() {
     return request<ApiLibrarySummary>('/library/summary')
+  },
+  libraryPolicy() {
+    return request<ApiLibraryPolicy>('/library/policy')
+  },
+  updateLibraryPolicy(payload: Omit<ApiLibraryPolicy, 'currency' | 'updatedAt'>) {
+    return request<ApiLibraryPolicy>('/library/policy', { method:'PUT', body:JSON.stringify(payload) })
   },
   libraryCatalogue(query = '', page = 0, size = 25) {
     const params = pageParams(page, size, 'title,asc')

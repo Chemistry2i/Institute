@@ -3,8 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
-import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, ShieldCheck } from 'lucide-react'
-import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
+import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, Settings2, ShieldCheck } from 'lucide-react'
+import { admissionsApi, type ApiDocumentTemplate, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
@@ -15,6 +15,7 @@ const libraryTabs = [
   { label: 'Circulation', href: '/library/circulation', icon: RefreshCw },
   { label: 'Overdue & fines', href: '/library/overdue', icon: FileText },
   { label: 'Clearances', href: '/library/clearances', icon: ShieldCheck },
+  { label: 'Policy', href: '/library/policy', icon: Settings2 },
 ]
 
 export function LiveLibrary() {
@@ -41,11 +42,17 @@ export function LiveLibrary() {
       pathname === '/library/catalogue' ? <CataloguePage /> :
         pathname === '/library/circulation' || pathname === '/library/overdue' ? <CirculationPage overdueOnly={pathname === '/library/overdue'} /> :
           pathname === '/library/clearances' ? <ClearancesPage /> :
-            <LibraryOverview summary={summary} />}
+            pathname === '/library/policy' ? <LibraryPolicyPage refreshKey={refreshKey} /> :
+            <LibraryOverview summary={summary} refreshKey={refreshKey} />}
   </section>
 }
 
-function LibraryOverview({ summary }: { summary: ApiLibrarySummary | null }) {
+function LibraryOverview({ summary, refreshKey }: { summary: ApiLibrarySummary | null; refreshKey: number }) {
+  const [policy, setPolicy] = useState<ApiLibraryPolicy | null>(null)
+  const [policyError, setPolicyError] = useState('')
+  useEffect(() => {
+    void admissionsApi.libraryPolicy().then(setPolicy).catch((reason: unknown) => setPolicyError(messageOf(reason)))
+  }, [refreshKey])
   if (!summary) return <OverviewSkeleton label="Loading library overview" />
   const metrics = [
     { label: 'Catalogue titles', value: summary.catalogueTitles, detail: 'Bibliographic records', tone: 'blue' as const, icon: BookOpen },
@@ -58,9 +65,92 @@ function LibraryOverview({ summary }: { summary: ApiLibrarySummary | null }) {
       {metrics.map((metric) => <KpiCard key={metric.label} label={metric.label}
         value={`${metric.value}`} detail={metric.detail} tone={metric.tone} icon={metric.icon} />)}
     </div>
-    <Card className="library-notice"><BookOpen size={19} /><div><strong>Circulation policy</strong><p>Standard loans are 14 days with one renewal. Overdue days are tracked, but a fine schedule and payment integration must be configured before monetary fines can be assessed.</p></div></Card>
+    {policyError ? <ErrorState title="Could not load circulation policy" description={policyError} /> :
+      policy && <Card className="library-notice"><BookOpen size={19} /><div><strong>Current circulation policy</strong><p>
+        Loans last {policy.loanDays} days with up to {policy.maxRenewals} renewal(s). Ready holds expire after {policy.holdPickupHours} hours.
+        {policy.finePerDay > 0 ? ` Overdue fines accrue at ${formatMoney(policy.finePerDay, policy.currency)} per day after ${policy.fineGraceDays} grace day(s).` : ' Monetary fines are disabled.'}
+        {' '}<Link to="/library/policy">Manage policy</Link>
+      </p></div></Card>}
     <div className="live-library-shortcuts">{libraryTabs.slice(1).map(({ label, href, icon: Icon }) => <Link key={href} to={href}><Icon size={17} /><strong>{label}</strong><span>Open workflow →</span></Link>)}</div>
   </div>
+}
+
+function LibraryPolicyPage({ refreshKey }: { refreshKey: number }) {
+  const [policy, setPolicy] = useState<ApiLibraryPolicy | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void admissionsApi.libraryPolicy().then((data) => { setPolicy(data); setError('') })
+      .catch((reason: unknown) => setError(messageOf(reason)))
+  }, [refreshKey])
+  const updateNumber = (field: keyof Omit<ApiLibraryPolicy, 'currency' | 'updatedAt' | 'fineCap'>, value: string) => {
+    setPolicy((current) => current ? { ...current, [field]: Number(value) } : current)
+  }
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!policy) return
+    const payload = {
+      loanDays: policy.loanDays,
+      maxRenewals: policy.maxRenewals,
+      holdPickupHours: policy.holdPickupHours,
+      reservationExpiryDays: policy.reservationExpiryDays,
+      dueReminderDays: policy.dueReminderDays,
+      firstOverdueNoticeDays: policy.firstOverdueNoticeDays,
+      secondOverdueNoticeDays: policy.secondOverdueNoticeDays,
+      finalOverdueNoticeDays: policy.finalOverdueNoticeDays,
+      fineGraceDays: policy.fineGraceDays,
+      finePerDay: policy.finePerDay,
+      fineCap: policy.fineCap,
+    }
+    setBusy(true)
+    setError('')
+    try {
+      setPolicy(await admissionsApi.updateLibraryPolicy(payload))
+      toast.success('Library policy saved.')
+    } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  if (!policy && !error) return <OverviewSkeleton label="Loading library policy" />
+  if (!policy) return <ErrorState title="Could not load library policy" description={error} />
+  const numberField = (
+    label: string,
+    field: keyof Omit<ApiLibraryPolicy, 'currency' | 'updatedAt' | 'fineCap'>,
+    min: number,
+    max: number,
+    suffix = '',
+  ) => <label className="live-field" key={field}>{label}
+    <input type="number" min={min} max={max} step="1" value={policy[field]}
+      onChange={(event) => updateNumber(field, event.target.value)} required />
+    {suffix && <small>{suffix}</small>}
+  </label>
+  return <Card className="live-form-card library-policy-card">
+    <form onSubmit={submit}>
+      <div className="live-form-heading"><div><strong>Circulation and fine policy</strong><p>These institution-wide rules apply to new checkouts and automated reminders.</p></div></div>
+      {error && <ErrorState title="Could not save library policy" description={error} />}
+      <div className="live-form-grid">
+        {numberField('Loan period', 'loanDays', 1, 365, 'Days')}
+        {numberField('Maximum renewals', 'maxRenewals', 0, 10)}
+        {numberField('Hold pickup window', 'holdPickupHours', 1, 720, 'Hours')}
+        {numberField('Reservation queue expiry', 'reservationExpiryDays', 1, 365, 'Days')}
+        {numberField('Due reminder lead time', 'dueReminderDays', 0, 30, 'Days before due date')}
+        {numberField('First overdue notice', 'firstOverdueNoticeDays', 1, 365, 'Days overdue')}
+        {numberField('Second overdue notice', 'secondOverdueNoticeDays', 1, 365, 'Days overdue')}
+        {numberField('Final overdue notice', 'finalOverdueNoticeDays', 1, 365, 'Days overdue')}
+        {numberField('Fine grace period', 'fineGraceDays', 0, 365, 'Days after due date')}
+        <label className="live-field">Fine per overdue day ({policy.currency})
+          <input type="number" min="0" step="0.0001" value={policy.finePerDay}
+            onChange={(event) => setPolicy((current) => current
+              ? { ...current, finePerDay: Number(event.target.value) } : current)} required />
+        </label>
+        <label className="live-field">Maximum fine per loan ({policy.currency}; optional)
+          <input type="number" min="0" step="0.0001" value={policy.fineCap ?? ''}
+            onChange={(event) => setPolicy((current) => current
+              ? { ...current, fineCap: event.target.value === '' ? null : Number(event.target.value) } : current)} />
+        </label>
+      </div>
+      <p className="library-policy-note">A zero daily fine disables monetary charges. Active fines are posted as debits to the student finance ledger, using this policy’s currency. Saving the policy after an institution currency change applies the new currency to future charges.</p>
+      <Button type="submit" loading={busy} disabled={busy}>Save policy</Button>
+    </form>
+  </Card>
 }
 
 function CataloguePage() {
@@ -201,6 +291,7 @@ function CopiesPanel({ item, onChanged }: { item: ApiLibraryCatalogue; onChanged
 
 function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   const [result, setResult] = useState<ApiPage<ApiLibraryLoan> | null>(null)
+  const [policy, setPolicy] = useState<ApiLibraryPolicy | null>(null)
   const [reservations, setReservations] = useState<ApiPage<ApiLibraryReservation> | null>(null)
   const [reservationStudent, setReservationStudent] = useState('')
   const [reservationQuery, setReservationQuery] = useState('')
@@ -214,6 +305,9 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  useEffect(() => {
+    void admissionsApi.libraryPolicy().then(setPolicy).catch((reason: unknown) => setError(messageOf(reason)))
+  }, [refreshKey])
   useEffect(() => { void admissionsApi.libraryLoans(page, pageSize, overdueOnly).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page, overdueOnly])
   useEffect(() => {
     if (overdueOnly) return
@@ -247,7 +341,7 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
       await admissionsApi.checkoutLibraryCopy({ barcode, studentNumber })
       setStudentNumber(''); setBarcode('')
       setRefreshKey((value) => value + 1)
-      toast.success('Book checked out for 14 days.')
+      toast.success(`Book checked out for ${policy?.loanDays ?? 14} days.`)
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   const mutateLoan = async (loan: ApiLibraryLoan, action: 'return' | 'renew') => {
@@ -267,12 +361,12 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
     }
     setBusy(true)
     try {
-      await admissionsApi.reserveLibraryCopy(reservationTitle.id, reservationStudent)
+      const reservation = await admissionsApi.reserveLibraryCopy(reservationTitle.id, reservationStudent)
       setReservationStudent('')
       setReservationTitle(null)
       setReservationQuery('')
       setRefreshKey((value) => value + 1)
-      toast.success('Library reservation queued.')
+      toast.success(reservation.status === 'READY' ? 'Copy is ready for pickup.' : 'Library reservation queued.')
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   const cancelReservation = async (reservation: ApiLibraryReservation) => {
@@ -284,7 +378,7 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <div>
-    {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={checkout}><div><strong>Check out a copy</strong><small>Student number and physical copy barcode are required.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><input value={barcode} onChange={(event) => setBarcode(event.target.value)} placeholder="Copy barcode" required /><Button type="submit" loading={busy}>Check out</Button></form></Card>}
+    {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form" onSubmit={checkout}><div><strong>Check out a copy</strong><small>Student number and physical copy barcode are required. Default loan period: {policy?.loanDays ?? 14} days.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><input value={barcode} onChange={(event) => setBarcode(event.target.value)} placeholder="Copy barcode" required /><Button type="submit" loading={busy}>Check out</Button></form></Card>}
     {!overdueOnly && <Card className="live-form-card"><form className="library-checkout-form library-reservation-form" onSubmit={reserve}>
       <div><strong>Reserve a title</strong><small>Search for the book by title, author, or ISBN, then select the student.</small></div>
       <div className="library-title-search">
@@ -304,12 +398,14 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
     </form></Card>}
     {error && <ErrorState title="Library action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     {!result ? <TableSkeleton rows={5} columns={6} label="Loading circulation records" /> :
-      <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{overdueOnly ? 'Overdue days are tracked; monetary fines require an institution policy and finance integration.' : 'Open loans, due dates, and borrower actions.'}</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Book / copy</th><th>Borrower</th><th>Issued</th><th>Due</th><th>Overdue days</th>{!overdueOnly && <th>Actions</th>}</tr></thead><tbody>
-          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 5 : 6} message={overdueOnly ? 'No overdue loans.' : 'No active loans.'} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
+      <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{overdueOnly
+        ? policy?.finePerDay ? `Fines accrue at ${formatMoney(policy.finePerDay, policy.currency)} per day after ${policy.fineGraceDays} grace day(s); overdue notices are sent automatically.` : 'Overdue notices are sent automatically; monetary fines are currently disabled.'
+        : 'Open loans, due dates, accrued fines, and borrower actions.'}</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Book / copy</th><th>Borrower</th><th>Issued</th><th>Due</th><th>Overdue days</th><th>Fine total</th>{!overdueOnly && <th>Actions</th>}</tr></thead><tbody>
+          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 6 : 7} message={overdueOnly ? 'No overdue loans.' : 'No active loans.'} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td><td>{loan.fines.length ? loan.fines.map((fine) => formatMoney(fine.amount, fine.currency)).join(' + ') : formatMoney(0, loan.currency)}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy || loan.overdueDays > 0 || loan.renewalCount >= (policy?.maxRenewals ?? 1)} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
         </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} />
       </Card>}
-    {!overdueOnly && reservations && <Card className="live-table-card"><div className="live-table-heading"><div><h2>Reservation queue</h2><p>Pending holds are promoted to ready when a copy is returned.</p></div></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Student</th><th>Status</th><th>Assigned copy</th><th>Requested</th><th>Actions</th></tr></thead><tbody>{reservations.content.length ? reservations.content.map((reservation) => <tr key={reservation.id}><td>{reservation.title}</td><td>{reservation.studentName}<small>{reservation.studentNumber}</small></td><td><Badge tone={reservation.status === 'READY' ? 'success' : reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED' ? 'danger' : 'neutral'}>{reservation.status}</Badge></td><td>{reservation.copyBarcode ?? '—'}</td><td>{new Date(reservation.requestedAt).toLocaleString()}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancelReservation(reservation)}>Cancel</Button> : '—'}</td></tr>) : <TableEmptyRow colSpan={6} message="No library reservations." />}</tbody></table></div></Card>}
+    {!overdueOnly && reservations && <Card className="live-table-card"><div className="live-table-heading"><div><h2>Reservation queue</h2><p>Available copies are offered in request order; ready holds expire automatically.</p></div></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Student</th><th>Status</th><th>Assigned copy</th><th>Requested</th><th>Expires</th><th>Actions</th></tr></thead><tbody>{reservations.content.length ? reservations.content.map((reservation) => <tr key={reservation.id}><td>{reservation.title}</td><td>{reservation.studentName}<small>{reservation.studentNumber}</small></td><td><Badge tone={reservation.status === 'READY' ? 'success' : reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED' ? 'danger' : 'neutral'}>{reservation.status}</Badge></td><td>{reservation.copyBarcode ?? '—'}</td><td>{new Date(reservation.requestedAt).toLocaleString()}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? new Date(reservation.expiresAt).toLocaleString() : '—'}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancelReservation(reservation)}>Cancel</Button> : '—'}</td></tr>) : <TableEmptyRow colSpan={7} message="No library reservations." />}</tbody></table></div></Card>}
   </div>
 }
 
@@ -549,4 +645,8 @@ function Field({ label, name, value, onChange, required, disabled, type = 'text'
 
 function messageOf(reason: unknown) {
   return reason instanceof Error ? reason.message : 'The request could not be completed.'
+}
+
+function formatMoney(amount: number, currency: string) {
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
 }

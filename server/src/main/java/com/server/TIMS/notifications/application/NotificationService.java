@@ -177,6 +177,20 @@ public class NotificationService {
         return queued;
     }
 
+    @Transactional
+    public void queueLibraryEmail(UUID institutionId, UUID recipientUserId, String email,
+                                  String subject, String body) {
+        if (email == null || email.isBlank()) return;
+        validateRenderedContent(subject, body);
+        Instant now = Instant.now();
+        Notification notification = new Notification(recipientUserId, email, null, subject, body,
+            NotificationCategory.LIBRARY, null, null, null);
+        notification.setScheduledAt(now);
+        notification.assignInstitutionId(institutionId);
+        notifications.save(notification);
+        createDelivery(notification, institutionId, NotificationChannel.EMAIL, email, now);
+    }
+
     public void validateCampaignContent(String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
                                         Map<String, String> variables) {
         validateTemplate(subjectTemplate, bodyTemplate, allowedVariables);

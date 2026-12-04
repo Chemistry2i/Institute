@@ -360,8 +360,9 @@ export const libraryItems = [
   { label: 'Overview', href: '/library', icon: LayoutDashboard, description: 'Monitor catalogue activity, circulation, overdue items, and clearance.' },
   { label: 'Catalogue', href: '/library/catalogue', icon: Library, description: 'Maintain bibliographic records, copies, and collection locations.' },
   { label: 'Circulation', href: '/library/circulation', icon: ArrowRightLeft, description: 'Track loans, returns, renewals, and reservations.' },
-  { label: 'Overdue & fines', href: '/library/overdue', icon: CirclePause, description: 'Follow overdue items, fine balances, and borrower reminders.' },
+  { label: 'Overdue & fines', href: '/library/overdue', icon: CirclePause, description: 'Follow overdue items, posted fine balances, and borrower reminders.' },
   { label: 'Clearances', href: '/library/clearances', icon: ShieldCheck, description: 'Process library clearance requests for graduating students.' },
+  { label: 'Policy', href: '/library/policy', icon: Settings2, description: 'Configure loan periods, renewals, hold windows, overdue escalation, and fines.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
 export const staffItems = [

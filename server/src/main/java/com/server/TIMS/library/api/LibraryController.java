@@ -106,4 +106,15 @@ public class LibraryController {
     @GetMapping("/summary")
     @PreAuthorize("hasAuthority('library:read')")
     public LibraryDtos.Summary summary() { return service.summary(); }
+
+    @GetMapping("/policy")
+    @PreAuthorize("hasAuthority('library:read')")
+    public LibraryDtos.LibraryPolicyResponse policy() { return service.libraryPolicy(); }
+
+    @PutMapping("/policy")
+    @PreAuthorize("hasAuthority('library:write')")
+    public LibraryDtos.LibraryPolicyResponse updatePolicy(
+        @Valid @RequestBody LibraryDtos.LibraryPolicyRequest request) {
+        return service.updateLibraryPolicy(request);
+    }
 }

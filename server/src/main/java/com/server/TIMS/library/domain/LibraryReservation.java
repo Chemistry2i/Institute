@@ -43,6 +43,12 @@ public class LibraryReservation extends InstitutionScopedEntity {
     @Column(name = "fulfilled_at")
     private Instant fulfilledAt;
 
+    @Column(name = "ready_notification_sent_at")
+    private Instant readyNotificationSentAt;
+
+    @Column(name = "pickup_reminder_sent_at")
+    private Instant pickupReminderSentAt;
+
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
@@ -62,14 +68,19 @@ public class LibraryReservation extends InstitutionScopedEntity {
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getReadyAt() { return readyAt; }
     public Instant getFulfilledAt() { return fulfilledAt; }
+    public Instant getReadyNotificationSentAt() { return readyNotificationSentAt; }
+    public Instant getPickupReminderSentAt() { return pickupReminderSentAt; }
     public Instant getCancelledAt() { return cancelledAt; }
 
-    public void markReady(UUID copyId) {
+    public void markReady(UUID copyId, int pickupWindowHours) {
         this.copyId = copyId;
         status = LibraryReservationStatus.READY;
         readyAt = Instant.now();
-        expiresAt = Instant.now().plusSeconds(172800);
+        expiresAt = readyAt.plusSeconds(pickupWindowHours * 3600L);
     }
+
+    public void markReadyNotificationSent() { readyNotificationSentAt = Instant.now(); }
+    public void markPickupReminderSent() { pickupReminderSentAt = Instant.now(); }
 
     public void fulfill() {
         status = LibraryReservationStatus.FULFILLED;

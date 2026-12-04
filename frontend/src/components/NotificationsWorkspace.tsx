@@ -13,7 +13,7 @@ import {
 import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, Skeleton } from './ui'
 import { CommunicationCampaigns } from './CommunicationCampaigns'
 
-const categories: ApiNotification['category'][] = ['ACADEMIC', 'ADMISSIONS', 'FINANCE', 'DOCUMENTS', 'SECURITY', 'GENERAL']
+const categories: ApiNotification['category'][] = ['ACADEMIC', 'ADMISSIONS', 'FINANCE', 'DOCUMENTS', 'LIBRARY', 'SECURITY', 'GENERAL']
 const automaticVariables = new Set(['firstName', 'lastName', 'email'])
 const tabs = [
   { path: '/communications', label: 'Overview', icon: Bell },
