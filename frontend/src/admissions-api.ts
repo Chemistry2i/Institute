@@ -3506,6 +3506,86 @@ export const admissionsApi = {
       method: 'POST', body: JSON.stringify(payload),
     })
   },
+  myStudentWorkflowsSummary() {
+    return request<ApiMyStudentWorkflowsSummary>('/student-workflows/me/summary')
+  },
+  submitMyProgrammeChange(payload: { toProgrammeId: string; reason: string }) {
+    return request<ApiProgrammeChangeRequest>('/student-workflows/me/programme-changes', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyCourseAddDrop(payload: { academicPeriodId: string; courseUnitId: string; actionType: string; reason: string }) {
+    return request<ApiCourseAddDropRequest>('/student-workflows/me/course-add-drops', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyCreditTransfer(payload: {
+    previousInstitution: string; previousProgramme: string; previousCourseCode: string
+    previousCourseTitle: string; previousGrade: string; creditsRequested: number; targetCourseUnitId: string
+  }) {
+    return request<ApiCreditTransferRequest>('/student-workflows/me/credit-transfers', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyRetake(payload: { academicPeriodId: string; courseUnitId: string; examType: string; attemptNumber: number; feeAmount?: number; notes?: string }) {
+    return request<ApiRetakeRegistration>('/student-workflows/me/retakes', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMySpecialExam(payload: { academicPeriodId: string; courseUnitId: string; reason: string; supportingReference?: string }) {
+    return request<ApiSpecialExamRequest>('/student-workflows/me/special-exams', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyResultsAppeal(payload: { academicPeriodId: string; courseUnitId: string; originalGrade: string; reason: string }) {
+    return request<ApiResultsAppeal>('/student-workflows/me/results-appeals', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyDeferment(payload: { requestType: string; academicPeriodId: string; expectedReturnPeriod?: string; reason: string }) {
+    return request<ApiDefermentRequest>('/student-workflows/me/deferments', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitMyComplaint(payload: { category: string; subject: string; description: string }) {
+    return request<ApiStudentComplaint>('/student-workflows/me/complaints', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  programmeChanges() { return request<ApiProgrammeChangeRequest[]>('/student-workflows/programme-changes') },
+  decideProgrammeChange(id: string, payload: { status: string; decisionNotes?: string; academicEligibilityNotes?: string; creditTransferNotes?: string }) {
+    return request<ApiProgrammeChangeRequest>(`/student-workflows/programme-changes/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  courseAddDrops() { return request<ApiCourseAddDropRequest[]>('/student-workflows/course-add-drops') },
+  decideCourseAddDrop(id: string, payload: { status: string; prerequisiteChecked: boolean; creditLimitChecked: boolean; decisionNotes?: string }) {
+    return request<ApiCourseAddDropRequest>(`/student-workflows/course-add-drops/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  creditTransfers() { return request<ApiCreditTransferRequest[]>('/student-workflows/credit-transfers') },
+  decideCreditTransfer(id: string, payload: { status: string; decisionNotes?: string }) {
+    return request<ApiCreditTransferRequest>(`/student-workflows/credit-transfers/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  retakes() { return request<ApiRetakeRegistration[]>('/student-workflows/retakes') },
+  createRetake(payload: { studentId: string; academicPeriodId: string; courseUnitId: string; examType: string; attemptNumber: number; feeAmount?: number; notes?: string }) {
+    return request<ApiRetakeRegistration>('/student-workflows/retakes', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  specialExams() { return request<ApiSpecialExamRequest[]>('/student-workflows/special-exams') },
+  decideSpecialExam(id: string, payload: { status: string; scheduledDate?: string; venue?: string; decisionNotes?: string }) {
+    return request<ApiSpecialExamRequest>(`/student-workflows/special-exams/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  resultsAppeals() { return request<ApiResultsAppeal[]>('/student-workflows/results-appeals') },
+  decideResultsAppeal(id: string, payload: { status: string; amendedGrade?: string; decisionNotes?: string }) {
+    return request<ApiResultsAppeal>(`/student-workflows/results-appeals/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  deferments() { return request<ApiDefermentRequest[]>('/student-workflows/deferments') },
+  decideDeferment(id: string, payload: { status: string; decisionNotes?: string }) {
+    return request<ApiDefermentRequest>(`/student-workflows/deferments/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  disciplinaryCases() { return request<ApiDisciplinaryCase[]>('/student-workflows/disciplinary') },
+  createDisciplinaryCase(payload: { studentId: string; category: string; incidentDate: string; summary: string; hearingDate?: string }) {
+    return request<ApiDisciplinaryCase>('/student-workflows/disciplinary', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateDisciplinaryCase(id: string, payload: { status: string; hearingDate?: string; outcome?: string }) {
+    return request<ApiDisciplinaryCase>(`/student-workflows/disciplinary/${encodeURIComponent(id)}/update`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  studentComplaints() { return request<ApiStudentComplaint[]>('/student-workflows/complaints') },
+  resolveStudentComplaint(id: string, payload: { status: string; assignedUnit?: string; resolutionNotes?: string }) {
+    return request<ApiStudentComplaint>(`/student-workflows/complaints/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  examPapers() { return request<ApiExamPaper[]>('/student-workflows/exam-papers') },
+  createExamPaper(payload: { academicPeriodId: string; courseUnitId: string; title: string; versionNumber: number; moderationNotes?: string }) {
+    return request<ApiExamPaper>('/student-workflows/exam-papers', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  moderateExamPaper(id: string, payload: { status: string; moderationNotes?: string }) {
+    return request<ApiExamPaper>(`/student-workflows/exam-papers/${encodeURIComponent(id)}/moderate`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  examTimetables() { return request<ApiExamTimetable[]>('/student-workflows/exam-timetables') },
+  createExamTimetable(payload: { academicPeriodId: string; courseUnitId: string; examDate: string; startTime: string; endTime: string; venue: string; invigilatorName?: string }) {
+    return request<ApiExamTimetable>('/student-workflows/exam-timetables', { method: 'POST', body: JSON.stringify(payload) })
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3720,6 +3800,74 @@ export type ApiRegistrationPeriod = {
 }
 export type ApiBulkDocumentResult = {
   documentType: string; evaluatedCount: number; generatedCount: number; skippedCount: number
+}
+export type ApiProgrammeChangeRequest = {
+  id: string; studentId: string; studentLabel: string; fromProgrammeId: string; fromProgrammeLabel: string
+  toProgrammeId: string; toProgrammeLabel: string; reason: string; academicEligibilityNotes: string | null
+  creditTransferNotes: string | null; status: string; decisionNotes: string | null; reviewedAt: string | null; createdAt: string
+}
+export type ApiCourseAddDropRequest = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string; periodLabel: string
+  courseUnitId: string; courseLabel: string; actionType: string; reason: string
+  prerequisiteChecked: boolean; creditLimitChecked: boolean; status: string; decisionNotes: string | null
+  reviewedAt: string | null; createdAt: string
+}
+export type ApiCreditTransferRequest = {
+  id: string; studentId: string; studentLabel: string; previousInstitution: string; previousProgramme: string
+  previousCourseCode: string; previousCourseTitle: string; previousGrade: string; creditsRequested: number
+  targetCourseUnitId: string; targetCourseLabel: string; exemptionReference: string | null
+  status: string; decisionNotes: string | null; createdAt: string
+}
+export type ApiRetakeRegistration = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string; periodLabel: string
+  courseUnitId: string; courseLabel: string; examType: string; attemptNumber: number
+  feeAmount: number; status: string; notes: string | null; createdAt: string
+}
+export type ApiSpecialExamRequest = {
+  id: string; studentId: string; studentLabel: string; academicPeriodId: string; periodLabel: string
+  courseUnitId: string; courseLabel: string; reason: string; supportingReference: string | null
+  scheduledDate: string | null; venue: string | null; status: string; decisionNotes: string | null; createdAt: string
+}
+export type ApiResultsAppeal = {
+  id: string; appealReference: string; studentId: string; studentLabel: string
+  academicPeriodId: string; periodLabel: string; courseUnitId: string; courseLabel: string
+  originalGrade: string; amendedGrade: string | null; reason: string
+  status: string; decisionNotes: string | null; createdAt: string
+}
+export type ApiDefermentRequest = {
+  id: string; studentId: string; studentLabel: string; requestType: string
+  academicPeriodId: string; periodLabel: string; expectedReturnPeriod: string | null
+  reason: string; status: string; decisionNotes: string | null; createdAt: string
+}
+export type ApiDisciplinaryCase = {
+  id: string; caseReference: string; studentId: string; studentLabel: string
+  category: string; incidentDate: string; summary: string
+  hearingDate: string | null; outcome: string | null; status: string; createdAt: string
+}
+export type ApiStudentComplaint = {
+  id: string; ticketReference: string; studentId: string; studentLabel: string
+  category: string; subject: string; description: string
+  assignedUnit: string | null; resolutionNotes: string | null; status: string
+  resolvedAt: string | null; createdAt: string
+}
+export type ApiExamPaper = {
+  id: string; academicPeriodId: string; periodLabel: string; courseUnitId: string; courseLabel: string
+  title: string; versionNumber: number; moderationNotes: string | null; status: string; createdAt: string
+}
+export type ApiExamTimetable = {
+  id: string; academicPeriodId: string; periodLabel: string; courseUnitId: string; courseLabel: string
+  examDate: string; startTime: string; endTime: string; venue: string
+  invigilatorName: string | null; status: string; createdAt: string
+}
+export type ApiMyStudentWorkflowsSummary = {
+  programmeChanges: ApiProgrammeChangeRequest[]
+  courseAddDrops: ApiCourseAddDropRequest[]
+  creditTransfers: ApiCreditTransferRequest[]
+  retakes: ApiRetakeRegistration[]
+  specialExams: ApiSpecialExamRequest[]
+  resultsAppeals: ApiResultsAppeal[]
+  deferments: ApiDefermentRequest[]
+  complaints: ApiStudentComplaint[]
 }
 
 export function saveStaffToken(token: string, remember = true) {

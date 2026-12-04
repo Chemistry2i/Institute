@@ -74,6 +74,7 @@ import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { AcademicGovernance } from './components/AcademicGovernance'
 import { LifecycleClearancePage } from './components/LifecycleClearancePage'
 import { StudentPermitsClearancePage } from './components/StudentPermitsClearance'
+import { StudentSelfWorkflowsPage, StudentWorkflowsAdminPage } from './components/StudentWorkflowsPage'
 import { AuditLogPage } from './components/AuditLogPage'
 import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
 import { SecurityOperationsPage } from './components/SecurityOperationsPage'
@@ -575,6 +576,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/student/quality-surveys" element={<StudentQualitySurveysPage />} />
     <Route path="/student/results" element={<StudentResultsPage />} />
     <Route path="/student/permits" element={<StudentPermitsClearancePage />} />
+    <Route path="/student/requests" element={<StudentSelfWorkflowsPage />} />
     <Route path="/student/finance" element={<StudentFinancePage />} />
     <Route path="/student/documents" element={<StudentOfficialDocumentsPage />} />
     <Route path="/student/uploads" element={<StudentDocumentUploadsPage />} />
@@ -625,6 +627,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/quality/*" element={<QualityManagement />} />
     <Route path="/governance/*" element={<AcademicGovernance />} />
     <Route path="/lifecycle-clearance/*" element={<LifecycleClearancePage />} />
+    <Route path="/academic/student-workflows/*" element={<StudentWorkflowsAdminPage />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
       ? <OfficialDocumentTemplates />

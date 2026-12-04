@@ -256,6 +256,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Quality assurance', href: '/quality', icon: ChartNoAxesCombined, permission: 'quality.view' },
   { label: 'Academic governance', href: '/governance', icon: ShieldCheck, permission: 'governance.view' },
   { label: 'Clearance & permits', href: '/lifecycle-clearance', icon: ClipboardList, permission: 'finance.view' },
+  { label: 'Student workflows', href: '/academic/student-workflows', icon: ClipboardList, permission: 'registration.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
 ]
@@ -271,6 +272,7 @@ export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Course evaluations & surveys', href: '/student/quality-surveys', icon: ClipboardList, permission: 'student:self:read' },
   { label: 'My results', href: '/student/results', icon: GraduationCap, permission: 'student:self:read' },
   { label: 'My clearance & permits', href: '/student/permits', icon: ShieldCheck, permission: 'student:self:read' },
+  { label: 'My academic requests', href: '/student/requests', icon: ClipboardList, permission: 'student:self:read' },
   { label: 'My finance', href: '/student/finance', icon: CreditCard, permission: 'finance:self:read' },
   { label: 'My documents', href: '/student/documents', icon: FileText, permission: 'documents:self:request' },
   { label: 'My uploads', href: '/student/uploads', icon: UploadCloud, permission: 'student:self:documents' },
@@ -797,6 +799,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/learning': { eyebrow: 'My studies', title: 'My learning', description: 'Open course resources, complete assignments, and review submission feedback.' },
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
   '/student/permits': { eyebrow: 'My clearance', title: 'Clearance, registration & exam permits', description: 'Review your financial clearance status, semester registration confirmations, and examination permits.' },
+  '/student/requests': { eyebrow: 'Student requests', title: 'Academic & welfare requests', description: 'Submit and track programme changes, course add/drop, appeals, deferments, and complaints.' },
   '/student/finance': { eyebrow: 'My account', title: 'Finance statement and receipts', description: 'Review your account balance, posted activity, and recorded payment receipts.' },
   '/student/documents': { eyebrow: 'My documents', title: 'Official document requests', description: 'Request published official documents and track review, issuance, and secure downloads.' },
   '/student/uploads': { eyebrow: 'My documents', title: 'Uploaded documents', description: 'Upload your own documents and track verification status and reviewer feedback.' },
