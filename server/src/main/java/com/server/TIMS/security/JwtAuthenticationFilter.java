@@ -1,6 +1,7 @@
 package com.server.TIMS.security;
 
 import com.server.TIMS.institution.repository.InstitutionRepository;
+import com.server.TIMS.identity.repository.UserSessionRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,11 +19,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserAccountDetailsService userDetailsService;
     private final InstitutionRepository institutions;
+    private final UserSessionRepository sessions;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserAccountDetailsService userDetailsService, InstitutionRepository institutions) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserAccountDetailsService userDetailsService,
+                                   InstitutionRepository institutions, UserSessionRepository sessions) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.institutions = institutions;
+        this.sessions = sessions;
     }
 
     @Override
@@ -35,6 +39,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     String token = header.substring(7);
                     var userId = jwtService.userId(token);
                     var userDetails = userDetailsService.loadById(userId);
+                    var sessionId = jwtService.sessionId(token);
+                    if (sessionId != null && (!(userDetails instanceof TenantUserDetails tenantUser)
+                        || !sessions.existsByIdAndInstitutionIdAndAccountIdAndRevokedAtIsNullAndExpiresAtAfter(
+                            sessionId, tenantUser.getInstitutionId(), userId, java.time.Instant.now()))) {
+                        throw new IllegalArgumentException("Session is no longer active");
+                    }
                     var authentication = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authentication);

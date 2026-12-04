@@ -131,6 +131,8 @@ export type RoleName =
   | 'Student Registrar'
   | 'Student Lifecycle Approver'
   | 'Student Document Verifier'
+  | 'Official Document Officer'
+  | 'Document Template Approver'
   | 'Accounts Officer'
   | 'Scholarship Officer'
   | 'Human Resources Officer'
@@ -442,9 +444,10 @@ export const reportsItems = [
 
 export const administrationItems = [
   { label: 'Overview', href: '/administration', icon: LayoutDashboard, description: 'Monitor audit events, jobs, integrations, and data operations.' },
-  { label: 'System health', href: '/administration/system-health', icon: ShieldCheck, description: 'Review live application availability and exposed dependency status.' },
   { label: 'Audit log', href: '/administration/audit-log', icon: ClipboardList, description: 'Inspect privileged actions with actor, timestamp, and resource context.' },
   { label: 'Jobs & integrations', href: '/administration/jobs-integrations', icon: ArrowRightLeft, description: 'Monitor notification queues and schedules; connector status is shown only when available.' },
+  { label: 'Scheduled maintenance', href: '/administration/maintenance', icon: CalendarDays, description: 'Schedule, publish, and cancel tenant-scoped service notices.' },
+  { label: 'Data retention review', href: '/administration/retention', icon: ClipboardList, description: 'Configure audit-event retention and request a dry-run approval review.' },
   { label: 'Imports & data quality', href: '/administration/imports', icon: FileText, description: 'Validate import batches and resolve data quality exceptions.' },
   { label: 'Official document templates', href: '/administration/document-templates', icon: FileText, description: 'Design, publish, and issue versioned institutional PDFs.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
@@ -468,6 +471,10 @@ export const genericOperationalGroups = [
 export const adminNavigationItems: NavigationItem[] = [
   { label: 'Users & roles', href: '/users', icon: ShieldCheck, permission: 'users.manage' },
   { label: 'System administration', href: '/administration', icon: Settings2, permission: 'administration.manage' },
+  { label: 'System health', href: '/administration/system-health', icon: ShieldCheck, permission: 'administration.read' },
+  { label: 'Security & access', href: '/administration/security', icon: ShieldCheck, permission: 'administration.read' },
+  { label: 'Maintenance notices', href: '/administration/maintenance', icon: CalendarDays, permission: 'administration.manage' },
+  { label: 'Data retention', href: '/administration/retention', icon: ClipboardList, permission: 'administration.manage' },
   { label: 'Settings', href: '/settings', icon: Settings2, permission: 'settings.manage' },
 ]
 
@@ -793,6 +800,9 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/administration': { eyebrow: 'Platform governance', title: 'System administration & audit', description: 'Monitor health, audit events, jobs, integrations, imports, and operational controls.' },
   '/administration/audit-log': { eyebrow: 'Platform governance', title: 'Audit log', description: 'Review authorized changes and actions recorded across TIMS.' },
   '/administration/system-health': { eyebrow: 'Platform governance', title: 'System health', description: 'Inspect the live status of application services and dependencies.' },
+  '/administration/security': { eyebrow: 'Platform governance', title: 'Security & access', description: 'Review security events and institution account MFA enrollment status.' },
+  '/administration/maintenance': { eyebrow: 'Platform governance', title: 'Scheduled maintenance', description: 'Schedule tenant-scoped maintenance notices and review published windows.' },
+  '/administration/retention': { eyebrow: 'Platform governance', title: 'Data retention review', description: 'Configure retention and submit dry-run counts for independent review.' },
   '/administration/jobs-integrations': { eyebrow: 'Platform governance', title: 'Jobs & integrations', description: 'Monitor scheduled jobs and connected service health.' },
   '/administration/imports': { eyebrow: 'Platform governance', title: 'Data imports', description: 'Review import batches, validation results, and processing status.' },
   '/administration/document-templates': { eyebrow: 'Institution administration', title: 'Official document templates', description: 'Design branded, versioned templates and issue traceable student documents.' },

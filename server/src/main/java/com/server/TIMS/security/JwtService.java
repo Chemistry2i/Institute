@@ -27,11 +27,12 @@ public class JwtService {
         this.accessTokenTtl = accessTokenTtl;
     }
 
-    public String issue(UUID userId, String email) {
+    public String issue(UUID userId, String email, UUID sessionId) {
         Instant now = Instant.now();
         return Jwts.builder()
             .subject(userId.toString())
             .claim("email", email)
+            .id(sessionId.toString())
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plus(accessTokenTtl)))
             .signWith(signingKey)
@@ -41,5 +42,10 @@ public class JwtService {
     public UUID userId(String token) {
         Claims claims = Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
         return UUID.fromString(claims.getSubject());
+    }
+
+    public UUID sessionId(String token) {
+        Claims claims = Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
+        return claims.getId() == null ? null : UUID.fromString(claims.getId());
     }
 }

@@ -17,7 +17,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -60,33 +59,6 @@ public class DocumentStorageService {
         if (upload.isEmpty() || upload.getSize() > MAX_FILE_SIZE) {
             throw new IllegalArgumentException("Documents must be non-empty and no larger than 10 MB");
         }
-
-        public StoredDocument storeBrandingImage(MultipartFile upload) {
-            String extension = extension(upload.getOriginalFilename());
-            if (!".jpg".equals(extension) && !".jpeg".equals(extension) && !".png".equals(extension)) {
-                throw new IllegalArgumentException("Branding assets must be PNG or JPEG images");
-            }
-            try (ImageInputStream imageStream = ImageIO.createImageInputStream(upload.getInputStream())) {
-                if (imageStream == null) throw new IllegalArgumentException("The branding image could not be decoded");
-                Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
-                if (!readers.hasNext()) throw new IllegalArgumentException("The branding image could not be decoded");
-                ImageReader reader = readers.next();
-                try {
-                    reader.setInput(imageStream, true, true);
-                    int width = reader.getWidth(0);
-                    int height = reader.getHeight(0);
-                    if (width <= 0 || height <= 0 || width > 5000 || height > 5000
-                        || (long) width * height > 16_000_000L) {
-                        throw new IllegalArgumentException("Branding images must not exceed 16 megapixels");
-                    }
-                } finally {
-                    reader.dispose();
-                }
-            } catch (IOException exception) {
-                throw new IllegalArgumentException("The branding image could not be decoded", exception);
-            }
-            return store(upload);
-        }
         String extension = extension(upload.getOriginalFilename());
         byte[] content;
         try {
@@ -100,6 +72,33 @@ public class DocumentStorageService {
         if (originalName.isBlank()) originalName = "document" + extension;
         return storeCloudinary(content, originalName.substring(0, Math.min(originalName.length(), 255)),
             contentType, extension);
+    }
+
+    public StoredDocument storeBrandingImage(MultipartFile upload) {
+        String extension = extension(upload.getOriginalFilename());
+        if (!".jpg".equals(extension) && !".jpeg".equals(extension) && !".png".equals(extension)) {
+            throw new IllegalArgumentException("Branding assets must be PNG or JPEG images");
+        }
+        try (ImageInputStream imageStream = ImageIO.createImageInputStream(upload.getInputStream())) {
+            if (imageStream == null) throw new IllegalArgumentException("The branding image could not be decoded");
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
+            if (!readers.hasNext()) throw new IllegalArgumentException("The branding image could not be decoded");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(imageStream, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width <= 0 || height <= 0 || width > 5000 || height > 5000
+                    || (long) width * height > 16_000_000L) {
+                    throw new IllegalArgumentException("Branding images must not exceed 16 megapixels");
+                }
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("The branding image could not be decoded", exception);
+        }
+        return store(upload);
     }
 
     public StoredDocument storePdf(String originalName, byte[] content) {
@@ -175,6 +174,10 @@ public class DocumentStorageService {
 
     public Path resolveRoot() {
         return legacyRoot;
+    }
+
+    public boolean isCloudinaryConfigured() {
+        return !cloudName.isBlank() && !apiKey.isBlank() && !apiSecret.isBlank() && !folder.isBlank();
     }
 
     public void delete(String key, String publicId, String resourceType) {

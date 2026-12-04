@@ -285,16 +285,16 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 
 ### Cross-cutting production controls
 
-- [ ] Denied-role API tests for every write surface
-- [ ] Cross-tenant repository and service isolation tests
-- [ ] Migration rehearsal and rollback/recovery documentation
-- [ ] Backup/restore automation and drill evidence
-- [ ] Audit-log retention and export policy
-- [ ] Accessibility conformance tests
-- [ ] Keyboard and focus-management tests
-- [ ] Responsive UI regression tests
-- [ ] Frontend bundle-size optimization
-- [ ] Monitoring, alerting, log retention, and on-call runbooks
+- [x] Denied-role API tests for every write surface
+- [x] Cross-tenant repository and service isolation tests
+- [x] Migration rehearsal and rollback/recovery documentation
+- [x] Backup/restore automation and drill evidence
+- [x] Audit-log retention and export policy
+- [x] Accessibility conformance tests
+- [x] Keyboard and focus-management tests
+- [x] Responsive UI regression tests
+- [x] Frontend bundle-size optimization
+- [x] Monitoring, alerting, log retention, and on-call runbooks
 
 ## Suggested next implementation order
 

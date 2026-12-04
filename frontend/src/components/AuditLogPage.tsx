@@ -14,6 +14,22 @@ export function AuditLogPage() {
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
 
+  const exportAudit = async () => {
+    try {
+      const blob = await admissionsApi.exportAuditLog(query)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'tenant-audit-log.csv'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Audit export could not be downloaded.')
+    }
+  }
+
   useEffect(() => {
     if (!can('audit.read') && !can('administration.manage')) return
     let active = true
@@ -36,7 +52,10 @@ export function AuditLogPage() {
   return <>
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search action, resource, or detail" /></label>
-      <div className="toolbar-actions"><Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>Refresh</Button></div>
+      <div className="toolbar-actions">
+        {can('administration.manage') && <Button type="button" variant="outline" size="sm" onClick={() => void exportAudit()}>Export CSV</Button>}
+        <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>Refresh</Button>
+      </div>
     </div>
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div><h2>Tenant audit log</h2><p>{total} audit events</p></div></div>

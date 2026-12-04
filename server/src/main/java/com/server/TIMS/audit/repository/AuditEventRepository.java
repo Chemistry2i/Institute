@@ -10,8 +10,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.time.Instant;
+import java.util.Optional;
 
 public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
+    long countByInstitutionIdAndOccurredAtBefore(UUID institutionId, Instant cutoff);
+    Page<AuditEvent> findAllByInstitutionIdAndActionOrderByOccurredAtDesc(
+        UUID institutionId, String action, Pageable pageable);
+    Page<AuditEvent> findAllByInstitutionIdAndActionInOrderByOccurredAtDesc(
+        UUID institutionId, java.util.Collection<String> actions, Pageable pageable);
     List<AuditEvent> findAllByInstitutionIdAndResourceAndResourceIdOrderByOccurredAtDesc(
         UUID institutionId, String resource, String resourceId);
     long countByInstitutionIdAndActionAndResourceAndOccurredAtGreaterThanEqualAndOccurredAtLessThan(
@@ -26,4 +32,17 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
         """)
     Page<AuditEvent> search(@Param("institutionId") UUID institutionId,
                             @Param("query") String query, Pageable pageable);
+
+    @Query("""
+        select event from AuditEvent event
+        where event.institutionId = :institutionId
+          and (:query is null or
+            lower(event.action) like lower(concat('%', :query, '%')) or
+            lower(event.resource) like lower(concat('%', :query, '%')) or
+            lower(event.details) like lower(concat('%', :query, '%')))
+        order by event.occurredAt desc
+        """)
+    List<AuditEvent> findAllForExport(@Param("institutionId") UUID institutionId,
+                                      @Param("query") String query,
+                                      Pageable pageable);
 }

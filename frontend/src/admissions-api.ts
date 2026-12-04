@@ -816,10 +816,37 @@ export type ApiReportSchedule = {
 }
 export type ApiSystemHealth = {
   status:string
-  components?:Record<string, {status:string;details?:Record<string, unknown>}>
+  checkedAt:string
+  checks:Array<{key:string;label:string;status:string;detail:string}>
 }
 export type ApiSystemIntegration = {
   id:string;name:string;channel:string;configurationStatus:'CONFIGURED'|'NOT_CONFIGURED'
+}
+export type ApiMaintenanceWindow = {
+  id:string;title:string;message:string;startsAt:string;endsAt:string;published:boolean
+  createdBy:string;createdAt:string;cancelledAt:string|null;cancelledBy:string|null
+}
+export type ApiMaintenanceNotice = Pick<ApiMaintenanceWindow, 'id'|'title'|'message'|'startsAt'|'endsAt'>
+export type ApiRetentionPolicy = {
+  id:string;resourceType:'AUDIT_EVENTS';retentionDays:number;enabled:boolean;reason:string
+  createdBy:string;updatedBy:string;createdAt:string;updatedAt:string
+}
+export type ApiRetentionPreview = {
+  resourceType:'AUDIT_EVENTS';retentionDays:number;generatedAt:string;cutoffAt:string
+  candidateCount:number;deletionExecuted:boolean;disclosure:string
+}
+export type ApiRetentionApproval = {
+  id:string;policyId:string;retentionDaysSnapshot:number;cutoffAt:string;candidateCount:number
+  requestedBy:string;requestedAt:string;status:'PENDING'|'APPROVED'|'REJECTED'
+  decidedBy:string|null;decidedAt:string|null;decisionReason:string|null
+}
+export type ApiSecurityAccount = {
+  id:string;firstName:string;lastName:string;email:string;active:boolean;emailVerified:boolean
+  emailMfaEnabled:boolean;totpMfaEnabled:boolean;roleNames:string[];activeSessions:number
+}
+export type ApiSecurityEvent = { id:string;relatedRecordId:string|null;occurredAt:string;summary:string }
+export type ApiUserSession = {
+  id:string;issuedAt:string;expiresAt:string;revokedAt:string|null;revokeReason:string|null
 }
 export type ApiNotification = {
   id:string; recipientUserId:string|null; recipient:string|null; recipientPhone:string|null
@@ -2572,7 +2599,74 @@ export const admissionsApi = {
     return request<ApiReportSchedule>(`/reports/schedules/${encodeURIComponent(id)}`,{method:'DELETE'})
   },
   systemHealth() {
-    return request<ApiSystemHealth>('/actuator/health')
+    return request<ApiSystemHealth>('/administration/system-status')
+  },
+  maintenanceWindows() {
+    return request<ApiMaintenanceWindow[]>('/administration/maintenance-windows')
+  },
+  createMaintenanceWindow(payload:Pick<ApiMaintenanceWindow, 'title'|'message'|'startsAt'|'endsAt'|'published'>) {
+    return request<ApiMaintenanceWindow>('/administration/maintenance-windows', {
+      method:'POST',body:JSON.stringify(payload),
+    })
+  },
+  cancelMaintenanceWindow(id:string, reason:string) {
+    return request<ApiMaintenanceWindow>(`/administration/maintenance-windows/${encodeURIComponent(id)}/cancel`, {
+      method:'POST',body:JSON.stringify({reason}),
+    })
+  },
+  currentMaintenanceNotices() {
+    return request<ApiMaintenanceNotice[]>('/maintenance/notices/current')
+  },
+  retentionPolicies() {
+    return request<ApiRetentionPolicy[]>('/administration/retention/policies')
+  },
+  createRetentionPolicy(payload:{retentionDays:number;enabled:boolean;reason:string}) {
+    return request<ApiRetentionPolicy>('/administration/retention/policies', {
+      method:'POST',body:JSON.stringify(payload),
+    })
+  },
+  updateRetentionPolicy(id:string,payload:{retentionDays:number;enabled:boolean;reason:string}) {
+    return request<ApiRetentionPolicy>(`/administration/retention/policies/${encodeURIComponent(id)}`, {
+      method:'PUT',body:JSON.stringify(payload),
+    })
+  },
+  previewRetentionPolicy(id:string) {
+    return request<ApiRetentionPreview>(`/administration/retention/policies/${encodeURIComponent(id)}/preview`)
+  },
+  retentionApprovals() {
+    return request<ApiRetentionApproval[]>('/administration/retention/approval-requests')
+  },
+  requestRetentionApproval(id:string,reason:string) {
+    return request<ApiRetentionApproval>(`/administration/retention/policies/${encodeURIComponent(id)}/approval-requests`, {
+      method:'POST',body:JSON.stringify({reason}),
+    })
+  },
+  decideRetentionApproval(id:string,approved:boolean,reason:string) {
+    return request<ApiRetentionApproval>(`/administration/retention/approval-requests/${encodeURIComponent(id)}/decision`, {
+      method:'POST',body:JSON.stringify({approved,reason}),
+    })
+  },
+  securityAccounts(query = '', page = 0, size = 25) {
+    const params = pageParams(page, size)
+    if (query.trim()) params.set('query', query.trim())
+    return request<ApiPage<ApiSecurityAccount>>(`/administration/security/accounts?${params}`)
+  },
+  securityEvents(page = 0, size = 25) {
+    const params = pageParams(page, size)
+    return request<ApiPage<ApiSecurityEvent>>(`/administration/security/events?${params}`)
+  },
+  securitySessions(accountId:string) {
+    return request<ApiUserSession[]>(`/administration/security/accounts/${encodeURIComponent(accountId)}/sessions`)
+  },
+  revokeSecuritySession(accountId:string, sessionId:string, reason:string) {
+    return request<ApiUserSession>(`/administration/security/accounts/${encodeURIComponent(accountId)}/sessions/${encodeURIComponent(sessionId)}/revoke`, {
+      method:'POST',body:JSON.stringify({reason}),
+    })
+  },
+  revokeAllSecuritySessions(accountId:string, reason:string) {
+    return request<{revokedCount:number}>(`/administration/security/accounts/${encodeURIComponent(accountId)}/sessions/revoke-all`, {
+      method:'POST',body:JSON.stringify({reason}),
+    })
   },
   systemIntegrations() {
     return request<ApiSystemIntegration[]>('/administration/integrations')
@@ -2590,6 +2684,11 @@ export const admissionsApi = {
     const params = pageParams(page, size)
     if (query.trim()) params.set('query', query.trim())
     return request<ApiPage<ApiAuditEvent>>(`/audit?${params}`)
+  },
+  exportAuditLog(query = '') {
+    const params = new URLSearchParams()
+    if (query.trim()) params.set('query', query.trim())
+    return requestBlob(`/audit/export${params.size ? `?${params}` : ''}`)
   },
   notifications() {
     return request<ApiNotification[]>('/notifications')

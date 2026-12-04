@@ -74,6 +74,9 @@ import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { AuditLogPage } from './components/AuditLogPage'
 import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
+import { SecurityOperationsPage } from './components/SecurityOperationsPage'
+import { MaintenanceNoticeBanner, MaintenanceWindowsPage } from './components/MaintenanceWorkspaces'
+import { RetentionOperationsPage } from './components/RetentionOperationsPage'
 import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
 import { StaffManagement } from './components/StaffManagement'
 import { ScholarshipManagement } from './components/ScholarshipManagement'
@@ -380,6 +383,7 @@ function Shell() {
         </div>
       </header>
       <div className="content-wrap">
+        {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
             <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? 'Live server data' : 'Live server workspace'}</span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
@@ -573,15 +577,21 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
       ? <OfficialDocumentTemplates />
       : location.pathname === '/administration/audit-log'
         ? <AuditLogPage />
-        : location.pathname === '/administration/system-health'
-          ? <SystemHealthWorkspace />
-          : location.pathname === '/administration/jobs-integrations'
-            ? <SystemJobsWorkspace />
-            : location.pathname === '/administration/imports'
-              ? <SystemDataOperationsWorkspace />
-              : location.pathname === '/administration'
-                ? <SystemAdministrationOverview />
-                : <Navigate to="/administration" replace />} />
+        : location.pathname === '/administration/security'
+          ? <SecurityOperationsPage />
+        : location.pathname === '/administration/maintenance'
+          ? <MaintenanceWindowsPage />
+        : location.pathname === '/administration/retention'
+          ? <RetentionOperationsPage />
+          : location.pathname === '/administration/system-health'
+            ? <SystemHealthWorkspace />
+            : location.pathname === '/administration/jobs-integrations'
+              ? <SystemJobsWorkspace />
+              : location.pathname === '/administration/imports'
+                ? <SystemDataOperationsWorkspace />
+                : location.pathname === '/administration'
+                  ? <SystemAdministrationOverview />
+                  : <Navigate to="/administration" replace />} />
     {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications' && basePath !== '/scholarships' && basePath !== '/learning' && basePath !== '/accommodation' && basePath !== '/internship' && basePath !== '/welfare' && basePath !== '/graduation' && basePath !== '/quality' && basePath !== '/procurement')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />

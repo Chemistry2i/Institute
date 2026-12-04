@@ -4,11 +4,14 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.api.AuthDtos;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.identity.repository.UserSessionRepository;
+import com.server.TIMS.identity.domain.UserSession;
 import com.server.TIMS.security.JwtService;
 import com.server.TIMS.security.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,24 +26,37 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuditService auditService;
     private final AccountSecurityService accountSecurityService;
+    private final UserSessionRepository sessions;
     private final long tokenTtlSeconds;
 
     public AuthService(AuthenticationManager authenticationManager, UserAccountRepository users, JwtService jwtService,
                        AuditService auditService, AccountSecurityService accountSecurityService,
+                       UserSessionRepository sessions,
                        @Value("${app.security.access-token-ttl:PT15M}") java.time.Duration tokenTtl) {
         this.authenticationManager = authenticationManager;
         this.users = users;
         this.jwtService = jwtService;
         this.auditService = auditService;
         this.accountSecurityService = accountSecurityService;
+        this.sessions = sessions;
         this.tokenTtlSeconds = tokenTtl.toSeconds();
     }
 
     @Transactional
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
-        authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.email(), request.password()));
+        try {
+            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.email(), request.password()));
+        } catch (AuthenticationException exception) {
+            auditFailedLoginAttempt(request.email());
+            throw exception;
+        }
         UserAccount user = users.findByEmailIgnoreCase(request.email()).orElseThrow();
-        requireSelectedInstitution(user);
+        try {
+            requireSelectedInstitution(user);
+        } catch (AuthenticationException exception) {
+            auditFailedLoginAttempt(request.email());
+            throw exception;
+        }
         if (user.isMfaEnabled()) {
             String challengeToken = accountSecurityService.createLoginMfaChallenge(user);
             Set<String> methods = new LinkedHashSet<>();
@@ -65,9 +81,23 @@ public class AuthService {
         }
     }
 
+    private void auditFailedLoginAttempt(String email) {
+        TenantContext.currentInstitutionId().ifPresent(institutionId -> {
+            String accountId = users.findByEmailIgnoreCaseAndInstitutionId(email, institutionId)
+                .map(user -> user.getId().toString()).orElse(null);
+            auditService.recordForInstitution(institutionId, null, "LOGIN_FAILED", "AUTHENTICATION",
+                accountId, "Invalid credentials");
+        });
+    }
+
     private AuthDtos.LoginResponse authenticatedResponse(UserAccount user) {
         auditService.record(user.getId(), "LOGIN", "USER_ACCOUNT", user.getId().toString(), "Successful authentication");
-        return new AuthDtos.LoginResponse(jwtService.issue(user.getId(), user.getEmail()), "Bearer", tokenTtlSeconds);
+        java.time.Instant issuedAt = java.time.Instant.now();
+        var session = new UserSession(user.getId(), issuedAt, issuedAt.plusSeconds(tokenTtlSeconds));
+        session.assignInstitutionId(user.getInstitutionId());
+        sessions.save(session);
+        return new AuthDtos.LoginResponse(
+            jwtService.issue(user.getId(), user.getEmail(), session.getId()), "Bearer", tokenTtlSeconds);
     }
 
     @Transactional(readOnly = true)

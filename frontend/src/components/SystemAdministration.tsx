@@ -22,24 +22,23 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 function healthTone(status: string) {
-  if (status === 'UP') return 'success'
+  if (status === 'UP' || status === 'CONFIGURED') return 'success'
   if (status === 'DOWN' || status === 'OUT_OF_SERVICE') return 'danger'
   return 'warning'
 }
 
 function HealthDetails({ health }: { health: ApiSystemHealth }) {
-  const components = Object.entries(health.components ?? {})
   return <div className="system-health-details">
     <div className="system-health-status">
       <Badge tone={healthTone(health.status)}>{health.status}</Badge>
-      <span>Application health endpoint</span>
+      <span>Overall system status</span>
     </div>
-    {components.length ? <div className="system-health-components">
-      {components.map(([name, component]) => <div key={name}>
-        <span>{name.replace(/([a-z])([A-Z])/g, '$1 $2')}</span>
-        <Badge tone={healthTone(component.status)}>{component.status}</Badge>
+    {health.checks.length ? <div className="system-health-components">
+      {health.checks.map((check) => <div key={check.key}>
+        <span><strong>{check.label}</strong><small>{check.detail}</small></span>
+        <Badge tone={healthTone(check.status)}>{check.status.replace(/_/g, ' ')}</Badge>
       </div>)}
-    </div> : <p className="system-admin-muted">The health endpoint does not expose component-level details.</p>}
+    </div> : <p className="system-admin-muted">No dependency checks are configured.</p>}
   </div>
 }
 
@@ -64,7 +63,7 @@ export function SystemAdministrationOverview() {
   const { can } = useAppContext()
   const canReports = can('reports.view')
   const canAudit = can('audit.read') || can('administration.read')
-  const canManage = can('administration.manage')
+  const canManage = can('administration.manage') || can('administration.read')
   const [reloadKey, setReloadKey] = useState(0)
   const [health, setHealth] = useState<Resource<ApiSystemHealth>>(() => resource<ApiSystemHealth>())
   const [reports, setReports] = useState<Resource<{ totals: ApiInstitutionReport; operational: ApiOperationalSummary[] }>>(
@@ -185,13 +184,13 @@ export function SystemAdministrationOverview() {
 
 export function SystemHealthWorkspace() {
   const { can } = useAppContext()
-  const canManage = can('administration.manage')
+  const canRead = can('administration.read') || can('administration.manage')
   const [health, setHealth] = useState<Resource<ApiSystemHealth>>(() => resource<ApiSystemHealth>())
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
-    if (!canManage) {
+    if (!canRead) {
       setHealth({ data: null, error: 'System administration permission is required.', loading: false })
       return () => { active = false }
     }
@@ -202,9 +201,9 @@ export function SystemHealthWorkspace() {
       if (active) setHealth({ data: null, error: errorMessage(error, 'System health could not be loaded.'), loading: false })
     })
     return () => { active = false }
-  }, [reloadKey, canManage])
+  }, [reloadKey, canRead])
 
-  if (!canManage) return <AdminPermissionRequired />
+  if (!canRead) return <AdminPermissionRequired />
 
   return <div className="system-admin-workspace">
     <AdminPageHeader title="System health" description="Current application and dependency status reported by the backend."
@@ -214,7 +213,7 @@ export function SystemHealthWorkspace() {
         : health.error ? <ErrorState title="Health status unavailable" description={health.error}
           onRetry={() => setReloadKey((key) => key + 1)} />
           : health.data && <><HealthDetails health={health.data} />
-            <p className="system-admin-muted">Checked {new Date().toLocaleString()}. Detailed component information is shown only when the server health endpoint exposes it.</p>
+                <p className="system-admin-muted">Last checked {new Date(health.data.checkedAt).toLocaleString()}. Secrets are never returned; SMTP/SMS and cloud-provider status indicates configuration only, not connectivity.</p>
           </>}
     </Card>
   </div>

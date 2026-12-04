@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 
 @RestController
 @RequestMapping("/audit")
@@ -52,6 +56,47 @@ public class AuditController {
                 .collect(Collectors.toMap(UserAccount::getId,
                     user -> (user.getFirstName() + " " + user.getLastName()).trim()));
         return result.map(event -> toResponse(event, actorNames));
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("hasAuthority('administration:manage') or hasAuthority('audit:export')")
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) String query) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        String normalized = query == null || query.isBlank() ? null : query.trim();
+        java.util.List<AuditEvent> records = events.findAllForExport(
+            institutionId, normalized, PageRequest.of(0, 5000,
+                Sort.by(Sort.Direction.DESC, "occurredAt")));
+        var actorIds = records.stream().map(AuditEvent::getActorUserId)
+            .filter(java.util.Objects::nonNull).distinct().toList();
+        java.util.Map<UUID, String> actorNames = actorIds.isEmpty()
+            ? java.util.Map.of()
+            : users.findAllByInstitutionIdAndIdIn(institutionId, actorIds).stream()
+                .collect(java.util.stream.Collectors.toMap(UserAccount::getId,
+                    user -> (user.getFirstName() + " " + user.getLastName()).trim()));
+        StringBuilder csv = new StringBuilder(
+            "\"occurred_at\",\"actor\",\"action\",\"resource\",\"resource_id\",\"details\"\n");
+        for (AuditEvent event : records) {
+            String actor = event.getActorUserId() == null ? "System or external actor"
+                : actorNames.getOrDefault(event.getActorUserId(), "Unknown user");
+            csv.append(csvRow(java.util.List.of(
+                event.getOccurredAt().toString(), actor, event.getAction(),
+                event.getResource(), event.getResourceId(), event.getDetails()))).append('\n');
+        }
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"audit-log-" + institutionId + ".csv\"")
+            .contentType(MediaType.parseMediaType("text/csv"))
+            .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String csvRow(java.util.List<String> values) {
+        StringBuilder row = new StringBuilder();
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) row.append(',');
+            String value = values.get(index) == null ? "" : values.get(index);
+            row.append('"').append(value.replace("\"", "\"\"")).append('"');
+        }
+        return row.toString();
     }
 
     private AuditDtos.Response toResponse(AuditEvent event, Map<UUID, String> actorNames) {
