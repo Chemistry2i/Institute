@@ -194,15 +194,78 @@ public class SystemSecurityController {
     @GetMapping("/events")
     @PreAuthorize("hasAuthority('administration:read') or hasAuthority('audit:read')")
     public Page<SecurityEventResponse> securityEvents(
+        @RequestParam(required = false) java.time.LocalDate from,
+        @RequestParam(required = false) java.time.LocalDate to,
+        @RequestParam(required = false) String eventType,
+        @RequestParam(required = false) String outcome,
+        @RequestParam(required = false) String accountQuery,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "25") int size
     ) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
-        return auditEvents.findAllByInstitutionIdAndActionInOrderByOccurredAtDesc(
-                TenantContext.requireInstitutionId(), SECURITY_ACTIONS, PageRequest.of(page, size))
-            .map(SystemSecurityController::toSecurityEventResponse);
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("Start date must be on or before end date");
+        }
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<String> actions = resolveSecurityActions(eventType, outcome);
+        if (actions.isEmpty()) {
+            return new org.springframework.data.domain.PageImpl<>(List.of(), PageRequest.of(page, size), 0);
+        }
+        java.time.Instant fromInstant = from == null ? null : from.atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
+        java.time.Instant toInstant = to == null ? null : to.plusDays(1).atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
+        String normalizedAccount = accountQuery == null || accountQuery.isBlank() ? null : accountQuery.trim();
+        if (normalizedAccount == null) {
+            Page<AuditEvent> result = auditEvents.searchSecurityEvents(
+                institutionId, actions, fromInstant, toInstant, PageRequest.of(page, size));
+            java.util.Map<UUID, String> accountLabels = loadAccountLabels(institutionId, result.getContent());
+            return result.map(event -> toSecurityEventResponse(event, accountLabels));
+        }
+        java.util.Set<UUID> matchedAccountIds = users
+            .searchByInstitution(institutionId, normalizedAccount, org.springframework.data.domain.Pageable.unpaged())
+            .getContent().stream().map(UserAccount::getId).collect(java.util.stream.Collectors.toSet());
+        String lower = normalizedAccount.toLowerCase(java.util.Locale.ROOT);
+        List<AuditEvent> candidates = auditEvents.searchSecurityEvents(
+            institutionId, actions, fromInstant, toInstant, PageRequest.of(0, 500)).getContent();
+        List<AuditEvent> filtered = candidates.stream().filter(event ->
+            (event.getActorUserId() != null && matchedAccountIds.contains(event.getActorUserId()))
+            || (event.getResourceId() != null && event.getResourceId().toLowerCase(java.util.Locale.ROOT).contains(lower))
+            || (event.getDetails() != null && event.getDetails().toLowerCase(java.util.Locale.ROOT).contains(lower))
+        ).toList();
+        int fromIndex = Math.min(page * size, filtered.size());
+        int toIndex = Math.min(fromIndex + size, filtered.size());
+        List<AuditEvent> slice = filtered.subList(fromIndex, toIndex);
+        java.util.Map<UUID, String> accountLabels = loadAccountLabels(institutionId, slice);
+        return new org.springframework.data.domain.PageImpl<>(
+            slice.stream().map(event -> toSecurityEventResponse(event, accountLabels)).toList(),
+            PageRequest.of(page, size),
+            filtered.size());
+    }
+
+    private List<String> resolveSecurityActions(String eventType, String outcome) {
+        String normalizedType = eventType == null || eventType.isBlank() ? null : eventType.trim().toUpperCase(java.util.Locale.ROOT);
+        String normalizedOutcome = outcome == null || outcome.isBlank() ? null : outcome.trim().toUpperCase(java.util.Locale.ROOT);
+        return SECURITY_ACTIONS.stream()
+            .filter(action -> normalizedType == null || action.equals(normalizedType))
+            .filter(action -> normalizedOutcome == null || eventOutcome(action).equals(normalizedOutcome))
+            .toList();
+    }
+
+    private static String eventOutcome(String action) {
+        if ("LOGIN_FAILED".equals(action) || action.endsWith("_REJECTED")) return "FAILURE";
+        if ("MFA_CHALLENGE".equals(action) || action.endsWith("_REQUESTED") || action.startsWith("REQUEST_")) return "REQUESTED";
+        return "SUCCESS";
+    }
+
+    private java.util.Map<UUID, String> loadAccountLabels(UUID institutionId, List<AuditEvent> events) {
+        List<UUID> actorIds = events.stream().map(AuditEvent::getActorUserId)
+            .filter(java.util.Objects::nonNull).distinct().toList();
+        if (actorIds.isEmpty()) return java.util.Map.of();
+        return users.findAllByInstitutionIdAndIdIn(institutionId, actorIds).stream()
+            .collect(java.util.stream.Collectors.toMap(
+                UserAccount::getId,
+                user -> user.getFirstName() + " " + user.getLastName() + " (" + user.getEmail() + ")"));
     }
 
     private AccountSecurityResponse toAccountSecurityResponse(UserAccount user, UUID institutionId) {
@@ -236,9 +299,17 @@ public class SystemSecurityController {
             request.getDecidedAt(), request.getDecisionReason());
     }
 
-    private static SecurityEventResponse toSecurityEventResponse(AuditEvent event) {
-        return new SecurityEventResponse(event.getId(), event.getResourceId(), event.getOccurredAt(),
-            event.getAction().replace('_', ' '));
+    private static SecurityEventResponse toSecurityEventResponse(AuditEvent event, java.util.Map<UUID, String> accountLabels) {
+        String accountLabel = event.getActorUserId() == null ? null : accountLabels.get(event.getActorUserId());
+        return new SecurityEventResponse(
+            event.getId(),
+            event.getResourceId(),
+            event.getOccurredAt(),
+            event.getAction().replace('_', ' '),
+            event.getAction(),
+            eventOutcome(event.getAction()),
+            accountLabel,
+            event.getDetails());
     }
 
     public record AccountSecurityResponse(
@@ -254,7 +325,9 @@ public class SystemSecurityController {
         long activeSessions
     ) { }
 
-    public record SecurityEventResponse(UUID id, String relatedRecordId, java.time.Instant occurredAt, String summary) { }
+    public record SecurityEventResponse(UUID id, String relatedRecordId, java.time.Instant occurredAt,
+                                        String summary, String eventType, String outcome,
+                                        String accountLabel, String details) { }
     public record SessionResponse(UUID id, java.time.Instant issuedAt, java.time.Instant expiresAt,
                                   java.time.Instant revokedAt, String revokeReason) { }
     public record RevokeSessionsResponse(int revokedCount) { }

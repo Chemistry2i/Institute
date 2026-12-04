@@ -38,16 +38,21 @@ public class StaffController {
     @GetMapping
     @PreAuthorize("hasAuthority('staff:read')")
     public Page<StaffDtos.Response> search(@RequestParam(required = false) String query,
+                                            @RequestParam(required = false) UUID academicUnitId,
+                                            @RequestParam(required = false) String employmentType,
+                                            @RequestParam(required = false) com.server.TIMS.identity.domain.StaffEmploymentStatus employmentStatus,
+                                            @RequestParam(required = false) String roleName,
                                             @RequestParam(defaultValue = "0") int page,
                                             @RequestParam(defaultValue = "25") int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
         }
-        return staffService.search(query, PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "firstName")));
+        return staffService.search(query, academicUnitId, employmentType, employmentStatus, roleName,
+            PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "firstName")));
     }
 
     @GetMapping("/available-roles")
-    @PreAuthorize("hasAuthority('staff:write')")
+    @PreAuthorize("hasAnyAuthority('staff:read', 'staff:write')")
     public List<StaffDtos.AccessRoleOption> availableRoles() {
         return staffService.availableRoles();
     }
@@ -85,8 +90,13 @@ public class StaffController {
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
     @PreAuthorize("hasAuthority('staff:read')")
-    public ResponseEntity<byte[]> exportCsv() {
-        byte[] content = staffService.exportCsv().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    public ResponseEntity<byte[]> exportCsv(@RequestParam(required = false) String query,
+                                            @RequestParam(required = false) UUID academicUnitId,
+                                            @RequestParam(required = false) String employmentType,
+                                            @RequestParam(required = false) com.server.TIMS.identity.domain.StaffEmploymentStatus employmentStatus,
+                                            @RequestParam(required = false) String roleName) {
+        byte[] content = staffService.exportCsv(query, academicUnitId, employmentType, employmentStatus, roleName)
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         return ResponseEntity.ok()
             .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"staff-directory.csv\"")

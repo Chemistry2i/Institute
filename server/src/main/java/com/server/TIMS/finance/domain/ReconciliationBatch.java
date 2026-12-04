@@ -12,5 +12,5 @@ public class ReconciliationBatch extends InstitutionScopedEntity {
  @Column(name="created_at",nullable=false) private LocalDateTime createdAt=LocalDateTime.now();
  protected ReconciliationBatch(){}
  public ReconciliationBatch(String key,String hash,String currency){this.idempotencyKey=key;this.payloadHash=hash;this.currency=currency;}
- public String getIdempotencyKey(){return idempotencyKey;} public String getPayloadHash(){return payloadHash;} public String getCurrency(){return currency;}
+ public String getIdempotencyKey(){return idempotencyKey;} public String getPayloadHash(){return payloadHash;} public String getCurrency(){return currency;} public LocalDateTime getCreatedAt(){return createdAt;}
 }

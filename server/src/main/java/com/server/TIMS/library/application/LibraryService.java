@@ -299,10 +299,12 @@ public class LibraryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<LibraryDtos.ReservationResponse> reservations(Pageable pageable) {
+    public Page<LibraryDtos.ReservationResponse> reservations(LibraryReservationStatus status, Pageable pageable) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        return reservations.findAllByInstitutionIdOrderByRequestedAtDesc(institutionId, pageable)
-            .map(this::toReservationResponse);
+        Page<LibraryReservation> page = status == null
+            ? reservations.findAllByInstitutionIdOrderByRequestedAtDesc(institutionId, pageable)
+            : reservations.findAllByInstitutionIdAndStatusOrderByRequestedAtDesc(institutionId, status, pageable);
+        return page.map(this::toReservationResponse);
     }
 
     @Transactional

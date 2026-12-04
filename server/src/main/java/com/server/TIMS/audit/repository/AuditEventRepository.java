@@ -17,6 +17,21 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
         UUID institutionId, String action, Pageable pageable);
     Page<AuditEvent> findAllByInstitutionIdAndActionInOrderByOccurredAtDesc(
         UUID institutionId, java.util.Collection<String> actions, Pageable pageable);
+
+    @Query("""
+        select event from AuditEvent event
+        where event.institutionId = :institutionId
+          and event.action in :actions
+          and (:fromInstant is null or event.occurredAt >= :fromInstant)
+          and (:toInstant is null or event.occurredAt < :toInstant)
+        order by event.occurredAt desc
+        """)
+    Page<AuditEvent> searchSecurityEvents(
+        @Param("institutionId") UUID institutionId,
+        @Param("actions") java.util.Collection<String> actions,
+        @Param("fromInstant") Instant fromInstant,
+        @Param("toInstant") Instant toInstant,
+        Pageable pageable);
     List<AuditEvent> findAllByInstitutionIdAndResourceAndResourceIdOrderByOccurredAtDesc(
         UUID institutionId, String resource, String resourceId);
     long countByInstitutionIdAndActionAndResourceAndOccurredAtGreaterThanEqualAndOccurredAtLessThan(

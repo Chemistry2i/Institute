@@ -22,6 +22,8 @@ public interface LibraryReservationRepository extends JpaRepository<LibraryReser
         UUID institutionId, UUID catalogueItemId, UUID studentId, java.util.Collection<LibraryReservationStatus> statuses);
     Optional<LibraryReservation> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Page<LibraryReservation> findAllByInstitutionIdOrderByRequestedAtDesc(UUID institutionId, Pageable pageable);
+    Page<LibraryReservation> findAllByInstitutionIdAndStatusOrderByRequestedAtDesc(
+        UUID institutionId, LibraryReservationStatus status, Pageable pageable);
     List<LibraryReservation> findAllByInstitutionIdAndStatus(UUID institutionId, LibraryReservationStatus status);
     List<LibraryReservation> findAllByInstitutionIdAndStatusAndExpiresAtLessThanEqual(
         UUID institutionId, LibraryReservationStatus status, Instant now);

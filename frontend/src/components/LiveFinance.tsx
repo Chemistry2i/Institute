@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
-import { CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
-import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInvoice, type ApiPayment, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
+import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { EntitySearchSelect, StudentSearchSelect as BaseStudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 
@@ -51,9 +52,55 @@ export function LiveFinance({ path }: { path: string }) {
   const [reconciliationRows,setReconciliationRows]=useState<number[]>([0])
   const [nextReconciliationRow,setNextReconciliationRow]=useState(1)
   const [batch,setBatch]=useState<ApiReconciliationBatch|null>(null)
+  const [allPayments,setAllPayments]=useState<ApiPayment[]>([])
+  const [allAllocations,setAllAllocations]=useState<ApiPaymentAllocation[]>([])
+  const [reconciliationBatches,setReconciliationBatches]=useState<ApiReconciliationBatch[]>([])
   const [refundDecisionNote,setRefundDecisionNote]=useState('')
   const [adjustmentDecisionNote,setAdjustmentDecisionNote]=useState('')
   const [dialog,setDialog]=useState<'schedule'|'invoice'|'payment'|'allocate'|'import'|'refund'|'adjustment'|null>(null)
+  const [scheduleQuery,setScheduleQuery]=useState('')
+  const [scheduleCurrency,setScheduleCurrency]=useState('')
+  const [schedulePage,setSchedulePage]=useState(0)
+  const [schedulePageSize,setSchedulePageSize]=useState(10)
+  const [paymentQuery,setPaymentQuery]=useState('')
+  const [paymentCurrency,setPaymentCurrency]=useState('')
+  const [paymentState,setPaymentState]=useState<'ALL'|'UNAPPLIED'|'APPLIED'|'REVERSED'>('ALL')
+  const [paymentFrom,setPaymentFrom]=useState('')
+  const [paymentTo,setPaymentTo]=useState('')
+  const [paymentSortKey,setPaymentSortKey]=useState<'paymentReference'|'receivedAt'|'amount'|'unappliedAmount'>('receivedAt')
+  const [paymentSortDir,setPaymentSortDir]=useState<TableSortDirection>('descending')
+  const [paymentPage,setPaymentPage]=useState(0)
+  const [paymentPageSize,setPaymentPageSize]=useState(10)
+  const [allocQuery,setAllocQuery]=useState('')
+  const [allocFrom,setAllocFrom]=useState('')
+  const [allocTo,setAllocTo]=useState('')
+  const [allocPage,setAllocPage]=useState(0)
+  const [allocPageSize,setAllocPageSize]=useState(10)
+  const [reconQuery,setReconQuery]=useState('')
+  const [reconStatus,setReconStatus]=useState<'ALL'|'MATCHED'|'UNAPPLIED'|'UNMATCHED'>('ALL')
+  const [reconCurrency,setReconCurrency]=useState('')
+  const [reconFrom,setReconFrom]=useState('')
+  const [reconTo,setReconTo]=useState('')
+  const [reconPage,setReconPage]=useState(0)
+  const [reconPageSize,setReconPageSize]=useState(10)
+  const [refundQuery,setRefundQuery]=useState('')
+  const [refundStatus,setRefundStatus]=useState<'ALL'|'PENDING'|'APPROVED'|'REJECTED'>('ALL')
+  const [refundCurrency,setRefundCurrency]=useState('')
+  const [refundFrom,setRefundFrom]=useState('')
+  const [refundTo,setRefundTo]=useState('')
+  const [refundSortKey,setRefundSortKey]=useState<'studentId'|'amount'|'status'|'reviewedAt'>('status')
+  const [refundSortDir,setRefundSortDir]=useState<TableSortDirection>('ascending')
+  const [refundPage,setRefundPage]=useState(0)
+  const [refundPageSize,setRefundPageSize]=useState(10)
+  const [adjQuery,setAdjQuery]=useState('')
+  const [adjStatus,setAdjStatus]=useState<'ALL'|'PENDING'|'APPROVED'|'REJECTED'>('ALL')
+  const [adjCurrency,setAdjCurrency]=useState('')
+  const [adjFrom,setAdjFrom]=useState('')
+  const [adjTo,setAdjTo]=useState('')
+  const [adjSortKey,setAdjSortKey]=useState<'studentId'|'amount'|'status'|'reviewedAt'>('status')
+  const [adjSortDir,setAdjSortDir]=useState<TableSortDirection>('ascending')
+  const [adjPage,setAdjPage]=useState(0)
+  const [adjPageSize,setAdjPageSize]=useState(10)
 
   useEffect(()=>{
     let active=true
@@ -73,8 +120,18 @@ export function LiveFinance({ path }: { path: string }) {
           const [refundRows,adjustmentRows]=await Promise.all([admissionsApi.financeRefunds(),admissionsApi.financeAdjustments()])
           if(active){setRefunds(refundRows);setAdjustments(adjustmentRows)}
         }else if(path==='/finance/accounts'||path==='/finance/reconciliation'){
-          const invoiceRows=await admissionsApi.financeInvoices()
-          if(active)setInvoices(invoiceRows)
+          const [invoiceRows,paymentRows,allocationRows,batchRows]=await Promise.all([
+            admissionsApi.financeInvoices(),
+            path==='/finance/reconciliation'?admissionsApi.financeAllPayments():Promise.resolve([]),
+            path==='/finance/reconciliation'?admissionsApi.financeAllocations():Promise.resolve([]),
+            path==='/finance/reconciliation'?admissionsApi.financeReconciliationBatches():Promise.resolve([]),
+          ])
+          if(active){
+            setInvoices(invoiceRows)
+            setAllPayments(paymentRows)
+            setAllAllocations(allocationRows)
+            setReconciliationBatches(batchRows)
+          }
         }
       }catch(reason){if(active)setError(reason instanceof Error?reason.message:'Finance records could not be loaded')}
       finally{if(active)setLoading(false)}
@@ -170,6 +227,94 @@ export function LiveFinance({ path }: { path: string }) {
   }
 
   if(error)return <ErrorState title="Finance data unavailable" description={error} onRetry={refresh}/>
+  const scheduleCurrencies=[...new Set(schedules.map(row=>row.currency))].sort()
+  const filteredSchedules=schedules.filter(row=>
+    (!scheduleQuery.trim()||`${row.name} ${row.code}`.toLowerCase().includes(scheduleQuery.trim().toLowerCase()))&&
+    (!scheduleCurrency||row.currency===scheduleCurrency))
+  const visibleSchedules=filteredSchedules.slice(schedulePage*schedulePageSize,(schedulePage+1)*schedulePageSize)
+
+  const paymentCurrencies=[...new Set(allPayments.map(row=>row.currency))].sort()
+  const filteredPayments=allPayments.filter(row=>{
+    if(paymentQuery.trim()&&!`${row.paymentReference} ${row.studentId} ${row.paymentMethod} ${row.currency}`.toLowerCase().includes(paymentQuery.trim().toLowerCase()))return false
+    if(paymentCurrency&&row.currency!==paymentCurrency)return false
+    if(paymentState==='UNAPPLIED'&&(row.reversed||row.unappliedAmount<=0))return false
+    if(paymentState==='APPLIED'&&(row.reversed||row.unappliedAmount>0))return false
+    if(paymentState==='REVERSED'&&!row.reversed)return false
+    const day=row.receivedAt.slice(0,10)
+    if(paymentFrom&&day<paymentFrom)return false
+    if(paymentTo&&day>paymentTo)return false
+    return true
+  })
+  const sortedPayments=sortTableRows(filteredPayments,row=>row[paymentSortKey],paymentSortDir)
+  const visiblePayments=sortedPayments.slice(paymentPage*paymentPageSize,(paymentPage+1)*paymentPageSize)
+  const togglePaymentSort=(key:string)=>{
+    const next=key as typeof paymentSortKey
+    if(paymentSortKey===next)setPaymentSortDir(current=>current==='ascending'?'descending':'ascending')
+    else{setPaymentSortKey(next);setPaymentSortDir('ascending')}
+    setPaymentPage(0)
+  }
+
+  const filteredAllocations=allAllocations.filter(row=>{
+    if(allocQuery.trim()&&!`${row.paymentId} ${row.invoiceId}`.toLowerCase().includes(allocQuery.trim().toLowerCase()))return false
+    const day=row.allocatedAt.slice(0,10)
+    if(allocFrom&&day<allocFrom)return false
+    if(allocTo&&day>allocTo)return false
+    return true
+  })
+  const visibleAllocations=filteredAllocations.slice(allocPage*allocPageSize,(allocPage+1)*allocPageSize)
+
+  const reconRows=batch?[batch]:reconciliationBatches
+  const reconItems=reconRows.flatMap(b=>b.items.map(item=>({...item,batchKey:b.idempotencyKey,currency:b.currency,createdAt:b.createdAt??''})))
+  const reconCurrencies=[...new Set(reconItems.map(item=>item.currency))].sort()
+  const filteredReconItems=reconItems.filter(item=>{
+    if(reconQuery.trim()&&!`${item.externalReference} ${item.batchKey} ${item.studentId??''} ${item.invoiceNumber??''} ${item.message??''}`.toLowerCase().includes(reconQuery.trim().toLowerCase()))return false
+    if(reconStatus!=='ALL'&&item.status!==reconStatus)return false
+    if(reconCurrency&&item.currency!==reconCurrency)return false
+    const day=item.createdAt.slice(0,10)
+    if(reconFrom&&(!day||day<reconFrom))return false
+    if(reconTo&&(!day||day>reconTo))return false
+    return true
+  })
+  const visibleReconItems=filteredReconItems.slice(reconPage*reconPageSize,(reconPage+1)*reconPageSize)
+
+  const refundCurrencies=[...new Set(refunds.map(row=>row.currency))].sort()
+  const filteredRefunds=refunds.filter(row=>{
+    if(refundQuery.trim()&&!`${row.studentId} ${row.reason} ${row.decisionNote??''}`.toLowerCase().includes(refundQuery.trim().toLowerCase()))return false
+    if(refundStatus!=='ALL'&&row.status!==refundStatus)return false
+    if(refundCurrency&&row.currency!==refundCurrency)return false
+    const day=(row.reviewedAt??'').slice(0,10)
+    if(refundFrom&&(!day||day<refundFrom))return false
+    if(refundTo&&(!day||day>refundTo))return false
+    return true
+  })
+  const sortedRefunds=sortTableRows(filteredRefunds,row=>refundSortKey==='amount'?row.amount:(row[refundSortKey]??''),refundSortDir)
+  const visibleRefunds=sortedRefunds.slice(refundPage*refundPageSize,(refundPage+1)*refundPageSize)
+  const toggleRefundSort=(key:string)=>{
+    const next=key as typeof refundSortKey
+    if(refundSortKey===next)setRefundSortDir(current=>current==='ascending'?'descending':'ascending')
+    else{setRefundSortKey(next);setRefundSortDir('ascending')}
+    setRefundPage(0)
+  }
+
+  const adjCurrencies=[...new Set(adjustments.map(row=>row.currency))].sort()
+  const filteredAdjustments=adjustments.filter(row=>{
+    if(adjQuery.trim()&&!`${row.studentId} ${row.type} ${row.reason} ${row.decisionNote??''}`.toLowerCase().includes(adjQuery.trim().toLowerCase()))return false
+    if(adjStatus!=='ALL'&&row.status!==adjStatus)return false
+    if(adjCurrency&&row.currency!==adjCurrency)return false
+    const day=(row.reviewedAt??'').slice(0,10)
+    if(adjFrom&&(!day||day<adjFrom))return false
+    if(adjTo&&(!day||day>adjTo))return false
+    return true
+  })
+  const sortedAdjustments=sortTableRows(filteredAdjustments,row=>adjSortKey==='amount'?row.amount:(row[adjSortKey]??''),adjSortDir)
+  const visibleAdjustments=sortedAdjustments.slice(adjPage*adjPageSize,(adjPage+1)*adjPageSize)
+  const toggleAdjSort=(key:string)=>{
+    const next=key as typeof adjSortKey
+    if(adjSortKey===next)setAdjSortDir(current=>current==='ascending'?'descending':'ascending')
+    else{setAdjSortKey(next);setAdjSortDir('ascending')}
+    setAdjPage(0)
+  }
+
   return <section className="live-academic-page">
     <header className="live-module-heading live-module-heading-actions-only"><Button variant="outline" onClick={refresh}>Refresh</Button></header>
     {loading?(path==='/finance'?<OverviewSkeleton label="Loading finance overview"/>:<TableSkeleton rows={5} columns={5} label="Loading finance records"/>):
@@ -191,7 +336,14 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Due date</span><input name="dueOn" type="date" required/></label>
           </div></form>
         </ModalShell>}
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Fee schedules</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Schedule</th><th>Period</th><th>Currency</th><th>Items</th><th>Total</th></tr></thead><tbody>{schedules.length===0?<TableEmptyRow colSpan={5} message="No fee schedules configured."/>:schedules.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.academicPeriodId}</td><td>{row.currency}</td><td>{row.items.length}</td><td>{row.items.reduce((sum,item)=>sum+item.amount,0).toLocaleString()}</td></tr>)}</tbody></table></div></Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Fee schedules</strong><small>{filteredSchedules.length} matching · {schedules.length} total</small></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search schedules</span><input type="search" value={scheduleQuery} onChange={event=>{setScheduleQuery(event.target.value);setSchedulePage(0)}} placeholder="Code or name"/></label>
+            <label className="live-field"><span>Currency</span><select value={scheduleCurrency} onChange={event=>{setScheduleCurrency(event.target.value);setSchedulePage(0)}}><option value="">All currencies</option>{scheduleCurrencies.map(currency=><option key={currency} value={currency}>{currency}</option>)}</select></label>
+          </div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Schedule</th><th>Period</th><th>Currency</th><th>Items</th><th>Total</th></tr></thead><tbody>{schedules.length===0?<TableEmptyRow colSpan={5} message="No fee schedules configured."/>:visibleSchedules.length===0?<TableEmptyRow colSpan={5} message="No schedules match these filters." actionLabel="Clear filters" onAction={()=>{setScheduleQuery('');setScheduleCurrency('');setSchedulePage(0)}}/>:visibleSchedules.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.academicPeriodId}</td><td>{row.currency}</td><td>{row.items.length}</td><td>{row.items.reduce((sum,item)=>sum+item.amount,0).toLocaleString()}</td></tr>)}</tbody></table></div>
+          {filteredSchedules.length>0&&<TablePagination page={schedulePage} pageSize={schedulePageSize} total={filteredSchedules.length} pageSizeOptions={[10,25,50]} onPageChange={setSchedulePage} onPageSizeChange={size=>{setSchedulePageSize(size);setSchedulePage(0)}} label="Fee schedule pages"/>}
+        </Card>
         <InvoiceTable invoices={invoices} onPost={postInvoice}/>
       </>:
       path==='/finance/reconciliation'?<>
@@ -229,7 +381,37 @@ export function LiveFinance({ path }: { path: string }) {
         </div>
         <div className="settings-actions"><Button type="button" variant="outline" onClick={()=>{setReconciliationRows(rows=>[...rows,nextReconciliationRow]);setNextReconciliationRow(value=>value+1)}}>Add transaction</Button></div></form>
         </ModalShell>}
-        {batch&&<Card className="live-table-card"><div className="live-form-heading"><strong>Import {batch.idempotencyKey}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{batch.items.length ? batch.items.map(row=><tr key={row.externalReference}><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {batch.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message}</td></tr>) : <TableEmptyRow colSpan={5} message="No transactions in this import batch." />}</tbody></table></div></Card>}
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Payment receipts</strong><small>{sortedPayments.length} matching · {allPayments.length} total</small><Button type="button" size="sm" variant="outline" disabled={sortedPayments.length===0} onClick={()=>{downloadCsv('finance-payments.csv',['Reference','Student','Method','Amount','Unapplied','Currency','Status','Received'],sortedPayments.map(row=>[row.paymentReference,row.studentId,row.paymentMethod,row.amount,row.unappliedAmount,row.currency,row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED',row.receivedAt]));toast.success(`${sortedPayments.length} matching payments exported.`)}}><Download size={14}/>Export matching CSV ({sortedPayments.length})</Button></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search payments</span><input type="search" value={paymentQuery} onChange={event=>{setPaymentQuery(event.target.value);setPaymentPage(0)}} placeholder="Reference, student ID, or method"/></label>
+            <label className="live-field"><span>Status</span><select value={paymentState} onChange={event=>{setPaymentState(event.target.value as typeof paymentState);setPaymentPage(0)}}><option value="ALL">All states</option><option value="UNAPPLIED">Unapplied</option><option value="APPLIED">Fully applied</option><option value="REVERSED">Reversed</option></select></label>
+            <label className="live-field"><span>Currency</span><select value={paymentCurrency} onChange={event=>{setPaymentCurrency(event.target.value);setPaymentPage(0)}}><option value="">All currencies</option>{paymentCurrencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+            <label className="live-field"><span>Received from</span><input type="date" value={paymentFrom} onChange={event=>{setPaymentFrom(event.target.value);setPaymentPage(0)}}/></label>
+            <label className="live-field"><span>Received to</span><input type="date" value={paymentTo} onChange={event=>{setPaymentTo(event.target.value);setPaymentPage(0)}}/></label>
+          </div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Reference" sortKey="paymentReference" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Student</th><th>Method</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><SortableTableHeader label="Unapplied" sortKey="unappliedAmount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Status</th><SortableTableHeader label="Received" sortKey="receivedAt" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/></tr></thead><tbody>{allPayments.length===0?<TableEmptyRow colSpan={7} message="No payment receipts recorded."/>:visiblePayments.length===0?<TableEmptyRow colSpan={7} message="No payments match these filters." actionLabel="Clear filters" onAction={()=>{setPaymentQuery('');setPaymentState('ALL');setPaymentCurrency('');setPaymentFrom('');setPaymentTo('');setPaymentPage(0)}}/>:visiblePayments.map(row=><tr key={row.id}><td>{row.paymentReference}</td><td>{row.studentId}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td><Badge tone={row.reversed?'danger':row.unappliedAmount>0?'warning':'success'}>{row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED'}</Badge></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td></tr>)}</tbody></table></div>
+          {sortedPayments.length>0&&<TablePagination page={paymentPage} pageSize={paymentPageSize} total={sortedPayments.length} pageSizeOptions={[10,25,50,100]} onPageChange={setPaymentPage} onPageSizeChange={size=>{setPaymentPageSize(size);setPaymentPage(0)}} label="Payment receipts pages"/>}
+        </Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Payment allocations</strong><small>{filteredAllocations.length} matching · {allAllocations.length} total</small></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search allocations</span><input type="search" value={allocQuery} onChange={event=>{setAllocQuery(event.target.value);setAllocPage(0)}} placeholder="Payment ID or invoice ID"/></label>
+            <label className="live-field"><span>From</span><input type="date" value={allocFrom} onChange={event=>{setAllocFrom(event.target.value);setAllocPage(0)}}/></label>
+            <label className="live-field"><span>To</span><input type="date" value={allocTo} onChange={event=>{setAllocTo(event.target.value);setAllocPage(0)}}/></label>
+          </div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Payment</th><th>Invoice</th><th>Amount</th><th>Allocated</th></tr></thead><tbody>{allAllocations.length===0?<TableEmptyRow colSpan={4} message="No payment allocations recorded."/>:visibleAllocations.length===0?<TableEmptyRow colSpan={4} message="No allocations match these filters." actionLabel="Clear filters" onAction={()=>{setAllocQuery('');setAllocFrom('');setAllocTo('');setAllocPage(0)}}/>:visibleAllocations.map(row=><tr key={row.id}><td>{row.paymentId}</td><td>{row.invoiceId}</td><td>{row.amount.toLocaleString()}</td><td>{new Date(row.allocatedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
+          {filteredAllocations.length>0&&<TablePagination page={allocPage} pageSize={allocPageSize} total={filteredAllocations.length} pageSizeOptions={[10,25,50]} onPageChange={setAllocPage} onPageSizeChange={size=>{setAllocPageSize(size);setAllocPage(0)}} label="Allocation pages"/>}
+        </Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Reconciliation imports</strong><small>{filteredReconItems.length} matching · {reconItems.length} total across {reconRows.length} batch(es)</small><Button type="button" size="sm" variant="outline" disabled={filteredReconItems.length===0} onClick={()=>{downloadCsv('finance-reconciliation.csv',['Batch','Reference','Student','Invoice','Amount','Currency','Status','Note'],filteredReconItems.map(row=>[row.batchKey,row.externalReference,row.studentId??'',row.invoiceNumber??'',row.amount,row.currency,row.status,row.message??'']));toast.success(`${filteredReconItems.length} reconciliation rows exported.`)}}><Download size={14}/>Export matching CSV ({filteredReconItems.length})</Button></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search reconciliation</span><input type="search" value={reconQuery} onChange={event=>{setReconQuery(event.target.value);setReconPage(0)}} placeholder="Reference, batch, student, or invoice"/></label>
+            <label className="live-field"><span>Status</span><select value={reconStatus} onChange={event=>{setReconStatus(event.target.value as typeof reconStatus);setReconPage(0)}}><option value="ALL">All statuses</option><option value="MATCHED">Matched</option><option value="UNAPPLIED">Unapplied</option><option value="UNMATCHED">Unmatched</option></select></label>
+            <label className="live-field"><span>Currency</span><select value={reconCurrency} onChange={event=>{setReconCurrency(event.target.value);setReconPage(0)}}><option value="">All currencies</option>{reconCurrencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+            <label className="live-field"><span>From</span><input type="date" value={reconFrom} onChange={event=>{setReconFrom(event.target.value);setReconPage(0)}}/></label>
+            <label className="live-field"><span>To</span><input type="date" value={reconTo} onChange={event=>{setReconTo(event.target.value);setReconPage(0)}}/></label>
+          </div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Batch</th><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{reconItems.length===0?<TableEmptyRow colSpan={6} message="No reconciliation transactions imported yet." />:visibleReconItems.length===0?<TableEmptyRow colSpan={6} message="No reconciliation items match these filters." actionLabel="Clear filters" onAction={()=>{setReconQuery('');setReconStatus('ALL');setReconCurrency('');setReconFrom('');setReconTo('');setReconPage(0)}}/>:visibleReconItems.map((row,idx)=><tr key={`${row.batchKey}-${row.externalReference}-${idx}`}><td>{row.batchKey}</td><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {row.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message??'—'}</td></tr>)}</tbody></table></div>
+          {filteredReconItems.length>0&&<TablePagination page={reconPage} pageSize={reconPageSize} total={filteredReconItems.length} pageSizeOptions={[10,25,50]} onPageChange={setReconPage} onPageSizeChange={size=>{setReconPageSize(size);setReconPage(0)}} label="Reconciliation item pages"/>}
+        </Card>
       </>:
       path==='/finance/accounts'?<>
         <Card className="live-form-card"><form onSubmit={loadStatement}><div className="live-form-heading"><strong>Load student account</strong></div><div className="live-form-grid"><StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label></div><Button type="submit">Load statement</Button></form></Card>
@@ -252,15 +434,71 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Reason</span><input name="reason" required maxLength={500}/></label>
           </div></form>
         </ModalShell>}
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Refund decisions</strong></div><label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Amount</th><th>Request</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:refunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: debit posted to student ledger.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong></div><label className="live-field decision-reason-form"><span>Adjustment decision reason (required)</span><textarea value={adjustmentDecisionNote} onChange={event=>setAdjustmentDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Type</th><th>Amount</th><th>Request</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments."/>:adjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: adjustment ledger entry posted.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideAdjustment(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideAdjustment(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Refund decisions</strong><small>{sortedRefunds.length} matching · {refunds.length} total ({refunds.filter(r=>r.status==='PENDING').length} pending)</small></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search refunds</span><input type="search" value={refundQuery} onChange={event=>{setRefundQuery(event.target.value);setRefundPage(0)}} placeholder="Student ID, reason, or note"/></label>
+            <label className="live-field"><span>Status</span><select value={refundStatus} onChange={event=>{setRefundStatus(event.target.value as typeof refundStatus);setRefundPage(0)}}><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+            <label className="live-field"><span>Currency</span><select value={refundCurrency} onChange={event=>{setRefundCurrency(event.target.value);setRefundPage(0)}}><option value="">All currencies</option>{refundCurrencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+            <label className="live-field"><span>Reviewed from</span><input type="date" value={refundFrom} onChange={event=>{setRefundFrom(event.target.value);setRefundPage(0)}}/></label>
+            <label className="live-field"><span>Reviewed to</span><input type="date" value={refundTo} onChange={event=>{setRefundTo(event.target.value);setRefundPage(0)}}/></label>
+          </div>
+          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: debit posted to student ledger.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
+          {sortedRefunds.length>0&&<TablePagination page={refundPage} pageSize={refundPageSize} total={sortedRefunds.length} pageSizeOptions={[10,25,50]} onPageChange={setRefundPage} onPageSizeChange={size=>{setRefundPageSize(size);setRefundPage(0)}} label="Refund request pages"/>}
+        </Card>
+        <Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong><small>{sortedAdjustments.length} matching · {adjustments.length} total ({adjustments.filter(a=>a.status==='PENDING').length} pending)</small></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search adjustments</span><input type="search" value={adjQuery} onChange={event=>{setAdjQuery(event.target.value);setAdjPage(0)}} placeholder="Student ID, type, reason, or note"/></label>
+            <label className="live-field"><span>Status</span><select value={adjStatus} onChange={event=>{setAdjStatus(event.target.value as typeof adjStatus);setAdjPage(0)}}><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+            <label className="live-field"><span>Currency</span><select value={adjCurrency} onChange={event=>{setAdjCurrency(event.target.value);setAdjPage(0)}}><option value="">All currencies</option>{adjCurrencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+            <label className="live-field"><span>Reviewed from</span><input type="date" value={adjFrom} onChange={event=>{setAdjFrom(event.target.value);setAdjPage(0)}}/></label>
+            <label className="live-field"><span>Reviewed to</span><input type="date" value={adjTo} onChange={event=>{setAdjTo(event.target.value);setAdjPage(0)}}/></label>
+          </div>
+          <label className="live-field decision-reason-form"><span>Adjustment decision reason (required)</span><textarea value={adjustmentDecisionNote} onChange={event=>setAdjustmentDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Type</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments."/>:visibleAdjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments match these filters." actionLabel="Clear filters" onAction={()=>{setAdjQuery('');setAdjStatus('ALL');setAdjCurrency('');setAdjFrom('');setAdjTo('');setAdjPage(0)}}/>:visibleAdjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: adjustment ledger entry posted.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideAdjustment(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideAdjustment(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
+          {sortedAdjustments.length>0&&<TablePagination page={adjPage} pageSize={adjPageSize} total={sortedAdjustments.length} pageSizeOptions={[10,25,50]} onPageChange={setAdjPage} onPageSizeChange={size=>{setAdjPageSize(size);setAdjPage(0)}} label="Adjustment request pages"/>}
+        </Card>
       </>:
       <FinanceOverview invoices={invoices} refunds={refunds}/>}
   </section>
 }
 
 function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string)=>void}){
-  return <Card className="live-table-card"><div className="live-form-heading"><strong>Invoices</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Invoice</th><th>Student</th><th>Total</th><th>Outstanding</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>{invoices.length===0?<TableEmptyRow colSpan={7} message="No invoices created."/>:invoices.map(row=><tr key={row.id}><td>{row.invoiceNumber}</td><td>{row.studentId}</td><td>{row.totalAmount.toLocaleString()} {row.currency}</td><td>{row.outstanding.toLocaleString()} {row.currency}</td><td>{row.dueOn}</td><td><Badge tone={row.status==='POSTED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" onClick={()=>onPost(row.id)}>Post</Button>}</td></tr>)}</tbody></table></div></Card>
+  const [query,setQuery]=useState('')
+  const [status,setStatus]=useState<'ALL'|'DRAFT'|'POSTED'|'VOID'>('ALL')
+  const [currency,setCurrency]=useState('')
+  const [dueFrom,setDueFrom]=useState('')
+  const [dueTo,setDueTo]=useState('')
+  const [sortKey,setSortKey]=useState<'invoiceNumber'|'totalAmount'|'outstanding'|'dueOn'|'status'>('dueOn')
+  const [sortDir,setSortDir]=useState<TableSortDirection>('descending')
+  const [page,setPage]=useState(0)
+  const [pageSize,setPageSize]=useState(10)
+  const currencies=[...new Set(invoices.map(row=>row.currency))].sort()
+  const filtered=invoices.filter(row=>{
+    if(query.trim()&&!`${row.invoiceNumber} ${row.studentId} ${row.currency} ${row.status}`.toLowerCase().includes(query.trim().toLowerCase()))return false
+    if(status!=='ALL'&&row.status!==status)return false
+    if(currency&&row.currency!==currency)return false
+    if(dueFrom&&row.dueOn<dueFrom)return false
+    if(dueTo&&row.dueOn>dueTo)return false
+    return true
+  })
+  const sorted=sortTableRows(filtered,row=>row[sortKey],sortDir)
+  const visible=sorted.slice(page*pageSize,(page+1)*pageSize)
+  const toggleSort=(key:string)=>{
+    const next=key as typeof sortKey
+    if(sortKey===next)setSortDir(current=>current==='ascending'?'descending':'ascending')
+    else{setSortKey(next);setSortDir('ascending')}
+    setPage(0)
+  }
+  return <Card className="live-table-card"><div className="live-form-heading"><strong>Invoices</strong><small>{sorted.length} matching · {invoices.length} total</small><Button type="button" size="sm" variant="outline" disabled={sorted.length===0} onClick={()=>{downloadCsv('finance-invoices.csv',['Invoice','Student','Total','Outstanding','Currency','Due','Status'],sorted.map(row=>[row.invoiceNumber,row.studentId,row.totalAmount,row.outstanding,row.currency,row.dueOn,row.status]));toast.success(`${sorted.length} matching invoices exported.`)}}><Download size={14}/>Export matching CSV ({sorted.length})</Button></div>
+    <div className="live-form-grid academic-list-filters">
+      <label className="live-field"><span>Search invoices</span><input type="search" value={query} onChange={event=>{setQuery(event.target.value);setPage(0)}} placeholder="Invoice number or student ID"/></label>
+      <label className="live-field"><span>Status</span><select value={status} onChange={event=>{setStatus(event.target.value as typeof status);setPage(0)}}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="POSTED">Posted</option><option value="VOID">Void</option></select></label>
+      <label className="live-field"><span>Currency</span><select value={currency} onChange={event=>{setCurrency(event.target.value);setPage(0)}}><option value="">All currencies</option>{currencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+      <label className="live-field"><span>Due from</span><input type="date" value={dueFrom} onChange={event=>{setDueFrom(event.target.value);setPage(0)}}/></label>
+      <label className="live-field"><span>Due to</span><input type="date" value={dueTo} onChange={event=>{setDueTo(event.target.value);setPage(0)}}/></label>
+    </div>
+    <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Invoice" sortKey="invoiceNumber" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><th>Student</th><SortableTableHeader label="Total" sortKey="totalAmount" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Outstanding" sortKey="outstanding" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><th>Action</th></tr></thead><tbody>{invoices.length===0?<TableEmptyRow colSpan={7} message="No invoices created."/>:visible.length===0?<TableEmptyRow colSpan={7} message="No invoices match these filters." actionLabel="Clear filters" onAction={()=>{setQuery('');setStatus('ALL');setCurrency('');setDueFrom('');setDueTo('');setPage(0)}}/>:visible.map(row=><tr key={row.id}><td>{row.invoiceNumber}</td><td>{row.studentId}</td><td>{row.totalAmount.toLocaleString()} {row.currency}</td><td>{row.outstanding.toLocaleString()} {row.currency}</td><td>{row.dueOn}</td><td><Badge tone={row.status==='POSTED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" onClick={()=>onPost(row.id)}>Post</Button>}</td></tr>)}</tbody></table></div>
+    {sorted.length>0&&<TablePagination page={page} pageSize={pageSize} total={sorted.length} pageSizeOptions={[10,25,50,100]} onPageChange={setPage} onPageSizeChange={size=>{setPageSize(size);setPage(0)}} label="Invoices pages"/>}
+  </Card>
 }
 
 function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRefund[]}){

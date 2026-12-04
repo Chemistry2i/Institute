@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Download, History, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleApprovalRequest, type ApiRoleTemplate } from '../admissions-api'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TableSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TablePagination, TableSkeleton } from './ui'
 
 const privilegedPermissionCodes = new Set([
   'user:write', 'institution:write', 'finance:approve', 'procurement:approve',
@@ -49,7 +49,14 @@ export function UsersRolesPage() {
   const [selectedPermissionCode, setSelectedPermissionCode] = useState('')
   const [roleQuery, setRoleQuery] = useState('')
   const [userQuery, setUserQuery] = useState('')
+  const [userStatusFilter, setUserStatusFilter] = useState<'' | 'active' | 'inactive'>('')
+  const [userRoleFilter, setUserRoleFilter] = useState('')
   const [userPageNumber, setUserPageNumber] = useState(0)
+  const [userPageSize, setUserPageSize] = useState(25)
+  const [approvalStatusFilter, setApprovalStatusFilter] = useState('PENDING')
+  const [approvalQuery, setApprovalQuery] = useState('')
+  const [approvalPage, setApprovalPage] = useState(0)
+  const [approvalPageSize, setApprovalPageSize] = useState(10)
   const [loading, setLoading] = useState(true)
   const [platformAdmin, setPlatformAdmin] = useState(false)
   const [currentUserId, setCurrentUserId] = useState('')
@@ -125,18 +132,24 @@ export function UsersRolesPage() {
     }
     let active = true
     setApprovalsLoading(true)
-    admissionsApi.pendingRoleAssignmentApprovals()
+    admissionsApi.roleAssignmentApprovals({
+      status: approvalStatusFilter || undefined,
+      query: approvalQuery || undefined,
+    })
       .then((requests) => { if (active) setApprovalRequests(requests) })
       .catch((caught) => { if (active) setHistoryError(errorText(caught, 'Privileged role approvals could not be loaded.')) })
       .finally(() => { if (active) setApprovalsLoading(false) })
     return () => { active = false }
-  }, [platformAdmin, reloadKey])
+  }, [platformAdmin, approvalStatusFilter, approvalQuery, reloadKey])
 
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
       setUsersLoading(true)
-      admissionsApi.identityUsers(userQuery, userPageNumber, 50)
+      admissionsApi.identityUsers(userQuery, userPageNumber, userPageSize, {
+        active: userStatusFilter === '' ? undefined : userStatusFilter === 'active',
+        roleName: userRoleFilter || undefined,
+      })
         .then((page) => {
           if (!active) return
           setUserPage(page)
@@ -462,31 +475,42 @@ export function UsersRolesPage() {
         <div className="table-card-head"><div><h2>Privileged role approvals</h2>
           <p>Independent review by a Super Administrator is required before privileged roles take effect.</p></div>
           <Badge tone={approvalRequests.length ? 'warning' : 'success'}>
-            {approvalsLoading ? 'Loading' : `${approvalRequests.length} pending`}
+            {approvalsLoading ? 'Loading' : `${approvalRequests.length} matching`}
           </Badge></div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search queue</span><input value={approvalQuery} onChange={(event) => { setApprovalQuery(event.target.value); setApprovalPage(0) }} placeholder="Search account, role, or reason" /></label>
+          <label className="live-field"><span>Status</span><select value={approvalStatusFilter} onChange={(event) => { setApprovalStatusFilter(event.target.value); setApprovalPage(0) }}><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="">All requests</option></select></label>
+        </div>
         {historyError && <p role="alert">{historyError}</p>}
         {approvalsLoading ? <TableSkeleton rows={2} columns={5} label="Loading privileged role approvals" /> :
-          approvalRequests.length ? <div className="role-approval-list">{approvalRequests.map((request) => {
-            const selfReview = request.requestedBy === currentUserId || request.accountId === currentUserId
-            return <article className="role-approval-item" key={request.id}>
-              <div><strong>{request.accountName}</strong><small>{request.email}</small></div>
-              <p><strong>Requested roles:</strong> {request.requestedRoleNames.map((name) =>
-                roles.find((role) => role.name === name)?.displayName ?? name).join(', ')}</p>
-              <p><strong>Previous roles:</strong> {request.previousRoleNames.map((name) =>
-                roles.find((role) => role.name === name)?.displayName ?? name).join(', ') || 'No roles'}</p>
-              <p><strong>Requested by:</strong> {request.requesterName} · {dateTime(request.requestedAt)}</p>
-              <p>{request.reason}</p>
-              <label>Decision note<textarea maxLength={500} required value={approvalNotes[request.id] ?? ''}
-                onChange={(event) => setApprovalNotes((current) => ({ ...current, [request.id]: event.target.value }))} /></label>
-              {selfReview && <p role="note">The requester and target account cannot approve this change.</p>}
-              <div className="settings-actions">
-                <Button type="button" variant="outline" disabled={selfReview || !approvalNotes[request.id]?.trim()}
-                  onClick={() => void decideApproval(request, false)}>Reject request</Button>
-                <Button type="button" disabled={selfReview || !approvalNotes[request.id]?.trim()}
-                  onClick={() => void decideApproval(request, true)}>Approve privileged roles</Button>
-              </div>
-            </article>
-          })}</div> : <EmptyNotice>No privileged role assignments are awaiting approval.</EmptyNotice>}
+          approvalRequests.length ? <>
+            <div className="role-approval-list">{approvalRequests.slice(approvalPage * approvalPageSize, approvalPage * approvalPageSize + approvalPageSize).map((request) => {
+              const selfReview = request.requestedBy === currentUserId || request.accountId === currentUserId
+              const isPending = request.status === 'PENDING'
+              return <article className="role-approval-item" key={request.id}>
+                <div><strong>{request.accountName}</strong><small>{request.email}</small> <Badge tone={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}>{request.status}</Badge></div>
+                <p><strong>Requested roles:</strong> {request.requestedRoleNames.map((name) =>
+                  roles.find((role) => role.name === name)?.displayName ?? name).join(', ')}</p>
+                <p><strong>Previous roles:</strong> {request.previousRoleNames.map((name) =>
+                  roles.find((role) => role.name === name)?.displayName ?? name).join(', ') || 'No roles'}</p>
+                <p><strong>Requested by:</strong> {request.requesterName} · {dateTime(request.requestedAt)}</p>
+                <p>{request.reason}</p>
+                {request.decisionNote && <p><strong>Decision note:</strong> {request.decisionNote}</p>}
+                {isPending && <>
+                  <label>Decision note<textarea maxLength={500} required value={approvalNotes[request.id] ?? ''}
+                    onChange={(event) => setApprovalNotes((current) => ({ ...current, [request.id]: event.target.value }))} /></label>
+                  {selfReview && <p role="note">The requester and target account cannot approve this change.</p>}
+                  <div className="settings-actions">
+                    <Button type="button" variant="outline" disabled={selfReview || !approvalNotes[request.id]?.trim()}
+                      onClick={() => void decideApproval(request, false)}>Reject request</Button>
+                    <Button type="button" disabled={selfReview || !approvalNotes[request.id]?.trim()}
+                      onClick={() => void decideApproval(request, true)}>Approve privileged roles</Button>
+                  </div>
+                </>}
+              </article>
+            })}</div>
+            <TablePagination page={approvalPage} pageSize={approvalPageSize} total={approvalRequests.length} pageSizeOptions={[5, 10, 25]} onPageChange={setApprovalPage} onPageSizeChange={(size) => { setApprovalPageSize(size); setApprovalPage(0) }} label="Role approval pages" />
+          </> : <EmptyNotice>No privileged role requests match the current filter.</EmptyNotice>}
       </Card>}
 
       <Card className="user-invite-card">
@@ -514,10 +538,15 @@ export function UsersRolesPage() {
 
       <Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Account role assignments</h2>
-          <p>Preview the current and proposed access before applying an audited change.</p></div>
+          <p>{userPage ? `${userPage.totalElements} matching accounts · ` : ''}Preview the current and proposed access before applying an audited change.</p></div>
           <label className="toolbar-search"><Search size={16} /><input value={userQuery}
             onChange={(event) => { setUserQuery(event.target.value); setUserPageNumber(0) }}
             placeholder="Search accounts" aria-label="Search accounts" /></label>
+        </div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Account status</span><select value={userStatusFilter} onChange={(event) => { setUserStatusFilter(event.target.value as '' | 'active' | 'inactive'); setUserPageNumber(0) }} aria-label="Filter by account status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+          <label className="live-field"><span>Assigned role</span><select value={userRoleFilter} onChange={(event) => { setUserRoleFilter(event.target.value); setUserPageNumber(0) }} aria-label="Filter by assigned role"><option value="">All roles</option>{roles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
+          {(userQuery || userStatusFilter || userRoleFilter) && <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" size="sm" variant="ghost" onClick={() => { setUserQuery(''); setUserStatusFilter(''); setUserRoleFilter(''); setUserPageNumber(0) }}>Clear filters</Button></div>}
         </div>
         {usersLoading ? <TableSkeleton rows={5} columns={4} label="Loading accounts" /> :
           userPage?.content.length ? <div className="table-responsive"><table className="data-table">
@@ -529,14 +558,8 @@ export function UsersRolesPage() {
               <td><Button type="button" size="sm" variant={user.id === selectedUserId ? 'outline' : 'ghost'}
                 onClick={() => setSelectedUserId(user.id)}>{user.id === selectedUserId ? 'Selected' : 'Review access'}</Button></td>
             </tr>)}</tbody>
-          </table></div> : <EmptyNotice>No accounts matched this search.</EmptyNotice>}
-        {userPage && userPage.totalPages > 1 && <div className="table-footer">
-          <span>Page {userPage.number + 1} of {userPage.totalPages} · {userPage.totalElements} accounts</span>
-          <div><Button type="button" size="sm" variant="outline" disabled={userPage.number === 0}
-            onClick={() => setUserPageNumber((page) => Math.max(0, page - 1))}>Previous</Button>
-            <Button type="button" size="sm" variant="outline" disabled={userPage.number + 1 >= userPage.totalPages}
-              onClick={() => setUserPageNumber((page) => page + 1)}>Next</Button></div>
-        </div>}
+          </table></div> : <EmptyNotice>No accounts matched this filter.</EmptyNotice>}
+        {userPage && userPage.totalElements > 0 && <TablePagination page={userPage.number} pageSize={userPageSize} total={userPage.totalElements} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setUserPageNumber} onPageSizeChange={(size) => { setUserPageSize(size); setUserPageNumber(0) }} label="Account role pages" />}
         {selectedUser && <form className="role-assignment-form" onSubmit={(event) => void saveUserRoles(event)}>
           <div className="table-card-head"><div><h3>Proposed access · {selectedUser.firstName} {selectedUser.lastName}</h3>
             <p>{roleDiff.added.length} role(s) added · {roleDiff.removed.length} role(s) removed</p></div>

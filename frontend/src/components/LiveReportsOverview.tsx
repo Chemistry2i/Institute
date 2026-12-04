@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BarChart3, CalendarClock, Download, FileSpreadsheet, FileText, RefreshCw, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
+import { ArrowRight, BarChart3, CalendarClock, Download, FileSpreadsheet, FileText, Play, RefreshCw, RotateCcw, Search, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
@@ -11,7 +11,9 @@ import {
   type ApiInstitutionReport,
   type ApiNotification,
   type ApiOperationalSummary,
+  type ApiPage,
   type ApiReportData,
+  type ApiReportDrilldownRecord,
   type ApiReportFilter,
   type ApiReportFormat,
   type ApiReportFrequency,
@@ -20,7 +22,7 @@ import {
   type ApiReportType,
 } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 
 const reportTypes: Array<{ value: ApiReportType; label: string }> = [
   { value: 'FINANCE', label: 'Finance totals' },
@@ -73,6 +75,19 @@ export function LiveReportsOverview() {
   const [scheduleError, setScheduleError] = useState('')
   const [scheduleLoading, setScheduleLoading] = useState(true)
   const [scheduleSaving, setScheduleSaving] = useState(false)
+  const [scheduleBusyId, setScheduleBusyId] = useState<string | null>(null)
+  const [scheduleSearch, setScheduleSearch] = useState('')
+  const [scheduleStatusFilter, setScheduleStatusFilter] = useState('')
+  const [schedulePage, setSchedulePage] = useState(0)
+  const [schedulePageSize, setSchedulePageSize] = useState(5)
+  const [drilldownOpen, setDrilldownOpen] = useState(false)
+  const [drilldownCategory, setDrilldownCategory] = useState('')
+  const [drilldownQuery, setDrilldownQuery] = useState('')
+  const [drilldownPage, setDrilldownPage] = useState(0)
+  const [drilldownPageSize, setDrilldownPageSize] = useState(25)
+  const [drilldownData, setDrilldownData] = useState<ApiPage<ApiReportDrilldownRecord> | null>(null)
+  const [drilldownLoading, setDrilldownLoading] = useState(false)
+  const [drilldownError, setDrilldownError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -152,6 +167,32 @@ export function LiveReportsOverview() {
       })
     return () => { active = false }
   }, [reportType, appliedFilters, reportReload])
+
+  useEffect(() => {
+    if (!drilldownOpen) return
+    let active = true
+    setDrilldownLoading(true)
+    setDrilldownError('')
+    admissionsApi.reportDrilldown(reportType, appliedFilters, {
+      category: drilldownCategory || undefined,
+      query: drilldownQuery || undefined,
+      page: drilldownPage,
+      size: drilldownPageSize,
+    })
+      .then((result) => {
+        if (active) setDrilldownData(result)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setDrilldownData(null)
+          setDrilldownError(error instanceof Error ? error.message : 'Drill-down records could not be loaded.')
+        }
+      })
+      .finally(() => {
+        if (active) setDrilldownLoading(false)
+      })
+    return () => { active = false }
+  }, [drilldownOpen, reportType, appliedFilters, drilldownCategory, drilldownQuery, drilldownPage, drilldownPageSize, reportReload])
 
   if (!can('reports.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to institutional reports.</p></Card>
 
@@ -328,14 +369,82 @@ export function LiveReportsOverview() {
   }
 
   const cancelReportSchedule = async (id: string) => {
+    setScheduleBusyId(id)
     try {
       const updated = await admissionsApi.cancelReportSchedule(id)
       setSchedules((current) => current.map((item) => item.id === id ? updated : item))
       toast.success('Scheduled report cancelled.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Scheduled report could not be cancelled.')
+    } finally {
+      setScheduleBusyId(null)
     }
   }
+
+  const runReportScheduleNow = async (id: string) => {
+    setScheduleBusyId(id)
+    try {
+      const updated = await admissionsApi.runReportScheduleNow(id)
+      setSchedules((current) => current.map((item) => item.id === id ? updated : item))
+      if (updated.lastError) toast.error(`Delivery failed: ${updated.lastError}`)
+      else toast.success('Scheduled report delivered.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Scheduled report run failed.')
+    } finally {
+      setScheduleBusyId(null)
+    }
+  }
+
+  const resumeReportSchedule = async (id: string) => {
+    setScheduleBusyId(id)
+    try {
+      const updated = await admissionsApi.resumeReportSchedule(id)
+      setSchedules((current) => current.map((item) => item.id === id ? updated : item))
+      toast.success('Scheduled report resumed.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Scheduled report could not be resumed.')
+    } finally {
+      setScheduleBusyId(null)
+    }
+  }
+
+  const openDrilldown = (category = '') => {
+    setDrilldownCategory(category)
+    setDrilldownPage(0)
+    setDrilldownOpen(true)
+  }
+
+  const exportDrilldownCsv = () => {
+    if (!drilldownData?.content.length) return
+    downloadCsv(
+      `${reportFilename()}-drilldown.csv`,
+      ['Category', 'Reference', 'Title', 'Details', 'Amount', 'Date'],
+      drilldownData.content.map((row) => [
+        row.category,
+        row.reference,
+        row.title,
+        row.secondary,
+        row.amount ?? '',
+        row.occurredAt,
+      ]),
+    )
+    toast.success('Drill-down records exported as CSV.')
+  }
+
+  const filteredSchedules = schedules.filter((schedule) => {
+    const q = scheduleSearch.trim().toLowerCase()
+    const typeText = (reportTypes.find((item) => item.value === schedule.reportType)?.label ?? schedule.reportType).toLowerCase()
+    const matchesQuery = !q
+      || typeText.includes(q)
+      || schedule.recipients.some((recipient) => recipient.toLowerCase().includes(q))
+      || (schedule.lastError ?? '').toLowerCase().includes(q)
+    const statusKey = !schedule.active
+      ? (schedule.lastError ? 'PAUSED' : 'CANCELLED')
+      : (schedule.lastError ? 'FAILED' : 'ACTIVE')
+    const matchesStatus = !scheduleStatusFilter || statusKey === scheduleStatusFilter
+    return matchesQuery && matchesStatus
+  })
+  const pagedSchedules = filteredSchedules.slice(schedulePage * schedulePageSize, schedulePage * schedulePageSize + schedulePageSize)
 
   const supportsPeriod = reportType !== 'ADMISSIONS' && reportType !== 'LIBRARY_CLEARANCE'
   const supportsProgramme = ['ACADEMIC_OUTCOMES', 'REGISTRATION', 'ATTENDANCE', 'ADMISSIONS'].includes(reportType)
@@ -349,30 +458,33 @@ export function LiveReportsOverview() {
 
   return <>
     <div className="admissions-page-heading">
-      <div><div className="eyebrow">Live institutional reporting</div><h2>Reports & analytics</h2><p>Explore tenant-scoped finance, academic, registration, attendance, admissions, staffing, and library reports.</p></div>
-      <div className="toolbar-actions"><Badge tone="success">Live data</Badge><Button type="button" variant="outline" disabled={loading || (!admissions && !operations)} onClick={exportSummary}><Download size={14} />Export summary CSV</Button><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={14} />Refresh</Button></div>
+      <div><div className="eyebrow">Live institutional reporting</div><h2>Reports & analytics</h2><p>Tenant-locked to your signed-in institution across finance, academic, registration, attendance, admissions, staffing, and library reports.</p></div>
+      <div className="toolbar-actions"><Badge tone="success">Tenant-locked · Live data</Badge><Button type="button" variant="outline" disabled={loading || (!admissions && !operations)} onClick={exportSummary}><Download size={14} />Export overview CSV</Button><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={14} />Refresh</Button></div>
     </div>
 
     <section className="reports-workspace" aria-label="Institutional reporting">
       <Card className="reports-builder-card">
         <div className="card-header">
-          <div><h2>Build a report</h2><p>Live totals use the current institution’s records and selected filters.</p></div>
-          <Badge tone="info">{reportOptions?.institutionName ?? 'Institution-scoped'}</Badge>
+          <div><h2>Build a report</h2><p>Live totals are locked to {reportOptions?.institutionName ?? 'your current institution'} and cannot be switched to another tenant.</p></div>
+          <Badge tone="info">Tenant-locked: {reportOptions?.institutionName ?? 'Current institution'}</Badge>
         </div>
-        <div className="reports-builder-toolbar">
+          <div className="reports-builder-toolbar">
           <label>Report
             <select value={reportType} onChange={(event) => {
               setReportType(event.target.value as ApiReportType)
               setReportFilters(emptyReportFilters)
               setAppliedFilters(emptyReportFilters)
+              setDrilldownCategory('')
+              setDrilldownPage(0)
             }}>
               {reportTypes.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}
             </select>
           </label>
           <div className="toolbar-actions">
-            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportCsv}><Download size={14} />CSV</Button>
-            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportXlsx}><FileSpreadsheet size={14} />XLSX</Button>
-            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportPdf}><FileText size={14} />PDF</Button>
+            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={() => openDrilldown('')}><Search size={14} />Inspect records</Button>
+            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportCsv} title="Export filtered report as CSV"><Download size={14} />Filtered CSV</Button>
+            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportXlsx} title="Export filtered report as Excel"><FileSpreadsheet size={14} />Filtered XLSX</Button>
+            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportPdf} title="Export filtered report as PDF"><FileText size={14} />Filtered PDF</Button>
             <Button type="button" variant="outline" disabled={reportLoading} onClick={() => setReportReload((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
           </div>
         </div>
@@ -443,14 +555,42 @@ export function LiveReportsOverview() {
           <div className="reports-data-table-wrap">
             <table className="reports-data-table">
               <caption>{reportData.title} — {reportData.institutionName}</caption>
-              <thead><tr><th scope="col">Status / category</th><th scope="col">Records</th>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <th scope="col">{reportType === 'FINANCE' ? `Amount (${reportData.currency})` : 'Workload hours'}</th> : null}</tr></thead>
+              <thead><tr><th scope="col">Status / category</th><th scope="col">Records</th>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <th scope="col">{reportType === 'FINANCE' ? `Amount (${reportData.currency})` : 'Workload hours'}</th> : null}<th scope="col">Drill-down</th></tr></thead>
               <tbody>
-                {reportData.rows.map((row) => <tr key={row.label}><th scope="row">{row.label.replace(/_/g, ' ')}</th><td>{row.count.toLocaleString()}</td>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <td>{row.amount?.toLocaleString() ?? '—'}</td> : null}</tr>)}
-                {!reportData.rows.length && <tr><td colSpan={reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? 3 : 2}><EmptyNotice>No report records match these filters.</EmptyNotice></td></tr>}
+                {reportData.rows.map((row) => <tr key={row.label}><th scope="row">{row.label.replace(/_/g, ' ')}</th><td>{row.count.toLocaleString()}</td>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <td>{row.amount?.toLocaleString() ?? '—'}</td> : null}<td><Button type="button" size="sm" variant="outline" onClick={() => openDrilldown(row.label)}>View {row.count.toLocaleString()}</Button></td></tr>)}
+                {!reportData.rows.length && <tr><td colSpan={reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? 4 : 3}><EmptyNotice>No report records match these filters.</EmptyNotice></td></tr>}
               </tbody>
-              <tfoot><tr><th scope="row">Total source records</th><td>{reportData.sourceCount.toLocaleString()}</td>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <td>{reportData.amountTotal.toLocaleString()}</td> : null}</tr></tfoot>
+              <tfoot><tr><th scope="row">Total source records</th><td>{reportData.sourceCount.toLocaleString()}</td>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <td>{reportData.amountTotal.toLocaleString()}</td> : null}<td><Button type="button" size="sm" variant="ghost" onClick={() => openDrilldown('')}>All records</Button></td></tr></tfoot>
             </table>
           </div>
+          {drilldownOpen && <div className="live-table-card">
+            <div className="table-card-head">
+              <div>
+                <h3>Record-level drill-down {drilldownCategory ? `· ${drilldownCategory.replace(/_/g, ' ')}` : '· All categories'}</h3>
+                <p>{drilldownData ? `${drilldownData.totalElements.toLocaleString()} matching records` : 'Loading matching records…'}</p>
+              </div>
+              <div className="toolbar-actions">
+                {drilldownCategory && <Button type="button" size="sm" variant="ghost" onClick={() => { setDrilldownCategory(''); setDrilldownPage(0) }}>All categories</Button>}
+                <Button type="button" size="sm" variant="outline" disabled={!drilldownData?.content.length} onClick={exportDrilldownCsv}><Download size={13} />Export current page CSV ({drilldownData?.content.length ?? 0})</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setDrilldownOpen(false)}>Close</Button>
+              </div>
+            </div>
+            <div className="live-form-grid academic-list-filters">
+              <label className="live-field"><span>Search records</span><input value={drilldownQuery} onChange={(event) => { setDrilldownQuery(event.target.value); setDrilldownPage(0) }} placeholder="Search reference, title, or details" /></label>
+            </div>
+            {drilldownLoading ? <TableSkeleton rows={4} columns={6} label="Loading drill-down records" /> : drilldownError ? <p className="reports-inline-error" role="alert">{drilldownError}</p> :
+              <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Category</th><th>Reference</th><th>Title</th><th>Details</th><th>Amount / score</th><th>Date</th></tr></thead><tbody>
+                {drilldownData?.content.length ? drilldownData.content.map((record) => <tr key={record.id}>
+                  <td><Badge tone="neutral">{record.category.replace(/_/g, ' ').toLowerCase()}</Badge></td>
+                  <td className="reference-code">{record.reference}</td>
+                  <td>{record.title}</td>
+                  <td>{record.secondary || '—'}</td>
+                  <td>{record.amount != null ? record.amount.toLocaleString() : '—'}</td>
+                  <td>{record.occurredAt || '—'}</td>
+                </tr>) : <TableEmptyRow colSpan={6} message="No records match this drill-down filter." />}
+              </tbody></table></div>}
+            {drilldownData && drilldownData.totalElements > 0 && <TablePagination page={drilldownPage} pageSize={drilldownPageSize} total={drilldownData.totalElements} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setDrilldownPage} onPageSizeChange={(size) => { setDrilldownPageSize(size); setDrilldownPage(0) }} label="Drill-down pages" />}
+          </div>}
         </>}
       </Card>
 
@@ -469,17 +609,31 @@ export function LiveReportsOverview() {
           </form>
         </Card>
         <Card className="reports-schedule-card">
-          <div className="card-header"><div><h2>Scheduled reports</h2><p>{schedules.filter((item) => item.active).length} active · Institution timezone: {reportOptions?.institutionTimezone ?? '—'}</p></div><Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={13} />Refresh</Button></div>
+          <div className="card-header"><div><h2>Scheduled reports</h2><p>{filteredSchedules.length} matching of {schedules.length} schedules ({schedules.filter((item) => item.active).length} active) · Institution timezone: {reportOptions?.institutionTimezone ?? '—'}</p></div><Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={13} />Refresh</Button></div>
+          <div className="live-form-grid academic-list-filters">
+            <label className="live-field"><span>Search schedules</span><input value={scheduleSearch} onChange={(event) => { setScheduleSearch(event.target.value); setSchedulePage(0) }} placeholder="Search report type, recipient, or error" /></label>
+            <label className="live-field"><span>Delivery state</span><select value={scheduleStatusFilter} onChange={(event) => { setScheduleStatusFilter(event.target.value); setSchedulePage(0) }}><option value="">All states</option><option value="ACTIVE">Active</option><option value="FAILED">Active (retrying after error)</option><option value="PAUSED">Paused (error)</option><option value="CANCELLED">Cancelled</option></select></label>
+          </div>
           {scheduleError && <p className="reports-inline-error" role="alert">{scheduleError}</p>}
-          {scheduleLoading ? <OverviewSkeleton label="Loading scheduled reports" /> : schedules.length ? schedules.map((schedule) => <div className="reports-schedule-row" key={schedule.id}>
-            <div><strong>{reportTypes.find((item) => item.value === schedule.reportType)?.label ?? schedule.reportType}</strong>
-              <small>{schedule.frequency.toLowerCase()} · {schedule.format} · {filterDescription(schedule.filters)}</small>
-              <small>{schedule.recipients.join(', ')}</small>
-              <small>Next: {formatScheduleDate(schedule.nextRunAt)} {schedule.lastRunAt ? `· Last sent ${formatScheduleDate(schedule.lastRunAt)}` : ''}</small>
-              {schedule.lastError && <small className="reports-inline-error">{schedule.lastError}</small>}
-            </div>
-            {schedule.active ? <Button type="button" size="sm" variant="outline" onClick={() => void cancelReportSchedule(schedule.id)} aria-label={`Cancel ${schedule.reportType.toLowerCase().replace(/_/g, ' ')} report schedule`}><Trash2 size={13} />Cancel</Button> : <Badge tone={schedule.lastError ? 'warning' : 'neutral'}>{schedule.lastError ? 'Paused' : 'Cancelled'}</Badge>}
-          </div>) : <EmptyNotice>Create a schedule to email a filtered CSV report.</EmptyNotice>}
+          {scheduleLoading ? <OverviewSkeleton label="Loading scheduled reports" /> : pagedSchedules.length ? <>
+            {pagedSchedules.map((schedule) => <div className="reports-schedule-row" key={schedule.id}>
+              <div>
+                <strong>{reportTypes.find((item) => item.value === schedule.reportType)?.label ?? schedule.reportType}</strong>{' '}
+                <Badge tone={!schedule.active ? (schedule.lastError ? 'warning' : 'neutral') : schedule.lastError ? 'danger' : schedule.lastRunAt ? 'success' : 'info'}>
+                  {!schedule.active ? (schedule.lastError ? 'Paused' : 'Cancelled') : schedule.lastError ? 'Retrying' : schedule.lastRunAt ? 'Delivered' : 'Scheduled'}
+                </Badge>
+                <small>{schedule.frequency.toLowerCase()} · {schedule.format} · {filterDescription(schedule.filters)}</small>
+                <small>{schedule.recipients.join(', ')}</small>
+                <small>Next: {formatScheduleDate(schedule.nextRunAt)} {schedule.lastRunAt ? `· Last sent ${formatScheduleDate(schedule.lastRunAt)}` : '· Not yet delivered'}</small>
+                {schedule.lastError && <small className="reports-inline-error">Last error: {schedule.lastError}</small>}
+              </div>
+              <div className="toolbar-actions">
+                <Button type="button" size="sm" variant="outline" disabled={scheduleBusyId === schedule.id} onClick={() => void runReportScheduleNow(schedule.id)}><Play size={13} />{schedule.lastError ? 'Retry now' : 'Run now'}</Button>
+                {schedule.active ? <Button type="button" size="sm" variant="outline" disabled={scheduleBusyId === schedule.id} onClick={() => void cancelReportSchedule(schedule.id)} aria-label={`Cancel ${schedule.reportType.toLowerCase().replace(/_/g, ' ')} report schedule`}><Trash2 size={13} />Cancel</Button> : <Button type="button" size="sm" variant="outline" disabled={scheduleBusyId === schedule.id} onClick={() => void resumeReportSchedule(schedule.id)}><RotateCcw size={13} />Resume</Button>}
+              </div>
+            </div>)}
+            <TablePagination page={schedulePage} pageSize={schedulePageSize} total={filteredSchedules.length} pageSizeOptions={[5, 10, 25]} onPageChange={setSchedulePage} onPageSizeChange={(size) => { setSchedulePageSize(size); setSchedulePage(0) }} label="Scheduled report pages" />
+          </> : <EmptyNotice>{schedules.length ? 'No scheduled reports match the current filter.' : 'Create a schedule to email a filtered CSV or PDF report.'}</EmptyNotice>}
         </Card>
       </div>
     </section>

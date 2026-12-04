@@ -436,7 +436,8 @@ export function ModuleWorkspace({ path }: { path: string }) {
   return <>
     <div className="preview-data-banner" role="note" aria-label="Preview data notice">
       <CircleHelp size={17} aria-hidden="true" />
-      <div><strong>Preview workspace</strong><span>Records and changes are stored only in this browser. They do not update institutional records.</span></div>
+      <div><strong>Browser-local preview workspace</strong><span>Records and changes are stored only in this browser. They do not update server-persisted institutional records.</span></div>
+      <Badge tone="warning">Local preview</Badge>
     </div>
     <div className="stats-grid module-kpi-strip">
       {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
@@ -447,12 +448,12 @@ export function ModuleWorkspace({ path }: { path: string }) {
         <Button variant="outline" size="sm" onClick={() => setModal('filters')}><Filter size={15} /> Filters</Button>
         <Button variant="outline" size="sm" onClick={() => importInputRef.current?.click()}><Plus size={15} /> Import</Button>
         <input ref={importInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importRows(event)} aria-label={`Import ${meta.title} JSON file`} />
-        <Button variant="outline" size="sm" onClick={() => exportRowsCsv(filteredRows)}><Download size={15} /> Export CSV</Button>
-        <Button size="sm" onClick={() => exportRows(filteredRows)}><Download size={15} /> Export JSON</Button>
+        <Button variant="outline" size="sm" onClick={() => exportRowsCsv(filteredRows)}><Download size={15} /> Export filtered CSV ({filteredRows.length})</Button>
+        <Button size="sm" onClick={() => exportRows(filteredRows)}><Download size={15} /> Export filtered JSON ({filteredRows.length})</Button>
         <Button size="sm" onClick={() => setModal('create')}><Plus size={15} /> {academicConfig?.action ?? 'New record'}</Button>
       </div>
     </div>
-    {selectedCount > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedCount} selected across this workspace</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}><option value="">Choose status</option>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><Button variant="outline" size="sm" disabled={!bulkStatus} onClick={updateSelectedStatus}>Apply</Button><Button variant="outline" size="sm" onClick={() => exportRowsCsv(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected CSV</Button><Button variant="outline" size="sm" onClick={() => exportRows(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected JSON</Button><Button variant="ghost" size="sm" onClick={() => setSelectedReferences([])}>Clear selection</Button></div>}
+    {selectedCount > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedCount} selected across this workspace</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}><option value="">Choose status</option>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><Button variant="outline" size="sm" disabled={!bulkStatus} onClick={updateSelectedStatus}>Apply</Button><Button variant="outline" size="sm" onClick={() => exportRowsCsv(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected CSV ({selectedCount})</Button><Button variant="outline" size="sm" onClick={() => exportRows(rows.filter((row) => selectedReferences.includes(row.reference)))}><Download size={14} /> Export selected JSON ({selectedCount})</Button><Button variant="ghost" size="sm" onClick={() => setSelectedReferences([])}>Clear selection</Button></div>}
     <Card className="module-table-card">
       <div className="table-card-head"><div className="module-title"><div className="module-title-icon"><Icon size={19} /></div><div><h2>{meta.title}</h2><p>{rows.length} records · {filteredRows.length} matching filters</p></div></div><button className="card-menu" aria-label="More options" onClick={() => setModal('filters')}><MoreHorizontal size={18} /></button></div>
       <div className="table-responsive" role="region" aria-label={`${meta.title} records`} tabIndex={0}><table className="data-table"><caption className="visually-hidden">{meta.title} records</caption><thead><tr><th scope="col" className="bulk-select-cell"><input ref={selectAllRef} type="checkbox" checked={allRowsSelected} onChange={toggleAllRows} aria-label={`Select all records on page ${currentPage + 1}`} /></th>{tableFields.map((header) => <SortableTableHeader key={header} label={academicLabels?.[header] ?? (header === 'reference' ? 'Reference' : header[0].toUpperCase() + header.slice(1))} sortKey={header} activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} />)}<th scope="col">Actions</th></tr></thead><tbody>{pageRows.length > 0 ? pageRows.map((row) => <tr key={row.reference}><td className="bulk-select-cell"><input type="checkbox" checked={selectedReferences.includes(row.reference)} onChange={() => toggleRowSelection(row.reference)} aria-label={`Select ${row.reference}`} /></td>{tableFields.map((key) => { const value = row[key] ?? ''; return <td key={key}>{key === 'status' ? <StatusBadge status={value} /> : key === 'applicant' ? <div className="table-person"><span className="table-avatar">{value.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><strong>{value}</strong></div> : <span className={key === 'reference' ? 'reference-code' : ''}>{formatFieldValue(key, value)}</span>}</td> })}<td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => openDetails(row)}><Eye size={12} />View / edit</button>{academicConfig && <button type="button" className="student-action-button" onClick={() => toggleAcademicStatus(row)}>{(row.status ?? '').toLowerCase() === 'active' ? <><Archive size={12} />Archive</> : <><Check size={12} />Activate</>}</button>}</div></td></tr>) : <TableEmptyRow colSpan={tableFields.length + 2} message={rows.length > 0 ? 'No matching records found.' : 'No records found.'} actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter('All statuses') }} />}</tbody></table></div>
@@ -486,7 +487,11 @@ export function useModalAccessibility<T extends HTMLElement>(dialogRef: { curren
     const dialog = dialogRef.current
     if (!dialog) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const firstFocusable = dialog.querySelector<HTMLElement>('[autofocus], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const firstFocusable = dialog.querySelector<HTMLElement>(
+      '[autofocus], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not(.modal-close):not([disabled]), a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )
     ;(firstFocusable ?? dialog).focus()
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -511,6 +516,7 @@ export function useModalAccessibility<T extends HTMLElement>(dialogRef: { curren
     dialog.addEventListener('keydown', handleKeyDown)
     return () => {
       dialog.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [dialogRef])

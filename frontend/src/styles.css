@@ -1940,3 +1940,87 @@ button.settings-role-row { cursor: pointer; }
   .dashboard-trend-skeleton { grid-template-columns: repeat(6, 1fr); }
   .dashboard-report-finance { grid-template-columns: 1fr 1fr; }
 }
+
+/* P2 responsive table usability, compact queues, and keyboard focus clarity */
+.table-responsive:focus-visible,
+.table-sort-button:focus-visible,
+.pagination button:focus-visible,
+.modal-close:focus-visible,
+.ui-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.settings-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .module-toolbar,
+  .live-list-toolbar {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+  .toolbar-search,
+  .live-search {
+    max-width: none;
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .toolbar-actions,
+  .live-toolbar-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .academic-list-filters {
+    grid-template-columns: 1fr;
+  }
+  .table-card-head,
+  .live-form-heading,
+  .live-table-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .table-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .table-footer-controls {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .reports-schedule-row,
+  .live-report-operation-row,
+  .role-approval-item,
+  .settings-live-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 640px) {
+  .data-table {
+    min-width: 560px;
+  }
+  .data-table th,
+  .data-table td {
+    padding: 9px 11px;
+  }
+  .data-table th:first-child:not(.bulk-select-cell),
+  .data-table td:first-child:not(.bulk-select-cell) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+    box-shadow: 2px 0 6px rgba(15, 23, 42, 0.06);
+  }
+  .theme-dark .data-table th:first-child:not(.bulk-select-cell),
+  .theme-dark .data-table td:first-child:not(.bulk-select-cell) {
+    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.35);
+  }
+}

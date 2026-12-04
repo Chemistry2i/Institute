@@ -16,6 +16,10 @@ public interface RoleAssignmentApprovalRequestRepository
     extends JpaRepository<RoleAssignmentApprovalRequest, UUID> {
     List<RoleAssignmentApprovalRequest> findTop100ByInstitutionIdAndStatusOrderByRequestedAtAsc(
         UUID institutionId, RoleAssignmentApprovalStatus status);
+    List<RoleAssignmentApprovalRequest> findTop100ByInstitutionIdOrderByRequestedAtDesc(
+        UUID institutionId);
+    List<RoleAssignmentApprovalRequest> findTop100ByInstitutionIdAndStatusOrderByRequestedAtDesc(
+        UUID institutionId, RoleAssignmentApprovalStatus status);
     List<RoleAssignmentApprovalRequest> findTop100ByInstitutionIdAndAccountIdOrderByRequestedAtDesc(
         UUID institutionId, UUID accountId);
     boolean existsByInstitutionIdAndAccountIdAndStatus(

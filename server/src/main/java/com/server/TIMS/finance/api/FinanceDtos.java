@@ -35,6 +35,7 @@ public final class FinanceDtos {
         }
     }
     public record PaymentResponse(UUID id,String paymentReference,UUID studentId,String currency,BigDecimal amount,String paymentMethod,BigDecimal unappliedAmount,boolean reversed,LocalDateTime receivedAt){}
+    public record PaymentAllocationResponse(UUID id,UUID paymentId,UUID invoiceId,BigDecimal amount,LocalDateTime allocatedAt){}
     public record AllocationRequest(@NotNull UUID invoiceId,@NotNull @DecimalMin("0.0001") BigDecimal amount){}
     public record PaymentReversalRequest(@NotBlank @Size(max=500) String reason,@NotBlank @Size(max=100) String idempotencyKey){}
     public record LedgerEntryResponse(UUID id,String currency,BigDecimal amount,LedgerEntryType entryType,String sourceType,UUID sourceId,String description,LocalDateTime postedAt){}
@@ -64,7 +65,7 @@ public final class FinanceDtos {
                                               @NotEmpty List<@Valid ReconciliationLineRequest> transactions){}
     public record ReconciliationItemResponse(String externalReference,UUID studentId,String invoiceNumber,
                                              BigDecimal amount,ReconciliationItemStatus status,UUID paymentId,String message){}
-    public record ReconciliationBatchResponse(UUID id,String idempotencyKey,String currency,List<ReconciliationItemResponse> items){}
+    public record ReconciliationBatchResponse(UUID id,String idempotencyKey,String currency,LocalDateTime createdAt,List<ReconciliationItemResponse> items){}
     public record LedgerCurrencyBalance(String currency,BigDecimal balance){}
     public record DashboardSummaryResponse(long invoiceCount,long invoicesWithOutstandingBalance,
                                            List<LedgerCurrencyBalance> ledgerBalances,long reconciliationBatches,

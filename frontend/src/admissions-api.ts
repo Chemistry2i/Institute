@@ -157,11 +157,12 @@ export type ApiFinanceAcademicPeriodLookup = { id:string; academicYear:string; s
 export type ApiFinanceProgrammeLookup = { id:string; code:string; name:string; faculty:string }
 export type ApiInvoice = { id:string; invoiceNumber:string; studentId:string; academicPeriodId:string; currency:string; totalAmount:number; outstanding:number; status:'DRAFT'|'POSTED'|'VOID'; dueOn:string; lines:Array<{id:string;description:string;quantity:number;unitAmount:number;lineAmount:number}> }
 export type ApiPayment = { id:string; paymentReference:string; studentId:string; currency:string; amount:number; paymentMethod:string; unappliedAmount:number; reversed:boolean; receivedAt:string }
+export type ApiPaymentAllocation = { id:string; paymentId:string; invoiceId:string; amount:number; allocatedAt:string }
 export type ApiLedgerEntry = { id:string; currency:string; amount:number; entryType:'DEBIT'|'CREDIT'; sourceType:string; sourceId:string; description:string; postedAt:string }
 export type ApiAccountStatement = { studentId:string; currency:string; balance:number; entries:ApiLedgerEntry[] }
 export type ApiRefund = { id:string; studentId:string; currency:string; amount:number; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; decisionNote:string|null }
 export type ApiAdjustment = { id:string; studentId:string; currency:string; amount:number; type:'CREDIT'|'DEBIT'; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; decisionNote:string|null }
-export type ApiReconciliationBatch = { id:string; idempotencyKey:string; currency:string; items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}> }
+export type ApiReconciliationBatch = { id:string; idempotencyKey:string; currency:string; createdAt?:string; items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}> }
 export type ApiStudentImportItem = {
   id:string; rowNumber:number; studentNumber:string|null; firstName:string|null; lastName:string|null
   email:string|null; programmeCode:string|null; admissionYear:number|null
@@ -826,6 +827,10 @@ export type ApiReportSchedule = {
   format:ApiReportFormat; frequency:ApiReportFrequency; nextRunAt:string; active:boolean
   lastRunAt:string|null; lastError:string|null; createdAt:string
 }
+export type ApiReportDrilldownRecord = {
+  id:string; category:string; reference:string; title:string
+  secondary:string; amount:number|null; occurredAt:string
+}
 export type ApiSystemHealth = {
   status:string
   checkedAt:string
@@ -865,7 +870,10 @@ export type ApiSecurityAccount = {
   id:string;firstName:string;lastName:string;email:string;active:boolean;emailVerified:boolean
   emailMfaEnabled:boolean;totpMfaEnabled:boolean;roleNames:string[];activeSessions:number
 }
-export type ApiSecurityEvent = { id:string;relatedRecordId:string|null;occurredAt:string;summary:string }
+export type ApiSecurityEvent = {
+  id:string;relatedRecordId:string|null;occurredAt:string;summary:string
+  eventType?:string;outcome?:string;accountLabel?:string|null;details?:string|null
+}
 export type ApiUserSession = {
   id:string;issuedAt:string;expiresAt:string;revokedAt:string|null;revokeReason:string|null
 }
@@ -1365,6 +1373,11 @@ export const admissionsApi = {
       method: 'POST',
     })
   },
+  periodRegistrations(academicPeriodId: string, status?: ApiCourseRegistration['status']) {
+    const params = new URLSearchParams({ academicPeriodId })
+    if (status) params.set('status', status)
+    return request<ApiCourseRegistration[]>(`/registrations?${params}`)
+  },
   requestCourseDrop(registrationId: string) {
     return request<ApiCourseRegistration>(`/registrations/${encodeURIComponent(registrationId)}/request-drop`, { method: 'POST' })
   },
@@ -1443,6 +1456,9 @@ export const admissionsApi = {
     return request<ApiInvoice>('/finance/invoices',{method:'POST',body:JSON.stringify(payload)})
   },
   postFinanceInvoice(id:string) { return request<ApiInvoice>(`/finance/invoices/${encodeURIComponent(id)}/post`,{method:'POST'}) },
+  financeAllPayments() { return request<ApiPayment[]>('/finance/payments') },
+  financeAllocations() { return request<ApiPaymentAllocation[]>('/finance/allocations') },
+  financeReconciliationBatches() { return request<ApiReconciliationBatch[]>('/finance/reconciliation/batches') },
   financePayments(studentId:string) { return request<ApiPayment[]>(`/finance/students/${encodeURIComponent(studentId)}/payments`) },
   recordFinancePayment(payload:{paymentReference:string;idempotencyKey:string;studentId:string;currency:string;amount:number;paymentMethod:string;sponsorEmail?:string}) {
     return request<ApiPayment>('/finance/payments',{method:'POST',body:JSON.stringify(payload)})
@@ -1543,9 +1559,18 @@ export const admissionsApi = {
       method: 'POST',
     })
   },
-  staff(query = '', page = 0, size = 25) {
+  staff(
+    query = '',
+    page = 0,
+    size = 25,
+    filters?: { academicUnitId?: string; employmentType?: string; employmentStatus?: string; roleName?: string },
+  ) {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     if (query.trim()) params.set('query', query.trim())
+    if (filters?.academicUnitId) params.set('academicUnitId', filters.academicUnitId)
+    if (filters?.employmentType) params.set('employmentType', filters.employmentType)
+    if (filters?.employmentStatus) params.set('employmentStatus', filters.employmentStatus)
+    if (filters?.roleName) params.set('roleName', filters.roleName)
     return request<ApiPage<ApiStaff>>(`/staff?${params}`)
   },
   staffAvailableRoles() {
@@ -1569,8 +1594,18 @@ export const admissionsApi = {
   staffImportBatch(batchId: string) {
     return request<ApiStaffImportBatch>(`/staff/imports/${encodeURIComponent(batchId)}`)
   },
-  exportStaffCsv() {
-    return requestBlob('/staff/export.csv')
+  exportStaffCsv(
+    query = '',
+    filters?: { academicUnitId?: string; employmentType?: string; employmentStatus?: string; roleName?: string },
+  ) {
+    const params = new URLSearchParams()
+    if (query.trim()) params.set('query', query.trim())
+    if (filters?.academicUnitId) params.set('academicUnitId', filters.academicUnitId)
+    if (filters?.employmentType) params.set('employmentType', filters.employmentType)
+    if (filters?.employmentStatus) params.set('employmentStatus', filters.employmentStatus)
+    if (filters?.roleName) params.set('roleName', filters.roleName)
+    const suffix = params.toString()
+    return requestBlob(suffix ? `/staff/export.csv?${suffix}` : '/staff/export.csv')
   },
   staffLeadershipCampuses() {
     return request<ApiStaffLeadershipCampus[]>('/staff/leadership-campuses')
@@ -1679,9 +1714,11 @@ export const admissionsApi = {
   roleHistory(name:string) {
     return request<ApiIdentityAuditHistory[]>(`/identity/roles/${encodeURIComponent(name)}/history`)
   },
-  identityUsers(query='',page=0,size=50) {
+  identityUsers(query='',page=0,size=50,filters?:{active?:boolean;roleName?:string}) {
     const params = new URLSearchParams({page:String(page),size:String(size)})
     if (query.trim()) params.set('query',query.trim())
+    if (filters?.active !== undefined) params.set('active', String(filters.active))
+    if (filters?.roleName) params.set('roleName', filters.roleName)
     return request<ApiPage<ApiIdentityUser>>(`/identity/users?${params}`)
   },
   updateIdentityUserRoles(id:string,payload:{
@@ -1692,6 +1729,13 @@ export const admissionsApi = {
   },
   pendingRoleAssignmentApprovals() {
     return request<ApiRoleApprovalRequest[]>('/identity/role-assignment-approvals/pending')
+  },
+  roleAssignmentApprovals(filters?:{status?:string;query?:string}) {
+    const params = new URLSearchParams()
+    if (filters?.status) params.set('status', filters.status)
+    if (filters?.query?.trim()) params.set('query', filters.query.trim())
+    const suffix = params.toString()
+    return request<ApiRoleApprovalRequest[]>(suffix ? `/identity/role-assignment-approvals?${suffix}` : '/identity/role-assignment-approvals')
   },
   decideRoleAssignmentApproval(id:string,approved:boolean,note:string) {
     return request<ApiRoleApprovalRequest>(`/identity/role-assignment-approvals/${encodeURIComponent(id)}/decision`,
@@ -2655,6 +2699,26 @@ export const admissionsApi = {
     if (filters.to) params.set('to', filters.to)
     return request<ApiReportData>(`/reports/data?${params}`)
   },
+  reportDrilldown(
+    type:ApiReportType,
+    filters:ApiReportFilter,
+    options?:{category?:string;query?:string;page?:number;size?:number},
+  ) {
+    const params = new URLSearchParams({
+      type,
+      page: String(options?.page ?? 0),
+      size: String(options?.size ?? 25),
+    })
+    if (filters.academicPeriodId) params.set('academicPeriodId', filters.academicPeriodId)
+    if (filters.programmeId) params.set('programmeId', filters.programmeId)
+    if (filters.currency) params.set('currency', filters.currency)
+    if (filters.intake) params.set('intake', filters.intake)
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
+    if (options?.category) params.set('category', options.category)
+    if (options?.query?.trim()) params.set('query', options.query.trim())
+    return request<ApiPage<ApiReportDrilldownRecord>>(`/reports/drilldown?${params}`)
+  },
   reportSchedules() {
     return request<ApiReportSchedule[]>('/reports/schedules')
   },
@@ -2663,6 +2727,12 @@ export const admissionsApi = {
     frequency:ApiReportFrequency;format:ApiReportFormat;startsAt:string
   }) {
     return request<ApiReportSchedule>('/reports/schedules',{method:'POST',body:JSON.stringify(payload)})
+  },
+  runReportScheduleNow(id:string) {
+    return request<ApiReportSchedule>(`/reports/schedules/${encodeURIComponent(id)}/run`,{method:'POST'})
+  },
+  resumeReportSchedule(id:string) {
+    return request<ApiReportSchedule>(`/reports/schedules/${encodeURIComponent(id)}/resume`,{method:'POST'})
   },
   cancelReportSchedule(id:string) {
     return request<ApiReportSchedule>(`/reports/schedules/${encodeURIComponent(id)}`,{method:'DELETE'})
@@ -2736,8 +2806,17 @@ export const admissionsApi = {
     if (query.trim()) params.set('query', query.trim())
     return request<ApiPage<ApiSecurityAccount>>(`/administration/security/accounts?${params}`)
   },
-  securityEvents(page = 0, size = 25) {
+  securityEvents(
+    page = 0,
+    size = 25,
+    filters?: { from?: string; to?: string; eventType?: string; outcome?: string; accountQuery?: string },
+  ) {
     const params = pageParams(page, size)
+    if (filters?.from) params.set('from', filters.from)
+    if (filters?.to) params.set('to', filters.to)
+    if (filters?.eventType) params.set('eventType', filters.eventType)
+    if (filters?.outcome) params.set('outcome', filters.outcome)
+    if (filters?.accountQuery?.trim()) params.set('accountQuery', filters.accountQuery.trim())
     return request<ApiPage<ApiSecurityEvent>>(`/administration/security/events?${params}`)
   },
   securitySessions(accountId:string) {
@@ -3006,8 +3085,9 @@ export const admissionsApi = {
       method: 'POST', body: JSON.stringify({ reason, templateId }),
     })
   },
-  libraryReservations(page = 0, size = 25) {
-    return request<ApiPage<ApiLibraryReservation>>(`/library/reservations?${pageParams(page, size, 'requestedAt,desc')}`)
+  libraryReservations(page = 0, size = 25, status?: ApiLibraryReservation['status']) {
+    const query = pageParams(page, size, 'requestedAt,desc')
+    return request<ApiPage<ApiLibraryReservation>>(`/library/reservations?${query}${status ? `&status=${encodeURIComponent(status)}` : ''}`)
   },
   reserveLibraryCopy(catalogueItemId: string, studentNumber: string) {
     return request<ApiLibraryReservation>('/library/reservations', {

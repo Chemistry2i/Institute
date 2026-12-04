@@ -7,6 +7,7 @@ public interface PaymentReceiptRepository extends JpaRepository<PaymentReceipt,U
  @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select payment from PaymentReceipt payment where payment.id=:id and payment.institutionId=:institutionId")
  Optional<PaymentReceipt> findByIdAndInstitutionIdForUpdate(@Param("id") UUID id,@Param("institutionId") UUID institutionId);
  List<PaymentReceipt> findAllByInstitutionIdAndStudentId(UUID institutionId,UUID studentId);
+ List<PaymentReceipt> findAllByInstitutionIdOrderByReceivedAtDesc(UUID institutionId);
  List<PaymentReceipt> findAllByInstitutionIdAndStudentIdAndPayerAccountId(
      UUID institutionId,UUID studentId,UUID payerAccountId);
 }

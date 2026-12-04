@@ -38,6 +38,11 @@ export function SecurityOperationsPage() {
   const [eventTotal, setEventTotal] = useState(0)
   const [eventPage, setEventPage] = useState(0)
   const [eventPageSize, setEventPageSize] = useState(25)
+  const [eventFrom, setEventFrom] = useState('')
+  const [eventTo, setEventTo] = useState('')
+  const [eventType, setEventType] = useState('')
+  const [eventOutcome, setEventOutcome] = useState('')
+  const [eventAccountQuery, setEventAccountQuery] = useState('')
   const [eventsLoading, setEventsLoading] = useState(true)
   const [eventsError, setEventsError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -68,7 +73,13 @@ export function SecurityOperationsPage() {
     let active = true
     setEventsLoading(true)
     setEventsError('')
-    void admissionsApi.securityEvents(eventPage, eventPageSize)
+    void admissionsApi.securityEvents(eventPage, eventPageSize, {
+      from: eventFrom || undefined,
+      to: eventTo || undefined,
+      eventType: eventType || undefined,
+      outcome: eventOutcome || undefined,
+      accountQuery: eventAccountQuery || undefined,
+    })
       .then((result) => {
         if (!active) return
         setEvents(result.content)
@@ -82,7 +93,7 @@ export function SecurityOperationsPage() {
       })
       .finally(() => { if (active) setEventsLoading(false) })
     return () => { active = false }
-  }, [reloadKey, eventPage, eventPageSize, canRead])
+  }, [reloadKey, eventPage, eventPageSize, eventFrom, eventTo, eventType, eventOutcome, eventAccountQuery, canRead])
 
   useEffect(() => {
     if (!canManage) return
@@ -201,19 +212,29 @@ export function SecurityOperationsPage() {
 
     <Card className="system-admin-panel">
       <div className="card-header"><div><h2>Security events</h2>
-        <p>{eventTotal} recorded security event{eventTotal === 1 ? '' : 's'} · new failed sign-ins are captured from this release onward.</p></div></div>
+        <p>{eventTotal} matching security event{eventTotal === 1 ? '' : 's'} · filter by time window, event type, outcome, or account.</p></div></div>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field"><span>From</span><input type="date" value={eventFrom} onChange={(event) => { setEventFrom(event.target.value); setEventPage(0) }} aria-label="Filter security events from date" /></label>
+        <label className="live-field"><span>To</span><input type="date" value={eventTo} onChange={(event) => { setEventTo(event.target.value); setEventPage(0) }} aria-label="Filter security events to date" /></label>
+        <label className="live-field"><span>Event type</span><select value={eventType} onChange={(event) => { setEventType(event.target.value); setEventPage(0) }} aria-label="Filter by event type"><option value="">All types</option><option value="LOGIN">Login succeeded</option><option value="LOGIN_FAILED">Login failed</option><option value="MFA_CHALLENGE">MFA challenge</option><option value="MFA_TOTP_ENABLE">TOTP MFA enabled</option><option value="MFA_TOTP_DISABLE">TOTP MFA disabled</option><option value="MFA_EMAIL_ENABLE">Email MFA enabled</option><option value="MFA_EMAIL_DISABLE">Email MFA disabled</option><option value="MFA_RECOVERY_REQUESTED">MFA recovery requested</option><option value="MFA_RECOVERY_APPROVED">MFA recovery approved</option><option value="MFA_RECOVERY_REJECTED">MFA recovery rejected</option><option value="REQUEST_PRIVILEGED_ROLE_ASSIGNMENT">Role approval requested</option><option value="APPROVE_PRIVILEGED_ROLE_ASSIGNMENT">Role approval granted</option><option value="REJECT_PRIVILEGED_ROLE_ASSIGNMENT">Role approval rejected</option><option value="CONFIGURATION_BASELINE_REQUESTED">Baseline change requested</option><option value="CONFIGURATION_BASELINE_APPROVED">Baseline change approved</option><option value="CONFIGURATION_BASELINE_REJECTED">Baseline change rejected</option></select></label>
+        <label className="live-field"><span>Outcome</span><select value={eventOutcome} onChange={(event) => { setEventOutcome(event.target.value); setEventPage(0) }} aria-label="Filter by outcome"><option value="">All outcomes</option><option value="SUCCESS">Success / approved</option><option value="FAILURE">Failure / rejected</option><option value="REQUESTED">Requested / challenged</option></select></label>
+        <label className="live-field"><span>Account</span><input value={eventAccountQuery} onChange={(event) => { setEventAccountQuery(event.target.value); setEventPage(0) }} placeholder="Name, email, or record ID" aria-label="Filter by account" /></label>
+        {(eventFrom || eventTo || eventType || eventOutcome || eventAccountQuery) && <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" size="sm" variant="ghost" onClick={() => { setEventFrom(''); setEventTo(''); setEventType(''); setEventOutcome(''); setEventAccountQuery(''); setEventPage(0) }}>Clear filters</Button></div>}
+      </div>
       {eventsError && <p className="system-admin-error" role="alert">{eventsError}</p>}
-      {eventsLoading ? <TableSkeleton rows={4} columns={3} label="Loading security events" />
+      {eventsLoading ? <TableSkeleton rows={4} columns={5} label="Loading security events" />
         : <div className="table-responsive"><table className="data-table">
-          <thead><tr><th>Time</th><th>Related record</th><th>Event</th></tr></thead>
+          <thead><tr><th>Time</th><th>Account</th><th>Event</th><th>Outcome</th><th>Related record</th></tr></thead>
           <tbody>{events.length ? events.map((event) => <tr key={event.id}>
             <td>{new Date(event.occurredAt).toLocaleString()}</td>
+            <td>{event.accountLabel ?? '—'}</td>
+            <td><strong>{event.summary}</strong>{event.details ? <small>{event.details}</small> : null}</td>
+            <td><Badge tone={event.outcome === 'FAILURE' || event.summary === 'LOGIN FAILED' ? 'danger' : event.outcome === 'REQUESTED' ? 'warning' : 'success'}>{event.outcome ?? 'INFO'}</Badge></td>
             <td>{event.relatedRecordId ? <code>{event.relatedRecordId}</code> : '—'}</td>
-            <td><Badge tone={event.summary === 'LOGIN FAILED' ? 'danger' : 'info'}>{event.summary}</Badge></td>
-          </tr>) : <TableEmptyRow colSpan={3} message="No security events recorded."
-            description="New authentication and MFA security events will appear here." />}</tbody>
+          </tr>) : <TableEmptyRow colSpan={5} message="No security events match these filters."
+            description="Adjust the time window, type, outcome, or account filter." />}</tbody>
         </table></div>}
-      {eventTotal > 0 && <TablePagination page={eventPage} pageSize={eventPageSize} total={eventTotal}
+      {eventTotal > 0 && <TablePagination page={eventPage} pageSize={eventPageSize} total={eventTotal} pageSizeOptions={[10, 25, 50, 100]}
         onPageChange={setEventPage} onPageSizeChange={(size) => { setEventPageSize(size); setEventPage(0) }}
         label="Security event pages" />}
     </Card>

@@ -269,6 +269,15 @@ public class RegistrationService {
                 institutionId, activePeriodIds, RegistrationStatus.PENDING_DROP));
     }
 
+    @Transactional(readOnly = true)
+    public List<RegistrationDtos.Response> periodRegistrations(UUID academicPeriodId, RegistrationStatus status) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<CourseRegistration> rows = status == null
+            ? registrations.findAllByInstitutionIdAndAcademicPeriodId(institutionId, academicPeriodId)
+            : registrations.findAllByInstitutionIdAndAcademicPeriodIdAndStatus(institutionId, academicPeriodId, status);
+        return rows.stream().map(this::toResponse).toList();
+    }
+
     @Transactional
     public RegistrationDtos.Response requestDrop(UUID registrationId) {
         UUID institutionId = TenantContext.requireInstitutionId();

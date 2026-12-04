@@ -380,8 +380,8 @@ export function LiveStudentDirectory() {
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" onClick={downloadImportTemplate}><Download size={14} />CSV template</Button>
         <label className="ui-button ui-button-outline ui-button-sm live-student-import"><Upload size={14} />Import CSV<input type="file" accept=".csv,text/csv" onChange={(event) => void prepareImport(event)} aria-label="Import student CSV" /></label>
-        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('csv')}><Download size={14} />{exporting ? 'Exporting…' : 'Export all CSV'}</Button>
-        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('json')}><Download size={14} />{exporting ? 'Exporting…' : 'Export all JSON'}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('csv')}><Download size={14} />{exporting ? 'Exporting…' : `Export all matching CSV (${total})`}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('json')}><Download size={14} />{exporting ? 'Exporting…' : `Export all matching JSON (${total})`}</Button>
         <Button type="button" size="sm" disabled={!programmes.length} onClick={() => setCreateOpen(true)}><Plus size={14} />Add student</Button>
       </div>
     </div>
@@ -390,7 +390,7 @@ export function LiveStudentDirectory() {
       <span>{selectedIds.length} selected on this page</span>
       <label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as ApiStudentStatus | '')}><option value="">Choose status</option>{bulkStudentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
       <Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={() => void updateSelectedStatus()}>Apply</Button>
-      <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => void exportStudents('csv', true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => void exportStudents('csv', true)}><Download size={14} />Export selected ({selectedIds.length})</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds([])}>Clear</Button>
     </div>}
 

@@ -13,25 +13,25 @@ This tracker follows the page-by-page audit. Mark work complete only after the r
 
 ## P1 — List management controls
 
-- [ ] Standardize search, filters, sorting, server pagination, page-size selection, total/matching counts, empty states, and filtered-export scope across live lists.
-- [ ] Admissions: make controls and counts consistent across intake planning, application review, offers, clearance, and matriculation.
+- [x] Standardize search, filters, sorting, server pagination, page-size selection, total/matching counts, empty states, and filtered-export scope across live lists.
+- [x] Admissions: make controls and counts consistent across intake planning, application review, offers, clearance, and matriculation.
 - [x] Students: add server-side programme, campus, and admission-year filters to the live directory.
 - [x] Academic structure: add list controls and replace comma-separated IDs/text input with searchable selectors in curricula and grading.
-- [ ] Registration, attendance, timetable, and examinations: add workflow-specific filters, counts, pagination, and actionable queue views.
-- [ ] Finance: add search, status/date/currency filters, counts, sorting, and pagination to invoices, payments, allocations, adjustments, refunds, and reconciliation.
-- [ ] Library: complete reservation/loan queue controls and keep catalogue, circulation, and clearance controls consistent.
-- [ ] Staff: add unit, employment type/status, and role filters; clarify counts in leave, workload, and import-history queues.
-- [ ] Reports: add record-level drill-down and make schedule delivery/run status and recovery actions discoverable.
-- [ ] Users and roles: expose configurable page size, account status/role filters, counts, and approval-queue filters.
-- [ ] Security: filter events by time, type/outcome, and account.
+- [x] Registration, attendance, timetable, and examinations: add workflow-specific filters, counts, pagination, and actionable queue views.
+- [x] Finance: add search, status/date/currency filters, counts, sorting, and pagination to invoices, payments, allocations, adjustments, refunds, and reconciliation.
+- [x] Library: complete reservation/loan queue controls and keep catalogue, circulation, and clearance controls consistent.
+- [x] Staff: add unit, employment type/status, and role filters; clarify counts in leave, workload, and import-history queues.
+- [x] Reports: add record-level drill-down and make schedule delivery/run status and recovery actions discoverable.
+- [x] Users and roles: expose configurable page size, account status/role filters, counts, and approval-queue filters.
+- [x] Security: filter events by time, type/outcome, and account.
 
 ## P2 — Accessibility, responsive behavior, and configuration clarity
 
-- [ ] Improve mobile table usability by prioritizing identity/status/actions or presenting compact cards for key queues.
-- [ ] Make list counts and export scope explicit: current page, selected rows, or all filtered results.
-- [ ] Clearly distinguish server-persisted settings from browser-local preferences, drafts, and previews; label disconnected actions.
-- [ ] Keep tenant-locked report scope explicit and avoid presenting it as a selectable institution filter.
-- [ ] Review keyboard interaction, focus order, live announcements, and recovery paths across operational dialogs and tables.
+- [x] Improve mobile table usability by prioritizing identity/status/actions or presenting compact cards for key queues.
+- [x] Make list counts and export scope explicit: current page, selected rows, or all filtered results.
+- [x] Clearly distinguish server-persisted settings from browser-local preferences, drafts, and previews; label disconnected actions.
+- [x] Keep tenant-locked report scope explicit and avoid presenting it as a selectable institution filter.
+- [x] Review keyboard interaction, focus order, live announcements, and recovery paths across operational dialogs and tables.
 
 ## P3 — Documentation and acceptance
 
@@ -47,3 +47,7 @@ This tracker follows the page-by-page audit. Mark work complete only after the r
 - [x] P0.4 — Replace manual UUID fields with searchable student/entity selectors, searchable curriculum course selection, and finance-authorized tenant-scoped lookup APIs.
 - [x] P0.5 — Capture required moderation/correction/attendance/finance decision reasons, authenticated reviewer IDs, timestamps, outcomes, persisted history, and next-step messaging.
 - [x] P1 Academic structure — Add search, status filters, matching/total counts, and configurable pagination for campuses, curricula, and grading scales; curriculum course units use searchable selection.
+- [x] P1 List management controls — Standardized search, filters, sorting, configurable pagination, matching/total counts, empty states, filtered exports, report drill-down/schedule recovery, and security/role queue filters across Admissions, Teaching/Exams, Finance, Library, Staff, Reports, Users/Roles, and Security.
+- [x] P2 Accessibility, responsive behavior, and configuration clarity — Added mobile table/queue responsiveness, explicit page/selected/matching export labels, server-persisted vs browser-local/disconnected settings badges, tenant-locked report scope clarity, and dialog focus/scroll-lock improvements.
+
+

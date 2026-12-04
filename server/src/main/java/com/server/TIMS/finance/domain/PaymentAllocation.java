@@ -14,5 +14,5 @@ public class PaymentAllocation extends InstitutionScopedEntity {
  @Column(name="allocated_at",nullable=false) private LocalDateTime allocatedAt=LocalDateTime.now();
  protected PaymentAllocation(){}
  public PaymentAllocation(UUID paymentId,UUID invoiceId,BigDecimal amount){this.paymentId=paymentId;this.invoiceId=invoiceId;this.amount=amount;}
- public UUID getPaymentId(){return paymentId;} public UUID getInvoiceId(){return invoiceId;} public BigDecimal getAmount(){return amount;}
+ public UUID getPaymentId(){return paymentId;} public UUID getInvoiceId(){return invoiceId;} public BigDecimal getAmount(){return amount;} public LocalDateTime getAllocatedAt(){return allocatedAt;}
 }

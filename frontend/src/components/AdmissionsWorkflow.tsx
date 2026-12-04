@@ -250,6 +250,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [stageFilter, setStageFilter] = useState<ApplicationStage | 'All'>('All')
   const [intakeFilter, setIntakeFilter] = useState('All')
   const [programmeFilter, setProgrammeFilter] = useState('All')
+  const [clearanceFilter, setClearanceFilter] = useState<'All' | 'READY' | 'PENDING' | 'ENROLLED'>('All')
   const [selected, setSelected] = useState<Application | null>(null)
   const [selectedApplicationIds, setSelectedApplicationIds] = useState<string[]>([])
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
@@ -286,7 +287,13 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
 
   useEffect(() => {
     setSelectedApplicationIds([])
-  }, [intakeFilter, page, pageSize, path, programmeFilter, search, stageFilter])
+  }, [clearanceFilter, intakeFilter, page, pageSize, path, programmeFilter, search, stageFilter])
+
+  useEffect(() => {
+    setStageFilter('All')
+    setClearanceFilter('All')
+    setPage(0)
+  }, [path])
 
   useEffect(() => {
     let active = true
@@ -298,9 +305,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           : path === '/admissions/matriculation' ? 'MATRICULATION' : undefined
     const programmeId = catalogProgrammes.find((programme) => programme.name === programmeFilter)?.id
     admissionsApi.searchApplications(searchTerm, page, pageSize, {
-      stage: isPipeline && stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
-      intake: isPipeline && intakeFilter !== 'All' ? intakeFilter : undefined,
-      programmeId: isPipeline && programmeFilter !== 'All' ? programmeId : undefined,
+      stage: stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
+      intake: intakeFilter !== 'All' ? intakeFilter : undefined,
+      programmeId: programmeFilter !== 'All' ? programmeId : undefined,
       queue,
     }).then((response) => {
       if (!active) return
@@ -339,15 +346,30 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     '/admissions/matriculation': { title: 'Enrollment & matriculation', intro: 'Complete identity and fee clearance, then create the student record.' },
   }
   const heading = headings[path] ?? headings['/admissions/application-pipeline']
-  const pipelineStages: ApplicationStage[] = ['Submitted', 'Screening', 'Faculty review', 'Approved', 'Documents pending', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined', 'Rejected', 'Enrolled']
+  const queueStages: Record<string, ApplicationStage[]> = {
+    '/admissions/application-pipeline': ['Submitted', 'Screening', 'Faculty review', 'Approved', 'Documents pending', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined', 'Rejected', 'Enrolled'],
+    '/admissions/applicant-review': ['Submitted', 'Screening', 'Faculty review'],
+    '/admissions/document-verification': ['Submitted', 'Screening', 'Faculty review', 'Documents pending', 'Approved'],
+    '/admissions/offers-decisions': ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'],
+    '/admissions/matriculation': ['Accepted', 'Enrolled'],
+  }
+  const availableStages = queueStages[path] ?? queueStages['/admissions/application-pipeline']
   const intakes = [...new Set([...catalogIntakes.map((intake) => intake.name), ...applications.map((application) => application.intake)])].filter(Boolean).sort()
   const programmes = [...new Set([...catalogProgrammes.map((programme) => programme.name), ...applications.map((application) => application.programme)])].filter(Boolean).sort()
   const matchesPipelineSearch = (app: Application) => `${app.id} ${app.name} ${app.email} ${app.programme} ${app.programmeChoices?.map((choice) => choice.name).join(' ') ?? ''} ${app.stage}`.toLowerCase().includes(searchTerm.toLowerCase())
+  const matchesClearance = (app: Application) => {
+    if (path !== '/admissions/matriculation' || clearanceFilter === 'All') return true
+    if (clearanceFilter === 'ENROLLED') return app.stage === 'Enrolled'
+    const ready = app.stage === 'Accepted' && app.identityVerified && app.feesCleared
+      && app.documents.filter((doc) => doc.required).every((doc) => doc.status === 'Verified')
+    return clearanceFilter === 'READY' ? ready : app.stage === 'Accepted' && !ready
+  }
   const filtered = applications.filter((app) => {
     if (!matchesPipelineSearch(app)) return false
-    if (isPipeline && intakeFilter !== 'All' && app.intake !== intakeFilter) return false
-    if (isPipeline && programmeFilter !== 'All' && app.programme !== programmeFilter) return false
-    if (isPipeline && stageFilter !== 'All' && app.stage !== stageFilter) return false
+    if (intakeFilter !== 'All' && app.intake !== intakeFilter) return false
+    if (programmeFilter !== 'All' && app.programme !== programmeFilter) return false
+    if (stageFilter !== 'All' && app.stage !== stageFilter) return false
+    if (!matchesClearance(app)) return false
     if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
     if (path === '/admissions/document-verification') return hasOutstandingDocuments(app) || app.stage === 'Documents pending'
     if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'].includes(app.stage)
@@ -472,9 +494,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     try {
       const selectedIds = new Set(selectedApplicationIds)
       const filters = {
-        stage: isPipeline && stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
-        intake: isPipeline && intakeFilter !== 'All' ? intakeFilter : undefined,
-        programmeId: isPipeline && programmeFilter !== 'All'
+        stage: stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
+        intake: intakeFilter !== 'All' ? intakeFilter : undefined,
+        programmeId: programmeFilter !== 'All'
           ? catalogProgrammes.find((programme) => programme.name === programmeFilter)?.id
           : undefined,
         queue: path === '/admissions/applicant-review' ? 'REVIEW'
@@ -490,9 +512,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       }
       const matchingApplications = allRecords.map(applicationFromApi).filter((app) => {
         if (!matchesPipelineSearch(app)) return false
-        if (isPipeline && intakeFilter !== 'All' && app.intake !== intakeFilter) return false
-        if (isPipeline && programmeFilter !== 'All' && app.programme !== programmeFilter) return false
-        if (isPipeline && stageFilter !== 'All' && app.stage !== stageFilter) return false
+        if (intakeFilter !== 'All' && app.intake !== intakeFilter) return false
+        if (programmeFilter !== 'All' && app.programme !== programmeFilter) return false
+        if (stageFilter !== 'All' && app.stage !== stageFilter) return false
+        if (!matchesClearance(app)) return false
         if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
         if (path === '/admissions/document-verification') return hasOutstandingDocuments(app) || app.stage === 'Documents pending'
         if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'].includes(app.stage)
@@ -550,19 +573,20 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     </section>
     <div className="module-toolbar student-toolbar admissions-workflow-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search applicants, references, programmes" aria-label="Search applications" /></label>
-      {isPipeline && <div className="application-pipeline-filters">
-        <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><Filter size={14} /></span><select value={stageFilter} onChange={(event) => { setStageFilter(event.target.value as ApplicationStage | 'All'); setPage(0) }} aria-label="Filter applications by stage"><option value="All">All stages</option>{pipelineStages.map((stage) => <option key={stage}>{stage}</option>)}</select></label>
+      <div className="application-pipeline-filters">
+        <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><Filter size={14} /></span><select value={stageFilter} onChange={(event) => { setStageFilter(event.target.value as ApplicationStage | 'All'); setPage(0) }} aria-label="Filter applications by stage"><option value="All">All stages</option>{availableStages.map((stage) => <option key={stage}>{stage}</option>)}</select></label>
         <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><CalendarDays size={14} /></span><select value={intakeFilter} onChange={(event) => { setIntakeFilter(event.target.value); setPage(0) }} aria-label="Filter applications by intake"><option value="All">All intakes</option>{intakes.map((intake) => <option key={intake}>{intake}</option>)}</select></label>
         <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><GraduationCap size={14} /></span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }} aria-label="Filter applications by programme"><option value="All">All programmes</option>{programmes.map((programme) => <option key={programme}>{programme}</option>)}</select></label>
-        {(stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || search) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setSearch(''); setPage(0) }}><X size={13} />Clear</Button>}
-      </div>}
+        {path === '/admissions/matriculation' && <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><BadgeCheck size={14} /></span><select value={clearanceFilter} onChange={(event) => { setClearanceFilter(event.target.value as typeof clearanceFilter); setPage(0) }} aria-label="Filter by clearance status"><option value="All">All clearance states</option><option value="READY">Ready for enrollment</option><option value="PENDING">Clearance pending</option><option value="ENROLLED">Enrolled</option></select></label>}
+        {(stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) }}><X size={13} />Clear</Button>}
+      </div>
       <div className="toolbar-actions">
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
         {path === '/admissions/offers-decisions' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
-        <Button type="button" variant="outline" size="sm" disabled={loading || exporting} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : 'Export all CSV'}</Button>
-        <Button type="button" variant="outline" size="sm" disabled={loading || exporting} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : 'Export all JSON'}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching CSV (${totalElements})`}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching JSON (${totalElements})`}</Button>
         {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/admissions/online-application')}><Plus size={14} /> Open applicant portal</Button>}
       </div>
     </div>
@@ -574,9 +598,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       {selectedApplications.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
         <span>{selectedApplications.length} selected on this page</span>
         <Button type="button" variant="outline" size="sm" disabled={exporting}
-          onClick={() => void exportApplications('csv', true)}><Download size={14} />Export selected CSV</Button>
+          onClick={() => void exportApplications('csv', true)}><Download size={14} />Export selected CSV ({selectedApplications.length})</Button>
         <Button type="button" variant="outline" size="sm" disabled={exporting}
-          onClick={() => void exportApplications('json', true)}><Download size={14} />Export selected JSON</Button>
+          onClick={() => void exportApplications('json', true)}><Download size={14} />Export selected JSON ({selectedApplications.length})</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedApplicationIds([])}>Clear</Button>
       </div>}
       <div className="table-responsive" role="region" aria-label={`${heading.title} records`} tabIndex={0}><table className="data-table student-table">
@@ -592,10 +616,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             {path === '/admissions/matriculation' && app.stage !== 'Enrolled' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><GraduationCap size={12} />Clearance</button>}
           </div></td>
         </tr>) : <TableEmptyRow colSpan={8} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
-          description={isPipeline ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
-          actionLabel={isPipeline ? 'Clear filters' : 'Clear search'} onAction={isPipeline ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setSearch('') } : search ? () => setSearch('') : undefined} />}</tbody>
+          description={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
+          actionLabel="Clear filters" onAction={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) } : undefined} />}</tbody>
       </table></div>
-      {filtered.length > 0 && <TablePagination page={page} pageSize={pageSize} total={totalElements} pageCountOverride={totalPages} rangeLabel={`Total server matches: ${totalElements}`} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} pageSizeOptions={[10, 25, 50]} label="Admissions result pages" />}
+      {totalElements > 0 && <TablePagination page={page} pageSize={pageSize} total={totalElements} pageCountOverride={totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
     </Card>}
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onClearanceChange={(patch) => updateApplication(selected.id, patch, 'Matriculation clearance updated', false)} onMatriculate={() => matriculate(selected)} />}
@@ -658,6 +682,12 @@ export function AdmissionsIntakePlanningPage() {
   const [closesOn, setClosesOn] = useState('')
   const [active, setActive] = useState(true)
   const [capacities, setCapacities] = useState<Array<{ programmeId: string; seatCapacity: string }>>([{ programmeId: '', seatCapacity: '50' }])
+  const [intakeQuery, setIntakeQuery] = useState('')
+  const [intakeStatusFilter, setIntakeStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
+  const [intakeSortKey, setIntakeSortKey] = useState<'name' | 'opensOn' | 'active'>('opensOn')
+  const [intakeSortDir, setIntakeSortDir] = useState<TableSortDirection>('descending')
+  const [intakePage, setIntakePage] = useState(0)
+  const [intakePageSize, setIntakePageSize] = useState(10)
 
   const refresh = async () => {
     setLoading(true)
@@ -718,9 +748,21 @@ export function AdmissionsIntakePlanningPage() {
       toast.error(requestError instanceof Error ? requestError.message : 'The admissions intake could not be saved.')
     }
   }
-  const selectedIntakes = intakes.filter((intake) => selectedIntakeIds.includes(intake.id))
+  const filteredIntakes = intakes.filter((intake) =>
+    (!intakeQuery.trim() || `${intake.name} ${intake.programmeCapacities.map((capacity) => capacity.programmeName).join(' ')}`.toLowerCase().includes(intakeQuery.trim().toLowerCase())) &&
+    (intakeStatusFilter === 'ALL' || (intakeStatusFilter === 'ACTIVE' ? intake.active : !intake.active)))
+  const sortedIntakes = sortTableRows(filteredIntakes, (intake) => intakeSortKey === 'active' ? (intake.active ? 'Active' : 'Inactive') : intake[intakeSortKey], intakeSortDir)
+  const activeIntakePage = Math.min(intakePage, Math.max(0, Math.ceil(sortedIntakes.length / intakePageSize) - 1))
+  const visibleIntakes = sortedIntakes.slice(activeIntakePage * intakePageSize, (activeIntakePage + 1) * intakePageSize)
+  const toggleIntakeSort = (key: string) => {
+    const next = key as typeof intakeSortKey
+    if (intakeSortKey === next) setIntakeSortDir((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setIntakeSortKey(next); setIntakeSortDir('ascending') }
+    setIntakePage(0)
+  }
+  const selectedIntakes = sortedIntakes.filter((intake) => selectedIntakeIds.includes(intake.id))
   const exportIntakePlans = (selectedOnly = false) => {
-    const exportIntakes = selectedOnly ? selectedIntakes : intakes
+    const exportIntakes = selectedOnly ? selectedIntakes : sortedIntakes
     if (exportIntakes.length === 0) return
     const rows = exportIntakes.flatMap((intake) => intake.programmeCapacities.length
       ? intake.programmeCapacities.map((capacity) => [
@@ -728,11 +770,11 @@ export function AdmissionsIntakePlanningPage() {
         capacity.programmeName, capacity.seatCapacity, capacity.applications,
       ])
       : [[intake.name, intake.opensOn, intake.closesOn, intake.active ? 'Active' : 'Inactive', '', '', '']])
-    downloadCsv(selectedOnly ? 'selected-admissions-intake-capacity.csv' : 'admissions-intake-capacity.csv',
+    downloadCsv(selectedOnly ? 'selected-admissions-intake-capacity.csv' : 'filtered-admissions-intake-capacity.csv',
       ['Intake', 'Applications open', 'Applications close', 'Status', 'Programme', 'Planned seats', 'Applications'], rows)
-    toast.success(`${exportIntakes.length} intake plans exported as CSV.`)
+    toast.success(`${exportIntakes.length} ${selectedOnly ? 'selected ' : 'matching '}intake plans exported as CSV.`)
   }
-  const allIntakesSelected = intakes.length > 0 && selectedIntakes.length === intakes.length
+  const allIntakesSelected = visibleIntakes.length > 0 && visibleIntakes.every((intake) => selectedIntakeIds.includes(intake.id))
 
   return <>
     <div className="admissions-page-heading"><div><div className="eyebrow">Admissions operations</div><h2>Intake planning</h2><p>Set application windows and plan seats for active programmes.</p></div></div>
@@ -759,18 +801,25 @@ export function AdmissionsIntakePlanningPage() {
       </form>
     </Card>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Intake capacity and demand</h2><p>{intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
+      <div className="table-card-head"><div><h2>Intake capacity and demand</h2><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
         {selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
-        <Button type="button" variant="outline" size="sm" disabled={loading || intakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export all CSV</Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
       </div></div>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field"><span>Search intake plans</span><input type="search" value={intakeQuery} onChange={(event) => { setIntakeQuery(event.target.value); setIntakePage(0) }} placeholder="Intake name or programme" /></label>
+        <label className="live-field"><span>Status</span><select value={intakeStatusFilter} onChange={(event) => { setIntakeStatusFilter(event.target.value as typeof intakeStatusFilter); setIntakePage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        {(intakeQuery || intakeStatusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }}><X size={13} />Clear filters</Button>}
+      </div>
       {loading ? <TableSkeleton rows={3} columns={9} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
         <table className="data-table admissions-intake-table">
           <caption className="visually-hidden">Admissions intake capacity and demand</caption>
-          <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allIntakesSelected} onChange={(event) => setSelectedIntakeIds(event.target.checked ? intakes.map((intake) => intake.id) : [])} aria-label="Select all intake plans" /></th><th scope="col">Intake</th><th scope="col">Application window</th><th scope="col">Status</th><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
+          <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allIntakesSelected} onChange={(event) => setSelectedIntakeIds((current) => { const pageIds = visibleIntakes.map((intake) => intake.id); return event.target.checked ? [...new Set([...current, ...pageIds])] : current.filter((id) => !pageIds.includes(id)) })} aria-label="Select visible intake plans" /></th><SortableTableHeader label="Intake" sortKey="name" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Application window" sortKey="opensOn" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
           <tbody>{intakes.length === 0
             ? <TableEmptyRow colSpan={9} message="No intake plans yet."
               description="Create an intake and assign programme seat targets above." />
-            : intakes.flatMap((intake) => {
+            : visibleIntakes.length === 0
+              ? <TableEmptyRow colSpan={9} message="No intake plans match these filters." actionLabel="Clear filters" onAction={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }} />
+            : visibleIntakes.flatMap((intake) => {
               const capacities = intake.programmeCapacities.length > 0 ? intake.programmeCapacities : [null]
               return capacities.map((capacity, capacityIndex) => {
                 const ratio = capacity?.seatCapacity ? Math.min(100, capacity.applications / capacity.seatCapacity * 100) : 0
@@ -789,6 +838,7 @@ export function AdmissionsIntakePlanningPage() {
             })}</tbody>
         </table>
       </div>}
+      {sortedIntakes.length > 0 && <TablePagination page={activeIntakePage} pageSize={intakePageSize} total={sortedIntakes.length} pageSizeOptions={[10, 25, 50]} onPageChange={setIntakePage} onPageSizeChange={(size) => { setIntakePageSize(size); setIntakePage(0) }} label="Intake plan pages" />}
     </Card>
   </>
 }
@@ -821,7 +871,7 @@ export function AdmissionsReportsPage() {
     URL.revokeObjectURL(url)
   }
   return <>
-    <div className="admissions-page-heading"><div><div className="eyebrow">Admissions analytics</div><h2>Reports & trends</h2><p>Live stage and intake totals from the admissions database. Totals cover all recorded applications.</p></div><Button type="button" variant="outline" disabled={!summary} onClick={exportCsv}><Download size={14} />Export CSV</Button></div>
+    <div className="admissions-page-heading"><div><div className="eyebrow">Admissions analytics</div><h2>Reports & trends</h2><p>Live stage and intake totals from the admissions database. Totals cover all recorded applications.</p></div><Button type="button" variant="outline" disabled={!summary} onClick={exportCsv}><Download size={14} />Export stage summary CSV</Button></div>
     {error && <Card className="permission-empty" role="alert"><h2>Report unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
     {loading ? <div className="admissions-report-skeleton" role="status" aria-label="Loading admissions reports" aria-busy="true">
       <div className="stats-grid module-kpi-strip">{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</div>

@@ -70,6 +70,28 @@ public class ReportController {
             academicPeriodId, programmeId, currency, intake, from, to));
     }
 
+    @GetMapping("/drilldown")
+    @PreAuthorize("hasAuthority('reports:read')")
+    public org.springframework.data.domain.Page<ReportDtos.DrilldownRecord> drilldown(
+        @RequestParam ReportDtos.ReportType type,
+        @RequestParam(required = false) UUID academicPeriodId,
+        @RequestParam(required = false) UUID programmeId,
+        @RequestParam(required = false) String currency,
+        @RequestParam(required = false) String intake,
+        @RequestParam(required = false) LocalDate from,
+        @RequestParam(required = false) LocalDate to,
+        @RequestParam(required = false) String category,
+        @RequestParam(required = false) String query,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "25") int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new IllegalArgumentException("Page must be non-negative and size must be between 1 and 100");
+        }
+        accessPolicy.assertCanRead(type);
+        return queryService.drilldown(type, new ReportDtos.ReportFilter(
+            academicPeriodId, programmeId, currency, intake, from, to), category, query, page, size);
+    }
+
     @GetMapping("/schedules")
     @PreAuthorize("hasAuthority('reports:read')")
     public List<ReportDtos.ScheduleResponse> schedules() {
@@ -81,6 +103,18 @@ public class ReportController {
     public ResponseEntity<ReportDtos.ScheduleResponse> createSchedule(
         @Valid @RequestBody ReportDtos.ScheduleRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(scheduleService.create(request));
+    }
+
+    @PostMapping("/schedules/{id}/run")
+    @PreAuthorize("hasAuthority('reports:read')")
+    public ReportDtos.ScheduleResponse runScheduleNow(@PathVariable UUID id) {
+        return scheduleService.runNow(id);
+    }
+
+    @PostMapping("/schedules/{id}/resume")
+    @PreAuthorize("hasAuthority('reports:read')")
+    public ReportDtos.ScheduleResponse resumeSchedule(@PathVariable UUID id) {
+        return scheduleService.resume(id);
     }
 
     @DeleteMapping("/schedules/{id}")

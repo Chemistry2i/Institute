@@ -10,6 +10,9 @@ import com.server.TIMS.security.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -384,6 +387,236 @@ public class ReportQueryService {
             selected.currency() == null ? institution.getCurrency() : selected.currency(),
             List.copyOf(rows), List.copyOf(gradeDistribution), sourceCount, reportedCount, amountTotal,
             sourceAmountTotal, ledgerBalance, passed, failed, reconciled, Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ReportDtos.DrilldownRecord> drilldown(ReportDtos.ReportType type, ReportDtos.ReportFilter filters,
+                                                      String category, String search, int page, int size) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Institution institution = institution(institutionId);
+        ReportDtos.ReportFilter selected = new ReportDtos.ReportFilter(
+            filters.academicPeriodId(),
+            filters.programmeId(),
+            type == ReportDtos.ReportType.FINANCE
+                ? Objects.requireNonNullElse(blankToNull(filters.currency()), institution.getCurrency())
+                : blankToNull(filters.currency()),
+            blankToNull(filters.intake()),
+            filters.from(),
+            filters.to()
+        );
+        validateFilters(institutionId, selected, type);
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("institutionId", institutionId);
+        List<ReportDtos.DrilldownRecord> records = new ArrayList<>();
+        String normalizedCategory = blankToNull(category);
+        String normalizedSearch = blankToNull(search);
+
+        switch (type) {
+            case FINANCE -> {
+                parameters.put("currency", selected.currency());
+                parameters.put("periodId", selected.academicPeriodId());
+                parameters.put("dateFrom", localDateTime(selected.from()));
+                parameters.put("dateTo", endExclusive(selected.to()));
+                for (Object[] row : query("""
+                    select invoice.id, invoice.status, invoice.invoiceNumber, invoice.totalAmount,
+                           invoice.currency, invoice.postedAt
+                    from Invoice invoice
+                    where invoice.institutionId = :institutionId
+                      and invoice.currency = :currency
+                      and (:periodId is null or invoice.academicPeriodId = :periodId)
+                      and (:dateFrom is null or invoice.postedAt >= :dateFrom)
+                      and (:dateTo is null or invoice.postedAt < :dateTo)
+                    order by invoice.postedAt desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        "Invoice " + row[2], String.valueOf(row[4]),
+                        (BigDecimal) row[3], row[5] == null ? "" : String.valueOf(row[5])));
+                }
+            }
+            case ACADEMIC_OUTCOMES -> {
+                parameters.put("periodId", selected.academicPeriodId());
+                parameters.put("programmeId", selected.programmeId());
+                parameters.put("dateFrom", localDateTime(selected.from()));
+                parameters.put("dateTo", endExclusive(selected.to()));
+                for (Object[] row : query("""
+                    select result.id, result.status, result.grade, result.totalScore,
+                           offering.cohort, result.publishedAt
+                    from CourseResult result, CourseOffering offering
+                    where result.institutionId = :institutionId and offering.institutionId = :institutionId
+                      and result.offeringId = offering.id
+                      and (:periodId is null or offering.academicPeriodId = :periodId)
+                      and (:programmeId is null or offering.programmeId = :programmeId)
+                      and (:dateFrom is null or result.publishedAt >= :dateFrom)
+                      and (:dateTo is null or result.publishedAt < :dateTo)
+                    order by result.publishedAt desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        "Grade " + row[2], row[4] == null ? "Course result" : "Cohort " + row[4],
+                        row[3] instanceof BigDecimal score ? score : null,
+                        row[5] == null ? "" : String.valueOf(row[5])));
+                }
+            }
+            case REGISTRATION -> {
+                parameters.put("periodId", selected.academicPeriodId());
+                parameters.put("programmeId", selected.programmeId());
+                for (Object[] row : query("""
+                    select registration.id, registration.status, unit.code, unit.title
+                    from CourseRegistration registration, CourseUnit unit
+                    where registration.institutionId = :institutionId and unit.institutionId = :institutionId
+                      and registration.courseUnitId = unit.id
+                      and (:periodId is null or registration.academicPeriodId = :periodId)
+                      and (:programmeId is null or unit.programmeId = :programmeId)
+                    order by unit.code asc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        String.valueOf(row[3]), "Course registration", null, ""));
+                }
+            }
+            case ATTENDANCE -> {
+                parameters.put("periodId", selected.academicPeriodId());
+                parameters.put("programmeId", selected.programmeId());
+                parameters.put("fromDate", selected.from());
+                parameters.put("toDate", selected.to());
+                for (Object[] row : query("""
+                    select record.id, record.status, session.sessionDate, offering.cohort
+                    from AttendanceRecord record, TeachingSession session, CourseOffering offering
+                    where record.institutionId = :institutionId and session.institutionId = :institutionId
+                      and offering.institutionId = :institutionId
+                      and record.teachingSessionId = session.id and session.offeringId = offering.id
+                      and (:periodId is null or offering.academicPeriodId = :periodId)
+                      and (:programmeId is null or offering.programmeId = :programmeId)
+                      and (:fromDate is null or session.sessionDate >= :fromDate)
+                      and (:toDate is null or session.sessionDate <= :toDate)
+                    order by session.sessionDate desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        "Session " + row[2], row[3] == null ? "Attendance" : "Cohort " + row[3],
+                        null, String.valueOf(row[2])));
+                }
+            }
+            case ADMISSIONS -> {
+                parameters.put("intake", blankToNull(selected.intake()));
+                parameters.put("programmeId", selected.programmeId());
+                parameters.put("dateFrom", instant(selected.from(), institution.getTimezone()));
+                parameters.put("dateTo", endExclusiveInstant(selected.to(), institution.getTimezone()));
+                for (Object[] row : query("""
+                    select distinct application.id, application.stage, application.reference,
+                           application.firstName, application.lastName, application.intake, application.createdAt
+                    from AdmissionApplication application left join application.choices choice
+                    where application.institutionId = :institutionId
+                      and (:intake is null or application.intake = :intake)
+                      and (:programmeId is null or choice.programme.id = :programmeId)
+                      and (:dateFrom is null or application.createdAt >= :dateFrom)
+                      and (:dateTo is null or application.createdAt < :dateTo)
+                    order by application.createdAt desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        row[3] + " " + row[4], row[5] == null ? "" : "Intake " + row[5],
+                        null, row[6] == null ? "" : String.valueOf(row[6])));
+                }
+            }
+            case STAFF_WORKLOAD -> {
+                parameters.put("periodId", selected.academicPeriodId());
+                parameters.put("fromDate", selected.from());
+                parameters.put("toDate", selected.to());
+                for (Object[] row : query("""
+                    select profile.id, profile.employmentStatus, profile.employeeNumber,
+                           profile.jobTitle, profile.employmentType, profile.startDate
+                    from StaffProfile profile
+                    where profile.institutionId = :institutionId
+                      and (:periodId is null or exists (
+                          select assignment.id from StaffWorkloadAssignment assignment
+                          where assignment.institutionId = :institutionId
+                            and assignment.accountId = profile.accountId
+                            and assignment.academicPeriodId = :periodId
+                            and (:fromDate is null or assignment.startsOn >= :fromDate)
+                            and (:toDate is null or assignment.startsOn <= :toDate)
+                      ))
+                      and (:fromDate is null or profile.startDate >= :fromDate)
+                      and (:toDate is null or profile.startDate <= :toDate)
+                    order by profile.employeeNumber asc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        String.valueOf(row[3]), String.valueOf(row[4]),
+                        null, row[5] == null ? "" : String.valueOf(row[5])));
+                }
+                for (Object[] row : query("""
+                    select assignment.id,
+                           case when assignment.active = true then 'ACTIVE_ASSIGNMENT' else 'INACTIVE_ASSIGNMENT' end,
+                           assignment.assignmentTitle, assignment.workloadHours, assignment.startsOn
+                    from StaffWorkloadAssignment assignment
+                    where assignment.institutionId = :institutionId
+                      and (:periodId is null or assignment.academicPeriodId = :periodId)
+                      and (:fromDate is null or assignment.startsOn >= :fromDate)
+                      and (:toDate is null or assignment.startsOn <= :toDate)
+                    order by assignment.startsOn desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        String.valueOf(row[2]), "Workload assignment",
+                        (BigDecimal) row[3], row[4] == null ? "" : String.valueOf(row[4])));
+                }
+            }
+            case LIBRARY_CLEARANCE -> {
+                LocalDate today = LocalDate.now(ZoneId.of(institution.getTimezone()));
+                parameters.put("today", today);
+                parameters.put("dateFrom", instant(selected.from(), institution.getTimezone()));
+                parameters.put("dateTo", endExclusiveInstant(selected.to(), institution.getTimezone()));
+                for (Object[] row : query("""
+                    select loan.id,
+                           case when loan.returnedAt is not null then 'RETURNED'
+                                when loan.dueOn < :today then 'OVERDUE' else 'ON_LOAN' end,
+                           loan.dueOn, loan.issuedAt
+                    from LibraryLoan loan
+                    where loan.institutionId = :institutionId
+                      and (:dateFrom is null or loan.issuedAt >= :dateFrom)
+                      and (:dateTo is null or loan.issuedAt < :dateTo)
+                    order by loan.issuedAt desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), "Due " + row[2],
+                        "Library loan", String.valueOf(row[1]),
+                        null, row[3] == null ? "" : String.valueOf(row[3])));
+                }
+                for (Object[] row : query("""
+                    select clearance.id, concat('CLEARANCE_', clearance.status), clearance.status,
+                           clearance.reason, clearance.checkedAt
+                    from LibraryClearance clearance
+                    where clearance.institutionId = :institutionId
+                      and (:dateFrom is null or clearance.checkedAt >= :dateFrom)
+                      and (:dateTo is null or clearance.checkedAt < :dateTo)
+                    order by clearance.checkedAt desc
+                    """, parameters)) {
+                    records.add(new ReportDtos.DrilldownRecord(
+                        (UUID) row[0], String.valueOf(row[1]), String.valueOf(row[2]),
+                        row[3] == null ? "Library clearance" : String.valueOf(row[3]),
+                        "Clearance", null, row[4] == null ? "" : String.valueOf(row[4])));
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported report type");
+        }
+
+        List<ReportDtos.DrilldownRecord> filtered = records.stream()
+            .filter(record -> normalizedCategory == null || record.category().equalsIgnoreCase(normalizedCategory))
+            .filter(record -> {
+                if (normalizedSearch == null) return true;
+                String lower = normalizedSearch.toLowerCase(Locale.ROOT);
+                return record.category().toLowerCase(Locale.ROOT).contains(lower)
+                    || record.reference().toLowerCase(Locale.ROOT).contains(lower)
+                    || record.title().toLowerCase(Locale.ROOT).contains(lower)
+                    || record.secondary().toLowerCase(Locale.ROOT).contains(lower);
+            })
+            .toList();
+
+        int fromIndex = Math.min(page * size, filtered.size());
+        int toIndex = Math.min(fromIndex + size, filtered.size());
+        return new PageImpl<>(filtered.subList(fromIndex, toIndex), PageRequest.of(page, size), filtered.size());
     }
 
     private Institution institution(UUID institutionId) {

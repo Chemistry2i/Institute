@@ -98,4 +98,10 @@ public class ReportSchedule extends InstitutionScopedEntity {
     public void cancel() {
         active = false;
     }
+
+    public void resume(Instant nextRun) {
+        active = true;
+        lastError = null;
+        nextRunAt = nextRun;
+    }
 }

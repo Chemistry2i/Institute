@@ -31,6 +31,12 @@ public class FinanceController {
     public FinanceDtos.InvoiceResponse createInvoice(@Valid @RequestBody FinanceDtos.CreateInvoiceRequest request){return service.createInvoice(request);}
     @PostMapping("/invoices/{id}/post") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.InvoiceResponse postInvoice(@PathVariable UUID id){return service.postInvoice(id);}
+    @GetMapping("/payments") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.PaymentResponse> allPayments(){return service.payments();}
+    @GetMapping("/allocations") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.PaymentAllocationResponse> allocations(){return service.allocations();}
+    @GetMapping("/reconciliation/batches") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.ReconciliationBatchResponse> reconciliationBatches(){return service.reconciliationBatches();}
     @GetMapping("/students/{studentId}/payments") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.PaymentResponse> payments(@PathVariable UUID studentId){return service.payments(studentId);}
     @PostMapping("/payments") @PreAuthorize("hasAuthority('finance:write')")

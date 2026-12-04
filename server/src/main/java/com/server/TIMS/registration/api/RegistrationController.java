@@ -35,6 +35,14 @@ public class RegistrationController {
         return registrationService.register(request);
     }
 
+    @GetMapping
+    @PreAuthorize("hasAuthority('registration:read')")
+    public List<RegistrationDtos.Response> periodRegistrations(
+        @RequestParam UUID academicPeriodId,
+        @RequestParam(required = false) com.server.TIMS.registration.domain.RegistrationStatus status) {
+        return registrationService.periodRegistrations(academicPeriodId, status);
+    }
+
     @GetMapping("/students/{studentId}")
     @PreAuthorize("hasAuthority('registration:read')")
     public List<RegistrationDtos.Response> studentRegistrations(@PathVariable UUID studentId, @RequestParam UUID academicPeriodId) {

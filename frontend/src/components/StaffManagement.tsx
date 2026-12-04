@@ -70,12 +70,20 @@ export function StaffManagement() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
   const [total, setTotal] = useState(0)
+  const [unitFilter, setUnitFilter] = useState('')
+  const [employmentTypeFilter, setEmploymentTypeFilter] = useState('')
+  const [employmentStatusFilter, setEmploymentStatusFilter] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [importBatch, setImportBatch] = useState<ApiStaffImportBatch | null>(null)
   const [importSubmitting, setImportSubmitting] = useState(false)
   const [importHistory, setImportHistory] = useState<ApiStaffImportBatchSummary[]>([])
   const [importHistoryOpen, setImportHistoryOpen] = useState(false)
   const [importHistoryLoading, setImportHistoryLoading] = useState(false)
+  const [importSearch, setImportSearch] = useState('')
+  const [importStatusFilter, setImportStatusFilter] = useState('')
+  const [importPage, setImportPage] = useState(0)
+  const [importPageSize, setImportPageSize] = useState(10)
   const importInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -88,7 +96,12 @@ export function StaffManagement() {
     let active = true
     setLoading(true)
     setLoadError(null)
-    void admissionsApi.staff(query, page, pageSize)
+    void admissionsApi.staff(query, page, pageSize, {
+      academicUnitId: unitFilter || undefined,
+      employmentType: employmentTypeFilter || undefined,
+      employmentStatus: employmentStatusFilter || undefined,
+      roleName: roleFilter || undefined,
+    })
       .then((result) => {
         if (!active) return
         setRows(result.content)
@@ -102,26 +115,27 @@ export function StaffManagement() {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [query, page, pageSize, reloadKey, can, route.staffId, route.section])
+  }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, can, route.staffId, route.section])
 
   useEffect(() => {
-    if (!can('staff.manage') || referencesReady || referencesLoading || referencesAttempted) return
+    if (!can('staff.view') || referencesReady || referencesLoading || referencesAttempted) return
     let active = true
     setReferencesAttempted(true)
     setReferencesLoading(true)
+    const canManage = can('staff.manage')
     void Promise.all([
       admissionsApi.academicUnits(),
-      admissionsApi.academicCourses(),
-      admissionsApi.academicPeriods(),
-      admissionsApi.staffLeadershipCampuses(),
       admissionsApi.staffAvailableRoles(),
-    ]).then(([unitRows, courseRows, periodRows, campusRows, roleRows]) => {
+      canManage ? admissionsApi.academicCourses() : Promise.resolve([] as ApiAcademicCourse[]),
+      canManage ? admissionsApi.academicPeriods() : Promise.resolve([] as ApiAcademicPeriod[]),
+      canManage ? admissionsApi.staffLeadershipCampuses() : Promise.resolve([] as ApiStaffLeadershipCampus[]),
+    ]).then(([unitRows, roleRows, courseRows, periodRows, campusRows]) => {
       if (!active) return
       setUnits(unitRows.filter((unit) => unit.active))
+      setAccessRoles(roleRows)
       setCourses(courseRows.filter((course) => course.active))
       setPeriods(periodRows.filter((period) => period.active))
       setCampuses(campusRows)
-      setAccessRoles(roleRows)
       setReferencesReady(true)
     }).catch((error) => toast.error(errorMessage(error, 'Academic selectors could not be loaded.')))
       .finally(() => { if (active) setReferencesLoading(false) })
@@ -221,11 +235,27 @@ export function StaffManagement() {
   }
   const exportStaff = async () => {
     try {
-      downloadBlob(await admissionsApi.exportStaffCsv(), 'staff-directory.csv')
+      downloadBlob(
+        await admissionsApi.exportStaffCsv(query, {
+          academicUnitId: unitFilter || undefined,
+          employmentType: employmentTypeFilter || undefined,
+          employmentStatus: employmentStatusFilter || undefined,
+          roleName: roleFilter || undefined,
+        }),
+        'staff-directory.csv',
+      )
     } catch (error) {
       toast.error(errorMessage(error, 'Staff directory export could not be downloaded.'))
     }
   }
+  const hasFilters = Boolean(query.trim() || unitFilter || employmentTypeFilter || employmentStatusFilter || roleFilter)
+  const filteredImportHistory = importHistory.filter((batch) => {
+    const q = importSearch.trim().toLowerCase()
+    const matchesQuery = !q || batch.sourceFileName.toLowerCase().includes(q)
+    const matchesStatus = !importStatusFilter || batch.status === importStatusFilter
+    return matchesQuery && matchesStatus
+  })
+  const pagedImportHistory = filteredImportHistory.slice(importPage * importPageSize, importPage * importPageSize + importPageSize)
   const openImportBatch = async (batchId: string) => {
     try {
       setImportBatch(await admissionsApi.staffImportBatch(batchId))
@@ -240,8 +270,8 @@ export function StaffManagement() {
         <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
         <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
       </nav>
-      <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search staff name or email" aria-label="Search staff" /></label>
-      <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export CSV</Button>
+      <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
+      <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export matching CSV ({total})</Button>
       {can('staff.manage') && <>
         <input ref={importInput} className="dashboard-sr-only" type="file" accept=".csv,text/csv" aria-label="Choose staff CSV file" onChange={(event) => {
           const file = event.currentTarget.files?.[0]
@@ -253,9 +283,16 @@ export function StaffManagement() {
         <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>
       </>}
     </div>
+    <div className="live-form-grid academic-list-filters">
+      <label className="live-field"><span>Academic unit</span><select value={unitFilter} onChange={(event) => { setUnitFilter(event.target.value); setPage(0) }} aria-label="Filter by academic unit"><option value="">All units</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select></label>
+      <label className="live-field"><span>Employment type</span><select value={employmentTypeFilter} onChange={(event) => { setEmploymentTypeFilter(event.target.value); setPage(0) }} aria-label="Filter by employment type"><option value="">All types</option><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="ADJUNCT">Adjunct</option><option value="CONTRACT">Contract</option><option value="VISITING">Visiting</option></select></label>
+      <label className="live-field"><span>Employment status</span><select value={employmentStatusFilter} onChange={(event) => { setEmploymentStatusFilter(event.target.value); setPage(0) }} aria-label="Filter by employment status"><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select></label>
+      <label className="live-field"><span>Role</span><select value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setPage(0) }} aria-label="Filter by role"><option value="">All roles</option>{accessRoles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
+      {hasFilters && <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" size="sm" variant="ghost" onClick={() => { setQuery(''); setUnitFilter(''); setEmploymentTypeFilter(''); setEmploymentStatusFilter(''); setRoleFilter(''); setPage(0) }}>Clear filters</Button></div>}
+    </div>
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div><h2>Staff directory</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} staff accounts · Open a profile to manage its HR records`}</p></div>
+        <div><h2>Staff directory</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
       {loading ? <TableSkeleton rows={5} columns={8} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
         <div className="table-responsive"><table className="data-table"><thead><tr><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
@@ -271,16 +308,22 @@ export function StaffManagement() {
             <td>{staff.roles.join(', ') || '—'}</td>
             <td><Button type="button" size="sm" variant="outline" onClick={() => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`)}>Open profile</Button></td>
           </tr>) : <TableEmptyRow colSpan={8} message="No staff records found."
-            description="Try another search or add a staff profile." />}</tbody>
+            description="Try another search or filter, or add a staff profile." />}</tbody>
         </table></div>}
-      {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
+      {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
     </Card>
     {importHistoryOpen && <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Staff import jobs</h2><p>Durable, tenant-scoped CSV import batches and row outcomes.</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
-      {importHistoryLoading ? <TableSkeleton rows={3} columns={5} label="Loading staff import jobs" /> : importHistory.length ?
+      <div className="table-card-head"><div><h2>Staff import jobs</h2><p>{filteredImportHistory.length} matching of {importHistory.length} durable CSV import batches</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field"><span>Search file</span><input value={importSearch} onChange={(event) => { setImportSearch(event.target.value); setImportPage(0) }} placeholder="Filter by CSV file name" /></label>
+        <label className="live-field"><span>Status</span><select value={importStatusFilter} onChange={(event) => { setImportStatusFilter(event.target.value); setImportPage(0) }}><option value="">All statuses</option><option value="PREVIEWED">Previewed</option><option value="PROCESSING">Processing</option><option value="COMPLETED">Completed</option><option value="FAILED">Failed</option></select></label>
+      </div>
+      {importHistoryLoading ? <TableSkeleton rows={3} columns={5} label="Loading staff import jobs" /> : pagedImportHistory.length ? <>
         <div className="table-responsive"><table className="data-table"><thead><tr><th>File</th><th>Created</th><th>Status</th><th>Rows</th><th>Outcome</th></tr></thead><tbody>
-          {importHistory.map((batch) => <tr key={batch.id}><td><Button type="button" size="sm" variant="outline" onClick={() => void openImportBatch(batch.id)}>{batch.sourceFileName}</Button></td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
-        </tbody></table></div> : <p className="section-empty">No staff imports have been run.</p>}
+          {pagedImportHistory.map((batch) => <tr key={batch.id}><td><Button type="button" size="sm" variant="outline" onClick={() => void openImportBatch(batch.id)}>{batch.sourceFileName}</Button></td><td>{new Date(batch.createdAt).toLocaleString()}</td><td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.toLowerCase().replace(/_/g, ' ')}</Badge></td><td>{batch.totalRows}</td><td>{batch.createdRows} created · {batch.rejectedRows} rejected · {batch.failedRows} failed</td></tr>)}
+        </tbody></table></div>
+        <TablePagination page={importPage} pageSize={importPageSize} total={filteredImportHistory.length} pageSizeOptions={[5, 10, 25]} onPageChange={setImportPage} onPageSizeChange={(size) => { setImportPageSize(size); setImportPage(0) }} label="Import job pages" />
+      </> : <p className="section-empty">{importHistory.length ? 'No import jobs match the current filter.' : 'No staff imports have been run.'}</p>}
     </Card>}
     {createOpen && <StaffCreateModal
       units={units}
@@ -860,7 +903,7 @@ function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffD
         <div className="modal-form-wide"><Button type="submit" loading={saving}>Submit request</Button></div>
       </form>
     </Card>}
-    <Card><div className="table-card-head"><div><h3>Leave request history</h3><p>{detail.leaveRequests.length} requests</p></div></div>
+    <Card><div className="table-card-head"><div><h3>Leave request history</h3><p>{detail.leaveRequests.filter((r) => r.status === 'PENDING').length} pending · {detail.leaveRequests.filter((r) => r.status === 'APPROVED').length} approved · {detail.leaveRequests.length} total requests</p></div></div>
       {detail.leaveRequests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision note</th></tr></thead><tbody>
         {detail.leaveRequests.map((request) => <tr key={request.id}><td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td><Badge tone={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}>{request.status.toLowerCase()}</Badge></td><td>{request.decisionNote ?? '—'}</td></tr>)}</tbody></table></div> : <Empty>No leave requests recorded.</Empty>}
     </Card>
@@ -918,7 +961,7 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
         <div className="modal-form-wide"><Button type="submit" loading={saving} disabled={!referencesReady || referencesLoading}>Add assignment</Button></div>
       </form>
     </Card>}
-    <Card><div className="table-card-head"><div><h3>Planned workload</h3><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active assignments</p></div></div>
+    <Card><div className="table-card-head"><div><h3>Planned workload</h3><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active · {detail.workloadAssignments.filter((assignment) => !assignment.active).length} ended · {detail.workloadAssignments.length} total assignments</p></div></div>
       <div className="staff-workload-summary" aria-label="Workload summary">
         <div><span>Teaching hours</span><strong>{detail.workloadSummary.plannedTeachingHours}</strong></div>
         <div><span>Service hours</span><strong>{detail.workloadSummary.plannedServiceHours}</strong></div>
@@ -928,7 +971,7 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
       {detail.workloadAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Academic target</th><th>Period</th><th>Hours</th><th>Dates</th><th>Status</th><th /></tr></thead><tbody>
         {detail.workloadAssignments.map((assignment) => <tr key={assignment.id}><td>{assignment.assignmentTitle}</td><td>{assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : assignment.academicUnitName ?? '—'}</td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.workloadHours}</td><td>{formatDate(assignment.startsOn)} – {formatDate(assignment.endsOn)}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'ended'}</Badge></td><td>{canManage && assignment.active && <Button type="button" size="sm" variant="outline" onClick={() => void endAssignment(assignment.id)}>End</Button>}</td></tr>)}</tbody></table></div> : <Empty>No workload assignments planned.</Empty>}
     </Card>
-    <Card><div className="table-card-head"><div><h3>Current course-offering assignments</h3><p>Course offerings already assigned to this staff account.</p></div></div>
+    <Card><div className="table-card-head"><div><h3>Current course-offering assignments</h3><p>{detail.courseAssignments.filter((a) => a.active).length} active · {detail.courseAssignments.length} total course offerings assigned to this staff account</p></div></div>
       {detail.courseAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Course</th><th>Academic period</th><th>Programme</th><th>Cohort</th><th>Status</th></tr></thead><tbody>
         {detail.courseAssignments.map((assignment) => <tr key={assignment.offeringId}><td><strong>{assignment.courseCode}</strong><small>{assignment.courseTitle}</small></td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.programmeId}</td><td>{assignment.cohort ?? '—'}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'inactive'}</Badge></td></tr>)}</tbody></table></div> : <Empty>No existing course offerings are assigned to this staff account.</Empty>}
     </Card>
@@ -949,6 +992,10 @@ function HistorySection({ detail }: { detail: ApiStaffDetail }) {
 function LeaveApprovals({ canManage }: { canManage: boolean }) {
   const [requests, setRequests] = useState<ApiStaffLeaveRequest[]>([])
   const [notes, setNotes] = useState<Record<string, string>>({})
+  const [search, setSearch] = useState('')
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -986,19 +1033,37 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
     }
   }
 
+  const filteredRequests = requests.filter((request) => {
+    const q = search.trim().toLowerCase()
+    const matchesQuery = !q
+      || `${request.staffFirstName} ${request.staffLastName}`.toLowerCase().includes(q)
+      || request.staffEmployeeNumber.toLowerCase().includes(q)
+      || request.reason.toLowerCase().includes(q)
+    const matchesType = !leaveTypeFilter || request.leaveType === leaveTypeFilter
+    return matchesQuery && matchesType
+  })
+  const pagedRequests = filteredRequests.slice(page * pageSize, page * pageSize + pageSize)
+
   return <div className="staff-profile-workspace module-workspace">
     <div className="module-toolbar"><nav className="staff-workspace-nav" aria-label="Staff HR sections">
       <Link to="/staff"><UsersRound size={15} />Profiles</Link><Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
     </nav></div>
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${requests.length} requests awaiting a decision`}</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field"><span>Search</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} placeholder="Search staff name, employee #, or reason" /></label>
+        <label className="live-field"><span>Leave category</span><select value={leaveTypeFilter} onChange={(event) => { setLeaveTypeFilter(event.target.value); setPage(0) }}><option value="">All categories</option><option value="ANNUAL">Annual</option><option value="SICK">Sick</option><option value="MATERNITY">Maternity</option><option value="PATERNITY">Paternity</option><option value="COMPASSIONATE">Compassionate</option><option value="OTHER">Other</option></select></label>
+      </div>
       {!canManage && <p className="application-details-empty">You can review requests, but your role cannot approve or reject them.</p>}
-      {loading ? <TableSkeleton rows={4} columns={6} label="Loading leave approvals" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Staff member</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Decision</th></tr></thead><tbody>
-        {requests.map((request) => {
+      {loading ? <TableSkeleton rows={4} columns={6} label="Loading leave approvals" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></div> : pagedRequests.length ? <>
+        <div className="table-responsive"><table className="data-table"><thead><tr><th>Staff member</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Decision</th></tr></thead><tbody>
+        {pagedRequests.map((request) => {
           return <tr key={request.id}><td><Link to={`/staff/profile/${encodeURIComponent(request.staffAccountId)}`}><strong>{request.staffFirstName} {request.staffLastName}</strong></Link><small>{request.staffEmployeeNumber}</small></td>
             <td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td>{request.reason}</td>
             <td>{canManage ? <div className="staff-decision-controls"><input aria-label="Decision note" value={notes[request.id] ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Decision note" /><div className="student-row-actions"><Button type="button" size="sm" onClick={() => void decide(request, 'APPROVED')}>Approve</Button><Button type="button" size="sm" variant="outline" onClick={() => void decide(request, 'REJECTED')}>Reject</Button></div></div> : 'Awaiting decision'}</td>
           </tr>
-        })}</tbody></table></div> : !loading && <Empty>No pending leave requests.</Empty>}
+        })}</tbody></table></div>
+        <TablePagination page={page} pageSize={pageSize} total={filteredRequests.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Pending leave pages" />
+      </> : !loading && <Empty>{requests.length ? 'No pending leave requests match the current filter.' : 'No pending leave requests.'}</Empty>}
     </Card>
   </div>
 }

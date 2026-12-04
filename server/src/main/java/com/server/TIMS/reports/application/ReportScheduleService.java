@@ -113,6 +113,43 @@ public class ReportScheduleService {
     }
 
     @Transactional
+    public ReportDtos.ScheduleResponse resume(UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ReportSchedule schedule = schedules.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Report schedule not found"));
+        accessPolicy.assertCanRead(schedule.getReportType());
+        Institution institution = institutions.findById(institutionId)
+            .orElseThrow(() -> new IllegalStateException("Scheduled report institution is unavailable"));
+        Instant now = Instant.now();
+        schedule.resume(nextRun(schedule, now, ZoneId.of(institution.getTimezone())));
+        return response(schedule);
+    }
+
+    @Transactional
+    public ReportDtos.ScheduleResponse runNow(UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ReportSchedule schedule = schedules.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Report schedule not found"));
+        accessPolicy.assertCanRead(schedule.getReportType());
+        Instant now = Instant.now();
+        try {
+            Institution institution = institutions.findById(institutionId)
+                .orElseThrow(() -> new IllegalStateException("Scheduled report institution is unavailable"));
+            ReportDtos.ReportFilter filters = objectMapper.readValue(schedule.getFiltersJson(),
+                ReportDtos.ReportFilter.class);
+            ReportDtos.ReportData data = reports.report(schedule.getReportType(), filters);
+            List<String> recipients = objectMapper.readValue(schedule.getRecipientsJson(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, String.class));
+            sendReport(institution.getName(), recipients, data, schedule.getFormat());
+            schedule.delivered(now, nextRun(schedule, now, ZoneId.of(institution.getTimezone())));
+        } catch (JsonProcessingException | RuntimeException exception) {
+            String reason = exception.getMessage() == null ? "Report delivery failed." : exception.getMessage();
+            schedule.failed(reason.substring(0, Math.min(reason.length(), 1000)), now.plusSeconds(300));
+        }
+        return response(schedule);
+    }
+
+    @Transactional
     public void processDue(Instant now) {
         for (ReportSchedule schedule : schedules.lockDueSchedules(now, PageRequest.of(0, 25))) {
             UUID institutionId = schedule.getInstitutionId();

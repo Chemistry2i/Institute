@@ -6,10 +6,10 @@ import toast from 'react-hot-toast'
 import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, Settings2, ShieldCheck } from 'lucide-react'
 import { admissionsApi, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
 
-const pageSize = 25
+const defaultPageSize = 25
 const libraryTabs = [
   { label: 'Overview', href: '/library', icon: Library },
   { label: 'Catalogue', href: '/library/catalogue', icon: BookOpen },
@@ -156,7 +156,11 @@ function LibraryPolicyPage({ refreshKey }: { refreshKey: number }) {
 
 function CataloguePage() {
   const [query, setQuery] = useState('')
+  const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | 'AVAILABLE' | 'UNAVAILABLE'>('ALL')
+  const [sortKey, setSortKey] = useState<'title' | 'isbn' | 'subject' | 'availableCopies'>('title')
+  const [sortDir, setSortDir] = useState<TableSortDirection>('ascending')
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(defaultPageSize)
   const [result, setResult] = useState<ApiPage<ApiLibraryCatalogue> | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -165,21 +169,30 @@ function CataloguePage() {
   const [selectedId, setSelectedId] = useState('')
   const [selectedCatalogueIds, setSelectedCatalogueIds] = useState<string[]>([])
   const load = () => admissionsApi.libraryCatalogue(query, page, pageSize).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason)))
-  useEffect(() => { void load() }, [query, page, refreshKey])
-  useEffect(() => { setSelectedCatalogueIds([]) }, [page, query, refreshKey])
+  useEffect(() => { void load() }, [query, page, pageSize, refreshKey])
+  useEffect(() => { setSelectedCatalogueIds([]) }, [page, pageSize, query, availabilityFilter, refreshKey])
+  const toggleSort = (key: string) => {
+    const next = key as typeof sortKey
+    if (sortKey === next) setSortDir((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(next); setSortDir('ascending') }
+  }
+  const filteredCatalogue = (result?.content ?? []).filter((item) =>
+    availabilityFilter === 'ALL' || (availabilityFilter === 'AVAILABLE' ? item.availableCopies > 0 : item.availableCopies === 0))
+  const sortedCatalogue = sortTableRows(filteredCatalogue, (item) => item[sortKey] ?? '', sortDir)
 
-  const allPageSelected = Boolean(result && result.content.length > 0
-    && result.content.every((item) => selectedCatalogueIds.includes(item.id)))
+  const allPageSelected = Boolean(sortedCatalogue.length > 0
+    && sortedCatalogue.every((item) => selectedCatalogueIds.includes(item.id)))
   const toggleCatalogueItem = (id: string) => setSelectedCatalogueIds((current) =>
     current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
   const toggleAllCatalogueItems = () => setSelectedCatalogueIds(allPageSelected
-    ? [] : (result?.content ?? []).map((item) => item.id))
+    ? [] : sortedCatalogue.map((item) => item.id))
   const exportRows = async (format: 'csv' | 'xlsx', selectedOnly = false) => {
     setBusy(true)
     try {
       const source = selectedOnly
-        ? (result?.content ?? []).filter((item) => selectedCatalogueIds.includes(item.id))
-        : await fetchAllPages((currentPage) => admissionsApi.libraryCatalogue(query, currentPage, 100))
+        ? sortedCatalogue.filter((item) => selectedCatalogueIds.includes(item.id))
+        : (await fetchAllPages((currentPage) => admissionsApi.libraryCatalogue(query, currentPage, 100)))
+          .filter((item) => availabilityFilter === 'ALL' || (availabilityFilter === 'AVAILABLE' ? item.availableCopies > 0 : item.availableCopies === 0))
       const rows = source.map(({ title, author, isbn, publisher, subject, publicationYear, availableCopies }) => ({
         title, author, isbn: isbn ?? '', publisher: publisher ?? '', subject: subject ?? '',
         publicationYear: publicationYear ?? '', availableCopies,
@@ -197,9 +210,10 @@ function CataloguePage() {
   return <div>
     <div className="live-list-toolbar">
       <label className="live-search"><Search size={15} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search title, author, ISBN" /></label>
+      <label className="live-field"><span className="visually-hidden">Availability</span><select value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)} aria-label="Filter by availability"><option value="ALL">All availability</option><option value="AVAILABLE">Available copies</option><option value="UNAVAILABLE">No available copies</option></select></label>
       <div className="live-toolbar-actions">
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> CSV</Button>
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Excel</Button>
+        <Button variant="outline" size="sm" disabled={busy || !result?.totalElements} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> Matching CSV ({result?.totalElements ?? 0})</Button>
+        <Button variant="outline" size="sm" disabled={busy || !result?.totalElements} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Matching Excel</Button>
         <label className="ui-button ui-button-outline ui-button-sm live-upload-button"><FilePlus2 size={14} /> Import CSV / Excel<input type="file" accept=".csv,.xlsx,.xls" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importCatalogue(file, () => setRefreshKey((value) => value + 1)); event.currentTarget.value = '' }} /></label>
         <Button size="sm" onClick={() => setShowForm((value) => !value)}><FilePlus2 size={14} /> Add title</Button>
         <Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
@@ -207,15 +221,15 @@ function CataloguePage() {
     </div>
     {selectedCatalogueIds.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
       <span>{selectedCatalogueIds.length} selected on this page</span>
-      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv', true)}><ArrowDownToLine size={14} />Export selected</Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv', true)}><ArrowDownToLine size={14} />Export selected ({selectedCatalogueIds.length})</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedCatalogueIds([])}>Clear</Button>
     </div>}
     {showForm && <CatalogueCreateForm onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); setRefreshKey((value) => value + 1) }} />}
     {error ? <ErrorState title="Could not load catalogue" description={error} onRetry={() => setRefreshKey((value) => value + 1)} /> :
       !result ? <TableSkeleton rows={5} columns={6} label="Loading catalogue" /> :
-        <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th className="bulk-select-cell"><input type="checkbox" checked={allPageSelected} onChange={toggleAllCatalogueItems} aria-label="Select all catalogue titles on this page" /></th><th>Title / author</th><th>ISBN</th><th>Subject</th><th>Available</th><th>Copies</th></tr></thead><tbody>
-          {result.content.length === 0 ? <TableEmptyRow colSpan={6} message="No catalogue titles match this search." /> : result.content.map((item) => <CatalogueRow key={item.id} item={item} selected={selectedId === item.id} selectedForExport={selectedCatalogueIds.includes(item.id)} onSelectForExport={() => toggleCatalogueItem(item.id)} onSelect={() => setSelectedId(selectedId === item.id ? '' : item.id)} onChanged={() => setRefreshKey((value) => value + 1)} />)}
-        </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} /></Card>}
+        <Card className="live-table-card"><div className="live-table-heading"><div><h2>Catalogue titles</h2><p>{sortedCatalogue.length} matching on page · {result.totalElements} total server titles</p></div></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th className="bulk-select-cell"><input type="checkbox" checked={allPageSelected} onChange={toggleAllCatalogueItems} aria-label="Select all catalogue titles on this page" /></th><SortableTableHeader label="Title / author" sortKey="title" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /><SortableTableHeader label="ISBN" sortKey="isbn" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /><SortableTableHeader label="Subject" sortKey="subject" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /><SortableTableHeader label="Available" sortKey="availableCopies" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /><th>Copies</th></tr></thead><tbody>
+          {sortedCatalogue.length === 0 ? <TableEmptyRow colSpan={6} message="No catalogue titles match this search." actionLabel={(query || availabilityFilter !== 'ALL') ? 'Clear filters' : undefined} onAction={(query || availabilityFilter !== 'ALL') ? () => { setQuery(''); setAvailabilityFilter('ALL'); setPage(0) } : undefined} /> : sortedCatalogue.map((item) => <CatalogueRow key={item.id} item={item} selected={selectedId === item.id} selectedForExport={selectedCatalogueIds.includes(item.id)} onSelectForExport={() => toggleCatalogueItem(item.id)} onSelect={() => setSelectedId(selectedId === item.id ? '' : item.id)} onChanged={() => setRefreshKey((value) => value + 1)} />)}
+        </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Catalogue pages" /></Card>}
   </div>
 }
 
@@ -301,6 +315,17 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   const [catalogueSearchLoading, setCatalogueSearchLoading] = useState(false)
   const [catalogueSearchError, setCatalogueSearchError] = useState('')
   const [page, setPage] = useState(0)
+  const [loanPageSize, setLoanPageSize] = useState(defaultPageSize)
+  const [loanQuery, setLoanQuery] = useState('')
+  const [loanFilter, setLoanFilter] = useState<'ALL' | 'OVERDUE' | 'ON_TIME' | 'WITH_FINES'>('ALL')
+  const [loanSortKey, setLoanSortKey] = useState<'title' | 'studentName' | 'issuedAt' | 'dueOn' | 'overdueDays'>('dueOn')
+  const [loanSortDir, setLoanSortDir] = useState<TableSortDirection>('ascending')
+  const [reservationPage, setReservationPage] = useState(0)
+  const [reservationPageSize, setReservationPageSize] = useState(defaultPageSize)
+  const [reservationSearch, setReservationSearch] = useState('')
+  const [reservationStatusFilter, setReservationStatusFilter] = useState<'ALL' | ApiLibraryReservation['status']>('ALL')
+  const [reservationSortKey, setReservationSortKey] = useState<'title' | 'studentName' | 'status' | 'requestedAt'>('requestedAt')
+  const [reservationSortDir, setReservationSortDir] = useState<TableSortDirection>('descending')
   const [studentNumber, setStudentNumber] = useState('')
   const [barcode, setBarcode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -309,13 +334,13 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
   useEffect(() => {
     void admissionsApi.libraryPolicy().then(setPolicy).catch((reason: unknown) => setError(messageOf(reason)))
   }, [refreshKey])
-  useEffect(() => { void admissionsApi.libraryLoans(page, pageSize, overdueOnly).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page, overdueOnly])
+  useEffect(() => { void admissionsApi.libraryLoans(page, loanPageSize, overdueOnly).then((data) => { setResult(data); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page, loanPageSize, overdueOnly])
   useEffect(() => {
     if (overdueOnly) return
-    void admissionsApi.libraryReservations(0, pageSize)
+    void admissionsApi.libraryReservations(reservationPage, reservationPageSize, reservationStatusFilter === 'ALL' ? undefined : reservationStatusFilter)
       .then(setReservations)
       .catch((reason: unknown) => setError(messageOf(reason)))
-  }, [refreshKey, overdueOnly])
+  }, [refreshKey, overdueOnly, reservationPage, reservationPageSize, reservationStatusFilter])
   useEffect(() => {
     let active = true
     const query = reservationQuery.trim()
@@ -334,7 +359,33 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
     }, 220)
     return () => { active = false; window.clearTimeout(timer) }
   }, [reservationQuery, reservationTitle])
-  const visibleLoans = useMemo(() => result?.content ?? [], [result])
+  const visibleLoans = useMemo(() => {
+    const q = loanQuery.trim().toLowerCase()
+    const filtered = (result?.content ?? []).filter((loan) => {
+      if (q && !`${loan.title} ${loan.barcode} ${loan.studentName} ${loan.studentNumber}`.toLowerCase().includes(q)) return false
+      if (loanFilter === 'OVERDUE' && loan.overdueDays <= 0) return false
+      if (loanFilter === 'ON_TIME' && loan.overdueDays > 0) return false
+      if (loanFilter === 'WITH_FINES' && loan.fines.length === 0) return false
+      return true
+    })
+    return sortTableRows(filtered, (loan) => loan[loanSortKey], loanSortDir)
+  }, [result, loanQuery, loanFilter, loanSortKey, loanSortDir])
+  const toggleLoanSort = (key: string) => {
+    const next = key as typeof loanSortKey
+    if (loanSortKey === next) setLoanSortDir((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setLoanSortKey(next); setLoanSortDir('ascending') }
+  }
+  const visibleReservations = useMemo(() => {
+    const q = reservationSearch.trim().toLowerCase()
+    const filtered = (reservations?.content ?? []).filter((reservation) =>
+      !q || `${reservation.title} ${reservation.studentName} ${reservation.studentNumber} ${reservation.copyBarcode ?? ''} ${reservation.status}`.toLowerCase().includes(q))
+    return sortTableRows(filtered, (reservation) => reservation[reservationSortKey], reservationSortDir)
+  }, [reservations, reservationSearch, reservationSortKey, reservationSortDir])
+  const toggleReservationSort = (key: string) => {
+    const next = key as typeof reservationSortKey
+    if (reservationSortKey === next) setReservationSortDir((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setReservationSortKey(next); setReservationSortDir('ascending') }
+  }
   const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setBusy(true)
@@ -399,26 +450,54 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
     </form></Card>}
     {error && <ErrorState title="Library action failed" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     {!result ? <TableSkeleton rows={5} columns={6} label="Loading circulation records" /> :
-      <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{overdueOnly
-        ? policy?.finePerDay ? `Fines accrue at ${formatMoney(policy.finePerDay, policy.currency)} per day after ${policy.fineGraceDays} grace day(s); overdue notices are sent automatically.` : 'Overdue notices are sent automatically; monetary fines are currently disabled.'
+      <Card className="live-table-card"><div className="live-table-heading"><div><h2>{overdueOnly ? 'Overdue loans' : 'Active circulation'}</h2><p>{visibleLoans.length} matching on page · {result.totalElements} total server loans · {overdueOnly
+        ? policy?.finePerDay ? `Fines accrue at ${formatMoney(policy.finePerDay, policy.currency)} per day after ${policy.fineGraceDays} grace day(s).` : 'Overdue notices are sent automatically; monetary fines are currently disabled.'
         : 'Open loans, due dates, accrued fines, and borrower actions.'}</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Book / copy</th><th>Borrower</th><th>Issued</th><th>Due</th><th>Overdue days</th><th>Fine total</th>{!overdueOnly && <th>Actions</th>}</tr></thead><tbody>
-          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 6 : 7} message={overdueOnly ? 'No overdue loans.' : 'No active loans.'} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td><td>{loan.fines.length ? loan.fines.map((fine) => formatMoney(fine.amount, fine.currency)).join(' + ') : formatMoney(0, loan.currency)}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy || loan.overdueDays > 0 || loan.renewalCount >= (policy?.maxRenewals ?? 1)} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
-        </tbody></table></div><TablePagination page={page} pageSize={pageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} />
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search loans</span><input type="search" value={loanQuery} onChange={(event) => setLoanQuery(event.target.value)} placeholder="Title, barcode, or student" /></label>
+          {!overdueOnly && <label className="live-field"><span>Loan filter</span><select value={loanFilter} onChange={(event) => setLoanFilter(event.target.value as typeof loanFilter)}><option value="ALL">All active loans</option><option value="OVERDUE">Overdue only</option><option value="ON_TIME">On time</option><option value="WITH_FINES">With fines</option></select></label>}
+        </div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Book / copy" sortKey="title" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Borrower" sortKey="studentName" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Issued" sortKey="issuedAt" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Overdue days" sortKey="overdueDays" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><th>Fine total</th>{!overdueOnly && <th>Actions</th>}</tr></thead><tbody>
+          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 6 : 7} message={overdueOnly ? 'No overdue loans.' : 'No active loans match these filters.'} actionLabel={(loanQuery || loanFilter !== 'ALL') ? 'Clear filters' : undefined} onAction={(loanQuery || loanFilter !== 'ALL') ? () => { setLoanQuery(''); setLoanFilter('ALL') } : undefined} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td><td>{loan.fines.length ? loan.fines.map((fine) => formatMoney(fine.amount, fine.currency)).join(' + ') : formatMoney(0, loan.currency)}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy || loan.overdueDays > 0 || loan.renewalCount >= (policy?.maxRenewals ?? 1)} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
+        </tbody></table></div><TablePagination page={page} pageSize={loanPageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setLoanPageSize(size); setPage(0) }} label="Circulation loan pages" />
       </Card>}
-    {!overdueOnly && reservations && <Card className="live-table-card"><div className="live-table-heading"><div><h2>Reservation queue</h2><p>Available copies are offered in request order; ready holds expire automatically.</p></div></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Student</th><th>Status</th><th>Assigned copy</th><th>Requested</th><th>Expires</th><th>Actions</th></tr></thead><tbody>{reservations.content.length ? reservations.content.map((reservation) => <tr key={reservation.id}><td>{reservation.title}</td><td>{reservation.studentName}<small>{reservation.studentNumber}</small></td><td><Badge tone={reservation.status === 'READY' ? 'success' : reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED' ? 'danger' : 'neutral'}>{reservation.status}</Badge></td><td>{reservation.copyBarcode ?? '—'}</td><td>{new Date(reservation.requestedAt).toLocaleString()}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? new Date(reservation.expiresAt).toLocaleString() : '—'}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancelReservation(reservation)}>Cancel</Button> : '—'}</td></tr>) : <TableEmptyRow colSpan={7} message="No library reservations." />}</tbody></table></div></Card>}
+    {!overdueOnly && reservations && <Card className="live-table-card"><div className="live-table-heading"><div><h2>Reservation queue</h2><p>{visibleReservations.length} matching on page · {reservations.totalElements} total server reservations · Available copies are offered in request order.</p></div></div>
+      <div className="live-form-grid academic-list-filters">
+        <label className="live-field"><span>Search reservations</span><input type="search" value={reservationSearch} onChange={(event) => setReservationSearch(event.target.value)} placeholder="Title, student, or copy barcode" /></label>
+        <label className="live-field"><span>Status</span><select value={reservationStatusFilter} onChange={(event) => { setReservationStatusFilter(event.target.value as typeof reservationStatusFilter); setReservationPage(0) }}><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="READY">Ready for pickup</option><option value="FULFILLED">Fulfilled</option><option value="CANCELLED">Cancelled</option><option value="EXPIRED">Expired</option></select></label>
+      </div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Title" sortKey="title" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><th>Assigned copy</th><SortableTableHeader label="Requested" sortKey="requestedAt" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><th>Expires</th><th>Actions</th></tr></thead><tbody>{visibleReservations.length ? visibleReservations.map((reservation) => <tr key={reservation.id}><td>{reservation.title}</td><td>{reservation.studentName}<small>{reservation.studentNumber}</small></td><td><Badge tone={reservation.status === 'READY' ? 'success' : reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED' ? 'danger' : 'neutral'}>{reservation.status}</Badge></td><td>{reservation.copyBarcode ?? '—'}</td><td>{new Date(reservation.requestedAt).toLocaleString()}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? new Date(reservation.expiresAt).toLocaleString() : '—'}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancelReservation(reservation)}>Cancel</Button> : '—'}</td></tr>) : <TableEmptyRow colSpan={7} message="No library reservations match these filters." actionLabel={(reservationSearch || reservationStatusFilter !== 'ALL') ? 'Clear filters' : undefined} onAction={(reservationSearch || reservationStatusFilter !== 'ALL') ? () => { setReservationSearch(''); setReservationStatusFilter('ALL'); setReservationPage(0) } : undefined} />}</tbody></table></div>
+      <TablePagination page={reservationPage} pageSize={reservationPageSize} total={reservations.totalElements} pageCountOverride={reservations.totalPages} onPageChange={setReservationPage} onPageSizeChange={(size) => { setReservationPageSize(size); setReservationPage(0) }} label="Reservation queue pages" />
+    </Card>}
   </div>
 }
 
 function ClearancesPage() {
   const [studentNumber, setStudentNumber] = useState('')
+  const [clearanceQuery, setClearanceQuery] = useState('')
+  const [clearanceStatus, setClearanceStatus] = useState<'ALL' | 'CLEARED' | 'BLOCKED'>('ALL')
+  const [sortKey, setSortKey] = useState<'studentName' | 'status' | 'checkedAt'>('checkedAt')
+  const [sortDir, setSortDir] = useState<TableSortDirection>('descending')
   const [rows, setRows] = useState<ApiLibraryClearance[] | null>(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(defaultPageSize)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
-  useEffect(() => { void admissionsApi.libraryClearances(page, pageSize).then((data) => { setRows(data.content); setTotal(data.totalElements); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page])
+  useEffect(() => { void admissionsApi.libraryClearances(page, pageSize).then((data) => { setRows(data.content); setTotal(data.totalElements); setError('') }).catch((reason: unknown) => setError(messageOf(reason))) }, [refreshKey, page, pageSize])
+  const toggleSort = (key: string) => {
+    const next = key as typeof sortKey
+    if (sortKey === next) setSortDir((current) => current === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(next); setSortDir('ascending') }
+  }
+  const visibleClearances = useMemo(() => {
+    const q = clearanceQuery.trim().toLowerCase()
+    const filtered = (rows ?? []).filter((row) =>
+      (!q || `${row.studentName} ${row.studentNumber} ${row.reason}`.toLowerCase().includes(q)) &&
+      (clearanceStatus === 'ALL' || row.status === clearanceStatus))
+    return sortTableRows(filtered, (row) => row[sortKey], sortDir)
+  }, [rows, clearanceQuery, clearanceStatus, sortKey, sortDir])
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setBusy(true)
@@ -433,9 +512,13 @@ function ClearancesPage() {
     <Card className="live-form-card"><form className="library-checkout-form" onSubmit={submit}><div><strong>Check student clearance</strong><small>Checks for currently unreturned library items and records the result.</small></div><input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="Student number" required /><Button type="submit" loading={busy}><ShieldCheck size={14} /> Check clearance</Button></form></Card>
     {error && <ErrorState title="Could not process clearance" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
     {!rows ? <TableSkeleton rows={5} columns={4} label="Loading clearance history" /> :
-      <Card className="live-table-card"><div className="live-table-heading"><div><h2>Clearance history</h2><p>Each check is retained for audit and follow-up.</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Result</th><th>Reason</th><th>Checked</th></tr></thead><tbody>{rows.length === 0 ? <TableEmptyRow colSpan={4} message="No clearance checks have been recorded." /> : rows.map((row) => <tr key={row.id}><td><strong>{row.studentName}</strong><small>{row.studentNumber}</small></td><td><Badge tone={row.status === 'CLEARED' ? 'success' : 'warning'}>{row.status}</Badge></td><td>{row.reason}</td><td>{new Date(row.checkedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
-        <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
+      <Card className="live-table-card"><div className="live-table-heading"><div><h2>Clearance history</h2><p>{visibleClearances.length} matching on page · {total} total server checks</p></div><Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button></div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search clearances</span><input type="search" value={clearanceQuery} onChange={(event) => setClearanceQuery(event.target.value)} placeholder="Student name, number, or reason" /></label>
+          <label className="live-field"><span>Status</span><select value={clearanceStatus} onChange={(event) => setClearanceStatus(event.target.value as typeof clearanceStatus)}><option value="ALL">All statuses</option><option value="CLEARED">Cleared</option><option value="BLOCKED">Blocked</option></select></label>
+        </div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /><SortableTableHeader label="Result" sortKey="status" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /><th>Reason</th><SortableTableHeader label="Checked" sortKey="checkedAt" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort} /></tr></thead><tbody>{visibleClearances.length === 0 ? <TableEmptyRow colSpan={4} message="No clearance checks match these filters." actionLabel={(clearanceQuery || clearanceStatus !== 'ALL') ? 'Clear filters' : undefined} onAction={(clearanceQuery || clearanceStatus !== 'ALL') ? () => { setClearanceQuery(''); setClearanceStatus('ALL') } : undefined} /> : visibleClearances.map((row) => <tr key={row.id}><td><strong>{row.studentName}</strong><small>{row.studentNumber}</small></td><td><Badge tone={row.status === 'CLEARED' ? 'success' : 'warning'}>{row.status}</Badge></td><td>{row.reason}</td><td>{new Date(row.checkedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
+        <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Library clearance pages" />
       </Card>}
   </div>
 }

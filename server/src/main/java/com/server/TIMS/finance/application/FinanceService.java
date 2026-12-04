@@ -219,6 +219,27 @@ public class FinanceService {
     }
 
     @Transactional(readOnly=true)
+    public List<FinanceDtos.PaymentResponse> payments(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return payments.findAllByInstitutionIdOrderByReceivedAtDesc(tenant).stream().map(row->payment(row,tenant)).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.PaymentAllocationResponse> allocations(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return allocations.findAllByInstitutionIdOrderByAllocatedAtDesc(tenant).stream()
+            .map(row->new FinanceDtos.PaymentAllocationResponse(row.getId(),row.getPaymentId(),row.getInvoiceId(),row.getAmount(),row.getAllocatedAt()))
+            .toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.ReconciliationBatchResponse> reconciliationBatches(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        return batches.findAllByInstitutionIdOrderByCreatedAtDesc(tenant).stream()
+            .map(row->reconciliationBatch(row,tenant)).toList();
+    }
+
+    @Transactional(readOnly=true)
     public List<FinanceDtos.PaymentResponse> payments(UUID studentId){
         UUID tenant=TenantContext.requireInstitutionId();
         students.findByIdAndInstitutionId(studentId,tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
@@ -504,7 +525,7 @@ public class FinanceService {
     private FinanceDtos.ReconciliationBatchResponse reconciliationBatch(ReconciliationBatch batch,UUID tenant){
         List<FinanceDtos.ReconciliationItemResponse> items=reconciliationItems.findAllByInstitutionIdAndBatchId(tenant,batch.getId()).stream()
             .map(row->new FinanceDtos.ReconciliationItemResponse(row.getExternalReference(),row.getStudentId(),row.getInvoiceNumber(),row.getAmount(),row.getStatus(),row.getPaymentId(),row.getMessage())).toList();
-        return new FinanceDtos.ReconciliationBatchResponse(batch.getId(),batch.getIdempotencyKey(),batch.getCurrency(),items);
+        return new FinanceDtos.ReconciliationBatchResponse(batch.getId(),batch.getIdempotencyKey(),batch.getCurrency(),batch.getCreatedAt(),items);
     }
     private String payloadHash(FinanceDtos.ReconciliationImportRequest request){
         String payload=request.currency()+"|"+request.transactions().stream()

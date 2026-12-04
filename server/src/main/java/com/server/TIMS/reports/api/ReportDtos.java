@@ -59,4 +59,6 @@ public final class ReportDtos {
                                    ReportFormat format,
                                    ReportFrequency frequency, Instant nextRunAt, boolean active,
                                    Instant lastRunAt, String lastError, Instant createdAt) {}
+    public record DrilldownRecord(UUID id, String category, String reference, String title,
+                                  String secondary, BigDecimal amount, String occurredAt) {}
 }

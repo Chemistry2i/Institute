@@ -297,6 +297,8 @@ public class RolePermissionController {
     @GetMapping("/users")
     @PreAuthorize("hasAuthority('user:write')")
     public Page<UserResponse> userList(@RequestParam(required = false) String query,
+                                       @RequestParam(required = false) Boolean active,
+                                       @RequestParam(required = false) String roleName,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "50") int size) {
         if (page < 0 || size < 1 || size > 100) {
@@ -304,7 +306,8 @@ public class RolePermissionController {
         }
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalized = query == null || query.isBlank() ? null : query.trim();
-        return users.searchByInstitution(institutionId, normalized,
+        String normalizedRole = roleName == null || roleName.isBlank() ? null : roleName.trim();
+        return users.searchUsersByInstitution(institutionId, normalized, active, normalizedRole,
                 PageRequest.of(page, size, Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"))))
             .map(this::toUser);
     }
@@ -405,6 +408,28 @@ public class RolePermissionController {
         return approvalRequests.findTop100ByInstitutionIdAndStatusOrderByRequestedAtAsc(
                 institutionId, RoleAssignmentApprovalStatus.PENDING).stream()
             .map(request -> approvalResponse(request, institutionId)).toList();
+    }
+
+    @GetMapping("/role-assignment-approvals")
+    @PreAuthorize("hasRole('SUPER_ADMINISTRATOR')")
+    public List<RoleApprovalResponse> roleAssignmentApprovals(
+            @RequestParam(required = false) RoleAssignmentApprovalStatus status,
+            @RequestParam(required = false) String query) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<RoleAssignmentApprovalRequest> rows = status == null
+            ? approvalRequests.findTop100ByInstitutionIdOrderByRequestedAtDesc(institutionId)
+            : approvalRequests.findTop100ByInstitutionIdAndStatusOrderByRequestedAtDesc(institutionId, status);
+        String normalized = query == null || query.isBlank() ? null : query.trim().toLowerCase(java.util.Locale.ROOT);
+        return rows.stream()
+            .map(request -> approvalResponse(request, institutionId))
+            .filter(response -> {
+                if (normalized == null) return true;
+                return (response.accountName() != null && response.accountName().toLowerCase(java.util.Locale.ROOT).contains(normalized))
+                    || (response.email() != null && response.email().toLowerCase(java.util.Locale.ROOT).contains(normalized))
+                    || response.requestedRoleNames().stream().anyMatch(r -> r.toLowerCase(java.util.Locale.ROOT).contains(normalized))
+                    || (response.reason() != null && response.reason().toLowerCase(java.util.Locale.ROOT).contains(normalized));
+            })
+            .toList();
     }
 
     @PostMapping("/role-assignment-approvals/{requestId}/decision")

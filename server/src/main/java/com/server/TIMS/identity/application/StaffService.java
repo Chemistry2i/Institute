@@ -73,9 +73,19 @@ public class StaffService {
 
     @Transactional(readOnly = true)
     public Page<StaffDtos.Response> search(String query, Pageable pageable) {
+        return search(query, null, null, null, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<StaffDtos.Response> search(String query, UUID academicUnitId, String employmentType,
+                                           StaffEmploymentStatus employmentStatus, String roleName,
+                                           Pageable pageable) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        String normalized = query == null || query.isBlank() ? null : query.trim();
-        return users.searchByInstitution(institutionId, normalized, pageable)
+        String normalized = normalizeFilter(query);
+        String normalizedType = normalizeFilter(employmentType);
+        String normalizedRole = normalizeFilter(roleName);
+        return users.searchStaffByInstitution(
+                institutionId, normalized, academicUnitId, normalizedType, employmentStatus, normalizedRole, pageable)
             .map(user -> toResponse(user, institutionId));
     }
 
@@ -196,7 +206,16 @@ public class StaffService {
 
     @Transactional(readOnly = true)
     public String exportCsv() {
+        return exportCsv(null, null, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public String exportCsv(String query, UUID academicUnitId, String employmentType,
+                            StaffEmploymentStatus employmentStatus, String roleName) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        String normalizedQuery = normalizeFilter(query);
+        String normalizedType = normalizeFilter(employmentType);
+        String normalizedRole = normalizeFilter(roleName);
         List<StaffProfile> staffProfiles = profiles.findAllByInstitutionIdOrderByEmployeeNumberAsc(institutionId);
         Map<UUID, UserAccount> accounts = users.findAllByInstitutionIdAndIdIn(institutionId,
             staffProfiles.stream().map(StaffProfile::getAccountId).toList()).stream()
@@ -208,6 +227,13 @@ public class StaffService {
         for (StaffProfile profile : staffProfiles) {
             UserAccount user = accounts.get(profile.getAccountId());
             if (user == null) throw new IllegalStateException("Staff profile references a missing account");
+            if (academicUnitId != null && !academicUnitId.equals(profile.getPrimaryAcademicUnitId())) continue;
+            if (normalizedType != null && !normalizedType.equalsIgnoreCase(profile.getEmploymentType())) continue;
+            if (employmentStatus != null && employmentStatus != profile.getEmploymentStatus()) continue;
+            if (normalizedRole != null && user.getRoles().stream().noneMatch(r -> r.getName().equals(normalizedRole))) {
+                continue;
+            }
+            if (normalizedQuery != null && !matchesStaffQuery(user, profile, normalizedQuery)) continue;
             List<String> values = List.of(profile.getEmployeeNumber(), user.getFirstName(), user.getLastName(),
                 user.getEmail(), profile.getJobTitle(), profile.getEmploymentType(), profile.getStartDate().toString(),
                 user.getRoles().stream().map(Role::getName).sorted()
@@ -220,6 +246,19 @@ public class StaffService {
                 .append('\n');
         }
         return csv.toString();
+    }
+
+    private String normalizeFilter(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private boolean matchesStaffQuery(UserAccount user, StaffProfile profile, String query) {
+        String lower = query.toLowerCase(java.util.Locale.ROOT);
+        return (user.getEmail() != null && user.getEmail().toLowerCase(java.util.Locale.ROOT).contains(lower))
+            || (user.getFirstName() != null && user.getFirstName().toLowerCase(java.util.Locale.ROOT).contains(lower))
+            || (user.getLastName() != null && user.getLastName().toLowerCase(java.util.Locale.ROOT).contains(lower))
+            || (profile.getEmployeeNumber() != null && profile.getEmployeeNumber().toLowerCase(java.util.Locale.ROOT).contains(lower))
+            || (profile.getJobTitle() != null && profile.getJobTitle().toLowerCase(java.util.Locale.ROOT).contains(lower));
     }
 
     public void resendInvitation(UUID accountId) {

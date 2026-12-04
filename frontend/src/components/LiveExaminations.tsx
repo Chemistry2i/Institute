@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import { ClipboardList, FileText, Plus } from 'lucide-react'
 import { admissionsApi, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiCourseResult, type ApiGradingScale, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
 import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 export function LiveExaminations({ path }: { path:string }) {
@@ -31,6 +31,25 @@ export function LiveExaminations({ path }: { path:string }) {
   const [approvalNote,setApprovalNote]=useState('')
   const [correctionDecisionNote,setCorrectionDecisionNote]=useState('')
   const [dialog,setDialog]=useState<'component'|'mark'|'calculate'|'correction'|'transcript'|null>(null)
+  const [listQuery,setListQuery]=useState('')
+  const [statusFilter,setStatusFilter]=useState('ALL')
+  const [passFilter,setPassFilter]=useState<'ALL'|'PASS'|'FAIL'>('ALL')
+  const [correctionStatusFilter,setCorrectionStatusFilter]=useState<'ALL'|'PENDING'|'APPROVED'|'REJECTED'>('PENDING')
+  const [sortKey,setSortKey]=useState('default')
+  const [sortDirection,setSortDirection]=useState<TableSortDirection>('ascending')
+  const [pageNumber,setPageNumber]=useState(0)
+  const [pageSize,setPageSize]=useState(10)
+  const [correctionPage,setCorrectionPage]=useState(0)
+  const [correctionPageSize,setCorrectionPageSize]=useState(10)
+
+  useEffect(()=>{
+    setListQuery('')
+    setStatusFilter('ALL')
+    setPassFilter('ALL')
+    setCorrectionStatusFilter('PENDING')
+    setPageNumber(0)
+    setCorrectionPage(0)
+  },[path])
 
   useEffect(()=>{
     let active=true
@@ -121,9 +140,39 @@ export function LiveExaminations({ path }: { path:string }) {
   }
   const requestCorrection=async(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);try{await admissionsApi.requestResultCorrection(String(form.get('courseResultId')),String(form.get('reason')).trim(),Number(form.get('newTotal')));toast.success('Correction request submitted');setDialog(null);setRefreshKey(v=>v+1)}catch(reason){toast.error(reason instanceof Error?reason.message:'Correction request failed')}}
   const loadTranscript=async(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);try{setTranscript(await admissionsApi.studentTranscript(String(form.get('studentId'))));setDialog(null)}catch(reason){toast.error(reason instanceof Error?reason.message:'Transcript could not be loaded')}}
+  const toggleSort=(key:string)=>{
+    if(sortKey===key)setSortDirection(current=>current==='ascending'?'descending':'ascending')
+    else{setSortKey(key);setSortDirection('ascending')}
+    setPageNumber(0)
+  }
+  const normalizedQuery=listQuery.trim().toLowerCase()
+  const filteredComponents=components.filter(row=>
+    (!normalizedQuery||`${row.code} ${row.name} ${row.status}`.toLowerCase().includes(normalizedQuery))&&
+    (statusFilter==='ALL'||row.status===statusFilter))
+  const sortedComponents=sortTableRows(filteredComponents,row=>sortKey==='weight'?row.weight:sortKey==='status'?row.status:row.name,sortDirection)
+  const visibleComponents=sortedComponents.slice(pageNumber*pageSize,(pageNumber+1)*pageSize)
+
+  const filteredMarks=marks.filter(row=>
+    (!normalizedQuery||`${row.studentId} ${row.status}`.toLowerCase().includes(normalizedQuery))&&
+    (statusFilter==='ALL'||row.status===statusFilter))
+  const sortedMarks=sortTableRows(filteredMarks,row=>sortKey==='score'?row.score:sortKey==='status'?row.status:row.studentId,sortDirection)
+  const visibleMarks=sortedMarks.slice(pageNumber*pageSize,(pageNumber+1)*pageSize)
+
   const workflowResults=results.filter(row=>isModeration
     ?row.status==='DRAFT'||row.status==='MODERATED'
     :row.status==='APPROVED'||row.status==='PUBLISHED')
+  const filteredWorkflowResults=workflowResults.filter(row=>
+    (!normalizedQuery||`${row.studentId} ${row.grade} ${row.status}`.toLowerCase().includes(normalizedQuery))&&
+    (statusFilter==='ALL'||row.status===statusFilter)&&
+    (passFilter==='ALL'||(passFilter==='PASS'?row.passStatus:!row.passStatus)))
+  const sortedWorkflowResults=sortTableRows(filteredWorkflowResults,row=>sortKey==='totalScore'?row.totalScore:sortKey==='grade'?row.grade:sortKey==='status'?row.status:row.studentId,sortDirection)
+  const visibleWorkflowResults=sortedWorkflowResults.slice(pageNumber*pageSize,(pageNumber+1)*pageSize)
+
+  const filteredCorrections=corrections.filter(row=>
+    (!normalizedQuery||`${row.courseResultId} ${row.reason} ${row.reviewNote??''}`.toLowerCase().includes(normalizedQuery))&&
+    (correctionStatusFilter==='ALL'||row.status===correctionStatusFilter))
+  const visibleCorrections=filteredCorrections.slice(correctionPage*correctionPageSize,(correctionPage+1)*correctionPageSize)
+  const pendingCorrectionsCount=corrections.filter(row=>row.status==='PENDING').length
 
   if(error)return <ErrorState title="Examination data unavailable" description={error} onRetry={()=>setRefreshKey(v=>v+1)} />
   return <section className="live-academic-page">
@@ -138,7 +187,14 @@ export function LiveExaminations({ path }: { path:string }) {
           </div></form>
         </ModalShell>}
       </>}
-      {isSetup&&<Card className="live-table-card"><div className="live-form-heading"><strong>Assessment components</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Component</th><th>Weight</th><th>Maximum</th><th>Status</th><th>Action</th></tr></thead><tbody>{components.length===0?<TableEmptyRow colSpan={5} message="No assessment components configured."/>:components.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.weight}%</td><td>{row.maximumScore}</td><td><Badge tone={row.status==='SUBMITTED'||row.status==='APPROVED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" variant="outline" onClick={()=>void admissionsApi.submitAssessmentComponent(row.id).then(()=>setRefreshKey(v=>v+1)).catch(reason=>toast.error(reason instanceof Error?reason.message:'Submission failed'))}>Submit</Button>}</td></tr>)}</tbody></table></div></Card>}
+      {isSetup&&<Card className="live-table-card"><div className="live-form-heading"><strong>Assessment components</strong><small>{sortedComponents.length} matching · {components.length} total</small></div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search components</span><input type="search" value={listQuery} onChange={event=>{setListQuery(event.target.value);setPageNumber(0)}} placeholder="Code or name"/></label>
+          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setPageNumber(0)}}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="SUBMITTED">Submitted</option><option value="APPROVED">Approved</option><option value="PUBLISHED">Published</option></select></label>
+        </div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Component" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><SortableTableHeader label="Weight" sortKey="weight" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Maximum</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Action</th></tr></thead><tbody>{components.length===0?<TableEmptyRow colSpan={5} message="No assessment components configured."/>:visibleComponents.length===0?<TableEmptyRow colSpan={5} message="No components match these filters." actionLabel="Clear filters" onAction={()=>{setListQuery('');setStatusFilter('ALL');setPageNumber(0)}}/>:visibleComponents.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.weight}%</td><td>{row.maximumScore}</td><td><Badge tone={row.status==='SUBMITTED'||row.status==='APPROVED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" variant="outline" onClick={()=>void admissionsApi.submitAssessmentComponent(row.id).then(()=>setRefreshKey(v=>v+1)).catch(reason=>toast.error(reason instanceof Error?reason.message:'Submission failed'))}>Submit</Button>}</td></tr>)}</tbody></table></div>
+        {sortedComponents.length>0&&<TablePagination page={pageNumber} pageSize={pageSize} total={sortedComponents.length} pageSizeOptions={[10,25,50]} onPageChange={setPageNumber} onPageSizeChange={size=>{setPageSize(size);setPageNumber(0)}} label="Assessment components pages"/>}
+      </Card>}
       {isMarksEntry&&<>
       <Button onClick={()=>setDialog('mark')} disabled={!components.length}><Plus size={14}/>Record mark</Button>
       {dialog==='mark'&&<ModalShell title="Record assessment mark" description="Enter a student's score for an assessment component. The mark starts as a draft until submitted." icon={<ClipboardList size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="record-assessment-mark">Save mark</Button></>}>
@@ -146,18 +202,39 @@ export function LiveExaminations({ path }: { path:string }) {
           <label className="live-field"><span>Component</span><select value={componentId} onChange={event=>setComponentId(event.target.value)}><option value="" disabled>Select component</option>{components.map(row=><option value={row.id} key={row.id}>{row.code} — {row.name}</option>)}</select></label><StudentSearchSelect key={`marks-${offeringId}`} label="Student" name="studentId" required/><label className="live-field"><span>Score</span><input name="score" type="number" min="0" step="0.001" required/></label>
         </div></form>
       </ModalShell>}
-      <Card className="live-table-card"><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>{marks.length===0?<TableEmptyRow colSpan={4} message="No marks recorded."/>:marks.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.score}</td><td><Badge tone={row.status==='SUBMITTED'||row.status==='APPROVED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" variant="outline" onClick={()=>void submitMark(row.id)}>Submit</Button>}</td></tr>)}</tbody></table></div></Card></>}
+      <Card className="live-table-card"><div className="live-form-heading"><strong>Recorded marks</strong><small>{sortedMarks.length} matching · {marks.length} total</small></div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search marks</span><input type="search" value={listQuery} onChange={event=>{setListQuery(event.target.value);setPageNumber(0)}} placeholder="Student ID or status"/></label>
+          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setPageNumber(0)}}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="SUBMITTED">Submitted</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+        </div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><SortableTableHeader label="Score" sortKey="score" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Action</th></tr></thead><tbody>{marks.length===0?<TableEmptyRow colSpan={4} message="No marks recorded."/>:visibleMarks.length===0?<TableEmptyRow colSpan={4} message="No marks match these filters." actionLabel="Clear filters" onAction={()=>{setListQuery('');setStatusFilter('ALL');setPageNumber(0)}}/>:visibleMarks.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.score}</td><td><Badge tone={row.status==='SUBMITTED'||row.status==='APPROVED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" variant="outline" onClick={()=>void submitMark(row.id)}>Submit</Button>}</td></tr>)}</tbody></table></div>
+        {sortedMarks.length>0&&<TablePagination page={pageNumber} pageSize={pageSize} total={sortedMarks.length} pageSizeOptions={[10,25,50]} onPageChange={setPageNumber} onPageSizeChange={size=>{setPageSize(size);setPageNumber(0)}} label="Assessment marks pages"/>}
+      </Card></>}
       {isModeration&&<>
         <Button onClick={()=>setDialog('calculate')}><Plus size={14}/>Calculate course result</Button>
         {dialog==='calculate'&&<ModalShell title="Calculate course result" description="Calculate a student's result from submitted marks using the selected grading scale." icon={<ClipboardList size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="calculate-course-result">Calculate result</Button></>}>
           <form id="calculate-course-result" onSubmit={calculate}><div className="live-form-grid"><StudentSearchSelect key={`result-${offeringId}`} label="Student" name="studentId" required/><EntitySearchSelect label="Grading scale" name="gradingScaleId" options={gradingScaleOptions} required emptyMessage="No grading scales are available."/></div></form>
         </ModalShell>}
       </>}
-      {(isModeration||isPublication)&&<Card className="live-table-card"><div className="live-form-heading"><strong>{isModeration?'Moderation queue':'Results ready for publication'}</strong></div>
+      {(isModeration||isPublication)&&<Card className="live-table-card"><div className="live-form-heading"><strong>{isModeration?'Moderation queue':'Results ready for publication'}</strong><small>{sortedWorkflowResults.length} matching · {workflowResults.length} total</small></div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search results</span><input type="search" value={listQuery} onChange={event=>{setListQuery(event.target.value);setPageNumber(0)}} placeholder="Student ID, grade, or status"/></label>
+          <label className="live-field"><span>Stage</span><select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setPageNumber(0)}}><option value="ALL">All stages</option>{isModeration?<><option value="DRAFT">Draft</option><option value="MODERATED">Moderated</option></>:<><option value="APPROVED">Approved</option><option value="PUBLISHED">Published</option></>}</select></label>
+          <label className="live-field"><span>Outcome</span><select value={passFilter} onChange={event=>{setPassFilter(event.target.value as typeof passFilter);setPageNumber(0)}}><option value="ALL">Pass & Fail</option><option value="PASS">Pass only</option><option value="FAIL">Fail only</option></select></label>
+        </div>
         {isModeration&&<label className="live-field decision-reason-form"><span>Moderation / approval reason (required)</span><textarea value={moderationNote} onChange={event=>setModerationNote(event.target.value)} maxLength={500} required placeholder="Explain moderation outcome or the next action"/></label>}
         {isModeration&&<label className="live-field decision-reason-form"><span>Approval reason (required for moderated results)</span><textarea value={approvalNote} onChange={event=>setApprovalNote(event.target.value)} maxLength={500} required placeholder="Explain why the result is approved"/></label>}
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Total</th><th>Grade</th><th>Pass</th><th>Status / review</th><th>Actions</th></tr></thead><tbody>{workflowResults.length===0?<TableEmptyRow colSpan={6} message={isModeration?'No results awaiting moderation or approval.':'No approved results are ready for publication.'}/>:workflowResults.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.totalScore}</td><td>{row.grade}</td><td><Badge tone={row.passStatus?'success':'warning'}>{row.passStatus?'Pass':'Fail'}</Badge></td><td><strong>{row.status}</strong>{row.moderatedAt&&<small>{row.moderationApproved?'Moderated':'Returned'} by {row.moderatedBy ?? 'reviewer'} · {new Date(row.moderatedAt).toLocaleString()}</small>}{row.moderationNote&&<small>{row.moderationNote}</small>}{row.approvedAt&&<small>Approved by {row.approvedBy ?? 'reviewer'} · {new Date(row.approvedAt).toLocaleString()}</small>}</td><td>{row.status==='DRAFT'&&<><Button size="sm" onClick={()=>void moderate(row.id,true)}>Moderate</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void moderate(row.id,false)}>Return</Button></>}{row.status==='MODERATED'&&<Button size="sm" onClick={()=>void approve(row.id)}>Approve</Button>}{row.status==='APPROVED'&&<Button size="sm" onClick={()=>void publish(row.id)}>Publish</Button>}</td></tr>)}</tbody></table></div></Card>}
-      {isPublication&&<Card className="live-table-card"><div className="live-form-heading"><strong>Result correction decisions</strong></div><label className="live-field decision-reason-form"><span>Decision reason (required)</span><textarea value={correctionDecisionNote} onChange={event=>setCorrectionDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Result</th><th>Change</th><th>Request</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{corrections.length===0?<TableEmptyRow colSpan={5} message="No result corrections."/>:corrections.map(row=><tr key={row.id}><td>{row.courseResultId}</td><td>{row.previousTotal} → {row.newTotal}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.reviewNote&&<small>{row.reviewNote}</small>}{row.status==='APPROVED'&&<small>Next: published result is updated.</small>}{row.status==='REJECTED'&&<small>Next: original published result remains unchanged.</small>}{row.status==='PENDING'&&<small>Next: awaiting your approval.</small>}</td><td>{row.status==='PENDING'&&<><Button size="sm" onClick={()=>void decideCorrection(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideCorrection(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div></Card>}
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><SortableTableHeader label="Total" sortKey="totalScore" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><SortableTableHeader label="Grade" sortKey="grade" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Pass</th><SortableTableHeader label="Status / review" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Actions</th></tr></thead><tbody>{workflowResults.length===0?<TableEmptyRow colSpan={6} message={isModeration?'No results awaiting moderation or approval.':'No approved results are ready for publication.'}/>:visibleWorkflowResults.length===0?<TableEmptyRow colSpan={6} message="No results match these filters." actionLabel="Clear filters" onAction={()=>{setListQuery('');setStatusFilter('ALL');setPassFilter('ALL');setPageNumber(0)}}/>:visibleWorkflowResults.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.totalScore}</td><td>{row.grade}</td><td><Badge tone={row.passStatus?'success':'warning'}>{row.passStatus?'Pass':'Fail'}</Badge></td><td><strong>{row.status}</strong>{row.moderatedAt&&<small>{row.moderationApproved?'Moderated':'Returned'} by {row.moderatedBy ?? 'reviewer'} · {new Date(row.moderatedAt).toLocaleString()}</small>}{row.moderationNote&&<small>{row.moderationNote}</small>}{row.approvedAt&&<small>Approved by {row.approvedBy ?? 'reviewer'} · {new Date(row.approvedAt).toLocaleString()}</small>}</td><td>{row.status==='DRAFT'&&<><Button size="sm" onClick={()=>void moderate(row.id,true)}>Moderate</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void moderate(row.id,false)}>Return</Button></>}{row.status==='MODERATED'&&<Button size="sm" onClick={()=>void approve(row.id)}>Approve</Button>}{row.status==='APPROVED'&&<Button size="sm" onClick={()=>void publish(row.id)}>Publish</Button>}</td></tr>)}</tbody></table></div>
+        {sortedWorkflowResults.length>0&&<TablePagination page={pageNumber} pageSize={pageSize} total={sortedWorkflowResults.length} pageSizeOptions={[10,25,50]} onPageChange={setPageNumber} onPageSizeChange={size=>{setPageSize(size);setPageNumber(0)}} label="Examination results pages"/>}
+      </Card>}
+      {isPublication&&<Card className="live-table-card"><div className="live-form-heading"><strong>Result correction decisions</strong><small>{filteredCorrections.length} matching · {corrections.length} total ({pendingCorrectionsCount} pending)</small></div>
+        <div className="live-form-grid academic-list-filters">
+          <label className="live-field"><span>Search corrections</span><input type="search" value={listQuery} onChange={event=>{setListQuery(event.target.value);setCorrectionPage(0)}} placeholder="Result ID or reason"/></label>
+          <label className="live-field"><span>Queue status</span><select value={correctionStatusFilter} onChange={event=>{setCorrectionStatusFilter(event.target.value as typeof correctionStatusFilter);setCorrectionPage(0)}}><option value="ALL">All ({corrections.length})</option><option value="PENDING">Pending ({pendingCorrectionsCount})</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+        </div>
+        <label className="live-field decision-reason-form"><span>Decision reason (required)</span><textarea value={correctionDecisionNote} onChange={event=>setCorrectionDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Result</th><th>Change</th><th>Request</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{corrections.length===0?<TableEmptyRow colSpan={5} message="No result corrections."/>:visibleCorrections.length===0?<TableEmptyRow colSpan={5} message="No corrections match these filters." actionLabel="Show all" onAction={()=>{setListQuery('');setCorrectionStatusFilter('ALL');setCorrectionPage(0)}}/>:visibleCorrections.map(row=><tr key={row.id}><td>{row.courseResultId}</td><td>{row.previousTotal} → {row.newTotal}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.reviewNote&&<small>{row.reviewNote}</small>}{row.status==='APPROVED'&&<small>Next: published result is updated.</small>}{row.status==='REJECTED'&&<small>Next: original published result remains unchanged.</small>}{row.status==='PENDING'&&<small>Next: awaiting your approval.</small>}</td><td>{row.status==='PENDING'&&<><Button size="sm" onClick={()=>void decideCorrection(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideCorrection(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
+        {filteredCorrections.length>0&&<TablePagination page={correctionPage} pageSize={correctionPageSize} total={filteredCorrections.length} pageSizeOptions={[10,25,50]} onPageChange={setCorrectionPage} onPageSizeChange={size=>{setCorrectionPageSize(size);setCorrectionPage(0)}} label="Result correction pages"/>}
+      </Card>}
       {isPublication&&<>
         <div className="live-module-action-row">
           <Button variant="outline" onClick={()=>setDialog('correction')}><FileText size={14}/>Request result correction</Button>

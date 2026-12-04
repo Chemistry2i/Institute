@@ -93,8 +93,11 @@ public class LibraryController {
 
     @GetMapping("/reservations")
     @PreAuthorize("hasAuthority('library:read')")
-    public org.springframework.data.domain.Page<LibraryDtos.ReservationResponse> reservations(Pageable pageable) {
-        return service.reservations(pageable);
+    public org.springframework.data.domain.Page<LibraryDtos.ReservationResponse> reservations(
+        @org.springframework.web.bind.annotation.RequestParam(required = false)
+        com.server.TIMS.library.domain.LibraryReservationStatus status,
+        Pageable pageable) {
+        return service.reservations(status, pageable);
     }
 
     @PostMapping("/reservations/{id}/cancel")

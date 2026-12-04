@@ -141,7 +141,7 @@ export function TablePagination({ page, pageSize, total, pageCountOverride, rang
   const start = total === 0 ? 0 : currentPage * pageSize + 1
   const end = Math.min((currentPage + 1) * pageSize, total)
   return <div className="table-footer">
-    <span>{rangeLabel ?? `Showing ${start}–${end} of ${total}`}</span>
+    <span aria-live="polite">{rangeLabel ?? `Showing ${start}–${end} of ${total} matching`}</span>
     <div className="table-footer-controls">
       {onPageSizeChange && <label className="table-page-size"><span>Rows per page</span><select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} aria-label="Rows per page">
         {pageSizeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
