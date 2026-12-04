@@ -17,6 +17,12 @@ public class FinanceController {
     public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){return service.feeSchedules();}
     @GetMapping("/dashboard-summary") @PreAuthorize("hasAuthority('finance:read')")
     public FinanceDtos.DashboardSummaryResponse dashboardSummary(){return service.dashboardSummary();}
+    @GetMapping("/general-ledger/{reportType}") @PreAuthorize("hasAuthority('finance:read')")
+    public FinanceDtos.GeneralLedgerReport generalLedgerReport(@PathVariable String reportType,
+        @RequestParam(required=false) java.time.LocalDate from,
+        @RequestParam(required=false) java.time.LocalDate to) {
+        return service.generalLedgerReport(reportType.toUpperCase(java.util.Locale.ROOT), from, to);
+    }
     @GetMapping("/academic-periods") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.AcademicPeriodLookupResponse> academicPeriods(){return service.academicPeriodLookups();}
     @GetMapping("/programmes") @PreAuthorize("hasAuthority('finance:read')")

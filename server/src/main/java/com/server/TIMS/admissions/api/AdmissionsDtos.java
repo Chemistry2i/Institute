@@ -13,6 +13,8 @@ import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,8 +48,22 @@ public final class AdmissionsDtos {
         @NotBlank @Size(max = 80) String intake,
         @NotBlank @Size(max = 30) String studyMode,
         @NotEmpty @Size(max = 6) List<@NotNull UUID> programmeChoices,
-        @NotEmpty @Size(max = 30) List<@Valid ResultRequest> academicResults
-    ) {}
+        @NotEmpty @Size(max = 30) List<@Valid ResultRequest> academicResults,
+        @Size(max = 80) String nationalId,
+        @Size(max = 80) String passportNumber
+    ) {
+        public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
+                String phone, LocalDate dateOfBirth, String gender, String nationality, String district,
+                String location, String kinFirstName, String kinMiddleName, String kinLastName,
+                String kinRelationship, String kinPhone, String kinEmail, String previousInstitution,
+                String qualification, int completionYear, String intake, String studyMode,
+                List<UUID> programmeChoices, List<ResultRequest> academicResults) {
+            this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
+                location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
+                previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
+                academicResults, null, null);
+        }
+    }
 
     public record ApplicationCreatedResponse(String reference, String applicantAccessToken) {}
     public record ProgrammeOption(UUID id, String code, String name, String faculty) {}
@@ -84,6 +100,13 @@ public final class AdmissionsDtos {
         AdmissionStage stage,
         boolean identityVerified,
         boolean feesCleared,
+        boolean applicationFeeVerified,
+        boolean duplicateFlagged,
+        java.math.BigDecimal eligibilityScore,
+        String eligibilityStatus,
+        boolean offerConditional,
+        String offerConditions,
+        UUID personId,
         UUID studentId,
         UUID offeredProgrammeChoiceId,
         LocalDate offerExpiresOn,
@@ -96,7 +119,13 @@ public final class AdmissionsDtos {
     ) {}
 
     public record ReviewRequest(@NotNull AdmissionStage stage, @Size(max = 500) String note) {}
-    public record OfferRequest(@NotNull AdmissionStage stage, UUID programmeChoiceId, LocalDate expiresOn, @Size(max = 500) String note) {}
+    public record OfferRequest(@NotNull AdmissionStage stage, UUID programmeChoiceId, LocalDate expiresOn,
+                               @Size(max = 500) String note, boolean conditional,
+                               @Size(max = 1000) String conditions) {
+        public OfferRequest(AdmissionStage stage, UUID programmeChoiceId, LocalDate expiresOn, String note) {
+            this(stage, programmeChoiceId, expiresOn, note, false, null);
+        }
+    }
     public record NoteRequest(@NotBlank @Size(max = 500) String note) {}
     public record OfferResponseRequest(@NotBlank String reference, boolean accepted) {}
     public record DocumentStatusRequest(@NotNull AdmissionDocumentStatus status, @Size(max = 500) String note) {}
@@ -104,11 +133,36 @@ public final class AdmissionsDtos {
     public record IntakeCapacityRequest(@NotNull UUID programmeId, @Positive int seatCapacity) {}
     public record IntakeRequest(@NotBlank @Size(max = 80) String name, @NotNull LocalDate opensOn,
                                 @NotNull LocalDate closesOn, boolean active,
-                                @NotEmpty @Size(max = 100) List<@Valid IntakeCapacityRequest> programmeCapacities) {}
+                                @jakarta.validation.constraints.DecimalMin("0.00") java.math.BigDecimal applicationFeeAmount,
+                                @NotEmpty @Size(max = 100) List<@Valid IntakeCapacityRequest> programmeCapacities) {
+        public IntakeRequest(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
+                             List<IntakeCapacityRequest> programmeCapacities) {
+            this(name, opensOn, closesOn, active, null, programmeCapacities);
+        }
+    }
     public record IntakeCapacityResponse(UUID programmeId, String programmeCode, String programmeName,
                                          int seatCapacity, long applications) {}
     public record IntakeResponse(UUID id, String name, LocalDate opensOn, LocalDate closesOn, boolean active,
+                                 BigDecimal applicationFeeAmount,
                                  List<IntakeCapacityResponse> programmeCapacities) {}
+    public record EligibilityCriteriaRequest(@NotBlank @Size(max = 80) String intake,
+        @NotNull UUID programmeId, @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal minimumScore,
+        @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal borderlineScore,
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(30) int minimumSubjects,
+        Map<@NotBlank @Size(max = 100) String,
+            @jakarta.validation.constraints.DecimalMin(value = "0.00", inclusive = false) BigDecimal> subjectWeights) {
+        public EligibilityCriteriaRequest(String intake, UUID programmeId, BigDecimal minimumScore,
+                BigDecimal borderlineScore, int minimumSubjects) {
+            this(intake, programmeId, minimumScore, borderlineScore, minimumSubjects, null);
+        }
+    }
+    public record FeeVerificationRequest(@NotBlank @Size(max = 100) String paymentReference,
+        @NotNull @jakarta.validation.constraints.DecimalMin(value = "0.01") BigDecimal amount,
+        @NotBlank @Size(min = 3, max = 3) String currency) {}
+    public record BatchOfferRequest(@NotBlank String intake, @NotNull UUID programmeId,
+        @NotNull LocalDate expiresOn, @jakarta.validation.constraints.Min(1) int maximumOffers) {}
+    public record BatchOfferResponse(int offersIssued, int waitlisted, int approvalPending, List<UUID> applicationIds) {}
+    public record OfferConditionRequest(@Size(max = 500) String note) {}
     public record StageCount(AdmissionStage stage, long count) {}
     public record IntakeCount(String intake, long count) {}
     public record SummaryResponse(long totalApplications, List<StageCount> stages, List<IntakeCount> intakes,

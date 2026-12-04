@@ -13,6 +13,7 @@ import java.util.UUID;
 public interface RetentionApprovalRequestRepository extends JpaRepository<RetentionApprovalRequest, UUID> {
     List<RetentionApprovalRequest> findTop100ByInstitutionIdOrderByRequestedAtDesc(UUID institutionId);
     boolean existsByInstitutionIdAndPolicyIdAndStatus(UUID institutionId, UUID policyId, String status);
+    List<RetentionApprovalRequest> findTop100ByStatusOrderByRequestedAtAsc(String status);
     java.util.Optional<RetentionApprovalRequest> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

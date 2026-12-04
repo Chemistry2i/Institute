@@ -7,11 +7,15 @@ import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.api.SponsorRelationshipDtos;
+import com.server.TIMS.student.api.StudentAttendanceDtos;
 import com.server.TIMS.student.domain.SponsorConsentStatus;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentSponsorRelationship;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentSponsorRelationshipRepository;
+import com.server.TIMS.teaching.repository.AttendanceRecordRepository;
+import com.server.TIMS.teaching.domain.AttendanceStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -29,13 +33,16 @@ public class SponsorRelationshipService {
     private final StudentAcademicSelfService academicSelfService;
     private final StudentFinanceSelfService financeSelfService;
     private final NotificationService notifications;
+    private final AttendanceRecordRepository attendance;
 
+    @Autowired
     public SponsorRelationshipService(StudentRepository students,
                                       StudentSponsorRelationshipRepository relationships,
                                       UserAccountRepository userAccounts, AuditService auditService,
                                       StudentAcademicSelfService academicSelfService,
                                       StudentFinanceSelfService financeSelfService,
-                                      NotificationService notifications) {
+                                      NotificationService notifications,
+                                      AttendanceRecordRepository attendance) {
         this.students = students;
         this.relationships = relationships;
         this.userAccounts = userAccounts;
@@ -43,6 +50,17 @@ public class SponsorRelationshipService {
         this.academicSelfService = academicSelfService;
         this.financeSelfService = financeSelfService;
         this.notifications = notifications;
+        this.attendance = attendance;
+    }
+
+    public SponsorRelationshipService(StudentRepository students,
+                                      StudentSponsorRelationshipRepository relationships,
+                                      UserAccountRepository userAccounts, AuditService auditService,
+                                      StudentAcademicSelfService academicSelfService,
+                                      StudentFinanceSelfService financeSelfService,
+                                      NotificationService notifications) {
+        this(students, relationships, userAccounts, auditService, academicSelfService,
+            financeSelfService, notifications, null);
     }
 
     @Transactional
@@ -213,6 +231,17 @@ public class SponsorRelationshipService {
             student.getId(), student.getStudentNumber(), student.getFirstName(), student.getLastName(),
             relationship.getRelationshipType(), relationship.getConsentedAt(),
             financeSelfService.sponsorReceiptsForStudent(studentId, actor().getUserId()));
+    }
+
+    @Transactional(readOnly = true)
+    public StudentAttendanceDtos.Summary attendanceSummaryForCurrentSponsor(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        currentSponsorRelationship(studentId, institutionId);
+        return new StudentAttendanceDtos.Summary(
+            attendance.countByInstitutionIdAndStudentIdAndStatus(institutionId, studentId, AttendanceStatus.PRESENT),
+            attendance.countByInstitutionIdAndStudentIdAndStatus(institutionId, studentId, AttendanceStatus.ABSENT),
+            attendance.countByInstitutionIdAndStudentIdAndStatus(institutionId, studentId, AttendanceStatus.EXCUSED),
+            attendance.countByInstitutionIdAndStudentIdAndStatus(institutionId, studentId, AttendanceStatus.LATE));
     }
 
     private StudentSponsorRelationship currentSponsorRelationship(UUID studentId, UUID institutionId) {

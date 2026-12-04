@@ -26,6 +26,7 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     }
 
     Optional<Student> findByStudentNumberIgnoreCaseAndInstitutionId(String studentNumber, UUID institutionId);
+    Optional<Student> findByEmailIgnoreCaseAndInstitutionId(String email, UUID institutionId);
     Optional<Student> findByIdAndInstitutionId(UUID id, UUID institutionId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select student from Student student where student.id = :id and student.institutionId = :institutionId")
@@ -45,6 +46,7 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(
         UUID institutionId, java.util.Collection<UUID> ids, UUID programmeId);
     long countByInstitutionId(UUID institutionId);
+    List<Student> findAllByInstitutionId(UUID institutionId);
     @Query("""
         select programme.faculty as faculty, count(distinct student.id) as students
         from Student student, Programme programme

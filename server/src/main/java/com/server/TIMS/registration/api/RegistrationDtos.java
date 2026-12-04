@@ -14,6 +14,13 @@ public final class RegistrationDtos {
             this(studentId, courseUnitId, academicPeriodId, null);
         }
     }
+    public record BatchCreateRequest(@jakarta.validation.constraints.NotEmpty
+                                     java.util.List<@jakarta.validation.Valid CreateRequest> registrations) {}
+    public record CourseRegistrationSlipResponse(UUID id, UUID courseRegistrationId, UUID studentId,
+                                                  UUID academicPeriodId, UUID courseUnitId, String courseCode,
+                                                  String courseName, Integer creditUnits, String status,
+                                                  int versionNumber, String documentNumber, String verificationCode,
+                                                  java.time.Instant issuedAt, boolean valid) {}
     public record Response(UUID id, UUID studentId, UUID courseUnitId, UUID academicPeriodId,
                            UUID offeringId, RegistrationStatus status) {}
     public record StudentHistoryResponse(UUID id, String courseCode, String courseTitle, int creditUnits,

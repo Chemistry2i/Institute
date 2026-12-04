@@ -41,10 +41,10 @@ public class WelfareCase extends InstitutionScopedEntity {
     @Column(nullable = false, length = 20)
     private WelfareCaseStatus status = WelfareCaseStatus.OPEN;
 
-    @Column(name = "student_description", nullable = false, length = 3000)
+    @Column(name = "student_description", nullable = false, length = 5000)
     private String studentDescription;
 
-    @Column(name = "internal_notes", nullable = false, length = 6000)
+    @Column(name = "internal_notes", nullable = false, length = 10000)
     private String internalNotes = "";
 
     @Column(name = "resolution_note", length = 1200)
@@ -60,6 +60,12 @@ public class WelfareCase extends InstitutionScopedEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
+
+    @Column(name = "escalation_count", nullable = false)
+    private int escalationCount;
+
+    @Column(name = "last_escalated_at")
+    private Instant lastEscalatedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -93,6 +99,20 @@ public class WelfareCase extends InstitutionScopedEntity {
     public UUID getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public int getEscalationCount() { return escalationCount; }
+    public Instant getLastEscalatedAt() { return lastEscalatedAt; }
+
+    public void escalate() {
+        if (status == WelfareCaseStatus.CLOSED || status == WelfareCaseStatus.RESOLVED) {
+            throw new IllegalArgumentException("Only unresolved welfare cases can be escalated");
+        }
+        if (priority == WelfarePriority.LOW) priority = WelfarePriority.NORMAL;
+        else if (priority == WelfarePriority.NORMAL) priority = WelfarePriority.HIGH;
+        else if (priority == WelfarePriority.HIGH) priority = WelfarePriority.URGENT;
+        escalationCount++;
+        lastEscalatedAt = Instant.now();
+        updatedAt = lastEscalatedAt;
+    }
 
     public void update(String title, WelfareCaseCategory category, WelfarePriority priority,
                        String studentDescription, String internalNotes, UUID assignedStaffId) {

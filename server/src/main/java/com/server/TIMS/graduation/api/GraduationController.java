@@ -50,6 +50,20 @@ public class GraduationController {
         return service.updateAcademicClearance(candidateId, request);
     }
 
+    @GetMapping("/candidates/{candidateId}/department-clearances")
+    @PreAuthorize("hasAuthority('graduation:read')")
+    public List<GraduationDtos.DepartmentClearanceResponse> departmentClearances(@PathVariable UUID candidateId) {
+        return service.departmentClearances(candidateId);
+    }
+
+    @PutMapping("/candidates/{candidateId}/department-clearances")
+    @PreAuthorize("hasAuthority('graduation:manage')")
+    public List<GraduationDtos.DepartmentClearanceResponse> updateDepartmentClearance(
+        @PathVariable UUID candidateId,
+        @Valid @RequestBody GraduationDtos.DepartmentClearanceRequest request) {
+        return service.updateDepartmentClearance(candidateId, request);
+    }
+
     @PutMapping("/candidates/{candidateId}/ceremony")
     @PreAuthorize("hasAuthority('graduation:manage')")
     public GraduationDtos.CandidateResponse assignCeremony(@PathVariable UUID candidateId,
@@ -87,6 +101,19 @@ public class GraduationController {
     @PreAuthorize("hasAnyAuthority('graduation:read','graduation:alumni:manage')")
     public List<GraduationDtos.AlumniResponse> alumni() {
         return service.alumni();
+    }
+
+    @GetMapping("/alumni/me")
+    @PreAuthorize("hasAuthority('student:self:profile:read')")
+    public GraduationDtos.AlumniResponse myAlumniProfile() {
+        return service.myAlumniProfile();
+    }
+
+    @PutMapping("/alumni/me")
+    @PreAuthorize("hasAuthority('student:self:profile:write')")
+    public GraduationDtos.AlumniResponse updateMyAlumniProfile(
+        @Valid @RequestBody GraduationDtos.AlumniUpdateRequest request) {
+        return service.updateMyAlumniProfile(request);
     }
 
     @PostMapping("/alumni")

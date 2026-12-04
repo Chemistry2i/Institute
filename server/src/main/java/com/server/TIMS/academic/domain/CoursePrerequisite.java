@@ -18,12 +18,19 @@ public class CoursePrerequisite extends InstitutionScopedEntity {
     @Column(name = "prerequisite_course_id", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID prerequisiteCourseId;
+    @Column(name = "relationship_type", nullable = false, length = 24)
+    private String relationshipType = "PREREQUISITE";
 
     protected CoursePrerequisite() {}
     public CoursePrerequisite(UUID courseUnitId, UUID prerequisiteCourseId) {
+        this(courseUnitId, prerequisiteCourseId, "PREREQUISITE");
+    }
+    public CoursePrerequisite(UUID courseUnitId, UUID prerequisiteCourseId, String relationshipType) {
         this.courseUnitId = courseUnitId;
         this.prerequisiteCourseId = prerequisiteCourseId;
+        this.relationshipType = relationshipType;
     }
     public UUID getCourseUnitId() { return courseUnitId; }
     public UUID getPrerequisiteCourseId() { return prerequisiteCourseId; }
+    public String getRelationshipType() { return relationshipType; }
 }

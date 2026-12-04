@@ -111,4 +111,9 @@ public class StaffLeadershipAppointment extends InstitutionScopedEntity {
         this.endedBy = actorId;
         this.endedAt = Instant.now();
     }
+
+    public boolean isActive() {
+        LocalDate today = LocalDate.now();
+        return isActiveOn(today);
+    }
 }

@@ -8,5 +8,9 @@ import java.util.UUID;
 
 public interface CoursePrerequisiteRepository extends JpaRepository<CoursePrerequisite, UUID> {
     List<CoursePrerequisite> findAllByInstitutionIdAndCourseUnitId(UUID institutionId, UUID courseUnitId);
+    List<CoursePrerequisite> findAllByInstitutionIdAndCourseUnitIdAndRelationshipType(
+        UUID institutionId, UUID courseUnitId, String relationshipType);
     void deleteAllByInstitutionIdAndCourseUnitId(UUID institutionId, UUID courseUnitId);
+    void deleteAllByInstitutionIdAndCourseUnitIdAndRelationshipType(
+        UUID institutionId, UUID courseUnitId, String relationshipType);
 }

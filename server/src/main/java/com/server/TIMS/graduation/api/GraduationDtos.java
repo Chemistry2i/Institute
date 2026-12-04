@@ -25,6 +25,13 @@ public final class GraduationDtos {
     public record AcademicClearanceRequest(@NotNull GraduationClearanceStatus status,
                                            @Size(max = 1200) String note) {}
 
+    public record DepartmentClearanceRequest(@NotBlank @Size(max = 40) String departmentCode,
+                                             @NotNull GraduationClearanceStatus status,
+                                             @Size(max = 1200) String note) {}
+
+    public record DepartmentClearanceResponse(String departmentCode, GraduationClearanceStatus status,
+                                               String note, UUID reviewedBy, Instant reviewedAt) {}
+
     public record CandidateCeremonyRequest(UUID ceremonyId, @Size(max = 24) String seatNumber) {}
 
     public record CeremonyRequest(@NotBlank @Size(max = 180) String name,

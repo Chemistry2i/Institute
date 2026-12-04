@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Component
 public class RateLimitingFilter extends OncePerRequestFilter {
@@ -22,11 +25,23 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final int MAX_TRACKED_KEYS = 20_000;
 
     private final Map<String, WindowCounter> counters = new ConcurrentHashMap<>();
+    private final AtomicLong lastDatabasePurge = new AtomicLong();
+    private final JdbcTemplate jdbc;
+    private final boolean databaseBacked;
+    private final boolean trustForwardedFor;
+
+    public RateLimitingFilter(JdbcTemplate jdbc,
+                              @Value("${app.security.rate-limit.mode:database}") String mode,
+                              @Value("${app.security.rate-limit.trust-forwarded-for:false}") boolean trustForwardedFor) {
+        this.jdbc = jdbc;
+        this.databaseBacked = !"local".equalsIgnoreCase(mode);
+        this.trustForwardedFor = trustForwardedFor;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        String path = request.getRequestURI();
+        String path = request.getServletPath();
         int limit = resolveLimit(path, request.getMethod());
         if (limit <= 0) {
             filterChain.doFilter(request, response);
@@ -37,18 +52,17 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String bucketKey = clientIp + ":" + (path.startsWith("/auth/") ? "auth" : "portal");
         long now = Instant.now().toEpochMilli();
 
-        if (counters.size() > MAX_TRACKED_KEYS) {
-            counters.entrySet().removeIf(e -> now - e.getValue().windowStart > WINDOW_MS);
+        int count;
+        try {
+            count = databaseBacked ? incrementSharedCounter(bucketKey, now) : incrementLocalCounter(bucketKey, now);
+        } catch (RuntimeException exception) {
+            response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+            response.setContentType("application/json");
+            response.getWriter().write("{\"error\":\"Request rate limiting is temporarily unavailable.\"}");
+            return;
         }
 
-        WindowCounter counter = counters.compute(bucketKey, (k, existing) -> {
-            if (existing == null || now - existing.windowStart >= WINDOW_MS) {
-                return new WindowCounter(now);
-            }
-            return existing;
-        });
-
-        if (counter.count.incrementAndGet() > limit) {
+        if (count > limit) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", "60");
             response.setContentType("application/json");
@@ -59,16 +73,45 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    private int incrementSharedCounter(String key, long now) {
+        long windowStart = now - (now % WINDOW_MS);
+        long previousPurge = lastDatabasePurge.get();
+        if (now - previousPurge > 600_000L && lastDatabasePurge.compareAndSet(previousPurge, now)) {
+            jdbc.update("DELETE FROM distributed_rate_limit_buckets WHERE window_start_ms < ?", now - WINDOW_MS);
+        }
+        jdbc.update("""
+                INSERT INTO distributed_rate_limit_buckets (bucket_key, window_start_ms, request_count)
+                VALUES (?, ?, 1)
+                ON DUPLICATE KEY UPDATE
+                  request_count = IF(window_start_ms = VALUES(window_start_ms), request_count + 1, 1),
+                  window_start_ms = VALUES(window_start_ms)
+                """, key, windowStart);
+        Integer count = jdbc.queryForObject(
+                "SELECT request_count FROM distributed_rate_limit_buckets WHERE bucket_key = ?", Integer.class, key);
+        return count == null ? 0 : count;
+    }
+
+    private int incrementLocalCounter(String key, long now) {
+        if (counters.size() > MAX_TRACKED_KEYS) {
+            counters.entrySet().removeIf(entry -> now - entry.getValue().windowStart > WINDOW_MS);
+        }
+        WindowCounter counter = counters.compute(key, (ignored, existing) -> {
+            if (existing == null || now - existing.windowStart >= WINDOW_MS) return new WindowCounter(now);
+            return existing;
+        });
+        return counter.count.incrementAndGet();
+    }
+
     private int resolveLimit(String path, String method) {
         if (path == null) return 0;
-        if (path.startsWith("/auth/")) return AUTH_LIMIT_PER_MIN;
+        if (path.equals("/auth") || path.startsWith("/auth/")) return AUTH_LIMIT_PER_MIN;
         if ("POST".equalsIgnoreCase(method) && "/admissions/applications".equals(path)) return PORTAL_LIMIT_PER_MIN;
         if (path.startsWith("/admissions/portal/")) return PORTAL_LIMIT_PER_MIN;
         return 0;
     }
 
     private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
+        String forwarded = trustForwardedFor ? request.getHeader("X-Forwarded-For") : null;
         if (forwarded != null && !forwarded.isBlank()) {
             return forwarded.split(",")[0].trim();
         }

@@ -53,6 +53,9 @@ public class StudentWorkflowService {
     private com.server.TIMS.finance.repository.InvoiceLineRepository invoiceLines;
     private jakarta.persistence.EntityManager entityManager;
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
+    private StudentCreditExemptionRepository creditExemptions;
+    private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
+    private com.server.TIMS.registration.application.RegistrationService registrationService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedWorkflowRepos(
@@ -65,7 +68,9 @@ public class StudentWorkflowService {
             com.server.TIMS.finance.repository.InvoiceRepository invoices,
             com.server.TIMS.finance.repository.InvoiceLineRepository invoiceLines,
             jakarta.persistence.EntityManager entityManager,
-            com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
+            com.server.TIMS.governance.application.ApprovalEngineService approvalEngine,
+            StudentCreditExemptionRepository creditExemptions,
+            com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances) {
         this.probationRecords = probationRecords;
         this.profileChangeRequests = profileChangeRequests;
         this.institutionalRules = institutionalRules;
@@ -76,6 +81,46 @@ public class StudentWorkflowService {
         this.invoiceLines = invoiceLines;
         this.entityManager = entityManager;
         this.approvalEngine = approvalEngine;
+        this.creditExemptions = creditExemptions;
+        this.approvalInstances = approvalInstances;
+    }
+
+    public void setExtendedWorkflowRepos(
+            AcademicProbationRecordRepository probationRecords,
+            StudentProfileChangeRequestRepository profileChangeRequests,
+            com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules,
+            com.server.TIMS.registration.repository.CourseRegistrationRepository courseRegistrations,
+            com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository registrationPeriods,
+            com.server.TIMS.governance.application.OrganisationalScopeService organisationalScope,
+            com.server.TIMS.finance.repository.InvoiceRepository invoices,
+            com.server.TIMS.finance.repository.InvoiceLineRepository invoiceLines,
+            jakarta.persistence.EntityManager entityManager,
+            com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
+        setExtendedWorkflowRepos(probationRecords, profileChangeRequests, institutionalRules,
+            courseRegistrations, registrationPeriods, organisationalScope, invoices, invoiceLines,
+            entityManager, approvalEngine, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRegistrationService(
+            com.server.TIMS.registration.application.RegistrationService registrationService) {
+        this.registrationService = registrationService;
+    }
+
+    private void requireApprovalDecision(UUID institutionId, String entityType, UUID entityId, String decision) {
+        if (approvalInstances == null) return;
+        var instance = approvalInstances.findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
+            institutionId, entityType, entityId.toString()).orElse(null);
+        if (instance == null) return;
+        boolean approved = "APPROVED".equals(instance.getStatus());
+        boolean rejected = "REJECTED".equals(instance.getStatus());
+        if (!approved && !rejected) {
+            throw new IllegalArgumentException("Complete the configured approval-engine workflow before deciding this request");
+        }
+        boolean businessApproval = "APPROVED".equals(decision) || "ACCEPTED".equals(decision);
+        if (approved != businessApproval) {
+            throw new IllegalArgumentException("The business decision must match the approval-engine outcome");
+        }
     }
 
     private void trySubmitApprovalEngine(UUID inst, UUID studentId, String entityType, UUID entityId, String title) {
@@ -83,12 +128,14 @@ public class StudentWorkflowService {
         try {
             UUID unitId = students.findByIdAndInstitutionId(studentId, inst)
                 .flatMap(s -> programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst))
-                .map(Programme::getAcademicUnitId)
+                .map(Programme::getDepartmentId)
                 .orElse(null);
             approvalEngine.submit(new com.server.TIMS.governance.api.GovernanceDtos.ApprovalSubmitRequest(
                 entityType, entityType, entityId.toString(), unitId, title, title));
-        } catch (RuntimeException ignored) {
-            // Workflow template optional per institution
+        } catch (IllegalArgumentException exception) {
+            if (exception.getMessage() == null || !exception.getMessage().startsWith("Approval workflow not found:")) {
+                throw exception;
+            }
         }
     }
 
@@ -104,7 +151,7 @@ public class StudentWorkflowService {
         if (scopedUnits.isEmpty()) return true;
         return students.findByIdAndInstitutionId(studentId, inst)
             .flatMap(s -> programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst))
-            .map(p -> p.getAcademicUnitId() != null && scopedUnits.get().contains(p.getAcademicUnitId()))
+            .map(p -> p.getDepartmentId() != null && scopedUnits.get().contains(p.getDepartmentId()))
             .orElse(false);
     }
 
@@ -158,7 +205,7 @@ public class StudentWorkflowService {
         }
         UserAccount user = users.findByEmail(auth.getName())
             .orElseThrow(() -> new IllegalArgumentException("User account not found"));
-        return students.findByEmailAndInstitutionId(user.getEmail(), institutionId)
+        return students.findByEmailIgnoreCaseAndInstitutionId(user.getEmail(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student profile not found for current user"));
     }
 
@@ -232,6 +279,7 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Programme change request not found"));
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "PROGRAMME_CHANGE", entity.getId(), status);
         entity.decide(status, req.decisionNotes(), req.academicEligibilityNotes(), req.creditTransferNotes(), actor);
         if ("APPROVED".equals(status)) {
             Student student = students.findByIdAndInstitutionId(entity.getStudentId(), inst)
@@ -275,6 +323,8 @@ public class StudentWorkflowService {
             req.actionType().trim().toUpperCase(), req.reason().trim());
         entity.assignInstitutionId(inst);
         courseAddDrops.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "COURSE_ADD_DROP", entity.getId(),
+            "Course " + entity.getActionType().toLowerCase() + " request for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_ADD_DROP", "COURSE_ADD_DROP", entity.getId().toString(), entity.getActionType());
         return toCourseAddDropResponse(entity, inst);
     }
@@ -287,6 +337,7 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Course add/drop request not found"));
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "COURSE_ADD_DROP", entity.getId(), status);
         entity.decide(status, req.prerequisiteChecked(), req.creditLimitChecked(), req.decisionNotes(), actor);
         if ("APPROVED".equals(status) && courseRegistrations != null) {
             List<com.server.TIMS.registration.domain.CourseRegistration> existingRegs =
@@ -297,6 +348,10 @@ public class StudentWorkflowService {
                     r.getCourseUnitId().equals(entity.getCourseUnitId())
                         && r.getStatus() == com.server.TIMS.registration.domain.RegistrationStatus.REGISTERED);
                 if (!alreadyRegistered) {
+                    if (registrationService != null) {
+                        registrationService.register(new com.server.TIMS.registration.api.RegistrationDtos.CreateRequest(
+                            entity.getStudentId(), entity.getCourseUnitId(), entity.getAcademicPeriodId()));
+                    } else {
                     int maxCredits = currentRule(inst).getMaxCreditsPerSemester();
                     int currentCredits = existingRegs.stream()
                         .filter(r -> r.getStatus() == com.server.TIMS.registration.domain.RegistrationStatus.REGISTERED)
@@ -312,15 +367,21 @@ public class StudentWorkflowService {
                         entity.getStudentId(), entity.getCourseUnitId(), entity.getAcademicPeriodId());
                     reg.assignInstitutionId(inst);
                     courseRegistrations.save(reg);
+                    }
                 }
             } else if ("DROP".equals(entity.getActionType())) {
                 existingRegs.stream()
                     .filter(r -> r.getCourseUnitId().equals(entity.getCourseUnitId())
                         && r.getStatus() == com.server.TIMS.registration.domain.RegistrationStatus.REGISTERED)
                     .forEach(r -> {
-                        r.requestDrop();
-                        r.approveDrop();
-                        courseRegistrations.save(r);
+                        if (registrationService != null) {
+                            registrationService.requestDrop(r.getId());
+                            registrationService.approveDrop(r.getId());
+                        } else {
+                            r.requestDrop();
+                            r.approveDrop();
+                            courseRegistrations.save(r);
+                        }
                     });
             }
         }
@@ -351,6 +412,8 @@ public class StudentWorkflowService {
             req.previousGrade().trim(), req.creditsRequested(), req.targetCourseUnitId());
         entity.assignInstitutionId(inst);
         creditTransfers.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "CREDIT_TRANSFER", entity.getId(),
+            "Credit transfer request for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_CREDIT_TRANSFER", "CREDIT_TRANSFER", entity.getId().toString(), req.previousCourseCode());
         return toCreditTransferResponse(entity, inst);
     }
@@ -362,11 +425,43 @@ public class StudentWorkflowService {
         CreditTransferRequest entity = creditTransfers.findByIdAndInstitutionId(id, inst)
             .orElseThrow(() -> new IllegalArgumentException("Credit transfer request not found"));
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "CREDIT_TRANSFER", entity.getId(), status);
+        if (!"SUBMITTED".equals(entity.getStatus()) || !List.of("APPROVED", "REJECTED").contains(status)) {
+            throw new IllegalArgumentException("Credit transfer requests may only be decided once as approved or rejected");
+        }
         String ref = "APPROVED".equals(status) && entity.getExemptionReference() == null
             ? "EXM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase()
             : entity.getExemptionReference();
         UUID actor = currentActorId();
         entity.decide(status, ref, req.decisionNotes(), actor);
+        if ("APPROVED".equals(status) && creditExemptions != null) {
+            Student student = students.findByIdAndInstitutionId(entity.getStudentId(), inst)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+            CourseUnit target = courseUnits.findByIdAndInstitutionId(entity.getTargetCourseUnitId(), inst)
+                .orElseThrow(() -> new IllegalArgumentException("Target course unit not found"));
+            if (creditExemptions.existsByInstitutionIdAndStudentIdAndCourseUnitId(
+                inst, student.getId(), target.getId())) {
+                throw new IllegalArgumentException("Credits for this course unit have already been transferred");
+            }
+            int creditsAwarded = Math.min(entity.getCreditsRequested(), target.getCreditUnits());
+            if (creditsAwarded < 1) {
+                throw new IllegalArgumentException("The selected course unit has no transferable credits");
+            }
+            UUID curriculumId = null;
+            var curriculum = currentPublishedCurriculum(inst, student.getProgrammeId());
+            if (curriculum != null && entityManager != null && entityManager.createQuery(
+                "SELECT item FROM CurriculumItem item WHERE item.institutionId = :inst "
+                    + "AND item.curriculumId = :curriculumId AND item.courseUnitId = :courseId",
+                com.server.TIMS.academic.domain.CurriculumItem.class)
+                .setParameter("inst", inst).setParameter("curriculumId", curriculum.getId())
+                .setParameter("courseId", target.getId()).setMaxResults(1).getResultList().size() > 0) {
+                curriculumId = curriculum.getId();
+            }
+            StudentCreditExemption exemption = new StudentCreditExemption(entity.getId(), student.getId(),
+                student.getProgrammeId(), target.getId(), curriculumId, creditsAwarded, ref);
+            exemption.assignInstitutionId(inst);
+            creditExemptions.save(exemption);
+        }
         creditTransfers.save(entity);
         audit.record(actor, "DECIDE_CREDIT_TRANSFER", "CREDIT_TRANSFER", id.toString(), status);
         return toCreditTransferResponse(entity, inst);
@@ -434,6 +529,8 @@ public class StudentWorkflowService {
             req.reason().trim(), req.supportingReference());
         entity.assignInstitutionId(inst);
         specialExams.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "SPECIAL_EXAM", entity.getId(),
+            "Special examination request for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_SPECIAL_EXAM", "SPECIAL_EXAM", entity.getId().toString(), student.getStudentNumber());
         return toSpecialExamResponse(entity, inst);
     }
@@ -446,6 +543,7 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Special exam request not found"));
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "SPECIAL_EXAM", entity.getId(), status);
         entity.decide(status, req.scheduledDate(), req.venue(), req.decisionNotes(), actor);
         specialExams.save(entity);
         audit.record(actor, "DECIDE_SPECIAL_EXAM", "SPECIAL_EXAM", id.toString(), status);
@@ -475,6 +573,8 @@ public class StudentWorkflowService {
             req.originalGrade().trim(), req.reason().trim());
         entity.assignInstitutionId(inst);
         resultsAppeals.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "RESULTS_APPEAL", entity.getId(),
+            "Results appeal for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_RESULTS_APPEAL", "RESULTS_APPEAL", entity.getId().toString(), ref);
         return toResultsAppealResponse(entity, inst);
     }
@@ -487,6 +587,7 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Results appeal not found"));
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "RESULTS_APPEAL", entity.getId(), status);
         entity.decide(status, req.amendedGrade(), req.decisionNotes(), actor);
         if ("ACCEPTED".equals(status) && req.amendedGrade() != null && !req.amendedGrade().isBlank() && entityManager != null) {
             List<com.server.TIMS.examinations.domain.CourseResult> matches = entityManager.createQuery(
@@ -539,6 +640,8 @@ public class StudentWorkflowService {
             req.academicPeriodId(), req.expectedReturnPeriod(), req.reason().trim());
         entity.assignInstitutionId(inst);
         deferments.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "STUDENT_DEFERMENT", entity.getId(),
+            "Student " + requestType.toLowerCase() + " request for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_DEFERMENT", "DEFERMENT_REQUEST", entity.getId().toString(), entity.getRequestType());
         return toDefermentResponse(entity, inst);
     }
@@ -551,6 +654,7 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Deferment request not found"));
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "STUDENT_DEFERMENT", entity.getId(), status);
         entity.decide(status, req.decisionNotes(), actor);
         if ("APPROVED".equals(status)) {
             Student student = students.findByIdAndInstitutionId(entity.getStudentId(), inst)
@@ -794,6 +898,8 @@ public class StudentWorkflowService {
             req.currentValue(), req.requestedValue().trim(), req.reason().trim(), req.supportingReference());
         entity.assignInstitutionId(inst);
         profileChangeRequests.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "PROFILE_CHANGE", entity.getId(),
+            "Profile change request for " + student.getStudentNumber());
         audit.record(currentActorId(), "SUBMIT_PROFILE_CHANGE", "PROFILE_CHANGE_REQUEST",
             entity.getId().toString(), entity.getFieldName());
         return toProfileChangeResponse(entity, inst);
@@ -807,6 +913,7 @@ public class StudentWorkflowService {
             .orElseThrow(() -> new IllegalArgumentException("Profile change request not found"));
         UUID actor = currentActorId();
         String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "PROFILE_CHANGE", entity.getId(), status);
         entity.decide(status, req.decisionNotes(), actor);
         if ("APPROVED".equals(status)) {
             students.findByIdAndInstitutionId(entity.getStudentId(), inst).ifPresent(s -> {
@@ -843,7 +950,7 @@ public class StudentWorkflowService {
         java.math.BigDecimal minGpa = rule.getMinProbationGpa();
         int maxConsecutive = rule.getMaxConsecutiveProbations();
 
-        List<Student> activeStudents = students.findByInstitutionId(inst).stream()
+        List<Student> activeStudents = students.findAllByInstitutionId(inst).stream()
             .filter(s -> s.getStatus() == StudentStatus.ACTIVE)
             .toList();
         int evaluated = 0;
@@ -873,6 +980,9 @@ public class StudentWorkflowService {
                 new java.math.BigDecimal(periodResults.size()), 2, java.math.RoundingMode.HALF_UP);
 
             if (gpa.compareTo(minGpa) < 0 && probationRecords != null) {
+                if (probationRecords.existsByInstitutionIdAndStudentIdAndAcademicPeriodId(inst, s.getId(), academicPeriodId)) {
+                    continue;
+                }
                 long priorProbations = probationRecords.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(inst, s.getId())
                     .stream().filter(p -> "ACTIVE".equals(p.getStatus())).count();
                 String standing = priorProbations + 1 >= maxConsecutive
@@ -897,7 +1007,9 @@ public class StudentWorkflowService {
         UUID inst = TenantContext.requireInstitutionId();
         Student s = resolveStudent(inst, studentId, selfOnly);
         Programme prog = programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst).orElse(null);
-        int requiredCredits = prog != null && prog.getMinimumCredits() > 0 ? prog.getMinimumCredits() : 120;
+        var currentCurriculum = currentPublishedCurriculum(inst, s.getProgrammeId());
+        UUID curriculumId = currentCurriculum == null ? null : currentCurriculum.getId();
+        int requiredCredits = prog != null && prog.getTotalCredits() > 0 ? prog.getTotalCredits() : 120;
         String progLabel = prog != null ? prog.getCode() + " · " + prog.getName() : s.getProgrammeId().toString();
 
         List<StudentWorkflowDtos.DegreeAuditCourse> auditCourses = new java.util.ArrayList<>();
@@ -932,12 +1044,46 @@ public class StudentWorkflowService {
                 }
             }
         }
+        if (creditExemptions != null) {
+            for (StudentCreditExemption exemption : creditExemptions.findAllByInstitutionIdAndStudentId(inst, s.getId())) {
+                if (!s.getProgrammeId().equals(exemption.getProgrammeId())) continue;
+                if (currentCurriculum != null && entityManager != null) {
+                    boolean inCurriculum = !entityManager.createQuery(
+                        "SELECT item FROM CurriculumItem item WHERE item.institutionId = :inst "
+                            + "AND item.curriculumId = :curriculumId AND item.courseUnitId = :courseId",
+                        com.server.TIMS.academic.domain.CurriculumItem.class)
+                        .setParameter("inst", inst).setParameter("curriculumId", currentCurriculum.getId())
+                        .setParameter("courseId", exemption.getCourseUnitId()).setMaxResults(1).getResultList().isEmpty();
+                    if (!inCurriculum) continue;
+                }
+                CourseUnit exemptedUnit = courseUnits.findByIdAndInstitutionId(exemption.getCourseUnitId(), inst).orElse(null);
+                if (exemptedUnit == null) continue;
+                if (auditCourses.stream().anyMatch(course -> course.passed()
+                    && course.courseCode().equalsIgnoreCase(exemptedUnit.getCode()))) continue;
+                auditCourses.add(new StudentWorkflowDtos.DegreeAuditCourse(exemptedUnit.getCode(),
+                    exemptedUnit.getTitle() + " (credit transfer)", exemption.getCreditsAwarded(),
+                    "EXEMPT", null, true));
+                earnedCredits += exemption.getCreditsAwarded();
+            }
+        }
         int remaining = Math.max(0, requiredCredits - earnedCredits);
         java.math.BigDecimal cgpa = gradedCount == 0 ? java.math.BigDecimal.ZERO
             : sumPoints.divide(new java.math.BigDecimal(gradedCount), 2, java.math.RoundingMode.HALF_UP);
         return new StudentWorkflowDtos.DegreeAuditResponse(
-            s.getId(), studentLabel(inst, s.getId()), progLabel,
+            s.getId(), studentLabel(inst, s.getId()), progLabel, curriculumId,
             requiredCredits, earnedCredits, remaining, cgpa, remaining == 0, auditCourses);
+    }
+
+    private com.server.TIMS.academic.domain.CurriculumVersion currentPublishedCurriculum(UUID inst, UUID programmeId) {
+        if (entityManager == null) return null;
+        return entityManager.createQuery(
+            "SELECT curriculum FROM CurriculumVersion curriculum WHERE curriculum.institutionId = :inst "
+                + "AND curriculum.programmeId = :programmeId "
+                + "AND curriculum.status = :published ORDER BY curriculum.lockedAt DESC",
+            com.server.TIMS.academic.domain.CurriculumVersion.class)
+            .setParameter("inst", inst).setParameter("programmeId", programmeId)
+            .setParameter("published", com.server.TIMS.academic.domain.CurriculumStatus.PUBLISHED)
+            .setMaxResults(1).getResultList().stream().findFirst().orElse(null);
     }
 
     // ---- Mappers ----

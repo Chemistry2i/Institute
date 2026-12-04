@@ -28,6 +28,9 @@ public class AdmissionIntake extends InstitutionScopedEntity {
     @Column(nullable = false)
     private boolean active;
 
+    @Column(name = "application_fee_amount", nullable = false, precision = 14, scale = 2)
+    private java.math.BigDecimal applicationFeeAmount = java.math.BigDecimal.ZERO;
+
     @OneToMany(mappedBy = "intake", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AdmissionIntakeCapacity> programmeCapacities = new ArrayList<>();
 
@@ -35,29 +38,48 @@ public class AdmissionIntake extends InstitutionScopedEntity {
     }
 
     public AdmissionIntake(String name, LocalDate opensOn, LocalDate closesOn, boolean active) {
+        this(name, opensOn, closesOn, active, java.math.BigDecimal.ZERO);
+    }
+
+    public AdmissionIntake(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
+                           java.math.BigDecimal applicationFeeAmount) {
         if (closesOn.isBefore(opensOn)) {
             throw new IllegalArgumentException("Intake closing date must be on or after its opening date");
+        }
+        if (applicationFeeAmount == null || applicationFeeAmount.signum() < 0) {
+            throw new IllegalArgumentException("Application fee must be zero or a positive amount");
         }
         this.name = name;
         this.opensOn = opensOn;
         this.closesOn = closesOn;
         this.active = active;
+        this.applicationFeeAmount = applicationFeeAmount;
     }
 
     public String getName() { return name; }
     public LocalDate getOpensOn() { return opensOn; }
     public LocalDate getClosesOn() { return closesOn; }
     public boolean isActive() { return active; }
+    public java.math.BigDecimal getApplicationFeeAmount() { return applicationFeeAmount; }
     public List<AdmissionIntakeCapacity> getProgrammeCapacities() { return programmeCapacities; }
 
     public void update(String name, LocalDate opensOn, LocalDate closesOn, boolean active) {
+        update(name, opensOn, closesOn, active, applicationFeeAmount);
+    }
+
+    public void update(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
+                       java.math.BigDecimal applicationFeeAmount) {
         if (closesOn.isBefore(opensOn)) {
             throw new IllegalArgumentException("Intake closing date must be on or after its opening date");
+        }
+        if (applicationFeeAmount == null || applicationFeeAmount.signum() < 0) {
+            throw new IllegalArgumentException("Application fee must be zero or a positive amount");
         }
         this.name = name;
         this.opensOn = opensOn;
         this.closesOn = closesOn;
         this.active = active;
+        this.applicationFeeAmount = applicationFeeAmount;
         programmeCapacities.clear();
     }
 

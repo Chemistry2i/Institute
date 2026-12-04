@@ -14,10 +14,12 @@ import com.server.TIMS.graduation.domain.GraduationCandidate;
 import com.server.TIMS.graduation.domain.GraduationCeremony;
 import com.server.TIMS.graduation.domain.GraduationCeremonyStatus;
 import com.server.TIMS.graduation.domain.GraduationClearanceStatus;
+import com.server.TIMS.graduation.domain.GraduationDepartmentClearance;
 import com.server.TIMS.graduation.repository.AlumniEngagementRepository;
 import com.server.TIMS.graduation.repository.AlumniProfileRepository;
 import com.server.TIMS.graduation.repository.GraduationCandidateRepository;
 import com.server.TIMS.graduation.repository.GraduationCeremonyRepository;
+import com.server.TIMS.graduation.repository.GraduationDepartmentClearanceRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.library.domain.LibraryLoan;
@@ -51,6 +53,7 @@ import java.util.stream.Collectors;
 public class GraduationService {
     private final GraduationCandidateRepository candidates;
     private final GraduationCeremonyRepository ceremonies;
+    private final GraduationDepartmentClearanceRepository departmentClearances;
     private final AlumniProfileRepository alumniProfiles;
     private final AlumniEngagementRepository engagements;
     private final StudentRepository students;
@@ -63,6 +66,7 @@ public class GraduationService {
 
     public GraduationService(GraduationCandidateRepository candidates,
                              GraduationCeremonyRepository ceremonies,
+                             GraduationDepartmentClearanceRepository departmentClearances,
                              AlumniProfileRepository alumniProfiles,
                              AlumniEngagementRepository engagements,
                              StudentRepository students,
@@ -72,6 +76,7 @@ public class GraduationService {
                              UserAccountRepository accounts, AuditService audit) {
         this.candidates = candidates;
         this.ceremonies = ceremonies;
+        this.departmentClearances = departmentClearances;
         this.alumniProfiles = alumniProfiles;
         this.engagements = engagements;
         this.students = students;
@@ -140,6 +145,43 @@ public class GraduationService {
         audit.record(actorId, "ACADEMIC_CLEARANCE_" + request.status().name(),
             "GRADUATION_CANDIDATE", candidateId.toString(), "Academic clearance updated");
         return candidateResponse(candidate, institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GraduationDtos.DepartmentClearanceResponse> departmentClearances(UUID candidateId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        GraduationCandidate candidate = candidates.findByIdAndInstitutionId(candidateId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Graduation candidate not found"));
+        return clearanceSnapshot(candidate, institutionId);
+    }
+
+    @Transactional
+    public List<GraduationDtos.DepartmentClearanceResponse> updateDepartmentClearance(
+        UUID candidateId, GraduationDtos.DepartmentClearanceRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        GraduationCandidate candidate = candidates.findByIdAndInstitutionIdForUpdate(candidateId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Graduation candidate not found"));
+        String department = clean(request.departmentCode()).toUpperCase(Locale.ROOT);
+        if (!List.of("ACCOMMODATION", "LAB_ASSETS").contains(department)) {
+            throw new IllegalArgumentException("Only Accommodation and Lab/Assets clearances are manually maintained here");
+        }
+        String note = clean(request.note());
+        if (request.status() == GraduationClearanceStatus.BLOCKED && note.isBlank()) {
+            throw new IllegalArgumentException("A reason is required when department clearance is blocked");
+        }
+        GraduationDepartmentClearance clearance = departmentClearances
+            .findByInstitutionIdAndCandidateIdAndDepartmentCode(institutionId, candidateId, department)
+            .orElseGet(() -> {
+                GraduationDepartmentClearance created = new GraduationDepartmentClearance(candidateId, department);
+                created.assignInstitutionId(institutionId);
+                return created;
+            });
+        clearance.decide(request.status(), note.isBlank() ? null : note, actorId);
+        departmentClearances.save(clearance);
+        audit.record(actorId, "DEPARTMENT_CLEARANCE_" + request.status().name(),
+            "GRADUATION_CANDIDATE", candidateId.toString(), department + " clearance updated");
+        return clearanceSnapshot(candidate, institutionId);
     }
 
     @Transactional
@@ -305,6 +347,27 @@ public class GraduationService {
                 "Alumni programme is missing"))).toList();
     }
 
+    @Transactional(readOnly = true)
+    public GraduationDtos.AlumniResponse myAlumniProfile() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID accountId = actorId();
+        Student student = students.findByInstitutionIdAndAccountId(institutionId, accountId)
+            .orElseThrow(() -> new IllegalArgumentException("The signed-in account is not linked to an alumni student"));
+        AlumniProfile alumni = alumniProfiles.findByInstitutionIdAndStudentId(institutionId, student.getId())
+            .orElseThrow(() -> new IllegalArgumentException("Alumni profile not found"));
+        return alumniResponse(alumni, student, programme(student.getProgrammeId(), institutionId));
+    }
+
+    @Transactional
+    public GraduationDtos.AlumniResponse updateMyAlumniProfile(GraduationDtos.AlumniUpdateRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByInstitutionIdAndAccountId(institutionId, actorId())
+            .orElseThrow(() -> new IllegalArgumentException("The signed-in account is not linked to an alumni student"));
+        AlumniProfile alumni = alumniProfiles.findByInstitutionIdAndStudentId(institutionId, student.getId())
+            .orElseThrow(() -> new IllegalArgumentException("Alumni profile not found"));
+        return updateAlumni(alumni.getId(), request);
+    }
+
     @Transactional
     public GraduationDtos.AlumniResponse createAlumni(GraduationDtos.AlumniCreateRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -444,13 +507,21 @@ public class GraduationService {
         boolean financeCleared = balances.values().stream().noneMatch(balance -> balance.compareTo(BigDecimal.ZERO) > 0);
         int outstandingLoans = loansByStudent.getOrDefault(student.getId(), 0);
         boolean libraryCleared = outstandingLoans == 0;
+        boolean supportDepartmentsCleared = departmentClearances
+            .findAllByInstitutionIdAndCandidateId(candidate.getInstitutionId(), candidate.getId()).stream()
+            .filter(row -> List.of("ACCOMMODATION", "LAB_ASSETS").contains(row.getDepartmentCode()))
+            .count() == 2
+            && departmentClearances.findAllByInstitutionIdAndCandidateId(
+                candidate.getInstitutionId(), candidate.getId()).stream()
+                .filter(row -> List.of("ACCOMMODATION", "LAB_ASSETS").contains(row.getDepartmentCode()))
+                .allMatch(row -> row.getStatus() == GraduationClearanceStatus.CLEARED);
         StudentLifecycleStatus graduationRequestStatus = lifecycleRequests
             .findTopByInstitutionIdAndStudentIdAndRequestTypeOrderByRequestedAtDesc(
                 candidate.getInstitutionId(), student.getId(), StudentLifecycleType.GRADUATION)
             .map(StudentLifecycleRequest::getStatus).orElse(null);
         boolean ready = student.getStatus() == StudentStatus.GRADUATING
             && candidate.getAcademicClearance() == GraduationClearanceStatus.CLEARED
-            && financeCleared && libraryCleared
+            && financeCleared && libraryCleared && supportDepartmentsCleared
             && ceremony != null && ceremony.getStatus() == GraduationCeremonyStatus.COMPLETED
             && graduationRequestStatus != StudentLifecycleStatus.PENDING;
         return new GraduationDtos.CandidateResponse(candidate.getId(), candidate.getCandidateReference(),
@@ -483,6 +554,45 @@ public class GraduationService {
         if (!clearance.libraryCleared()) {
             throw new IllegalArgumentException("Outstanding library loans must be returned before graduation");
         }
+        if (departmentClearances.findAllByInstitutionIdAndCandidateId(institutionId, candidate.getId()).stream()
+            .filter(row -> List.of("ACCOMMODATION", "LAB_ASSETS").contains(row.getDepartmentCode()))
+            .count() != 2 || departmentClearances.findAllByInstitutionIdAndCandidateId(
+                institutionId, candidate.getId()).stream()
+                .filter(row -> List.of("ACCOMMODATION", "LAB_ASSETS").contains(row.getDepartmentCode()))
+                .anyMatch(row -> row.getStatus() != GraduationClearanceStatus.CLEARED)) {
+            throw new IllegalArgumentException("Accommodation and Lab/Assets clearances must be completed before graduation");
+        }
+    }
+
+    private List<GraduationDtos.DepartmentClearanceResponse> clearanceSnapshot(
+        GraduationCandidate candidate, UUID institutionId) {
+        GraduationDtos.CandidateResponse response = candidateResponse(candidate, institutionId);
+        Map<String, GraduationDepartmentClearance> stored = departmentClearances
+            .findAllByInstitutionIdAndCandidateId(institutionId, candidate.getId()).stream()
+            .collect(Collectors.toMap(GraduationDepartmentClearance::getDepartmentCode, row -> row));
+        GraduationDepartmentClearance accommodation = stored.get("ACCOMMODATION");
+        GraduationDepartmentClearance labAssets = stored.get("LAB_ASSETS");
+        return List.of(
+            new GraduationDtos.DepartmentClearanceResponse("ACADEMIC_REGISTRY",
+                candidate.getAcademicClearance(), candidate.getAcademicClearanceNote(), null, null),
+            new GraduationDtos.DepartmentClearanceResponse("FINANCE",
+                response.financeCleared() ? GraduationClearanceStatus.CLEARED : GraduationClearanceStatus.BLOCKED,
+                response.financeCleared() ? null : "Outstanding student account balance", null, null),
+            new GraduationDtos.DepartmentClearanceResponse("LIBRARY",
+                response.libraryCleared() ? GraduationClearanceStatus.CLEARED : GraduationClearanceStatus.BLOCKED,
+                response.libraryCleared() ? null : response.outstandingLibraryLoans() + " unreturned loan(s)", null, null),
+            departmentClearanceResponse("ACCOMMODATION", accommodation),
+            departmentClearanceResponse("LAB_ASSETS", labAssets)
+        );
+    }
+
+    private GraduationDtos.DepartmentClearanceResponse departmentClearanceResponse(
+        String department, GraduationDepartmentClearance clearance) {
+        return new GraduationDtos.DepartmentClearanceResponse(department,
+            clearance == null ? GraduationClearanceStatus.PENDING : clearance.getStatus(),
+            clearance == null ? null : clearance.getNote(),
+            clearance == null ? null : clearance.getReviewedBy(),
+            clearance == null ? null : clearance.getReviewedAt());
     }
 
     private GraduationDtos.CeremonyResponse ceremonyResponse(GraduationCeremony ceremony, long candidateCount) {

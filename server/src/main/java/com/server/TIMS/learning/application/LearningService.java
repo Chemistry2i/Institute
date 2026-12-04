@@ -26,6 +26,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -49,6 +50,7 @@ public class LearningService {
     private final StudentRepository students;
     private final CurrentStudentProvider currentStudent;
     private final AuditService audit;
+    private LearningExtensionsService extensions;
 
     public LearningService(CourseOfferingRepository offerings, CourseUnitRepository courses,
                            AcademicPeriodRepository periods, CourseRegistrationRepository registrations,
@@ -65,6 +67,11 @@ public class LearningService {
         this.students = students;
         this.currentStudent = currentStudent;
         this.audit = audit;
+    }
+
+    @Autowired(required = false)
+    public void setLearningExtensionsService(LearningExtensionsService extensions) {
+        this.extensions = extensions;
     }
 
     @Transactional(readOnly = true)
@@ -208,6 +215,7 @@ public class LearningService {
             throw new IllegalArgumentException("Score cannot exceed the assignment maximum");
         }
         submission.grade(request.score(), request.feedback() == null ? "" : request.feedback().trim(), userId);
+        if (extensions != null) extensions.syncConfiguredGradebook(assignment.getOfferingId());
         audit.record(userId, "GRADE", "LEARNING_SUBMISSION", submissionId.toString(),
             "Learning submission graded");
         Student student = students.findByIdAndInstitutionId(submission.getStudentId(), institutionId)

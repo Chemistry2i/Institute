@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Lock;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
     Optional<UserAccount> findByEmailIgnoreCase(String email);
+    Optional<UserAccount> findByEmail(String email);
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByRoles_Name(String roleName);
     Optional<UserAccount> findByIdAndInstitutionId(UUID id, UUID institutionId);

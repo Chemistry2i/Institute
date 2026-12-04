@@ -31,6 +31,10 @@ public class TeachingController {
     @PostMapping("/offerings") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.OfferingResponse createOffering(@Valid @RequestBody TeachingDtos.OfferingRequest request){return service.createOffering(request);}
     @GetMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.SessionResponse> sessions(@RequestParam LocalDate date){return service.sessions(date);}
     @PostMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.SessionResponse createSession(@Valid @RequestBody TeachingDtos.SessionRequest request){return service.createSession(request);}
+    @GetMapping("/analytics/lecturer-workload") @PreAuthorize("hasAuthority('timetabling:read')")
+    public List<TeachingDtos.LecturerWorkloadResponse> lecturerWorkload(@RequestParam UUID academicPeriodId){return service.lecturerWorkload(academicPeriodId);}
+    @GetMapping("/analytics/room-utilization") @PreAuthorize("hasAuthority('timetabling:read')")
+    public List<TeachingDtos.RoomUtilizationResponse> roomUtilization(@RequestParam UUID academicPeriodId){return service.roomUtilization(academicPeriodId);}
     @GetMapping("/sessions/{id}/attendance") @PreAuthorize("hasAuthority('attendance:read')") public List<TeachingDtos.AttendanceResponse> attendance(@PathVariable UUID id){return service.attendance(id);}
     @PostMapping("/sessions/{id}/attendance") @PreAuthorize("hasAuthority('attendance:write')") public TeachingDtos.AttendanceResponse recordAttendance(@PathVariable UUID id,@Valid @RequestBody TeachingDtos.AttendanceRequest request){return service.recordAttendance(id,request);}
     @GetMapping("/attendance/corrections") @PreAuthorize("hasAuthority('attendance:read')") public List<TeachingDtos.CorrectionResponse> corrections(){return service.corrections();}

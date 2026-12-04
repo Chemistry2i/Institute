@@ -2,15 +2,14 @@ package com.server.TIMS.notifications.api;
 
 import com.server.TIMS.notifications.application.NotificationService;
 import com.server.TIMS.notifications.application.NotificationPreferenceService;
+import com.server.TIMS.security.WebhookSignatureVerifier;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,13 +18,13 @@ import java.util.UUID;
 public class NotificationController {
     private final NotificationService service;
     private final NotificationPreferenceService preferenceService;
-    private final String smsDeliveryToken;
+    private final WebhookSignatureVerifier webhookSignatures;
 
     public NotificationController(NotificationService service, NotificationPreferenceService preferenceService,
-                                  @Value("${app.notifications.africastalking.delivery-callback-token:}") String smsDeliveryToken) {
+                                  WebhookSignatureVerifier webhookSignatures) {
         this.service = service;
         this.preferenceService = preferenceService;
-        this.smsDeliveryToken = smsDeliveryToken;
+        this.webhookSignatures = webhookSignatures;
     }
 
     @GetMapping("/templates")
@@ -79,6 +78,12 @@ public class NotificationController {
         return service.retry(id);
     }
 
+    @GetMapping("/dead-letter")
+    @PreAuthorize("hasAuthority('communications:read')")
+    public List<NotificationDtos.DeliveryResponse> deadLetters() {
+        return service.deadLetters();
+    }
+
     @GetMapping("/me")
     public List<NotificationDtos.Response> inbox() {
         return service.inbox();
@@ -126,11 +131,16 @@ public class NotificationController {
 
     @PostMapping("/providers/africastalking/delivery-report")
     public ResponseEntity<Void> smsDeliveryReport(
-        @RequestParam String token, @RequestParam String id, @RequestParam String status,
+        @RequestHeader(value = "X-Webhook-Signature", required = false) String signature,
+        @RequestParam String id, @RequestParam String status,
         @RequestParam(required = false) String failureReason) {
-        if (smsDeliveryToken.isBlank() || !MessageDigest.isEqual(
-            smsDeliveryToken.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        String payload = id + "\n" + status + "\n" + (failureReason == null ? "" : failureReason);
+        try {
+            webhookSignatures.verifySmsWebhook(signature, payload);
+        } catch (SecurityException exception) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid webhook signature");
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Webhook signature verification is not configured");
         }
         service.recordSmsDeliveryReport(id, status, failureReason);
         return ResponseEntity.noContent().build();

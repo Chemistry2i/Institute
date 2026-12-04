@@ -45,6 +45,16 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(nullable = false, length = 180)
     private String email;
 
+    @Column(name = "national_id", length = 80)
+    private String nationalId;
+
+    @Column(name = "passport_number", length = 80)
+    private String passportNumber;
+
+    @Column(name = "person_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID personId;
+
     @Column(nullable = false, length = 40)
     private String phone;
 
@@ -106,12 +116,33 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(name = "fees_cleared", nullable = false)
     private boolean feesCleared;
 
+    @Column(name = "application_fee_verified", nullable = false)
+    private boolean applicationFeeVerified;
+
+    @Column(name = "duplicate_flagged", nullable = false)
+    private boolean duplicateFlagged;
+
+    @Column(name = "eligibility_score", precision = 8, scale = 2)
+    private java.math.BigDecimal eligibilityScore;
+
+    @Column(name = "eligibility_status", nullable = false, length = 30)
+    private String eligibilityStatus = "NOT_EVALUATED";
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "offered_choice_id")
     private AdmissionProgrammeChoice offeredChoice;
 
     @Column(name = "offer_expires_on")
     private LocalDate offerExpiresOn;
+
+    @Column(name = "offer_conditional", nullable = false)
+    private boolean offerConditional;
+
+    @Column(name = "offer_conditions", length = 1000)
+    private String offerConditions;
+
+    @Column(name = "last_offer_reminder_on")
+    private LocalDate lastOfferReminderOn;
 
     @Column(name = "student_id", length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
@@ -171,6 +202,42 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         this.updatedAt = this.createdAt;
     }
 
+    public void setIdentity(String nationalId, String passportNumber, UUID personId) {
+        this.nationalId = nationalId;
+        this.passportNumber = passportNumber;
+        this.personId = personId;
+    }
+
+    public void verifyApplicationFee() {
+        this.applicationFeeVerified = true;
+        this.updatedAt = Instant.now();
+    }
+
+    public void flagPossibleDuplicate() {
+        duplicateFlagged = true;
+        updatedAt = Instant.now();
+    }
+
+    public void clearDuplicateFlag() {
+        duplicateFlagged = false;
+        updatedAt = Instant.now();
+    }
+
+    public void setEligibility(java.math.BigDecimal score, String status) {
+        this.eligibilityScore = score;
+        this.eligibilityStatus = status;
+        this.updatedAt = Instant.now();
+    }
+
+    public void issueOffer(AdmissionProgrammeChoice choice, LocalDate expiresOn, boolean conditional, String conditions) {
+        this.offeredChoice = choice;
+        this.offerExpiresOn = expiresOn;
+        this.offerConditional = conditional;
+        this.offerConditions = conditions;
+        this.lastOfferReminderOn = null;
+        changeStage(AdmissionStage.OFFER_ISSUED);
+    }
+
     public void addChoice(Programme programme, int priority) {
         choices.add(new AdmissionProgrammeChoice(this, programme, priority));
     }
@@ -207,9 +274,21 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     }
 
     public void issueOffer(AdmissionProgrammeChoice choice, LocalDate expiresOn) {
-        this.offeredChoice = choice;
-        this.offerExpiresOn = expiresOn;
-        changeStage(AdmissionStage.OFFER_ISSUED);
+        issueOffer(choice, expiresOn, false, null);
+    }
+
+    public void convertConditionalOffer() {
+        if (!offerConditional || stage != AdmissionStage.OFFER_ISSUED) {
+            throw new IllegalStateException("Only an active conditional offer can be converted");
+        }
+        offerConditional = false;
+        offerConditions = null;
+        updatedAt = Instant.now();
+    }
+
+    public void recordOfferReminder(LocalDate reminderDate) {
+        lastOfferReminderOn = reminderDate;
+        updatedAt = Instant.now();
     }
 
     public void setStudentId(UUID studentId) {
@@ -226,6 +305,9 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public String getMiddleName() { return middleName; }
     public String getLastName() { return lastName; }
     public String getEmail() { return email; }
+    public String getNationalId() { return nationalId; }
+    public String getPassportNumber() { return passportNumber; }
+    public UUID getPersonId() { return personId; }
     public String getPhone() { return phone; }
     public LocalDate getDateOfBirth() { return dateOfBirth; }
     public String getGender() { return gender; }
@@ -246,8 +328,15 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public AdmissionStage getStage() { return stage; }
     public boolean isIdentityVerified() { return identityVerified; }
     public boolean isFeesCleared() { return feesCleared; }
+    public boolean isApplicationFeeVerified() { return applicationFeeVerified; }
+    public boolean isDuplicateFlagged() { return duplicateFlagged; }
+    public java.math.BigDecimal getEligibilityScore() { return eligibilityScore; }
+    public String getEligibilityStatus() { return eligibilityStatus; }
     public AdmissionProgrammeChoice getOfferedChoice() { return offeredChoice; }
     public LocalDate getOfferExpiresOn() { return offerExpiresOn; }
+    public boolean isOfferConditional() { return offerConditional; }
+    public String getOfferConditions() { return offerConditions; }
+    public LocalDate getLastOfferReminderOn() { return lastOfferReminderOn; }
     public UUID getStudentId() { return studentId; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

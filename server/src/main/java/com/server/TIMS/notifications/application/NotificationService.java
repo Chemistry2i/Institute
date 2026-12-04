@@ -170,6 +170,41 @@ public class NotificationService {
     }
 
     @Transactional
+    public void queueScheduledFinanceReminder(UUID institutionId, UUID recipientAccountId,
+                                               String recipientEmail, String recipientPhone,
+                                               String subject, String body) {
+        if (recipientAccountId != null
+            && accounts.findByIdAndInstitutionId(recipientAccountId, institutionId).isEmpty()) return;
+        List<NotificationChannel> channels = new ArrayList<>();
+        if (recipientEmail != null && !recipientEmail.isBlank()
+            && channelEnabled(recipientAccountId, NotificationCategory.FINANCE,
+                NotificationChannel.EMAIL, institutionId)) {
+            channels.add(NotificationChannel.EMAIL);
+        }
+        if (recipientPhone != null && !recipientPhone.isBlank()
+            && channelEnabled(recipientAccountId, NotificationCategory.FINANCE,
+                NotificationChannel.SMS, institutionId)) {
+            channels.add(NotificationChannel.SMS);
+        }
+        Notification notification = new Notification(recipientAccountId, recipientEmail, recipientPhone,
+            requiredText(subject, "Reminder subject is required"),
+            requiredText(body, "Reminder body is required"),
+            NotificationCategory.FINANCE, null, null, null);
+        notification.setScheduledAt(Instant.now());
+        notification.assignInstitutionId(institutionId);
+        notifications.save(notification);
+        for (NotificationChannel channel : channels) {
+            String address = channel == NotificationChannel.EMAIL ? recipientEmail : recipientPhone;
+            NotificationDelivery delivery = new NotificationDelivery(notification.getId(), channel, address);
+            delivery.assignInstitutionId(institutionId);
+            delivery.scheduleFor(Instant.now());
+            deliveries.save(delivery);
+        }
+        notification.updateDeliveryState(
+            deliveries.findAllByInstitutionIdAndNotificationId(institutionId, notification.getId()));
+    }
+
+    @Transactional
     public int queueCampaign(UUID campaignId, UUID institutionId, UUID templateId, NotificationCategory category,
                              String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
                              Map<String, String> variables, UUID createdBy, Instant queuedAt,
@@ -207,6 +242,20 @@ public class NotificationService {
         Instant now = Instant.now();
         Notification notification = new Notification(recipientUserId, email, null, subject, body,
             NotificationCategory.LIBRARY, null, null, null);
+        notification.setScheduledAt(now);
+        notification.assignInstitutionId(institutionId);
+        notifications.save(notification);
+        createDelivery(notification, institutionId, NotificationChannel.EMAIL, email, now);
+    }
+
+    @Transactional
+    public void queueSystemEmail(UUID institutionId, UUID recipientUserId, String email,
+                                 String subject, String body) {
+        if (email == null || email.isBlank()) return;
+        validateRenderedContent(subject, body);
+        Instant now = Instant.now();
+        Notification notification = new Notification(recipientUserId, email, null, subject, body,
+            NotificationCategory.GENERAL, null, null, null);
         notification.setScheduledAt(now);
         notification.assignInstitutionId(institutionId);
         notifications.save(notification);
@@ -278,13 +327,22 @@ public class NotificationService {
             .orElseThrow(() -> new IllegalArgumentException("Notification not found"));
         List<NotificationDelivery> rows = deliveries.findAllByInstitutionIdAndNotificationId(institutionId, id);
         List<NotificationDelivery> failed = rows.stream()
-            .filter(row -> row.getStatus() == NotificationChannelStatus.FAILED).toList();
+            .filter(row -> row.getStatus() == NotificationChannelStatus.FAILED
+                || row.getStatus() == NotificationChannelStatus.DEAD_LETTER).toList();
         if (failed.isEmpty()) throw new IllegalArgumentException("Notification has no failed channels to retry");
         for (NotificationDelivery delivery : failed) delivery.retry();
         notification.updateDeliveryState(rows);
         audit.record(actorId(), "RETRY", "NOTIFICATION", id.toString(),
             "Failed notification channels requeued: " + failed.size());
         return response(notification, institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<NotificationDtos.DeliveryResponse> deadLetters() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return deliveries.findAllByInstitutionIdAndStatusOrderByCreatedAtDesc(
+            institutionId, NotificationChannelStatus.DEAD_LETTER).stream()
+            .map(this::deliveryResponse).toList();
     }
 
     @Transactional(readOnly = true)

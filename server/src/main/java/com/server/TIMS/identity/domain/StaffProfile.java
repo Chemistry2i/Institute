@@ -23,6 +23,10 @@ public class StaffProfile extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID accountId;
 
+    @Column(name = "person_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID personId;
+
     @Column(name = "employee_number", nullable = false, length = 30)
     private String employeeNumber;
 
@@ -66,6 +70,7 @@ public class StaffProfile extends InstitutionScopedEntity {
     }
 
     public UUID getAccountId() { return accountId; }
+    public UUID getPersonId() { return personId; }
     public String getEmployeeNumber() { return employeeNumber; }
     public String getJobTitle() { return jobTitle; }
     public String getDepartment() { return department; }
@@ -82,6 +87,10 @@ public class StaffProfile extends InstitutionScopedEntity {
         this.employmentType = employmentType;
         this.endDate = endDate;
         this.phone = phone;
+    }
+
+    public void linkPerson(UUID personId) {
+        this.personId = java.util.Objects.requireNonNull(personId, "personId");
     }
 
     public void assignAcademicUnit(UUID academicUnitId, String departmentName) {

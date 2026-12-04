@@ -35,6 +35,13 @@ public class RegistrationController {
         return registrationService.register(request);
     }
 
+    @PostMapping("/batch")
+    @PreAuthorize("hasAuthority('registration:write')")
+    public List<RegistrationDtos.Response> registerBatch(
+            @Valid @RequestBody RegistrationDtos.BatchCreateRequest request) {
+        return registrationService.registerBatch(request.registrations());
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('registration:read')")
     public List<RegistrationDtos.Response> periodRegistrations(
@@ -47,6 +54,19 @@ public class RegistrationController {
     @PreAuthorize("hasAuthority('registration:read')")
     public List<RegistrationDtos.Response> studentRegistrations(@PathVariable UUID studentId, @RequestParam UUID academicPeriodId) {
         return registrationService.studentRegistrations(studentId, academicPeriodId);
+    }
+
+    @GetMapping("/students/{studentId}/slips/latest")
+    @PreAuthorize("hasAuthority('registration:read')")
+    public List<RegistrationDtos.CourseRegistrationSlipResponse> latestSlips(
+            @PathVariable UUID studentId, @RequestParam UUID academicPeriodId) {
+        return registrationService.latestSlips(studentId, academicPeriodId);
+    }
+
+    @GetMapping("/slips/verify")
+    @PreAuthorize("hasAuthority('registration:read')")
+    public RegistrationDtos.CourseRegistrationSlipResponse verifySlip(@RequestParam String code) {
+        return registrationService.verifySlip(code);
     }
 
     @PostMapping("/{id}/request-drop")

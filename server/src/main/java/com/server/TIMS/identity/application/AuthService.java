@@ -61,7 +61,10 @@ public class AuthService {
             String challengeToken = accountSecurityService.createLoginMfaChallenge(user);
             Set<String> methods = new LinkedHashSet<>();
             if (user.isMfaEmailEnabled()) methods.add("EMAIL");
-            if (user.isMfaTotpEnabled()) methods.add("TOTP");
+            if (user.isMfaTotpEnabled()) {
+                methods.add("TOTP");
+                methods.add("RECOVERY");
+            }
             auditService.record(user.getId(), "MFA_CHALLENGE", "USER_ACCOUNT", user.getId().toString(), "Password accepted; second factor required");
             return new AuthDtos.LoginResponse(null, null, 0, true, challengeToken, methods);
         }

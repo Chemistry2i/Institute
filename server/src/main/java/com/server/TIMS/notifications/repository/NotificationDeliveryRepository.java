@@ -17,6 +17,8 @@ public interface NotificationDeliveryRepository extends JpaRepository<Notificati
     List<NotificationDelivery> findAllByInstitutionIdAndNotificationIdOrderByChannelAsc(
         UUID institutionId, UUID notificationId);
     List<NotificationDelivery> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
+    List<NotificationDelivery> findAllByInstitutionIdAndStatusOrderByCreatedAtDesc(
+        UUID institutionId, NotificationChannelStatus status);
     Optional<NotificationDelivery> findByInstitutionIdAndProviderMessageId(
         UUID institutionId, String providerMessageId);
     Optional<NotificationDelivery> findFirstByProviderMessageId(String providerMessageId);

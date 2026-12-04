@@ -294,8 +294,15 @@ public final class StudentWorkflowDtos {
     ) {}
 
     public record DegreeAuditResponse(
-        UUID studentId, String studentLabel, String programmeLabel,
+        UUID studentId, String studentLabel, String programmeLabel, UUID curriculumId,
         int requiredCredits, int earnedCredits, int remainingCredits,
         BigDecimal cumulativeGpa, boolean graduationEligible, List<DegreeAuditCourse> courses
-    ) {}
+    ) {
+        public DegreeAuditResponse(UUID studentId, String studentLabel, String programmeLabel,
+                int requiredCredits, int earnedCredits, int remainingCredits, BigDecimal cumulativeGpa,
+                boolean graduationEligible, List<DegreeAuditCourse> courses) {
+            this(studentId, studentLabel, programmeLabel, null, requiredCredits, earnedCredits,
+                remainingCredits, cumulativeGpa, graduationEligible, courses);
+        }
+    }
 }

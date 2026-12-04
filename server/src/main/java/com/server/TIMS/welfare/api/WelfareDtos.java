@@ -65,7 +65,8 @@ public final class WelfareDtos {
                                WelfarePriority priority, WelfareCaseStatus status,
                                String studentDescription, String internalNotes, String resolutionNote,
                                UUID assignedStaffId, String assignedStaffName,
-                               Instant createdAt, Instant updatedAt) {}
+                               Instant createdAt, Instant updatedAt, int escalationCount,
+                               Instant lastEscalatedAt) {}
 
     public record StudentCaseResponse(UUID id, String reference, String title, WelfareCaseCategory category,
                                      WelfarePriority priority, WelfareCaseStatus status,

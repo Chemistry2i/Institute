@@ -55,7 +55,8 @@ public final class ProcurementDtos {
         @NotNull LocalDate neededBy,
         @NotNull @Size(min = 1, max = 100) List<@Valid RequisitionLineRequest> lines) { }
 
-    public record RequisitionDecisionRequest(@NotNull Boolean approved, @Size(max = 1200) String note) { }
+    public record RequisitionDecisionRequest(@NotNull Boolean approved, @Size(max = 1200) String note,
+                                             UUID budgetId) { }
     public record RequisitionLineResponse(UUID id, int lineNumber, UUID inventoryItemId,
         String itemDescription, BigDecimal quantity, String unitOfMeasure, BigDecimal estimatedUnitCost) { }
     public record RequisitionResponse(UUID id, String requisitionNumber, UUID departmentId, UUID requestedBy,

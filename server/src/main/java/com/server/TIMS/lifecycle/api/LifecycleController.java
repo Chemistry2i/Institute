@@ -291,8 +291,14 @@ public class LifecycleController {
         return service.bulkGenerateDocuments(request);
     }
 
+    @PostMapping(value = "/documents/bulk/csv", produces = "text/csv")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'registration:confirm', 'administration:manage')")
+    public String bulkGenerateDocumentsCsv(@Valid @RequestBody LifecycleDtos.BulkDocumentRequest request) {
+        return service.bulkGenerateDocumentsCsv(request);
+    }
+
     @PostMapping("/exam-permits/check-in")
-    @PreAuthorize("hasAnyAuthority('examinations:permits', 'examinations:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'administration:manage')")
     public LifecycleDtos.ExamCheckInResponse checkInExamPermit(
             @Valid @RequestBody LifecycleDtos.ExamCheckInRequest request) {
         return service.checkInExamPermit(request);

@@ -20,10 +20,14 @@ public class PaymentReceipt extends InstitutionScopedEntity {
     @Column(nullable=false,precision=19,scale=4) private BigDecimal amount;
     @Column(name="payment_method",nullable=false,length=30) private String paymentMethod;
     @Column(name="received_at",nullable=false) private LocalDateTime receivedAt=LocalDateTime.now();
+    @Column(name="reversed", nullable = false)
+    private boolean reversed = false;
     protected PaymentReceipt(){}
     public PaymentReceipt(String reference,String key,UUID studentId,String currency,BigDecimal amount,String method){this(reference,key,studentId,currency,amount,method,null);}
     public PaymentReceipt(String reference,String key,UUID studentId,String currency,BigDecimal amount,String method,UUID payerAccountId){this.paymentReference=reference;this.idempotencyKey=key;this.studentId=studentId;this.currency=currency;this.amount=amount;this.paymentMethod=method;this.payerAccountId=payerAccountId;}
     public String getPaymentReference(){return paymentReference;} public String getIdempotencyKey(){return idempotencyKey;} public UUID getStudentId(){return studentId;}
     public UUID getPayerAccountId(){return payerAccountId;}
     public String getCurrency(){return currency;} public BigDecimal getAmount(){return amount;} public String getPaymentMethod(){return paymentMethod;} public LocalDateTime getReceivedAt(){return receivedAt;}
+    public boolean isReversed() { return reversed; }
+    public void setReversed(boolean reversed) { this.reversed = reversed; }
 }

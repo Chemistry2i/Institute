@@ -7,11 +7,16 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.time.Instant;
 
 public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
+    @Modifying
+    @Query("delete from AuditEvent event where event.institutionId = :institutionId and event.occurredAt < :cutoffAt")
+    int deleteByInstitutionIdAndOccurredAtBefore(
+        @Param("institutionId") UUID institutionId, @Param("cutoffAt") Instant cutoffAt);
     long countByInstitutionIdAndOccurredAtBefore(UUID institutionId, Instant cutoff);
     Page<AuditEvent> findAllByInstitutionIdAndActionOrderByOccurredAtDesc(
         UUID institutionId, String action, Pageable pageable);

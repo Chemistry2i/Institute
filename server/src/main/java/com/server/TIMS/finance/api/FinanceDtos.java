@@ -63,10 +63,32 @@ public final class FinanceDtos {
     public record ReconciliationImportRequest(@NotBlank @Size(max=100) String idempotencyKey,
                                               @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                               @NotEmpty List<@Valid ReconciliationLineRequest> transactions){}
+    public record FxSettlementRequest(@NotNull UUID invoiceId,@NotBlank @Pattern(regexp="[A-Za-z]{3}") String sourceCurrency,
+                                      @NotNull @DecimalMin("0.0001") BigDecimal sourceAmount,
+                                      @NotBlank @Size(max=100) String idempotencyKey,
+                                      @NotBlank @Size(max=100) String paymentReference){}
+    public record FxSettlementResponse(UUID id,UUID invoiceId,UUID paymentId,String sourceCurrency,
+                                       BigDecimal sourceAmount,String targetCurrency,BigDecimal targetAmount,
+                                       BigDecimal conversionRate,BigDecimal realizedGainLossUgx,String idempotencyKey,
+                                       java.time.Instant createdAt){}
+    public record SponsorConsolidatedInvoiceRequest(@NotNull UUID academicPeriodId){}
+    public record SponsorConsolidatedInvoiceResponse(UUID id,UUID sponsorshipId,UUID academicPeriodId,
+        String sponsorName,String invoiceNumber,String currency,BigDecimal totalAmount,String status,
+        java.time.Instant createdAt,List<SponsorConsolidatedInvoiceLineResponse> lines){}
+    public record SponsorConsolidatedInvoiceLineResponse(UUID studentId,String studentNumber,String studentName,
+        String sourceInvoiceNumber,BigDecimal amount){}
+    public record BankFeedImportRequest(@NotBlank @Size(max=100) String idempotencyKey,
+        @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,@NotBlank @Size(max=1000000) String csv){}
+    public record BankFeedMatchRequest(@NotNull UUID studentId,@NotNull UUID invoiceId){}
     public record ReconciliationItemResponse(String externalReference,UUID studentId,String invoiceNumber,
                                              BigDecimal amount,ReconciliationItemStatus status,UUID paymentId,String message){}
     public record ReconciliationBatchResponse(UUID id,String idempotencyKey,String currency,LocalDateTime createdAt,List<ReconciliationItemResponse> items){}
     public record LedgerCurrencyBalance(String currency,BigDecimal balance){}
+    public record GeneralLedgerReportLine(UUID accountId,String accountCode,String accountName,String accountType,
+                                          String currency,BigDecimal debit,BigDecimal credit,BigDecimal balance){}
+    public record GeneralLedgerReport(String reportType,LocalDate from,LocalDate to,
+                                      List<GeneralLedgerReportLine> lines,BigDecimal totalDebit,
+                                      BigDecimal totalCredit,boolean balanced){}
     public record DashboardSummaryResponse(long invoiceCount,long invoicesWithOutstandingBalance,
                                            List<LedgerCurrencyBalance> ledgerBalances,long reconciliationBatches,
                                            long matchedItems,long unappliedItems,long unmatchedItems,

@@ -103,6 +103,12 @@ public class AuthController {
         return new AuthDtos.InviteResponse("Authenticator-app verification has been disabled.");
     }
 
+    @PostMapping("/mfa/totp/recovery-codes")
+    public AuthDtos.RecoveryCodesResponse regenerateRecoveryCodes(Authentication authentication) {
+        return new AuthDtos.RecoveryCodesResponse(
+            accountSecurityService.regenerateRecoveryCodes(authentication.getName()));
+    }
+
     @GetMapping("/me")
     public AuthDtos.CurrentUser currentUser(Authentication authentication) {
         return authService.currentUser(authentication.getName());

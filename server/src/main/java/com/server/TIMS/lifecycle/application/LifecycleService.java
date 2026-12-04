@@ -9,6 +9,7 @@ import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.domain.Invoice;
 import com.server.TIMS.finance.domain.InvoiceStatus;
+import com.server.TIMS.finance.application.FinanceService;
 import com.server.TIMS.finance.domain.PaymentReceipt;
 import com.server.TIMS.finance.repository.InvoiceRepository;
 import com.server.TIMS.finance.repository.PaymentReceiptRepository;
@@ -25,6 +26,7 @@ import com.server.TIMS.lifecycle.domain.InstitutionClearancePolicy;
 import com.server.TIMS.lifecycle.domain.PaymentPlanInstalment;
 import com.server.TIMS.lifecycle.domain.ProofOfEnrolmentRecord;
 import com.server.TIMS.lifecycle.domain.RegistrationRequirement;
+import com.server.TIMS.lifecycle.domain.RegistrationPeriod;
 import com.server.TIMS.lifecycle.domain.StudentFeeAssessment;
 import com.server.TIMS.lifecycle.domain.StudentPaymentPlan;
 import com.server.TIMS.lifecycle.domain.StudentSemesterRegistration;
@@ -47,6 +49,7 @@ import com.server.TIMS.registration.domain.CourseRegistration;
 import com.server.TIMS.registration.domain.RegistrationStatus;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.student.application.CurrentStudentProvider;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.repository.StudentRepository;
@@ -58,13 +61,22 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
 import java.util.stream.Collectors;
 
 @Service
 public class LifecycleService {
+    private FinanceService financeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFinanceService(FinanceService financeService) {
+        this.financeService = financeService;
+    }
+
     private final InstitutionClearancePolicyRepository policies;
     private final FinancialHoldRepository holds;
     private final StudentPaymentPlanRepository paymentPlans;
@@ -80,6 +92,7 @@ public class LifecycleService {
     private final InvoiceRepository invoices;
     private final PaymentReceiptRepository receipts;
     private final UserAccountRepository users;
+    private final CurrentStudentProvider currentStudentProvider;
     private final AuditService audit;
     private jakarta.persistence.EntityManager entityManager;
     private FeeCategoryRepository feeCategories;
@@ -90,6 +103,8 @@ public class LifecycleService {
     private RegistrationRequirementRepository registrationRequirements;
     private RegistrationPeriodRepository registrationPeriods;
     private ExaminationAttendanceRecordRepository examAttendanceRecords;
+    private com.server.TIMS.lifecycle.repository.ExaminationScheduleRepository examSchedules;
+    private com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedDependencies(
@@ -101,7 +116,9 @@ public class LifecycleService {
             ProofOfEnrolmentRecordRepository proofOfEnrolments,
             RegistrationRequirementRepository registrationRequirements,
             RegistrationPeriodRepository registrationPeriods,
-            ExaminationAttendanceRecordRepository examAttendanceRecords) {
+            ExaminationAttendanceRecordRepository examAttendanceRecords,
+            com.server.TIMS.lifecycle.repository.ExaminationScheduleRepository examSchedules,
+            com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses) {
         this.entityManager = entityManager;
         this.feeCategories = feeCategories;
         this.feeAssessments = feeAssessments;
@@ -111,6 +128,8 @@ public class LifecycleService {
         this.registrationRequirements = registrationRequirements;
         this.registrationPeriods = registrationPeriods;
         this.examAttendanceRecords = examAttendanceRecords;
+        this.examSchedules = examSchedules;
+        this.permitCourses = permitCourses;
     }
 
     public LifecycleService(
@@ -129,6 +148,7 @@ public class LifecycleService {
             InvoiceRepository invoices,
             PaymentReceiptRepository receipts,
             UserAccountRepository users,
+            CurrentStudentProvider currentStudentProvider,
             AuditService audit) {
         this.policies = policies;
         this.holds = holds;
@@ -145,6 +165,7 @@ public class LifecycleService {
         this.invoices = invoices;
         this.receipts = receipts;
         this.users = users;
+        this.currentStudentProvider = currentStudentProvider;
         this.audit = audit;
     }
 
@@ -266,7 +287,7 @@ public class LifecycleService {
 
         boolean hasHold = !holds.findAllByInstitutionIdAndStudentIdAndActiveTrue(institutionId, studentId).isEmpty();
         List<Invoice> studentInvoices = invoices.findAllByInstitutionIdAndStudentId(institutionId, studentId).stream()
-            .filter(inv -> inv.getStatus() != InvoiceStatus.CANCELLED && inv.getStatus() != InvoiceStatus.DRAFT)
+            .filter(inv -> inv.getStatus() != InvoiceStatus.VOID && inv.getStatus() != InvoiceStatus.DRAFT)
             .filter(inv -> academicPeriodId == null || academicPeriodId.equals(inv.getAcademicPeriodId()))
             .toList();
         BigDecimal assessed = studentInvoices.stream()
@@ -342,6 +363,9 @@ public class LifecycleService {
         var existing = semesterRegistrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
             institutionId, request.studentId(), request.academicPeriodId());
         if (existing.isPresent()) {
+            if (financeService != null) {
+                financeService.billSemesterRegistration(student.getId(), request.academicPeriodId());
+            }
             return toSemesterRegistrationResponse(existing.get(), institutionId);
         }
 
@@ -386,6 +410,9 @@ public class LifecycleService {
             Math.max(1, request.yearOfStudy()), true, clearance.status(), ref, actorId(institutionId));
         reg.assignInstitutionId(institutionId);
         StudentSemesterRegistration saved = semesterRegistrations.save(reg);
+        if (financeService != null) {
+            financeService.billSemesterRegistration(student.getId(), request.academicPeriodId());
+        }
         audit.record(actorId(institutionId), "SEMESTER_REGISTRATION", "SEMESTER_REGISTRATION",
             saved.getId().toString(), "Confirmed semester registration " + ref);
         return toSemesterRegistrationResponse(saved, institutionId);
@@ -624,7 +651,7 @@ public class LifecycleService {
         }
 
         BigDecimal prevAssessed = invoices.findAllByInstitutionIdAndStudentId(institutionId, student.getId()).stream()
-            .filter(i -> i.getStatus() != InvoiceStatus.CANCELLED && i.getStatus() != InvoiceStatus.DRAFT
+            .filter(i -> i.getStatus() != InvoiceStatus.VOID && i.getStatus() != InvoiceStatus.DRAFT
                 && !request.academicPeriodId().equals(i.getAcademicPeriodId()))
             .map(Invoice::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal prevPaid = receipts.findAllByInstitutionIdAndStudentId(institutionId, student.getId()).stream()
@@ -843,7 +870,7 @@ public class LifecycleService {
     public LifecycleDtos.InstitutionalLifecycleDashboardResponse institutionalDashboards() {
         UUID institutionId = TenantContext.requireInstitutionId();
         BigDecimal totalAssessed = invoices.findAllByInstitutionIdOrderByPostedAtDesc(institutionId).stream()
-            .filter(i -> i.getStatus() != InvoiceStatus.CANCELLED && i.getStatus() != InvoiceStatus.DRAFT)
+            .filter(i -> i.getStatus() != InvoiceStatus.VOID && i.getStatus() != InvoiceStatus.DRAFT)
             .map(Invoice::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalPaid = receipts.findAllByInstitutionIdOrderByReceivedAtDesc(institutionId).stream()
             .filter(r -> !r.isReversed()).map(PaymentReceipt::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -904,11 +931,20 @@ public class LifecycleService {
 
     // --- Helpers ---
 
+    private Student requireCurrentStudent(UUID institutionId) {
+        return currentStudentProvider.currentStudent();
+    }
+
     private UUID actorId(UUID institutionId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) return null;
         return users.findByEmailIgnoreCaseAndInstitutionId(auth.getName(), institutionId)
             .map(UserAccount::getId).orElse(null);
+    }
+
+    private UUID currentActorId() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        return actorId(institutionId);
     }
 
     private String studentLabel(UUID institutionId, UUID studentId) {
@@ -1096,7 +1132,7 @@ public class LifecycleService {
             var res = bulkGenerateExamPermits(request.sessionId());
             return new LifecycleDtos.BulkDocumentResponse(docType, res.evaluatedCount(), res.generatedCount(), res.ineligibleCount(), List.of());
         }
-        List<Student> activeStudents = students.findByInstitutionId(institutionId).stream()
+        List<Student> activeStudents = students.findAllByInstitutionId(institutionId).stream()
             .filter(s -> s.getStatus() == StudentStatus.ACTIVE)
             .toList();
         int generated = 0;
@@ -1104,7 +1140,7 @@ public class LifecycleService {
         if ("PROOF_OF_ENROLMENT".equals(docType)) {
             for (Student s : activeStudents) {
                 try {
-                    issueProofOfEnrolment(new LifecycleDtos.ProofOfEnrolmentRequest(s.getId(), "Bulk generation"));
+                    generateProofOfEnrolment(new LifecycleDtos.ProofOfEnrolmentRequest(s.getId()));
                     generated++;
                 } catch (RuntimeException ex) {
                     skippedReasons.add(s.getStudentNumber() + ": " + ex.getMessage());
@@ -1118,7 +1154,8 @@ public class LifecycleService {
             }
             for (Student s : activeStudents) {
                 try {
-                    registerSemester(new LifecycleDtos.SemesterRegistrationRequest(s.getId(), request.academicPeriodId()));
+                    registerSemester(new LifecycleDtos.SemesterRegistrationRequest(
+                        s.getId(), request.academicPeriodId(), 1));
                     generated++;
                 } catch (RuntimeException ex) {
                     skippedReasons.add(s.getStudentNumber() + ": " + ex.getMessage());
@@ -1127,6 +1164,23 @@ public class LifecycleService {
             return new LifecycleDtos.BulkDocumentResponse(docType, activeStudents.size(), generated, skippedReasons.size(), skippedReasons);
         }
         throw new IllegalArgumentException("Unsupported bulk document type: " + request.documentType());
+    }
+
+    @Transactional
+    public String bulkGenerateDocumentsCsv(LifecycleDtos.BulkDocumentRequest request) {
+        LifecycleDtos.BulkDocumentResponse result = bulkGenerateDocuments(request);
+        StringBuilder csv = new StringBuilder("student,blocker_reason\n");
+        for (String skipped : result.skippedReasons()) {
+            int delimiter = skipped.indexOf(": ");
+            String student = delimiter < 0 ? "" : skipped.substring(0, delimiter);
+            String reason = delimiter < 0 ? skipped : skipped.substring(delimiter + 2);
+            csv.append(csvValue(student)).append(',').append(csvValue(reason)).append('\n');
+        }
+        return csv.toString();
+    }
+
+    private String csvValue(String value) {
+        return "\"" + (value == null ? "" : value.replace("\"", "\"\"")) + "\"";
     }
 
     @Transactional
@@ -1153,7 +1207,26 @@ public class LifecycleService {
 
         UUID scheduleId = request.examinationScheduleId() != null
             ? request.examinationScheduleId() : permit.getSessionId();
+        if (request.examinationScheduleId() != null && examSchedules != null) {
+            var schedule = examSchedules.findByIdAndInstitutionId(request.examinationScheduleId(), institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Examination schedule not found"));
+            if (!schedule.getExaminationSessionId().equals(permit.getSessionId())
+                || !"SCHEDULED".equals(schedule.getStatus())) {
+                throw new IllegalArgumentException("Schedule is not valid for this examination permit");
+            }
+            if (permitCourses != null && permitCourses.findByInstitutionIdAndExaminationPermitIdAndCourseUnitId(
+                institutionId, permit.getId(), schedule.getCourseUnitId()).isEmpty()) {
+                throw new IllegalArgumentException("Student is not eligible for the scheduled examination course");
+            }
+        }
         if (examAttendanceRecords != null) {
+            var existing = examAttendanceRecords.findByInstitutionIdAndExaminationScheduleIdAndStudentId(
+                institutionId, scheduleId, permit.getStudentId());
+            if (existing.isPresent()) {
+                return new LifecycleDtos.ExamCheckInResponse(
+                    true, permit.getPermitNumber(), holder, sessionTitle, "CHECKED_IN",
+                    "Candidate is already checked in for this examination.", existing.get().getCheckInTime());
+            }
             var rec = new com.server.TIMS.lifecycle.domain.ExaminationAttendanceRecord(
                 scheduleId, permit.getId(), permit.getStudentId(),
                 "CHECKED_IN", currentActorId(), request.notes());

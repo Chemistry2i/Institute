@@ -4,7 +4,14 @@ import com.server.TIMS.academic.api.AcademicDtos;
 import com.server.TIMS.academic.domain.*;
 import com.server.TIMS.academic.repository.*;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.examinations.domain.CourseResult;
+import com.server.TIMS.examinations.domain.ResultStatus;
+import com.server.TIMS.examinations.repository.CourseResultRepository;
 import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.teaching.repository.CourseOfferingRepository;
+import com.server.TIMS.studentworkflows.domain.StudentCreditExemption;
+import com.server.TIMS.studentworkflows.repository.StudentCreditExemptionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,11 +28,18 @@ public class AcademicPolicyService {
     private final GradingScaleRepository gradingScales;
     private final GradeBandRepository gradeBands;
     private final AuditService auditService;
+    private final StudentRepository students;
+    private final CourseOfferingRepository offerings;
+    private final CourseResultRepository results;
+    private final StudentCreditExemptionRepository creditExemptions;
 
     public AcademicPolicyService(CurriculumVersionRepository curricula, CurriculumItemRepository curriculumItems,
                                  CoursePrerequisiteRepository prerequisites, CourseUnitRepository courses,
                                  ProgrammeRepository programmes, GradingScaleRepository gradingScales,
-                                 GradeBandRepository gradeBands, AuditService auditService) {
+                                 GradeBandRepository gradeBands, AuditService auditService,
+                                 StudentRepository students, CourseOfferingRepository offerings,
+                                 CourseResultRepository results,
+                                 StudentCreditExemptionRepository creditExemptions) {
         this.curricula = curricula;
         this.curriculumItems = curriculumItems;
         this.prerequisites = prerequisites;
@@ -34,6 +48,10 @@ public class AcademicPolicyService {
         this.gradingScales = gradingScales;
         this.gradeBands = gradeBands;
         this.auditService = auditService;
+        this.students = students;
+        this.offerings = offerings;
+        this.results = results;
+        this.creditExemptions = creditExemptions;
     }
 
     @Transactional(readOnly = true)
@@ -110,9 +128,10 @@ public class AcademicPolicyService {
                 throw new IllegalArgumentException("Prerequisites must belong to the same programme");
             }
         }
-        prerequisites.deleteAllByInstitutionIdAndCourseUnitId(institutionId, courseId);
+        prerequisites.deleteAllByInstitutionIdAndCourseUnitIdAndRelationshipType(
+            institutionId, courseId, "PREREQUISITE");
         for (UUID prerequisiteId : ids) {
-            CoursePrerequisite row = new CoursePrerequisite(courseId, prerequisiteId);
+            CoursePrerequisite row = new CoursePrerequisite(courseId, prerequisiteId, "PREREQUISITE");
             row.assignInstitutionId(institutionId);
             prerequisites.save(row);
         }
@@ -121,6 +140,96 @@ public class AcademicPolicyService {
         }
         auditService.record(null, "UPDATE", "COURSE_PREREQUISITES", courseId.toString(), "Course prerequisites updated");
         return prerequisiteResponse(institutionId, courseId);
+    }
+
+    @Transactional
+    public AcademicDtos.CorequisiteResponse replaceCorequisites(UUID courseId, AcademicDtos.CorequisiteRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseUnit course = courses.findByIdAndInstitutionId(courseId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        Set<UUID> ids = new HashSet<>(request.corequisiteCourseIds());
+        if (ids.contains(courseId)) throw new IllegalArgumentException("A course cannot be its own co-requisite");
+        for (UUID relatedId : ids) {
+            CourseUnit related = courses.findByIdAndInstitutionId(relatedId, institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Co-requisite course unit not found"));
+            if (!related.getProgrammeId().equals(course.getProgrammeId())) {
+                throw new IllegalArgumentException("Co-requisites must belong to the same programme");
+            }
+        }
+        prerequisites.deleteAllByInstitutionIdAndCourseUnitIdAndRelationshipType(
+            institutionId, courseId, "COREQUISITE");
+        for (UUID relatedId : ids) {
+            CoursePrerequisite row = new CoursePrerequisite(courseId, relatedId, "COREQUISITE");
+            row.assignInstitutionId(institutionId);
+            prerequisites.save(row);
+        }
+        auditService.record(null, "UPDATE", "COURSE_COREQUISITES", courseId.toString(),
+            "Course co-requisites updated");
+        return corequisiteResponse(institutionId, courseId);
+    }
+
+    @Transactional(readOnly = true)
+    public AcademicDtos.CorequisiteResponse corequisites(UUID courseId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        courses.findByIdAndInstitutionId(courseId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        return corequisiteResponse(institutionId, courseId);
+    }
+
+    @Transactional(readOnly = true)
+    public AcademicDtos.CurriculumAuditResponse degreeAudit(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        var student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        CurriculumVersion curriculum = curricula.findAllByInstitutionId(institutionId).stream()
+            .filter(row -> row.getProgrammeId().equals(student.getProgrammeId())
+                && row.getStatus() == CurriculumStatus.PUBLISHED)
+            .max(Comparator.comparing(CurriculumVersion::getAcademicYear)
+                .thenComparing(row -> row.getLockedAt() == null ? java.time.LocalDateTime.MIN : row.getLockedAt()))
+            .orElseThrow(() -> new IllegalArgumentException("No published curriculum is available for the student's programme"));
+        Map<UUID, Integer> earnedCreditByCourse = new HashMap<>();
+        for (CourseResult result : results.findAllByInstitutionIdAndStudentIdAndStatus(
+            institutionId, studentId, ResultStatus.PUBLISHED)) {
+            offerings.findByIdAndInstitutionId(result.getOfferingId(), institutionId)
+                .ifPresent(offering -> {
+                        if (result.isPassStatus()) {
+                            courses.findByIdAndInstitutionId(offering.getCourseUnitId(), institutionId)
+                                .ifPresent(course -> earnedCreditByCourse.merge(course.getId(), course.getCreditUnits(), Math::max));
+                        }
+                    });
+        }
+        Map<UUID, Integer> exemptedCredits = new HashMap<>();
+        for (StudentCreditExemption exemption : creditExemptions.findAllByInstitutionIdAndStudentId(
+                institutionId, studentId)) {
+                if (exemption.getProgrammeId().equals(student.getProgrammeId())) {
+                    exemptedCredits.merge(exemption.getCourseUnitId(), exemption.getCreditsAwarded(), Integer::sum);
+                    earnedCreditByCourse.merge(exemption.getCourseUnitId(), exemption.getCreditsAwarded(), Math::max);
+                }
+        }
+        int requiredCredits = 0, completedRequired = 0, electiveCredits = 0, completedElective = 0;
+        List<String> outstanding = new ArrayList<>();
+        int auditedCredits = 0;
+        for (CurriculumItem item : curriculumItems.findAllByInstitutionIdAndCurriculumId(institutionId, curriculum.getId())) {
+            CourseUnit course = courses.findByIdAndInstitutionId(item.getCourseUnitId(), institutionId)
+                .orElseThrow(() -> new IllegalStateException("Curriculum course is unavailable"));
+            int earned = Math.min(course.getCreditUnits(), earnedCreditByCourse.getOrDefault(course.getId(), 0));
+            boolean passed = earned >= course.getCreditUnits();
+            auditedCredits += Math.min(course.getCreditUnits(), exemptedCredits.getOrDefault(course.getId(), 0));
+            if (item.getRequirementType() == CurriculumRequirementType.ELECTIVE) {
+                electiveCredits += course.getCreditUnits();
+                completedElective += earned;
+            } else {
+                requiredCredits += course.getCreditUnits();
+                completedRequired += earned;
+                if (!passed) outstanding.add(course.getCode());
+            }
+        }
+        int remaining = Math.max(0, programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
+            .map(Programme::getTotalCredits).orElse(requiredCredits + electiveCredits)
+            - completedRequired - completedElective);
+        return new AcademicDtos.CurriculumAuditResponse(studentId, curriculum.getId(), curriculum.getCode(),
+            requiredCredits, completedRequired, electiveCredits, completedElective, auditedCredits, auditedCredits, remaining,
+            remaining == 0 && outstanding.isEmpty(), outstanding);
     }
 
     @Transactional(readOnly = true)
@@ -135,6 +244,7 @@ public class AcademicPolicyService {
         if (!visiting.add(courseId)) return true;
         if (!visited.add(courseId)) { visiting.remove(courseId); return false; }
         for (CoursePrerequisite prerequisite : prerequisites.findAllByInstitutionIdAndCourseUnitId(institutionId, courseId)) {
+            if (!"PREREQUISITE".equals(prerequisite.getRelationshipType())) continue;
             if (hasPrerequisiteCycle(institutionId, prerequisite.getPrerequisiteCourseId(), visiting, visited)) return true;
         }
         visiting.remove(courseId);
@@ -193,8 +303,16 @@ public class AcademicPolicyService {
 
     private AcademicDtos.PrerequisiteResponse prerequisiteResponse(UUID institutionId, UUID courseId) {
         List<UUID> ids = prerequisites.findAllByInstitutionIdAndCourseUnitId(institutionId, courseId).stream()
+            .filter(row -> "PREREQUISITE".equals(row.getRelationshipType()))
             .map(CoursePrerequisite::getPrerequisiteCourseId).toList();
         return new AcademicDtos.PrerequisiteResponse(courseId, ids);
+    }
+
+    private AcademicDtos.CorequisiteResponse corequisiteResponse(UUID institutionId, UUID courseId) {
+        List<UUID> ids = prerequisites.findAllByInstitutionIdAndCourseUnitId(institutionId, courseId).stream()
+            .filter(row -> "COREQUISITE".equals(row.getRelationshipType()))
+            .map(CoursePrerequisite::getPrerequisiteCourseId).toList();
+        return new AcademicDtos.CorequisiteResponse(courseId, ids);
     }
 
     private AcademicDtos.CurriculumResponse toCurriculum(CurriculumVersion curriculum, UUID institutionId) {

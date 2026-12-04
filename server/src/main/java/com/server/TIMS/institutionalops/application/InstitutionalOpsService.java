@@ -280,7 +280,8 @@ public class InstitutionalOpsService {
         return new InstitutionalOpsDtos.PayrollItemResponse(
             i.getId(), i.getPayrollRunId(), i.getStaffName(), i.getStaffNumber(),
             i.getBasicSalary(), i.getAllowances(), i.getDeductions(), i.getNetPay(),
-            i.getStatus(), i.getCreatedAt());
+            i.getStatus(), i.getCreatedAt(), i.getPayeAmount(), i.getPensionAmount(),
+            i.getHealthAmount(), i.getOvertimeAllowance(), i.getTeachingAllowance());
     }
 
     private InstitutionalOpsDtos.StaffAppraisalResponse toAppraisalResponse(StaffAppraisal a) {

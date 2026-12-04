@@ -10,4 +10,6 @@ import java.util.UUID;
 public interface ApprovalInstanceRepository extends JpaRepository<ApprovalInstance, UUID> {
     List<ApprovalInstance> findAllByInstitutionIdOrderByUpdatedAtDesc(UUID institutionId);
     Optional<ApprovalInstance> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    Optional<ApprovalInstance> findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
+        UUID institutionId, String entityType, String entityId);
 }

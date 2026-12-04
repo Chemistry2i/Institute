@@ -4,6 +4,8 @@ import com.server.TIMS.academic.domain.GradingScale;
 import com.server.TIMS.academic.repository.GradeBandRepository;
 import com.server.TIMS.academic.repository.GradingScaleRepository;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.academic.repository.CourseUnitRepository;
+import com.server.TIMS.academic.domain.CourseUnit;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.examinations.api.ExaminationDtos;
 import com.server.TIMS.examinations.domain.*;
@@ -12,6 +14,9 @@ import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.teaching.repository.CourseOfferingRepository;
+import com.server.TIMS.teaching.domain.CourseOffering;
+import com.server.TIMS.registration.domain.RegistrationStatus;
+import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +36,9 @@ public class ExaminationService {
  private final AuditService audit;
  private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
  private com.server.TIMS.academic.repository.ProgrammeRepository programmes;
+ private CourseUnitRepository courses;
+ private CourseRegistrationRepository registrations;
+ private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
  public ExaminationService(AssessmentComponentRepository components,AssessmentMarkRepository marks,CourseResultRepository results,
                            ResultCorrectionRepository corrections,CourseOfferingRepository offerings,StudentRepository students,
                            GradingScaleRepository scales,GradeBandRepository bands,AcademicPeriodRepository periods,AuditService audit){
@@ -41,6 +49,12 @@ public class ExaminationService {
  public void setGovernanceDependencies(com.server.TIMS.governance.application.OrganisationalScopeService scopeService,
                                        com.server.TIMS.academic.repository.ProgrammeRepository programmes){
   this.scopeService=scopeService;this.programmes=programmes;
+ }
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setReportingAndPolicyDependencies(CourseUnitRepository courses,
+        CourseRegistrationRepository registrations,
+        com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules) {
+  this.courses=courses;this.registrations=registrations;this.institutionalRules=institutionalRules;
  }
  @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
   UUID institution=TenantContext.requireInstitutionId();
@@ -125,6 +139,7 @@ public class ExaminationService {
   courseworkTotal=courseworkTotal.setScale(3,RoundingMode.HALF_UP);
   examTotal=examTotal.setScale(3,RoundingMode.HALF_UP);
   BigDecimal total=courseworkTotal.add(examTotal).setScale(3,RoundingMode.HALF_UP);
+  total=applyRetakePolicy(institution, request.studentId(), offering, scale, total);
   if(total.compareTo(scale.getMinimumScore())<0||total.compareTo(scale.getMaximumScore())>0)throw new IllegalArgumentException("Calculated result is outside grading scale range");
   final UUID gradingScaleId=scale.getId();
   final BigDecimal calculatedTotal=total;
@@ -193,10 +208,107 @@ public class ExaminationService {
  @Transactional(readOnly=true) public ExaminationDtos.TranscriptResponse transcript(UUID studentId){
   UUID institution=TenantContext.requireInstitutionId();students.findByIdAndInstitutionId(studentId,institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
   List<ExaminationDtos.ResultResponse> published=results.findAllByInstitutionIdAndStudentIdAndStatus(institution,studentId,ResultStatus.PUBLISHED).stream().map(this::result).toList();
-  BigDecimal average=published.isEmpty()?BigDecimal.ZERO:published.stream().map(ExaminationDtos.ResultResponse::gradePoints).filter(Objects::nonNull).map(v->v).reduce(BigDecimal.ZERO,BigDecimal::add).divide(new BigDecimal(Math.max(1,published.size())),3,RoundingMode.HALF_UP);
+  BigDecimal cumulative=weightedAverage(institution, published, null);
+  UUID latestPeriodId=published.stream().map(row->offerings.findByIdAndInstitutionId(row.offeringId(),institution).orElse(null))
+      .filter(Objects::nonNull).max(Comparator.comparing(offering->periods.findByIdAndInstitutionId(
+          offering.getAcademicPeriodId(),institution).map(com.server.TIMS.academic.domain.AcademicPeriod::getStartsOn)
+          .orElse(java.time.LocalDate.MIN))).map(com.server.TIMS.teaching.domain.CourseOffering::getAcademicPeriodId).orElse(null);
+  BigDecimal semesterGpa=weightedAverage(institution,published,latestPeriodId);
   boolean pass=published.isEmpty()?false:published.stream().allMatch(ExaminationDtos.ResultResponse::passStatus);
-  return new ExaminationDtos.TranscriptResponse(studentId,average,average,pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE",published);
+  return new ExaminationDtos.TranscriptResponse(studentId,semesterGpa,cumulative,pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE",published);
  }
+
+ private BigDecimal weightedAverage(UUID institution,List<ExaminationDtos.ResultResponse> rows,UUID periodId) {
+  if(courses==null)return rows.isEmpty()?BigDecimal.ZERO:rows.stream()
+      .filter(row->row.gradePoints()!=null).map(ExaminationDtos.ResultResponse::gradePoints)
+      .reduce(BigDecimal.ZERO,BigDecimal::add).divide(BigDecimal.valueOf(Math.max(1,rows.size())),3,RoundingMode.HALF_UP);
+  Map<UUID,ExaminationDtos.ResultResponse> latestByCourse=new HashMap<>();
+  Map<UUID,java.time.LocalDate> periodDates=new HashMap<>();
+  for(ExaminationDtos.ResultResponse row:rows) {
+   CourseOffering offering=offerings.findByIdAndInstitutionId(row.offeringId(),institution).orElse(null);
+   if(offering==null||(periodId!=null&&!periodId.equals(offering.getAcademicPeriodId())))continue;
+   UUID courseId=offering.getCourseUnitId();
+   java.time.LocalDate resultDate=periods.findByIdAndInstitutionId(offering.getAcademicPeriodId(),institution)
+       .map(com.server.TIMS.academic.domain.AcademicPeriod::getStartsOn).orElse(java.time.LocalDate.MIN);
+   if(periodId!=null||!periodDates.containsKey(courseId)||resultDate.isAfter(periodDates.get(courseId))) {
+    latestByCourse.put(courseId,row);
+    periodDates.put(courseId,resultDate);
+   }
+  }
+  BigDecimal weighted=BigDecimal.ZERO;int credits=0;
+  for(ExaminationDtos.ResultResponse row:latestByCourse.values()) {
+   if(row.gradePoints()==null)continue;
+   var offering=offerings.findByIdAndInstitutionId(row.offeringId(),institution).orElse(null);
+   if(offering==null)continue;
+   int weight=courses.findByIdAndInstitutionId(offering.getCourseUnitId(),institution)
+       .map(com.server.TIMS.academic.domain.CourseUnit::getCreditUnits).orElse(0);
+   if(weight<=0)continue;
+   weighted=weighted.add(row.gradePoints().multiply(BigDecimal.valueOf(weight)));
+   credits+=weight;
+  }
+  return credits==0?BigDecimal.ZERO:weighted.divide(BigDecimal.valueOf(credits),3,RoundingMode.HALF_UP);
+ }
+
+ private BigDecimal applyRetakePolicy(UUID institution,UUID studentId,
+        com.server.TIMS.teaching.domain.CourseOffering currentOffering,GradingScale scale,BigDecimal newScore) {
+  if(institutionalRules==null||courses==null)return newScore;
+  String policy=institutionalRules.findByInstitutionId(institution)
+      .map(com.server.TIMS.institutionalops.domain.InstitutionalRule::getRetakeGradePolicy)
+      .orElse("REPLACE").trim().toUpperCase(Locale.ROOT);
+  if("REPLACE".equals(policy))return newScore;
+  BigDecimal prior=results.findAllByInstitutionIdAndStudentIdAndStatus(institution,studentId,ResultStatus.PUBLISHED)
+      .stream().filter(result->offerings.findByIdAndInstitutionId(result.getOfferingId(),institution)
+          .map(oldOffering->oldOffering.getCourseUnitId().equals(currentOffering.getCourseUnitId())
+              &&!oldOffering.getId().equals(currentOffering.getId())).orElse(false))
+      .map(CourseResult::getTotalScore).max(BigDecimal::compareTo).orElse(null);
+  if(prior==null)return newScore;
+  return switch(policy) {
+   case "AVERAGE" -> prior.add(newScore).divide(BigDecimal.valueOf(2),3,RoundingMode.HALF_UP);
+   case "CAP_PASS" -> newScore.compareTo(scale.getPassMark())>=0
+       ? newScore.min(scale.getPassMark()) : newScore;
+   default -> throw new IllegalArgumentException("Unsupported institutional retake grade policy: "+policy);
+  };
+ }
+
+ @Transactional(readOnly=true)
+ public String senateExport(UUID academicPeriodId) {
+  UUID institution=TenantContext.requireInstitutionId();
+  periods.findByIdAndInstitutionId(academicPeriodId,institution)
+      .orElseThrow(()->new IllegalArgumentException("Academic period not found"));
+  if(registrations==null||courses==null)throw new IllegalStateException("Senate export dependencies are unavailable");
+  StringBuilder csv=new StringBuilder("student_id,course_code,course_title,grade,score,credits,status,senate_flag\n");
+  long passes=0,failures=0,missing=0,borderline=0;
+  List<com.server.TIMS.registration.domain.CourseRegistration> enrolled=registrations
+      .findAllByInstitutionIdAndAcademicPeriodIdAndStatus(institution,academicPeriodId,RegistrationStatus.REGISTERED);
+  for(var registration:enrolled) {
+   CourseOffering offering=registration.getOfferingId()==null?offerings.findAllByInstitutionIdAndAcademicPeriodId(
+       institution,academicPeriodId).stream().filter(row->row.getCourseUnitId().equals(registration.getCourseUnitId()))
+       .findFirst().orElse(null):offerings.findByIdAndInstitutionId(registration.getOfferingId(),institution).orElse(null);
+   CourseUnit course=courses.findByIdAndInstitutionId(registration.getCourseUnitId(),institution).orElse(null);
+   if(course==null)continue;
+   CourseResult result=offering==null?null:results.findByInstitutionIdAndOfferingIdAndStudentId(
+       institution,offering.getId(),registration.getStudentId()).orElse(null);
+   String flag;
+   if(result==null||result.getStatus()!=ResultStatus.PUBLISHED){missing++;flag="MISSING_MARK";result=null;}
+   else {
+    boolean passed=result.isPassStatus();
+    if(passed){passes++;flag="PASS";}else {failures++;flag="RETAKE";}
+    GradingScale scale=scales.findByIdAndInstitutionId(result.getGradingScaleId(),institution).orElse(null);
+    if(scale!=null&&result.getTotalScore().subtract(scale.getPassMark()).abs().compareTo(new BigDecimal("2.000"))<=0) {
+     borderline++;flag="BORDERLINE";
+    }
+   }
+   csv.append(registration.getStudentId()).append(',').append(csv(course.getCode())).append(',')
+      .append(csv(course.getTitle())).append(',')
+      .append(result==null?"":csv(result.getGrade())).append(',')
+      .append(result==null?"":result.getTotalScore()).append(',')
+      .append(course.getCreditUnits()).append(',')
+      .append(result==null?"MISSING":result.getStatus()).append(',')
+      .append(flag).append('\n');
+  }
+  return "# pass="+passes+";fail="+failures+";missing_marks="+missing+";borderline="+borderline+"\n"+csv;
+ }
+ private String csv(String value){return "\""+(value==null?"":value.replace("\"","\"\""))+"\"";}
  @Transactional public ExaminationDtos.CorrectionResponse requestCorrection(ExaminationDtos.CorrectionRequest request){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(request.courseResultId(),institution);
   if(row.getStatus()!=ResultStatus.PUBLISHED)throw new IllegalArgumentException("Only published results can be corrected");

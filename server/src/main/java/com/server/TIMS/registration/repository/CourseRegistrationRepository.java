@@ -40,6 +40,7 @@ public interface CourseRegistrationRepository extends JpaRepository<CourseRegist
         @Param("status") RegistrationStatus status);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndStatus(UUID institutionId, UUID studentId, RegistrationStatus status);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId, UUID studentId, UUID academicPeriodId);
+    List<CourseRegistration> findAllByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId, UUID studentId, UUID academicPeriodId);
     List<CourseRegistration> findAllByInstitutionIdAndAcademicPeriodId(UUID institutionId, UUID academicPeriodId);
     List<CourseRegistration> findAllByInstitutionIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID academicPeriodId, RegistrationStatus status);
     long countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);

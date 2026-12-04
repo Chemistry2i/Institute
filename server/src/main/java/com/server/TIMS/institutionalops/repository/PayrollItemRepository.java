@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface PayrollItemRepository extends JpaRepository<PayrollItem, UUID> {
     List<PayrollItem> findByInstitutionIdAndPayrollRunIdOrderByStaffNameAsc(UUID institutionId, UUID payrollRunId);
+    List<PayrollItem> findByInstitutionIdAndStaffAccountIdOrderByCreatedAtDesc(UUID institutionId, UUID staffAccountId);
 }

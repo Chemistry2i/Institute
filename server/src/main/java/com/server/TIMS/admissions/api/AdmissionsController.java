@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import java.util.List;
 
 import java.util.UUID;
 
@@ -56,6 +57,18 @@ public class AdmissionsController {
     public AdmissionsDtos.ApplicationResponse applicantApplication(
         @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
         return admissionsService.applicantApplication(reference, token);
+    }
+
+    @GetMapping("/portal/documents/{documentId}/file")
+    public ResponseEntity<Resource> applicantDocumentFile(@PathVariable UUID documentId,
+        @RequestHeader("X-Applicant-Token") String token) {
+        var file = admissionsService.applicantDocumentFile(documentId, token);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.content().length)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
 
     @PostMapping("/portal/application/form-download")
@@ -117,11 +130,54 @@ public class AdmissionsController {
         return admissionsService.recordNote(id, request.note(), principal.getName());
     }
 
+    @PostMapping("/applications/{id}/duplicate-review")
+    @PreAuthorize("hasAuthority('admissions:review')")
+    public AdmissionsDtos.ApplicationResponse resolveDuplicate(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.NoteRequest request, java.security.Principal principal) {
+        return admissionsService.resolveDuplicateFlag(id, request.note(), principal.getName());
+    }
+
     @PostMapping("/applications/{id}/offer")
     @PreAuthorize("hasAuthority('admissions:offer')")
     public AdmissionsDtos.ApplicationResponse issueOffer(@PathVariable UUID id,
         @Valid @RequestBody AdmissionsDtos.OfferRequest request, java.security.Principal principal) {
         return admissionsService.offerAction(id, request, principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/application-fee")
+    @PreAuthorize("hasAnyAuthority('admissions:fee:verify', 'finance:manage', 'administration:manage')")
+    public AdmissionsDtos.ApplicationResponse verifyApplicationFee(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.FeeVerificationRequest request, java.security.Principal principal) {
+        return admissionsService.verifyApplicationFee(id, request, principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/eligibility/evaluate")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer')")
+    public AdmissionsDtos.ApplicationResponse evaluateEligibility(@PathVariable UUID id) {
+        return admissionsService.evaluateApplicantEligibility(id);
+    }
+
+    @PostMapping("/applications/{id}/offer/convert")
+    @PreAuthorize("hasAuthority('admissions:offer')")
+    public AdmissionsDtos.ApplicationResponse convertConditionalOffer(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.NoteRequest request,
+        java.security.Principal principal) {
+        return admissionsService.convertConditionalOffer(id, request.note(), principal.getName());
+    }
+
+    @PostMapping("/eligibility-criteria")
+    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
+    public ResponseEntity<Void> setEligibilityCriteria(
+        @Valid @RequestBody AdmissionsDtos.EligibilityCriteriaRequest request) {
+        admissionsService.setEligibilityCriteria(request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/offers/batch")
+    @PreAuthorize("hasAuthority('admissions:offer')")
+    public AdmissionsDtos.BatchOfferResponse batchIssueOffers(
+        @Valid @RequestBody AdmissionsDtos.BatchOfferRequest request, java.security.Principal principal) {
+        return admissionsService.batchIssueOffers(request, principal.getName());
     }
 
     @PatchMapping("/applications/{id}/documents/{documentId}")

@@ -90,6 +90,7 @@ public class BootstrapData {
             Map.entry("student:self:internship:write", "Submit internship requests, logbook entries, and research proposals"),
             Map.entry("welfare:read", "Read confidential institution-wide student welfare cases"),
             Map.entry("welfare:manage", "Manage confidential welfare cases, appointments, referrals, and follow-ups"),
+            Map.entry("welfare:sensitive:read", "Read encrypted internal welfare notes and sensitive case details"),
             Map.entry("welfare:assigned:read", "Read and update welfare cases assigned to the authenticated support worker"),
             Map.entry("student:self:welfare:write", "Submit confidential welfare requests and appointment requests"),
             Map.entry("graduation:read", "Read graduation candidates, ceremonies, and alumni records"),

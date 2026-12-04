@@ -16,6 +16,11 @@ public final class TeachingDtos {
                                  @NotNull LocalTime startsAt,@NotNull LocalTime endsAt,@NotNull TeachingSessionType sessionType){}
     public record SessionResponse(UUID id,UUID offeringId,UUID roomId,UUID lecturerId,LocalDate sessionDate,
                                   LocalTime startsAt,LocalTime endsAt,TeachingSessionType sessionType,TeachingSessionStatus status){}
+    public record LecturerWorkloadResponse(UUID lecturerId, double scheduledContactHours,
+                                           Double contractualHours, String allocationStatus) {}
+    public record RoomUtilizationResponse(UUID roomId, String roomCode, int capacity,
+                                          long scheduledSessions, long scheduledSeats,
+                                          long registeredStudentSeats, double seatUtilizationPercent) {}
     public record AttendanceRequest(@NotNull UUID studentId,@NotNull AttendanceStatus status){}
     public record AttendanceResponse(UUID id,UUID teachingSessionId,UUID studentId,AttendanceStatus status){}
     public record CorrectionRequest(@NotNull UUID attendanceRecordId,@NotNull AttendanceStatus requestedStatus,

@@ -1,0 +1,10 @@
+package com.server.TIMS.enterprise.repository;
+
+import com.server.TIMS.enterprise.domain.AlumniProfile;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.List;
+import java.util.UUID;
+
+public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UUID> {
+    List<AlumniProfile> findByInstitutionIdOrderByGraduationYearDesc(UUID institutionId);
+}

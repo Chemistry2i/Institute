@@ -97,7 +97,7 @@ public class RetentionOperationsController {
         Instant cutoffAt = generatedAt.minus(policy.getRetentionDays(), ChronoUnit.DAYS);
         long candidateCount = auditEvents.countByInstitutionIdAndOccurredAtBefore(institutionId, cutoffAt);
         return new RetentionPreview("AUDIT_EVENTS", policy.getRetentionDays(), generatedAt, cutoffAt,
-            candidateCount, false, "Preview only; no records are modified or deleted.");
+            candidateCount, false, "Preview only. Execution requires an independent approval; approved requests are deleted by the retention scheduler.");
     }
 
     @PostMapping("/policies/{policyId}/approval-requests")
@@ -120,7 +120,8 @@ public class RetentionOperationsController {
         approvals.save(approval);
         audit.record(actorId, "REQUEST_RETENTION_APPROVAL", "RETENTION_APPROVAL", approval.getId().toString(),
             "Dry-run identified " + candidateCount + " audit event(s) before " + cutoffAt
-                + ". No records are deleted. Request note: " + request.reason().trim());
+                + ". No records are deleted until independently approved; approved requests run asynchronously. Request note: "
+                + request.reason().trim());
         return toApprovalResponse(approval);
     }
 
@@ -141,8 +142,10 @@ public class RetentionOperationsController {
         approval.decide(request.approved(), actorId, request.reason().trim());
         audit.record(actorId, request.approved() ? "APPROVE_RETENTION_POLICY" : "REJECT_RETENTION_POLICY",
             "RETENTION_APPROVAL", requestId.toString(),
-            "Audit-event dry-run request decided. " + approval.getCandidateCount()
-                + " candidate(s) at " + approval.getCutoffAt() + "; no records were deleted. Reason: "
+            "Audit-event retention request decided. " + approval.getCandidateCount()
+                + " candidate(s) at " + approval.getCutoffAt()
+                + (request.approved() ? "; approved for asynchronous deletion." : "; no records were deleted.")
+                + " Reason: "
                 + request.reason().trim());
         return toApprovalResponse(approval);
     }
@@ -164,7 +167,8 @@ public class RetentionOperationsController {
             approval.getRetentionDaysSnapshot(), approval.getCutoffAt(), approval.getCandidateCount(),
             approval.getRequestReason(),
             approval.getRequestedBy(), approval.getRequestedAt(), approval.getStatus(),
-            approval.getDecidedBy(), approval.getDecidedAt(), approval.getDecisionReason());
+            approval.getDecidedBy(), approval.getDecidedAt(), approval.getDecisionReason(),
+            approval.getExecutedAt(), approval.getDeletedCount());
     }
 
     public record PolicyRequest(@Min(1) @Max(36500) int retentionDays, boolean enabled,
@@ -179,5 +183,5 @@ public class RetentionOperationsController {
                                    String disclosure) { }
     public record RetentionApprovalResponse(UUID id, UUID policyId, int retentionDaysSnapshot,
         Instant cutoffAt, long candidateCount, String requestReason, UUID requestedBy, Instant requestedAt, String status,
-        UUID decidedBy, Instant decidedAt, String decisionReason) { }
+        UUID decidedBy, Instant decidedAt, String decisionReason, Instant executedAt, long deletedCount) { }
 }

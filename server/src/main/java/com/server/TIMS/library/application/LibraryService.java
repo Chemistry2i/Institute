@@ -85,7 +85,8 @@ public class LibraryService {
     public LibraryDtos.CatalogueResponse createCatalogueItem(LibraryDtos.CatalogueRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         LibraryCatalogueItem item = new LibraryCatalogueItem(request.title().trim(), request.author().trim(),
-            clean(request.isbn()), clean(request.publisher()), clean(request.subject()), request.publicationYear());
+            clean(request.isbn()), clean(request.publisher()), clean(request.edition()),
+            clean(request.subject()), request.publicationYear());
         item.assignInstitutionId(institutionId);
         catalogue.save(item);
         auditService.record(currentActorId(), "CREATE", "LIBRARY_CATALOGUE", item.getId().toString(), "Catalogue title created");
@@ -592,7 +593,7 @@ public class LibraryService {
     private LibraryDtos.CatalogueResponse toCatalogueResponse(LibraryCatalogueItem item) {
         UUID institutionId = TenantContext.requireInstitutionId();
         return new LibraryDtos.CatalogueResponse(item.getId(), item.getTitle(), item.getAuthor(), item.getIsbn(),
-            item.getPublisher(), item.getSubject(), item.getPublicationYear(),
+            item.getPublisher(), item.getEdition(), item.getSubject(), item.getPublicationYear(),
             copies.countByInstitutionIdAndCatalogueItemIdAndStatus(institutionId, item.getId(), LibraryCopyStatus.AVAILABLE));
     }
 

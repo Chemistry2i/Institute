@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ExaminationScheduleRepository extends JpaRepository<ExaminationSchedule, UUID> {
+    Optional<ExaminationSchedule> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<ExaminationSchedule> findAllByInstitutionIdAndExaminationSessionIdOrderByScheduledStartAsc(
             UUID institutionId, UUID examinationSessionId);
     List<ExaminationSchedule> findAllByInstitutionIdAndCourseUnitId(UUID institutionId, UUID courseUnitId);

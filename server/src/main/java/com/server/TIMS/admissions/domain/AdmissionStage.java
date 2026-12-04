@@ -11,5 +11,6 @@ public enum AdmissionStage {
     WAITLISTED,
     DECLINED,
     REJECTED,
+    EXPIRED,
     ENROLLED
 }

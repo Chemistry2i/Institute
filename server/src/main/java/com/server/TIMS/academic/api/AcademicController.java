@@ -147,6 +147,25 @@ public class AcademicController {
         return academicPolicyService.replacePrerequisites(id, request);
     }
 
+    @GetMapping("/courses/{id}/corequisites")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public AcademicDtos.CorequisiteResponse corequisites(@PathVariable UUID id) {
+        return academicPolicyService.corequisites(id);
+    }
+
+    @PutMapping("/courses/{id}/corequisites")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.CorequisiteResponse replaceCorequisites(@PathVariable UUID id,
+            @Valid @RequestBody AcademicDtos.CorequisiteRequest request) {
+        return academicPolicyService.replaceCorequisites(id, request);
+    }
+
+    @GetMapping("/students/{studentId}/degree-audit")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public AcademicDtos.CurriculumAuditResponse degreeAudit(@PathVariable UUID studentId) {
+        return academicPolicyService.degreeAudit(studentId);
+    }
+
     @GetMapping("/grading-scales")
     @PreAuthorize("hasAuthority('academic:read')")
     public List<AcademicDtos.GradingScaleResponse> gradingScales() {

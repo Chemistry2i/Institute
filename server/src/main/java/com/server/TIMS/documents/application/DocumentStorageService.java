@@ -34,19 +34,22 @@ public class DocumentStorageService {
     private final String apiSecret;
     private final String folder;
     private final Cloudinary cloudinary;
+    private final AntivirusScanner antivirusScanner;
 
     public DocumentStorageService(
         @Value("${app.documents.storage-directory:./var/admissions-documents}") String directory,
         @Value("${app.documents.cloudinary.cloud-name:}") String cloudName,
         @Value("${app.documents.cloudinary.api-key:}") String apiKey,
         @Value("${app.documents.cloudinary.api-secret:}") String apiSecret,
-        @Value("${app.documents.cloudinary.folder:tims/documents}") String folder
+        @Value("${app.documents.cloudinary.folder:tims/documents}") String folder,
+        AntivirusScanner antivirusScanner
     ) {
         this.legacyRoot = Path.of(directory).toAbsolutePath().normalize();
         this.cloudName = cloudName.trim();
         this.apiKey = apiKey.trim();
         this.apiSecret = apiSecret.trim();
         this.folder = folder.trim();
+        this.antivirusScanner = antivirusScanner;
         this.cloudinary = new Cloudinary(ObjectUtils.asMap(
             "cloud_name", this.cloudName,
             "api_key", this.apiKey,
@@ -67,6 +70,7 @@ public class DocumentStorageService {
             throw new IllegalArgumentException("The uploaded document could not be read", exception);
         }
         String contentType = validateContent(extension, content);
+        antivirusScanner.scan(content);
         String originalName = Path.of(upload.getOriginalFilename() == null ? "document" : upload.getOriginalFilename())
             .getFileName().toString().replaceAll("[^a-zA-Z0-9._-]", "_");
         if (originalName.isBlank() || originalName.startsWith(".")) originalName = "document" + extension;

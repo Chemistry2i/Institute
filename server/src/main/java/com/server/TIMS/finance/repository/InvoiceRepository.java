@@ -26,6 +26,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice,UUID>{
  @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select invoice from Invoice invoice where invoice.id=:id and invoice.institutionId=:institutionId")
  Optional<Invoice> findByIdAndInstitutionIdForUpdate(@Param("id") UUID id,@Param("institutionId") UUID institutionId);
  Optional<Invoice> findByInstitutionIdAndInvoiceNumberIgnoreCase(UUID institutionId,String invoiceNumber);
- List<Invoice> findAllByInstitutionId(UUID institutionId);
- List<Invoice> findAllByInstitutionIdAndStudentId(UUID institutionId,UUID studentId);
+  List<Invoice> findAllByInstitutionId(UUID institutionId);
+  List<Invoice> findAllByInstitutionIdOrderByPostedAtDesc(UUID institutionId);
+  List<Invoice> findAllByInstitutionIdAndStudentId(UUID institutionId,UUID studentId);
 }

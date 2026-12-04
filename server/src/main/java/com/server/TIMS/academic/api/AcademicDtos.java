@@ -58,6 +58,14 @@ public final class AcademicDtos {
                                      List<CurriculumItemResponse> items, int totalCredits) {}
     public record PrerequisiteRequest(@NotNull List<UUID> prerequisiteCourseIds) {}
     public record PrerequisiteResponse(UUID courseUnitId, List<UUID> prerequisiteCourseIds) {}
+    public record CorequisiteRequest(@NotNull List<UUID> corequisiteCourseIds) {}
+    public record CorequisiteResponse(UUID courseUnitId, List<UUID> corequisiteCourseIds) {}
+    public record CurriculumAuditResponse(UUID studentId, UUID curriculumId, String curriculumCode,
+                                          int requiredCredits, int completedRequiredCredits,
+                                          int electiveCredits, int completedElectiveCredits,
+                                          int auditedCredits, int completedAuditedCredits,
+                                          int remainingCredits, boolean graduationRequirementsMet,
+                                          List<String> outstandingRequiredCourses) {}
     public record GradeBandRequest(@NotBlank @Size(max = 10) String grade,
                                    @NotNull BigDecimal minimumScore,
                                    @NotNull BigDecimal maximumScore,

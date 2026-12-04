@@ -42,6 +42,10 @@ public class Student extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID accountId;
 
+    @Column(name = "person_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID personId;
+
     @Column(name = "admission_year", nullable = false)
     private int admissionYear;
 
@@ -92,6 +96,7 @@ public class Student extends InstitutionScopedEntity {
     public UUID getProgrammeId() { return programmeId; }
     public UUID getCampusId() { return campusId; }
     public UUID getAccountId() { return accountId; }
+    public UUID getPersonId() { return personId; }
     public int getAdmissionYear() { return admissionYear; }
     public StudentStatus getStatus() { return status; }
     public String getPhone() { return phone; }
@@ -118,6 +123,10 @@ public class Student extends InstitutionScopedEntity {
     public void linkAccount(UUID accountId) {
         if (this.accountId != null) throw new IllegalStateException("Student already has a linked account");
         this.accountId = java.util.Objects.requireNonNull(accountId, "accountId");
+    }
+
+    public void linkPerson(UUID personId) {
+        this.personId = java.util.Objects.requireNonNull(personId, "personId");
     }
 
     public void unlinkAccount() {

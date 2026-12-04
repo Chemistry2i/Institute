@@ -17,6 +17,10 @@ public abstract class InstitutionScopedEntity extends BaseEntity {
     protected InstitutionScopedEntity() {
     }
 
+    protected InstitutionScopedEntity(UUID id) {
+        super(id);
+    }
+
     public UUID getInstitutionId() {
         return institutionId;
     }

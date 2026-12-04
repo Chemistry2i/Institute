@@ -8,5 +8,6 @@ import java.util.UUID;
 
 public interface StaffAppraisalRepository extends JpaRepository<StaffAppraisal, UUID> {
     List<StaffAppraisal> findByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
+    List<StaffAppraisal> findByInstitutionIdAndStaffNumberOrderByCreatedAtDesc(UUID institutionId, String staffNumber);
     Optional<StaffAppraisal> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

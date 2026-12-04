@@ -4,11 +4,14 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Pattern;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.List;
 
 public final class InstitutionalOpsDtos {
     private InstitutionalOpsDtos() {}
@@ -72,8 +75,27 @@ public final class InstitutionalOpsDtos {
     public record PayrollItemResponse(
         UUID id, UUID payrollRunId, String staffName, String staffNumber,
         BigDecimal basicSalary, BigDecimal allowances, BigDecimal deductions,
-        BigDecimal netPay, String status, Instant createdAt
+        BigDecimal netPay, String status, Instant createdAt,
+        BigDecimal payeAmount, BigDecimal pensionAmount, BigDecimal healthAmount,
+        BigDecimal overtimeAllowance, BigDecimal teachingAllowance
     ) {}
+
+    public record PayrollCalculationRequest(@NotNull List<@NotNull PayrollStaffInput> staff) {}
+
+    public record PayrollStaffInput(
+        @NotNull UUID accountId, @NotNull BigDecimal basicSalary,
+        BigDecimal fixedAllowances, BigDecimal overtimeHours, BigDecimal overtimeHourlyRate,
+        BigDecimal teachingAllowance, BigDecimal otherDeductions
+    ) {}
+
+    public record PayrollProfileRequest(@NotNull @DecimalMin(value = "0.01") BigDecimal basicSalary,
+        @DecimalMin("0.00") BigDecimal fixedAllowances, @DecimalMin("0.00") BigDecimal overtimeHourlyRate,
+        @DecimalMin("0.00") BigDecimal teachingAllowance,
+        @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency, boolean active) {}
+
+    public record PayrollProfileResponse(UUID accountId, String employeeNumber, String staffName,
+        BigDecimal basicSalary, BigDecimal fixedAllowances, BigDecimal overtimeHourlyRate,
+        BigDecimal teachingAllowance, String currency, boolean active, Instant updatedAt) {}
 
     public record StaffAppraisalCreateRequest(
         @NotBlank @Size(max = 160) String staffName,

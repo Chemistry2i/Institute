@@ -49,6 +49,12 @@ public class RetentionApprovalRequest extends InstitutionScopedEntity {
     @Column(name = "decision_reason", length = 500)
     private String decisionReason;
 
+    @Column(name = "executed_at")
+    private Instant executedAt;
+
+    @Column(name = "deleted_count", nullable = false)
+    private long deletedCount;
+
     protected RetentionApprovalRequest() { }
 
     public RetentionApprovalRequest(UUID policyId, int retentionDaysSnapshot, Instant cutoffAt,
@@ -72,6 +78,8 @@ public class RetentionApprovalRequest extends InstitutionScopedEntity {
     public UUID getDecidedBy() { return decidedBy; }
     public Instant getDecidedAt() { return decidedAt; }
     public String getDecisionReason() { return decisionReason; }
+    public Instant getExecutedAt() { return executedAt; }
+    public long getDeletedCount() { return deletedCount; }
 
     public void decide(boolean approved, UUID actorId, String reason) {
         if (!"PENDING".equals(status)) throw new IllegalArgumentException("Retention approval request is already decided");
@@ -80,5 +88,14 @@ public class RetentionApprovalRequest extends InstitutionScopedEntity {
         decidedBy = actorId;
         decidedAt = Instant.now();
         decisionReason = reason;
+    }
+
+    public void markExecuted(long count) {
+        if (!"APPROVED".equals(status) || executedAt != null) {
+            throw new IllegalStateException("Only an approved, unexecuted retention request can run");
+        }
+        deletedCount = count;
+        executedAt = Instant.now();
+        status = "EXECUTED";
     }
 }

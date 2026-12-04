@@ -1,8 +1,11 @@
 package com.server.TIMS.operations.api;
 
 import com.server.TIMS.documents.application.DocumentStorageService;
+import com.server.TIMS.documents.application.AntivirusScanner;
 import com.server.TIMS.notifications.application.AfricaTalkingSmsSender;
 import com.server.TIMS.notifications.application.EmailNotificationSender;
+import com.server.TIMS.operations.domain.BackupVerificationRun;
+import com.server.TIMS.operations.repository.BackupVerificationRunRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,6 +33,9 @@ public class SystemHealthController {
     private final String smtpPassword;
     private final boolean smtpAuthentication;
     private final String backupProvider;
+    private final String backupVerificationUrl;
+    private final BackupVerificationRunRepository backupRuns;
+    private final AntivirusScanner antivirusScanner;
 
     public SystemHealthController(
         JdbcTemplate jdbc,
@@ -40,7 +46,10 @@ public class SystemHealthController {
         @Value("${spring.datasource.password:}") String databasePassword,
         @Value("${spring.mail.password:}") String smtpPassword,
         @Value("${spring.mail.properties.mail.smtp.auth:true}") boolean smtpAuthentication,
-        @Value("${app.backup.provider:}") String backupProvider
+        @Value("${app.backup.provider:}") String backupProvider,
+        @Value("${app.backup.verification-url:}") String backupVerificationUrl,
+        BackupVerificationRunRepository backupRuns,
+        AntivirusScanner antivirusScanner
     ) {
         this.jdbc = jdbc;
         this.documents = documents;
@@ -51,6 +60,9 @@ public class SystemHealthController {
         this.smtpPassword = smtpPassword;
         this.smtpAuthentication = smtpAuthentication;
         this.backupProvider = backupProvider;
+        this.backupVerificationUrl = backupVerificationUrl;
+        this.backupRuns = backupRuns;
+        this.antivirusScanner = antivirusScanner;
     }
 
     @GetMapping
@@ -77,17 +89,35 @@ public class SystemHealthController {
                 smtpPassword.isBlank() ? "MISSING" : "CONFIGURED",
                 "Secret values are never returned."));
         }
-        checks.add(new Check("backup", "Backup provider",
-            backupProvider.isBlank() ? "NOT_CONFIGURED" : "CONFIGURED_NOT_TESTED",
-            backupProvider.isBlank()
-                ? "No backup status or restore integration is connected."
-                : "Provider configured; backup freshness and restore readiness are not verified."));
+        checks.add(antivirusScanner.isEnabled()
+            ? new Check("antivirus", "Upload antivirus scanning", "CONFIGURED",
+                "ClamAV scanning is enabled; service availability is checked for each upload.")
+            : new Check("antivirus", "Upload antivirus scanning", "NOT_CONFIGURED",
+                "Antivirus scanning is disabled; only file-type and content validation is active."));
+        checks.add(backupCheck());
 
         String status = checks.stream().anyMatch(check -> "DOWN".equals(check.status()))
             ? "DOWN"
             : checks.stream().anyMatch(check -> !List.of("UP", "CONFIGURED").contains(check.status()))
                 ? "DEGRADED" : "UP";
         return new SystemStatus(status, Instant.now(), checks);
+    }
+
+    private Check backupCheck() {
+        if (backupVerificationUrl == null || backupVerificationUrl.isBlank()) {
+            return new Check("backup", "Backup disaster recovery",
+                backupProvider == null || backupProvider.isBlank() ? "NOT_CONFIGURED" : "CONFIGURED_NOT_TESTED",
+                "Configure BACKUP_VERIFICATION_URL to verify backup freshness and restore readiness.");
+        }
+        BackupVerificationRun latest = backupRuns.findTop20ByOrderByVerifiedAtDesc().stream().findFirst().orElse(null);
+        if (latest == null) {
+            return new Check("backup", "Backup disaster recovery", "NOT_TESTED",
+                "The configured verification endpoint has not reported a backup/restore test yet.");
+        }
+        boolean fresh = latest.getVerifiedAt().isAfter(Instant.now().minus(java.time.Duration.ofHours(24)));
+        String status = fresh ? latest.getStatus() : "STALE";
+        return new Check("backup", "Backup disaster recovery", status,
+            fresh ? latest.getDetails() : "The last backup/restore verification is older than 24 hours.");
     }
 
     private Check databaseCheck() {

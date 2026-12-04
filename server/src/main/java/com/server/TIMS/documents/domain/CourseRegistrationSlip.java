@@ -63,6 +63,14 @@ public class CourseRegistrationSlip extends InstitutionScopedEntity {
     public CourseRegistrationSlip(UUID studentId, UUID courseRegistrationId, String documentNumber,
                                   String verificationCode, UUID academicPeriodId, UUID courseUnitId,
                                   String courseCode, String courseName, Integer creditUnits, UUID issuedBy) {
+        this(studentId, courseRegistrationId, documentNumber, verificationCode, academicPeriodId,
+            courseUnitId, courseCode, courseName, creditUnits, issuedBy, 1);
+    }
+
+    public CourseRegistrationSlip(UUID studentId, UUID courseRegistrationId, String documentNumber,
+                                  String verificationCode, UUID academicPeriodId, UUID courseUnitId,
+                                  String courseCode, String courseName, Integer creditUnits, UUID issuedBy,
+                                  int versionNumber) {
         this.studentId = studentId;
         this.courseRegistrationId = courseRegistrationId;
         this.documentNumber = documentNumber;
@@ -73,6 +81,7 @@ public class CourseRegistrationSlip extends InstitutionScopedEntity {
         this.courseName = courseName;
         this.creditUnits = creditUnits;
         this.issuedBy = issuedBy;
+        this.versionNumber = versionNumber;
     }
 
     public UUID getStudentId() { return studentId; }
@@ -101,5 +110,9 @@ public class CourseRegistrationSlip extends InstitutionScopedEntity {
         this.revokedReason = null;
         this.issuedBy = actorId;
         this.issuedAt = Instant.now();
+    }
+
+    public void markDropped() {
+        this.status = "DROPPED";
     }
 }

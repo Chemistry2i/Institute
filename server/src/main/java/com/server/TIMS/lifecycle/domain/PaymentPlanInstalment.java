@@ -37,6 +37,12 @@ public class PaymentPlanInstalment extends InstitutionScopedEntity {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    @Column(name = "reminder_7_sent_at")
+    private Instant reminder7SentAt;
+
+    @Column(name = "reminder_1_sent_at")
+    private Instant reminder1SentAt;
+
     protected PaymentPlanInstalment() {}
 
     public PaymentPlanInstalment(UUID paymentPlanId, int instalmentNumber, LocalDate dueOn, BigDecimal amount) {
@@ -53,10 +59,30 @@ public class PaymentPlanInstalment extends InstitutionScopedEntity {
     public BigDecimal getPaidAmount() { return paidAmount; }
     public String getStatus() { return status; }
     public Instant getPaidAt() { return paidAt; }
+    public Instant getReminder7SentAt() { return reminder7SentAt; }
+    public Instant getReminder1SentAt() { return reminder1SentAt; }
 
     public void markPaid(BigDecimal paidAmount) {
         this.paidAmount = paidAmount;
         this.status = "PAID";
         this.paidAt = Instant.now();
+    }
+
+    public void markOverdue() {
+        if ("PENDING".equals(status)) status = "OVERDUE";
+    }
+
+    public boolean markReminderSent(int daysBeforeDue) {
+        if (daysBeforeDue == 7) {
+            if (reminder7SentAt != null) return false;
+            reminder7SentAt = Instant.now();
+            return true;
+        }
+        if (daysBeforeDue == 1) {
+            if (reminder1SentAt != null) return false;
+            reminder1SentAt = Instant.now();
+            return true;
+        }
+        throw new IllegalArgumentException("Only seven-day and one-day reminders are supported");
     }
 }

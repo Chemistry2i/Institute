@@ -21,6 +21,31 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     Optional<AdmissionApplication> findByIdAndInstitutionId(UUID id, UUID institutionId);
     boolean existsByInstitutionIdAndReference(UUID institutionId, String reference);
 
+    @Query("""
+        select case when count(application) > 0 then true else false end
+        from AdmissionApplication application
+        where application.institutionId = :institutionId
+          and (lower(application.email) = lower(:email)
+            or application.phone = :phone
+            or (:nationalId is not null and upper(application.nationalId) = upper(:nationalId))
+            or (:passportNumber is not null and upper(application.passportNumber) = upper(:passportNumber)))
+        """)
+    boolean existsDuplicateApplicant(@Param("institutionId") UUID institutionId,
+        @Param("email") String email, @Param("phone") String phone,
+        @Param("nationalId") String nationalId, @Param("passportNumber") String passportNumber);
+
+    @Query("""
+        select application from AdmissionApplication application
+        where application.institutionId = :institutionId
+          and (lower(application.email) = lower(:email)
+            or application.phone = :phone
+            or (:nationalId is not null and upper(application.nationalId) = upper(:nationalId))
+            or (:passportNumber is not null and upper(application.passportNumber) = upper(:passportNumber)))
+        """)
+    List<AdmissionApplication> findDuplicateApplicants(@Param("institutionId") UUID institutionId,
+        @Param("email") String email, @Param("phone") String phone,
+        @Param("nationalId") String nationalId, @Param("passportNumber") String passportNumber);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select application from AdmissionApplication application where application.id = :id and application.institutionId = :institutionId")
     Optional<AdmissionApplication> findForUpdateByIdAndInstitutionId(@Param("id") UUID id,

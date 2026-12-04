@@ -27,17 +27,32 @@ import com.server.TIMS.welfare.repository.WelfareAppointmentRepository;
 import com.server.TIMS.welfare.repository.WelfareCaseRepository;
 import com.server.TIMS.welfare.repository.WelfareFollowUpRepository;
 import com.server.TIMS.welfare.repository.WelfareReferralRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 @Service
 public class WelfareService {
+    private static final String ENCRYPTED_PREFIX = "enc:v1:";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final WelfareCaseRepository cases;
     private final WelfareAppointmentRepository appointments;
     private final WelfareReferralRepository referrals;
@@ -47,6 +62,12 @@ public class WelfareService {
     private final UserAccountRepository accounts;
     private final CurrentStudentProvider currentStudent;
     private final AuditService audit;
+
+    @Value("${tims.welfare.encryption-key:}")
+    private String welfareEncryptionKey;
+
+    @Value("${tims.welfare.escalation-sla-hours:48}")
+    private int escalationSlaHours;
 
     public WelfareService(WelfareCaseRepository cases, WelfareAppointmentRepository appointments,
                           WelfareReferralRepository referrals, WelfareFollowUpRepository followUps,
@@ -123,8 +144,9 @@ public class WelfareService {
         UUID assignedStaffId = request.assignedStaffId();
         if (assignedStaffId != null) activeStaff(assignedStaffId, institutionId);
         WelfareCase welfareCase = new WelfareCase(reference(), student.getId(), cleanRequired(request.title()),
-            request.category(), request.priority(), cleanRequired(request.studentDescription()),
-            clean(request.internalNotes()), assignedStaffId, actorId);
+            request.category(), request.priority(),
+            encryptInternalNotes(request.studentDescription(), institutionId),
+            encryptInternalNotes(request.internalNotes(), institutionId), assignedStaffId, actorId);
         welfareCase.assignInstitutionId(institutionId);
         cases.save(welfareCase);
         audit.record(actorId, "CREATE", "WELFARE_CASE", welfareCase.getId().toString(),
@@ -148,11 +170,43 @@ public class WelfareService {
         Student student = activeStudent(welfareCase.getStudentId(), institutionId);
         UUID assignedStaffId = request.assignedStaffId();
         if (assignedStaffId != null) activeStaff(assignedStaffId, institutionId);
+        String internalNotes = request.internalNotes() == null
+            ? welfareCase.getInternalNotes() : encryptInternalNotes(request.internalNotes(), institutionId);
         welfareCase.update(cleanRequired(request.title()), request.category(), request.priority(),
-            cleanRequired(request.studentDescription()), clean(request.internalNotes()), assignedStaffId);
+            encryptInternalNotes(request.studentDescription(), institutionId), internalNotes, assignedStaffId);
         audit.record(actorId, "UPDATE", "WELFARE_CASE", caseId.toString(),
             "Confidential welfare case details or assignment updated");
         return caseResponse(welfareCase, institutionId);
+    }
+
+    @Transactional
+    public WelfareDtos.CaseResponse escalateCase(UUID caseId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        requireAuthority("welfare:manage");
+        WelfareCase welfareCase = cases.findByIdAndInstitutionIdForUpdate(caseId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Welfare case not found"));
+        welfareCase.escalate();
+        audit.record(actorId, "ESCALATE", "WELFARE_CASE", caseId.toString(),
+            "Welfare case escalated to " + welfareCase.getPriority());
+        return caseResponse(welfareCase, institutionId);
+    }
+
+    @Scheduled(fixedDelayString = "${tims.welfare.escalation-poll-ms:3600000}")
+    @Transactional
+    public void escalateOverdueCases() {
+        int slaHours = Math.max(1, escalationSlaHours);
+        List<WelfareCase> candidates = cases.findEscalationCandidates(
+            List.of(WelfareCaseStatus.OPEN, WelfareCaseStatus.IN_PROGRESS),
+            WelfarePriority.URGENT, Instant.now().minus(slaHours, ChronoUnit.HOURS),
+            PageRequest.of(0, 100));
+        for (WelfareCase welfareCase : candidates) {
+            welfareCase.escalate();
+            audit.recordForInstitution(welfareCase.getInstitutionId(), null, "AUTO_ESCALATE",
+                "WELFARE_CASE", welfareCase.getId().toString(),
+                "Unresolved welfare case exceeded " + slaHours + " hour(s); escalated to "
+                    + welfareCase.getPriority());
+        }
     }
 
     @Transactional
@@ -333,7 +387,8 @@ public class WelfareService {
         Student linkedStudent = currentStudent.currentStudent();
         Student student = activeStudent(linkedStudent.getId(), institutionId);
         WelfareCase welfareCase = new WelfareCase(reference(), student.getId(), cleanRequired(request.title()),
-            request.category(), WelfarePriority.NORMAL, cleanRequired(request.description()), "", null, actorId);
+            request.category(), WelfarePriority.NORMAL,
+            encryptInternalNotes(request.description(), institutionId), "", null, actorId);
         welfareCase.assignInstitutionId(institutionId);
         cases.save(welfareCase);
         audit.record(actorId, "STUDENT_SUBMISSION", "WELFARE_CASE", welfareCase.getId().toString(),
@@ -420,14 +475,17 @@ public class WelfareService {
         return new WelfareDtos.CaseResponse(welfareCase.getId(), welfareCase.getReference(), student.getId(),
             student.getStudentNumber(), student.getFirstName() + " " + student.getLastName(),
             welfareCase.getTitle(), welfareCase.getCategory(), welfareCase.getPriority(), welfareCase.getStatus(),
-            welfareCase.getStudentDescription(), welfareCase.getInternalNotes(), welfareCase.getResolutionNote(),
-            welfareCase.getAssignedStaffId(), assignedName, welfareCase.getCreatedAt(), welfareCase.getUpdatedAt());
+            decryptInternalNotes(welfareCase.getStudentDescription(), institutionId), canReadSensitiveNotes()
+                ? decryptInternalNotes(welfareCase.getInternalNotes(), institutionId) : "",
+            welfareCase.getResolutionNote(), welfareCase.getAssignedStaffId(), assignedName,
+            welfareCase.getCreatedAt(), welfareCase.getUpdatedAt(),
+            welfareCase.getEscalationCount(), welfareCase.getLastEscalatedAt());
     }
 
     private WelfareDtos.StudentCaseResponse studentCaseResponse(WelfareCase welfareCase) {
         return new WelfareDtos.StudentCaseResponse(welfareCase.getId(), welfareCase.getReference(),
             welfareCase.getTitle(), welfareCase.getCategory(), welfareCase.getPriority(), welfareCase.getStatus(),
-            welfareCase.getStudentDescription(),
+            decryptInternalNotes(welfareCase.getStudentDescription(), welfareCase.getInstitutionId()),
             welfareCase.getCreatedAt(), welfareCase.getUpdatedAt());
     }
 
@@ -522,6 +580,57 @@ public class WelfareService {
 
     private void requireAuthority(String authority) {
         if (!hasAuthority(authority)) throw new AccessDeniedException("Welfare management permission is required");
+    }
+
+    private boolean canReadSensitiveNotes() {
+        return hasAuthority("welfare:sensitive:read") || hasAuthority("welfare:manage");
+    }
+
+    private String encryptInternalNotes(String value, UUID institutionId) {
+        String notes = clean(value);
+        if (notes.isEmpty()) return "";
+        if (welfareEncryptionKey == null || welfareEncryptionKey.length() < 32) {
+            throw new IllegalStateException("TIMS_WELFARE_ENCRYPTION_KEY must be at least 32 characters to store confidential welfare notes");
+        }
+        try {
+            byte[] iv = new byte[12];
+            SECURE_RANDOM.nextBytes(iv);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, welfareKey(), new GCMParameterSpec(128, iv));
+            cipher.updateAAD(institutionId.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] encrypted = cipher.doFinal(notes.getBytes(StandardCharsets.UTF_8));
+            ByteBuffer payload = ByteBuffer.allocate(iv.length + encrypted.length).put(iv).put(encrypted);
+            return ENCRYPTED_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(payload.array());
+        } catch (Exception ex) {
+            throw new IllegalStateException("Could not encrypt welfare notes", ex);
+        }
+    }
+
+    private String decryptInternalNotes(String value, UUID institutionId) {
+        if (value == null || value.isEmpty() || !value.startsWith(ENCRYPTED_PREFIX)) return clean(value);
+        if (welfareEncryptionKey == null || welfareEncryptionKey.length() < 32) {
+            throw new IllegalStateException("TIMS_WELFARE_ENCRYPTION_KEY must be at least 32 characters to read confidential welfare notes");
+        }
+        try {
+            byte[] payload = Base64.getUrlDecoder().decode(value.substring(ENCRYPTED_PREFIX.length()));
+            ByteBuffer buffer = ByteBuffer.wrap(payload);
+            byte[] iv = new byte[12];
+            buffer.get(iv);
+            byte[] encrypted = new byte[buffer.remaining()];
+            buffer.get(encrypted);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, welfareKey(), new GCMParameterSpec(128, iv));
+            cipher.updateAAD(institutionId.toString().getBytes(StandardCharsets.UTF_8));
+            return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Could not decrypt welfare notes; verify the encryption key", ex);
+        }
+    }
+
+    private SecretKeySpec welfareKey() throws Exception {
+        byte[] key = MessageDigest.getInstance("SHA-256")
+            .digest(welfareEncryptionKey.getBytes(StandardCharsets.UTF_8));
+        return new SecretKeySpec(key, "AES");
     }
 
     private boolean hasAuthority(String authority) {

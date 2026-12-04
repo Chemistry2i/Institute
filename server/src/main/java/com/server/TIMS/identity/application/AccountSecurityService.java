@@ -9,6 +9,8 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.AuthActionTokenRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.identity.repository.MfaRecoveryCodeRepository;
+import com.server.TIMS.identity.domain.MfaRecoveryCode;
 import com.server.TIMS.security.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,11 +55,13 @@ public class AccountSecurityService {
     private final PasswordEncoder passwordEncoder;
     private final ObjectProvider<JavaMailSender> mailSender;
     private final AuditService auditService;
+    private final MfaRecoveryCodeRepository recoveryCodes;
     private final String frontendBaseUrl;
     private final String mailFrom;
 
     public AccountSecurityService(UserAccountRepository users, RoleRepository roles, AuthActionTokenRepository tokens,
                                   PasswordEncoder passwordEncoder, ObjectProvider<JavaMailSender> mailSender, AuditService auditService,
+                                  MfaRecoveryCodeRepository recoveryCodes,
                                   @Value("${app.auth.frontend-base-url:http://localhost:3000}") String frontendBaseUrl,
                                   @Value("${app.mail.from:no-reply@tims.local}") String mailFrom) {
         this.users = users;
@@ -66,6 +70,7 @@ public class AccountSecurityService {
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
         this.auditService = auditService;
+        this.recoveryCodes = recoveryCodes;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
         this.mailFrom = mailFrom;
     }
@@ -183,6 +188,7 @@ public class AccountSecurityService {
             case "EMAIL" -> user.isMfaEmailEnabled() && challenge.getCodeHash() != null
                 && matchesHash(code, challenge.getCodeHash());
             case "TOTP" -> user.isMfaTotpEnabled() && verifyTotp(user.getTotpSecret(), code, Instant.now());
+            case "RECOVERY" -> user.isMfaEnabled() && consumeRecoveryCode(user, code);
             default -> false;
         };
         if (!valid) {
@@ -226,6 +232,37 @@ public class AccountSecurityService {
         UserAccount user = userByEmail(email);
         user.setMfaTotpEnabled(false);
         auditService.record(user.getId(), "MFA_TOTP_DISABLE", "USER_ACCOUNT", user.getId().toString(), "Authenticator app disabled");
+    }
+
+    @Transactional
+    public java.util.List<String> regenerateRecoveryCodes(String email) {
+        UserAccount user = userByEmail(email);
+        if (!user.isMfaTotpEnabled()) {
+            throw new IllegalArgumentException("Enable authenticator-app MFA before generating recovery codes");
+        }
+        UUID institutionId = TenantContext.requireInstitutionId();
+        recoveryCodes.deleteAllByInstitutionIdAndUserId(institutionId, user.getId());
+        java.util.List<String> rawCodes = new java.util.ArrayList<>();
+        for (int index = 0; index < 10; index++) {
+            String code = UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase(Locale.ROOT);
+            MfaRecoveryCode recoveryCode = new MfaRecoveryCode(user.getId(), hash(code));
+            recoveryCode.assignInstitutionId(institutionId);
+            recoveryCodes.save(recoveryCode);
+            rawCodes.add(code);
+        }
+        auditService.record(user.getId(), "MFA_RECOVERY_CODES_GENERATED", "USER_ACCOUNT",
+            user.getId().toString(), "Authenticator recovery codes regenerated");
+        return java.util.List.copyOf(rawCodes);
+    }
+
+    private boolean consumeRecoveryCode(UserAccount user, String code) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (code == null) return false;
+        var stored = recoveryCodes.findByInstitutionIdAndUserIdAndCodeHashAndUsedAtIsNull(
+            institutionId, user.getId(), hash(code.trim().toUpperCase(Locale.ROOT)));
+        if (stored.isEmpty()) return false;
+        stored.get().consume();
+        return true;
     }
 
     @Transactional

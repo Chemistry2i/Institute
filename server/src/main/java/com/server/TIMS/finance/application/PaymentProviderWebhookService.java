@@ -8,6 +8,8 @@ import com.server.TIMS.finance.domain.PaymentProviderEventStatus;
 import com.server.TIMS.finance.repository.PaymentProviderEventRepository;
 import com.server.TIMS.security.TenantContext;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
@@ -45,10 +47,12 @@ public class PaymentProviderWebhookService {
         String normalizedProvider = normalizeProvider(provider);
         String secret = configuration.secret(normalizedProvider);
         if (secret == null || secret.isBlank()) {
-            throw new IllegalArgumentException("Payment provider webhook secret is not configured");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Payment provider webhook secret is not configured");
         }
         if (!validSignature(secret, signature, body)) {
-            throw new IllegalArgumentException("Payment provider webhook signature is invalid");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Payment provider webhook signature is invalid");
         }
 
         final JsonNode payload;

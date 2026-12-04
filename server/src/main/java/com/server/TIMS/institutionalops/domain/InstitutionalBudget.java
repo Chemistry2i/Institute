@@ -58,6 +58,29 @@ public class InstitutionalBudget extends InstitutionScopedEntity {
         if (spentAmount != null) this.spentAmount = spentAmount;
     }
 
+    public BigDecimal availableAmount() {
+        return allocatedAmount.subtract(committedAmount).subtract(spentAmount);
+    }
+
+    public void reserve(BigDecimal amount) {
+        if (amount.signum() <= 0 || availableAmount().compareTo(amount) < 0) {
+            throw new IllegalArgumentException("The budget has insufficient available balance");
+        }
+        committedAmount = committedAmount.add(amount);
+    }
+
+    public void settleEncumbrance(BigDecimal reservedAmount, BigDecimal actualAmount) {
+        if (reservedAmount.signum() < 0 || committedAmount.compareTo(reservedAmount) < 0) {
+            throw new IllegalStateException("The committed budget balance is inconsistent");
+        }
+        BigDecimal additional = actualAmount.subtract(reservedAmount).max(BigDecimal.ZERO);
+        if (availableAmount().compareTo(additional) < 0) {
+            throw new IllegalArgumentException("The purchase order exceeds the remaining budget");
+        }
+        committedAmount = committedAmount.subtract(reservedAmount);
+        spentAmount = spentAmount.add(actualAmount);
+    }
+
     public String getAcademicYear() { return academicYear; }
     public String getUnitOrDepartment() { return unitOrDepartment; }
     public String getCategory() { return category; }

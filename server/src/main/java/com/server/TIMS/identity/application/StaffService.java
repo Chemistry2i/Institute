@@ -18,6 +18,8 @@ import com.server.TIMS.identity.repository.StaffStatusHistoryRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
+import com.server.TIMS.student.domain.PersonIdentity;
+import com.server.TIMS.student.repository.PersonIdentityRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -77,6 +79,12 @@ public class StaffService {
     }
 
     private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+    private PersonIdentityRepository personIdentities;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPersonIdentityRepository(PersonIdentityRepository personIdentities) {
+        this.personIdentities = personIdentities;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
@@ -143,6 +151,16 @@ public class StaffService {
             request.startDate(), clean(request.phone()));
         profile.assignAcademicUnit(primaryUnit == null ? null : primaryUnit.getId(),
             primaryUnit == null ? clean(request.department()) : primaryUnit.getName());
+        if (personIdentities != null) {
+            PersonIdentity person = personIdentities.findFirstByInstitutionIdAndEmailIgnoreCaseOrderByCreatedAtAsc(
+                institutionId, email).orElseGet(() -> {
+                    PersonIdentity created = new PersonIdentity(UUID.randomUUID(), request.firstName().trim(),
+                        null, request.lastName().trim(), email);
+                    created.assignInstitutionId(institutionId);
+                    return personIdentities.save(created);
+                });
+            profile.linkPerson(person.getPersonId());
+        }
         profile.assignInstitutionId(institutionId);
         profiles.save(profile);
         recordHistory(profile, null, StaffEmploymentStatus.ACTIVE, "Staff account created", actorId, institutionId);

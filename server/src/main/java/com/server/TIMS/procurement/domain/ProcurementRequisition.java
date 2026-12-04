@@ -39,6 +39,10 @@ public class ProcurementRequisition extends InstitutionScopedEntity {
     private String decisionNote = "";
 
     @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "budget_id", length = 36)
+    private UUID budgetId;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "decided_by", length = 36)
     private UUID decidedBy;
 
@@ -87,6 +91,10 @@ public class ProcurementRequisition extends InstitutionScopedEntity {
         status = Status.ORDERED;
     }
 
+    public void assignBudget(UUID budgetId) {
+        this.budgetId = budgetId;
+    }
+
     public String getRequisitionNumber() { return requisitionNumber; }
     public UUID getDepartmentId() { return departmentId; }
     public UUID getRequestedBy() { return requestedBy; }
@@ -94,6 +102,7 @@ public class ProcurementRequisition extends InstitutionScopedEntity {
     public LocalDate getNeededBy() { return neededBy; }
     public String getDecisionNote() { return decisionNote; }
     public UUID getDecidedBy() { return decidedBy; }
+    public UUID getBudgetId() { return budgetId; }
     public Instant getDecidedAt() { return decidedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Status getStatus() { return status; }

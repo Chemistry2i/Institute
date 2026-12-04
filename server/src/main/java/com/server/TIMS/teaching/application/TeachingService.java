@@ -8,6 +8,8 @@ import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.teaching.api.TeachingDtos;
 import com.server.TIMS.teaching.domain.*;
 import com.server.TIMS.teaching.repository.*;
+import com.server.TIMS.registration.domain.RegistrationStatus;
+import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantUserDetails;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -27,13 +29,16 @@ public class TeachingService {
     private final ProgrammeRepository programmes;
     private final AuditService audit;
     private final TeachingStaffAuthorization staffAuthorization;
+    private final CourseRegistrationRepository registrations;
 
     public TeachingService(RoomRepository rooms,CourseOfferingRepository offerings,TeachingSessionRepository sessions,
                            AttendanceRecordRepository attendance,AttendanceCorrectionRepository corrections,
                            CourseUnitRepository courses,AcademicPeriodRepository periods,ProgrammeRepository programmes,
-                           AuditService audit, TeachingStaffAuthorization staffAuthorization){
+                           AuditService audit, TeachingStaffAuthorization staffAuthorization,
+                           CourseRegistrationRepository registrations){
         this.rooms=rooms;this.offerings=offerings;this.sessions=sessions;this.attendance=attendance;this.corrections=corrections;
-        this.courses=courses;this.periods=periods;this.programmes=programmes;this.audit=audit;this.staffAuthorization=staffAuthorization;
+        this.courses=courses;this.periods=periods;this.programmes=programmes;this.audit=audit;
+        this.staffAuthorization=staffAuthorization;this.registrations=registrations;
     }
 
     @Transactional(readOnly=true)
@@ -67,19 +72,84 @@ public class TeachingService {
         if(!request.endsAt().isAfter(request.startsAt()))throw new IllegalArgumentException("Session end time must be after start time");
         Room room=rooms.findByIdAndInstitutionId(request.roomId(),institution).filter(Room::isActive).orElseThrow(()->new IllegalArgumentException("Room not found or inactive"));
         CourseOffering offering=offerings.findByIdAndInstitutionId(request.offeringId(),institution).filter(CourseOffering::isActive).orElseThrow(()->new IllegalArgumentException("Course offering not found or inactive"));
-        if(request.lecturerId()!=null)staffAuthorization.requireActiveStaffRole(request.lecturerId(),institution,"LECTURER");
+        var period = periods.findByIdAndInstitutionId(offering.getAcademicPeriodId(), institution)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        if (request.sessionDate().isBefore(period.getStartsOn()) || request.sessionDate().isAfter(period.getEndsOn())) {
+            throw new IllegalArgumentException("Teaching session must be scheduled within its academic period");
+        }
+        if (room.getCapacity() < offering.getCapacity()) {
+            throw new IllegalArgumentException("Room capacity is below the course offering capacity");
+        }
+        UUID lecturerId = request.lecturerId() == null ? offering.getAssignedStaffId() : request.lecturerId();
+        if(lecturerId!=null)staffAuthorization.requireActiveStaffRole(lecturerId,institution,"LECTURER");
         for(TeachingSession existing:sessions.findAllByInstitutionIdAndSessionDate(institution,request.sessionDate())){
             if(existing.getStatus()==TeachingSessionStatus.CANCELLED)continue;
             boolean overlap=request.startsAt().isBefore(existing.getEndsAt())&&request.endsAt().isAfter(existing.getStartsAt());
             if(!overlap)continue;
             if(existing.getRoomId().equals(request.roomId()))throw new IllegalArgumentException("Room conflict: the room is already scheduled");
-            if(request.lecturerId()!=null&&request.lecturerId().equals(existing.getLecturerId()))throw new IllegalArgumentException("Lecturer conflict: the lecturer is already scheduled");
+            if(lecturerId!=null&&lecturerId.equals(existing.getLecturerId()))throw new IllegalArgumentException("Lecturer conflict: the lecturer is already scheduled");
             CourseOffering existingOffering=offerings.findByIdAndInstitutionId(existing.getOfferingId(),institution).orElse(null);
             if(existingOffering!=null&&Objects.equals(existingOffering.getCohort(),offering.getCohort())&&
                 Objects.equals(existingOffering.getProgrammeId(),offering.getProgrammeId()))throw new IllegalArgumentException("Cohort conflict: the cohort is already scheduled");
         }
-        TeachingSession row=new TeachingSession(request.offeringId(),room.getId(),request.lecturerId(),request.sessionDate(),request.startsAt(),request.endsAt(),request.sessionType());
+        TeachingSession row=new TeachingSession(request.offeringId(),room.getId(),lecturerId,request.sessionDate(),request.startsAt(),request.endsAt(),request.sessionType());
         row.assignInstitutionId(institution);sessions.save(row);audit.record(null,"CREATE","TEACHING_SESSION",row.getId().toString(),"Teaching session scheduled");return session(row);
+    }
+
+    @Transactional(readOnly=true)
+    public List<TeachingDtos.LecturerWorkloadResponse> lecturerWorkload(UUID periodId) {
+        UUID institution = TenantContext.requireInstitutionId();
+        var period = periods.findByIdAndInstitutionId(periodId, institution)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        List<UUID> offeringIds = offerings.findAllByInstitutionIdAndAcademicPeriodId(institution, periodId).stream()
+            .map(CourseOffering::getId).toList();
+        Set<UUID> scopedIds = new HashSet<>(offeringIds);
+        Map<UUID, Long> minutesByLecturer = new HashMap<>();
+        for (TeachingSession session : sessions.findAllByInstitutionId(institution)) {
+            if (session.getStatus() == TeachingSessionStatus.CANCELLED || session.getLecturerId() == null
+                || !scopedIds.contains(session.getOfferingId())
+                || session.getSessionDate().isBefore(period.getStartsOn())
+                || session.getSessionDate().isAfter(period.getEndsOn())) continue;
+            long minutes = java.time.Duration.between(session.getStartsAt(), session.getEndsAt()).toMinutes();
+            minutesByLecturer.merge(session.getLecturerId(), minutes, Long::sum);
+        }
+        return minutesByLecturer.entrySet().stream().sorted(Map.Entry.comparingByKey())
+            .map(row -> new TeachingDtos.LecturerWorkloadResponse(row.getKey(), row.getValue() / 60.0,
+                null, "CONTRACTUAL_PLAN_UNAVAILABLE")).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<TeachingDtos.RoomUtilizationResponse> roomUtilization(UUID periodId) {
+        UUID institution = TenantContext.requireInstitutionId();
+        var period = periods.findByIdAndInstitutionId(periodId, institution)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        List<CourseOffering> periodOfferings = offerings.findAllByInstitutionIdAndAcademicPeriodId(institution, periodId);
+        Map<UUID, CourseOffering> byId = new HashMap<>();
+        periodOfferings.forEach(row -> byId.put(row.getId(), row));
+        Map<UUID, long[]> totals = new HashMap<>();
+        for (TeachingSession session : sessions.findAllByInstitutionId(institution)) {
+            if (session.getStatus() == TeachingSessionStatus.CANCELLED
+                || session.getSessionDate().isBefore(period.getStartsOn())
+                || session.getSessionDate().isAfter(period.getEndsOn())
+                || !byId.containsKey(session.getOfferingId())) continue;
+            Room room = rooms.findByIdAndInstitutionId(session.getRoomId(), institution).orElse(null);
+            if (room == null) continue;
+            long enrolled = registrations.countByInstitutionIdAndOfferingIdAndStatus(
+                institution, session.getOfferingId(), RegistrationStatus.REGISTERED);
+            long[] row = totals.computeIfAbsent(room.getId(), ignored -> new long[3]);
+            row[0]++;
+            row[1] += Math.min(room.getCapacity(), byId.get(session.getOfferingId()).getCapacity());
+            row[2] += Math.min(enrolled, room.getCapacity());
+        }
+        rooms.findAllByInstitutionId(institution).stream().filter(Room::isActive)
+            .forEach(room -> totals.putIfAbsent(room.getId(), new long[3]));
+        return totals.entrySet().stream().map(entry -> {
+            Room room = rooms.findByIdAndInstitutionId(entry.getKey(), institution).orElseThrow();
+            long[] values = entry.getValue();
+            double utilization = values[1] == 0 ? 0 : values[2] * 100.0 / values[1];
+            return new TeachingDtos.RoomUtilizationResponse(room.getId(), room.getCode(), room.getCapacity(),
+                values[0], values[1], values[2], utilization);
+        }).toList();
     }
     @Transactional
     public TeachingDtos.AttendanceResponse recordAttendance(UUID sessionId,TeachingDtos.AttendanceRequest request){

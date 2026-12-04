@@ -68,6 +68,12 @@ public class WelfareController {
         return service.changeCaseStatus(caseId, request);
     }
 
+    @PostMapping("/cases/{caseId}/escalate")
+    @PreAuthorize("hasAuthority('welfare:manage')")
+    public WelfareDtos.CaseResponse escalateCase(@PathVariable UUID caseId) {
+        return service.escalateCase(caseId);
+    }
+
     @GetMapping("/appointments")
     @PreAuthorize("hasAnyAuthority('welfare:read','welfare:assigned:read','welfare:manage')")
     public List<WelfareDtos.AppointmentResponse> appointments() {

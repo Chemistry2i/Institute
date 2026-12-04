@@ -30,12 +30,13 @@ public final class AuthDtos {
     public record ForgotPasswordResponse(String message) {}
     public record MfaEmailRequest(@NotBlank String challengeToken) {}
     public record MfaVerifyRequest(@NotBlank String challengeToken, @NotBlank String method,
-                                   @NotBlank @Pattern(regexp = "\\d{6}") String code) {}
+                                   @NotBlank @Pattern(regexp = "(\\d{6}|[A-Za-z0-9-]{8,32})") String code) {}
     public record MfaCodeRequest(@NotBlank @Pattern(regexp = "\\d{6}") String code) {}
     public record MfaEmailSetupRequest(@NotBlank String challengeToken,
                                        @NotBlank @Pattern(regexp = "\\d{6}") String code) {}
     public record MfaEmailSetupResponse(String challengeToken) {}
     public record MfaStatusResponse(boolean emailVerified, boolean emailMfaEnabled, boolean totpMfaEnabled) {}
     public record TotpSetupResponse(String secret, String otpauthUri) {}
+    public record RecoveryCodesResponse(java.util.List<String> codes) {}
     public record InviteResponse(String message) {}
 }

@@ -121,6 +121,62 @@ public class FinanceService {
         return invoice(invoice,tenant);
     }
 
+    @Transactional
+    public List<FinanceDtos.InvoiceResponse> billSemesterRegistration(UUID studentId, UUID academicPeriodId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        var student = students.findByIdAndInstitutionIdForUpdate(studentId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        var period = periods.findByIdAndInstitutionId(academicPeriodId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        List<FeeSchedule> applicableSchedules = feeSchedules.findAllByInstitutionId(tenant).stream()
+            .filter(FeeSchedule::isActive)
+            .filter(row -> row.getAcademicPeriodId().equals(academicPeriodId))
+            .filter(row -> row.getProgrammeId() == null || row.getProgrammeId().equals(student.getProgrammeId()))
+            .toList();
+        List<FinanceDtos.InvoiceResponse> posted = new java.util.ArrayList<>();
+        for (FeeSchedule schedule : applicableSchedules) {
+            String invoiceNumber = "SEM-" + schedule.getId().toString().replace("-", "").substring(0, 8)
+                + "-" + studentId.toString().replace("-", "").substring(0, 8)
+                + "-" + academicPeriodId.toString().replace("-", "").substring(0, 8);
+            Invoice existing = invoices.findByInstitutionIdAndInvoiceNumberIgnoreCase(tenant, invoiceNumber)
+                .orElse(null);
+            if (existing != null) {
+                if (!existing.getStudentId().equals(studentId)
+                    || !existing.getAcademicPeriodId().equals(academicPeriodId)
+                    || !existing.getCurrency().equals(schedule.getCurrency())) {
+                    throw new IllegalStateException("Automated semester invoice identity conflicts with existing data");
+                }
+                if (existing.getStatus() == InvoiceStatus.POSTED) continue;
+                existing.post();
+                postLedger(studentId, existing.getCurrency(), existing.getTotalAmount(), LedgerEntryType.DEBIT,
+                    "INVOICE", existing.getId(), "Semester fee invoice " + invoiceNumber);
+                posted.add(invoice(existing, tenant));
+                continue;
+            }
+            List<FeeScheduleItem> items = feeItems.findAllByInstitutionIdAndFeeScheduleId(tenant, schedule.getId());
+            if (items.isEmpty()) continue;
+            BigDecimal total = items.stream().map(FeeScheduleItem::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+            Invoice invoice = new Invoice(invoiceNumber, studentId, academicPeriodId, schedule.getCurrency(),
+                money(total), period.getStartsOn());
+            invoice.assignInstitutionId(tenant);
+            invoices.save(invoice);
+            for (FeeScheduleItem item : items) {
+                InvoiceLine line = new InvoiceLine(invoice.getId(), item.getDescription(), BigDecimal.ONE,
+                    item.getAmount(), item.getAmount());
+                line.assignInstitutionId(tenant);
+                invoiceLines.save(line);
+            }
+            invoice.post();
+            postLedger(studentId, invoice.getCurrency(), invoice.getTotalAmount(), LedgerEntryType.DEBIT,
+                "INVOICE", invoice.getId(), "Semester fee invoice " + invoiceNumber);
+            audit.record(actorId(), "AUTO_BILL", "INVOICE", invoice.getId().toString(),
+                "Invoice generated from semester registration");
+            posted.add(invoice(invoice, tenant));
+        }
+        return posted;
+    }
+
     @Transactional(readOnly=true)
     public List<FinanceDtos.InvoiceResponse> invoices(UUID studentId){
         UUID tenant=TenantContext.requireInstitutionId();
@@ -339,6 +395,13 @@ public class FinanceService {
 
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
 
+    private GeneralLedgerService generalLedger;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setGeneralLedgerService(GeneralLedgerService generalLedger) {
+        this.generalLedger = generalLedger;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
         this.approvalEngine = approvalEngine;
@@ -470,7 +533,11 @@ public class FinanceService {
         if(ledger.existsByInstitutionIdAndSourceTypeAndSourceIdAndEntryType(tenant,sourceType,sourceId,type))
             throw new IllegalArgumentException("Ledger source has already been posted");
         LedgerEntry entry=new LedgerEntry(studentId,currency,money(amount),type,sourceType,sourceId,description);
-        entry.assignInstitutionId(tenant);ledger.save(entry);return entry;
+        entry.assignInstitutionId(tenant);ledger.save(entry);
+        if (generalLedger != null) {
+            generalLedger.post(tenant, currency, amount, type, sourceType, sourceId, description);
+        }
+        return entry;
     }
 
     @Transactional
@@ -489,9 +556,48 @@ public class FinanceService {
             "LIBRARY_FINE", fineChargeId, description);
         entry.assignInstitutionId(institutionId);
         ledger.save(entry);
+        if (generalLedger != null) {
+            generalLedger.post(institutionId, currency, amount, LedgerEntryType.DEBIT,
+                "LIBRARY_FINE", fineChargeId, description);
+        }
         audit.recordForInstitution(institutionId, null, "POST_FINE", "LIBRARY_FINE",
             fineChargeId.toString(), description);
     }
+
+    @Transactional(readOnly = true)
+    public FinanceDtos.GeneralLedgerReport generalLedgerReport(String reportType,
+                                                                java.time.LocalDate from,
+                                                                java.time.LocalDate to) {
+        if (generalLedger == null) throw new IllegalStateException("General ledger is not configured");
+        if (!List.of("TRIAL_BALANCE", "INCOME_STATEMENT", "BALANCE_SHEET").contains(reportType)) {
+            throw new IllegalArgumentException("Unsupported general ledger report");
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("Report start date must not be after end date");
+        }
+        return generalLedger.report(reportType, from, to);
+    }
+
+    @Transactional
+    public void postAccommodationDamage(UUID institutionId, UUID studentId, String currency,
+                                        BigDecimal amount, UUID damageChargeId, String description) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Accommodation damage charges must be positive");
+        }
+        students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Accommodation damage student not found"));
+        if (ledger.existsByInstitutionIdAndSourceTypeAndSourceIdAndEntryType(
+            institutionId, "ACCOMMODATION_DAMAGE", damageChargeId, LedgerEntryType.DEBIT)) {
+            return;
+        }
+        LedgerEntry entry = new LedgerEntry(studentId, currency, money(amount), LedgerEntryType.DEBIT,
+            "ACCOMMODATION_DAMAGE", damageChargeId, description);
+        entry.assignInstitutionId(institutionId);
+        ledger.save(entry);
+        audit.recordForInstitution(institutionId, null, "POST_DAMAGE_CHARGE", "ACCOMMODATION_DAMAGE",
+            damageChargeId.toString(), description);
+    }
+
     private BigDecimal outstanding(Invoice invoice,UUID tenant){
         BigDecimal allocated=allocations.findAllByInstitutionIdAndInvoiceId(tenant,invoice.getId()).stream().map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
         return money(invoice.getTotalAmount().subtract(allocated).max(BigDecimal.ZERO));

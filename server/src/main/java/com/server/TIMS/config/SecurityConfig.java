@@ -36,10 +36,10 @@ public class SecurityConfig {
                 .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
                 .contentSecurityPolicy(csp -> csp.policyDirectives(
                     "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"))
-                .permissionsPolicy(permissions -> permissions.policy(
-                    "camera=(), microphone=(), geolocation=(), payment=()"))
                 .referrerPolicy(referrer -> referrer.policy(
-                    ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                    ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                .permissionsPolicy(permissions -> permissions.policy(
+                    "camera=(), microphone=(), geolocation=(), payment=()")))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> {
                 auth.requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
@@ -47,6 +47,8 @@ public class SecurityConfig {
                     .requestMatchers("/actuator/health", "/admissions/catalog/**", "/admissions/portal/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/notifications/providers/africastalking/delivery-report").permitAll()
                     .requestMatchers(HttpMethod.POST, "/finance/payment-provider-webhooks/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/learning/webhooks/plagiarism/**").permitAll()
+                    .requestMatchers("/internship/supervisor/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll();
                 if (exposeOpenApi) {
                     auth.requestMatchers("/openapi/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();

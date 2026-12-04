@@ -98,6 +98,10 @@ public class ProcurementAsset extends InstitutionScopedEntity {
         this.status = status;
         if (status == Status.DISPOSED) this.assignedTo = null;
     }
+    public void assignCustodian(UUID accountId) {
+        if (status == Status.DISPOSED) throw new IllegalArgumentException("Disposed assets cannot be reassigned");
+        this.assignedTo = accountId;
+    }
     public String getAssetTag() { return assetTag; }
     public String getName() { return name; }
     public String getCategory() { return category; }

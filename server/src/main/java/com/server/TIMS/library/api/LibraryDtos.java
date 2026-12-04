@@ -21,13 +21,24 @@ public final class LibraryDtos {
                                    @NotBlank @Size(max = 160) String author,
                                    @Size(max = 20) String isbn,
                                    @Size(max = 160) String publisher,
+                                   @Size(max = 100) String edition,
                                    @Size(max = 120) String subject,
                                    @Min(1000) @Max(9999)
-                                   Integer publicationYear) {}
+                                   Integer publicationYear) {
+        public CatalogueRequest(String title, String author, String isbn, String publisher,
+                                String subject, Integer publicationYear) {
+            this(title, author, isbn, publisher, null, subject, publicationYear);
+        }
+    }
     public record CopyRequest(@NotBlank @Size(max = 50) String barcode,
                               @NotBlank @Size(max = 100) String location) {}
     public record CatalogueResponse(UUID id, String title, String author, String isbn, String publisher,
-                                    String subject, Integer publicationYear, long availableCopies) {}
+                                    String edition, String subject, Integer publicationYear, long availableCopies) {
+        public CatalogueResponse(UUID id, String title, String author, String isbn, String publisher,
+                                 String subject, Integer publicationYear, long availableCopies) {
+            this(id, title, author, isbn, publisher, null, subject, publicationYear, availableCopies);
+        }
+    }
     public record CopyResponse(UUID id, UUID catalogueItemId, String barcode, String location,
                                LibraryCopyStatus status) {}
     public record CheckoutRequest(@NotBlank @Size(max = 50) String barcode,

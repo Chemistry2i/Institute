@@ -27,6 +27,8 @@ public class StaffContract extends InstitutionScopedEntity {
     private LocalDate startsOn;
     @Column(name = "ends_on")
     private LocalDate endsOn;
+    @Column(name = "probation_ends_on")
+    private LocalDate probationEndsOn;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ContractStatus status = ContractStatus.ACTIVE;
@@ -56,9 +58,19 @@ public class StaffContract extends InstitutionScopedEntity {
     public String getReference() { return reference; }
     public LocalDate getStartsOn() { return startsOn; }
     public LocalDate getEndsOn() { return endsOn; }
+    public LocalDate getProbationEndsOn() { return probationEndsOn; }
     public ContractStatus getStatus() { return status; }
     public String getNotes() { return notes; }
     public UUID getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }
     public void close() { status = ContractStatus.CLOSED; }
+    public void setProbationEndsOn(LocalDate date) {
+        if (date != null && date.isBefore(startsOn)) {
+            throw new IllegalArgumentException("Probation cannot end before the contract starts");
+        }
+        if (date != null && endsOn != null && date.isAfter(endsOn)) {
+            throw new IllegalArgumentException("Probation cannot end after the contract expires");
+        }
+        probationEndsOn = date;
+    }
 }

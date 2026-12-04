@@ -81,4 +81,10 @@ public class SponsorRelationshipController {
     public SponsorRelationshipDtos.SponsorshipLedgerResponse sponsorshipLedger(@PathVariable UUID studentId) {
         return sponsorRelationships.sponsorshipLedgerForCurrentSponsor(studentId);
     }
+
+    @GetMapping("/sponsors/me/students/{studentId}/attendance-summary")
+    @PreAuthorize("hasAuthority('student:sponsor:self:read')")
+    public StudentAttendanceDtos.Summary attendanceSummary(@PathVariable UUID studentId) {
+        return sponsorRelationships.attendanceSummaryForCurrentSponsor(studentId);
+    }
 }

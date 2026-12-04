@@ -10,5 +10,7 @@ import java.util.UUID;
 public interface RegistrationPeriodRepository extends JpaRepository<RegistrationPeriod, UUID> {
     List<RegistrationPeriod> findByInstitutionIdOrderByOpensOnDesc(UUID institutionId);
     Optional<RegistrationPeriod> findFirstByInstitutionIdAndAcademicPeriodIdAndActiveTrue(UUID institutionId, UUID academicPeriodId);
+    Optional<RegistrationPeriod> findFirstByInstitutionIdAndAcademicPeriodId(
+        UUID institutionId, UUID academicPeriodId);
     Optional<RegistrationPeriod> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

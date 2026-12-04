@@ -15,4 +15,6 @@ public interface DocumentTemplateRepository extends JpaRepository<DocumentTempla
         UUID institutionId, String status);
     Optional<DocumentTemplate> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<DocumentTemplate> findFirstByInstitutionIdAndTemplateKeyOrderByVersionDesc(UUID institutionId, String templateKey);
+    Optional<DocumentTemplate> findFirstByInstitutionIdAndTemplateKeyAndStatusOrderByVersionDesc(
+        UUID institutionId, String templateKey, String status);
 }

@@ -9,4 +9,5 @@ import java.util.UUID;
 public interface PayrollRunRepository extends JpaRepository<PayrollRun, UUID> {
     List<PayrollRun> findByInstitutionIdOrderByPayDateDesc(UUID institutionId);
     Optional<PayrollRun> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    boolean existsByInstitutionIdAndPeriodLabel(UUID institutionId, String periodLabel);
 }

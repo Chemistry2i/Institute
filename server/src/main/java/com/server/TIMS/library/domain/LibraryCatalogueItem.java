@@ -20,6 +20,9 @@ public class LibraryCatalogueItem extends InstitutionScopedEntity {
     @Column(length = 160)
     private String publisher;
 
+    @Column(length = 100)
+    private String edition;
+
     @Column(length = 120)
     private String subject;
 
@@ -31,10 +34,16 @@ public class LibraryCatalogueItem extends InstitutionScopedEntity {
 
     public LibraryCatalogueItem(String title, String author, String isbn, String publisher,
                                 String subject, Integer publicationYear) {
+        this(title, author, isbn, publisher, null, subject, publicationYear);
+    }
+
+    public LibraryCatalogueItem(String title, String author, String isbn, String publisher,
+                                String edition, String subject, Integer publicationYear) {
         this.title = title;
         this.author = author;
         this.isbn = isbn;
         this.publisher = publisher;
+        this.edition = edition;
         this.subject = subject;
         this.publicationYear = publicationYear;
     }
@@ -43,6 +52,7 @@ public class LibraryCatalogueItem extends InstitutionScopedEntity {
     public String getAuthor() { return author; }
     public String getIsbn() { return isbn; }
     public String getPublisher() { return publisher; }
+    public String getEdition() { return edition; }
     public String getSubject() { return subject; }
     public Integer getPublicationYear() { return publicationYear; }
 }

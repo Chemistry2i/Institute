@@ -9,6 +9,8 @@ import com.server.TIMS.identity.domain.StaffProfile;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.institutionalops.domain.InstitutionalBudget;
+import com.server.TIMS.institutionalops.repository.InstitutionalBudgetRepository;
 import com.server.TIMS.institution.domain.Campus;
 import com.server.TIMS.institution.domain.Institution;
 import com.server.TIMS.institution.repository.CampusRepository;
@@ -18,6 +20,8 @@ import com.server.TIMS.procurement.domain.ProcurementAsset;
 import com.server.TIMS.procurement.domain.ProcurementInventoryItem;
 import com.server.TIMS.procurement.domain.ProcurementPurchaseOrder;
 import com.server.TIMS.procurement.domain.ProcurementPurchaseOrderLine;
+import com.server.TIMS.procurement.domain.ProcurementGoodsReceipt;
+import com.server.TIMS.procurement.domain.ProcurementGoodsReceiptLine;
 import com.server.TIMS.procurement.domain.ProcurementRequisition;
 import com.server.TIMS.procurement.domain.ProcurementRequisitionLine;
 import com.server.TIMS.procurement.domain.ProcurementStockMovement;
@@ -25,6 +29,8 @@ import com.server.TIMS.procurement.domain.ProcurementSupplier;
 import com.server.TIMS.procurement.repository.ProcurementAssetRepository;
 import com.server.TIMS.procurement.repository.ProcurementInventoryItemRepository;
 import com.server.TIMS.procurement.repository.ProcurementPurchaseOrderLineRepository;
+import com.server.TIMS.procurement.repository.ProcurementGoodsReceiptRepository;
+import com.server.TIMS.procurement.repository.ProcurementGoodsReceiptLineRepository;
 import com.server.TIMS.procurement.repository.ProcurementPurchaseOrderRepository;
 import com.server.TIMS.procurement.repository.ProcurementRequisitionLineRepository;
 import com.server.TIMS.procurement.repository.ProcurementRequisitionRepository;
@@ -58,12 +64,15 @@ public class ProcurementService {
     private final ProcurementInventoryItemRepository inventoryItems;
     private final ProcurementStockMovementRepository stockMovements;
     private final ProcurementAssetRepository assets;
+    private final ProcurementGoodsReceiptRepository goodsReceipts;
+    private final ProcurementGoodsReceiptLineRepository goodsReceiptLines;
     private final AcademicUnitRepository academicUnits;
     private final CampusRepository campuses;
     private final StaffProfileRepository staffProfiles;
     private final UserAccountRepository accounts;
     private final InstitutionRepository institutions;
     private final AuditService audit;
+    private final InstitutionalBudgetRepository budgets;
 
     public ProcurementService(ProcurementSupplierRepository suppliers,
                               ProcurementRequisitionRepository requisitions,
@@ -75,7 +84,9 @@ public class ProcurementService {
                               ProcurementAssetRepository assets, AcademicUnitRepository academicUnits,
                               CampusRepository campuses, StaffProfileRepository staffProfiles,
                               UserAccountRepository accounts, InstitutionRepository institutions,
-                              AuditService audit) {
+                              ProcurementGoodsReceiptRepository goodsReceipts,
+                              ProcurementGoodsReceiptLineRepository goodsReceiptLines, AuditService audit,
+                              InstitutionalBudgetRepository budgets) {
         this.suppliers = suppliers;
         this.requisitions = requisitions;
         this.requisitionLines = requisitionLines;
@@ -84,12 +95,15 @@ public class ProcurementService {
         this.inventoryItems = inventoryItems;
         this.stockMovements = stockMovements;
         this.assets = assets;
+        this.goodsReceipts = goodsReceipts;
+        this.goodsReceiptLines = goodsReceiptLines;
         this.academicUnits = academicUnits;
         this.campuses = campuses;
         this.staffProfiles = staffProfiles;
         this.accounts = accounts;
         this.institutions = institutions;
         this.audit = audit;
+        this.budgets = budgets;
     }
 
     @Transactional(readOnly = true)
@@ -259,6 +273,26 @@ public class ProcurementService {
         if (requisition.getRequestedBy().equals(actorId)) {
             throw new IllegalArgumentException("A requester cannot approve or reject their own requisition");
         }
+        if (request.approved()) {
+            UUID budgetId = request.budgetId();
+            if (budgetId == null) throw new IllegalArgumentException("An approved requisition must be encumbered against a budget");
+            InstitutionalBudget budget = budgets.findByIdAndInstitutionIdForUpdate(budgetId, institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Institutional budget not found"));
+            AcademicUnit department = academicUnits.findByIdAndInstitutionId(requisition.getDepartmentId(), institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Requisition department not found"));
+            if (!budget.getUnitOrDepartment().equalsIgnoreCase(department.getName())) {
+                throw new IllegalArgumentException("The selected budget is not allocated to the requisition department");
+            }
+            if (!"ACTIVE".equalsIgnoreCase(budget.getStatus()) && !"APPROVED".equalsIgnoreCase(budget.getStatus())) {
+                throw new IllegalArgumentException("The selected budget must be approved before it can be encumbered");
+            }
+            if (!budget.getCurrency().equalsIgnoreCase(currentInstitution(institutionId).getCurrency())) {
+                throw new IllegalArgumentException("Budget currency must match the institutional currency");
+            }
+            BigDecimal estimate = estimatedRequisitionCost(requisitionId, institutionId);
+            budget.reserve(estimate);
+            requisition.assignBudget(budgetId);
+        }
         requisition.decide(actorId, request.approved(), cleanOrEmpty(request.note()));
         audit.record(actorId, request.approved() ? "APPROVE" : "REJECT",
             "PROCUREMENT_REQUISITION", requisitionId.toString(),
@@ -267,7 +301,7 @@ public class ProcurementService {
             approvalEngine.recordExternalApproval(
                 "PROCUREMENT_REQUISITION", "Procurement Requisition Approval", "PROCUREMENT",
                 "PROCUREMENT_REQUISITION", requisitionId.toString(), null,
-                "Requisition " + requisition.getReference(),
+                "Requisition " + requisition.getRequisitionNumber(),
                 requisition.getRequestedBy(), actorId,
                 request.approved() ? "APPROVE" : "REJECT", cleanOrEmpty(request.note()));
         }
@@ -337,10 +371,24 @@ public class ProcurementService {
         BigDecimal orderTotal = rows.stream()
             .map(line -> line.getQuantity().multiply(line.getUnitCost()))
             .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (requisition.getBudgetId() == null) {
+            throw new IllegalArgumentException("The approved requisition has no budget encumbrance");
+        }
+        InstitutionalBudget budget = budgets.findByIdAndInstitutionIdForUpdate(
+            requisition.getBudgetId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Encumbered budget not found"));
+        BigDecimal reservedEstimate = estimatedRequisitionCost(requisitionId, institutionId);
+        budget.settleEncumbrance(reservedEstimate, orderTotal);
         audit.record(actorId, "CREATE", "PROCUREMENT_PURCHASE_ORDER", order.getId().toString(),
             "Purchase order " + orderNumber + " issued to " + supplier.getName() + " for "
                 + order.getCurrency() + " " + orderTotal);
         return purchaseOrderResponse(order, institutionId);
+    }
+
+    private BigDecimal estimatedRequisitionCost(UUID requisitionId, UUID institutionId) {
+        return requisitionLines.findAllByInstitutionIdAndRequisitionIdOrderByLineNumberAsc(institutionId, requisitionId)
+            .stream().map(line -> line.getQuantity().multiply(line.getEstimatedUnitCost()))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Transactional
@@ -356,6 +404,10 @@ public class ProcurementService {
         }
         List<ProcurementPurchaseOrderLine> lines =
             purchaseOrderLines.findAllByInstitutionIdAndPurchaseOrderIdOrderByLineNumberAsc(institutionId, orderId);
+        ProcurementGoodsReceipt goodsReceipt = new ProcurementGoodsReceipt(orderId, actorId);
+        goodsReceipt.assignInstitutionId(institutionId);
+        goodsReceipt = goodsReceipts.save(goodsReceipt);
+        List<ProcurementGoodsReceiptLine> receiptLines = new ArrayList<>();
         Map<UUID, ProcurementPurchaseOrderLine> lineById =
             lines.stream().collect(Collectors.toMap(ProcurementPurchaseOrderLine::getId, Function.identity()));
         Set<UUID> receivedLineIds = new HashSet<>();
@@ -366,6 +418,10 @@ public class ProcurementService {
             ProcurementPurchaseOrderLine line = lineById.get(receipt.orderLineId());
             if (line == null) throw new IllegalArgumentException("Purchase order line not found");
             line.receive(receipt.quantity());
+            ProcurementGoodsReceiptLine receiptLine = new ProcurementGoodsReceiptLine(
+                goodsReceipt.getId(), line.getId(), receipt.quantity());
+            receiptLine.assignInstitutionId(institutionId);
+            receiptLines.add(receiptLine);
             if (line.getInventoryItemId() != null) {
                 ProcurementInventoryItem item = inventoryItems.findByIdAndInstitutionIdForUpdate(
                     line.getInventoryItemId(), institutionId)
@@ -377,6 +433,7 @@ public class ProcurementService {
                 movement.assignInstitutionId(institutionId);
                 stockMovements.save(movement);
             }
+            goodsReceiptLines.saveAll(receiptLines);
         }
         boolean anyReceived = lines.stream().anyMatch(line -> line.getReceivedQuantity().signum() > 0);
         boolean allReceived = !lines.isEmpty() && lines.stream()
@@ -523,6 +580,9 @@ public class ProcurementService {
     @Transactional
     public ProcurementDtos.AssetResponse changeAssetStatus(UUID assetId, ProcurementDtos.AssetStatusRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        if (request.status() == ProcurementAsset.Status.DISPOSED) {
+            throw new IllegalArgumentException("Asset disposal must be approved through the disposal workflow");
+        }
         ProcurementAsset asset = assets.findByIdAndInstitutionIdForUpdate(assetId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Asset not found"));
         ProcurementAsset.Status previous = asset.getStatus();

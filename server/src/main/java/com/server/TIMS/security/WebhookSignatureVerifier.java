@@ -30,7 +30,9 @@ public class WebhookSignatureVerifier {
     }
 
     private void verifyHmac(String secret, String signatureHeader, String payload, String errorMessage) {
-        if (secret.isBlank()) return;
+        if (secret.isBlank()) {
+            throw new IllegalStateException("Webhook signature verification is not configured");
+        }
         if (signatureHeader == null || signatureHeader.isBlank()) {
             throw new SecurityException(errorMessage);
         }
@@ -40,6 +42,7 @@ public class WebhookSignatureVerifier {
             String expected = HexFormat.of().formatHex(
                 mac.doFinal((payload == null ? "" : payload).getBytes(StandardCharsets.UTF_8)));
             String provided = signatureHeader.trim().toLowerCase().replace("sha256=", "");
+            if (!provided.matches("[0-9a-f]{64}")) throw new SecurityException(errorMessage);
             if (!MessageDigest.isEqual(
                     expected.getBytes(StandardCharsets.UTF_8),
                     provided.getBytes(StandardCharsets.UTF_8))) {

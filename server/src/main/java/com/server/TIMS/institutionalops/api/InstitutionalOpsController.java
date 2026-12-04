@@ -1,6 +1,7 @@
 package com.server.TIMS.institutionalops.api;
 
 import com.server.TIMS.institutionalops.application.InstitutionalOpsService;
+import com.server.TIMS.institutionalops.application.PayrollCalculationService;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -12,9 +13,11 @@ import java.util.UUID;
 @RequestMapping("/institutional-ops")
 public class InstitutionalOpsController {
     private final InstitutionalOpsService service;
+    private final PayrollCalculationService payroll;
 
-    public InstitutionalOpsController(InstitutionalOpsService service) {
+    public InstitutionalOpsController(InstitutionalOpsService service, PayrollCalculationService payroll) {
         this.service = service;
+        this.payroll = payroll;
     }
 
     @GetMapping("/rules")
@@ -56,6 +59,19 @@ public class InstitutionalOpsController {
         return service.listPayrollRuns();
     }
 
+    @GetMapping("/payroll-profiles")
+    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    public List<InstitutionalOpsDtos.PayrollProfileResponse> payrollProfiles() {
+        return payroll.payrollProfiles();
+    }
+
+    @PutMapping("/payroll-profiles/{accountId}")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:manage', 'administration:manage')")
+    public InstitutionalOpsDtos.PayrollProfileResponse configurePayrollProfile(
+            @PathVariable UUID accountId, @Valid @RequestBody InstitutionalOpsDtos.PayrollProfileRequest request) {
+        return payroll.configurePayrollProfile(accountId, request);
+    }
+
     @PostMapping("/payroll-runs")
     @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:manage', 'administration:manage')")
     public InstitutionalOpsDtos.PayrollRunResponse createPayrollRun(
@@ -68,6 +84,14 @@ public class InstitutionalOpsController {
     public InstitutionalOpsDtos.PayrollRunResponse updatePayrollRunStatus(
             @PathVariable UUID id, @RequestParam String status) {
         return service.updatePayrollRunStatus(id, status);
+    }
+
+    @PostMapping("/payroll-runs/{runId}/calculate")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:manage', 'administration:manage')")
+    public List<InstitutionalOpsDtos.PayrollItemResponse> calculatePayroll(
+            @PathVariable UUID runId,
+            @Valid @RequestBody InstitutionalOpsDtos.PayrollCalculationRequest request) {
+        return payroll.calculate(runId, request);
     }
 
     @GetMapping("/payroll-runs/{runId}/items")

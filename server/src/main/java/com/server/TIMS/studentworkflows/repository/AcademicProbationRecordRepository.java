@@ -10,4 +10,5 @@ public interface AcademicProbationRecordRepository extends JpaRepository<Academi
     List<AcademicProbationRecord> findByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
     List<AcademicProbationRecord> findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(UUID institutionId, UUID studentId);
     Optional<AcademicProbationRecord> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    boolean existsByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId, UUID studentId, UUID academicPeriodId);
 }
