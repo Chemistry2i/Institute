@@ -159,16 +159,18 @@ The dashboard API and UI integrations are complete. Frontend and backend builds/
 
 ### 10. Reporting UI
 
-- [ ] Finance report totals and filters
-- [ ] Academic outcome reports
-- [ ] Registration reports
-- [ ] Attendance reports
-- [ ] Admission reports with period/programme filters
-- [ ] Staff and workload reports
-- [ ] Library and clearance reports
-- [ ] Shared tenant-safe CSV/XLSX/PDF export
-- [ ] Scheduled report definitions and delivery
-- [ ] Reconciliation to source totals
+- [x] Finance report totals and filters for academic period, currency, and date range
+- [x] Academic outcome status totals, pass/fail counts, and published grade distribution
+- [x] Registration counts by registration status, academic period, and programme
+- [x] Attendance counts by status, academic period, programme, and session date
+- [x] Admission stage totals with admission intake/period, programme, and date filters
+- [x] Staff employment totals and workload assignments/hours with period/date filters
+- [x] Library circulation and clearance totals with date filters
+- [x] Shared tenant-scoped CSV, XLSX, and PDF exports with report scope and generation metadata
+- [x] Tenant-scoped daily, weekly, and monthly report definitions with institution-timezone email delivery and filtered CSV/PDF attachments
+- [x] Compare grouped report counts to independently queried source counts and reconcile finance amount totals
+
+The Reports workspace now serves live domain aggregates behind report-specific permissions. Scheduled report creators are re-authorized before each delivery; failed deliveries retain an error and retry after five minutes. Frontend and backend builds/tests were not run per the standing instruction.
 
 ### 11. Dashboard chart and accessibility improvements
 

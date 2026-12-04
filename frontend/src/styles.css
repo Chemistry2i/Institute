@@ -1219,6 +1219,43 @@ button.settings-role-row { cursor: pointer; }
 .live-report-notice { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; padding: 13px 15px; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .live-report-notice svg { flex: 0 0 auto; color: var(--info); }
 @media (max-width: 760px) { .live-report-grid { grid-template-columns: 1fr; } }
+.reports-workspace { display: grid; gap: 14px; margin-bottom: 18px; min-width: 0; }
+.reports-builder-card, .reports-schedule-card { min-width: 0; padding: 18px; }
+.reports-builder-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin: 14px 0; }
+.reports-builder-toolbar > label, .reports-filter-form > label, .reports-schedule-form > label, .reports-schedule-fields > label { display: grid; gap: 6px; color: var(--ink); font-size: 10px; font-weight: 600; }
+.reports-builder-toolbar select, .reports-filter-form select, .reports-filter-form input, .reports-schedule-form input, .reports-schedule-form select { min-width: 0; min-height: 36px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--surface); font: inherit; }
+.reports-builder-toolbar > label { width: min(280px, 100%); }
+.reports-filter-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; padding: 13px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.reports-filter-form > label { flex: 1 1 150px; }
+.reports-filter-actions { display: flex; align-items: center; gap: 6px; }
+.reports-live-status { min-height: 20px; margin: 10px 0; color: var(--muted); font-size: 10px; }
+.reports-inline-error { color: var(--danger) !important; }
+.reports-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 13px 0; }
+.reports-data-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.reports-data-table { width: 100%; min-width: 440px; border-collapse: collapse; text-align: left; }
+.reports-data-table caption { padding: 10px 12px; color: var(--muted); font-size: 10px; text-align: left; }
+.reports-data-table th, .reports-data-table td { padding: 10px 12px; border-top: 1px solid var(--border); color: var(--ink); font-size: 10px; }
+.reports-data-table thead th { color: var(--muted); font-size: 9px; font-weight: 700; }
+.reports-data-table tbody th { font-weight: 600; text-transform: capitalize; }
+.reports-data-table td:not(:first-child), .reports-data-table thead th:not(:first-child), .reports-data-table tfoot td { text-align: right; }
+.reports-data-table tfoot { background: color-mix(in srgb, var(--primary) 5%, var(--surface)); font-weight: 700; }
+.reports-grade-distribution { display: grid; gap: 9px; margin: 14px 0; }
+.reports-grade-distribution h3 { margin: 0; color: var(--ink); font-size: 12px; }
+.reports-schedule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.reports-schedule-form { display: grid; gap: 9px; }
+.reports-schedule-form small { color: var(--muted); font-size: 9px; }
+.reports-schedule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.reports-schedule-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--border); }
+.reports-schedule-row > div { display: grid; min-width: 0; gap: 4px; }
+.reports-schedule-row strong { color: var(--ink); font-size: 10px; }
+.reports-schedule-row small { overflow-wrap: anywhere; color: var(--muted); font-size: 9px; }
+@media (max-width: 760px) {
+  .reports-builder-toolbar { align-items: stretch; flex-direction: column; }
+  .reports-builder-toolbar > label { width: 100%; }
+  .reports-builder-toolbar .toolbar-actions { justify-content: flex-start; flex-wrap: wrap; }
+  .reports-schedule-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) { .reports-schedule-fields { grid-template-columns: 1fr; } }
 .bulk-select-cell { width: 28px; min-width: 28px; padding-inline: 6px !important; text-align: center !important; }
 .bulk-select-cell input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
 .bulk-selection-toolbar { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; padding: 8px 11px; border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }

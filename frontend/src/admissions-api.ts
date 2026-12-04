@@ -753,6 +753,32 @@ export type ApiReportDashboardOptions = {
   institutionId:string; institutionName:string; institutionCode:string; defaultCurrency:string
   academicPeriods:Array<{id:string;label:string;active:boolean}>; currencies:string[]
 }
+export type ApiReportType =
+  | 'FINANCE' | 'ACADEMIC_OUTCOMES' | 'REGISTRATION' | 'ATTENDANCE'
+  | 'ADMISSIONS' | 'STAFF_WORKLOAD' | 'LIBRARY_CLEARANCE'
+export type ApiReportFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY'
+export type ApiReportFormat = 'CSV' | 'PDF'
+export type ApiReportFilter = {
+  academicPeriodId:string|null; programmeId:string|null; currency:string|null
+  intake:string|null; from:string|null; to:string|null
+}
+export type ApiReportData = {
+  type:ApiReportType; title:string; filters:ApiReportFilter; institutionName:string
+  currency:string; rows:Array<{label:string;count:number;amount:number|null}>
+  gradeDistribution:Array<{label:string;count:number;amount:number|null}>
+  sourceCount:number; reportedCount:number; amountTotal:number; sourceAmountTotal:number; ledgerBalance:number
+  passed:number; failed:number; reconciled:boolean; generatedAt:string
+}
+export type ApiReportOptions = {
+  institutionName:string; institutionTimezone:string; defaultCurrency:string
+  academicPeriods:Array<{id:string;label:string;active:boolean}>
+  currencies:string[]; programmes:Array<{id:string;code:string;name:string}>; admissionPeriods:string[]
+}
+export type ApiReportSchedule = {
+  id:string; reportType:ApiReportType; filters:ApiReportFilter; recipients:string[]
+  format:ApiReportFormat; frequency:ApiReportFrequency; nextRunAt:string; active:boolean
+  lastRunAt:string|null; lastError:string|null; createdAt:string
+}
 export type ApiSystemHealth = {
   status:string
   components?:Record<string, {status:string;details?:Record<string, unknown>}>
@@ -2403,6 +2429,31 @@ export const admissionsApi = {
     if (academicPeriodId) params.set('academicPeriodId', academicPeriodId)
     if (currency) params.set('currency', currency)
     return request<ApiInstitutionReport>(`/reports/institutional?${params}`)
+  },
+  reportOptions() {
+    return request<ApiReportOptions>('/reports/options')
+  },
+  reportData(type:ApiReportType, filters:ApiReportFilter) {
+    const params = new URLSearchParams({ type })
+    if (filters.academicPeriodId) params.set('academicPeriodId', filters.academicPeriodId)
+    if (filters.programmeId) params.set('programmeId', filters.programmeId)
+    if (filters.currency) params.set('currency', filters.currency)
+    if (filters.intake) params.set('intake', filters.intake)
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
+    return request<ApiReportData>(`/reports/data?${params}`)
+  },
+  reportSchedules() {
+    return request<ApiReportSchedule[]>('/reports/schedules')
+  },
+  createReportSchedule(payload:{
+    reportType:ApiReportType;filters:ApiReportFilter;recipients:string[]
+    frequency:ApiReportFrequency;format:ApiReportFormat;startsAt:string
+  }) {
+    return request<ApiReportSchedule>('/reports/schedules',{method:'POST',body:JSON.stringify(payload)})
+  },
+  cancelReportSchedule(id:string) {
+    return request<ApiReportSchedule>(`/reports/schedules/${encodeURIComponent(id)}`,{method:'DELETE'})
   },
   systemHealth() {
     return request<ApiSystemHealth>('/actuator/health')
