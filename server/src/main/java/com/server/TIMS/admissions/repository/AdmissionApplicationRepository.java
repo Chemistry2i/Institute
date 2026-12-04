@@ -65,6 +65,7 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                                      @Param("verifiedStatus") AdmissionDocumentStatus verifiedStatus, Pageable pageable);
 
     long countByInstitutionIdAndStage(UUID institutionId, AdmissionStage stage);
+    long countByInstitutionId(UUID institutionId);
     long countByInstitutionIdAndIntake(UUID institutionId, String intake);
     long countByInstitutionIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
         UUID institutionId, java.time.Instant start, java.time.Instant end);

@@ -2,6 +2,7 @@ package com.server.TIMS.student.repository;
 
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentStatus;
+import com.server.TIMS.registration.domain.RegistrationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,6 +19,10 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     interface StatusCountProjection {
         StudentStatus getStatus();
         long getTotal();
+    }
+    interface FacultyCountProjection {
+        String getFaculty();
+        long getStudents();
     }
 
     Optional<Student> findByStudentNumberIgnoreCaseAndInstitutionId(String studentNumber, UUID institutionId);
@@ -40,6 +45,26 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(
         UUID institutionId, java.util.Collection<UUID> ids, UUID programmeId);
     long countByInstitutionId(UUID institutionId);
+    @Query("""
+        select programme.faculty as faculty, count(distinct student.id) as students
+        from Student student, Programme programme
+        where student.institutionId = :institutionId
+          and programme.institutionId = :institutionId
+          and student.programmeId = programme.id
+          and (:academicPeriodId is null or exists (
+              select registration.id from CourseRegistration registration
+              where registration.institutionId = :institutionId
+                and registration.studentId = student.id
+                and registration.academicPeriodId = :academicPeriodId
+                and registration.status = :registeredStatus
+          ))
+        group by programme.faculty
+        order by programme.faculty
+        """)
+    List<FacultyCountProjection> facultyTotals(
+        @Param("institutionId") UUID institutionId,
+        @Param("academicPeriodId") UUID academicPeriodId,
+        @Param("registeredStatus") RegistrationStatus registeredStatus);
     @Query("""
         select student.status as status, count(student) as total
         from Student student

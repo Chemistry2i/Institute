@@ -4,7 +4,7 @@ import { useAppContext } from '../app-context'
 import { adminNavigationItems, navigationItems, type Permission, type RoleName } from '../data'
 import { Bell, BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiSystemHealth } from '../admissions-api'
+import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiReportDashboardOptions, type ApiSystemHealth } from '../admissions-api'
 
 type RoleWorkspaceConfig = {
   title: string
@@ -15,6 +15,7 @@ type RoleWorkspaceConfig = {
   queueMessage?: string
   actions: Array<{ label: string; href: string; permission: Permission; icon: LucideIcon }>
   actionsMessage?: string
+  updatedAt?: Date
 }
 
 const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
@@ -109,7 +110,7 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
   },
 }
 
-type DashboardLiveData = Pick<RoleWorkspaceConfig, 'metrics' | 'queue' | 'queueMessage'> & { error?: string }
+type DashboardLiveData = Pick<RoleWorkspaceConfig, 'metrics' | 'queue' | 'queueMessage' | 'updatedAt'> & { error?: string }
 
 function dashboardMetric(label: string, value: string | number, detail: string, icon: LucideIcon, tone: RoleWorkspaceConfig['metrics'][number]['tone']): RoleWorkspaceConfig['metrics'][number] {
   return { label, value: `${value}`, detail, icon, tone }
@@ -712,7 +713,18 @@ export function Dashboard() {
   const [institutionReportLoading, setInstitutionReportLoading] = useState(
     role === 'Super Administrator' && can('reports.view'),
   )
+  const [reportOptions, setReportOptions] = useState<ApiReportDashboardOptions | null>(null)
+  const [reportOptionsError, setReportOptionsError] = useState('')
+  const [reportOptionsLoading, setReportOptionsLoading] = useState(
+    role === 'Super Administrator' && can('reports.view'),
+  )
+  const [reportScope, setReportScope] = useState<'institution' | 'academic-period'>('institution')
+  const [selectedAcademicPeriodId, setSelectedAcademicPeriodId] = useState('')
+  const [selectedCurrency, setSelectedCurrency] = useState('')
+  const [reportRefreshFailed, setReportRefreshFailed] = useState(false)
+  const [dashboardAnnouncement, setDashboardAnnouncement] = useState('')
   const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null)
+  const [dashboardClock, setDashboardClock] = useState(Date.now())
   const [systemHealth, setSystemHealth] = useState<ApiSystemHealth | null>(null)
   const [systemHealthError, setSystemHealthError] = useState('')
   const [systemHealthLoading, setSystemHealthLoading] = useState(role === 'Super Administrator')
@@ -726,6 +738,11 @@ export function Dashboard() {
   const [roleDashboardLoading, setRoleDashboardLoading] = useState(Boolean(roleWorkspace))
 
   useEffect(() => {
+    const timer = window.setInterval(() => setDashboardClock(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
     let active = true
     if (role === 'Super Administrator') {
       setRoleDashboardLoading(false)
@@ -736,7 +753,8 @@ export function Dashboard() {
     void loadRoleDashboardData(role, can)
       .then((data) => {
         if (!active) return
-        setRoleDashboardData(data)
+        const updatedData = { ...data, updatedAt: new Date() }
+        setRoleDashboardData(updatedData)
         setRoleDashboardError(data.error ?? '')
       })
       .catch((error: unknown) => {
@@ -750,25 +768,65 @@ export function Dashboard() {
 
   useEffect(() => {
     if (role !== 'Super Administrator' || !can('reports.view')) {
+      setReportOptions(null)
+      setReportOptionsError('')
+      setReportOptionsLoading(false)
+      return
+    }
+    let active = true
+    setReportOptionsLoading(true)
+    setReportOptionsError('')
+    void admissionsApi.reportDashboardOptions()
+      .then((options) => {
+        if (!active) return
+        setReportOptions(options)
+        setSelectedCurrency((current) => current || options.defaultCurrency)
+        setSelectedAcademicPeriodId((current) => current ||
+          options.academicPeriods.find((period) => period.active)?.id ||
+          options.academicPeriods[0]?.id || '')
+      })
+      .catch((error: unknown) => {
+        if (active) setReportOptionsError(error instanceof Error ? error.message : 'Dashboard filter options could not be loaded.')
+      })
+      .finally(() => { if (active) setReportOptionsLoading(false) })
+    return () => { active = false }
+  }, [can, role])
+
+  useEffect(() => {
+    if (role !== 'Super Administrator' || !can('reports.view')) {
       setInstitutionReport(null)
       setInstitutionReportError('')
       setInstitutionReportLoading(false)
       setReportUpdatedAt(null)
+      setReportRefreshFailed(false)
       return
     }
+    if (reportOptionsLoading) return
     let active = true
     setInstitutionReportLoading(true)
     setInstitutionReportError('')
-    void admissionsApi.institutionalReport()
+    setDashboardAnnouncement('Refreshing dashboard report data.')
+    const academicPeriodId = reportScope === 'academic-period' ? selectedAcademicPeriodId || null : null
+    const currency = selectedCurrency || reportOptions?.defaultCurrency || ''
+    void admissionsApi.dashboardReport(academicPeriodId, currency)
       .then((report) => {
         if (!active) return
         setInstitutionReport(report)
-        setReportUpdatedAt(new Date())
+        const updatedAt = new Date()
+        setReportUpdatedAt(updatedAt)
+        setReportRefreshFailed(false)
+        setDashboardAnnouncement(`Dashboard report data updated at ${updatedAt.toLocaleTimeString()}.`)
       })
-      .catch((error) => { if (active) setInstitutionReportError(error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.') })
+      .catch((error: unknown) => {
+        if (!active) return
+        const message = error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.'
+        setInstitutionReportError(message)
+        setReportRefreshFailed(true)
+        setDashboardAnnouncement('Dashboard report refresh failed. Any previously loaded snapshot was retained.')
+      })
       .finally(() => { if (active) setInstitutionReportLoading(false) })
     return () => { active = false }
-  }, [can, refreshKey, role])
+  }, [can, refreshKey, role, reportOptionsLoading, reportOptions?.defaultCurrency, reportScope, selectedAcademicPeriodId, selectedCurrency])
 
   useEffect(() => {
     if (role !== 'Super Administrator') {
@@ -808,24 +866,37 @@ export function Dashboard() {
   }, [can, refreshKey])
 
   if (roleWorkspace) {
-    const liveConfig = { ...roleWorkspace, ...roleDashboardData }
+    const liveConfig = { ...roleWorkspace, ...roleDashboardData, error: roleDashboardError }
     return <>
       {roleDashboardError && <div className="dashboard-empty-state" role="alert">{roleDashboardError}</div>}
       <RoleDashboard role={role} config={liveConfig} loading={roleDashboardLoading}
         onRefresh={() => setRefreshKey((key) => key + 1)} />
     </>
   }
-  const totalStudents = institutionReport?.students ?? 0
-  const activeStudents = institutionReport?.activeStudents ?? 0
-  const registeredStudents = institutionReport?.registeredStudents ?? 0
+  const activePeriodId = reportOptions?.academicPeriods.find((period) => period.active)?.id
+  const reportPeriodId = reportScope === 'academic-period' ? selectedAcademicPeriodId || activePeriodId || null : null
+  const reportCurrency = selectedCurrency || reportOptions?.defaultCurrency || institutionReport?.currency || ''
+  const reportMatchesFilters = Boolean(institutionReport &&
+    institutionReport.academicPeriodId === reportPeriodId &&
+    institutionReport.currency === reportCurrency)
+  const currentReport = reportMatchesFilters ? institutionReport : null
+  const reportIsStale = Boolean(reportUpdatedAt &&
+    (reportRefreshFailed || dashboardClock - reportUpdatedAt.getTime() > 5 * 60 * 1000))
+  const totalStudents = currentReport?.students ?? 0
+  const activeStudents = currentReport?.activeStudents ?? 0
+  const registeredStudents = currentReport?.registeredStudents ?? 0
   const activeRate = totalStudents > 0 ? Math.min(100, Math.round(activeStudents / totalStudents * 100)) : 0
   const registrationRate = totalStudents > 0 ? Math.min(100, Math.round(registeredStudents / totalStudents * 100)) : 0
-  const studentChange = periodChange(institutionReport?.changes?.students)
-  const activeStudentChange = periodChange(institutionReport?.changes?.activeStudents)
-  const applicationChange = periodChange(institutionReport?.changes?.applications)
-  const registrationChange = periodChange(institutionReport?.changes?.registeredStudents)
-  const admissionStages = Object.entries(institutionReport?.admissionsByStage ?? {})
+  const studentChange = periodChange(currentReport?.changes?.students)
+  const activeStudentChange = periodChange(currentReport?.changes?.activeStudents)
+  const applicationChange = periodChange(currentReport?.changes?.applications)
+  const registrationChange = periodChange(currentReport?.changes?.registeredStudents)
+  const admissionStages = Object.entries(currentReport?.admissionsByStage ?? {})
     .sort((left, right) => right[1] - left[1])
+  const facultyMaximum = Math.max(1, ...(currentReport?.facultyTotals.map((item) => item.students) ?? []))
+  const trendMaximum = Math.max(1, ...(currentReport?.trends.flatMap((item) => [
+    item.newStudents, item.applications, item.registrations,
+  ]) ?? []))
   const quickLinks = [
     { label: 'Student records', href: '/students', permission: 'students.view' as const, icon: UsersRound },
     { label: 'Application pipeline', href: '/admissions/application-pipeline', permission: 'admissions.view' as const, icon: ClipboardList },
@@ -834,43 +905,136 @@ export function Dashboard() {
   ].filter((item) => can(item.permission))
   return <>
     <div className="dashboard-controls">
-      <div><strong>Live institution overview</strong><span>{reportUpdatedAt ? `Snapshot refreshed ${reportUpdatedAt.toLocaleTimeString()}` : 'Institution totals from authorized live reports.'}</span></div>
-      <Button type="button" variant="outline" size="sm" disabled={institutionReportLoading}
-        onClick={() => setRefreshKey((key) => key + 1)}><RefreshCw size={14} />Refresh data</Button>
+      <div className="dashboard-controls-heading"><strong>Live institution overview</strong>
+        <span>{reportOptions?.institutionName ?? 'Institution-scoped report'}</span>
+        <span className={reportIsStale ? 'dashboard-refresh-state dashboard-refresh-state-stale' : 'dashboard-refresh-state'}>
+          {reportIsStale ? 'Data may be stale' : reportUpdatedAt ? `Updated ${reportUpdatedAt.toLocaleString()}` : reportRefreshFailed ? 'No successful report snapshot' : 'Waiting for the first report snapshot'}
+        </span>
+      </div>
+      <div className="dashboard-filter-controls">
+        <label>Institution
+          <input value={reportOptions ? `${reportOptions.institutionName} (${reportOptions.institutionCode})` : 'Current institution'} readOnly aria-describedby="dashboard-institution-scope" />
+          <small id="dashboard-institution-scope" className="dashboard-scope-note">Tenant scope is enforced by your account.</small>
+        </label>
+        <label htmlFor="dashboard-report-scope">Report scope
+          <select id="dashboard-report-scope" value={reportScope} onChange={(event) => setReportScope(event.target.value as 'institution' | 'academic-period')}>
+            <option value="institution">All academic periods</option>
+            <option value="academic-period" disabled={!reportOptions?.academicPeriods.length}>Selected academic period</option>
+          </select>
+        </label>
+        <label htmlFor="dashboard-academic-period">Academic period
+          <select id="dashboard-academic-period" value={selectedAcademicPeriodId} disabled={reportScope !== 'academic-period' || !reportOptions?.academicPeriods.length}
+            onChange={(event) => setSelectedAcademicPeriodId(event.target.value)}>
+            {reportOptions?.academicPeriods.length
+              ? reportOptions.academicPeriods.map((period) => <option key={period.id} value={period.id}>{period.label}{period.active ? ' · Active' : ''}</option>)
+              : <option value="">No periods available</option>}
+          </select>
+        </label>
+        <label htmlFor="dashboard-currency">Currency
+          <select id="dashboard-currency" value={reportCurrency} disabled={!reportOptions?.currencies.length}
+            onChange={(event) => setSelectedCurrency(event.target.value)}>
+            {(reportOptions?.currencies ?? []).map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+          </select>
+        </label>
+        <Button type="button" variant="outline" size="sm" disabled={institutionReportLoading || reportOptionsLoading}
+          onClick={() => setRefreshKey((key) => key + 1)}><RefreshCw size={14} />Refresh data</Button>
+      </div>
     </div>
+    <div className="dashboard-sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {reportOptionsLoading ? 'Loading report filters.' : dashboardAnnouncement}
+    </div>
+    {reportOptionsError && <div className="dashboard-empty-state" role="alert">Report filters could not be loaded: {reportOptionsError}</div>}
     {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
     {institutionReportLoading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
       {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
     </section> : <section className="stats-grid">
-      <KpiCard label="Total students" value={institutionReport ? `${institutionReport.students.toLocaleString()}` : '—'} detail={`${institutionReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound}
+      <KpiCard label="Total students" value={currentReport ? `${currentReport.students.toLocaleString()}` : '—'} detail={`${currentReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound}
         change={studentChange?.value} changeDirection={studentChange?.direction} changeContext="new student records vs previous 30 days" />
-      <KpiCard label="Active students" value={institutionReport ? `${institutionReport.activeStudents.toLocaleString()}` : '—'} detail="Current active records" tone="teal" icon={ShieldCheck}
+      <KpiCard label="Active students" value={currentReport ? `${currentReport.activeStudents.toLocaleString()}` : '—'} detail="Current active records" tone="teal" icon={ShieldCheck}
         change={activeStudentChange?.value} changeDirection={activeStudentChange?.direction} changeContext="net active-status changes vs previous 30 days" />
-      <KpiCard label="Applications" value={institutionReport ? `${institutionReport.applications}` : '—'} detail="Current institution-wide records" tone="purple" icon={ClipboardList}
+      <KpiCard label="Applications" value={currentReport ? `${currentReport.applications}` : '—'} detail="Current institution-wide records" tone="purple" icon={ClipboardList}
         change={applicationChange?.value} changeDirection={applicationChange?.direction} changeContext="applications vs previous 30 days" />
-      <KpiCard label="Registered students" value={institutionReport ? `${institutionReport.registeredStudents.toLocaleString()}` : '—'} detail="With active course registrations" tone="amber" icon={GraduationCap}
-        change={registrationChange?.value} changeDirection={registrationChange?.direction} changeContext="course registration actions vs previous 30 days" />
+      <KpiCard label="Registered students" value={currentReport ? `${currentReport.registeredStudents.toLocaleString()}` : '—'} detail={reportScope === 'academic-period' ? 'With active registrations in the selected period' : 'With active course registrations in any period'} tone="amber" icon={GraduationCap}
+        change={registrationChange?.value} changeDirection={registrationChange?.direction} changeContext="institution-wide course registration actions vs previous 30 days" />
     </section>}
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card dashboard-snapshot-card">
         <div className="card-header"><div><h2>Student participation</h2><p>Active and registered records compared with total students</p></div><GraduationCap size={18} className="header-icon" /></div>
         {institutionReportLoading ? <div className="dashboard-progress-list" role="status" aria-label="Loading student participation" aria-busy="true">
           <Skeleton className="dashboard-progress-skeleton" /><Skeleton className="dashboard-progress-skeleton" />
-        </div> : institutionReport ? <div className="dashboard-progress-list">
+        </div> : currentReport ? <div className="dashboard-progress-list">
           <div className="dashboard-progress-item"><div><span>Active students</span><strong>{activeStudents.toLocaleString()} <small>({activeRate}%)</small></strong></div><div className="dashboard-progress-track" role="progressbar" aria-label="Active students as a share of all student records" aria-valuemin={0} aria-valuemax={100} aria-valuenow={activeRate}><span style={{ width: `${Math.min(activeRate, 100)}%` }} /></div></div>
           <div className="dashboard-progress-item"><div><span>Registered students</span><strong>{registeredStudents.toLocaleString()} <small>({registrationRate}%)</small></strong></div><div className="dashboard-progress-track dashboard-progress-track-teal" role="progressbar" aria-label="Registered students as a share of all student records" aria-valuemin={0} aria-valuemax={100} aria-valuenow={registrationRate}><span style={{ width: `${Math.min(registrationRate, 100)}%` }} /></div></div>
-        </div> : <EmptyNotice className="dashboard-empty-notice">Student participation metrics are unavailable until the live report loads.</EmptyNotice>}
+          <details className="dashboard-chart-data"><summary>View participation data table</summary>
+            <DashboardDataTable caption="Student participation totals" headers={['Measure', 'Students', 'Share of all records']} rows={[
+              ['Total students', totalStudents.toLocaleString(), '100%'],
+              ['Active students', activeStudents.toLocaleString(), `${activeRate}%`],
+              ['Registered students', registeredStudents.toLocaleString(), `${registrationRate}%`],
+            ]} />
+          </details>
+        </div> : <EmptyNotice className="dashboard-empty-notice">{institutionReportLoading ? 'Loading the live report snapshot.' : 'Student participation metrics are unavailable for the selected filters.'}</EmptyNotice>}
       </Card>
       <Card className="chart-card faculty-card dashboard-snapshot-card">
-        <div className="card-header"><div><h2>Institution snapshot</h2><p>Additional live totals from authorized report data</p></div><Database size={18} className="header-icon" /></div>
+        <div className="card-header"><div><h2>Students by faculty</h2><p>{reportScope === 'academic-period' ? 'Students registered in the selected academic period' : 'Current student records grouped by programme faculty'}</p></div><Database size={18} className="header-icon" /></div>
         {institutionReportLoading ? <div className="dashboard-data-metrics" role="status" aria-label="Loading institution snapshot" aria-busy="true">
           {Array.from({ length: 4 }, (_, index) => <Skeleton className="dashboard-data-metric-skeleton" key={index} />)}
-        </div> : institutionReport ? <div className="dashboard-data-metrics">
-          <div><span>Published results</span><strong>{institutionReport.publishedResults.toLocaleString()}</strong></div>
-          <div><span>Staff accounts</span><strong>{institutionReport.staff.toLocaleString()}</strong></div>
-          <div><span>Overdue library loans</span><strong>{institutionReport.overdueLoans.toLocaleString()}</strong></div>
-          <div><span>Notifications sent</span><strong>{institutionReport.sentNotifications.toLocaleString()}</strong></div>
-        </div> : <EmptyNotice className="dashboard-empty-notice">No institution report data is available.</EmptyNotice>}
+        </div> : currentReport ? <>
+          {currentReport.facultyTotals.length ? <div className="dashboard-faculty-chart" role="img" aria-label={`Student totals by faculty: ${currentReport.facultyTotals.map((item) => `${item.faculty}, ${item.students}`).join('; ')}`}>
+            {currentReport.facultyTotals.map((item) => <div className="dashboard-faculty-row" key={item.faculty}>
+              <span>{item.faculty}</span>
+              <span className="dashboard-faculty-track"><span style={{ width: `${(item.students / facultyMaximum) * 100}%` }} /></span>
+              <strong>{item.students.toLocaleString()}</strong>
+            </div>)}
+          </div> : <EmptyNotice className="dashboard-empty-notice">No student faculty totals are available for this scope.</EmptyNotice>}
+          <details className="dashboard-chart-data"><summary>View faculty totals as a table</summary>
+            <DashboardDataTable caption="Student counts by faculty" headers={['Faculty', 'Students']} rows={currentReport.facultyTotals.map((item) => [item.faculty, item.students.toLocaleString()])} />
+          </details>
+          <div className="dashboard-data-metrics dashboard-report-finance">
+            <div><span>Published results</span><strong>{currentReport.publishedResults.toLocaleString()}</strong></div>
+            <div><span>Staff accounts</span><strong>{currentReport.staff.toLocaleString()}</strong></div>
+            <div><span>Invoices ({currentReport.currency})</span><strong>{currentReport.invoices.toLocaleString()}</strong></div>
+            <div><span>Posted invoice total</span><strong>{formatReportCurrency(currentReport.invoicedAmount, currentReport.currency)}</strong></div>
+            <div><span>Ledger balance</span><strong>{formatReportCurrency(currentReport.ledgerBalance, currentReport.currency)}</strong></div>
+            <div><span>Overdue library loans</span><strong>{currentReport.overdueLoans.toLocaleString()}</strong></div>
+            <div><span>Notifications sent</span><strong>{currentReport.sentNotifications.toLocaleString()}</strong></div>
+          </div>
+        </> : <EmptyNotice className="dashboard-empty-notice">{institutionReportLoading ? 'Loading live faculty totals.' : 'Faculty totals are unavailable for the selected filters.'}</EmptyNotice>}
+      </Card>
+    </section>
+    <section className="dashboard-grid dashboard-grid-main dashboard-trend-section">
+      <Card className="chart-card dashboard-trend-card">
+        <div className="card-header"><div><h2>Institution activity trend</h2><p>Monthly records from live student, admissions, and audit data over the last 12 months</p></div><CalendarDaysIcon size={18} className="header-icon" /></div>
+        {institutionReportLoading ? <div className="dashboard-trend-skeleton" role="status" aria-label="Loading institution activity trend" aria-busy="true">
+          {Array.from({ length: 12 }, (_, index) => <Skeleton className="dashboard-trend-bar-skeleton" key={index} />)}
+        </div> : currentReport ? <>
+          <div className="dashboard-trend-chart" role="img" aria-label={`Monthly activity trends over the last 12 months. New student records, applications, and registration actions. Maximum series value ${trendMaximum}.`}>
+            {currentReport.trends.map((item) => <div className="dashboard-trend-month" key={item.month}>
+              <span className="dashboard-trend-bars" aria-hidden="true">
+                <i className="dashboard-trend-students" style={{ height: `${(item.newStudents / trendMaximum) * 100}%` }} />
+                <i className="dashboard-trend-applications" style={{ height: `${(item.applications / trendMaximum) * 100}%` }} />
+                <i className="dashboard-trend-registrations" style={{ height: `${(item.registrations / trendMaximum) * 100}%` }} />
+              </span><span>{item.month}</span>
+            </div>)}
+          </div>
+          <div className="dashboard-trend-legend" aria-hidden="true">
+            <span><i className="dashboard-trend-students" />New students</span>
+            <span><i className="dashboard-trend-applications" />Applications</span>
+            <span><i className="dashboard-trend-registrations" />Registration actions</span>
+          </div>
+          <details className="dashboard-chart-data"><summary>View monthly trend as a table</summary>
+            <DashboardDataTable caption="Monthly institution activity" headers={['Month', 'New students', 'Applications', 'Registration actions']}
+              rows={currentReport.trends.map((item) => [item.month, item.newStudents.toLocaleString(), item.applications.toLocaleString(), item.registrations.toLocaleString()])} />
+          </details>
+        </> : <EmptyNotice className="dashboard-empty-notice">{institutionReportLoading ? 'Loading live trend data.' : 'Trend data is unavailable for the selected filters.'}</EmptyNotice>}
+      </Card>
+      <Card className="dashboard-report-scope-note-card">
+        <div className="card-header"><div><h2>Report scope</h2><p>How the selected filters are applied</p></div><ShieldCheck size={18} className="header-icon" /></div>
+        <ul className="dashboard-scope-list">
+          <li>Institution is fixed to your authenticated tenant; cross-institution reporting is not available here.</li>
+          <li>Academic-period selection filters faculty enrollment, course registration counts, published results, and invoices.</li>
+          <li>Currency filters invoices and ledger balances. Financial totals are never combined across currencies.</li>
+          <li>Admission and student creation trends remain institution-wide because they are not tied to an academic period.</li>
+        </ul>
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-operations">
@@ -878,12 +1042,20 @@ export function Dashboard() {
         <div className="card-header"><div><h2>Admissions pipeline</h2><p>Live application counts by current stage</p></div><Link className="ui-button ui-button-ghost ui-button-sm" to="/admissions/application-pipeline">Open pipeline <ChevronRight size={14} /></Link></div>
         {institutionReportLoading ? <div className="dashboard-stage-list" role="status" aria-label="Loading admissions stages" aria-busy="true">
           {Array.from({ length: 5 }, (_, index) => <Skeleton className="dashboard-stage-skeleton" key={index} />)}
-        </div> : admissionStages.length ? <div className="dashboard-stage-list">{admissionStages.slice(0, 6).map(([stage, count]) => <div className="dashboard-stage-row" key={stage}>
-          <span>{stage.replace(/_/g, ' ').toLowerCase()}</span><strong>{count.toLocaleString()}</strong>
-        </div>)}</div> : <EmptyNotice className="dashboard-empty-notice">Admissions stage totals are unavailable.</EmptyNotice>}
+        </div> : currentReport && admissionStages.length ? <>
+          <div className="dashboard-stage-list">{admissionStages.slice(0, 6).map(([stage, count]) => <div className="dashboard-stage-row" key={stage}>
+            <span>{stage.replace(/_/g, ' ').toLowerCase()}</span><strong>{count.toLocaleString()}</strong>
+          </div>)}</div>
+          <details className="dashboard-chart-data"><summary>View admissions stages as a table</summary>
+            <DashboardDataTable caption="Admissions applications by stage" headers={['Stage', 'Applications']} rows={admissionStages.map(([stage, count]) => [stage.replace(/_/g, ' ').toLowerCase(), count.toLocaleString()])} />
+          </details>
+        </> : <EmptyNotice className="dashboard-empty-notice">Admissions stage totals are unavailable for the selected filters.</EmptyNotice>}
       </Card>
       <Card className="platform-card">
         <div className="card-header"><div><h2>Platform oversight</h2><p>Live institution status</p></div><Database size={18} className="header-icon" /></div>
+        <div className="dashboard-sr-only" role="status" aria-live="polite">
+          {systemHealthLoading ? 'Checking application health.' : systemHealthError ? `Application health check failed: ${systemHealthError}` : `Application health status: ${systemHealth?.status ?? 'unavailable'}.`}
+        </div>
         <div className="platform-health-list">
           <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReportLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : institutionReport?.queuedNotifications ?? '—'}</b>
             {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={institutionReport ? 'info' : 'neutral'}>{institutionReport ? 'Live' : 'Unavailable'}</Badge>}</div>
@@ -900,6 +1072,9 @@ export function Dashboard() {
     </section>
     <section className="dashboard-grid dashboard-grid-bottom">
       <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Latest authorized audit events</p></div>{(can('audit.read') || can('administration.manage')) && <Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View audit log <ExternalLink size={14} /></Link>}</div>
+        <div className="dashboard-sr-only" role="status" aria-live="polite">
+          {recentActivityLoading ? 'Loading recent audit activity.' : recentActivityError ? `Recent activity failed to load: ${recentActivityError}` : `${recentActivity.length} recent audit events loaded.`}
+        </div>
         {recentActivityLoading ? <div className="dashboard-activity-list" role="status" aria-label="Loading recent activity" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <Skeleton className="dashboard-activity-skeleton" key={index} />)}</div>
           : recentActivityError ? <div className="dashboard-empty-state" role="alert">{recentActivityError}</div>
             : recentActivity.length ? <div className="dashboard-activity-list">{recentActivity.map((event) => <div className="dashboard-activity-row" key={event.id}>
@@ -930,12 +1105,23 @@ function buildRoleWorkspace(role: RoleName, can: (permission: Permission) => boo
 
 function RoleDashboard({ role, config, loading, onRefresh }: { role: RoleName; config: RoleWorkspaceConfig; loading: boolean; onRefresh: () => void }) {
   const { can } = useAppContext()
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const actions = config.actions.filter((action) => can(action.permission))
   const dataSources = config.dataSources?.length ? config.dataSources.join(' · ') : 'Authorized role APIs'
+  const stale = Boolean(config.error || (config.updatedAt && now - config.updatedAt.getTime() > 5 * 60 * 1000))
+  const dataStatus = loading ? 'Refreshing role dashboard data.'
+    : config.error ? `Some role dashboard data could not be refreshed. ${config.updatedAt ? 'The last successful snapshot is stale.' : ''}`
+      : config.updatedAt ? `Role dashboard data updated at ${config.updatedAt.toLocaleString()}.`
+        : 'Role dashboard data has not been refreshed yet.'
   return <>
-    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · live server data</span><small>Sources: {dataSources}</small><small>{config.description}</small></div>
+    <div className="role-banner"><div className="role-banner-icon"><ShieldCheck size={18} /></div><div><strong>{config.title}</strong><span><b>{role}</b> workspace · live server data</span><small>Sources: {dataSources}</small><small>{config.description}</small><small className={stale ? 'dashboard-refresh-state dashboard-refresh-state-stale' : 'dashboard-refresh-state'}>{stale ? 'Data may be stale · ' : ''}{config.updatedAt ? `Updated ${config.updatedAt.toLocaleString()}` : 'Waiting for first live snapshot'}</small></div>
       <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onRefresh}><RefreshCw size={13} />Refresh</Button>
     </div>
+    <div className="dashboard-sr-only" role="status" aria-live="polite" aria-atomic="true">{dataStatus}</div>
     {loading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
       {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
     </section> : config.metrics.length
@@ -946,6 +1132,26 @@ function RoleDashboard({ role, config, loading, onRefresh }: { role: RoleName; c
       <Card className="quick-card"><div className="card-header"><div><h2>Role actions</h2><p>Available in this workspace</p></div><Zap size={18} className="quick-bolt" /></div>{actions.length ? <div className="quick-actions">{actions.map((action) => { const ActionIcon = action.icon; return <Link className="quick-action" key={action.href} to={action.href}><span className="quick-icon"><ActionIcon size={16} /></span><span>{action.label}</span><ChevronRight size={15} className="ms-auto" /></Link> })}</div> : <EmptyNotice className="dashboard-empty-notice">{config.actionsMessage ?? 'No role actions are available yet.'}</EmptyNotice>}</Card>
     </section>
   </>
+}
+
+function DashboardDataTable({ caption, headers, rows }: { caption: string; headers: string[]; rows: string[][] }) {
+  return <div className="dashboard-data-table-wrap">
+    <table className="dashboard-data-table">
+      <caption>{caption}</caption>
+      <thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead>
+      <tbody>{rows.map((row, rowIndex) => <tr key={`${row[0]}-${rowIndex}`}>
+        {row.map((cell, cellIndex) => <td key={`${cellIndex}-${cell}`}>{cell}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function formatReportCurrency(value: number, currency: string) {
+  return new Intl.NumberFormat('en-UG', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  }).format(value)
 }
 
 function QuickAction({ label, href, icon: Icon }: { label: string; href: string; icon: LucideIcon }) {

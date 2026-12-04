@@ -3,6 +3,8 @@ package com.server.TIMS.registration.repository;
 import com.server.TIMS.registration.domain.CourseRegistration;
 import com.server.TIMS.registration.domain.RegistrationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Collection;
@@ -26,6 +28,16 @@ public interface CourseRegistrationRepository extends JpaRepository<CourseRegist
     List<CourseRegistration> findAllByInstitutionIdAndStudentId(UUID institutionId, UUID studentId);
     long countByInstitutionIdAndAcademicPeriodIdInAndStatus(
         UUID institutionId, Collection<UUID> academicPeriodIds, RegistrationStatus status);
+    @Query("""
+        select count(distinct registration.studentId) from CourseRegistration registration
+        where registration.institutionId = :institutionId
+          and (:academicPeriodId is null or registration.academicPeriodId = :academicPeriodId)
+          and registration.status = :status
+        """)
+    long countDistinctStudents(
+        @Param("institutionId") UUID institutionId,
+        @Param("academicPeriodId") UUID academicPeriodId,
+        @Param("status") RegistrationStatus status);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndStatus(UUID institutionId, UUID studentId, RegistrationStatus status);
     List<CourseRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId, UUID studentId, UUID academicPeriodId);
     long countByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndStatus(UUID institutionId, UUID courseUnitId, UUID academicPeriodId, RegistrationStatus status);

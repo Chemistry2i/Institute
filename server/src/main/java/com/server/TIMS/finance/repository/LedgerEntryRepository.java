@@ -26,6 +26,13 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
         group by currency
         """, nativeQuery = true)
     List<CurrencyBalance> dashboardBalances(@Param("institutionId") UUID institutionId);
+    @Query(value = """
+        select coalesce(sum(case when entry_type = 'DEBIT' then amount else -amount end), 0)
+        from ledger_entries
+        where institution_id = :institutionId and currency = :currency
+        """, nativeQuery = true)
+    java.math.BigDecimal dashboardBalance(
+        @Param("institutionId") UUID institutionId, @Param("currency") String currency);
     boolean existsByInstitutionIdAndSourceTypeAndSourceIdAndEntryType(
         UUID institutionId, String sourceType, UUID sourceId, LedgerEntryType entryType);
 }

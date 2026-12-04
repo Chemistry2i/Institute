@@ -745,6 +745,13 @@ export type ApiInstitutionReport = {
   staff:number; registeredStudents:number; publishedResults:number
   admissionsByStage:Record<string, number>
   changes:Record<string, {currentPeriod:number;previousPeriod:number}>
+  academicPeriodId:string|null; currency:string; invoicedAmount:number; ledgerBalance:number
+  facultyTotals:Array<{faculty:string;students:number}>
+  trends:Array<{month:string;newStudents:number;applications:number;registrations:number}>
+}
+export type ApiReportDashboardOptions = {
+  institutionId:string; institutionName:string; institutionCode:string; defaultCurrency:string
+  academicPeriods:Array<{id:string;label:string;active:boolean}>; currencies:string[]
 }
 export type ApiSystemHealth = {
   status:string
@@ -2387,6 +2394,15 @@ export const admissionsApi = {
   },
   institutionalReport() {
     return request<ApiInstitutionReport>('/reports/institutional')
+  },
+  reportDashboardOptions() {
+    return request<ApiReportDashboardOptions>('/reports/dashboard-options')
+  },
+  dashboardReport(academicPeriodId:string|null,currency:string) {
+    const params = new URLSearchParams()
+    if (academicPeriodId) params.set('academicPeriodId', academicPeriodId)
+    if (currency) params.set('currency', currency)
+    return request<ApiInstitutionReport>(`/reports/institutional?${params}`)
   },
   systemHealth() {
     return request<ApiSystemHealth>('/actuator/health')
