@@ -434,6 +434,10 @@ export function ModuleWorkspace({ path }: { path: string }) {
   }
 
   return <>
+    <div className="preview-data-banner" role="note" aria-label="Preview data notice">
+      <CircleHelp size={17} aria-hidden="true" />
+      <div><strong>Preview workspace</strong><span>Records and changes are stored only in this browser. They do not update institutional records.</span></div>
+    </div>
     <div className="stats-grid module-kpi-strip">
       {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
     </div>

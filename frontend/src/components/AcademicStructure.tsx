@@ -1,10 +1,9 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { ChevronRight, CircleHelp, Minus, Plus } from 'lucide-react'
-import { academicStructureItems, moduleKpis, type NavigationItem } from '../data'
+import { academicStructureItems, type NavigationItem } from '../data'
 import { useAppContext } from '../app-context'
-import { Card, KpiCard } from './ui'
+import { Card } from './ui'
 import { ModuleOverviewCharts } from './ModuleOverviewCharts'
-import { ModuleWorkspace } from './ModuleWorkspace'
 import { LiveAcademicStructure } from './LiveAcademicStructure'
 import { LiveAcademicPolicy } from './LiveAcademicPolicy'
 
@@ -59,7 +58,7 @@ export function AcademicStructureRoute() {
   if (['/academics/institutions', '/academics/curricula', '/academics/grading'].includes(pathname)) {
     return <LiveAcademicPolicy path={pathname} />
   }
-  return <ModuleWorkspace path={pathname} />
+  return <Navigate to="/academics" replace />
 }
 
 function AcademicStructureOverview() {
@@ -67,9 +66,6 @@ function AcademicStructureOverview() {
   if (!can('academics.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><CircleHelp size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to academic structure.</p></Card>
 
   return <div className="academic-overview">
-    <div className="stats-grid module-kpi-strip">
-      {(moduleKpis['/academics'] ?? []).map((metric) => <KpiCard key={metric.label} {...metric} />)}
-    </div>
     <section className="academic-quick-actions" aria-label="Academic structure shortcuts">
       <div><strong>Build the academic structure</strong><span>Set up campuses and academic units, then connect programmes, course units, curricula, and policies.</span></div>
       <div className="academic-quick-action-links">

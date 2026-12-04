@@ -1,75 +1,99 @@
 import { useEffect, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { moduleRows } from '../data'
-import { demoDataChangedEvent, readModuleRows } from '../demo-store'
-import { Card, EmptyNotice } from './ui'
+import { CircleAlert, CircleCheck, Layers, RefreshCw } from 'lucide-react'
+import { admissionsApi, type ApiOperationalSummary } from '../admissions-api'
+import { useAppContext } from '../app-context'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard } from './ui'
 
-type OverviewChartProfile = {
-  title: string
-  description: string
-  seriesLabel: string
-  values: Array<{ label: string; value: number }>
+const moduleCodes: Record<string, string> = {
+  '/admissions': 'ADMISSIONS',
+  '/examinations': 'EXAMINATIONS',
+  '/finance': 'FINANCE',
+  '/library': 'LIBRARY',
+  '/staff': 'HUMAN_RESOURCES',
+  '/accommodation': 'ACCOMMODATION',
+  '/welfare': 'WELFARE',
+  '/communications': 'COMMUNICATIONS',
+  '/scholarships': 'SCHOLARSHIPS',
+  '/learning': 'LEARNING',
+  '/internship': 'INTERNSHIP',
+  '/graduation': 'GRADUATION',
+  '/quality': 'QUALITY',
+  '/procurement': 'PROCUREMENT',
+  '/reports': 'REPORTS',
+  '/administration': 'ADMINISTRATION',
 }
-
-const overviewChartProfiles: Record<string, OverviewChartProfile> = {
-  '/admissions': { title: 'Intake conversion', description: 'Applicants progressing from submission to first enrollment', seriesLabel: 'Applicants', values: [{ label: 'Applied', value: 968 }, { label: 'Reviewed', value: 342 }, { label: 'Offers', value: 186 }, { label: 'Accepted', value: 122 }, { label: 'Enrolled', value: 68 }] },
-  '/academics': { title: 'Academic structure', description: 'Configured units across the academic hierarchy', seriesLabel: 'Records', values: [{ label: 'Faculties', value: 3 }, { label: 'Departments', value: 10 }, { label: 'Programmes', value: 3 }, { label: 'Courses', value: 86 }, { label: 'Curricula', value: 12 }] },
-  '/registration': { title: 'Registration progress', description: 'Student records by current registration stage', seriesLabel: 'Students', values: [{ label: 'Started', value: 2184 }, { label: 'Complete', value: 1862 }, { label: 'In progress', value: 176 }, { label: 'Awaiting approval', value: 146 }] },
-  '/timetabling': { title: 'Venue utilization', description: 'Scheduled teaching capacity by campus', seriesLabel: 'Utilization %', values: [{ label: 'Main campus', value: 88 }, { label: 'East campus', value: 76 }, { label: 'North campus', value: 69 }, { label: 'Labs', value: 84 }] },
-  '/attendance': { title: 'Participation by faculty', description: 'Average class attendance in the current teaching period', seriesLabel: 'Attendance %', values: [{ label: 'Computing', value: 84 }, { label: 'Business', value: 86 }, { label: 'Education', value: 79 }, { label: 'Health', value: 81 }, { label: 'Other', value: 82 }] },
-  '/examinations': { title: 'Results readiness', description: 'Course units moving through marks and approval', seriesLabel: 'Course units', values: [{ label: 'Scheduled', value: 184 }, { label: 'Marks entered', value: 151 }, { label: 'Moderated', value: 92 }, { label: 'Ready to publish', value: 18 }] },
-  '/finance': { title: 'Collections trend', description: 'Monthly fee collection against billed value', seriesLabel: 'UGX millions', values: [{ label: 'Jul', value: 412 }, { label: 'Aug', value: 684 }, { label: 'Sep', value: 735 }, { label: 'Oct', value: 812 }, { label: 'Nov', value: 906 }] },
-  '/scholarships': { title: 'Awards by funding area', description: 'Current student awards across major funding areas', seriesLabel: 'Students', values: [{ label: 'Education', value: 28 }, { label: 'Merit', value: 21 }, { label: 'Need-based', value: 18 }, { label: 'Research', value: 9 }, { label: 'Other', value: 6 }] },
-  '/learning': { title: 'Learning activity', description: 'Course spaces, resources, and assessment activity', seriesLabel: 'Items', values: [{ label: 'Course spaces', value: 86 }, { label: 'Resources', value: 1248 }, { label: 'Assignments', value: 214 }, { label: 'Submissions', value: 1842 }] },
-  '/library': { title: 'Circulation activity', description: 'Weekly loans and returns across library locations', seriesLabel: 'Items', values: [{ label: 'Mon', value: 64 }, { label: 'Tue', value: 82 }, { label: 'Wed', value: 76 }, { label: 'Thu', value: 94 }, { label: 'Fri', value: 58 }] },
-  '/staff': { title: 'Staff by faculty', description: 'Current staff distribution and workload coverage', seriesLabel: 'Staff', values: [{ label: 'Computing', value: 54 }, { label: 'Business', value: 48 }, { label: 'Education', value: 62 }, { label: 'Health', value: 51 }, { label: 'Administration', value: 31 }] },
-  '/accommodation': { title: 'Residence occupancy', description: 'Occupied beds as a share of available capacity', seriesLabel: 'Occupancy %', values: [{ label: 'North Hall', value: 92 }, { label: 'East Hall', value: 78 }, { label: 'South Hall', value: 84 }, { label: 'Graduate house', value: 68 }] },
-  '/internship': { title: 'Placement pipeline', description: 'Students moving from application to approved placement', seriesLabel: 'Students', values: [{ label: 'Seeking', value: 214 }, { label: 'Matched', value: 188 }, { label: 'Placed', value: 156 }, { label: 'Logbook active', value: 142 }] },
-  '/welfare': { title: 'Support workload', description: 'Open support work by service type, shown in aggregate', seriesLabel: 'Cases', values: [{ label: 'Appointments', value: 32 }, { label: 'Follow-ups', value: 41 }, { label: 'Referrals', value: 8 }, { label: 'Other tasks', value: 17 }] },
-  '/graduation': { title: 'Clearance completion', description: 'Candidate clearance by graduation requirement', seriesLabel: 'Candidates', values: [{ label: 'Academic', value: 172 }, { label: 'Finance', value: 168 }, { label: 'Library', value: 176 }, { label: 'All clear', value: 154 }] },
-  '/reports': { title: 'Report freshness', description: 'Saved institutional reports by last refresh', seriesLabel: 'Reports', values: [{ label: 'Today', value: 18 }, { label: 'This week', value: 42 }, { label: 'Older', value: 6 }, { label: 'Scheduled', value: 12 }] },
-}
-
-const chartColors = ['var(--primary)', 'var(--secondary)', 'var(--warning)', 'var(--info)', '#7c3aed']
 
 export function ModuleOverviewCharts({ path }: { path: string }) {
-  const profile = overviewChartProfiles[path]
-  const [rows, setRows] = useState(() => readModuleRows(path, moduleRows[path] ?? []))
+  const { can } = useAppContext()
+  const [summaries, setSummaries] = useState<ApiOperationalSummary[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const moduleCode = moduleCodes[path]
 
   useEffect(() => {
-    const refresh = (event?: Event) => {
-      const changedPaths = (event as CustomEvent<{ paths?: string[] }> | undefined)?.detail?.paths
-      if (!changedPaths || changedPaths.includes(path)) setRows(readModuleRows(path, moduleRows[path] ?? []))
+    let active = true
+    if (!can('reports.view')) {
+      setLoading(false)
+      setSummaries(null)
+      setError('')
+      return () => { active = false }
     }
-    refresh()
-    window.addEventListener(demoDataChangedEvent, refresh)
-    return () => window.removeEventListener(demoDataChangedEvent, refresh)
-  }, [path])
 
-  if (!profile) return null
+    setLoading(true)
+    setError('')
+    void admissionsApi.operationalSummaries()
+      .then((result) => {
+        if (active) setSummaries(result)
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Operational summaries could not be loaded.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
 
-  const statusCounts = rows.reduce<Record<string, number>>((counts, row) => {
-    const status = row.status || 'Unspecified'
-    counts[status] = (counts[status] ?? 0) + 1
-    return counts
-  }, {})
-  const statusData = Object.entries(statusCounts).map(([name, value]) => ({ name, value }))
-  const statusTotal = statusData.reduce((total, item) => total + item.value, 0)
+    return () => { active = false }
+  }, [can, refreshKey])
+
+  const summary = summaries?.find((item) => item.module === moduleCode)
+  const sourceLabel = loading
+    ? 'Loading live summary'
+    : error
+      ? 'Live summary unavailable'
+      : !can('reports.view')
+        ? 'Access restricted'
+        : summary
+          ? 'Live server summary'
+          : 'No live summary'
+  const sourceTone = summary && !loading && !error ? 'success' : error ? 'danger' : 'neutral'
 
   return <section className="module-overview-analytics" aria-label={`${path.slice(1)} overview analytics`}>
     <Card className="module-overview-chart-card">
-      <div className="card-header"><div><h2>{profile.title}</h2><p>{profile.description}</p></div></div>
-      <div className="module-overview-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={profile.values} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="4 4" />
-        <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 10, fontFamily: 'Poppins' }} />
-        <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 10, fontFamily: 'Poppins' }} />
-        <Tooltip formatter={(value) => [`${value}`, profile.seriesLabel]} contentStyle={{ borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 11 }} />
-        <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} maxBarSize={38} />
-      </BarChart></ResponsiveContainer></div>
-    </Card>
-    <Card className="module-overview-chart-card">
-      <div className="card-header"><div><h2>Work queue status</h2><p>{statusTotal} preview records by current state</p></div></div>
-      {statusData.length > 0 ? <div className="module-overview-status-chart"><div className="module-overview-donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={statusData} dataKey="value" nameKey="name" innerRadius={47} outerRadius={69} paddingAngle={3} stroke="none">{statusData.map((item, index) => <Cell key={item.name} fill={chartColors[index % chartColors.length]} />)}</Pie><Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'Poppins', fontSize: 11 }} /></PieChart></ResponsiveContainer><div className="module-overview-donut-center"><strong>{statusTotal}</strong><span>records</span></div></div><div className="module-overview-legend">{statusData.map((item, index) => <div key={item.name}><span><i style={{ background: chartColors[index % chartColors.length] }} />{item.name}</span><strong>{item.value}</strong></div>)}</div></div> : <EmptyNotice>No queue status data available.</EmptyNotice>}
+      <div className="card-header">
+        <div>
+          <h2>Operational record summary</h2>
+          <p>Tenant-scoped counts for generic operational records only; these are not totals for the full domain module.</p>
+        </div>
+        <div className="module-summary-actions">
+          <span role="status" aria-live="polite"><Badge tone={sourceTone}>{sourceLabel}</Badge></span>
+          <Button type="button" variant="outline" size="sm" onClick={() => setRefreshKey((key) => key + 1)}
+            disabled={loading || !can('reports.view')} aria-label="Refresh operational record summary">
+            <RefreshCw size={14} /> Refresh
+          </Button>
+        </div>
+      </div>
+      {loading ? <ContentSkeleton compact label="Loading operational record summary" /> :
+        error ? <ErrorState title="Operational summary unavailable" description={error}
+          onRetry={() => setRefreshKey((key) => key + 1)} /> :
+          !can('reports.view') ? <EmptyNotice>Report access is required to view operational summaries.</EmptyNotice> :
+            !moduleCode ? <EmptyNotice>No live operational summary is available for this work area yet.</EmptyNotice> :
+              !summary ? <EmptyNotice>The server did not return an operational summary for this work area.</EmptyNotice> :
+                <div className="stats-grid module-kpi-strip">
+                  <KpiCard label="Operational records" value={String(summary.total)} detail="Generic records in this module" tone="blue" icon={Layers} />
+                  <KpiCard label="Needs attention" value={String(summary.needsAttention)} detail="Generic records flagged for follow-up" tone="amber" icon={CircleAlert} />
+                  <KpiCard label="Approved or published" value={String(summary.approvedOrPublished)} detail="Generic records in completed states" tone="teal" icon={CircleCheck} />
+                </div>}
     </Card>
   </section>
 }

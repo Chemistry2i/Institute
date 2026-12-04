@@ -309,3 +309,15 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 7. Real notification delivery providers, templates, preferences, and scheduling
 8. Finance provider callbacks, library fine integration, and report reconciliation
 9. Scheduled reports/exports, then select a managed digital-signature provider; document verification is integrated
+
+### UI trust, wayfinding, and usability follow-up
+
+- [x] Replace the global live-workspace claim with a neutral workspace label; keep live status explicit on the server-backed dashboard
+- [x] Label browser-local record workspaces and identify live operational summaries, loading/error states, access restrictions, and unavailable summaries
+- [x] Replace the permanent green connected indicator with explanatory navigation status
+- [x] Add session-scoped recent-page shortcuts to reduce navigation depth
+- [x] Improve legibility of navigation, status, preview, and global-search text
+- [x] Extend accessibility checks to the public application flow and keyboard navigation on sign-in
+- [x] Extend responsive overflow checks to the public application flow
+- [ ] Run accessibility, keyboard, and responsive checks across authenticated operational workflows on a configured test tenant
+- [ ] Replace preview-backed academic and generic module workspaces with server-backed records before production use

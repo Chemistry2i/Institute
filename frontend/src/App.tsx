@@ -63,11 +63,10 @@ import {
   SponsorStudentsPage,
 } from './components/StudentSponsors'
 import { AcademicStructureRoute } from './components/AcademicStructure'
-import { FilterModal, FormModal, ModuleWorkspace } from './components/ModuleWorkspace'
 import { OperationalModuleRoute } from './components/OperationalModule'
 import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
-import { StudentDocumentsPage, StudentInformation, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
+import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { UsersRolesPage } from './components/UsersRolesPage'
@@ -387,7 +386,7 @@ function Shell() {
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
-            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className="live-chip"><i />{location.pathname === '/' ? 'Live server data' : 'Live server workspace'}</span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
+            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className={`live-chip${location.pathname === '/' ? '' : ' live-chip-neutral'}`}>{location.pathname === '/' && <i aria-hidden="true" />}<span>{location.pathname === '/' ? 'Live dashboard data' : 'Institution workspace'}</span></span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
           </motion.div>
         </AnimatePresence>
         <RouteTransitionLoader />
@@ -498,7 +497,7 @@ function AdmissionsRoute() {
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
   if (pathname === '/admissions/reports') return <AdmissionsReportsPage />
   if (['/admissions/application-pipeline', '/admissions/applicant-review', '/admissions/document-verification', '/admissions/offers-decisions', '/admissions/matriculation'].includes(pathname)) return <AdmissionsWorkflowPage path={pathname} />
-  return <ModuleWorkspace path={pathname} />
+  return <Navigate to="/admissions" replace />
 }
 
 function StudentManagementRoute() {
@@ -510,7 +509,7 @@ function StudentManagementRoute() {
   if (pathname === '/students/lifecycle') return <StudentLifecyclePage />
   if (pathname === '/students/documents') return <StudentDocumentsPage />
 
-  return <ModuleWorkspace path={pathname} />
+  return <Navigate to="/students" replace />
 }
 
 function AccountNotificationsRoute() {
@@ -641,10 +640,6 @@ function RouteTransitionLoader() {
       <Skeleton className="route-transition-line route-transition-line-short" />
     </div>
   </div>
-}
-
-function StudentsPage() {
-  return <StudentInformation />
 }
 
 function UsersPage() {

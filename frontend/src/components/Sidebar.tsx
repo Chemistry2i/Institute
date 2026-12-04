@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, ExternalLink, Minus, MoreHorizontal, PanelLeft, Plus, X, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Clock3, ExternalLink, Minus, MoreHorizontal, PanelLeft, Plus, X, type LucideIcon } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   academicStructureItems,
@@ -11,8 +11,10 @@ import {
   financeItems,
   genericOperationalGroups,
   institutionDefaults,
+  moduleIcons,
   notificationItems,
   navigationItems,
+  pageMeta,
   registrationItems,
   sponsorSelfServiceItems,
   studentSelfServiceItems,
@@ -56,6 +58,7 @@ const groupedNavigationPaths = new Set([
 export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {
   const [modulesOpen, setModulesOpen] = useState(true)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
+  const [recentPaths, setRecentPaths] = useState<string[]>([])
   const { can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
@@ -75,6 +78,10 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
     setOpenGroup(activeGroup?.href ?? null)
   }, [activeGroup?.href, location.pathname, role])
 
+  useEffect(() => {
+    setRecentPaths((paths) => [location.pathname, ...paths.filter((path) => path !== location.pathname)].slice(0, 3))
+  }, [location.pathname])
+
   return <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>
     <div className="sidebar-brand">
       <div className="brand-mark"><span>T</span><i /></div>
@@ -91,6 +98,19 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
       {!collapsed && <div className="institution-details"><strong>{institutionDefaults.shortName} Campus</strong><span>{institutionDefaults.activeTerm}</span></div>}
     </div>}
     <div className="sidebar-scroll">
+      {recentPaths.length > 0 && <section className="sidebar-quick-section" aria-label="Recently visited pages">
+        <div className="sidebar-section-label">Recent</div>
+        <nav className="sidebar-nav" aria-label="Recently visited pages">
+          {recentPaths.map((path) => {
+            const Icon = moduleIcons[path] ?? Clock3
+            const label = pageMeta[path]?.title ?? 'Workspace'
+            return <NavLink key={path} to={path} onClick={onMobileClose} title={collapsed ? label : undefined}
+              className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
+              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
+            </NavLink>
+          })}
+        </nav>
+      </section>}
       <div className="sidebar-section-toggle-wrap">
         <button className="sidebar-section-toggle" type="button" aria-expanded={modulesOpen} onClick={() => setModulesOpen((open) => !open)}>
           <span className="sidebar-section-label">Modules</span>
@@ -143,7 +163,7 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
         })}</nav>
       </>}
     </div>
-    {!collapsed && <div className="sidebar-status"><div className="status-dot" /><div><strong>Connected workspace</strong><span>Server-backed navigation</span></div></div>}
+    {!collapsed && <div className="sidebar-status"><div className="sidebar-status-mark" aria-hidden="true">i</div><div><strong>Workspace navigation</strong><span>Data status is shown on each page</span></div></div>}
     <div className="sidebar-profile">
       <div className="profile-avatar">{currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'}</div>
       {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : <Skeleton className="sidebar-profile-name-skeleton" />}</strong><span>{role}</span></div>}

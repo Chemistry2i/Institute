@@ -1,10 +1,9 @@
 import type { LucideIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAppContext } from '../app-context'
-import { adminNavigationItems, moduleKpis, navigationItems, pageMeta } from '../data'
-import { ModuleWorkspace } from './ModuleWorkspace'
+import { adminNavigationItems, navigationItems, pageMeta } from '../data'
 import { ModuleOverviewCharts } from './ModuleOverviewCharts'
-import { Card, KpiCard } from './ui'
+import { Card } from './ui'
 import { LiveOperationalModule } from './LiveOperationalModule'
 
 type OperationalArea = {
@@ -35,9 +34,6 @@ export function ModuleLanding({ basePath, items, steps }: ModuleLandingProps) {
   if (permission && !can(permission)) return <Card className="permission-empty"><h2>Permission required</h2><p>Your current role does not have access to this module.</p></Card>
 
   return <div className="academic-overview">
-    <div className="stats-grid module-kpi-strip">
-      {(moduleKpis[basePath] ?? []).map((metric) => <KpiCard key={metric.label} {...metric} />)}
-    </div>
     <ModuleOverviewCharts path={basePath} />
     {steps && <section className="academic-hierarchy" aria-label={`${meta.title} workflow`}>
       {steps.map((step, index) => <div className="academic-hierarchy-step" key={step.href}>
