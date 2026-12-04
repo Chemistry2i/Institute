@@ -47,6 +47,21 @@ public class FinanceController {
     public List<FinanceDtos.PaymentResponse> payments(@PathVariable UUID studentId){return service.payments(studentId);}
     @PostMapping("/payments") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.PaymentResponse recordPayment(@Valid @RequestBody FinanceDtos.PaymentRequest request){return service.recordPayment(request);}
+    @PostMapping("/fx-settlements") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.FxSettlementResponse settleFx(@Valid @RequestBody FinanceDtos.FxSettlementRequest request) {
+        return service.settleFx(request);
+    }
+    @GetMapping("/sponsor-consolidated-invoices") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.SponsorConsolidatedInvoiceResponse> sponsorConsolidatedInvoices() {
+        return service.sponsorConsolidatedInvoices();
+    }
+    @PostMapping("/sponsorships/{sponsorshipId}/consolidated-invoices")
+    @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.SponsorConsolidatedInvoiceResponse createSponsorConsolidatedInvoice(
+        @PathVariable UUID sponsorshipId,
+        @Valid @RequestBody FinanceDtos.SponsorConsolidatedInvoiceRequest request) {
+        return service.createSponsorConsolidatedInvoice(sponsorshipId, request);
+    }
     @PostMapping("/payments/{id}/allocations") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.PaymentResponse allocate(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.AllocationRequest request){return service.allocatePayment(id,request);}
     @PostMapping("/payments/{id}/reversal") @PreAuthorize("hasAuthority('finance:approve')")
@@ -71,4 +86,14 @@ public class FinanceController {
     public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundDecision decision){return service.decideRefund(id,decision);}
     @PostMapping("/reconciliation/import") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.ReconciliationBatchResponse importReconciliation(@Valid @RequestBody FinanceDtos.ReconciliationImportRequest request){return service.importReconciliation(request);}
+    @PostMapping("/reconciliation/bank-feed/import") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.ReconciliationBatchResponse importBankFeed(
+        @Valid @RequestBody FinanceDtos.BankFeedImportRequest request) {
+        return service.importBankFeed(request);
+    }
+    @PostMapping("/reconciliation/bank-feed/items/{itemId}/match") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.ReconciliationBatchResponse matchBankFeedItem(@PathVariable UUID itemId,
+        @Valid @RequestBody FinanceDtos.BankFeedMatchRequest request) {
+        return service.matchBankFeedItem(itemId, request);
+    }
 }

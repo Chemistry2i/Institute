@@ -19,4 +19,5 @@ public class ReconciliationItem extends InstitutionScopedEntity {
  public ReconciliationItem(UUID batchId,String reference,UUID studentId,String invoiceNumber,BigDecimal amount,ReconciliationItemStatus status,UUID paymentId,String message){this.batchId=batchId;this.externalReference=reference;this.studentId=studentId;this.invoiceNumber=invoiceNumber;this.amount=amount;this.status=status;this.paymentId=paymentId;this.message=message;}
  public UUID getBatchId(){return batchId;} public String getExternalReference(){return externalReference;} public UUID getStudentId(){return studentId;} public String getInvoiceNumber(){return invoiceNumber;}
  public BigDecimal getAmount(){return amount;} public ReconciliationItemStatus getStatus(){return status;} public UUID getPaymentId(){return paymentId;} public String getMessage(){return message;}
+ public void match(UUID studentId,String invoiceNumber,UUID paymentId,String message){this.studentId=studentId;this.invoiceNumber=invoiceNumber;this.paymentId=paymentId;this.status=ReconciliationItemStatus.MATCHED;this.message=message;}
 }

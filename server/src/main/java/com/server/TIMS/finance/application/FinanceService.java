@@ -8,6 +8,10 @@ import com.server.TIMS.finance.domain.*;
 import com.server.TIMS.finance.repository.*;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.enterprise.domain.FxRate;
+import com.server.TIMS.enterprise.repository.FxRateRepository;
+import com.server.TIMS.finance.repository.SponsorshipAllocationRepository;
+import com.server.TIMS.finance.repository.SponsorshipRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.domain.SponsorConsentStatus;
@@ -26,6 +30,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -396,11 +401,208 @@ public class FinanceService {
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
 
     private GeneralLedgerService generalLedger;
+    private FxRateRepository fxRates;
+    private FxSettlementRepository fxSettlements;
+    private SponsorshipRepository sponsorships;
+    private SponsorshipAllocationRepository sponsorshipAllocations;
+    private SponsorConsolidatedInvoiceRepository sponsorInvoices;
+    private SponsorConsolidatedInvoiceLineRepository sponsorInvoiceLines;
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setGeneralLedgerService(GeneralLedgerService generalLedger) {
         this.generalLedger = generalLedger;
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setFxSettlementDependencies(FxRateRepository fxRates, FxSettlementRepository fxSettlements) {
+        this.fxRates = fxRates;
+        this.fxSettlements = fxSettlements;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSponsorInvoiceDependencies(SponsorshipRepository sponsorships,
+        SponsorshipAllocationRepository sponsorshipAllocations,
+        SponsorConsolidatedInvoiceRepository sponsorInvoices,
+        SponsorConsolidatedInvoiceLineRepository sponsorInvoiceLines) {
+        this.sponsorships = sponsorships;
+        this.sponsorshipAllocations = sponsorshipAllocations;
+        this.sponsorInvoices = sponsorInvoices;
+        this.sponsorInvoiceLines = sponsorInvoiceLines;
+    }
+
+    @Transactional
+    public FinanceDtos.FxSettlementResponse settleFx(FinanceDtos.FxSettlementRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (fxRates == null || fxSettlements == null || generalLedger == null) {
+            throw new IllegalStateException("FX settlement is not configured");
+        }
+        String idempotencyKey = request.idempotencyKey().trim();
+        FxSettlement existing = fxSettlements.findByInstitutionIdAndIdempotencyKey(tenant, idempotencyKey)
+            .orElse(null);
+        if (existing != null) {
+            if (!existing.getInvoiceId().equals(request.invoiceId())
+                || !existing.getSourceCurrency().equals(request.sourceCurrency().trim().toUpperCase(Locale.ROOT))
+                || existing.getSourceAmount().compareTo(money(request.sourceAmount())) != 0
+                || !existing.getPaymentId().equals(payments.findByInstitutionIdAndIdempotencyKey(
+                    tenant, "fx:" + idempotencyKey).map(PaymentReceipt::getId).orElse(null))) {
+                throw new IllegalArgumentException("FX idempotency key was already used with different details");
+            }
+            return fxSettlementResponse(existing);
+        }
+        Invoice invoice = invoices.findByIdAndInstitutionIdForUpdate(request.invoiceId(), tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+        if (invoice.getStatus() != InvoiceStatus.POSTED) {
+            throw new IllegalArgumentException("FX settlements can only be applied to posted invoices");
+        }
+        students.findByIdAndInstitutionIdForUpdate(invoice.getStudentId(), tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        String sourceCurrency = request.sourceCurrency().trim().toUpperCase(Locale.ROOT);
+        String targetCurrency = invoice.getCurrency();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        var period = periods.findByIdAndInstitutionId(invoice.getAcademicPeriodId(), tenant)
+            .orElseThrow(() -> new IllegalStateException("Invoice academic period is missing"));
+        BigDecimal currentSourceToUgx = rateToUgx(sourceCurrency, today, tenant);
+        BigDecimal currentTargetToUgx = rateToUgx(targetCurrency, today, tenant);
+        BigDecimal carryingTargetToUgx = rateToUgx(targetCurrency, period.getStartsOn(), tenant);
+        BigDecimal conversionRate = currentSourceToUgx.divide(currentTargetToUgx, 10, RoundingMode.HALF_UP);
+        BigDecimal targetAmount = money(request.sourceAmount().multiply(conversionRate));
+        if (targetAmount.signum() <= 0) throw new IllegalArgumentException("FX conversion rounds to zero");
+
+        FinanceDtos.PaymentResponse payment = recordPayment(new FinanceDtos.PaymentRequest(
+            request.paymentReference(), "fx:" + idempotencyKey, invoice.getStudentId(), targetCurrency,
+            targetAmount, "FX_" + sourceCurrency));
+        BigDecimal amountToAllocate = targetAmount.min(outstanding(invoice, tenant));
+        if (amountToAllocate.signum() <= 0) throw new IllegalArgumentException("Invoice has no outstanding balance");
+        allocatePayment(payment.id(), new FinanceDtos.AllocationRequest(invoice.getId(), amountToAllocate));
+
+        BigDecimal realizedGainLoss = amountToAllocate.multiply(currentTargetToUgx.subtract(carryingTargetToUgx))
+            .setScale(4, RoundingMode.HALF_UP);
+        FxSettlement settlement = new FxSettlement(invoice.getId(), payment.id(), sourceCurrency,
+            money(request.sourceAmount()), targetCurrency, targetAmount, conversionRate, realizedGainLoss,
+            idempotencyKey);
+        settlement.assignInstitutionId(tenant);
+        fxSettlements.save(settlement);
+        generalLedger.postRealizedFx(tenant, settlement.getId(), realizedGainLoss,
+            "Realized FX on invoice " + invoice.getInvoiceNumber());
+        audit.record(actorId(), "FX_SETTLEMENT", "FX_SETTLEMENT", settlement.getId().toString(),
+            "Converted " + request.sourceAmount() + " " + sourceCurrency + " to " + targetAmount
+                + " " + targetCurrency + "; realized UGX FX " + realizedGainLoss);
+        return fxSettlementResponse(settlement);
+    }
+
+    private BigDecimal rateToUgx(String currency, java.time.LocalDate effectiveDate, UUID institutionId) {
+        if ("UGX".equalsIgnoreCase(currency)) return BigDecimal.ONE;
+        String normalized = currency.toUpperCase(Locale.ROOT);
+        return fxRates.findFirstByInstitutionIdAndBaseCurrencyAndQuoteCurrencyAndEffectiveDateLessThanEqualAndActiveTrueOrderByEffectiveDateDesc(
+                institutionId, normalized, "UGX", effectiveDate)
+            .map(FxRate::getRate)
+            .or(() -> fxRates.findFirstByInstitutionIdAndBaseCurrencyAndQuoteCurrencyAndEffectiveDateLessThanEqualAndActiveTrueOrderByEffectiveDateDesc(
+                    institutionId, "UGX", normalized, effectiveDate)
+                .map(rate -> BigDecimal.ONE.divide(rate.getRate(), 10, RoundingMode.HALF_UP)))
+            .orElseThrow(() -> new IllegalArgumentException(
+                "No configured FX rate is available for " + normalized + "/UGX on " + effectiveDate));
+    }
+
+    private FinanceDtos.FxSettlementResponse fxSettlementResponse(FxSettlement row) {
+        return new FinanceDtos.FxSettlementResponse(row.getId(), row.getInvoiceId(), row.getPaymentId(),
+            row.getSourceCurrency(), row.getSourceAmount(), row.getTargetCurrency(), row.getTargetAmount(),
+            row.getConversionRate(), row.getRealizedGainLossUgx(), row.getIdempotencyKey(), row.getCreatedAt());
+    }
+
+    @Transactional
+    public FinanceDtos.SponsorConsolidatedInvoiceResponse createSponsorConsolidatedInvoice(
+        UUID sponsorshipId, FinanceDtos.SponsorConsolidatedInvoiceRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (sponsorships == null || sponsorshipAllocations == null || sponsorInvoices == null
+            || sponsorInvoiceLines == null) {
+            throw new IllegalStateException("Sponsor consolidated billing is not configured");
+        }
+        var existing = sponsorInvoices.findByInstitutionIdAndSponsorshipIdAndAcademicPeriodId(
+            tenant, sponsorshipId, request.academicPeriodId()).orElse(null);
+        if (existing != null) return sponsorConsolidatedResponse(existing, tenant);
+        Sponsorship sponsorship = sponsorships.findById(sponsorshipId)
+            .filter(row -> row.getInstitutionId().equals(tenant) && row.isActive())
+            .orElseThrow(() -> new IllegalArgumentException("Active sponsorship not found"));
+        periods.findByIdAndInstitutionId(request.academicPeriodId(), tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        List<SponsorshipAllocation> allocationsForSponsor = sponsorshipAllocations
+            .findAllByInstitutionIdAndSponsorshipId(tenant, sponsorshipId).stream()
+            .filter(row -> row.getAcademicPeriodId().equals(request.academicPeriodId()))
+            .filter(row -> List.of("APPROVED", "PARTIALLY_PAID", "ALLOCATED").contains(row.getStatus()))
+            .toList();
+        if (allocationsForSponsor.isEmpty()) {
+            throw new IllegalArgumentException("No approved student allocations exist for this sponsor and period");
+        }
+        String number = "SP-" + sponsorshipId.toString().replace("-", "").substring(0, 10)
+            + "-" + request.academicPeriodId().toString().replace("-", "").substring(0, 10);
+        List<PendingSponsorLine> pendingLines = new java.util.ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (SponsorshipAllocation allocation : allocationsForSponsor) {
+            BigDecimal remainingAward = allocation.getAllocatedAmount().subtract(allocation.getPaidAmount())
+                .max(BigDecimal.ZERO);
+            if (remainingAward.signum() == 0) continue;
+            List<Invoice> studentInvoices = invoices.findAllByInstitutionIdAndStudentId(tenant, allocation.getStudentId())
+                .stream().filter(row -> row.getStatus() == InvoiceStatus.POSTED)
+                .filter(row -> row.getAcademicPeriodId().equals(request.academicPeriodId()))
+                .filter(row -> row.getCurrency().equals(sponsorship.getCurrency()))
+                .sorted(java.util.Comparator.comparing(Invoice::getDueOn)).toList();
+            for (Invoice studentInvoice : studentInvoices) {
+                BigDecimal amount = outstanding(studentInvoice, tenant).min(remainingAward);
+                if (amount.signum() <= 0) continue;
+                pendingLines.add(new PendingSponsorLine(allocation.getStudentId(), studentInvoice.getId(), amount));
+                total = total.add(amount);
+                remainingAward = remainingAward.subtract(amount);
+                if (remainingAward.signum() == 0) break;
+            }
+        }
+        if (pendingLines.isEmpty()) {
+            throw new IllegalArgumentException("No outstanding student fees are eligible for sponsor billing");
+        }
+        SponsorConsolidatedInvoice consolidated = new SponsorConsolidatedInvoice(sponsorshipId,
+            request.academicPeriodId(), number, sponsorship.getCurrency(), money(total));
+        consolidated.assignInstitutionId(tenant);
+        sponsorInvoices.save(consolidated);
+        for (PendingSponsorLine pending : pendingLines) {
+            SponsorConsolidatedInvoiceLine line = new SponsorConsolidatedInvoiceLine(consolidated.getId(),
+                pending.studentId(), pending.invoiceId(), money(pending.amount()));
+            line.assignInstitutionId(tenant);
+            sponsorInvoiceLines.save(line);
+        }
+        audit.record(actorId(), "ISSUE_CONSOLIDATED_BILL", "SPONSOR_INVOICE", consolidated.getId().toString(),
+            "Sponsor consolidated invoice issued for " + pendingLines.size() + " student fee lines");
+        return sponsorConsolidatedResponse(consolidated, tenant);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FinanceDtos.SponsorConsolidatedInvoiceResponse> sponsorConsolidatedInvoices() {
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (sponsorInvoices == null) return List.of();
+        return sponsorInvoices.findAllByInstitutionIdOrderByCreatedAtDesc(tenant).stream()
+            .map(row -> sponsorConsolidatedResponse(row, tenant)).toList();
+    }
+
+    private FinanceDtos.SponsorConsolidatedInvoiceResponse sponsorConsolidatedResponse(
+        SponsorConsolidatedInvoice row, UUID tenant) {
+        Sponsorship sponsorship = sponsorships.findById(row.getSponsorshipId())
+            .filter(value -> value.getInstitutionId().equals(tenant))
+            .orElseThrow(() -> new IllegalStateException("Sponsor record is missing"));
+        List<FinanceDtos.SponsorConsolidatedInvoiceLineResponse> linesForResponse =
+            sponsorInvoiceLines.findAllByInstitutionIdAndConsolidatedInvoiceId(tenant, row.getId()).stream()
+                .map(line -> {
+                    var student = students.findByIdAndInstitutionId(line.getStudentId(), tenant)
+                        .orElseThrow(() -> new IllegalStateException("Sponsor invoice student is missing"));
+                    Invoice source = invoices.findByIdAndInstitutionId(line.getSourceInvoiceId(), tenant)
+                        .orElseThrow(() -> new IllegalStateException("Sponsor invoice source fee invoice is missing"));
+                    return new FinanceDtos.SponsorConsolidatedInvoiceLineResponse(student.getId(),
+                        student.getStudentNumber(), student.getFirstName() + " " + student.getLastName(),
+                        source.getInvoiceNumber(), line.getAmount());
+                }).toList();
+        return new FinanceDtos.SponsorConsolidatedInvoiceResponse(row.getId(), row.getSponsorshipId(),
+            row.getAcademicPeriodId(), sponsorship.getSponsorName(), row.getInvoiceNumber(), row.getCurrency(),
+            row.getTotalAmount(), row.getStatus(), row.getCreatedAt(), linesForResponse);
+    }
+
+    private record PendingSponsorLine(UUID studentId, UUID invoiceId, BigDecimal amount) {}
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
@@ -522,6 +724,143 @@ public class FinanceService {
         }
         audit.record(actorId(),"IMPORT","RECONCILIATION_BATCH",batch.getId().toString(),"Payment reconciliation batch imported");
         return reconciliationBatch(batch,tenant);
+    }
+
+    @Transactional
+    public FinanceDtos.ReconciliationBatchResponse importBankFeed(FinanceDtos.BankFeedImportRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        List<List<String>> records = parseBankCsv(request.csv());
+        if (records.size() < 2 || records.size() > 2001) {
+            throw new IllegalArgumentException("Bank CSV must contain a header and between 1 and 2000 transactions");
+        }
+        List<String> header = records.get(0).stream().map(value -> value.trim().toLowerCase(Locale.ROOT)).toList();
+        if (!header.equals(List.of("externalreference", "amount", "transactiondate", "description"))) {
+            throw new IllegalArgumentException("Bank CSV columns must be externalReference,amount,transactionDate,description");
+        }
+        String normalizedCurrency = request.currency().trim().toUpperCase(Locale.ROOT);
+        String payloadHash = sha256Hex(normalizedCurrency + "\n" + request.csv());
+        ReconciliationBatch prior = batches.findByInstitutionIdAndIdempotencyKey(
+            tenant, request.idempotencyKey().trim()).orElse(null);
+        if (prior != null) {
+            if (!prior.getPayloadHash().equals(payloadHash)) {
+                throw new IllegalArgumentException("Bank feed idempotency key was reused with different content");
+            }
+            return reconciliationBatch(prior, tenant);
+        }
+        ReconciliationBatch batch = new ReconciliationBatch(request.idempotencyKey().trim(),
+            payloadHash, normalizedCurrency);
+        batch.assignInstitutionId(tenant);
+        batches.save(batch);
+        java.util.Set<String> references = new java.util.HashSet<>();
+        for (int index = 1; index < records.size(); index++) {
+            List<String> columns = records.get(index);
+            if (columns.size() != 4) throw new IllegalArgumentException("Bank CSV row " + (index + 1) + " must have 4 columns");
+            String reference = columns.get(0).trim();
+            if (reference.isBlank() || reference.length() > 60 || !references.add(reference)) {
+                throw new IllegalArgumentException("Bank CSV contains an empty, oversized, or duplicate external reference");
+            }
+            if (reconciliationItems.findByInstitutionIdAndExternalReference(tenant, reference).isPresent()
+                || payments.findByInstitutionIdAndPaymentReference(tenant, reference).isPresent()) {
+                throw new IllegalArgumentException("Bank reference has already been imported: " + reference);
+            }
+            BigDecimal amount;
+            java.time.LocalDate transactionDate;
+            try {
+                amount = money(new BigDecimal(columns.get(1).trim()));
+                transactionDate = java.time.LocalDate.parse(columns.get(2).trim());
+            } catch (RuntimeException exception) {
+                throw new IllegalArgumentException("Bank CSV row " + (index + 1) + " contains an invalid amount or date");
+            }
+            if (amount.signum() <= 0) throw new IllegalArgumentException("Bank CSV amounts must be positive");
+            String description = columns.get(3).trim();
+            if (description.length() > 170) description = description.substring(0, 170);
+            String note = "Imported from bank feed on " + transactionDate
+                + (description.isBlank() ? "" : ": " + description);
+            ReconciliationItem item = new ReconciliationItem(batch.getId(), reference, null, null, amount,
+                ReconciliationItemStatus.UNMATCHED, null, note);
+            item.assignInstitutionId(tenant);
+            reconciliationItems.save(item);
+        }
+        audit.record(actorId(), "IMPORT_BANK_FEED", "RECONCILIATION_BATCH", batch.getId().toString(),
+            "Imported " + (records.size() - 1) + " unmatched bank transactions");
+        return reconciliationBatch(batch, tenant);
+    }
+
+    @Transactional
+    public FinanceDtos.ReconciliationBatchResponse matchBankFeedItem(UUID itemId,
+        FinanceDtos.BankFeedMatchRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        ReconciliationItem item = reconciliationItems.findByIdAndInstitutionId(itemId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Bank feed item not found"));
+        if (item.getStatus() != ReconciliationItemStatus.UNMATCHED) {
+            throw new IllegalArgumentException("Only unmatched bank feed items can be matched");
+        }
+        ReconciliationBatch batch = batches.findById(item.getBatchId())
+            .filter(row -> row.getInstitutionId().equals(tenant))
+            .orElseThrow(() -> new IllegalStateException("Bank feed batch is missing"));
+        Invoice invoice = invoices.findByIdAndInstitutionIdForUpdate(request.invoiceId(), tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+        if (invoice.getStatus() != InvoiceStatus.POSTED || !invoice.getStudentId().equals(request.studentId())
+            || !invoice.getCurrency().equals(batch.getCurrency())) {
+            throw new IllegalArgumentException("Bank transaction, student, and posted invoice must have matching currency and ownership");
+        }
+        BigDecimal amount = money(item.getAmount());
+        if (amount.compareTo(outstanding(invoice, tenant)) > 0) {
+            throw new IllegalArgumentException("Bank transaction exceeds the selected invoice's outstanding balance");
+        }
+        var student = students.findByIdAndInstitutionIdForUpdate(request.studentId(), tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        FinanceDtos.PaymentResponse payment = recordPayment(new FinanceDtos.PaymentRequest(item.getExternalReference(),
+            "bf:" + batch.getId() + ":" + item.getExternalReference(), student.getId(), batch.getCurrency(),
+            amount, "BANK_FEED"));
+        allocatePayment(payment.id(), new FinanceDtos.AllocationRequest(invoice.getId(), amount));
+        item.match(student.getId(), invoice.getInvoiceNumber(), payment.id(),
+            "Matched bank feed transaction to invoice " + invoice.getInvoiceNumber());
+        reconciliationItems.save(item);
+        audit.record(actorId(), "MATCH_BANK_FEED_ITEM", "RECONCILIATION_ITEM", itemId.toString(),
+            "Bank feed payment matched and allocated to invoice");
+        return reconciliationBatch(batch, tenant);
+    }
+
+    private List<List<String>> parseBankCsv(String csv) {
+        if (csv == null || csv.isBlank() || csv.length() > 1_000_000) {
+            throw new IllegalArgumentException("Bank CSV is empty or exceeds the 1 MB limit");
+        }
+        List<List<String>> rows = new java.util.ArrayList<>();
+        List<String> row = new java.util.ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        for (int index = 0; index < csv.length(); index++) {
+            char current = csv.charAt(index);
+            if (quoted) {
+                if (current == '"' && index + 1 < csv.length() && csv.charAt(index + 1) == '"') {
+                    field.append('"');
+                    index++;
+                } else if (current == '"') {
+                    quoted = false;
+                } else {
+                    field.append(current);
+                }
+            } else if (current == '"' && field.isEmpty()) {
+                quoted = true;
+            } else if (current == ',') {
+                row.add(field.toString());
+                field.setLength(0);
+            } else if (current == '\n' || current == '\r') {
+                if (current == '\r' && index + 1 < csv.length() && csv.charAt(index + 1) == '\n') index++;
+                row.add(field.toString());
+                field.setLength(0);
+                if (row.stream().anyMatch(value -> !value.isBlank())) rows.add(List.copyOf(row));
+                row.clear();
+            } else {
+                field.append(current);
+            }
+            if (field.length() > 2000) throw new IllegalArgumentException("Bank CSV field exceeds 2000 characters");
+        }
+        if (quoted) throw new IllegalArgumentException("Bank CSV contains an unterminated quoted field");
+        row.add(field.toString());
+        if (row.stream().anyMatch(value -> !value.isBlank())) rows.add(List.copyOf(row));
+        return rows;
     }
 
     private BigDecimal balance(UUID studentId,String currency,UUID tenant){
@@ -657,6 +996,9 @@ public class FinanceService {
             .map(line->line.externalReference()+"|"+line.studentId()+"|"+line.invoiceNumber()+"|"+money(line.amount())+"|"+line.paymentMethod()
                 +(line.sponsorEmail()==null||line.sponsorEmail().isBlank()?"":"|"+line.sponsorEmail().trim()))
             .reduce("",(left,right)->left+"\n"+right);
+        return sha256Hex(payload);
+    }
+    private String sha256Hex(String payload) {
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));}
         catch(NoSuchAlgorithmException exception){throw new IllegalStateException("SHA-256 is unavailable",exception);}
     }

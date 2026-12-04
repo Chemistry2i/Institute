@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReconciliationItemRepository extends JpaRepository<ReconciliationItem,UUID> {
+    Optional<ReconciliationItem> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<ReconciliationItem> findByInstitutionIdAndExternalReference(UUID institutionId,String reference);
     List<ReconciliationItem> findAllByInstitutionIdAndBatchId(UUID institutionId,UUID batchId);
     long countByInstitutionIdAndStatus(UUID institutionId, ReconciliationItemStatus status);
