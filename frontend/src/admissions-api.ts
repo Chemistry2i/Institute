@@ -1098,6 +1098,81 @@ function pageParams(page: number, size: number, sort?: string) {
   return params
 }
 
+type ApiErrorPayload = {
+  code?: unknown
+  message?: unknown
+  fields?: unknown
+}
+
+function humanizeFieldName(field: string) {
+  const words = field.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function validationErrorMessage(fields: unknown) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return ''
+  const messages = Object.entries(fields as Record<string, unknown>)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0)
+    .slice(0, 3)
+    .map(([field, value]) => {
+      const message = value.trim()
+        .replace(/^must not be (?:blank|null)$/i, 'is required')
+        .replace(/^must be a well-formed email address$/i, 'must be a valid email address')
+        .replace(/^must be greater than or equal to (.+)$/i, 'must be at least $1')
+        .replace(/^must be less than or equal to (.+)$/i, 'must be no more than $1')
+      return `${humanizeFieldName(field)} ${message}`
+    })
+  return messages.length ? `Please check ${messages.join('; ')}.` : ''
+}
+
+function userFacingApiError(status: number, path: string, payload: ApiErrorPayload | null) {
+  const endpoint = path.split('?')[0].replace(/\/+$/, '')
+  const code = typeof payload?.code === 'string' ? payload.code.toUpperCase() : ''
+  const message = typeof payload?.message === 'string' ? payload.message.trim() : ''
+  const isBadCredentials = /^(?:invalid|bad) credentials\.?$/i.test(message)
+
+  if (endpoint === '/auth/login' && (status === 401 || isBadCredentials || code === 'BAD_CREDENTIALS')) {
+    return 'Email or password is incorrect. Check your details and try again.'
+  }
+  if (endpoint === '/auth/login/verify-mfa' && (status === 401 || /invalid.*(?:code|credential)|(?:code|challenge).*expired/i.test(message))) {
+    return 'The verification code is incorrect or expired. Check it and try again.'
+  }
+  if (status === 401) return 'Your session has expired. Sign in again.'
+  if (status === 403) return 'You do not have permission to do that. Contact your administrator if you need access.'
+  if (status === 404 && (!message || /not found|no handler|no static resource/i.test(message))) {
+    return 'We could not find that record. Refresh and try again.'
+  }
+  if (status === 408 || status === 429) return 'The request took too long or was sent too often. Wait a moment and try again.'
+  if (status === 502 || status === 503 || status === 504) return 'The service is temporarily unavailable. Try again shortly.'
+  if (status >= 500) return 'Something went wrong on our end. Please try again. If it continues, contact support.'
+
+  if (code === 'VALIDATION_ERROR' || payload?.fields) {
+    return validationErrorMessage(payload.fields) || 'Please check the information you entered and try again.'
+  }
+
+  if (message && !/(?:^request failed\b|\b(?:exception|sqlstate|jdbc|hibernate|stack trace|caused by|internal server error|failed to execute|could not execute|no qualifying bean|constraint violation)\b)/i.test(message)) {
+    return message
+  }
+  if (status === 400) return 'Please check the information you entered and try again.'
+  return 'We could not complete that request. Please try again.'
+}
+
+async function fetchApi(path: string, init: RequestInit) {
+  try {
+    return await fetch(`${apiBaseUrl}${path}`, init)
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('The request was cancelled. Try again if you still need it.')
+    }
+    throw new Error('We could not connect to the server. Check your connection and try again.')
+  }
+}
+
+async function responseError(response: Response, path: string) {
+  const payload = await response.json().catch(() => null) as ApiErrorPayload | null
+  return new Error(userFacingApiError(response.status, path, payload))
+}
+
 async function request<T>(path: string, init: RequestInit = {}, options: { applicantToken?: string; omitStaffToken?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('X-Institution-Code', institutionCode)
@@ -1105,12 +1180,8 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
   if (options.applicantToken) headers.set('X-Applicant-Token', options.applicantToken)
   const staffToken = options.omitStaffToken ? null : getStaffToken()
   if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
-  const response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { message?: string } | null
-    if (response.status === 401) throw new Error('Your staff session is missing or expired. Sign in again.')
-    throw new Error(body?.message ?? `Request failed (${response.status})`)
-  }
+  const response = await fetchApi(path, { ...init, headers })
+  if (!response.ok) throw await responseError(response, path)
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
@@ -1119,12 +1190,8 @@ async function requestBlob(path: string): Promise<Blob> {
   const headers = new Headers({ 'X-Institution-Code': institutionCode })
   const staffToken = getStaffToken()
   if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
-  const response = await fetch(`${apiBaseUrl}${path}`, { headers })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { message?: string } | null
-    if (response.status === 401) throw new Error('Your staff session is missing or expired. Sign in again.')
-    throw new Error(body?.message ?? `Request failed (${response.status})`)
-  }
+  const response = await fetchApi(path, { headers })
+  if (!response.ok) throw await responseError(response, path)
   return response.blob()
 }
 
@@ -2022,15 +2089,12 @@ export const admissionsApi = {
     headers.set('X-Institution-Code', institutionCode)
     const staffToken = getStaffToken()
     if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
-    const response = await fetch(
-      `${apiBaseUrl}/admissions/applications/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/file`,
+    const path = `/admissions/applications/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/file`
+    const response = await fetchApi(
+      path,
       { headers },
     )
-    if (!response.ok) {
-      const body = await response.json().catch(() => null) as { message?: string } | null
-      if (response.status === 401) throw new Error('Your staff session is missing or expired. Sign in again.')
-      throw new Error(body?.message ?? `Request failed (${response.status})`)
-    }
+    if (!response.ok) throw await responseError(response, path)
     return response.blob()
   },
   updateClearance(id: string, identityVerified: boolean, feesCleared: boolean, note?: string) {
@@ -3179,8 +3243,9 @@ export const admissionsApi = {
     const headers = new Headers({ 'X-Institution-Code': institutionCode })
     const staffToken = getStaffToken()
     if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
-    const response = await fetch(`${apiBaseUrl}/documents/issued/${encodeURIComponent(id)}/file`, { headers })
-    if (!response.ok) throw new Error('The issued PDF could not be downloaded')
+    const path = `/documents/issued/${encodeURIComponent(id)}/file`
+    const response = await fetchApi(path, { headers })
+    if (!response.ok) throw await responseError(response, path)
     return response.blob()
   },
   downloadMyIssuedDocument(id: string) {
