@@ -2,16 +2,13 @@ package com.server.TIMS.documents.api;
 
 import com.server.TIMS.documents.repository.AcademicTranscriptRepository;
 import com.server.TIMS.documents.repository.CertificateRepository;
+import com.server.TIMS.documents.repository.IssuedDocumentRepository;
+import com.server.TIMS.documents.application.DocumentIntegrityService;
+import com.server.TIMS.documents.application.DocumentStorageService;
 import com.server.TIMS.security.TenantContext;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,14 +17,20 @@ import java.util.UUID;
 public class DocumentIntegritySigningController {
     private final CertificateRepository certificates;
     private final AcademicTranscriptRepository transcripts;
-
-    @Value("${app.documents.integrity-secret:change-this-document-integrity-secret}")
-    private String integritySecret;
+    private final IssuedDocumentRepository issuedDocuments;
+    private final DocumentStorageService documentStorage;
+    private final DocumentIntegrityService integrity;
 
     public DocumentIntegritySigningController(CertificateRepository certificates,
-                                              AcademicTranscriptRepository transcripts) {
+                                              AcademicTranscriptRepository transcripts,
+                                              IssuedDocumentRepository issuedDocuments,
+                                              DocumentStorageService documentStorage,
+                                              DocumentIntegrityService integrity) {
         this.certificates = certificates;
         this.transcripts = transcripts;
+        this.issuedDocuments = issuedDocuments;
+        this.documentStorage = documentStorage;
+        this.integrity = integrity;
     }
 
     @PostMapping("/certificates/{id}/sign")
@@ -38,10 +41,8 @@ public class DocumentIntegritySigningController {
             .orElseThrow(() -> new IllegalArgumentException("Certificate not found"));
         String payload = "CERTIFICATE|" + certificate.getDocumentNumber() + "|"
             + certificate.getVerificationCode() + "|" + certificate.getAwardDate();
-        String signature = hmac(payload);
-        String sha256 = sha256(payload);
-        String qrPayload = "/verify/certificate/" + certificate.getVerificationCode()
-            + "|SHA256:" + sha256 + "|HMAC:" + signature;
+        String sha256 = integrity.sha256(payload);
+        String qrPayload = integrity.sign(payload, "/verify/certificate/" + certificate.getVerificationCode(), sha256);
         certificate.attachIntegrity(sha256,
             "certificate/" + certificate.getDocumentNumber(),
             qrPayload);
@@ -58,10 +59,8 @@ public class DocumentIntegritySigningController {
             .orElseThrow(() -> new IllegalArgumentException("Transcript not found"));
         String payload = "TRANSCRIPT|" + transcript.getDocumentNumber() + "|"
             + transcript.getVerificationCode() + "|" + transcript.getIssuedAt();
-        String signature = hmac(payload);
-        String sha256 = sha256(payload);
-        String qrPayload = "/verify/transcript/" + transcript.getVerificationCode()
-            + "|SHA256:" + sha256 + "|HMAC:" + signature;
+        String sha256 = integrity.sha256(payload);
+        String qrPayload = integrity.sign(payload, "/verify/transcript/" + transcript.getVerificationCode(), sha256);
         transcript.attachIntegrity(sha256,
             "transcript/" + transcript.getDocumentNumber(),
             qrPayload);
@@ -70,22 +69,27 @@ public class DocumentIntegritySigningController {
             "sha256", sha256, "signedPayload", qrPayload);
     }
 
-    private String sha256(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            throw new IllegalStateException("SHA-256 unavailable", exception);
+    @PostMapping("/official/{id}/sign")
+    @PreAuthorize("hasAuthority('documents:write')")
+    public Map<String,Object> signOfficial(@PathVariable UUID id) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        var issued = issuedDocuments.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Issued document not found"));
+        if (issued.getSha256Hash() == null || issued.getStorageKey() == null) {
+            throw new IllegalStateException("The issued document has no stored file integrity data");
         }
-    }
-
-    private String hmac(String value) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(integritySecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            throw new IllegalStateException("Document HMAC unavailable", exception);
+        byte[] file = documentStorage.retrieve(issued.getStorageKey(), issued.getCloudinaryPublicId(),
+            issued.getCloudinaryResourceType(), issued.getCloudinaryFormat(), issued.getCloudinaryVersion());
+        if (!issued.getSha256Hash().equals(integrity.sha256(file))) {
+            throw new IllegalStateException("The issued document failed its integrity check");
         }
+        String payload = "OFFICIAL|" + issued.getReference() + "|" + issued.getIssuedAt()
+            + "|" + issued.getSha256Hash();
+        String signedPayload = integrity.sign(payload, "/verify/official/" + issued.getReference(),
+            issued.getSha256Hash());
+        issued.attachSignedPayload(signedPayload);
+        issuedDocuments.save(issued);
+        return Map.of("documentNumber", issued.getReference(),
+            "sha256", issued.getSha256Hash(), "signedPayload", signedPayload);
     }
 }

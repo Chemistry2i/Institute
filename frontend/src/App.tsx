@@ -119,6 +119,14 @@ import './styles.css'
 
 const defaultInstitutionLogo = '/institution-logo.svg'
 const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInstitutionLogo
+const currentYear = new Date().getFullYear()
+
+function BrandFooter({ compact = false }: { compact?: boolean }) {
+  return <footer className={compact ? 'tims-brand-footer tims-brand-footer-compact' : 'tims-brand-footer'}>
+    <span><strong>TIMS</strong> · Tertiary Institution Management System</span>
+    <span>© {currentYear} TIMS. All rights reserved.</span>
+  </footer>
+}
 
 function App() {
   return <BrowserRouter><AppProvider><MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="top-center" toastOptions={{
@@ -226,6 +234,7 @@ function LoginPage() {
       </section>
       <section className="login-card">
         <img className="login-card-logo" src={institutionLogo} alt="Institution logo" onError={(event) => { if (event.currentTarget.src !== new URL(defaultInstitutionLogo, window.location.origin).href) event.currentTarget.src = defaultInstitutionLogo }} />
+        <div className="auth-tims-brand"><strong>TIMS</strong><span>Tertiary Institution Management System</span></div>
         <AnimatePresence mode="wait">
         <motion.div key={challengeToken ? 'mfa-step' : 'credentials-step'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
         {!challengeToken ? <>
@@ -243,6 +252,7 @@ function LoginPage() {
         </AnimatePresence>
       </section>
     </div>
+    <BrandFooter compact />
   </motion.div>
 }
 
@@ -284,6 +294,7 @@ function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
   }
   return <motion.div className="login-page auth-flow-page" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}><section className="login-card">
     <img className="login-card-logo" src={institutionLogo} alt="Institution logo" onError={(event) => { if (event.currentTarget.src !== new URL(defaultInstitutionLogo, window.location.origin).href) event.currentTarget.src = defaultInstitutionLogo }} />
+    <div className="auth-tims-brand"><strong>TIMS</strong><span>Tertiary Institution Management System</span></div>
     <div className="login-card-heading"><div><h2>{title}</h2><p>{mode === 'forgot' ? 'Enter your email and we’ll send instructions if an account matches.' : 'Use a strong password with at least 12 characters.'}</p></div></div>
     {mode !== 'forgot' && !token ? <p className="auth-flow-error" role="alert">This link is missing its security token. Open the complete link from your email.</p> : <form onSubmit={submit} className="login-form">
       {mode === 'forgot' ? <label>Institutional email<div className="login-input"><Mail size={16} /><input type="email" name="email" autoComplete="email" required /></div></label> : <>
@@ -293,7 +304,9 @@ function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
       <Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'forgot' ? 'Send reset link' : mode === 'activate' ? 'Activate account' : 'Reset password'}</Button>
     </form>}
     <button className="login-link auth-back-link" type="button" onClick={() => navigate('/login')}>Back to sign in</button>
-  </section></motion.div>
+  </section>
+    <BrandFooter compact />
+  </motion.div>
 }
 
 function Shell() {
@@ -428,6 +441,7 @@ function Shell() {
         </AnimatePresence>
         <RouteTransitionLoader />
         <RoutesOutlet currentUser={currentUser} profileError={profileError} />
+        <BrandFooter />
       </div>
     </main>
   </div>

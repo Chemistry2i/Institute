@@ -138,7 +138,7 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
   return <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>
     <div className="sidebar-brand">
       <div className="brand-mark"><span>T</span><i /></div>
-      {!collapsed && <div><div className="brand-name">TIMS<span>admin</span></div><div className="brand-caption">Institution operations</div></div>}
+      {!collapsed && <div><div className="brand-name">TIMS<span> admin</span></div><div className="brand-caption">Tertiary Institution Management System</div></div>}
       <button className="sidebar-close d-lg-none" onClick={onMobileClose} aria-label="Close navigation"><X size={18} /></button>
     </div>
     {can('academics.view') ? <button type="button" className="institution-switcher" title={institutionContext.error || 'Open institution and campus settings'}

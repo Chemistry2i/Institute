@@ -45,6 +45,7 @@ public class ExaminationService {
  private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
  private com.server.TIMS.examinations.repository.AwardClassificationRuleRepository classificationRules;
  private com.server.TIMS.examinations.repository.ExternalExaminerGrantRepository externalExaminerGrants;
+ private com.server.TIMS.examinations.repository.ExternalExaminerModerationRepository externalExaminerModerations;
  private com.server.TIMS.enterprise.repository.ExamScriptCodeRepository examScriptCodes;
  private static final SecureRandom EXTERNAL_TOKEN_RANDOM = new SecureRandom();
  public ExaminationService(AssessmentComponentRepository components,AssessmentMarkRepository marks,CourseResultRepository results,
@@ -72,6 +73,11 @@ public class ExaminationService {
   this.classificationRules=classificationRules;
   this.externalExaminerGrants=externalExaminerGrants;
   this.examScriptCodes=examScriptCodes;
+ }
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setExternalExaminerModerationRepository(
+        com.server.TIMS.examinations.repository.ExternalExaminerModerationRepository externalExaminerModerations) {
+  this.externalExaminerModerations=externalExaminerModerations;
  }
  @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
   UUID institution=TenantContext.requireInstitutionId();
@@ -368,6 +374,65 @@ public class ExaminationService {
       }).filter(Objects::nonNull).toList();
   return new ExaminationDtos.ExternalExaminerScriptResponse(grant.getAcademicPeriodId(),
       grant.getExaminerName(),grant.getExpiresAt(),rows);
+ }
+
+ @Transactional
+ public ExaminationDtos.ExternalExaminerModerationResponse submitExternalExaminerModeration(
+        UUID grantId, String bearerToken, ExaminationDtos.ExternalExaminerModerationRequest request) {
+  requireExternalExaminerDependencies();
+  if(externalExaminerModerations==null)
+   throw new IllegalStateException("External examiner moderation storage is unavailable");
+  ExternalExaminerGrant grant=verifiedExternalExaminerGrant(grantId,bearerToken);
+  String scriptCode=request.scriptCode().trim();
+  boolean scriptExists=examScriptCodes.findAllByInstitutionIdAndAcademicPeriodIdOrderByCreatedAtAsc(
+      grant.getInstitutionId(),grant.getAcademicPeriodId()).stream()
+      .anyMatch(script->script.getScriptCode().equals(scriptCode));
+  if(!scriptExists)throw new IllegalArgumentException("Exam script is not part of this examiner's period");
+  String decision=request.decision().trim().toUpperCase(Locale.ROOT);
+  String note=request.note().trim();
+  ExternalExaminerModeration existing=externalExaminerModerations
+      .findByInstitutionIdAndGrantIdAndScriptCode(grant.getInstitutionId(),grantId,scriptCode).orElse(null);
+  if(existing!=null) {
+   if(!existing.getDecision().equals(decision)||!existing.getNote().equals(note))
+    throw new IllegalArgumentException("A submitted moderation decision is immutable");
+   return externalExaminerModeration(existing);
+  }
+  ExternalExaminerModeration moderation=new ExternalExaminerModeration(
+      grantId,scriptCode,decision,note,grant.getExaminerName());
+  moderation.assignInstitutionId(grant.getInstitutionId());
+  externalExaminerModerations.save(moderation);
+  audit.recordForInstitution(grant.getInstitutionId(),null,"EXTERNAL_EXAMINER_MODERATION",
+      "EXAM_SCRIPT",scriptCode,"External examiner submitted "+decision);
+  return externalExaminerModeration(moderation);
+ }
+
+ @Transactional(readOnly=true)
+ public List<ExaminationDtos.ExternalExaminerModerationResponse> externalExaminerModerations(UUID grantId) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireExternalExaminerDependencies();
+  if(externalExaminerModerations==null)
+   throw new IllegalStateException("External examiner moderation storage is unavailable");
+  externalExaminerGrants.findByIdAndInstitutionId(grantId,institution)
+      .orElseThrow(()->new IllegalArgumentException("External examiner grant not found"));
+  return externalExaminerModerations.findAllByInstitutionIdAndGrantIdOrderBySubmittedAtAsc(institution,grantId)
+      .stream().map(this::externalExaminerModeration).toList();
+ }
+
+ private ExternalExaminerGrant verifiedExternalExaminerGrant(UUID grantId,String bearerToken) {
+  if(bearerToken==null||bearerToken.isBlank())
+   throw new org.springframework.security.access.AccessDeniedException(
+       "External examiner access is invalid or expired");
+  return externalExaminerGrants
+      .findByIdAndTokenHashAndRevokedAtIsNullAndExpiresAtAfter(grantId,hashExternalToken(bearerToken),Instant.now())
+      .orElseThrow(()->new org.springframework.security.access.AccessDeniedException(
+          "External examiner access is invalid or expired"));
+ }
+
+ private ExaminationDtos.ExternalExaminerModerationResponse externalExaminerModeration(
+        ExternalExaminerModeration moderation) {
+  return new ExaminationDtos.ExternalExaminerModerationResponse(moderation.getGrantId(),
+      moderation.getExaminerName(),moderation.getScriptCode(),moderation.getDecision(),
+      moderation.getNote(),moderation.getSubmittedAt());
  }
 
  private String hashExternalToken(String token) {

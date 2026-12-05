@@ -58,6 +58,9 @@ public class IssuedDocument extends InstitutionScopedEntity {
     @Column(name = "sha256_hash", length = 64)
     private String sha256Hash;
 
+    @Column(name = "signed_payload", columnDefinition = "TEXT")
+    private String signedPayload;
+
     @Column(name = "file_size")
     private Long fileSize;
 
@@ -128,6 +131,7 @@ public class IssuedDocument extends InstitutionScopedEntity {
     public String getCloudinaryFormat() { return cloudinaryFormat; }
     public Long getCloudinaryVersion() { return cloudinaryVersion; }
     public String getSha256Hash() { return sha256Hash; }
+    public String getSignedPayload() { return signedPayload; }
     public Long getFileSize() { return fileSize; }
     public String getTemplateNameSnapshot() { return templateNameSnapshot; }
     public String getDocumentTitleSnapshot() { return documentTitleSnapshot; }
@@ -150,6 +154,10 @@ public class IssuedDocument extends InstitutionScopedEntity {
         this.cloudinaryVersion = cloudinaryVersion;
         this.sha256Hash = sha256Hash;
         this.fileSize = fileSize;
+    }
+
+    public void attachSignedPayload(String signedPayload) {
+        this.signedPayload = signedPayload;
     }
 
     public void revoke(UUID actorId, String reason, UUID reissuedDocumentId) {

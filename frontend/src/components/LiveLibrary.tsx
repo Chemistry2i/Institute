@@ -779,7 +779,7 @@ function DocumentPreview({ template, studentName, studentNumber, reference }: { 
     <div className="document-rule" /><div className="document-reference-line">REFERENCE: {reference}</div><h2>{template.documentTitle || 'OFFICIAL DOCUMENT TITLE'}</h2>
     <div className="document-preview-body">{body.split('\n').map((line, index) => <p key={index}>{line || '\u00a0'}</p>)}</div>
     <div className="document-signature"><span /><strong>{template.signatureLabel || 'Authorized signatory'}</strong></div>
-    <footer>{template.footerText || 'Official institution document'}<span>Page 1 of 1</span></footer>
+    <footer>{template.footerText || 'Official TIMS institution document'}<span>© {new Date().getFullYear()} TIMS · Page 1 of 1</span></footer>
   </article>
 }
 

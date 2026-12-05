@@ -84,13 +84,6 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        private long incrementRedisCounter(String key) {
-            String redisKey = "tims:rate-limit:" + digest(key);
-            Long count = redis.execute(REDIS_INCREMENT_SCRIPT, java.util.List.of(redisKey));
-            if (count == null) throw new IllegalStateException("Redis did not return a rate-limit counter");
-            return count;
-        }
-
         if (count > limit) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", "60");
@@ -100,6 +93,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private long incrementRedisCounter(String key) {
+        String redisKey = "tims:rate-limit:" + digest(key);
+        Long count = redis.execute(REDIS_INCREMENT_SCRIPT, java.util.List.of(redisKey));
+        if (count == null) throw new IllegalStateException("Redis did not return a rate-limit counter");
+        return count;
     }
 
     private int incrementSharedCounter(String key, long now) {

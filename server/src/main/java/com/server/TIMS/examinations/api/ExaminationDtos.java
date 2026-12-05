@@ -47,6 +47,13 @@ public final class ExaminationDtos {
         List<ExternalExaminerScriptRow> scripts) {}
     public record ExternalExaminerScriptRow(
         String courseCode,String courseTitle,String scriptCode,java.math.BigDecimal anonymousMark,String status) {}
+    public record ExternalExaminerModerationRequest(
+        @NotBlank @Pattern(regexp="APPROVE|REQUEST_CHANGES") String decision,
+        @NotBlank @Size(max=1000) String note,
+        @NotBlank @Size(max=80) String scriptCode) {}
+    public record ExternalExaminerModerationResponse(
+        UUID grantId,String examinerName,String scriptCode,String decision,String note,
+        java.time.Instant submittedAt) {}
     public record ComponentStatusCount(AssessmentStatus status,long count){}
     public record MarkStatusCount(MarkStatus status,long count){}
     public record ResultStatusCount(ResultStatus status,long count){}

@@ -59,6 +59,21 @@ public class ExaminationController {
       ?authorization.substring(7).trim():null;
   return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.externalExaminerScripts(grantId,token));
  }
+ @PostMapping("/external/{grantId}/moderations")
+ public ResponseEntity<ExaminationDtos.ExternalExaminerModerationResponse> submitExternalExaminerModeration(
+  @PathVariable UUID grantId,@RequestHeader(name="Authorization",required=false) String authorization,
+  @Valid @RequestBody ExaminationDtos.ExternalExaminerModerationRequest request){
+  String token=authorization!=null&&authorization.startsWith("Bearer ")
+      ?authorization.substring(7).trim():null;
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+      .body(service.submitExternalExaminerModeration(grantId,token,request));
+ }
+ @GetMapping("/external-examiner-grants/{grantId}/moderations")
+ @PreAuthorize("hasAnyAuthority('examinations:read','governance:read')")
+ public List<ExaminationDtos.ExternalExaminerModerationResponse> externalExaminerModerations(
+  @PathVariable UUID grantId){
+  return service.externalExaminerModerations(grantId);
+ }
  @GetMapping(value="/senate-pack", produces="text/csv")
  @PreAuthorize("hasAnyAuthority('examinations:read','examinations:approve','governance:read','reports:read')")
  public String senatePack(@RequestParam UUID academicPeriodId){return service.senateExport(academicPeriodId);}

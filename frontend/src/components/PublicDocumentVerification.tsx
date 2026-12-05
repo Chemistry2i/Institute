@@ -45,6 +45,10 @@ export function PublicDocumentVerification() {
           </dl>
           <p><ShieldCheck size={15}/> Institution verification record</p>
         </div> : null}
+      <footer className="tims-brand-footer tims-brand-footer-compact">
+        <span><strong>TIMS</strong> · Tertiary Institution Management System</span>
+        <span>© {new Date().getFullYear()} TIMS. All rights reserved.</span>
+      </footer>
     </Card>
   </div>
 }
