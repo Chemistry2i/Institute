@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +53,11 @@ public class RegistrationService {
     private com.server.TIMS.lifecycle.repository.RegistrationPeriodRepository registrationPeriods;
     private com.server.TIMS.studentworkflows.repository.StudentCreditExemptionRepository creditExemptions;
     private CourseRegistrationSlipRepository slips;
+    private com.server.TIMS.documents.application.QrCodeRenderingService qrCodeRenderer;
+    @org.springframework.beans.factory.annotation.Value("${app.public-base-url:}")
+    private String publicBaseUrl = "";
+    @org.springframework.beans.factory.annotation.Value("${server.servlet.context-path:/}")
+    private String contextPath = "/";
 
     @org.springframework.beans.factory.annotation.Autowired
     public RegistrationService(CourseRegistrationRepository registrations, StudentRepository students, CourseUnitRepository courses,
@@ -89,6 +95,11 @@ public class RegistrationService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setSlipDependencies(CourseRegistrationSlipRepository slips) {
         this.slips = slips;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQrCodeRenderer(com.server.TIMS.documents.application.QrCodeRenderingService qrCodeRenderer) {
+        this.qrCodeRenderer = qrCodeRenderer;
     }
 
     private com.server.TIMS.lifecycle.application.LifecycleService lifecycleService;
@@ -430,6 +441,15 @@ public class RegistrationService {
     }
 
     @Transactional(readOnly = true)
+    public List<RegistrationDtos.CourseRegistrationSlipResponse> latestSlips(UUID studentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (slips == null) throwSlipUnavailable();
+        return slips.findAllByInstitutionIdAndStudentIdOrderByIssuedAtDesc(institutionId, studentId).stream()
+            .filter(row -> "ISSUED".equals(row.getStatus()) || "REISSUED".equals(row.getStatus()))
+            .map(this::toSlipResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
     public RegistrationDtos.CourseRegistrationSlipResponse verifySlip(String verificationCode) {
         UUID institutionId = TenantContext.requireInstitutionId();
         if (verificationCode == null || verificationCode.isBlank()) {
@@ -466,11 +486,29 @@ public class RegistrationService {
     }
 
     private RegistrationDtos.CourseRegistrationSlipResponse toSlipResponse(CourseRegistrationSlip slip) {
+        if (qrCodeRenderer == null) {
+            throw new IllegalStateException("Registration slip QR generation is unavailable");
+        }
+        String path = "/documents/verify/registration-slip/" + slip.getInstitutionId()
+            + "/" + slip.getVerificationCode();
+        String baseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim().replaceAll("/+$", "");
+        String contextPrefix = contextPath == null ? "" : contextPath.trim().replaceAll("^/+|/+$", "");
+        String prefix = contextPrefix.isBlank() ? "" : "/" + contextPrefix;
+        String payload;
+        if (baseUrl.isBlank()) {
+            payload = prefix + path;
+        } else if (!prefix.isBlank() && baseUrl.endsWith(prefix)) {
+            payload = baseUrl + path;
+        } else {
+            payload = baseUrl + prefix + path;
+        }
+        String qrCodeDataUri = "data:image/png;base64,"
+            + Base64.getEncoder().encodeToString(qrCodeRenderer.qrPng(payload, 240));
         return new RegistrationDtos.CourseRegistrationSlipResponse(slip.getId(), slip.getCourseRegistrationId(),
             slip.getStudentId(), slip.getAcademicPeriodId(), slip.getCourseUnitId(), slip.getCourseCode(),
             slip.getCourseName(), slip.getCreditUnits(), slip.getStatus(), slip.getVersionNumber(),
             slip.getDocumentNumber(), slip.getVerificationCode(), slip.getIssuedAt(),
-            "ISSUED".equals(slip.getStatus()) || "REISSUED".equals(slip.getStatus()));
+            "ISSUED".equals(slip.getStatus()) || "REISSUED".equals(slip.getStatus()), qrCodeDataUri);
     }
 
     private RegistrationDtos.Response toResponse(CourseRegistration registration) {

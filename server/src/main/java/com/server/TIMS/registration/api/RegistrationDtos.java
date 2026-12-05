@@ -20,7 +20,7 @@ public final class RegistrationDtos {
                                                   UUID academicPeriodId, UUID courseUnitId, String courseCode,
                                                   String courseName, Integer creditUnits, String status,
                                                   int versionNumber, String documentNumber, String verificationCode,
-                                                  java.time.Instant issuedAt, boolean valid) {}
+                                                  java.time.Instant issuedAt, boolean valid, String qrCodeDataUri) {}
     public record Response(UUID id, UUID studentId, UUID courseUnitId, UUID academicPeriodId,
                            UUID offeringId, RegistrationStatus status) {}
     public record StudentHistoryResponse(UUID id, String courseCode, String courseTitle, int creditUnits,

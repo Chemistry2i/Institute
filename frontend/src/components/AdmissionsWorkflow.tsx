@@ -758,7 +758,12 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       }
     }
     const inst = await admissionsApi.currentInstitution().catch(() => null)
-    generateApplicationFormPdf(latest, inst)
+    generateApplicationFormPdf(latest, inst ? {
+      name: inst.name,
+      address: inst.address ?? undefined,
+      email: inst.email ?? undefined,
+      phone: inst.phone ?? undefined,
+    } : null)
     toast.success(`Application form PDF downloaded for ${latest.id}.`)
   }
 
@@ -1248,7 +1253,12 @@ export function OnlineApplicationPage() {
       }
     }
     const inst = await admissionsApi.currentInstitution().catch(() => null)
-    generateApplicationFormPdf(latest, inst)
+    generateApplicationFormPdf(latest, inst ? {
+      name: inst.name,
+      address: inst.address ?? undefined,
+      email: inst.email ?? undefined,
+      phone: inst.phone ?? undefined,
+    } : null)
     toast.success('Application form PDF downloaded.')
   }
   return <div className="online-application-wrap">

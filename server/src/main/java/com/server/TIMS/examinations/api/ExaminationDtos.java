@@ -54,6 +54,13 @@ public final class ExaminationDtos {
     public record ExternalExaminerModerationResponse(
         UUID grantId,String examinerName,String scriptCode,String decision,String note,
         java.time.Instant submittedAt) {}
+    public record ExternalExaminerMarksheetSignoffRequest(
+        @NotNull UUID courseUnitId,
+        @NotBlank @Pattern(regexp="APPROVE|REQUEST_CHANGES") String decision,
+        @NotBlank @Size(max=1000) String note) {}
+    public record ExternalExaminerMarksheetSignoffResponse(
+        UUID grantId,UUID courseUnitId,String examinerName,String decision,String note,
+        java.time.Instant signedAt) {}
     public record ComponentStatusCount(AssessmentStatus status,long count){}
     public record MarkStatusCount(MarkStatus status,long count){}
     public record ResultStatusCount(ResultStatus status,long count){}

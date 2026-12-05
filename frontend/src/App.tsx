@@ -96,6 +96,7 @@ import { LiveExaminations } from './components/LiveExaminations'
 import { LiveFinance } from './components/LiveFinance'
 import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
 import { Check4OperationsModule } from './components/check4/Check4OperationsModule'
+import { Check5OperationsModule } from './components/check5/Check5OperationsModule'
 import { PublicDocumentVerification } from './components/PublicDocumentVerification'
 import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffToken, type ApiCurrentUser } from './admissions-api'
 import {
@@ -647,6 +648,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/academic/student-workflows/*" element={<StudentWorkflowsAdminPage />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
     <Route path="/check4/*" element={<Check4OperationsModule />} />
+    <Route path="/check5/*" element={<Check5OperationsModule />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
       ? <OfficialDocumentTemplates />
       : location.pathname === '/administration/audit-log'

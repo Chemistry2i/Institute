@@ -36,8 +36,10 @@ public class TeachingController {
     public java.util.Map<String,Object> solveTimetable(@RequestParam UUID academicPeriodId,
                                                        @RequestParam LocalDate date,
                                                        @RequestParam java.time.LocalTime startsAt,
-                                                       @RequestParam java.time.LocalTime endsAt) {
-        return service.solveTimetable(academicPeriodId, date, startsAt, endsAt);
+                                                       @RequestParam java.time.LocalTime endsAt,
+                                                       @RequestParam(defaultValue = "LECTURE")
+                                                           com.server.TIMS.teaching.domain.TeachingSessionType sessionType) {
+        return service.solveTimetable(academicPeriodId, date, startsAt, endsAt, sessionType);
     }
     @GetMapping("/analytics/lecturer-workload") @PreAuthorize("hasAuthority('timetabling:read')")
     public List<TeachingDtos.LecturerWorkloadResponse> lecturerWorkload(@RequestParam UUID academicPeriodId){return service.lecturerWorkload(academicPeriodId);}

@@ -614,6 +614,10 @@ A production environment may include:
 
 A sample Docker Compose configuration can be introduced as the infrastructure is implemented.
 
+Set `PUBLIC_BASE_URL` to the externally reachable API origin to make registration-slip QR codes open
+the public verification endpoint. TIMS appends the configured servlet context path; if the supplied URL
+already ends with that path, it is not appended twice.
+
 ## 🗺️ Development Roadmap
 
 - [ ] Project initialization and architecture setup.

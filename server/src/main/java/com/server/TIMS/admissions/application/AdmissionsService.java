@@ -45,6 +45,7 @@ import com.server.TIMS.documents.application.DocumentGenerationService;
 import com.server.TIMS.documents.domain.DocumentTemplate;
 import com.server.TIMS.documents.repository.DocumentTemplateRepository;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -493,6 +494,42 @@ public class AdmissionsService {
         auditService.record(actorId(actorEmail), "VERIFY_APPLICATION_FEE", "ADMISSION_APPLICATION",
             id.toString(), reference);
         return toResponse(application);
+    }
+
+    @Transactional
+    public void verifyApplicationFeeFromProvider(UUID applicationId, String paymentReference,
+            BigDecimal amount, String currency, String provider) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (paymentReference == null || paymentReference.isBlank() || paymentReference.trim().length() > 100) {
+            throw new IllegalArgumentException("Provider payment reference is required and must be at most 100 characters");
+        }
+        if (amount == null || amount.signum() <= 0 || currency == null
+            || !currency.trim().matches("[A-Za-z]{3}")) {
+            throw new IllegalArgumentException("Provider application-fee amount and currency are invalid");
+        }
+        AdmissionApplication application = findApplication(applicationId);
+        if (feePayments.existsByInstitutionIdAndApplicationId(institutionId, applicationId)) {
+            throw new IllegalArgumentException("The application fee has already been verified");
+        }
+        String normalizedReference = paymentReference.trim();
+        if (feePayments.existsByInstitutionIdAndPaymentReference(institutionId, normalizedReference)) {
+            throw new IllegalArgumentException("That payment reference has already been recorded");
+        }
+        AdmissionIntake intake = intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, application.getIntake())
+            .orElseThrow(() -> new IllegalStateException("Application intake no longer exists"));
+        if (intake.getApplicationFeeAmount().signum() <= 0
+            || amount.compareTo(intake.getApplicationFeeAmount()) != 0) {
+            throw new IllegalArgumentException("Provider payment does not match the configured application fee");
+        }
+        AdmissionFeePayment payment = new AdmissionFeePayment(applicationId, normalizedReference, amount,
+            currency.trim().toUpperCase(java.util.Locale.ROOT), null);
+        payment.assignInstitutionId(institutionId);
+        feePayments.save(payment);
+        application.verifyApplicationFee();
+        application.record("Application fee payment verified by " + provider.trim(), "SYSTEM", null);
+        applications.save(application);
+        auditService.recordForInstitution(institutionId, null, "VERIFY_APPLICATION_FEE",
+            "ADMISSION_APPLICATION", applicationId.toString(), normalizedReference);
     }
 
     @Transactional

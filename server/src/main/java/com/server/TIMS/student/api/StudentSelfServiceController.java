@@ -36,6 +36,12 @@ public class StudentSelfServiceController {
         return selfService.myRegistrationHistory();
     }
 
+    @GetMapping("/registration-slips")
+    @PreAuthorize("hasAuthority('student:self:read')")
+    public List<RegistrationDtos.CourseRegistrationSlipResponse> registrationSlips() {
+        return selfService.myRegistrationSlips();
+    }
+
     @GetMapping("/registration-options")
     @PreAuthorize("hasAuthority('student:self:read')")
     public List<RegistrationDtos.StudentOfferingOption> registrationOptions() {

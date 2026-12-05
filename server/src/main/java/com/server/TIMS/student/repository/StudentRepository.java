@@ -41,6 +41,7 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     boolean existsByInstitutionIdAndStudentNumberIgnoreCase(UUID institutionId, String studentNumber);
     boolean existsByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
     boolean existsByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);
+    boolean existsByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<Student> findByInstitutionIdAndAccountId(UUID institutionId, UUID accountId);
     List<Student> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(

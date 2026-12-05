@@ -76,7 +76,19 @@ public class TeachingService {
     @Transactional
     public java.util.Map<String,Object> solveTimetable(UUID academicPeriodId, java.time.LocalDate date,
                                                        java.time.LocalTime startsAt, java.time.LocalTime endsAt) {
+        return solveTimetable(academicPeriodId, date, startsAt, endsAt, TeachingSessionType.LECTURE);
+    }
+
+    @Transactional
+    public java.util.Map<String,Object> solveTimetable(UUID academicPeriodId, java.time.LocalDate date,
+                                                       java.time.LocalTime startsAt, java.time.LocalTime endsAt,
+                                                       TeachingSessionType sessionType) {
         UUID institution = TenantContext.requireInstitutionId();
+        var period = periods.findByIdAndInstitutionId(academicPeriodId, institution)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        if (date.isBefore(period.getStartsOn()) || date.isAfter(period.getEndsOn())) {
+            throw new IllegalArgumentException("Timetable date must be within its academic period");
+        }
         java.util.List<CourseOffering> offeringRows = offerings.findAllByInstitutionIdAndAcademicPeriodId(institution, academicPeriodId);
         java.util.List<Room> availableRooms = rooms.findAllByInstitutionIdAndActiveTrue(institution);
         java.util.List<TeachingSession> scheduled = sessions.findAllByInstitutionIdAndSessionDate(institution, date);
@@ -119,7 +131,7 @@ public class TeachingService {
                 continue;
             }
             TeachingSession solved = new TeachingSession(offering.getId(), room.getId(),
-                offering.getAssignedStaffId(), date, startsAt, endsAt, "LECTURE");
+                offering.getAssignedStaffId(), date, startsAt, endsAt, sessionType);
             solved.assignInstitutionId(institution);
             sessions.save(solved);
             scheduled.add(solved);

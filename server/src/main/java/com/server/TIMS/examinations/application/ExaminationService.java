@@ -46,6 +46,7 @@ public class ExaminationService {
  private com.server.TIMS.examinations.repository.AwardClassificationRuleRepository classificationRules;
  private com.server.TIMS.examinations.repository.ExternalExaminerGrantRepository externalExaminerGrants;
  private com.server.TIMS.examinations.repository.ExternalExaminerModerationRepository externalExaminerModerations;
+ private com.server.TIMS.examinations.repository.ExternalExaminerMarksheetSignoffRepository externalExaminerMarksheetSignoffs;
  private com.server.TIMS.enterprise.repository.ExamScriptCodeRepository examScriptCodes;
  private static final SecureRandom EXTERNAL_TOKEN_RANDOM = new SecureRandom();
  public ExaminationService(AssessmentComponentRepository components,AssessmentMarkRepository marks,CourseResultRepository results,
@@ -78,6 +79,11 @@ public class ExaminationService {
  public void setExternalExaminerModerationRepository(
         com.server.TIMS.examinations.repository.ExternalExaminerModerationRepository externalExaminerModerations) {
   this.externalExaminerModerations=externalExaminerModerations;
+ }
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setExternalExaminerMarksheetSignoffRepository(
+        com.server.TIMS.examinations.repository.ExternalExaminerMarksheetSignoffRepository signoffs) {
+  this.externalExaminerMarksheetSignoffs=signoffs;
  }
  @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
   UUID institution=TenantContext.requireInstitutionId();
@@ -416,6 +422,57 @@ public class ExaminationService {
       .orElseThrow(()->new IllegalArgumentException("External examiner grant not found"));
   return externalExaminerModerations.findAllByInstitutionIdAndGrantIdOrderBySubmittedAtAsc(institution,grantId)
       .stream().map(this::externalExaminerModeration).toList();
+ }
+
+ @Transactional
+ public ExaminationDtos.ExternalExaminerMarksheetSignoffResponse submitExternalExaminerMarksheetSignoff(
+        UUID grantId, String bearerToken, ExaminationDtos.ExternalExaminerMarksheetSignoffRequest request) {
+  requireExternalExaminerDependencies();
+  if(externalExaminerMarksheetSignoffs==null)
+   throw new IllegalStateException("External examiner marksheet sign-off storage is unavailable");
+  ExternalExaminerGrant grant=verifiedExternalExaminerGrant(grantId,bearerToken);
+  boolean courseInPeriod=examScriptCodes.findAllByInstitutionIdAndAcademicPeriodIdOrderByCreatedAtAsc(
+      grant.getInstitutionId(),grant.getAcademicPeriodId()).stream()
+      .anyMatch(script->script.getCourseUnitId().equals(request.courseUnitId()));
+  if(!courseInPeriod)
+   throw new IllegalArgumentException("Course marksheet is not part of this examiner's period");
+  String decision=request.decision().trim().toUpperCase(Locale.ROOT);
+  String note=request.note().trim();
+  ExternalExaminerMarksheetSignoff existing=externalExaminerMarksheetSignoffs
+      .findByInstitutionIdAndGrantIdAndCourseUnitId(
+          grant.getInstitutionId(),grantId,request.courseUnitId()).orElse(null);
+  if(existing!=null) {
+   if(!existing.getDecision().equals(decision)||!existing.getNote().equals(note))
+    throw new IllegalArgumentException("A signed marksheet decision is immutable");
+   return externalExaminerMarksheetSignoff(existing);
+  }
+  ExternalExaminerMarksheetSignoff signoff=new ExternalExaminerMarksheetSignoff(
+      grantId,request.courseUnitId(),decision,note,grant.getExaminerName());
+  signoff.assignInstitutionId(grant.getInstitutionId());
+  externalExaminerMarksheetSignoffs.save(signoff);
+  audit.recordForInstitution(grant.getInstitutionId(),null,"EXTERNAL_EXAMINER_MARKSHEET_SIGNOFF",
+      "COURSE_UNIT",request.courseUnitId().toString(),"External examiner signed marksheet: "+decision);
+  return externalExaminerMarksheetSignoff(signoff);
+ }
+
+ @Transactional(readOnly=true)
+ public List<ExaminationDtos.ExternalExaminerMarksheetSignoffResponse> externalExaminerMarksheetSignoffs(
+        UUID grantId) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireExternalExaminerDependencies();
+  if(externalExaminerMarksheetSignoffs==null)
+   throw new IllegalStateException("External examiner marksheet sign-off storage is unavailable");
+  externalExaminerGrants.findByIdAndInstitutionId(grantId,institution)
+      .orElseThrow(()->new IllegalArgumentException("External examiner grant not found"));
+  return externalExaminerMarksheetSignoffs.findAllByInstitutionIdAndGrantIdOrderBySignedAtAsc(
+      institution,grantId).stream().map(this::externalExaminerMarksheetSignoff).toList();
+ }
+
+ private ExaminationDtos.ExternalExaminerMarksheetSignoffResponse externalExaminerMarksheetSignoff(
+        ExternalExaminerMarksheetSignoff signoff) {
+  return new ExaminationDtos.ExternalExaminerMarksheetSignoffResponse(signoff.getGrantId(),
+      signoff.getCourseUnitId(),signoff.getExaminerName(),signoff.getDecision(),signoff.getNote(),
+      signoff.getSignedAt());
  }
 
  private ExternalExaminerGrant verifiedExternalExaminerGrant(UUID grantId,String bearerToken) {

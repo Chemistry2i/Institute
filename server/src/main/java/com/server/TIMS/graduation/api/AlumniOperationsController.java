@@ -41,6 +41,7 @@ public class AlumniOperationsController {
         UUID id = UUID.randomUUID();
         BigDecimal amount = new BigDecimal(required(request,"amount"));
         if (amount.signum() <= 0) throw new IllegalArgumentException("Donation amount must be positive");
+        String purpose = required(request,"purpose");
         jdbc.update("""
             INSERT INTO alumni_donation_requests
               (id,institution_id,alumni_id,purpose,amount,currency,status,payment_reference)

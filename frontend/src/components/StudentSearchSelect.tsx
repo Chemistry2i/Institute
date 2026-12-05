@@ -1,0 +1,1 @@
+export { StudentSearchSelect } from './EntitySearchSelect'

@@ -51,6 +51,11 @@ public class StudentAcademicSelfService {
         return registrationHistoryForStudent(currentStudent.currentStudent().getId());
     }
 
+    @Transactional(readOnly = true)
+    public List<RegistrationDtos.CourseRegistrationSlipResponse> myRegistrationSlips() {
+        return registrations.latestSlips(currentStudent.currentStudent().getId());
+    }
+
     List<RegistrationDtos.StudentHistoryResponse> registrationHistoryForStudent(UUID studentId) {
         return registrations.studentRegistrationHistory(studentId);
     }

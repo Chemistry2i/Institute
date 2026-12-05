@@ -25,11 +25,15 @@ The finance payment key and provider-event key independently protect against dup
 Set `PAYMENT_PROVIDER_WEBHOOK_SECRET` for the default provider. Provider-specific secrets may be supplied
 through `app.finance.payment-providers.secrets.<provider>` configuration. Secrets must be stored outside
 source control, rotated by redeployment, and never exposed by the administration or integration API.
+Signed callbacks for application fees must include `applicationId` instead of `studentId`; TIMS verifies
+the configured intake fee and records the payment against that application. Student invoice callbacks
+continue to use `studentId`.
 
 ## PCI considerations
 
 - No card entry fields or card storage are present in TIMS.
 - Provider callbacks must not include card data.
-- Callback payload validation permits only identifiers, status, amount, currency, student ID, and payment reference.
+- Callback payload validation permits only identifiers, status, amount, currency, student or application ID,
+  payment method, and payment reference.
 - TLS and provider signature verification are required in production.
 - Operational access to finance records remains tenant-scoped and permission-gated.

@@ -259,6 +259,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Student workflows', href: '/academic/student-workflows', icon: ClipboardList, permission: 'registration.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'CHECK4 operations', href: '/check4', icon: ShieldCheck, permission: 'administration.manage' },
+  { label: 'CHECK5 institutional workflows', href: '/check5', icon: ClipboardList, permission: 'administration.manage' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
 ]
 

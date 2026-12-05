@@ -68,6 +68,21 @@ public class ExaminationController {
   return ResponseEntity.ok().cacheControl(CacheControl.noStore())
       .body(service.submitExternalExaminerModeration(grantId,token,request));
  }
+ @PostMapping("/external/{grantId}/marksheets/signoff")
+ public ResponseEntity<ExaminationDtos.ExternalExaminerMarksheetSignoffResponse> submitMarksheetSignoff(
+  @PathVariable UUID grantId,@RequestHeader(name="Authorization",required=false) String authorization,
+  @Valid @RequestBody ExaminationDtos.ExternalExaminerMarksheetSignoffRequest request){
+  String token=authorization!=null&&authorization.startsWith("Bearer ")
+      ?authorization.substring(7).trim():null;
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+      .body(service.submitExternalExaminerMarksheetSignoff(grantId,token,request));
+ }
+ @GetMapping("/external-examiner-grants/{grantId}/marksheet-signoffs")
+ @PreAuthorize("hasAnyAuthority('examinations:read','governance:read')")
+ public List<ExaminationDtos.ExternalExaminerMarksheetSignoffResponse> externalExaminerMarksheetSignoffs(
+  @PathVariable UUID grantId){
+  return service.externalExaminerMarksheetSignoffs(grantId);
+ }
  @GetMapping("/external-examiner-grants/{grantId}/moderations")
  @PreAuthorize("hasAnyAuthority('examinations:read','governance:read')")
  public List<ExaminationDtos.ExternalExaminerModerationResponse> externalExaminerModerations(

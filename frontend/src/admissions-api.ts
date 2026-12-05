@@ -29,6 +29,7 @@ export type ApiAcademicCourse = {
   programmeId: string
   active: boolean
 }
+export type ApiCourseUnit = ApiAcademicCourse
 export type ApiAcademicPeriod = {
   id: string
   academicYear: string
@@ -102,6 +103,7 @@ export type ApiGradingScale = {
 }
 export type ApiRoom = { id: string; code: string; name: string; location: string | null; capacity: number; active: boolean }
 export type ApiOffering = { id: string; courseUnitId: string; academicPeriodId: string; programmeId: string; cohort: string | null; capacity: number; assignedStaffId: string | null; active: boolean }
+export type ApiCourseOffering = ApiOffering
 export type ApiTeachingSession = { id: string; offeringId: string; roomId: string; lecturerId: string | null; sessionDate: string; startsAt: string; endsAt: string; sessionType: 'LECTURE'|'TUTORIAL'|'LAB'|'SEMINAR'; status: 'SCHEDULED'|'CANCELLED'|'COMPLETED' }
 export type ApiTutorAssignment = { id: string; groupCode: string; groupName: string; tutorAccountId: string; tutorName: string; studentId: string; studentNumber: string; studentName: string; active: boolean; assignedAt: string; revokedAt: string | null }
 export type ApiTutorFollowUp = { id: string; groupAssignmentId: string; groupCode: string; groupName: string; studentId: string; studentNumber: string; studentName: string; subject: string; summary: string; dueDate: string | null; status: 'OPEN'|'COMPLETED'; createdAt: string; completedAt: string | null; completionNote: string | null }
@@ -141,7 +143,7 @@ export type ApiAttendance = { id: string; teachingSessionId: string; studentId: 
 export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiAssessmentComponent = { id: string; offeringId: string; code: string; name: string; weight: number; maximumScore: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED' }
 export type ApiAssessmentMark = { id: string; componentId: string; studentId: string; score: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED' }
-export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; courseworkMark?: number|null; examMark?: number|null; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED'; moderatedBy:string|null; moderatedAt:string|null; moderationApproved:boolean|null; moderationNote:string|null; approvedBy:string|null; approvedAt:string|null; approvalNote:string|null }
+export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; courseworkMark?: number|null; examMark?: number|null; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'SUBMITTED'|'RETURNED'|'HOD_VERIFIED'|'MODERATED'|'DEAN_REVIEWED'|'APPROVED'|'PUBLISHED'; moderatedBy:string|null; moderatedAt:string|null; moderationApproved:boolean|null; moderationNote:string|null; approvedBy:string|null; approvedAt:string|null; approvalNote:string|null }
 export type ApiResultCorrection = { id:string; courseResultId:string; reason:string; previousTotal:number; newTotal:number; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiTranscript = { studentId:string; gpa:number; cgpa:number; progression:string; publishedResults:ApiCourseResult[] }
 export type ApiStudentTranscript = {
@@ -190,6 +192,7 @@ export type ApiBackgroundJob = {
 export type ApiStaffEmploymentStatus = 'ACTIVE'|'ON_LEAVE'|'SUSPENDED'|'TERMINATED'
 export type ApiStaff = {
   id:string; employeeNumber:string; email:string; firstName:string; lastName:string
+  accountId?:string
   jobTitle:string; department:string|null; employmentType:string
   employmentStatus:ApiStaffEmploymentStatus; startDate:string; endDate:string|null
   phone:string|null; accountActive:boolean; emailVerified:boolean; accountInvitationStatus:'ACTIVE'|'DEACTIVATED'|'INVITATION_PENDING'
@@ -298,6 +301,12 @@ export type ApiStudentRegistrationHistory = {
   id: string; courseCode: string; courseTitle: string; creditUnits: number
   academicYear: string; semester: 'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'
   status: ApiCourseRegistration['status']
+}
+export type ApiCourseRegistrationSlip = {
+  id: string; courseRegistrationId: string; studentId: string; academicPeriodId: string
+  courseUnitId: string; courseCode: string; courseName: string; creditUnits: number|null
+  status: string; versionNumber: number; documentNumber: string; verificationCode: string
+  issuedAt: string; valid: boolean; qrCodeDataUri: string
 }
 export type ApiStudentRegistrationOption = {
   offeringId: string; courseUnitId: string; courseCode: string; courseTitle: string; creditUnits: number
@@ -1184,6 +1193,9 @@ export const admissionsApi = {
   academicProgrammes() {
     return request<ApiAcademicProgramme[]>('/academics/programmes')
   },
+  programmes() {
+    return request<ApiProgramme[]>('/academics/programmes')
+  },
   createAcademicProgramme(payload: { code: string; name: string; faculty?: string; departmentId: string; durationYears: number; totalCredits: number }) {
     return request<ApiAcademicProgramme>('/academics/programmes', { method: 'POST', body: JSON.stringify(payload) })
   },
@@ -1192,6 +1204,9 @@ export const admissionsApi = {
   },
   academicCourses() {
     return request<ApiAcademicCourse[]>('/academics/courses')
+  },
+  courseUnits() {
+    return request<ApiCourseUnit[]>('/academics/courses')
   },
   createAcademicCourse(payload: { code: string; title: string; creditUnits: number; programmeId: string }) {
     return request<ApiAcademicCourse>('/academics/courses', { method: 'POST', body: JSON.stringify(payload) })
@@ -1291,6 +1306,13 @@ export const admissionsApi = {
   teachingOfferings(academicPeriodId: string) {
     return request<ApiOffering[]>(`/teaching/offerings?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
   },
+  async courseOfferings() {
+    const periods = await request<ApiAcademicPeriod[]>('/academics/periods')
+    const active = periods.find((period) => period.active) ?? periods[0]
+    return active
+      ? request<ApiCourseOffering[]>(`/teaching/offerings?academicPeriodId=${encodeURIComponent(active.id)}`)
+      : []
+  },
   lecturerOfferings() {
     return request<ApiOffering[]>('/teaching/me/offerings')
   },
@@ -1365,6 +1387,9 @@ export const admissionsApi = {
   },
   myRegistrationHistory() {
     return request<ApiStudentRegistrationHistory[]>('/students/me/registration-history')
+  },
+  myRegistrationSlips() {
+    return request<ApiCourseRegistrationSlip[]>('/students/me/registration-slips')
   },
   myRegistrationOptions() {
     return request<ApiStudentRegistrationOption[]>('/students/me/registration-options')
@@ -3723,19 +3748,36 @@ export const admissionsApi = {
       `/documents/integrity/transcripts/${encodeURIComponent(id)}/sign`, { method: 'POST' })
   },
   verifyCertificatePublic(verificationCode: string) {
-    return request<Record<string, unknown>>(`/documents/verify/certificate/${encodeURIComponent(verificationCode)}`, {
+    return request<Record<string, unknown>>(`/documents/verify/certificate/${encodeURIComponent(verificationCode)}`, {}, {
       omitStaffToken: true,
     })
   },
   verifyTranscriptPublic(verificationCode: string) {
-    return request<Record<string, unknown>>(`/documents/verify/transcript/${encodeURIComponent(verificationCode)}`, {
+    return request<Record<string, unknown>>(`/documents/verify/transcript/${encodeURIComponent(verificationCode)}`, {}, {
       omitStaffToken: true,
     })
   },
   verifyOfficialPublic(reference: string) {
-    return request<Record<string, unknown>>(`/documents/verify/official/${encodeURIComponent(reference)}`, {
+    return request<Record<string, unknown>>(`/documents/verify/official/${encodeURIComponent(reference)}`, {}, {
       omitStaffToken: true,
     })
+  },
+  check5List(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
+              table: string) {
+    return request<Array<Record<string, unknown>>>(`/check5/${area}/${encodeURIComponent(table)}`)
+  },
+  check5Create(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
+               table: string, payload: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/check5/${area}/${encodeURIComponent(table)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  check5Status(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
+               table: string, id: string, status: string) {
+    return request<Record<string, unknown>>(
+      `/check5/${area}/${encodeURIComponent(table)}/${encodeURIComponent(id)}/status`,
+      { method: 'POST', body: JSON.stringify({ status }) })
   },
 }
 

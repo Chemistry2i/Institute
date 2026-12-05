@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, ClipboardList } from 'lucide-react'
-import { admissionsApi, type ApiStudentRegistrationHistory, type ApiStudentRegistrationOption } from '../admissions-api'
+import { admissionsApi, type ApiCourseRegistrationSlip, type ApiStudentRegistrationHistory, type ApiStudentRegistrationOption } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, EmptyState, Skeleton } from './ui'
 
@@ -22,6 +22,7 @@ export function StudentRegistrationsPage() {
   const { can } = useAppContext()
   const [registrations, setRegistrations] = useState<ApiStudentRegistrationHistory[]>([])
   const [options, setOptions] = useState<ApiStudentRegistrationOption[]>([])
+  const [slips, setSlips] = useState<ApiCourseRegistrationSlip[]>([])
   const [selectedOfferingId, setSelectedOfferingId] = useState('')
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
@@ -35,11 +36,15 @@ export function StudentRegistrationsPage() {
     let active = true
     setLoading(true)
     setError('')
-    void Promise.all([admissionsApi.myRegistrationHistory(), admissionsApi.myRegistrationOptions()])
-      .then(([history, availableOptions]) => {
+    void Promise.all([
+      admissionsApi.myRegistrationHistory(),
+      admissionsApi.myRegistrationOptions(),
+      admissionsApi.myRegistrationSlips(),
+    ]).then(([history, availableOptions, registrationSlips]) => {
         if (!active) return
         setRegistrations(history)
         setOptions(availableOptions)
+        setSlips(registrationSlips)
       })
       .catch((failure: unknown) => {
         if (active) setError(failure instanceof Error ? failure.message : 'Your course registrations could not be loaded.')
@@ -169,6 +174,24 @@ export function StudentRegistrationsPage() {
         description="There are no course registration records linked to your student account." />}
       {actionError && !can('student:self:registration:write') && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
       {success && !can('student:self:registration:write') && <p className="settings-form-message" role="status">{success}</p>}
+    </Card>
+    <Card className="settings-card registration-slips-card">
+      <div className="settings-card-heading">
+        <div><div className="eyebrow">Official records</div><h2>Course registration slips</h2>
+          <p>Scan the QR code to verify each current registration slip.</p>
+        </div>
+        <span className="settings-preview-mark"><ClipboardList size={18} /></span>
+      </div>
+      {slips.length ? <div className="registration-slip-list">
+        {slips.map((slip) => <article className="registration-slip-item" key={slip.id}>
+          <img src={slip.qrCodeDataUri} width="120" height="120" alt={`Verification QR code for ${slip.courseCode}`} />
+          <div><strong>{slip.courseCode} · {slip.courseName}</strong>
+            <p>{slip.documentNumber} · Version {slip.versionNumber}</p>
+            <p>Issued {new Date(slip.issuedAt).toLocaleDateString()}</p>
+            <code>{slip.verificationCode}</code>
+          </div>
+        </article>)}
+      </div> : <EmptyNotice>No current registration slips are available.</EmptyNotice>}
     </Card>
   </>
 }
