@@ -41,6 +41,12 @@ public class TeachingController {
     }
     @GetMapping("/analytics/lecturer-workload") @PreAuthorize("hasAuthority('timetabling:read')")
     public List<TeachingDtos.LecturerWorkloadResponse> lecturerWorkload(@RequestParam UUID academicPeriodId){return service.lecturerWorkload(academicPeriodId);}
+    @PutMapping("/analytics/lecturer-workload/contractual-target")
+    @PreAuthorize("hasAuthority('timetabling:write')")
+    public TeachingDtos.LecturerWorkloadResponse setContractualWorkload(
+            @Valid @RequestBody TeachingDtos.ContractualWorkloadRequest request) {
+        return service.setContractualWorkload(request);
+    }
     @GetMapping("/analytics/room-utilization") @PreAuthorize("hasAuthority('timetabling:read')")
     public List<TeachingDtos.RoomUtilizationResponse> roomUtilization(@RequestParam UUID academicPeriodId){return service.roomUtilization(academicPeriodId);}
     @GetMapping("/sessions/{id}/attendance") @PreAuthorize("hasAuthority('attendance:read')") public List<TeachingDtos.AttendanceResponse> attendance(@PathVariable UUID id){return service.attendance(id);}

@@ -18,6 +18,8 @@ public final class TeachingDtos {
                                   LocalTime startsAt,LocalTime endsAt,TeachingSessionType sessionType,TeachingSessionStatus status){}
     public record LecturerWorkloadResponse(UUID lecturerId, double scheduledContactHours,
                                            Double contractualHours, String allocationStatus) {}
+    public record ContractualWorkloadRequest(@NotNull UUID academicPeriodId, @NotNull UUID lecturerId,
+        @NotNull @DecimalMin("0.01") @Digits(integer=6,fraction=2) java.math.BigDecimal contractualHours) {}
     public record RoomUtilizationResponse(UUID roomId, String roomCode, int capacity,
                                           long scheduledSessions, long scheduledSeats,
                                           long registeredStudentSeats, double seatUtilizationPercent) {}

@@ -30,6 +30,7 @@ public class TeachingService {
     private final AuditService audit;
     private final TeachingStaffAuthorization staffAuthorization;
     private final CourseRegistrationRepository registrations;
+    private com.server.TIMS.teaching.repository.LecturerContractualLoadRepository contractualLoads;
 
     public TeachingService(RoomRepository rooms,CourseOfferingRepository offerings,TeachingSessionRepository sessions,
                            AttendanceRecordRepository attendance,AttendanceCorrectionRepository corrections,
@@ -39,6 +40,12 @@ public class TeachingService {
         this.rooms=rooms;this.offerings=offerings;this.sessions=sessions;this.attendance=attendance;this.corrections=corrections;
         this.courses=courses;this.periods=periods;this.programmes=programmes;this.audit=audit;
         this.staffAuthorization=staffAuthorization;this.registrations=registrations;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setContractualLoadRepository(
+            com.server.TIMS.teaching.repository.LecturerContractualLoadRepository contractualLoads) {
+        this.contractualLoads = contractualLoads;
     }
 
     @Transactional(readOnly=true)
@@ -169,9 +176,61 @@ public class TeachingService {
             long minutes = java.time.Duration.between(session.getStartsAt(), session.getEndsAt()).toMinutes();
             minutesByLecturer.merge(session.getLecturerId(), minutes, Long::sum);
         }
-        return minutesByLecturer.entrySet().stream().sorted(Map.Entry.comparingByKey())
-            .map(row -> new TeachingDtos.LecturerWorkloadResponse(row.getKey(), row.getValue() / 60.0,
-                null, "CONTRACTUAL_PLAN_UNAVAILABLE")).toList();
+        Map<UUID, java.math.BigDecimal> contractualHoursByLecturer = new HashMap<>();
+        if (contractualLoads != null) {
+            contractualLoads.findAllByInstitutionIdAndAcademicPeriodId(institution, periodId)
+                .forEach(row -> contractualHoursByLecturer.put(row.getLecturerId(),
+                    row.getContractualContactHours()));
+        }
+        Set<UUID> lecturerIds = new HashSet<>(minutesByLecturer.keySet());
+        lecturerIds.addAll(contractualHoursByLecturer.keySet());
+        return lecturerIds.stream().sorted()
+            .map(lecturerId -> {
+                long minutes = minutesByLecturer.getOrDefault(lecturerId, 0L);
+                double scheduledHours = minutes / 60.0;
+                java.math.BigDecimal target = contractualHoursByLecturer.get(lecturerId);
+                String status = "CONTRACTUAL_PLAN_UNAVAILABLE";
+                if (target != null) {
+                    java.math.BigDecimal actual = java.math.BigDecimal.valueOf(minutes)
+                        .divide(java.math.BigDecimal.valueOf(60), 2, java.math.RoundingMode.HALF_UP);
+                    int comparison = actual.compareTo(target);
+                    status = comparison < 0 ? "UNDER_ALLOCATED"
+                        : comparison > 0 ? "OVER_ALLOCATED" : "ON_TARGET";
+                }
+                return new TeachingDtos.LecturerWorkloadResponse(lecturerId, scheduledHours,
+                    target == null ? null : target.doubleValue(), status);
+            }).toList();
+    }
+
+    @Transactional
+    public TeachingDtos.LecturerWorkloadResponse setContractualWorkload(
+            TeachingDtos.ContractualWorkloadRequest request) {
+        UUID institution = TenantContext.requireInstitutionId();
+        if (contractualLoads == null) {
+            throw new IllegalStateException("Contractual workload storage is unavailable");
+        }
+        periods.findByIdAndInstitutionId(request.academicPeriodId(), institution)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        staffAuthorization.requireActiveStaffRole(request.lecturerId(), institution, "LECTURER");
+        UUID actor = actorId();
+        LecturerContractualLoad load = contractualLoads
+            .findByInstitutionIdAndAcademicPeriodIdAndLecturerId(
+                institution, request.academicPeriodId(), request.lecturerId())
+            .orElse(null);
+        if (load == null) {
+            load = new LecturerContractualLoad(
+                request.academicPeriodId(), request.lecturerId(), request.contractualHours(), actor);
+            load.assignInstitutionId(institution);
+        } else {
+            load.update(request.contractualHours(), actor);
+        }
+        contractualLoads.save(load);
+        audit.record(actor, "SET_CONTRACTUAL_WORKLOAD", "LECTURER_WORKLOAD",
+            request.lecturerId().toString(), "Contractual contact hours updated for period "
+                + request.academicPeriodId());
+        return lecturerWorkload(request.academicPeriodId()).stream()
+            .filter(row -> row.lecturerId().equals(request.lecturerId()))
+            .findFirst().orElseThrow();
     }
 
     @Transactional(readOnly=true)
