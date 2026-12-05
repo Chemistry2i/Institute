@@ -28,11 +28,11 @@ public class AuditController {
     private final AuditEventRepository events;
     private final UserAccountRepository users;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AuditController(AuditEventRepository events, UserAccountRepository users) {
         this.events = events;
         this.users = users;
     }
-
     @GetMapping
     @PreAuthorize("hasAuthority('administration:read') or hasAuthority('audit:read')")
     public Page<AuditDtos.Response> search(@RequestParam(required = false) String query,

@@ -4,9 +4,12 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.audit.repository.AuditEventRepository;
 import com.server.TIMS.identity.domain.Permission;
 import com.server.TIMS.identity.domain.Role;
+import com.server.TIMS.identity.domain.RoleAssignmentApprovalRequest;
+import com.server.TIMS.identity.domain.RoleAssignmentApprovalStatus;
 import com.server.TIMS.identity.domain.StaffRoleHistory;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.PermissionRepository;
+import com.server.TIMS.identity.repository.RoleAssignmentApprovalRequestRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
 import com.server.TIMS.identity.repository.StaffRoleHistoryRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +60,7 @@ class RolePermissionControllerTest {
     }
 
     @Test
-    void sensitiveRoleAssignmentRequiresExactConfirmationAndRecordsActorAndReason() {
+    void sensitiveRoleAssignmentRequiresExactConfirmationAndIndependentApproval() {
         TenantContext.setInstitutionId(institutionId);
         UUID accountId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
@@ -65,7 +70,13 @@ class RolePermissionControllerTest {
         sensitiveRole.getPermissions().add(new Permission("user:write", "Manage access"));
         account.getRoles().add(currentRole);
         when(users().findByIdAndInstitutionIdForUpdate(accountId, institutionId)).thenReturn(Optional.of(account));
+        when(users().findByIdAndInstitutionId(accountId, institutionId)).thenReturn(Optional.of(account));
         when(roleRepository().findById("SUPER_ADMINISTRATOR")).thenReturn(Optional.of(sensitiveRole));
+        when(approvalRequests().save(any(RoleAssignmentApprovalRequest.class))).thenAnswer(invocation -> {
+            RoleAssignmentApprovalRequest approval = invocation.getArgument(0);
+            ReflectionTestUtils.setField(approval, "id", UUID.randomUUID());
+            return approval;
+        });
         var authentication = authentication(actorId, true);
         var invalidRequest = new RolePermissionController.AccountRoleChangeRequest(
             List.of("LECTURER"), List.of("SUPER_ADMINISTRATOR"), "Approved access review", List.of());
@@ -78,16 +89,18 @@ class RolePermissionControllerTest {
         var confirmedRequest = new RolePermissionController.AccountRoleChangeRequest(
             List.of("LECTURER"), List.of("SUPER_ADMINISTRATOR"), "Approved access review",
             List.of("ASSIGN SUPER ADMINISTRATOR"));
-        RolePermissionController.UserResponse response =
+        RolePermissionController.RoleAssignmentResult result =
             controller().updateUserRoles(accountId, confirmedRequest, authentication);
 
-        assertThat(response.roleNames()).containsExactly("SUPER_ADMINISTRATOR");
-        var history = org.mockito.ArgumentCaptor.forClass(StaffRoleHistory.class);
-        verify(roleHistory()).save(history.capture());
-        assertThat(history.getValue().getAccountId()).isEqualTo(accountId);
-        assertThat(history.getValue().getActorUserId()).isEqualTo(actorId);
-        assertThat(history.getValue().getReason()).isEqualTo("Approved access review");
-        verify(audit()).record(eq(actorId), eq("UPDATE_ROLES"), eq("USER_ACCOUNT"), eq(accountId.toString()), any());
+        assertThat(result.approvalRequired()).isTrue();
+        assertThat(result.user()).isNull();
+        assertThat(result.approvalRequest().status()).isEqualTo(RoleAssignmentApprovalStatus.PENDING);
+        assertThat(result.approvalRequest().requestedRoleNames()).containsExactly("SUPER_ADMINISTRATOR");
+        assertThat(account.getRoles()).containsExactly(currentRole);
+        verify(approvalRequests()).save(any(RoleAssignmentApprovalRequest.class));
+        verify(roleHistory(), never()).save(any());
+        verify(audit()).record(eq(actorId), eq("REQUEST_PRIVILEGED_ROLE_ASSIGNMENT"),
+            eq("ROLE_ASSIGNMENT_APPROVAL"), eq(result.approvalRequest().id().toString()), any());
     }
 
     @Test
@@ -136,7 +149,8 @@ class RolePermissionControllerTest {
 
     private RolePermissionController controller() {
         return new RolePermissionController(roleRepository(), mock(PermissionRepository.class), users(),
-            roleHistory(), mock(AuditEventRepository.class), audit());
+            approvalRequests(), roleHistory(),
+            mock(AuditEventRepository.class), audit());
     }
 
     private RoleRepository roleRepository() {
@@ -145,10 +159,13 @@ class RolePermissionControllerTest {
 
     private final RoleRepository roleRepository = mock(RoleRepository.class);
     private final UserAccountRepository users = mock(UserAccountRepository.class);
+    private final RoleAssignmentApprovalRequestRepository approvalRequests =
+        mock(RoleAssignmentApprovalRequestRepository.class);
     private final StaffRoleHistoryRepository roleHistory = mock(StaffRoleHistoryRepository.class);
     private final AuditService audit = mock(AuditService.class);
 
     private UserAccountRepository users() { return users; }
+    private RoleAssignmentApprovalRequestRepository approvalRequests() { return approvalRequests; }
     private StaffRoleHistoryRepository roleHistory() { return roleHistory; }
     private AuditService audit() { return audit; }
 

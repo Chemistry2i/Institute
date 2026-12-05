@@ -16,7 +16,14 @@ public final class ExaminationDtos {
                                  BigDecimal courseworkMark,BigDecimal examMark,BigDecimal totalScore,
                                  String grade,BigDecimal gradePoints,boolean passStatus,ResultStatus status,
                                  UUID moderatedBy,java.time.LocalDateTime moderatedAt,Boolean moderationApproved,String moderationNote,
-                                 UUID approvedBy,java.time.LocalDateTime approvedAt,String approvalNote){}
+                                 UUID approvedBy,java.time.LocalDateTime approvedAt,String approvalNote){
+        public ResultResponse(UUID id, UUID offeringId, UUID studentId, UUID gradingScaleId,
+                              BigDecimal totalScore, String grade, BigDecimal gradePoints,
+                              boolean passStatus, ResultStatus status) {
+            this(id, offeringId, studentId, gradingScaleId, null, null, totalScore,
+                grade, gradePoints, passStatus, status, null, null, null, null, null, null, null);
+        }
+    }
     public record ModerationDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
     public record ApprovalDecision(@NotBlank @Size(max=500) String note){}
     public record CorrectionRequest(@NotNull UUID courseResultId,@NotBlank @Size(max=500) String reason,@NotNull BigDecimal newTotal){}

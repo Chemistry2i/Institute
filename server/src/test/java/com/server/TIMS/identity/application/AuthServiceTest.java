@@ -2,6 +2,7 @@ package com.server.TIMS.identity.application;
 
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.identity.repository.UserSessionRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.security.JwtService;
 import com.server.TIMS.security.TenantContext;
@@ -33,10 +34,14 @@ class AuthServiceTest {
         when(user.getEmail()).thenReturn("admin@example.com");
         when(user.getInstitutionId()).thenReturn(institutionId);
         when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
-        when(jwtService.issue(userId, "admin@example.com")).thenReturn("token");
+        when(jwtService.issue(org.mockito.ArgumentMatchers.eq(userId),
+            org.mockito.ArgumentMatchers.eq("admin@example.com"),
+            org.mockito.ArgumentMatchers.nullable(UUID.class))).thenReturn("token");
+        UserSessionRepository sessions = mock(UserSessionRepository.class);
+        when(sessions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         AuthService service = new AuthService(authenticationManager, users, jwtService, auditService,
-            accountSecurityService, java.time.Duration.ofMinutes(15));
+            accountSecurityService, sessions, java.time.Duration.ofMinutes(15));
         com.server.TIMS.identity.api.AuthDtos.LoginResponse response;
         try {
             response = service.login(new com.server.TIMS.identity.api.AuthDtos.LoginRequest("admin@example.com", "password"));
@@ -60,7 +65,8 @@ class AuthServiceTest {
         UserAccount user = new UserAccount("admin@example.com", "hash", "System", "Admin", accountInstitutionId);
         when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         AuthService service = new AuthService(authenticationManager, users, mock(JwtService.class),
-            mock(AuditService.class), mock(AccountSecurityService.class), java.time.Duration.ofMinutes(15));
+            mock(AuditService.class), mock(AccountSecurityService.class), mock(UserSessionRepository.class),
+            java.time.Duration.ofMinutes(15));
 
         try {
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->

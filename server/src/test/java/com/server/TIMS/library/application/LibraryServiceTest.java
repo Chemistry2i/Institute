@@ -9,6 +9,13 @@ import com.server.TIMS.library.repository.LibraryClearanceRepository;
 import com.server.TIMS.library.repository.LibraryCopyRepository;
 import com.server.TIMS.library.repository.LibraryLoanRepository;
 import com.server.TIMS.library.repository.LibraryReservationRepository;
+import com.server.TIMS.library.repository.LibraryPolicyRepository;
+import com.server.TIMS.library.repository.LibraryFineChargeRepository;
+import com.server.TIMS.library.repository.LibraryAutomationEventRepository;
+import com.server.TIMS.institution.repository.InstitutionRepository;
+import com.server.TIMS.finance.application.FinanceService;
+import com.server.TIMS.notifications.application.NotificationService;
+import com.server.TIMS.institution.domain.Institution;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.repository.StudentRepository;
@@ -39,9 +46,14 @@ class LibraryServiceTest {
         StudentRepository students = mock(StudentRepository.class);
         LibraryCopyRepository copies = mock(LibraryCopyRepository.class);
         LibraryLoanRepository loans = mock(LibraryLoanRepository.class);
+        var institutions = mock(com.server.TIMS.institution.repository.InstitutionRepository.class);
+        when(institutions.findById(institutionId))
+            .thenReturn(Optional.of(new Institution("Test Institution", "TEST", "UTC", "UGX")));
         LibraryService service = new LibraryService(mock(LibraryCatalogueRepository.class), copies, loans,
             mock(LibraryClearanceRepository.class), students, mock(LibraryReservationRepository.class),
-            mock(AuditService.class));
+            mock(LibraryPolicyRepository.class), mock(LibraryFineChargeRepository.class),
+            mock(LibraryAutomationEventRepository.class), institutions,
+            mock(FinanceService.class), mock(NotificationService.class), mock(AuditService.class));
         Student student = new Student("STU-1", "Alex", "Student", "alex@example.test", programmeId, 2025);
         LibraryCopy copy = new LibraryCopy(UUID.randomUUID(), "BC-1", "A1");
         copy.changeStatus(LibraryCopyStatus.ON_LOAN);

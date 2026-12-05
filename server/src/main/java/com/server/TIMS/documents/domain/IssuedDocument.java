@@ -116,6 +116,12 @@ public class IssuedDocument extends InstitutionScopedEntity {
         this.templateVersionSnapshot = template.getVersion();
         this.reissuedFromId = reissuedFromId;
     }
+    public IssuedDocument(String reference, UUID templateId, String studentNumber,
+                          String studentName, String subjectName, UUID issuedBy,
+                          DocumentTemplate template, UUID reissuedFromId) {
+        this(reference, templateId, (UUID) null, studentNumber, studentName, issuedBy, template, reissuedFromId);
+        this.studentId = null;
+    }
 
     public String getReference() { return reference; }
     public UUID getTemplateId() { return templateId; }

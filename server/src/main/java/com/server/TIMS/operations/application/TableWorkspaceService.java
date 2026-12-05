@@ -96,9 +96,6 @@ public class TableWorkspaceService {
         if (columnExists(table, "created_at") && !values.containsKey("created_at")) {
             values.put("created_at", Instant.now());
         }
-        if (columnExists(table, "issued_at") && !values.containsKey("issued_at")) {
-            values.put("issued_at", Instant.now());
-        }
         setActorIfColumnExists(table, values, "created_by", actorId);
         setActorIfColumnExists(table, values, "submitted_by", actorId);
         setActorIfColumnExists(table, values, "assigned_by", actorId);

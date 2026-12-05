@@ -6,6 +6,7 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.finance.domain.PaymentReceipt;
 import com.server.TIMS.finance.repository.*;
+import com.server.TIMS.lifecycle.repository.FinancialHoldRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
@@ -130,6 +131,7 @@ class FinanceServicePaymentAttributionTest {
             mock(LedgerEntryRepository.class), mock(FinanceAdjustmentRepository.class),
             mock(RefundRequestRepository.class), mock(ReconciliationBatchRepository.class),
             mock(ReconciliationItemRepository.class), students, mock(AcademicPeriodRepository.class),
-            mock(ProgrammeRepository.class), mock(AuditService.class), userAccounts, relationships);
+            mock(ProgrammeRepository.class), mock(AuditService.class), userAccounts, relationships,
+            mock(FinancialHoldRepository.class));
     }
 }

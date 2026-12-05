@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class PaymentProviderWebhookServiceTest {
@@ -51,6 +52,33 @@ class PaymentProviderWebhookServiceTest {
         verify(admissions).verifyApplicationFeeFromProvider(
             applicationId, "app-fee-1", new java.math.BigDecimal("25000.00"), "UGX", "provider");
         verifyNoInteractions(finance);
+    }
+
+    @Test
+    void rejectsProviderAmountsWithMoreThanTwoDecimalPlaces() throws Exception {
+        UUID institutionId = UUID.randomUUID();
+        UUID applicationId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+
+        PaymentProviderEventRepository events = mock(PaymentProviderEventRepository.class);
+        when(events.findByInstitutionIdAndProviderAndProviderEventId(
+            institutionId, "provider", "event-2")).thenReturn(Optional.empty());
+        PaymentProviderConfiguration configuration = new PaymentProviderConfiguration();
+        configuration.setDefaultSecret("test-webhook-secret");
+        AdmissionsService admissions = mock(AdmissionsService.class);
+        PaymentProviderWebhookService service = new PaymentProviderWebhookService(
+            events, configuration, mock(FinanceService.class), admissions, new ObjectMapper(),
+            mock(AuditService.class));
+
+        byte[] body = ("""
+            {"eventId":"event-2","paymentReference":"app-fee-2","applicationId":"%s",
+             "status":"SUCCESS","amount":25000.001,"currency":"UGX"}
+            """).formatted(applicationId).getBytes(StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> service.process("Provider", signature("test-webhook-secret", body), body))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Payment amount must not have more than two decimal places");
+        verifyNoInteractions(admissions);
     }
 
     private static String signature(String secret, byte[] body) throws Exception {

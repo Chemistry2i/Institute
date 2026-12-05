@@ -59,6 +59,7 @@ public class FinanceService {
     private final FinancialHoldRepository financialHolds;
     private CourseUnitRepository courseUnits;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public FinanceService(FeeScheduleRepository feeSchedules, FeeScheduleItemRepository feeItems,
                           InvoiceRepository invoices, InvoiceLineRepository invoiceLines,
                           PaymentReceiptRepository payments, PaymentAllocationRepository allocations,
@@ -76,7 +77,6 @@ public class FinanceService {
         this.userAccounts=userAccounts; this.sponsorRelationships=sponsorRelationships;
         this.financialHolds=financialHolds;
     }
-
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setCourseUnits(CourseUnitRepository courseUnits) {
         this.courseUnits = courseUnits;

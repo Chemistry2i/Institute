@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+@org.springframework.stereotype.Repository("graduationAlumniProfileRepository")
 public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UUID> {
     long countByInstitutionId(UUID institutionId);
     List<AlumniProfile> findAllByInstitutionIdOrderByGraduatedOnDesc(UUID institutionId);
@@ -18,7 +19,7 @@ public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UU
     Optional<AlumniProfile> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select alumni from AlumniProfile alumni where alumni.id = :id and alumni.institutionId = :institutionId")
+    @Query("select alumni from GraduationAlumniProfile alumni where alumni.id = :id and alumni.institutionId = :institutionId")
     Optional<AlumniProfile> findByIdAndInstitutionIdForUpdate(
         @Param("id") UUID id, @Param("institutionId") UUID institutionId);
 }

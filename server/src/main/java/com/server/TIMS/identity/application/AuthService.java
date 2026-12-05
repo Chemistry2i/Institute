@@ -29,6 +29,7 @@ public class AuthService {
     private final UserSessionRepository sessions;
     private final long tokenTtlSeconds;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AuthService(AuthenticationManager authenticationManager, UserAccountRepository users, JwtService jwtService,
                        AuditService auditService, AccountSecurityService accountSecurityService,
                        UserSessionRepository sessions,
@@ -41,7 +42,6 @@ public class AuthService {
         this.sessions = sessions;
         this.tokenTtlSeconds = tokenTtl.toSeconds();
     }
-
     @Transactional
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
         try {
@@ -98,9 +98,9 @@ public class AuthService {
         java.time.Instant issuedAt = java.time.Instant.now();
         var session = new UserSession(user.getId(), issuedAt, issuedAt.plusSeconds(tokenTtlSeconds));
         session.assignInstitutionId(user.getInstitutionId());
-        sessions.save(session);
+        UserSession persistedSession = sessions.save(session);
         return new AuthDtos.LoginResponse(
-            jwtService.issue(user.getId(), user.getEmail(), session.getId()), "Bearer", tokenTtlSeconds);
+            jwtService.issue(user.getId(), user.getEmail(), persistedSession.getId()), "Bearer", tokenTtlSeconds);
     }
 
     @Transactional(readOnly = true)

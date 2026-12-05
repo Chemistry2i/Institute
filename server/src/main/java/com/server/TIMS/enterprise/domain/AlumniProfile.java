@@ -9,7 +9,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
+@Entity(name="EnterpriseAlumniProfile")
 @Table(name = "alumni_profiles")
 public class AlumniProfile extends InstitutionScopedEntity {
     @Column(name = "student_id", nullable = false, length = 36)

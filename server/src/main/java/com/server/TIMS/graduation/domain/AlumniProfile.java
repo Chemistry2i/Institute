@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-@Entity
+@Entity(name="GraduationAlumniProfile")
 @Table(name = "alumni_profiles")
 public class AlumniProfile extends InstitutionScopedEntity {
     @Column(name = "student_id", nullable = false, length = 36)

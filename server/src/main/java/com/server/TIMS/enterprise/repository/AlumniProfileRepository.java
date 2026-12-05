@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.UUID;
 
+@org.springframework.stereotype.Repository("enterpriseAlumniProfileRepository")
 public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UUID> {
     List<AlumniProfile> findByInstitutionIdOrderByGraduationYearDesc(UUID institutionId);
 }

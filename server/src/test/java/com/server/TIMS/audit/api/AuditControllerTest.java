@@ -2,6 +2,7 @@ package com.server.TIMS.audit.api;
 
 import com.server.TIMS.audit.domain.AuditEvent;
 import com.server.TIMS.audit.repository.AuditEventRepository;
+import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class AuditControllerTest {
         Page<AuditEvent> empty = Page.empty();
         when(events.search(any(), any(), any(Pageable.class))).thenReturn(empty);
 
-        AuditController controller = new AuditController(events);
+        AuditController controller = new AuditController(events, mock(UserAccountRepository.class));
         controller.search("login", 0, 25);
 
         verify(events).search(eq(institutionId), eq("login"), any(Pageable.class));

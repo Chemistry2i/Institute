@@ -74,6 +74,7 @@ public class RolePermissionController {
     private final AuditEventRepository auditEvents;
     private final AuditService audit;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public RolePermissionController(RoleRepository roles, PermissionRepository permissions,
                                     UserAccountRepository users,
                                     RoleAssignmentApprovalRequestRepository approvalRequests,
@@ -87,7 +88,6 @@ public class RolePermissionController {
         this.auditEvents = auditEvents;
         this.audit = audit;
     }
-
     public record PermissionRequest(@NotBlank @Size(max = 100) String code,
                                     @NotBlank @Size(max = 150) String description) {}
     public record PermissionResponse(String code, String description) {}

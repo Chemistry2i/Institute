@@ -115,6 +115,10 @@ public class PaymentProviderWebhookService {
                 throw new IllegalArgumentException("Payment currency must be a three-letter ISO code");
             }
             String normalizedCurrency = currency.trim().toUpperCase(Locale.ROOT);
+            if (amount.stripTrailingZeros().scale() > 2) {
+                throw new IllegalArgumentException("Payment amount must not have more than two decimal places");
+            }
+            amount = amount.setScale(2, java.math.RoundingMode.UNNECESSARY);
             if (applicationId != null) {
                 admissions.verifyApplicationFeeFromProvider(applicationId, paymentReference, amount,
                     normalizedCurrency, normalizedProvider);
@@ -126,13 +130,13 @@ public class PaymentProviderWebhookService {
             event.markProcessed();
             events.save(event);
             audit.record(null, "PAYMENT_PROVIDER_EVENT_PROCESSED", "PAYMENT_PROVIDER_EVENT",
-                event.getId().toString(), "Tenant payment provider event processed");
+                eventId, "Tenant payment provider event processed");
             return new WebhookResponse(normalizedProvider, eventId, "PROCESSED", paymentReference);
         } catch (RuntimeException exception) {
             event.markFailed(exception.getMessage());
             events.save(event);
             audit.record(null, "PAYMENT_PROVIDER_EVENT_FAILED", "PAYMENT_PROVIDER_EVENT",
-                event.getId().toString(), "Tenant payment provider event processing failed");
+                eventId, "Tenant payment provider event processing failed");
             throw exception;
         }
     }
