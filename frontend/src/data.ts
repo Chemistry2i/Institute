@@ -887,6 +887,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/quality/improvement-actions': { eyebrow: 'Quality assurance', title: 'Improvement actions', description: 'Assign owners, monitor progress, and independently verify completed actions.' },
   '/quality/surveys': { eyebrow: 'Quality assurance', title: 'Surveys & tracer studies', description: 'Manage student surveys, graduate tracer studies, and published aggregate findings.' },
   '/student/quality-surveys': { eyebrow: 'Student self-service', title: 'Course evaluations & surveys', description: 'Complete eligible course evaluations, institutional surveys, and graduate tracer studies.' },
+  '/check4': { eyebrow: 'CHECK4 operations', title: 'Enterprise operations', description: 'Manage institutional integrations for scheduling, identity, alumni, library access, banking, and document integrity.' },
   '/procurement': { eyebrow: 'Operations', title: 'Procurement & inventory', description: 'Coordinate suppliers, requisitions, stock movements, and institutional assets.' },
   '/administration': { eyebrow: 'Platform governance', title: 'System administration & audit', description: 'Monitor health, audit events, jobs, integrations, imports, and operational controls.' },
   '/administration/audit-log': { eyebrow: 'Platform governance', title: 'Audit log', description: 'Review authorized changes and actions recorded across TIMS.' },

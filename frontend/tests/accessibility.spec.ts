@@ -2,6 +2,15 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { mockAuthenticatedSession } from './authenticated-session'
 
+test('workspace metadata initializes without runtime errors', async ({ page }) => {
+  const runtimeErrors: string[] = []
+  page.on('pageerror', (error) => runtimeErrors.push(error.message))
+
+  await page.goto('/login')
+  await expect(page.locator('body')).toBeVisible()
+  expect(runtimeErrors).toEqual([])
+})
+
 for (const route of ['/login', '/admissions/online-application']) {
   test(`${route} has no serious accessibility violations`, async ({ page }) => {
     await page.goto(route)
