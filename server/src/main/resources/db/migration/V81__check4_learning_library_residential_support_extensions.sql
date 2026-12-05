@@ -1,4 +1,60 @@
-CREATE TABLE learning_quizzes (
+SET @v81_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'course_offerings' AND non_unique = 0
+        GROUP BY index_name
+        HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'institution_id,id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE course_offerings ADD CONSTRAINT uq_course_offerings_tenant UNIQUE (institution_id, id)'
+);
+PREPARE v81_stmt FROM @v81_sql;
+EXECUTE v81_stmt;
+DEALLOCATE PREPARE v81_stmt;
+
+SET @v81_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'learning_assignments' AND non_unique = 0
+        GROUP BY index_name
+        HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'institution_id,id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE learning_assignments ADD CONSTRAINT uq_learning_assignments_tenant_id UNIQUE (institution_id, id)'
+);
+PREPARE v81_stmt FROM @v81_sql;
+EXECUTE v81_stmt;
+DEALLOCATE PREPARE v81_stmt;
+
+SET @v81_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'learning_submissions' AND non_unique = 0
+        GROUP BY index_name
+        HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'institution_id,id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE learning_submissions ADD CONSTRAINT uq_learning_submissions_tenant_id UNIQUE (institution_id, id)'
+);
+PREPARE v81_stmt FROM @v81_sql;
+EXECUTE v81_stmt;
+DEALLOCATE PREPARE v81_stmt;
+
+SET @v81_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'assessment_components' AND non_unique = 0
+        GROUP BY index_name
+        HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'institution_id,id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE assessment_components ADD CONSTRAINT uq_assessment_components_tenant UNIQUE (institution_id, id)'
+);
+PREPARE v81_stmt FROM @v81_sql;
+EXECUTE v81_stmt;
+DEALLOCATE PREPARE v81_stmt;
+
+CREATE TABLE IF NOT EXISTS learning_quizzes (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     offering_id CHAR(36) NOT NULL,
@@ -21,7 +77,7 @@ CREATE TABLE learning_quizzes (
     CONSTRAINT ck_learning_quizzes_limits CHECK (time_limit_minutes > 0 AND maximum_attempts > 0)
 );
 
-CREATE TABLE learning_quiz_questions (
+CREATE TABLE IF NOT EXISTS learning_quiz_questions (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     quiz_id CHAR(36) NOT NULL,
@@ -38,7 +94,7 @@ CREATE TABLE learning_quiz_questions (
     CONSTRAINT ck_learning_quiz_question_points CHECK (points > 0)
 );
 
-CREATE TABLE learning_quiz_attempts (
+CREATE TABLE IF NOT EXISTS learning_quiz_attempts (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     quiz_id CHAR(36) NOT NULL,
@@ -57,7 +113,7 @@ CREATE TABLE learning_quiz_attempts (
         REFERENCES students (institution_id, id)
 );
 
-CREATE TABLE learning_quiz_answers (
+CREATE TABLE IF NOT EXISTS learning_quiz_answers (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     attempt_id CHAR(36) NOT NULL,
@@ -72,7 +128,7 @@ CREATE TABLE learning_quiz_answers (
         REFERENCES learning_quiz_questions (institution_id, id)
 );
 
-CREATE TABLE learning_rubric_criteria (
+CREATE TABLE IF NOT EXISTS learning_rubric_criteria (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     assignment_id CHAR(36) NOT NULL,
@@ -88,7 +144,7 @@ CREATE TABLE learning_rubric_criteria (
     CONSTRAINT ck_learning_rubric_points CHECK (maximum_points > 0)
 );
 
-CREATE TABLE learning_rubric_scores (
+CREATE TABLE IF NOT EXISTS learning_rubric_scores (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     submission_id CHAR(36) NOT NULL,
@@ -107,7 +163,7 @@ CREATE TABLE learning_rubric_scores (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE learning_forum_threads (
+CREATE TABLE IF NOT EXISTS learning_forum_threads (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     offering_id CHAR(36) NOT NULL,
@@ -123,7 +179,7 @@ CREATE TABLE learning_forum_threads (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE learning_forum_posts (
+CREATE TABLE IF NOT EXISTS learning_forum_posts (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     thread_id CHAR(36) NOT NULL,
@@ -142,7 +198,7 @@ CREATE TABLE learning_forum_posts (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE learning_announcements (
+CREATE TABLE IF NOT EXISTS learning_announcements (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     offering_id CHAR(36) NOT NULL,
@@ -158,7 +214,7 @@ CREATE TABLE learning_announcements (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE learning_read_receipts (
+CREATE TABLE IF NOT EXISTS learning_read_receipts (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     announcement_id CHAR(36) NOT NULL,
@@ -172,7 +228,7 @@ CREATE TABLE learning_read_receipts (
         REFERENCES students (institution_id, id)
 );
 
-CREATE TABLE learning_plagiarism_reports (
+CREATE TABLE IF NOT EXISTS learning_plagiarism_reports (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     submission_id CHAR(36) NOT NULL,
@@ -187,7 +243,7 @@ CREATE TABLE learning_plagiarism_reports (
     CONSTRAINT ck_learning_plagiarism_similarity CHECK (similarity_percent >= 0 AND similarity_percent <= 100)
 );
 
-CREATE TABLE learning_course_integrations (
+CREATE TABLE IF NOT EXISTS learning_course_integrations (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     offering_id CHAR(36) NOT NULL,
@@ -206,7 +262,7 @@ CREATE TABLE learning_course_integrations (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE learning_gradebook_mappings (
+CREATE TABLE IF NOT EXISTS learning_gradebook_mappings (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     offering_id CHAR(36) NOT NULL,
@@ -223,7 +279,7 @@ CREATE TABLE learning_gradebook_mappings (
     CONSTRAINT ck_learning_gradebook_weight CHECK (assessment_weight > 0 AND assessment_weight <= 100)
 );
 
-CREATE TABLE learning_gradebook_sync_state (
+CREATE TABLE IF NOT EXISTS learning_gradebook_sync_state (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     offering_id CHAR(36) NOT NULL,
@@ -241,11 +297,16 @@ CREATE TABLE learning_gradebook_sync_state (
         REFERENCES assessment_components (institution_id, id)
 );
 
-ALTER TABLE library_catalogue_items
-    ADD COLUMN IF NOT EXISTS edition VARCHAR(100) NULL,
-    ADD COLUMN IF NOT EXISTS metadata_source VARCHAR(80) NULL;
+SET @v81_library_columns = CONCAT_WS(', ',
+    IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'library_catalogue_items' AND column_name = 'edition') = 0, 'ADD COLUMN edition VARCHAR(100) NULL', NULL),
+    IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'library_catalogue_items' AND column_name = 'metadata_source') = 0, 'ADD COLUMN metadata_source VARCHAR(80) NULL', NULL)
+);
+SET @v81_sql = IF(@v81_library_columns = '', 'SELECT 1', CONCAT('ALTER TABLE library_catalogue_items ', @v81_library_columns));
+PREPARE v81_stmt FROM @v81_sql;
+EXECUTE v81_stmt;
+DEALLOCATE PREPARE v81_stmt;
 
-CREATE TABLE library_repository_items (
+CREATE TABLE IF NOT EXISTS library_repository_items (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     title VARCHAR(240) NOT NULL,
@@ -262,7 +323,7 @@ CREATE TABLE library_repository_items (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE accommodation_room_inspections (
+CREATE TABLE IF NOT EXISTS accommodation_room_inspections (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     allocation_id CHAR(36) NOT NULL,
@@ -279,7 +340,7 @@ CREATE TABLE accommodation_room_inspections (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE accommodation_damage_charges (
+CREATE TABLE IF NOT EXISTS accommodation_damage_charges (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     allocation_id CHAR(36) NOT NULL,
@@ -301,17 +362,22 @@ CREATE TABLE accommodation_damage_charges (
     CONSTRAINT ck_accommodation_damage_amount CHECK (amount > 0)
 );
 
-ALTER TABLE welfare_cases
-    ADD COLUMN IF NOT EXISTS escalation_count INT NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS last_escalated_at TIMESTAMP NULL;
+SET @v81_welfare_columns = CONCAT_WS(', ',
+    IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'welfare_cases' AND column_name = 'escalation_count') = 0, 'ADD COLUMN escalation_count INT NOT NULL DEFAULT 0', NULL),
+    IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'welfare_cases' AND column_name = 'last_escalated_at') = 0, 'ADD COLUMN last_escalated_at TIMESTAMP NULL', NULL)
+);
+SET @v81_sql = IF(@v81_welfare_columns = '', 'SELECT 1', CONCAT('ALTER TABLE welfare_cases ', @v81_welfare_columns));
+PREPARE v81_stmt FROM @v81_sql;
+EXECUTE v81_stmt;
+DEALLOCATE PREPARE v81_stmt;
 
 ALTER TABLE welfare_cases
-    MODIFY COLUMN internal_notes VARCHAR(10000) NOT NULL DEFAULT '';
+    MODIFY COLUMN internal_notes TEXT NOT NULL DEFAULT ('');
 
 ALTER TABLE welfare_cases
-    MODIFY COLUMN student_description VARCHAR(5000) NOT NULL;
+    MODIFY COLUMN student_description TEXT NOT NULL;
 
-CREATE TABLE internship_supervisor_tokens (
+CREATE TABLE IF NOT EXISTS internship_supervisor_tokens (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     placement_id CHAR(36) NOT NULL,
@@ -330,7 +396,7 @@ CREATE TABLE internship_supervisor_tokens (
         REFERENCES user_accounts (institution_id, id)
 );
 
-CREATE TABLE internship_employer_reviews (
+CREATE TABLE IF NOT EXISTS internship_employer_reviews (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     placement_id CHAR(36) NOT NULL,

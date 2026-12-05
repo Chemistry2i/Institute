@@ -41,10 +41,10 @@ public class WelfareCase extends InstitutionScopedEntity {
     @Column(nullable = false, length = 20)
     private WelfareCaseStatus status = WelfareCaseStatus.OPEN;
 
-    @Column(name = "student_description", nullable = false, length = 5000)
+    @Column(name = "student_description", nullable = false, columnDefinition = "TEXT")
     private String studentDescription;
 
-    @Column(name = "internal_notes", nullable = false, length = 10000)
+    @Column(name = "internal_notes", nullable = false, columnDefinition = "TEXT")
     private String internalNotes = "";
 
     @Column(name = "resolution_note", length = 1200)

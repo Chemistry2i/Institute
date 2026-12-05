@@ -1,4 +1,4 @@
-CREATE TABLE general_ledger_journals (
+CREATE TABLE IF NOT EXISTS general_ledger_journals (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     source_type VARCHAR(30) NOT NULL,
@@ -12,12 +12,31 @@ CREATE TABLE general_ledger_journals (
     CONSTRAINT fk_gl_journals_tenant FOREIGN KEY (institution_id) REFERENCES institutions (id)
 );
 
-CREATE INDEX ix_gl_journal_posted ON general_ledger_journals (institution_id, posted_at);
+SET @v80_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'general_ledger_journals' AND index_name = 'ix_gl_journal_posted') > 0,
+    'SELECT 1',
+    'CREATE INDEX ix_gl_journal_posted ON general_ledger_journals (institution_id, posted_at)'
+);
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
 
-ALTER TABLE gl_accounts
-    ADD CONSTRAINT uq_gl_accounts_tenant_id UNIQUE (institution_id, id);
+SET @v80_sql = IF(
+    EXISTS(
+        SELECT 1
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'gl_accounts' AND non_unique = 0
+        GROUP BY index_name
+        HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'institution_id,id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE gl_accounts ADD CONSTRAINT uq_gl_accounts_tenant_id UNIQUE (institution_id, id)'
+);
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
 
-CREATE TABLE general_ledger_lines (
+CREATE TABLE IF NOT EXISTS general_ledger_lines (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     journal_id CHAR(36) NOT NULL,
@@ -36,8 +55,23 @@ CREATE TABLE general_ledger_lines (
     )
 );
 
-CREATE INDEX ix_gl_lines_journal ON general_ledger_lines (institution_id, journal_id);
-CREATE INDEX ix_gl_lines_account ON general_ledger_lines (institution_id, account_id);
+SET @v80_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'general_ledger_lines' AND index_name = 'ix_gl_lines_journal') > 0,
+    'SELECT 1',
+    'CREATE INDEX ix_gl_lines_journal ON general_ledger_lines (institution_id, journal_id)'
+);
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
+
+SET @v80_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'general_ledger_lines' AND index_name = 'ix_gl_lines_account') > 0,
+    'SELECT 1',
+    'CREATE INDEX ix_gl_lines_account ON general_ledger_lines (institution_id, account_id)'
+);
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
 
 INSERT INTO gl_accounts
     (id, institution_id, account_code, account_name, account_type, currency, balance, active)
@@ -65,7 +99,13 @@ INSERT INTO general_ledger_journals
 SELECT UUID(), entry.institution_id, 'LEGACY_LEDGER', entry.id,
        entry.currency, LEFT(CONCAT(entry.description, ' [', entry.source_type, '/', entry.source_id, ']'), 240),
        entry.posted_at
-FROM ledger_entries entry;
+FROM ledger_entries entry
+WHERE NOT EXISTS (
+    SELECT 1 FROM general_ledger_journals existing
+    WHERE existing.institution_id = entry.institution_id
+      AND existing.source_type = 'LEGACY_LEDGER'
+      AND existing.source_id = entry.id
+);
 
 INSERT INTO general_ledger_lines
     (id, institution_id, journal_id, account_id, debit, credit)
@@ -84,6 +124,14 @@ JOIN gl_accounts debit_account
     WHEN entry.source_type = 'REFUND' THEN CONCAT('5020-REFUNDS-', entry.currency)
     ELSE CONCAT('1000-AR-', entry.currency)
  END
+WHERE NOT EXISTS (
+    SELECT 1 FROM general_ledger_lines existing
+    WHERE existing.institution_id = entry.institution_id
+      AND existing.journal_id = journal.id
+      AND existing.account_id = debit_account.id
+      AND existing.debit = entry.amount
+      AND existing.credit = 0
+)
 UNION ALL
 SELECT UUID(), entry.institution_id, journal.id, credit_account.id, 0, entry.amount
 FROM ledger_entries entry
@@ -102,9 +150,32 @@ JOIN gl_accounts credit_account
     WHEN entry.source_type = 'LIBRARY_FINE' THEN CONCAT('4010-FINES-', entry.currency)
     WHEN entry.source_type = 'INVOICE' THEN CONCAT('4000-TUITION-', entry.currency)
     ELSE CONCAT('4020-OTHER-', entry.currency)
- END;
+ END
+WHERE NOT EXISTS (
+    SELECT 1 FROM general_ledger_lines existing
+    WHERE existing.institution_id = entry.institution_id
+      AND existing.journal_id = journal.id
+      AND existing.account_id = credit_account.id
+      AND existing.debit = 0
+      AND existing.credit = entry.amount
+);
 
-CREATE TABLE graduation_department_clearances (
+SET @v80_sql = IF(
+    EXISTS(
+        SELECT 1
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'graduation_candidates' AND non_unique = 0
+        GROUP BY index_name
+        HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'institution_id,id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE graduation_candidates ADD CONSTRAINT uq_graduation_candidates_tenant_id UNIQUE (institution_id, id)'
+);
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
+
+CREATE TABLE IF NOT EXISTS graduation_department_clearances (
     id CHAR(36) NOT NULL,
     institution_id CHAR(36) NOT NULL,
     candidate_id CHAR(36) NOT NULL,
@@ -122,8 +193,20 @@ CREATE TABLE graduation_department_clearances (
         REFERENCES graduation_candidates (institution_id, id)
 );
 
-CREATE INDEX ix_grad_clearance_candidate ON graduation_department_clearances (institution_id, candidate_id);
+SET @v80_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'graduation_department_clearances' AND index_name = 'ix_grad_clearance_candidate') > 0,
+    'SELECT 1',
+    'CREATE INDEX ix_grad_clearance_candidate ON graduation_department_clearances (institution_id, candidate_id)'
+);
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
 
-ALTER TABLE payment_plan_instalments
-    ADD COLUMN reminder_7_sent_at TIMESTAMP NULL,
-    ADD COLUMN reminder_1_sent_at TIMESTAMP NULL;
+SET @v80_instalment_columns = CONCAT_WS(', ',
+    IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'payment_plan_instalments' AND column_name = 'reminder_7_sent_at') = 0, 'ADD COLUMN reminder_7_sent_at TIMESTAMP NULL', NULL),
+    IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'payment_plan_instalments' AND column_name = 'reminder_1_sent_at') = 0, 'ADD COLUMN reminder_1_sent_at TIMESTAMP NULL', NULL)
+);
+SET @v80_sql = IF(@v80_instalment_columns = '', 'SELECT 1', CONCAT('ALTER TABLE payment_plan_instalments ', @v80_instalment_columns));
+PREPARE v80_stmt FROM @v80_sql;
+EXECUTE v80_stmt;
+DEALLOCATE PREPARE v80_stmt;
