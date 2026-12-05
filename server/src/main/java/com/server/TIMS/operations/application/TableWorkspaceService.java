@@ -106,10 +106,13 @@ public class TableWorkspaceService {
 
     public record FieldDescriptor(String name, String label, String type, boolean required,
                                   Integer maxLength, Integer precision, Integer scale,
-                                  List<String> options) {}
+                                  List<String> options, boolean reference) {}
+    public record ReferenceOption(String value, String label) {}
     public record TableSchema(String table, String stateColumn, String initialState,
                               List<String> allowedStatuses, Map<String,List<String>> transitions,
                               List<FieldDescriptor> fields) {}
+    public record PageResult(List<Map<String,Object>> records, long total,
+                             int page, int size, int totalPages) {}
 
     private record ColumnDefinition(String name, String dataType, String columnType, boolean nullable,
                                     Object defaultValue, Integer maxLength,
@@ -254,6 +257,7 @@ public class TableWorkspaceService {
     public TableSchema describeSchema(String table, Set<String> allowedTables) {
         requireTable(table, allowedTables);
         Map<String, ColumnDefinition> columns = columnDefinitions(table);
+        Map<String, ReferenceTarget> references = relationshipTargets(table);
         String stateColumn = stateColumn(table, columns);
         List<FieldDescriptor> fields = columns.values().stream()
             .filter(column -> !SERVER_MANAGED_COLUMNS.contains(column.name()))
@@ -261,15 +265,51 @@ public class TableWorkspaceService {
             .filter(column -> !column.name().equals(stateColumn))
             .map(column -> {
                 List<String> options = enumOptions(column);
+                boolean reference = references.containsKey(column.name());
                 return new FieldDescriptor(column.name(), humanize(column.name()),
-                    options.isEmpty() ? fieldType(column) : "select", column.required(),
-                    column.maxLength(), column.precision(), column.scale(), options);
+                    reference ? "reference" : options.isEmpty() ? fieldType(column) : "select", column.required(),
+                    column.maxLength(), column.precision(), column.scale(), options, reference);
             })
             .toList();
         return new TableSchema(table, stateColumn,
             stateColumn == null ? null : initialState(table, stateColumn),
             stateColumn == null ? List.of() : allowedStatuses(table, stateColumn),
             stateColumn == null ? Map.of() : transitionOptions(table), fields);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReferenceOption> referenceOptions(String table, String field, String search,
+                                                  Set<String> allowedTables) {
+        requireSearchLength(search);
+        requireTable(table, allowedTables);
+        ReferenceTarget target = relationshipTargets(table).get(field);
+        if (target == null) throw new IllegalArgumentException("This field has no searchable relationship");
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Map<String, ColumnDefinition> targetColumns = columnDefinitions(target.table());
+        List<String> labelColumns = targetColumns.values().stream()
+            .filter(column -> Set.of("char", "varchar", "tinytext", "text", "mediumtext",
+                "longtext", "enum", "set").contains(column.dataType().toLowerCase(Locale.ROOT)))
+            .map(ColumnDefinition::name)
+            .filter(name -> !Set.of("institution_id", "body", "description", "notes", "content",
+                "document_url", "storage_url").contains(name))
+            .sorted(Comparator.comparingInt(this::referenceLabelPriority))
+            .limit(3)
+            .toList();
+        String labelExpression = labelColumns.isEmpty()
+            ? "CAST(`" + target.idColumn() + "` AS CHAR)"
+            : "CONCAT_WS(' · ', " + labelColumns.stream()
+                .map(column -> "NULLIF(CAST(`" + column + "` AS CHAR), '')")
+                .collect(Collectors.joining(", ")) + ")";
+        String query = search == null ? "" : search.trim();
+        String pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        String sql = "SELECT CAST(`" + target.idColumn() + "` AS CHAR) AS value, "
+            + labelExpression + " AS label FROM `" + target.table()
+            + "` WHERE institution_id = ? AND (CAST(`" + target.idColumn()
+            + "` AS CHAR) = ? OR " + labelExpression
+            + " LIKE ? ESCAPE '!') ORDER BY label LIMIT 25";
+        return jdbc.query(sql, (result, rowNumber) ->
+            new ReferenceOption(result.getString("value"), result.getString("label")),
+            institutionId.toString(), query, pattern);
     }
 
     @Transactional(readOnly = true)
@@ -281,6 +321,74 @@ public class TableWorkspaceService {
         return jdbc.queryForList("SELECT * FROM `" + table
             + "` WHERE institution_id = ? ORDER BY " + orderBy + " LIMIT 500",
             institutionId.toString());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult search(String table, Set<String> allowedTables, String search, String status,
+                             String sortBy, String sortDirection, int requestedPage, int requestedSize) {
+        requireSearchLength(search);
+        requireTable(table, allowedTables);
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Map<String, ColumnDefinition> columns = columnDefinitions(table);
+        String stateColumn = stateColumn(table, columns);
+        String selectedSort = sortBy == null || sortBy.isBlank()
+            ? columns.containsKey("created_at") ? "created_at" : "id"
+            : sortBy.trim();
+        if (!columns.containsKey(selectedSort)) {
+            throw new IllegalArgumentException("The selected sort field is unavailable");
+        }
+        String direction = sortDirection == null || sortDirection.isBlank()
+            ? "DESC" : sortDirection.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("ASC", "DESC").contains(direction)) {
+            throw new IllegalArgumentException("Sort direction must be ASC or DESC");
+        }
+
+        List<String> predicates = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        predicates.add("institution_id = ?");
+        parameters.add(institutionId.toString());
+        if (search != null && !search.isBlank()) {
+            List<String> searchable = columns.values().stream()
+                .filter(column -> Set.of("char", "varchar", "tinytext", "text", "mediumtext",
+                    "longtext", "enum", "set").contains(column.dataType().toLowerCase(Locale.ROOT)))
+                .map(column -> "LOWER(CAST(`" + column.name() + "` AS CHAR)) LIKE ? ESCAPE '!'")
+                .toList();
+            if (!searchable.isEmpty()) {
+                predicates.add("(" + String.join(" OR ", searchable) + ")");
+                String normalizedSearch = search.trim().toLowerCase(Locale.ROOT)
+                    .replace("!", "!!").replace("%", "!%").replace("_", "!_");
+                String pattern = "%" + normalizedSearch + "%";
+                for (int index = 0; index < searchable.size(); index++) parameters.add(pattern);
+            }
+        }
+        if (status != null && !status.isBlank()) {
+            if (stateColumn == null) {
+                throw new IllegalArgumentException("This record type does not support a status filter");
+            }
+            String normalizedStatus = normalizeStatus(status);
+            if (!allowedStatuses(table, stateColumn).contains(normalizedStatus)) {
+                throw new IllegalArgumentException("The selected status is not valid for this record type");
+            }
+            predicates.add("`" + stateColumn + "` = ?");
+            parameters.add(normalizedStatus);
+        }
+
+        String whereClause = String.join(" AND ", predicates);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM `" + table + "` WHERE " + whereClause,
+            Long.class, parameters.toArray());
+        int size = Math.max(1, Math.min(requestedSize, 100));
+        long count = total == null ? 0 : total;
+        int totalPages = (int) Math.ceil(count / (double) size);
+        int page = Math.max(0, Math.min(requestedPage, Math.max(totalPages - 1, 0)));
+        long offset = (long) page * size;
+        List<Object> pageParameters = new ArrayList<>(parameters);
+        pageParameters.add(size);
+        pageParameters.add(offset);
+        List<Map<String,Object>> records = jdbc.queryForList(
+            "SELECT * FROM `" + table + "` WHERE " + whereClause
+                + " ORDER BY `" + selectedSort + "` " + direction + ", `id` DESC LIMIT ? OFFSET ?",
+            pageParameters.toArray());
+        return new PageResult(records, count, page, size, totalPages);
     }
 
     @Transactional
@@ -354,6 +462,68 @@ public class TableWorkspaceService {
             String.valueOf(values.get("id")), "Institutional record created");
         return jdbc.queryForMap("SELECT * FROM `" + table
             + "` WHERE institution_id = ? AND id = ?", institutionId.toString(), values.get("id"));
+    }
+
+    @Transactional
+    public Map<String,Object> update(String table, Set<String> allowedTables, UUID id,
+                                    Map<String,Object> request) {
+        requireTable(table, allowedTables);
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (request == null || request.isEmpty() || request.size() > 100) {
+            throw new IllegalArgumentException("Provide between 1 and 100 record fields to update");
+        }
+        Map<String, ColumnDefinition> columns = columnDefinitions(table);
+        String stateColumn = stateColumn(table, columns);
+        Map<String,Object> current = jdbc.queryForMap("SELECT * FROM `" + table
+            + "` WHERE institution_id = ? AND id = ? FOR UPDATE",
+            institutionId.toString(), id.toString());
+        Map<String,Object> values = new LinkedHashMap<>();
+        for (Map.Entry<String,Object> entry : request.entrySet()) {
+            String key = entry.getKey();
+            if (key == null || !key.matches("[a-z][a-z0-9_]{0,63}")) {
+                throw new IllegalArgumentException("Record field name is invalid");
+            }
+            if (SERVER_MANAGED_COLUMNS.contains(key) || "id".equals(key) || "institution_id".equals(key)
+                || key.equals(stateColumn)) {
+                throw new IllegalArgumentException("Field is managed by the system: " + key);
+            }
+            ColumnDefinition column = columns.get(key);
+            if (column == null) throw new IllegalArgumentException("Unknown field for this record type: " + key);
+            values.put(key, validateValue(column, entry.getValue()));
+        }
+        if (values.isEmpty()) throw new IllegalArgumentException("No editable fields were provided");
+        Map<String,Object> merged = new LinkedHashMap<>(current);
+        merged.putAll(values);
+        validateRequiredColumns(table, columns, merged);
+        validateRelationships(table, merged, institutionId);
+        validateBusinessRules(table, merged);
+
+        StringBuilder sql = new StringBuilder("UPDATE `").append(table).append("` SET ");
+        List<Object> parameters = new ArrayList<>();
+        List<String> assignments = new ArrayList<>();
+        for (Map.Entry<String,Object> entry : values.entrySet()) {
+            assignments.add("`" + entry.getKey() + "` = ?");
+            parameters.add(entry.getValue());
+        }
+        if (columns.containsKey("updated_at")) {
+            assignments.add("`updated_at` = ?");
+            parameters.add(Instant.now());
+        }
+        UUID actorId = actorId(institutionId);
+        if (columns.containsKey("updated_by")) {
+            assignments.add("`updated_by` = ?");
+            parameters.add(actorId.toString());
+        }
+        sql.append(String.join(", ", assignments)).append(" WHERE institution_id = ? AND id = ?");
+        parameters.add(institutionId.toString());
+        parameters.add(id.toString());
+        if (jdbc.update(sql.toString(), parameters.toArray()) != 1) {
+            throw new IllegalArgumentException("Record not found");
+        }
+        audit.record(actorId, "UPDATE", table.toUpperCase(Locale.ROOT), id.toString(),
+            "Institutional record updated");
+        return jdbc.queryForMap("SELECT * FROM `" + table
+            + "` WHERE institution_id = ? AND id = ?", institutionId.toString(), id.toString());
     }
 
     @Transactional
@@ -712,6 +882,21 @@ public class TableWorkspaceService {
 
     private boolean isSafeIdentifier(String identifier) {
         return identifier != null && identifier.matches("[a-z][a-z0-9_]{0,63}");
+    }
+
+    private void requireSearchLength(String search) {
+        if (search != null && search.length() > 100) {
+            throw new IllegalArgumentException("Search text must be 100 characters or fewer");
+        }
+    }
+
+    private int referenceLabelPriority(String column) {
+        return switch (column) {
+            case "student_number", "staff_number", "code", "reference", "invoice_number" -> 0;
+            case "name", "title", "first_name", "email" -> 1;
+            case "last_name", "phone", "label" -> 2;
+            default -> 3;
+        };
     }
 
     private void validateBusinessRules(String table, Map<String,Object> values) {

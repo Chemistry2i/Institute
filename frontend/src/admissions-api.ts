@@ -7,13 +7,15 @@ export const applicantReferenceKey = 'tims-applicant-reference'
 export type ApiCheck5Field = {
   name: string
   label: string
-  type: 'text'|'textarea'|'date'|'datetime-local'|'number'|'checkbox'|'select'
+  type: 'text'|'textarea'|'date'|'datetime-local'|'number'|'checkbox'|'select'|'reference'
   required: boolean
   maxLength: number | null
   precision: number | null
   scale: number | null
   options: string[]
+  reference: boolean
 }
+export type ApiCheck5ReferenceOption = { value: string; label: string }
 export type ApiCheck5TableSchema = {
   table: string
   stateColumn: string | null
@@ -21,6 +23,13 @@ export type ApiCheck5TableSchema = {
   allowedStatuses: string[]
   transitions: Record<string, string[]>
   fields: ApiCheck5Field[]
+}
+export type ApiCheck5Page = {
+  records: Array<Record<string, unknown>>
+  total: number
+  page: number
+  size: number
+  totalPages: number
 }
 
 export type ApiProgramme = { id: string; code: string; name: string; faculty: string }
@@ -3782,12 +3791,27 @@ export const admissionsApi = {
     })
   },
   check5List(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
-              table: string) {
-    return request<Array<Record<string, unknown>>>(`/check5/${area}/${encodeURIComponent(table)}`)
+              table: string, query: { page: number; size: number; search?: string; status?: string;
+                sortBy?: string; sortDirection?: 'ASC'|'DESC' }) {
+    const params = new URLSearchParams({
+      page: String(query.page),
+      size: String(query.size),
+      sortDirection: query.sortDirection ?? 'DESC',
+    })
+    if (query.search) params.set('search', query.search)
+    if (query.status) params.set('status', query.status)
+    if (query.sortBy) params.set('sortBy', query.sortBy)
+    return request<ApiCheck5Page>(`/check5/${area}/${encodeURIComponent(table)}?${params}`)
   },
   check5Schema(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
                table: string) {
     return request<ApiCheck5TableSchema>(`/check5/${area}/${encodeURIComponent(table)}/schema`)
+  },
+  check5References(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
+                   table: string, field: string, search: string) {
+    const params = new URLSearchParams({ search })
+    return request<ApiCheck5ReferenceOption[]>(
+      `/check5/${area}/${encodeURIComponent(table)}/references/${encodeURIComponent(field)}?${params}`)
   },
   check5Create(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
                table: string, payload: Record<string, unknown>) {
@@ -3795,6 +3819,12 @@ export const admissionsApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+  check5Update(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
+               table: string, id: string, payload: Record<string, unknown>) {
+    return request<Record<string, unknown>>(
+      `/check5/${area}/${encodeURIComponent(table)}/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) })
   },
   check5Status(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
                table: string, id: string, status: string) {

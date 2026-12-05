@@ -7,14 +7,36 @@ Generated from systematic codebase audit on 2026-12-05.
 
 ## Executive Summary
 
-| Document | Scope | Entities/Capabilities Defined | Implemented | Coverage |
-|----------|-------|------------------------------|-------------|----------|
-| **CHECK.md** | Dean/HOD Governance | ~50 | ~45 | **90%** |
-| **CHECK2.md** | Student Finance/Registration/Exam Permits | ~120 entities + 19 doc types | ~95 entities + 9 docs | **75%** |
-| **CHECK3.md** | Additional Institutional Workflows | ~150 entities | ~80 entities | **53%** |
-| **CHECK4.md** | Enterprise/Production Readiness | ~40 capabilities | ~15 capabilities | **38%** |
+> **Status note:** This is the original gap-analysis snapshot, not a live implementation
+> dashboard. Its percentage estimates and total counts are internally inconsistent
+> (the opening summary says 54 gaps while the traceability matrix ends at 49), so do
+> not use them as current coverage measurements. Re-audit each requirement against
+> both its backend workflow and its user-facing screens before marking it complete.
 
-**Total Gap Count: 54 distinct missing features** categorized below.
+The CHECK5 delivery added a generic, institution-scoped operations workspace for a
+subset of the listed record types. It now supports server-side search, status filters,
+sorting, pagination, searchable related-record selection, record details, create/edit,
+workflow state transitions, and CSV export of the visible page. This is **record
+management coverage only**: it does not by itself mean that end-to-end issuance,
+approval, billing, notification, or external-participant workflows are complete.
+
+For example, a document record appearing in the workspace is not equivalent to a
+generated, stored, QR-verifiable PDF; a status transition is not equivalent to a
+configured approval workflow with comments, attachments, SLA escalation, and history.
+Use the feature-specific modules and workflow acceptance criteria when assessing those
+requirements.
+
+**Historical estimates from the original audit:**
+
+| Document | Original scope estimate | Original coverage estimate (not current) |
+|----------|-------------------------|-------------------------------------------|
+| **CHECK.md** | ~50 entities/capabilities | 90% |
+| **CHECK2.md** | ~120 entities + 19 document types | 75% |
+| **CHECK3.md** | ~150 entities | 53% |
+| **CHECK4.md** | ~40 capabilities | 38% |
+
+The original prose claimed 54 distinct gaps, while its traceability table lists 49.
+Neither count is a validated current total.
 
 ---
 

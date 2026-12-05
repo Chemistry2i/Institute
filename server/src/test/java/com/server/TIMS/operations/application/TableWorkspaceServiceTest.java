@@ -55,6 +55,9 @@ class TableWorkspaceServiceTest {
         when(users.findByEmailIgnoreCaseAndInstitutionId("admin@example.test", institutionId))
             .thenReturn(Optional.of(actor));
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of(
+            "column_name", "decided_by", "data_type", "varchar", "column_type", "varchar(36)",
+            "is_nullable", "YES")));
 
         TableWorkspaceService service = new TableWorkspaceService(jdbc, mock(AuditService.class), users);
 
@@ -63,6 +66,33 @@ class TableWorkspaceServiceTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Field is managed by the system: decided_by");
 
+        verify(jdbc).queryForList(anyString(), any(Object[].class));
+        verifyNoMoreInteractions(jdbc);
+    }
+
+    @Test
+    void searchRejectsOversizedTermsBeforeQueryingTheDatabase() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        TableWorkspaceService service = new TableWorkspaceService(
+            jdbc, mock(AuditService.class), mock(UserAccountRepository.class));
+
+        assertThatThrownBy(() -> service.search("course_exemptions",
+            Set.of("course_exemptions"), "x".repeat(101), null, null, null, 0, 25))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Search text must be 100 characters or fewer");
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void referenceSearchRejectsOversizedTermsBeforeResolvingSchema() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        TableWorkspaceService service = new TableWorkspaceService(
+            jdbc, mock(AuditService.class), mock(UserAccountRepository.class));
+
+        assertThatThrownBy(() -> service.referenceOptions("course_exemptions",
+            "student_id", "x".repeat(101), Set.of("course_exemptions")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Search text must be 100 characters or fewer");
         verifyNoInteractions(jdbc);
     }
 }

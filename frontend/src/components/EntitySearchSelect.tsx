@@ -26,6 +26,7 @@ export function EntitySearchSelect({
   disabled = false,
   placeholder = 'Search and select',
   emptyMessage = 'No matching options.',
+  onSearch,
 }: {
   label: string
   name: string
@@ -36,6 +37,7 @@ export function EntitySearchSelect({
   disabled?: boolean
   placeholder?: string
   emptyMessage?: string
+  onSearch?: (query: string) => void
 }) {
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -93,12 +95,13 @@ export function EntitySearchSelect({
         placeholder={placeholder}
         required={required && !value}
         disabled={disabled}
-        onFocus={() => { setOpen(true); setQuery(''); setActiveIndex(-1) }}
+        onFocus={() => { setOpen(true); setQuery(''); setActiveIndex(-1); onSearch?.('') }}
         onBlur={() => setOpen(false)}
         onChange={(event) => {
           setQuery(event.target.value)
           setOpen(true)
           setActiveIndex(-1)
+          onSearch?.(event.target.value)
           if (controlledValue === undefined) setUncontrolledValue('')
           onChange?.('')
           if (required) event.currentTarget.setCustomValidity('Select an option from the list.')

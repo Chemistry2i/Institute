@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Download, Plus, RefreshCw } from 'lucide-react'
-import { admissionsApi, type ApiCheck5Field, type ApiCheck5TableSchema } from '../../admissions-api'
-import { Button, Card, EmptyNotice, ErrorState, TableSkeleton } from '../ui'
+import { admissionsApi, type ApiCheck5Field, type ApiCheck5ReferenceOption, type ApiCheck5TableSchema } from '../../admissions-api'
+import { EntitySearchSelect } from '../EntitySearchSelect'
+import { Button, Card, EmptyNotice, ErrorState, SortableTableHeader, TablePagination, TableSkeleton } from '../ui'
 
 type Area = 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents'
 
@@ -88,6 +89,49 @@ const modules: Array<{ area: Area; label: string; tables: Array<{ table: string;
   ]},
 ]
 
+function Check5ReferenceField({ area, table, field, value, onChange }: {
+  area: Area
+  table: string
+  field: ApiCheck5Field
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [options, setOptions] = useState<ApiCheck5ReferenceOption[]>([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    const lookup = query.trim() || value
+    const timer = window.setTimeout(() => {
+      void admissionsApi.check5References(area, table, field.name, lookup)
+        .then((result) => {
+          if (!active) return
+          setOptions((current) => {
+            const selected = current.find((option) => option.value === value)
+            return selected && !result.some((option) => option.value === value)
+              ? [selected, ...result] : result
+          })
+          setError('')
+        })
+        .catch((reason: unknown) => {
+          if (active) setError(reason instanceof Error ? reason.message : 'Related records could not be loaded')
+        })
+    }, 200)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [area, table, field.name, query, value])
+
+  return <>
+    <EntitySearchSelect label={`${field.label}${field.required ? ' *' : ''}`}
+      name={field.name} value={value} options={options} required={field.required}
+      placeholder="Type to search records" onChange={onChange} onSearch={setQuery} />
+    {error && <small role="status">{error}</small>}
+  </>
+}
+
 export function Check5OperationsModule() {
   const [area, setArea] = useState<Area>('student')
   const [table, setTable] = useState(modules[0].tables[0].table)
@@ -97,24 +141,57 @@ export function Check5OperationsModule() {
   const [schema, setSchema] = useState<ApiCheck5TableSchema | null>(null)
   const [schemaError, setSchemaError] = useState('')
   const [formValues, setFormValues] = useState<Record<string, string|boolean>>({})
+  const [editingRecordId, setEditingRecordId] = useState('')
   const [statusValues, setStatusValues] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(25)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [sortBy, setSortBy] = useState('')
+  const [sortDirection, setSortDirection] = useState<'ASC'|'DESC'>('DESC')
   const module = modules.find((item) => item.area === area)!
 
   useEffect(() => {
     setTable(modules.find((item) => item.area === area)!.tables[0].table)
+    setSearchInput('')
+    setSearch('')
+    setStatusFilter('')
+    setPage(0)
+    setSortBy('')
+    setSortDirection('DESC')
+    setEditingRecordId('')
   }, [area])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim())
+      setPage(0)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
 
   useEffect(() => {
     let active = true
     setLoading(true)
     setError('')
-    void admissionsApi.check5List(area, table)
-      .then((result) => { if (active) setRows(result) })
+    void admissionsApi.check5List(area, table, {
+      page, size: pageSize, search, status: statusFilter, sortBy, sortDirection,
+    })
+      .then((result) => {
+        if (!active) return
+        setRows(result.records)
+        setTotal(result.total)
+        setPage(result.page)
+        setTotalPages(result.totalPages)
+      })
       .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Records could not be loaded') })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [area, table, reloadKey])
+  }, [area, table, reloadKey, page, pageSize, search, statusFilter, sortBy, sortDirection])
 
   useEffect(() => {
     let active = true
@@ -140,6 +217,15 @@ export function Check5OperationsModule() {
     return [...names].slice(0, 9)
   }, [rows])
 
+  const sortColumn = (column: string) => {
+    setPage(0)
+    if (sortBy === column) setSortDirection((direction) => direction === 'ASC' ? 'DESC' : 'ASC')
+    else {
+      setSortBy(column)
+      setSortDirection('ASC')
+    }
+  }
+
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!schema) return
@@ -150,12 +236,41 @@ export function Check5OperationsModule() {
         if (value === undefined || value === '') return []
         return [[field.name, value]]
       }))
-      await admissionsApi.check5Create(area, table, payload)
-      toast.success('Record created')
+      if (editingRecordId) {
+        await admissionsApi.check5Update(area, table, editingRecordId, payload)
+        toast.success('Record updated')
+      } else {
+        await admissionsApi.check5Create(area, table, payload)
+        toast.success('Record created')
+      }
+      setEditingRecordId('')
       setFormValues(Object.fromEntries(schema.fields.map((field) =>
         [field.name, field.type === 'checkbox' ? false : ''])))
       setReloadKey((key) => key + 1)
     } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Record could not be created') }
+  }
+
+  const editRecord = (row: Record<string, unknown>) => {
+    if (!schema) return
+    const id = String(row.id ?? '')
+    if (!id) return
+    setEditingRecordId(id)
+    setFormValues(Object.fromEntries(schema.fields.map((field) => {
+      const value = row[field.name]
+      if (field.type === 'checkbox') return [field.name, value === true || value === 1 || value === '1']
+      if (value === null || value === undefined) return [field.name, '']
+      const text = String(value)
+      if (field.type === 'date') return [field.name, text.slice(0, 10)]
+      if (field.type === 'datetime-local') return [field.name, text.replace(' ', 'T').slice(0, 16)]
+      return [field.name, text]
+    })))
+    document.getElementById('check5-create-record')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const cancelEdit = () => {
+    setEditingRecordId('')
+    if (schema) setFormValues(Object.fromEntries(schema.fields.map((field) =>
+      [field.name, field.type === 'checkbox' ? false : ''])))
   }
 
   const updateStatus = async (row: Record<string, unknown>, status: string) => {
@@ -172,6 +287,10 @@ export function Check5OperationsModule() {
     const value = formValues[field.name] ?? (field.type === 'checkbox' ? false : '')
     const update = (nextValue: string|boolean) =>
       setFormValues((current) => ({ ...current, [field.name]: nextValue }))
+    if (field.reference) {
+      return <Check5ReferenceField key={field.name} area={area} table={table} field={field}
+        value={String(value)} onChange={(nextValue) => update(nextValue)} />
+    }
     if (field.type === 'checkbox') {
       return <label className="live-field" key={field.name}>
         <span>{field.label}</span>
@@ -227,32 +346,72 @@ export function Check5OperationsModule() {
         <p>Manage the remaining student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
-        <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export CSV</Button>
+        <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
       </div>
     </div>
     <Card className="system-admin-panel">
-      <div className="card-header"><div><h2>{module.label}</h2><p>Select a record type and manage its institution-scoped records. The list shows up to 500 recent rows.</p></div></div>
+      <div className="card-header"><div><h2>{module.label}</h2><p>Search and manage institution-scoped records. Results are filtered and paginated on the server.</p></div></div>
       <div className="live-form-grid">
         <label className="live-field"><span>Module</span><select value={area} onChange={(event) => setArea(event.target.value as Area)}>
           {modules.map((item) => <option key={item.area} value={item.area}>{item.label}</option>)}
         </select></label>
-        <label className="live-field"><span>Record type</span><select value={table} onChange={(event) => setTable(event.target.value)}>
+        <label className="live-field"><span>Record type</span><select value={table} onChange={(event) => {
+          setTable(event.target.value)
+          setStatusFilter('')
+          setPage(0)
+          setSortBy('')
+          setSortDirection('DESC')
+          setEditingRecordId('')
+        }}>
           {module.tables.map((item) => <option key={item.table} value={item.table}>{item.label}</option>)}
         </select></label>
       </div>
+      <div className="live-form-grid">
+        <label className="live-field"><span>Search records</span>
+          <input type="search" value={searchInput} placeholder="Search text fields"
+            onChange={(event) => setSearchInput(event.target.value)} />
+        </label>
+        {schema?.stateColumn && <label className="live-field"><span>Filter by status</span>
+          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0) }}>
+            <option value="">All statuses</option>
+            {schema.allowedStatuses.map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}
+          </select>
+        </label>}
+      </div>
       {error && <ErrorState title="CHECK5 records unavailable" description={error} />}
       {loading ? <TableSkeleton rows={6} columns={5} label="Loading CHECK5 records"/> :
-        rows.length ? <div className="table-responsive"><table className="data-table">        <thead><tr>{columns.map((column) => <th key={column}>{column.replace(/_/g,' ')}</th>)}</tr></thead>
+        rows.length ? <><div className="table-responsive"><table className="data-table">
+          <thead><tr>{columns.map((column) => <SortableTableHeader key={column}
+            label={column.replace(/_/g,' ')} sortKey={column} activeSortKey={sortBy}
+            direction={sortDirection === 'ASC' ? 'ascending' : 'descending'} onSort={sortColumn} />)}
+            <th scope="col">Details</th><th scope="col">Actions</th></tr></thead>
           <tbody>{rows.map((row, index) => <tr key={String(row.id ?? index)}>
             {columns.map((column) => <td key={column}>{String(row[column] ?? '—')}</td>)}
-          </tr>)}</tbody></table></div> : <EmptyNotice>No records have been created yet.</EmptyNotice>}
+            <td><details><summary>View record</summary><dl>{Object.entries(row)
+              .filter(([key]) => key !== 'institution_id')
+              .map(([key, value]) => <div key={key}><dt>{key.replace(/_/g, ' ')}</dt><dd>{String(value ?? '—')}</dd></div>)}
+            </dl></details></td>
+            <td><Button type="button" variant="outline" size="sm" disabled={!schema}
+              onClick={() => editRecord(row)}>Edit</Button></td>
+          </tr>)}          </tbody></table></div>
+          <TablePagination page={page} pageSize={pageSize} total={total}
+            pageCountOverride={totalPages} onPageChange={setPage}
+            onPageSizeChange={(nextSize) => { setPageSize(nextSize); setPage(0) }}
+            label={`${module.label} pages`} /></> : <EmptyNotice>
+          {search || statusFilter ? 'No records match the selected search and filters.' : 'No records have been created yet.'}
+        </EmptyNotice>}
     </Card>
     <Card className="system-admin-panel">
-      <div className="card-header"><div><h2>Create record</h2><p>Fields and validation are based on this record type’s schema.</p></div></div>
+      <div className="card-header" id="check5-create-record">
+        <div><h2>{editingRecordId ? 'Edit record' : 'Create record'}</h2>
+          <p>Fields and validation are based on this record type’s schema.</p></div></div>
       {schemaError && <ErrorState title="Record fields unavailable" description={schemaError} />}
       <form onSubmit={create} className="maintenance-window-form">
         <div className="live-form-grid">{schema?.fields.map(renderField)}</div>
-        <Button type="submit" disabled={!schema}><Plus size={14}/>Create record</Button>
+        <div className="live-module-action-row">
+          <Button type="submit" disabled={!schema}><Plus size={14}/>{editingRecordId ? 'Save changes' : 'Create record'}</Button>
+          {editingRecordId && <Button type="button" variant="outline" onClick={cancelEdit}>Cancel edit</Button>}
+        </div>
       </form>
     </Card>
     {schema?.stateColumn && rows.some((row) => row[schema.stateColumn!] !== undefined) && <Card className="system-admin-panel">
