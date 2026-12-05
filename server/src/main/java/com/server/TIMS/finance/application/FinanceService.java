@@ -10,6 +10,7 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.lifecycle.domain.FinancialHold;
 import com.server.TIMS.lifecycle.repository.FinancialHoldRepository;
+import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.enterprise.domain.FxRate;
 import com.server.TIMS.enterprise.repository.FxRateRepository;
 import com.server.TIMS.finance.repository.SponsorshipAllocationRepository;
@@ -56,6 +57,7 @@ public class FinanceService {
     private final UserAccountRepository userAccounts;
     private final StudentSponsorRelationshipRepository sponsorRelationships;
     private final FinancialHoldRepository financialHolds;
+    private CourseUnitRepository courseUnits;
 
     public FinanceService(FeeScheduleRepository feeSchedules, FeeScheduleItemRepository feeItems,
                           InvoiceRepository invoices, InvoiceLineRepository invoiceLines,
@@ -73,6 +75,11 @@ public class FinanceService {
         this.periods=periods; this.programmes=programmes; this.audit=audit;
         this.userAccounts=userAccounts; this.sponsorRelationships=sponsorRelationships;
         this.financialHolds=financialHolds;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCourseUnits(CourseUnitRepository courseUnits) {
+        this.courseUnits = courseUnits;
     }
 
     @Transactional
@@ -146,10 +153,14 @@ public class FinanceService {
                                      boolean add, String reason) {
         UUID tenant = TenantContext.requireInstitutionId();
         BigDecimal perCredit = new BigDecimal("50000");
+        int creditUnits = courseUnits == null ? 3 : courseUnits
+            .findByIdAndInstitutionId(courseUnitId, tenant)
+            .map(com.server.TIMS.academic.domain.CourseUnit::getCreditUnits).orElse(3);
+        BigDecimal courseAmount = perCredit.multiply(BigDecimal.valueOf(creditUnits));
         for (Invoice invoice : invoices.findAllByInstitutionIdAndStudentIdAndAcademicPeriodId(
             tenant, studentId, academicPeriodId)) {
             if (invoice.getStatus() == InvoiceStatus.VOID) continue;
-            BigDecimal delta = add ? perCredit : perCredit.negate();
+            BigDecimal delta = add ? courseAmount : courseAmount.negate();
             invoice.adjustTotal(delta);
             invoices.save(invoice);
             InvoiceLine line = new InvoiceLine(invoice.getId(),
@@ -929,24 +940,29 @@ public class FinanceService {
             String dateText = value.substring(0, 6);
             java.time.LocalDate date;
             try {
-                java.time.YearMonth yearMonth = java.time.YearMonth.now().withYear(
-                    Integer.parseInt("20" + dateText.substring(0, 2)));
-                date = yearMonth.atDay(Integer.parseInt(dateText.substring(4, 6)));
-                java.time.MonthDay monthDay = java.time.MonthDay.of(
-                    Integer.parseInt(dateText.substring(2, 4)),
-                    Integer.parseInt(dateText.substring(4, 6)));
-                date = monthDay.atYear(Integer.parseInt("20" + dateText.substring(0, 2)));
+                int year = Integer.parseInt("20" + dateText.substring(0, 2));
+                int month = Integer.parseInt(dateText.substring(2, 4));
+                int day = Integer.parseInt(dateText.substring(4, 6));
+                date = java.time.LocalDate.of(year, month, day);
             } catch (RuntimeException exception) {
                 throw new IllegalArgumentException("Invalid MT940 transaction date");
             }
-            int markIndex = 10;
-            char mark = value.charAt(markIndex);
-            if (mark != 'C' && mark != 'D') markIndex = 6;
-            if (markIndex >= value.length()) throw new IllegalArgumentException("Invalid MT940 debit/credit marker");
-            mark = value.charAt(markIndex);
-            if (mark != 'C' && mark != 'D') throw new IllegalArgumentException("Invalid MT940 debit/credit marker");
-            String amountPart = value.substring(markIndex + 1).split("[A-Z]{3}", 2)[0].split("[N,F]", 2)[0];
-            amountPart = amountPart.replace(",", ".");
+            int markIndex = -1;
+            char mark = ' ';
+            boolean reversal = false;
+            for (int i = 6; i < value.length(); i++) {
+                char candidate = value.charAt(i);
+                if (candidate == 'C' || candidate == 'D') {
+                    markIndex = i;
+                    mark = candidate;
+                    reversal = i > 6 && value.charAt(i - 1) == 'R';
+                    break;
+                }
+            }
+            if (markIndex < 0) throw new IllegalArgumentException("Invalid MT940 debit/credit marker");
+            String amountPart = value.substring(markIndex + 1);
+            amountPart = amountPart.replaceFirst("^[A-Z]{3}", "");
+            amountPart = amountPart.replaceAll("[^0-9,.].*$", "").replace(",", ".");
             BigDecimal amount;
             try {
                 amount = money(new BigDecimal(amountPart));
@@ -954,7 +970,9 @@ public class FinanceService {
                 throw new IllegalArgumentException("Invalid MT940 transaction amount");
             }
             if (amount.signum() <= 0) throw new IllegalArgumentException("MT940 amounts must be positive");
-            if (mark == 'D') amount = amount.negate();
+            boolean debit = mark == 'D';
+            if (reversal) debit = !debit;
+            if (debit) amount = amount.negate();
             String reference = value.contains("//") ? value.substring(value.indexOf("//") + 2).trim() : "";
             if (reference.length() > 60) reference = reference.substring(0, 60);
             if (reference.isBlank()) reference = "MT940-" + tenant.toString().substring(0, 8) + "-" + (++imported);

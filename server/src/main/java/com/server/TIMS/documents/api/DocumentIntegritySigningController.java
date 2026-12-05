@@ -40,12 +40,14 @@ public class DocumentIntegritySigningController {
             + certificate.getVerificationCode() + "|" + certificate.getAwardDate();
         String signature = hmac(payload);
         String sha256 = sha256(payload);
+        String qrPayload = "/verify/certificate/" + certificate.getVerificationCode()
+            + "|SHA256:" + sha256 + "|HMAC:" + signature;
         certificate.attachIntegrity(sha256,
             "certificate/" + certificate.getDocumentNumber(),
-            signature);
+            qrPayload);
         certificates.save(certificate);
         return Map.of("documentNumber", certificate.getDocumentNumber(),
-            "sha256", sha256, "signedPayload", signature);
+            "sha256", sha256, "signedPayload", qrPayload);
     }
 
     @PostMapping("/transcripts/{id}/sign")
@@ -58,12 +60,14 @@ public class DocumentIntegritySigningController {
             + transcript.getVerificationCode() + "|" + transcript.getIssuedAt();
         String signature = hmac(payload);
         String sha256 = sha256(payload);
+        String qrPayload = "/verify/transcript/" + transcript.getVerificationCode()
+            + "|SHA256:" + sha256 + "|HMAC:" + signature;
         transcript.attachIntegrity(sha256,
             "transcript/" + transcript.getDocumentNumber(),
-            signature);
+            qrPayload);
         transcripts.save(transcript);
         return Map.of("documentNumber", transcript.getDocumentNumber(),
-            "sha256", sha256, "signedPayload", signature);
+            "sha256", sha256, "signedPayload", qrPayload);
     }
 
     private String sha256(String value) {

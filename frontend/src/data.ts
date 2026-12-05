@@ -258,6 +258,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Clearance & permits', href: '/lifecycle-clearance', icon: ClipboardList, permission: 'finance.view' },
   { label: 'Student workflows', href: '/academic/student-workflows', icon: ClipboardList, permission: 'registration.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
+  { label: 'CHECK4 operations', href: '/check4', icon: ShieldCheck, permission: 'administration.manage' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
 ]
 
@@ -428,6 +429,15 @@ export const graduationItems = [
   { label: 'Alumni records', href: '/graduation/alumni', icon: UsersRound, description: 'Maintain graduate profiles and alumni engagement records.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
+export const check4Items = [
+  { label: 'Timetable solver', href: '/check4/timetable', icon: CalendarDays, description: 'Solve clash-aware teaching sessions with room and lecturer constraints.' },
+  { label: 'Person identity graph', href: '/check4/identity', icon: Network, description: 'Link applicant, student, staff, and alumni person records.' },
+  { label: 'Alumni operations', href: '/check4/alumni', icon: GraduationCap, description: 'Manage mentorship requests and alumni donations.' },
+  { label: 'E-library access', href: '/check4/repository', icon: Library, description: 'Grant or revoke proxy and SSO repository access.' },
+  { label: 'MT940 bank feed', href: '/check4/bank', icon: CreditCard, description: 'Import MT940 statements into finance reconciliation.' },
+  { label: 'Document integrity', href: '/check4/integrity', icon: ShieldCheck, description: 'Sign certificates and transcripts with tamper-evident verification payloads.' },
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+
 export const communicationsItems = [
   { label: 'Overview', href: '/communications', icon: LayoutDashboard, description: 'Review announcements, templates, campaigns, and delivery status.' },
   { label: 'Message templates', href: '/communications/templates', icon: FileText, description: 'Maintain approved templates for email, SMS, and in-app notices.' },
@@ -484,6 +494,7 @@ export const genericOperationalGroups = [
   { basePath: '/quality', items: qualityItems },
   { basePath: '/procurement', items: procurementItems },
   { basePath: '/reports', items: reportsItems },
+  { basePath: '/check4', items: check4Items },
   { basePath: '/administration', items: administrationItems },
 ]
 

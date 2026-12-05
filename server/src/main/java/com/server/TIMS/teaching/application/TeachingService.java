@@ -82,6 +82,19 @@ public class TeachingService {
             boolean alreadyScheduled = scheduled.stream().anyMatch(row ->
                 row.getOfferingId().equals(offering.getId()) && row.getStatus() != TeachingSessionStatus.CANCELLED);
             if (alreadyScheduled) continue;
+            boolean cohortConflict = scheduled.stream()
+                .filter(row -> row.getStatus() != TeachingSessionStatus.CANCELLED)
+                .filter(row -> startsAt.isBefore(row.getEndsAt()) && endsAt.isAfter(row.getStartsAt()))
+                .anyMatch(row -> {
+                    CourseOffering existing = offerings.findByIdAndInstitutionId(row.getOfferingId(), institution).orElse(null);
+                    return existing != null
+                        && java.util.Objects.equals(existing.getProgrammeId(), offering.getProgrammeId())
+                        && java.util.Objects.equals(existing.getCohort(), offering.getCohort());
+                });
+            if (cohortConflict) {
+                conflicts.add(offering.getId().toString());
+                continue;
+            }
             Room room = availableRooms.stream()
                 .filter(candidate -> candidate.getCapacity() >= offering.getCapacity())
                 .filter(candidate -> scheduled.stream().filter(row ->

@@ -20,6 +20,7 @@ import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.domain.PersonIdentity;
 import com.server.TIMS.student.repository.PersonIdentityRepository;
+import com.server.TIMS.student.application.PersonIdentityLinkService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -80,10 +81,16 @@ public class StaffService {
 
     private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
     private PersonIdentityRepository personIdentities;
+    private PersonIdentityLinkService personIdentityLinks;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPersonIdentityRepository(PersonIdentityRepository personIdentities) {
         this.personIdentities = personIdentities;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPersonIdentityLinks(PersonIdentityLinkService personIdentityLinks) {
+        this.personIdentityLinks = personIdentityLinks;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -160,6 +167,10 @@ public class StaffService {
                     return personIdentities.save(created);
                 });
             profile.linkPerson(person.getPersonId());
+            if (personIdentityLinks != null) {
+                personIdentityLinks.link(institutionId, person.getPersonId(),
+                    null, null, user.getId(), null);
+            }
         }
         profile.assignInstitutionId(institutionId);
         profiles.save(profile);

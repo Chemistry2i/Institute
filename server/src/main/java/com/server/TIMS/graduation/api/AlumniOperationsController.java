@@ -50,6 +50,24 @@ public class AlumniOperationsController {
             required(request,"currency").toUpperCase(Locale.ROOT),
             Objects.toString(request.getOrDefault("status","PENDING")),
             Objects.toString(request.getOrDefault("paymentReference",""), ""));
+        String status = Objects.toString(request.getOrDefault("status","PENDING")).toUpperCase(Locale.ROOT);
+        if (List.of("PAID","APPROVED","COMPLETED").contains(status)) {
+            List<Map<String,Object>> alumniRows = jdbc.queryForList(
+                "SELECT student_id FROM alumni_profiles WHERE institution_id=? AND id=?",
+                institutionId.toString(), required(request,"alumniId"));
+            if (!alumniRows.isEmpty() && alumniRows.getFirst().get("student_id") != null) {
+                jdbc.update("""
+                    INSERT INTO ledger_entries
+                      (id,institution_id,student_id,currency,amount,entry_type,source_type,source_id,description)
+                    VALUES (?,?,?,?,?,'CREDIT','ALUMNI_DONATION',?,?)
+                    ON DUPLICATE KEY UPDATE amount=VALUES(amount)
+                    """,
+                    UUID.randomUUID().toString(), institutionId.toString(),
+                    String.valueOf(alumniRows.getFirst().get("student_id")),
+                    required(request,"currency").toUpperCase(Locale.ROOT), amount,
+                    id.toString(), "Alumni donation pledge " + purpose);
+            }
+        }
         return jdbc.queryForMap("SELECT * FROM alumni_donation_requests WHERE institution_id=? AND id=?",
             institutionId.toString(), id.toString());
     }

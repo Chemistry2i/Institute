@@ -167,6 +167,7 @@ export function ConfigurationBaselinePage() {
             maxConsecutiveProbations: Number(form.get('maxConsecutiveProbations')),
             maxCreditsPerSemester: Number(form.get('maxCreditsPerSemester')),
             retakeFeeAmount: Number(form.get('retakeFeeAmount')),
+            lateRegistrationFeeAmount: Number(form.get('lateRegistrationFeeAmount')),
             retakeGradePolicy: String(form.get('retakeGradePolicy')),
             defermentMaxSemesters: Number(form.get('defermentMaxSemesters')),
             allowSelfProfileUpdate: form.get('allowSelfProfileUpdate') === 'on',
@@ -177,6 +178,7 @@ export function ConfigurationBaselinePage() {
           <label>Max consecutive probations<input name="maxConsecutiveProbations" type="number" min="1" max="6" defaultValue={rules.maxConsecutiveProbations} required /></label>
           <label>Max credits per semester<input name="maxCreditsPerSemester" type="number" min="1" max="60" defaultValue={rules.maxCreditsPerSemester} required /></label>
           <label>Default retake fee<input name="retakeFeeAmount" type="number" step="0.01" min="0" defaultValue={rules.retakeFeeAmount} required /></label>
+          <label>Late registration fee<input name="lateRegistrationFeeAmount" type="number" step="0.01" min="0" defaultValue={rules.lateRegistrationFeeAmount ?? 50000} required /></label>
           <label>Retake grade policy<select name="retakeGradePolicy" defaultValue={rules.retakeGradePolicy}><option value="REPLACE">Replace original grade</option><option value="AVERAGE">Average attempts</option><option value="CAP_PASS">Cap at pass mark</option></select></label>
           <label>Max deferment semesters<input name="defermentMaxSemesters" type="number" min="1" max="8" defaultValue={rules.defermentMaxSemesters} required /></label>
           <label className="settings-inline-toggle"><input name="allowSelfProfileUpdate" type="checkbox" defaultChecked={rules.allowSelfProfileUpdate} /> Allow student profile update requests</label>
@@ -240,6 +242,7 @@ export function ConfigurationBaselinePage() {
             maxConsecutiveProbations: Number(form.get('maxConsecutiveProbations')),
             maxCreditsPerSemester: Number(form.get('maxCreditsPerSemester')),
             retakeFeeAmount: Number(form.get('retakeFeeAmount')),
+            lateRegistrationFeeAmount: Number(form.get('lateRegistrationFeeAmount')),
             retakeGradePolicy: String(form.get('retakeGradePolicy')),
             defermentMaxSemesters: Number(form.get('defermentMaxSemesters')),
             allowSelfProfileUpdate: form.get('allowSelfProfileUpdate') === 'on',
@@ -250,6 +253,7 @@ export function ConfigurationBaselinePage() {
           <label>Max consecutive probations<input name="maxConsecutiveProbations" type="number" min="1" max="6" defaultValue={rules.maxConsecutiveProbations} required /></label>
           <label>Max credits per semester<input name="maxCreditsPerSemester" type="number" min="1" max="60" defaultValue={rules.maxCreditsPerSemester} required /></label>
           <label>Default retake fee<input name="retakeFeeAmount" type="number" step="0.01" min="0" defaultValue={rules.retakeFeeAmount} required /></label>
+          <label>Late registration fee<input name="lateRegistrationFeeAmount" type="number" step="0.01" min="0" defaultValue={rules.lateRegistrationFeeAmount ?? 50000} required /></label>
           <label>Retake grade policy<select name="retakeGradePolicy" defaultValue={rules.retakeGradePolicy}><option value="REPLACE">Replace original grade</option><option value="AVERAGE">Average attempts</option><option value="CAP_PASS">Cap at pass mark</option></select></label>
           <label>Max deferment semesters<input name="defermentMaxSemesters" type="number" min="1" max="8" defaultValue={rules.defermentMaxSemesters} required /></label>
           <label className="settings-inline-toggle"><input name="allowSelfProfileUpdate" type="checkbox" defaultChecked={rules.allowSelfProfileUpdate} /> Allow student profile update requests</label>

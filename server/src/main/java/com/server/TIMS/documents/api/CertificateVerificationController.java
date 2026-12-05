@@ -2,6 +2,7 @@ package com.server.TIMS.documents.api;
 
 import com.server.TIMS.documents.repository.AcademicTranscriptRepository;
 import com.server.TIMS.documents.repository.CertificateRepository;
+import com.server.TIMS.documents.repository.IssuedDocumentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,11 +17,14 @@ import java.util.Map;
 public class CertificateVerificationController {
     private final CertificateRepository certificates;
     private final AcademicTranscriptRepository transcripts;
+    private final IssuedDocumentRepository issuedDocuments;
 
     public CertificateVerificationController(CertificateRepository certificates,
-                                             AcademicTranscriptRepository transcripts) {
+                                             AcademicTranscriptRepository transcripts,
+                                             IssuedDocumentRepository issuedDocuments) {
         this.certificates = certificates;
         this.transcripts = transcripts;
+        this.issuedDocuments = issuedDocuments;
     }
 
     @GetMapping("/certificate/{verificationCode}")
@@ -46,6 +50,19 @@ public class CertificateVerificationController {
             "integrityStatus", transcript.getSha256Hash() == null ? "PENDING" : "HASH_RECORDED",
             "sha256", transcript.getSha256Hash() == null ? "" : transcript.getSha256Hash(),
             "issuedAt", transcript.getIssuedAt().toString()
+        );
+    }
+
+    @GetMapping("/official/{reference}")
+    public Map<String, Object> verifyOfficial(@PathVariable String reference) {
+        var issued = issuedDocuments.findByReference(reference)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Issued document not found"));
+        return Map.of(
+            "documentNumber", issued.getReference(),
+            "documentStatus", issued.getStatus(),
+            "integrityStatus", issued.getSha256Hash() == null ? "PENDING" : "HASH_RECORDED",
+            "sha256", issued.getSha256Hash() == null ? "" : issued.getSha256Hash(),
+            "issuedAt", issued.getIssuedAt().toString()
         );
     }
 }

@@ -3666,6 +3666,77 @@ export const admissionsApi = {
   checkInExamPermit(payload: { code: string; notes?: string }) {
     return request<ApiExamCheckInResponse>('/lifecycle/exam-permits/check-in', { method: 'POST', body: JSON.stringify(payload) })
   },
+  solveTimetable(payload: { academicPeriodId: string; date: string; startsAt: string; endsAt: string }) {
+    const params = new URLSearchParams({
+      academicPeriodId: payload.academicPeriodId,
+      date: payload.date,
+      startsAt: payload.startsAt,
+      endsAt: payload.endsAt,
+    })
+    return request<{ createdSessions: number; conflictOfferingIds: string[] }>(
+      `/teaching/timetable/solve?${params}`, { method: 'POST' })
+  },
+  mt940Import(payload: { idempotencyKey: string; currency: string; statement: string }) {
+    return request<ApiReconciliationBatch>('/finance/reconciliation/bank-feed/mt940', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  personIdentityGraph(personId: string) {
+    return request<Record<string, unknown>>(`/student/person-identity/${encodeURIComponent(personId)}`)
+  },
+  linkPersonIdentity(personId: string, payload: Record<string, string>) {
+    return request<Record<string, unknown>>(`/student/person-identity/${encodeURIComponent(personId)}/link`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  createAlumniMentorship(payload: { alumniId: string; studentId: string; requestType: string; status?: string; message?: string }) {
+    return request<Record<string, unknown>>('/graduation/alumni-operations/mentorship', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  createAlumniDonation(payload: { alumniId: string; purpose: string; amount: number; currency: string; status?: string; paymentReference?: string }) {
+    return request<Record<string, unknown>>('/graduation/alumni-operations/donations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  grantELibraryAccess(payload: { personId: string; repositoryItemId?: string; grantType: string; expiresAt?: string }) {
+    return request<Record<string, unknown>>('/library/repository/access/grants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  revokeELibraryAccess(grantId: string) {
+    return request<Record<string, unknown>>(`/library/repository/access/grants/${encodeURIComponent(grantId)}/revoke`, {
+      method: 'POST',
+    })
+  },
+  signCertificate(id: string) {
+    return request<{ documentNumber: string; sha256: string; signedPayload: string }>(
+      `/documents/integrity/certificates/${encodeURIComponent(id)}/sign`, { method: 'POST' })
+  },
+  signTranscript(id: string) {
+    return request<{ documentNumber: string; sha256: string; signedPayload: string }>(
+      `/documents/integrity/transcripts/${encodeURIComponent(id)}/sign`, { method: 'POST' })
+  },
+  verifyCertificatePublic(verificationCode: string) {
+    return request<Record<string, unknown>>(`/documents/verify/certificate/${encodeURIComponent(verificationCode)}`, {
+      omitStaffToken: true,
+    })
+  },
+  verifyTranscriptPublic(verificationCode: string) {
+    return request<Record<string, unknown>>(`/documents/verify/transcript/${encodeURIComponent(verificationCode)}`, {
+      omitStaffToken: true,
+    })
+  },
+  verifyOfficialPublic(reference: string) {
+    return request<Record<string, unknown>>(`/documents/verify/official/${encodeURIComponent(reference)}`, {
+      omitStaffToken: true,
+    })
+  },
 }
 
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
@@ -3962,7 +4033,8 @@ export type ApiProfileChangeRequest = {
 }
 export type ApiInstitutionalRules = {
   id: string; minProbationGpa: number; maxConsecutiveProbations: number
-  maxCreditsPerSemester: number; retakeFeeAmount: number; retakeGradePolicy: string
+  maxCreditsPerSemester: number; retakeFeeAmount: number; lateRegistrationFeeAmount: number
+  retakeGradePolicy: string
   defermentMaxSemesters: number; allowSelfProfileUpdate: boolean; updatedAt: string
 }
 export type ApiInstitutionalBudget = {

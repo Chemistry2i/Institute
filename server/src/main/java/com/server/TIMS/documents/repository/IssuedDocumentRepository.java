@@ -14,6 +14,7 @@ import java.util.UUID;
 public interface IssuedDocumentRepository extends JpaRepository<IssuedDocument, UUID> {
     Page<IssuedDocument> findAllByInstitutionIdOrderByIssuedAtDesc(UUID institutionId, Pageable pageable);
     java.util.Optional<IssuedDocument> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    java.util.Optional<IssuedDocument> findByReference(String reference);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select document from IssuedDocument document where document.id = :id and document.institutionId = :institutionId")

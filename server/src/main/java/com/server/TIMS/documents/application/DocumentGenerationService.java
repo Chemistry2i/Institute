@@ -39,6 +39,10 @@ public class DocumentGenerationService {
     }
 
     public byte[] renderTemplatePdf(DocumentTemplate template, IssuedDocument issued) {
+        return renderTemplatePdf(template, issued, null);
+    }
+
+    public byte[] renderTemplatePdf(DocumentTemplate template, IssuedDocument issued, byte[] verificationQrPng) {
         String date = DateTimeFormatter.ISO_LOCAL_DATE.format(
             issued.getIssuedAt().atZone(ZoneId.of("UTC")).toLocalDate());
         return renderPdfWithVariables(template, issued.getReference(), Map.of(
@@ -46,7 +50,7 @@ public class DocumentGenerationService {
             "studentNumber", issued.getStudentNumber(),
             "issuedDate", date,
             "documentReference", issued.getReference()
-        ));
+        ), verificationQrPng);
     }
 
     public byte[] renderPdfWithVariables(DocumentTemplate template, String reference, Map<String, String> variables) {

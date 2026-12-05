@@ -33,6 +33,7 @@ import com.server.TIMS.student.domain.StudentLifecycleType;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.repository.StudentLifecycleRequestRepository;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.student.application.PersonIdentityLinkService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,7 @@ public class GraduationService {
     private final LibraryLoanRepository libraryLoans;
     private final UserAccountRepository accounts;
     private final AuditService audit;
+    private PersonIdentityLinkService personIdentityLinks;
 
     public GraduationService(GraduationCandidateRepository candidates,
                              GraduationCeremonyRepository ceremonies,
@@ -86,6 +88,11 @@ public class GraduationService {
         this.libraryLoans = libraryLoans;
         this.accounts = accounts;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPersonIdentityLinks(PersonIdentityLinkService personIdentityLinks) {
+        this.personIdentityLinks = personIdentityLinks;
     }
 
     @Transactional(readOnly = true)
@@ -279,6 +286,14 @@ public class GraduationService {
             ceremony.getCeremonyDate(), student.getEmail(), student.getPhone());
         alumni.assignInstitutionId(institutionId);
         alumniProfiles.save(alumni);
+        if (personIdentityLinks != null && student.getPersonId() != null) {
+            personIdentityLinks.link(institutionId, student.getPersonId(),
+                null, student.getId(), null, alumni.getId());
+        }
+        if (personIdentityLinks != null && student.getPersonId() != null) {
+            personIdentityLinks.link(institutionId, student.getPersonId(),
+                null, student.getId(), null, alumni.getId());
+        }
         audit.record(actorId, "GRADUATE", "GRADUATION_CANDIDATE", candidate.getId().toString(),
             "Lifecycle request " + lifecycleRequestId + " approved; alumni profile created");
     }

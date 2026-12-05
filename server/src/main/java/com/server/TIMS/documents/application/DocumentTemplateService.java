@@ -52,6 +52,12 @@ public class DocumentTemplateService {
     private final AuditService auditService;
     private final DocumentStorageService documentStorage;
     private DocumentGenerationService documentGenerationService;
+    private QrCodeRenderingService qrCodeRendering;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQrCodeRenderingService(QrCodeRenderingService qrCodeRendering) {
+        this.qrCodeRendering = qrCodeRendering;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setDocumentGenerationService(DocumentGenerationService documentGenerationService) {
@@ -251,7 +257,9 @@ public class DocumentTemplateService {
         DocumentGenerationService generator = documentGenerationService != null
             ? documentGenerationService
             : new DocumentGenerationService(brandingAssets, documentStorage);
-        byte[] pdf = generator.renderTemplatePdf(template, issued);
+        byte[] verificationQr = qrCodeRendering == null ? null
+            : qrCodeRendering.qrPng("/verify/official/" + issued.getReference(), 180);
+        byte[] pdf = generator.renderTemplatePdf(template, issued, verificationQr);
         String hash = sha256(pdf);
         DocumentStorageService.StoredDocument stored = documentStorage.storePdf(reference, pdf);
         issued.attachFile(stored.key(), stored.secureUrl(), stored.publicId(), stored.resourceType(),

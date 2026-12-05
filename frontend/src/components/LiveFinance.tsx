@@ -158,7 +158,24 @@ export function LiveFinance({ path }: { path: string }) {
       return {code,description,amount:Number(amount)}
     })
     try{
-      await admissionsApi.createFinanceFeeSchedule({code:String(form.get('code')).trim(),name:String(form.get('name')).trim(),academicPeriodId:String(form.get('academicPeriodId')).trim(),programmeId:String(form.get('programmeId')).trim()||undefined,currency:currencyInput(form,'currency'),items})
+      await admissionsApi.createFinanceFeeSchedule({
+        code:String(form.get('code')).trim(),
+        name:String(form.get('name')).trim(),
+        academicPeriodId:String(form.get('academicPeriodId')).trim(),
+        programmeId:String(form.get('programmeId')).trim()||undefined,
+        facultyId:String(form.get('facultyId')).trim()||undefined,
+        departmentId:String(form.get('departmentId')).trim()||undefined,
+        programmeVersionId:String(form.get('programmeVersionId')).trim()||undefined,
+        academicYearId:String(form.get('academicYearId')).trim()||undefined,
+        semesterId:String(form.get('semesterId')).trim()||undefined,
+        yearOfStudy:Number(form.get('yearOfStudy'))||undefined,
+        studyMode:String(form.get('studyMode')).trim()||undefined,
+        studentCategory:String(form.get('studentCategory')).trim()||undefined,
+        campusId:String(form.get('campusId')).trim()||undefined,
+        admissionCategory:String(form.get('admissionCategory')).trim()||undefined,
+        currency:currencyInput(form,'currency'),
+        items,
+      })
       toast.success('Fee schedule created');setDialog(null);refresh()
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Fee schedule could not be created')}
   }
@@ -325,6 +342,16 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>
             <EntitySearchSelect label="Academic period" name="academicPeriodId" options={periods.map(row=>({value:row.id,label:`${row.academicYear} · ${row.semester.replace('_',' ')}`,detail:`${row.startsOn} – ${row.endsOn}`}))} required emptyMessage="No academic periods are available."/>
             <EntitySearchSelect label="Programme (optional)" name="programmeId" options={programmes.map(row=>({value:row.id,label:`${row.code} — ${row.name}`,detail:row.faculty}))} emptyMessage="No programmes are available."/>
+            <label className="live-field"><span>Faculty / school ID</span><input name="facultyId" /></label>
+            <label className="live-field"><span>Department ID</span><input name="departmentId" /></label>
+            <label className="live-field"><span>Programme version ID</span><input name="programmeVersionId" /></label>
+            <label className="live-field"><span>Academic year ID</span><input name="academicYearId" /></label>
+            <label className="live-field"><span>Semester ID</span><input name="semesterId" /></label>
+            <label className="live-field"><span>Year of study</span><input name="yearOfStudy" type="number" min="1" max="12" /></label>
+            <label className="live-field"><span>Study mode</span><select name="studyMode" defaultValue=""><option value="">Any</option><option>FULL_TIME</option><option>PART_TIME</option><option>DISTANCE</option><option>ONLINE</option><option>BLOCK</option></select></label>
+            <label className="live-field"><span>Student category</span><select name="studentCategory" defaultValue=""><option value="">Any</option><option>GOVERNMENT</option><option>PRIVATE</option><option>INTERNATIONAL</option><option>STAFF</option><option>ALUMNI</option></select></label>
+            <label className="live-field"><span>Campus ID</span><input name="campusId" /></label>
+            <label className="live-field"><span>Admission category</span><select name="admissionCategory" defaultValue=""><option value="">Any</option><option>DIRECT</option><option>MATURE</option><option>DIPLOMA</option><option>CERTIFICATE</option><option>TRANSFER</option></select></label>
             <label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
             <label className="live-field"><span>Fee items</span><textarea name="items" rows={4} required placeholder={'TUITION | Tuition fees | 1200000\\nREG | Registration fee | 50000'}/></label>
           </div><p className="live-form-hint">One item per line: code | description | amount. Amounts use decimal precision.</p></form>

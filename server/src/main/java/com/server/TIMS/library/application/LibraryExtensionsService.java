@@ -207,6 +207,26 @@ public class LibraryExtensionsService {
         boolean accessible = published && (embargo == null || !embargo.isAfter(LocalDate.now()));
         if (!accessible && !manager) throw new org.springframework.security.access.AccessDeniedException(
             "Repository item is not available during its embargo");
+        if (!manager) {
+            String email = SecurityContextHolder.getContext().getAuthentication() == null
+                ? "" : SecurityContextHolder.getContext().getAuthentication().getName();
+            List<UUID> linkedPeople = jdbc.queryForList("""
+                select distinct person_id from person_identity_links
+                where institution_id = ?
+                  and (student_id in (select id from students where institution_id = ? and lower(email) = lower(?))
+                       or staff_account_id in (select id from user_accounts where institution_id = ? and lower(email) = lower(?)))
+                """, UUID.class, tenant.toString(), tenant.toString(), email,
+                tenant.toString(), email);
+            boolean granted = linkedPeople.stream().anyMatch(personId ->
+                jdbc.queryForObject("""
+                    select count(*) from e_library_access_grants
+                    where institution_id = ? and person_id = ? and revoked_at is null
+                      and (expires_at is null or expires_at > CURRENT_TIMESTAMP)
+                      and (repository_item_id is null or repository_item_id = ?)
+                    """, Integer.class, tenant.toString(), personId.toString(), itemId.toString()) > 0);
+            if (!granted) throw new org.springframework.security.access.AccessDeniedException(
+                "A valid off-campus or institutional repository grant is required");
+        }
         if (row.get("storage_key") == null) {
             throw new IllegalArgumentException("This legacy repository record has no managed binary");
         }

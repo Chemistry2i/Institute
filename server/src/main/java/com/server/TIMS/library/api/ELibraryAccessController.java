@@ -42,12 +42,13 @@ public class ELibraryAccessController {
 
     @PostMapping("/grants/{grantId}/revoke")
     @PreAuthorize("hasAuthority('library:write')")
-    public void revoke(@PathVariable UUID grantId) {
+    public Map<String,Object> revoke(@PathVariable UUID grantId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         int updated = jdbc.update(
             "UPDATE e_library_access_grants SET revoked_at=CURRENT_TIMESTAMP WHERE institution_id=? AND id=?",
             institutionId.toString(), grantId.toString());
         if (updated != 1) throw new IllegalArgumentException("E-library access grant not found");
+        return Map.of("id", grantId.toString(), "revoked", true);
     }
 
     private String required(Map<String,Object> request, String key) {

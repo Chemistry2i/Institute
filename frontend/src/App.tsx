@@ -95,6 +95,8 @@ import { QualityManagement, StudentQualitySurveysPage } from './components/Quali
 import { LiveExaminations } from './components/LiveExaminations'
 import { LiveFinance } from './components/LiveFinance'
 import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
+import { Check4OperationsModule } from './components/check4/Check4OperationsModule'
+import { PublicDocumentVerification } from './components/PublicDocumentVerification'
 import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffToken, type ApiCurrentUser } from './admissions-api'
 import {
   admissionsItems,
@@ -145,6 +147,7 @@ function AppRouteTransitions() {
         <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
         <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
         <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
+        <Route path="/verify/:type/:code" element={<PublicDocumentVerification />} />
         <Route path="/*" element={<Shell />} />
       </Routes>
     </motion.div>
@@ -629,6 +632,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/lifecycle-clearance/*" element={<LifecycleClearancePage />} />
     <Route path="/academic/student-workflows/*" element={<StudentWorkflowsAdminPage />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
+    <Route path="/check4/*" element={<Check4OperationsModule />} />
     <Route path="/administration/*" element={location.pathname === '/administration/document-templates'
       ? <OfficialDocumentTemplates />
       : location.pathname === '/administration/audit-log'

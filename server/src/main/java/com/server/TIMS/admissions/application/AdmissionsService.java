@@ -28,6 +28,7 @@ import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.PersonIdentity;
 import com.server.TIMS.student.repository.PersonIdentityRepository;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.student.application.PersonIdentityLinkService;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.domain.StudentStatusHistory;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
@@ -79,6 +80,7 @@ public class AdmissionsService {
     private final DocumentGenerationService documentGeneration;
     private final NotificationService notifications;
     private final DocumentTemplateRepository documentTemplates;
+    private PersonIdentityLinkService personIdentityLinks;
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
     private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
     private QrCodeRenderingService qrCodeRendering;
@@ -122,6 +124,11 @@ public class AdmissionsService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
         this.approvalEngine = approvalEngine;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPersonIdentityLinks(PersonIdentityLinkService personIdentityLinks) {
+        this.personIdentityLinks = personIdentityLinks;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -697,6 +704,10 @@ public class AdmissionsService {
             address, kinName, application.getKinRelationship(), application.getKinPhone(), application.getKinEmail());
         student.assignInstitutionId(institutionId);
         students.save(student);
+        if (personIdentityLinks != null && application.getPersonId() != null) {
+            personIdentityLinks.link(institutionId, application.getPersonId(),
+                application.getId(), student.getId(), null, null);
+        }
         if (financeService != null) {
             financeService.billAdmissionAcceptance(student.getId());
         }
