@@ -114,7 +114,9 @@ export type Permission =
   | 'operations:write'
   | 'governance.view'
   | 'governance.manage'
+  | 'governance.write'
   | 'governance.approve'
+  | 'approval.act'
   | 'dean.dashboard'
   | 'hod.dashboard'
 
@@ -525,35 +527,36 @@ export const roles: RoleTemplate[] = [
         'documents:read', 'documents:write', 'documents:approve',
         'communications.read', 'communications.write', 'communications.approve', 'administration.read', 'accommodation.write', 'accommodation.manage',
         'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets',
-        'governance.view', 'governance.manage', 'governance.approve', 'dean.dashboard', 'hod.dashboard'),
+        'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act',
+        'dean.dashboard', 'hod.dashboard'),
   },
   {
     name: 'Dean of Faculty / School',
     shortName: 'DN',
     description: 'School/Faculty academic oversight, department performance, accreditation, and approvals.',
     color: '#174A84',
-    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.approve', 'academics.view', 'students.view', 'staff.view', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
   },
   {
     name: 'Head of Department',
     shortName: 'HD',
     description: 'Departmental teaching coordination, course coverage, advising, and results verification.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'hod.dashboard', 'governance.view', 'governance.manage', 'governance.approve', 'academics.view', 'students.view', 'staff.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'hod.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
   },
   {
     name: 'Deputy Dean',
     shortName: 'DD',
     description: 'Assists the Dean and acts under delegated School-level authority.',
     color: '#1D4ED8',
-    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'academics.view', 'examinations.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'approval.act', 'academics.view', 'examinations.view', 'reports.view'],
   },
   {
     name: 'Course Coordinator',
     shortName: 'CC',
     description: 'Coordinates delivery, syllabus coverage, and assessments for assigned course units.',
     color: '#0369A1',
-    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'timetabling.view', 'examinations.view'],
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'governance.write', 'timetabling.view', 'examinations.view'],
   },
   {
     name: 'Academic Advisor',
@@ -574,14 +577,14 @@ export const roles: RoleTemplate[] = [
     shortName: 'DA',
     description: 'Supports departmental timetabling, meetings, and operational records.',
     color: '#475569',
-    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'timetabling.view', 'registration.view'],
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'governance.write', 'timetabling.view', 'registration.view'],
   },
   {
     name: 'Faculty / School Administrator',
     shortName: 'FA',
     description: 'Supports Faculty/School administration, accreditation, and reporting.',
     color: '#334155',
-    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'academics.view', 'quality.view', 'reports.view'],
+    permissions: ['dashboard.view', 'governance.view', 'governance.manage', 'governance.write', 'academics.view', 'quality.view', 'reports.view'],
   },
   {
     name: 'ICT Administrator',
