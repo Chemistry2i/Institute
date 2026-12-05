@@ -204,7 +204,7 @@ export function Check5OperationsModule() {
       <div className="card-header"><div><h2>Update status</h2><p>Select a status and apply it using the row actions.</p></div></div>
       <div className="live-form-grid">
         <label className="live-field"><span>Status</span><select value={statusValue} onChange={(event) => setStatusValue(event.target.value)}>
-          {statusOptions.map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+          {statusOptions.map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}
         </select></label>
       </div>
       <div className="live-module-action-row">{rows.filter((row) => row.id).map((row) =>

@@ -99,6 +99,7 @@ export function AcademicGovernance() {
   const [minutesDraft, setMinutesDraft] = useState('')
   const [resolutionTitleDraft, setResolutionTitleDraft] = useState('')
   const [offerings, setOfferings] = useState<ApiCourseOffering[]>([])
+  const [courseUnits, setCourseUnits] = useState<Awaited<ReturnType<typeof admissionsApi.academicCourses>>>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [staffList, setStaffList] = useState<ApiStaff[]>([])
   const [loading, setLoading] = useState(true)
@@ -126,14 +127,16 @@ export function AcademicGovernance() {
       admissionsApi.academicProgrammes().catch(() => [] as ApiProgramme[]),
       admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]),
       admissionsApi.courseOfferings().catch(() => [] as ApiCourseOffering[]),
+      admissionsApi.academicCourses().catch(() => []),
       admissionsApi.staff('', 0, 100).then((r) => r.content).catch(() => [] as ApiStaff[]),
     ])
-      .then(([scopeRes, progRows, periodRows, offeringRows, staffRows]) => {
+      .then(([scopeRes, progRows, periodRows, offeringRows, courseRows, staffRows]) => {
         if (!active) return
         setScope(scopeRes)
         setProgrammes(progRows)
         setAcademicPeriods(periodRows)
         setOfferings(offeringRows)
+        setCourseUnits(courseRows)
         setStaffList(staffRows)
         if (!selectedDeanUnitId && scopeRes.deanUnits[0]) setSelectedDeanUnitId(scopeRes.deanUnits[0].id)
         if (!selectedHodUnitId && scopeRes.hodUnits[0]) setSelectedHodUnitId(scopeRes.hodUnits[0].id)
@@ -642,7 +645,10 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Schedule syllabus topic</h3><p>Track topics scheduled, covered, and delayed across course offerings.</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => void submitCoverage(e)}>
-          <label>Course offering<select name="offeringId" required><option value="">Select offering</option>{offerings.map((o) => <option key={o.id} value={o.id}>{o.courseCode} · {o.courseTitle} ({o.cohort ?? 'Standard'})</option>)}</select></label>
+          <label>Course offering<select name="offeringId" required><option value="">Select offering</option>{offerings.map((o) => {
+            const course = courseUnits.find((row) => row.id === o.courseUnitId)
+            return <option key={o.id} value={o.id}>{course ? `${course.code} · ${course.title}` : o.courseUnitId} ({o.cohort ?? 'Standard'})</option>
+          })}</select></label>
           <label>Academic unit<select name="academicUnitId"><option value="">Unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
           <label>Lecturer<select name="lecturerAccountId"><option value="">Assign lecturer</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
           <label>Topic title<input name="topicTitle" maxLength={180} required /></label>
