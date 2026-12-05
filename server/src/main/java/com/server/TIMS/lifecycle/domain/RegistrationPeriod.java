@@ -4,6 +4,8 @@ import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -13,6 +15,7 @@ import java.util.UUID;
 @Table(name = "registration_periods")
 public class RegistrationPeriod extends InstitutionScopedEntity {
     @Column(name = "academic_period_id", nullable = false)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID academicPeriodId;
 
     @Column(name = "period_label", nullable = false, length = 120)

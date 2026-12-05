@@ -5,6 +5,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,7 +22,9 @@ public class PaymentMethod extends InstitutionScopedEntity {
     @Column(nullable = false) private boolean active = true;
     @Column(name = "requires_verification", nullable = false) private boolean requiresVerification = true;
     @Column(name = "sort_order") private Integer sortOrder = 0;
-    @Column(name = "created_by", nullable = false, length = 36) private UUID createdBy;
+    @Column(name = "created_by", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID createdBy;
     @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
 
     protected PaymentMethod() {}
