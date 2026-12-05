@@ -49,8 +49,9 @@ public class BackupVerificationAutomation {
         }
         try {
             URI uri = URI.create(verificationUrl);
-            if (!List.of("http", "https").contains(uri.getScheme())) {
-                record("FAILED", "Backup verification endpoint must use HTTP or HTTPS.");
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                || uri.getUserInfo() != null || uri.getFragment() != null) {
+                record("FAILED", "Backup verification endpoint must use HTTPS without user info or a fragment.");
                 return;
             }
             HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET()

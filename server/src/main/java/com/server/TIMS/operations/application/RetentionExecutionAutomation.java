@@ -31,7 +31,7 @@ public class RetentionExecutionAutomation {
 
     @Scheduled(fixedDelayString = "${app.retention.execution-poll-interval-ms:60000}")
     @Transactional
-    public void executeApprovedAuditRetention() {
+    public void executeApprovedRetention() {
         for (RetentionApprovalRequest candidate : approvals.findTop100ByStatusOrderByRequestedAtAsc("APPROVED")) {
             RetentionApprovalRequest request = approvals.findByIdAndInstitutionIdForUpdate(
                 candidate.getId(), candidate.getInstitutionId()).orElse(null);

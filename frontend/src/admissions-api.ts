@@ -4,6 +4,25 @@ const staffTokenKey = 'tims-auth-access-token'
 export const applicantTokenKey = 'tims-applicant-access-token'
 export const applicantReferenceKey = 'tims-applicant-reference'
 
+export type ApiCheck5Field = {
+  name: string
+  label: string
+  type: 'text'|'textarea'|'date'|'datetime-local'|'number'|'checkbox'|'select'
+  required: boolean
+  maxLength: number | null
+  precision: number | null
+  scale: number | null
+  options: string[]
+}
+export type ApiCheck5TableSchema = {
+  table: string
+  stateColumn: string | null
+  initialState: string | null
+  allowedStatuses: string[]
+  transitions: Record<string, string[]>
+  fields: ApiCheck5Field[]
+}
+
 export type ApiProgramme = { id: string; code: string; name: string; faculty: string }
 export type ApiAcademicUnitType = 'FACULTY' | 'SCHOOL' | 'DEPARTMENT'
 export type ApiAcademicUnit = {
@@ -3765,6 +3784,10 @@ export const admissionsApi = {
   check5List(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
               table: string) {
     return request<Array<Record<string, unknown>>>(`/check5/${area}/${encodeURIComponent(table)}`)
+  },
+  check5Schema(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
+               table: string) {
+    return request<ApiCheck5TableSchema>(`/check5/${area}/${encodeURIComponent(table)}/schema`)
   },
   check5Create(area: 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents',
                table: string, payload: Record<string, unknown>) {

@@ -21,6 +21,12 @@ public class FinanceCheck5Controller {
 
     public FinanceCheck5Controller(TableWorkspaceService service) { this.service = service; }
 
+    @GetMapping("/{table}/schema")
+    @PreAuthorize("hasAuthority('finance:read')")
+    public TableWorkspaceService.TableSchema schema(@PathVariable String table) {
+        return service.describeSchema(table, TABLES);
+    }
+
     @GetMapping("/{table}")
     @PreAuthorize("hasAuthority('finance:read')")
     public List<Map<String,Object>> list(@PathVariable String table) { return service.list(table, TABLES); }

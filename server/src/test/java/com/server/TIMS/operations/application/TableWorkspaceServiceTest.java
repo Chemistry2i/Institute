@@ -18,12 +18,27 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class TableWorkspaceServiceTest {
     @AfterEach
     void clearContexts() {
         TenantContext.clear();
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void workflowTransitionsFollowTableSpecificApprovalPaths() {
+        assertThat(TableWorkspaceService.isTransitionAllowed(
+            "financial_adjustment_requests", "PENDING", "APPROVED")).isFalse();
+        assertThat(TableWorkspaceService.isTransitionAllowed(
+            "financial_adjustment_requests", "PENDING", "IN_REVIEW")).isTrue();
+        assertThat(TableWorkspaceService.isTransitionAllowed(
+            "financial_adjustment_requests", "IN_REVIEW", "APPROVED")).isTrue();
+        assertThat(TableWorkspaceService.isTransitionAllowed(
+            "payroll_periods", "DRAFT", "APPROVED")).isFalse();
+        assertThat(TableWorkspaceService.isTransitionAllowed(
+            "meeting_attendees", "INVITED", "PRESENT")).isTrue();
     }
 
     @Test

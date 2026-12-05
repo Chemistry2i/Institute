@@ -16,6 +16,12 @@ public class ResearchCheck5Controller {
 
     public ResearchCheck5Controller(TableWorkspaceService service) { this.service = service; }
 
+    @GetMapping("/{table}/schema")
+    @PreAuthorize("hasAuthority('internship:read')")
+    public TableWorkspaceService.TableSchema schema(@PathVariable String table) {
+        return service.describeSchema(table, TABLES);
+    }
+
     @GetMapping("/{table}")
     @PreAuthorize("hasAuthority('internship:read')")
     public List<Map<String,Object>> list(@PathVariable String table) { return service.list(table, TABLES); }

@@ -17,18 +17,20 @@ public class DocumentCheck5Controller {
 
     public DocumentCheck5Controller(TableWorkspaceService service) { this.service = service; }
 
+    @GetMapping("/{table}/schema")
+    @PreAuthorize("hasAnyAuthority('documents:read','administration:read','administration:manage')")
+    public TableWorkspaceService.TableSchema schema(@PathVariable String table) {
+        return service.describeSchema(table, TABLES);
+    }
+
     @GetMapping("/{table}")
     @PreAuthorize("hasAnyAuthority('documents:read','administration:read','administration:manage')")
     public List<Map<String,Object>> list(@PathVariable String table) { return service.list(table, TABLES); }
 
     @PostMapping("/{table}")
     @PreAuthorize("hasAuthority('administration:manage')")
-    public Map<String,Object> generate(@PathVariable String table, @RequestBody Map<String,Object> request) {
+    public Map<String,Object> create(@PathVariable String table, @RequestBody Map<String,Object> request) {
         if (request == null) throw new IllegalArgumentException("A document record payload is required");
-        if (!request.containsKey("document_number")) {
-            request.put("document_number", table.toUpperCase(Locale.ROOT).replace('_','-')
-                + "-" + UUID.randomUUID().toString().substring(0, 12).toUpperCase(Locale.ROOT));
-        }
         return service.create(table, TABLES, request);
     }
 

@@ -17,6 +17,12 @@ public class GovernanceCheck5Controller {
 
     public GovernanceCheck5Controller(TableWorkspaceService service) { this.service = service; }
 
+    @GetMapping("/{table}/schema")
+    @PreAuthorize("hasAnyAuthority('governance:read','administration:read','administration:manage')")
+    public TableWorkspaceService.TableSchema schema(@PathVariable String table) {
+        return service.describeSchema(table, TABLES);
+    }
+
     @GetMapping("/{table}")
     @PreAuthorize("hasAnyAuthority('governance:read','administration:read','administration:manage')")
     public List<Map<String,Object>> list(@PathVariable String table) { return service.list(table, TABLES); }

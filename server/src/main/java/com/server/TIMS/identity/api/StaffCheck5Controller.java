@@ -15,6 +15,12 @@ public class StaffCheck5Controller {
 
     public StaffCheck5Controller(TableWorkspaceService service) { this.service = service; }
 
+    @GetMapping("/{table}/schema")
+    @PreAuthorize("hasAuthority('staff:read')")
+    public TableWorkspaceService.TableSchema schema(@PathVariable String table) {
+        return service.describeSchema(table, TABLES);
+    }
+
     @GetMapping("/{table}")
     @PreAuthorize("hasAuthority('staff:read')")
     public List<Map<String,Object>> list(@PathVariable String table) { return service.list(table, TABLES); }

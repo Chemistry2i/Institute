@@ -39,4 +39,8 @@ public class FxRate extends InstitutionScopedEntity {
     public LocalDate getEffectiveDate() { return effectiveDate; }
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void updateRate(BigDecimal rate) {
+        this.rate = rate;
+    }
 }

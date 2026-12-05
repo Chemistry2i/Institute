@@ -1,17 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Download, Plus, RefreshCw } from 'lucide-react'
-import { admissionsApi } from '../../admissions-api'
+import { admissionsApi, type ApiCheck5Field, type ApiCheck5TableSchema } from '../../admissions-api'
 import { Button, Card, EmptyNotice, ErrorState, TableSkeleton } from '../ui'
 
 type Area = 'student'|'welfare'|'finance'|'staff'|'examinations'|'research'|'governance'|'documents'
-
-const statusOptions = [
-  'PENDING', 'DRAFT', 'SUBMITTED', 'IN_REVIEW', 'UNDER_REVIEW', 'SCHEDULED',
-  'IN_PROGRESS', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED', 'ACTIVE',
-  'INACTIVE', 'RESOLVED', 'OPEN', 'CLOSED', 'MATCHED', 'UNMATCHED', 'PAID',
-  'ISSUED', 'OVERDUE', 'ESCALATED', 'DEFERRED', 'RETURNED', 'WITHDRAWN',
-]
 
 const modules: Array<{ area: Area; label: string; tables: Array<{ table: string; label: string }> }> = [
   { area: 'student', label: 'Student workflows', tables: [
@@ -84,7 +77,7 @@ const modules: Array<{ area: Area; label: string; tables: Array<{ table: string;
     { table: 'integration_logs', label: 'Integration logs' },
     { table: 'asset_assignments', label: 'Asset assignments' },
   ]},
-  { area: 'documents', label: 'Generated documents', tables: [
+  { area: 'documents', label: 'Document records', tables: [
     { table: 'application_acknowledgements', label: 'Application acknowledgements' },
     { table: 'admission_letters', label: 'Admission letters' },
     { table: 'fee_assessment_documents', label: 'Fee assessments' },
@@ -101,8 +94,10 @@ export function Check5OperationsModule() {
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [payload, setPayload] = useState('{\n  \n}')
-  const [statusValue, setStatusValue] = useState('APPROVED')
+  const [schema, setSchema] = useState<ApiCheck5TableSchema | null>(null)
+  const [schemaError, setSchemaError] = useState('')
+  const [formValues, setFormValues] = useState<Record<string, string|boolean>>({})
+  const [statusValues, setStatusValues] = useState<Record<string, string>>({})
   const [reloadKey, setReloadKey] = useState(0)
   const module = modules.find((item) => item.area === area)!
 
@@ -121,6 +116,24 @@ export function Check5OperationsModule() {
     return () => { active = false }
   }, [area, table, reloadKey])
 
+  useEffect(() => {
+    let active = true
+    setSchema(null)
+    setSchemaError('')
+    setFormValues({})
+    void admissionsApi.check5Schema(area, table)
+      .then((result) => {
+        if (!active) return
+        setSchema(result)
+        setFormValues(Object.fromEntries(result.fields.map((field) =>
+          [field.name, field.type === 'checkbox' ? false : ''])))
+      })
+      .catch((reason: unknown) => {
+        if (active) setSchemaError(reason instanceof Error ? reason.message : 'Record fields could not be loaded')
+      })
+    return () => { active = false }
+  }, [area, table])
+
   const columns = useMemo(() => {
     const names = new Set<string>()
     rows.forEach((row) => Object.keys(row).forEach((key) => { if (key !== 'institution_id') names.add(key) }))
@@ -129,24 +142,65 @@ export function Check5OperationsModule() {
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!schema) return
     try {
-      const parsed = JSON.parse(payload)
-      if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') throw new Error('Enter a JSON object')
-      await admissionsApi.check5Create(area, table, parsed)
+      const payload = Object.fromEntries(schema.fields.flatMap((field) => {
+        const value = formValues[field.name]
+        if (field.type === 'checkbox') return [[field.name, value === true]]
+        if (value === undefined || value === '') return []
+        return [[field.name, value]]
+      }))
+      await admissionsApi.check5Create(area, table, payload)
       toast.success('Record created')
-      setPayload('{\n  \n}')
+      setFormValues(Object.fromEntries(schema.fields.map((field) =>
+        [field.name, field.type === 'checkbox' ? false : ''])))
       setReloadKey((key) => key + 1)
     } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Record could not be created') }
   }
 
-  const updateStatus = async (row: Record<string, unknown>) => {
+  const updateStatus = async (row: Record<string, unknown>, status: string) => {
     const id = String(row.id ?? '')
     if (!id) return
     try {
-      await admissionsApi.check5Status(area, table, id, statusValue)
+      await admissionsApi.check5Status(area, table, id, status)
       toast.success('Status updated')
       setReloadKey((key) => key + 1)
     } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Status could not be updated') }
+  }
+
+  const renderField = (field: ApiCheck5Field) => {
+    const value = formValues[field.name] ?? (field.type === 'checkbox' ? false : '')
+    const update = (nextValue: string|boolean) =>
+      setFormValues((current) => ({ ...current, [field.name]: nextValue }))
+    if (field.type === 'checkbox') {
+      return <label className="live-field" key={field.name}>
+        <span>{field.label}</span>
+        <input type="checkbox" checked={value === true} onChange={(event) => update(event.target.checked)} />
+      </label>
+    }
+    if (field.type === 'textarea') {
+      return <label className="live-field" key={field.name}>
+        <span>{field.label}{field.required ? ' *' : ''}</span>
+        <textarea value={String(value)} maxLength={field.maxLength ?? undefined} required={field.required}
+          onChange={(event) => update(event.target.value)} rows={4} />
+      </label>
+    }
+    if (field.type === 'select') {
+      return <label className="live-field" key={field.name}>
+        <span>{field.label}{field.required ? ' *' : ''}</span>
+        <select value={String(value)} required={field.required} onChange={(event) => update(event.target.value)}>
+          <option value="">Select an option</option>
+          {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
+        </select>
+      </label>
+    }
+    return <label className="live-field" key={field.name}>
+      <span>{field.label}{field.required ? ' *' : ''}</span>
+      <input type={field.type} value={String(value)} required={field.required}
+        maxLength={field.type === 'text' ? field.maxLength ?? undefined : undefined}
+        step={field.type === 'number' ? field.scale === null ? 1 : 1 / (10 ** field.scale) : undefined}
+        onChange={(event) => update(event.target.value)} />
+    </label>
   }
 
   const exportCsv = () => {
@@ -170,7 +224,7 @@ export function Check5OperationsModule() {
   return <div className="system-admin-workspace">
     <div className="admissions-page-heading system-admin-heading">
       <div><div className="eyebrow">CHECK5 institutional workflows</div><h2>Expanded institutional records</h2>
-        <p>Manage the remaining student, welfare, finance, staff, examination, research, governance, and document workflows.</p></div>
+        <p>Manage the remaining student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
         <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export CSV</Button>
@@ -194,23 +248,35 @@ export function Check5OperationsModule() {
           </tr>)}</tbody></table></div> : <EmptyNotice>No records have been created yet.</EmptyNotice>}
     </Card>
     <Card className="system-admin-panel">
-      <div className="card-header"><div><h2>Create record</h2><p>Enter accepted migration field names as a JSON object.</p></div></div>
+      <div className="card-header"><div><h2>Create record</h2><p>Fields and validation are based on this record type’s schema.</p></div></div>
+      {schemaError && <ErrorState title="Record fields unavailable" description={schemaError} />}
       <form onSubmit={create} className="maintenance-window-form">
-        <label>JSON record<textarea value={payload} onChange={(event) => setPayload(event.target.value)} rows={9} required /></label>
-        <Button type="submit"><Plus size={14}/>Create record</Button>
+        <div className="live-form-grid">{schema?.fields.map(renderField)}</div>
+        <Button type="submit" disabled={!schema}><Plus size={14}/>Create record</Button>
       </form>
     </Card>
-    {rows.some((row) => row.status !== undefined) && <Card className="system-admin-panel">
-      <div className="card-header"><div><h2>Update status</h2><p>Select a status and apply it using the row actions.</p></div></div>
-      <div className="live-form-grid">
-        <label className="live-field"><span>Status</span><select value={statusValue} onChange={(event) => setStatusValue(event.target.value)}>
-          {statusOptions.map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}
-        </select></label>
-      </div>
-      <div className="live-module-action-row">{rows.filter((row) => row.id).map((row) =>
-        <Button key={String(row.id)} variant="outline" size="sm" onClick={() => void updateStatus(row)}>
-          Set {String(row.id).slice(0, 8)} to {statusValue}
-        </Button>)}</div>
+    {schema?.stateColumn && rows.some((row) => row[schema.stateColumn!] !== undefined) && <Card className="system-admin-panel">
+      <div className="card-header"><div><h2>Workflow actions</h2><p>Only valid next states are available for each record.</p></div></div>
+      <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Record</th><th>Current state</th><th>Next state</th><th>Action</th></tr></thead>
+        <tbody>{rows.filter((row) => row.id).map((row) => {
+          const id = String(row.id)
+          const currentState = String(row[schema.stateColumn!] ?? '')
+          const transitions = schema.transitions[currentState] ?? []
+          const selected = statusValues[id] && transitions.includes(statusValues[id])
+            ? statusValues[id] : transitions[0] ?? ''
+          return <tr key={id}>
+            <td>{id.slice(0, 8)}</td><td>{currentState.replace(/_/g, ' ')}</td>
+            <td><select aria-label={`Next state for ${id}`} value={selected}
+              disabled={!transitions.length}
+              onChange={(event) => setStatusValues((values) => ({ ...values, [id]: event.target.value }))}>
+              {transitions.map((status) => <option key={status} value={status}>{status.replace(/_/g, ' ')}</option>)}
+            </select></td>
+            <td><Button variant="outline" size="sm" disabled={!selected}
+              onClick={() => void updateStatus(row, selected)}>Apply</Button></td>
+          </tr>
+        })}</tbody>
+      </table></div>
     </Card>}
   </div>
 }

@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity(name="EnterpriseAlumniProfile")
-@Table(name = "alumni_profiles")
+@Table(name = "enterprise_alumni_profiles")
 public class AlumniProfile extends InstitutionScopedEntity {
     @Column(name = "student_id", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)

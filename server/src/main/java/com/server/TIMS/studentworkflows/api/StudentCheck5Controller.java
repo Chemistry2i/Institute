@@ -19,6 +19,12 @@ public class StudentCheck5Controller {
         this.service = service;
     }
 
+    @GetMapping("/{table}/schema")
+    @PreAuthorize("hasAnyAuthority('academics:read','registration:confirm','administration:manage')")
+    public TableWorkspaceService.TableSchema schema(@PathVariable String table) {
+        return service.describeSchema(table, TABLES);
+    }
+
     @GetMapping("/{table}")
     @PreAuthorize("hasAnyAuthority('academics:read','registration:confirm','administration:manage')")
     public List<Map<String,Object>> list(@PathVariable String table) {

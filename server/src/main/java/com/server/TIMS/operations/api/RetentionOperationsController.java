@@ -182,7 +182,7 @@ public class RetentionOperationsController {
     }
 
     public record PolicyRequest(@Min(1) @Max(36500) int retentionDays, boolean enabled,
-                                @Pattern(regexp = "AUDIT_EVENTS|JOB_APPLICANT_PII") String resourceType,
+                                @Pattern(regexp = "AUDIT_EVENTS|JOB_APPLICANT_PII|NOTIFICATION_DELIVERIES|INTEGRATION_LOGS") String resourceType,
                                 @NotBlank @Size(max = 500) String reason) { }
     public record ApprovalRequest(@NotBlank @Size(max = 500) String reason) { }
     public record ApprovalDecision(@NotNull Boolean approved, @NotBlank @Size(max = 500) String reason) { }
