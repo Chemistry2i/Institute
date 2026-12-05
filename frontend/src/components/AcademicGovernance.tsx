@@ -23,6 +23,7 @@ import {
   type ApiAcademicPeriod,
   type ApiAcademicRisk,
   type ApiAcademicWorkPlan,
+  type ApiApprovalAttachment,
   type ApiApprovalInstance,
   type ApiApprovalWorkflow,
   type ApiAuthorityDelegation,
@@ -111,6 +112,10 @@ export function AcademicGovernance() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [approvalNotes, setApprovalNotes] = useState<Record<string, string>>({})
+  const [approvalAttachments, setApprovalAttachments] = useState<Record<string, ApiApprovalAttachment[]>>({})
+  const [approvalAttachmentLoading, setApprovalAttachmentLoading] = useState<Record<string, boolean>>({})
+  const [approvalAttachmentErrors, setApprovalAttachmentErrors] = useState<Record<string, string>>({})
+  const [expandedApprovalId, setExpandedApprovalId] = useState<string | null>(null)
 
   useEffect(() => {
     setPage(0)
@@ -338,6 +343,55 @@ export function AcademicGovernance() {
       refresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Decision could not be recorded.')
+    }
+  }
+
+  const toggleApprovalDetails = async (instance: ApiApprovalInstance) => {
+    if (expandedApprovalId === instance.id) {
+      setExpandedApprovalId(null)
+      return
+    }
+    setExpandedApprovalId(instance.id)
+    setApprovalAttachmentLoading((current) => ({ ...current, [instance.id]: true }))
+    setApprovalAttachmentErrors((current) => ({ ...current, [instance.id]: '' }))
+    try {
+      const rows = await admissionsApi.approvalAttachments(instance.id)
+      setApprovalAttachments((current) => ({ ...current, [instance.id]: rows }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Approval attachments could not be loaded.'
+      setApprovalAttachmentErrors((current) => ({ ...current, [instance.id]: message }))
+      toast.error(message)
+    } finally {
+      setApprovalAttachmentLoading((current) => ({ ...current, [instance.id]: false }))
+    }
+  }
+
+  const uploadApprovalAttachment = async (instanceId: string, file: File, input: HTMLInputElement) => {
+    try {
+      const uploaded = await admissionsApi.uploadApprovalAttachment(instanceId, file)
+      setApprovalAttachments((current) => ({
+        ...current,
+        [instanceId]: [...(current[instanceId] ?? []), uploaded],
+      }))
+      input.value = ''
+      toast.success('Attachment uploaded.')
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Approval attachment could not be uploaded.')
+    }
+  }
+
+  const downloadApprovalAttachment = async (instanceId: string, attachment: ApiApprovalAttachment) => {
+    try {
+      const file = await admissionsApi.downloadApprovalAttachment(instanceId, attachment.id)
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = attachment.fileName
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Approval attachment could not be downloaded.')
     }
   }
 
@@ -764,6 +818,34 @@ export function AcademicGovernance() {
         {instances.length ? instances.map((inst) => <div className="role-approval-item" key={inst.id}>
           <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge></div>
           <small>{inst.workflowName} · Step {inst.currentStepOrder}: {inst.currentStepName} · Requested by {inst.requesterName} {inst.unitName ? `· ${inst.unitName}` : ''}</small>
+          {inst.summary && <small>{inst.summary}</small>}
+          <div className="toolbar-actions">
+            <Button type="button" size="sm" variant="outline" onClick={() => void toggleApprovalDetails(inst)}>
+              {expandedApprovalId === inst.id ? 'Hide history & files' : 'History & files'}
+            </Button>
+          </div>
+          {expandedApprovalId === inst.id && <div className="governance-inline-panel">
+            <strong>Decision history</strong>
+            {inst.actions.length ? inst.actions.map((action) => <div className="reports-schedule-row" key={action.id}>
+              <div><Badge tone={action.decision === 'APPROVE' ? 'success' : action.decision === 'REJECT' ? 'danger' : 'info'}>{action.decision}</Badge>
+                <small>{action.actorName} · {new Date(action.actedAt).toLocaleString()}</small>
+                {action.comment && <small>{action.comment}</small>}
+              </div>
+            </div>) : <small>No history recorded.</small>}
+            <strong>Attachments</strong>
+            {approvalAttachmentLoading[inst.id] ? <small>Loading attachments…</small>
+              : approvalAttachmentErrors[inst.id] ? <small role="alert">{approvalAttachmentErrors[inst.id]}</small>
+                : (approvalAttachments[inst.id] ?? []).length ? (approvalAttachments[inst.id] ?? []).map((attachment) => <div className="reports-schedule-row" key={attachment.id}>
+              <div><strong>{attachment.fileName}</strong><small>{(attachment.size / 1024).toFixed(1)} KB · {new Date(attachment.uploadedAt).toLocaleString()}</small></div>
+              <Button type="button" size="sm" variant="outline" onClick={() => void downloadApprovalAttachment(inst.id, attachment)}>Download</Button>
+            </div>) : <small>No attachments uploaded.</small>}
+            {(can('governance.write') || can('governance.approve') || can('approval.act') || can('administration.manage')) && <label>
+              Add attachment<input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                if (file) void uploadApprovalAttachment(inst.id, file, event.currentTarget)
+              }} />
+            </label>}
+          </div>}
           {inst.status === 'PENDING' && <div className="staff-decision-controls">
             <input placeholder="Decision comment" value={approvalNotes[inst.id] ?? ''} onChange={(e) => setApprovalNotes((prev) => ({ ...prev, [inst.id]: e.target.value }))} />
             <div className="toolbar-actions">

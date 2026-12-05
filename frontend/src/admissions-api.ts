@@ -3259,6 +3259,19 @@ export const admissionsApi = {
       method: 'POST', body: JSON.stringify({ decision, comment }),
     })
   },
+  approvalAttachments(id: string) {
+    return request<ApiApprovalAttachment[]>(`/governance/approvals/instances/${encodeURIComponent(id)}/attachments`)
+  },
+  uploadApprovalAttachment(id: string, file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ApiApprovalAttachment>(`/governance/approvals/instances/${encodeURIComponent(id)}/attachments`, {
+      method: 'POST', body: form,
+    })
+  },
+  downloadApprovalAttachment(instanceId: string, attachmentId: string) {
+    return requestBlob(`/governance/approvals/instances/${encodeURIComponent(instanceId)}/attachments/${encodeURIComponent(attachmentId)}/file`)
+  },
   courseCoverage(unitId?: string) {
     const q = unitId ? `?unitId=${encodeURIComponent(unitId)}` : ''
     return request<ApiCourseCoverageRecord[]>(`/governance/course-coverage${q}`)
@@ -3880,6 +3893,9 @@ export type ApiApprovalWorkflow = {
 }
 export type ApiApprovalAction = {
   id: string; stepOrder: number; actorUserId: string; actorName: string; decision: string; comment: string; actedAt: string
+}
+export type ApiApprovalAttachment = {
+  id: string; fileName: string; contentType: string; size: number; uploadedBy: string; uploadedAt: string
 }
 export type ApiApprovalInstance = {
   id: string; workflowId: string; workflowCode: string; workflowName: string

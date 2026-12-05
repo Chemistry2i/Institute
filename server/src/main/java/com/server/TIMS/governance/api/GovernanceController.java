@@ -1,10 +1,15 @@
 package com.server.TIMS.governance.api;
 
+import com.server.TIMS.governance.application.ApprovalAttachmentService;
 import com.server.TIMS.governance.application.ApprovalEngineService;
 import com.server.TIMS.governance.application.GovernanceService;
 import com.server.TIMS.governance.application.OrganisationalScopeService;
 import jakarta.validation.Valid;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -25,14 +31,17 @@ public class GovernanceController {
     private final OrganisationalScopeService scopeService;
     private final GovernanceService governanceService;
     private final ApprovalEngineService approvalEngine;
+    private final ApprovalAttachmentService approvalAttachments;
 
     public GovernanceController(
             OrganisationalScopeService scopeService,
             GovernanceService governanceService,
-            ApprovalEngineService approvalEngine) {
+            ApprovalEngineService approvalEngine,
+            ApprovalAttachmentService approvalAttachments) {
         this.scopeService = scopeService;
         this.governanceService = governanceService;
         this.approvalEngine = approvalEngine;
+        this.approvalAttachments = approvalAttachments;
     }
 
     @GetMapping("/scope")
@@ -117,14 +126,14 @@ public class GovernanceController {
     }
 
     @GetMapping("/approvals/instances")
-    @PreAuthorize("hasAnyAuthority('governance:read', 'approval:act', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('governance:read', 'governance:write', 'governance:approve', 'approval:act', 'administration:manage')")
     public List<GovernanceDtos.ApprovalInstanceResponse> approvalInstances(
             @RequestParam(required = false) String status) {
         return approvalEngine.listInstances(status);
     }
 
     @PostMapping("/approvals/instances")
-    @PreAuthorize("hasAnyAuthority('governance:write', 'approval:act', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('governance:write', 'governance:approve', 'approval:act', 'administration:manage')")
     public ResponseEntity<GovernanceDtos.ApprovalInstanceResponse> submitApproval(
             @Valid @RequestBody GovernanceDtos.ApprovalSubmitRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(approvalEngine.submit(request));
@@ -136,6 +145,34 @@ public class GovernanceController {
             @PathVariable UUID id,
             @Valid @RequestBody GovernanceDtos.ApprovalDecisionRequest request) {
         return approvalEngine.act(id, request);
+    }
+
+    @GetMapping("/approvals/instances/{id}/attachments")
+    @PreAuthorize("hasAnyAuthority('governance:read', 'governance:write', 'governance:approve', 'approval:act', 'administration:manage')")
+    public List<GovernanceDtos.ApprovalAttachmentResponse> approvalAttachments(@PathVariable UUID id) {
+        return approvalAttachments.list(id);
+    }
+
+    @PostMapping(value = "/approvals/instances/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('governance:write', 'governance:approve', 'approval:act', 'administration:manage')")
+    public ResponseEntity<GovernanceDtos.ApprovalAttachmentResponse> uploadApprovalAttachment(
+            @PathVariable UUID id,
+            @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(approvalAttachments.upload(id, file));
+    }
+
+    @GetMapping("/approvals/instances/{id}/attachments/{attachmentId}/file")
+    @PreAuthorize("hasAnyAuthority('governance:read', 'governance:write', 'governance:approve', 'approval:act', 'administration:manage')")
+    public ResponseEntity<ByteArrayResource> downloadApprovalAttachment(
+            @PathVariable UUID id, @PathVariable UUID attachmentId) {
+        ApprovalAttachmentService.DownloadableAttachment file = approvalAttachments.download(id, attachmentId);
+        return ResponseEntity.ok()
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.content().length)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new ByteArrayResource(file.content()));
     }
 
     @GetMapping("/course-coverage")

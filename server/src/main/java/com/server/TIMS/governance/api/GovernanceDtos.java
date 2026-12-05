@@ -159,6 +159,10 @@ public final class GovernanceDtos {
         String decision, String comment, Instant actedAt
     ) {}
 
+    public record ApprovalAttachmentResponse(
+        UUID id, String fileName, String contentType, long size, UUID uploadedBy, Instant uploadedAt
+    ) {}
+
     public record ApprovalInstanceResponse(
         UUID id, UUID workflowId, String workflowCode, String workflowName,
         String entityType, String entityId, UUID academicUnitId, String unitName,

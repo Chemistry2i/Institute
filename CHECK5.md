@@ -360,7 +360,7 @@ Neither count is a validated current total.
 
 ## 5. Consolidated Missing Entity Inventory
 
-### 5.1 New Domain Entities Required (54 total)
+### 5.1 Original Entity Gap Inventory (Historical; Not a Current Missing-Entity Count)
 
 #### Finance & Fee Structure (8)
 1. `FeeScheduleDimension` / extended `FeeSchedule` (9 missing dimensions)
@@ -490,7 +490,7 @@ Neither count is a validated current total.
 
 ---
 
-## 7. Implementation Priority Matrix
+## 7. Original Implementation Priority Matrix (Historical)
 
 | Priority | Category | Items | Effort | Dependencies |
 |----------|----------|-------|--------|--------------|
@@ -509,7 +509,7 @@ Neither count is a validated current total.
 
 ---
 
-## 8. Estimated Effort Summary
+## 8. Original Estimated Effort Summary (Historical)
 
 | Category | New Entities | New Capabilities | Estimated Dev Weeks |
 |----------|--------------|------------------|---------------------|
@@ -528,7 +528,7 @@ Neither count is a validated current total.
 
 ---
 
-## 9. Recommended Next Steps
+## 9. Original Recommended Next Steps (Historical; Reassess Against Section 11)
 
 1. **Immediate (Week 1-2)**: Extend `FeeSchedule` with 9 missing dimensions + migration
 2. **Week 2-4**: Implement 10 missing document types + `GeneratedDocument` central registry
@@ -600,3 +600,98 @@ Neither count is a validated current total.
 ---
 
 *End of CHECK5.md — Consolidated Gap Analysis*
+
+---
+
+## 11. Current Gap-by-Gap Reconciliation
+
+This section supersedes the earlier snapshot status tables and estimates above.
+Those tables describe the state when CHECK5 was first drafted; they are retained
+as historical context and must not be used as the current implementation report.
+This reconciliation is based on static inspection of the current backend, database
+migrations, API controllers, and frontend components. It is not a runtime or
+acceptance-test result. A table created only by a migration, or a generic CHECK5
+record screen, does not count as a complete domain workflow.
+
+**Status key:** `Complete` means an identifiable backend workflow and user-facing
+path were found for the stated scope; `Partial` means only a subset, supporting
+schema, or adjacent workflow exists; `Open` means no equivalent workflow was
+identified. Items requiring institution-specific acceptance remain partial even
+when a technical building block exists.
+
+| Gap | Current backend position | Frontend / workflow position |
+|-----|--------------------------|------------------------------|
+| GAP-001 Fee schedule dimensions | **Partial:** all listed dimensions now exist in fee-schedule DTO/entity and migration; validation/matching coverage is not demonstrated for every dimension. | Finance screens exist; full exposure and filtering by every dimension is not confirmed. |
+| GAP-002 Document types and central registry | **Partial:** document templates, issuance/version/revocation records, and several lifecycle-specific document records exist; not every CHECK2 document type has an identified end-to-end generator. | Document issuance, verification, lifecycle, and graduation screens exist; the complete document catalog is not covered. |
+| GAP-003 Automatic semester billing | **Open:** fee assessments and invoice creation exist, but no confirmed registration-triggered billing workflow was found. | Staff finance workflows can manage billing; automatic trigger is not exposed as a user workflow. |
+| GAP-004 Add/drop financial reassessment | **Partial:** add/drop and finance workflows exist separately; automatic, auditable invoice adjustment on each registration change was not confirmed. | Student workflow and finance screens exist, but no user-visible linked reassessment was identified. |
+| GAP-005 Late-registration penalties | **Open:** registration windows exist; automatic penalty invoice generation was not identified. | No dedicated penalty queue or remediation screen identified. |
+| GAP-006 Registration confirmation document | **Partial:** a `RegistrationConfirmation` record/repository exists; complete generated, stored, downloadable, verifiable issuance was not established. | Registration screens exist; dedicated confirmation document delivery is not confirmed. |
+| GAP-007 Examination permit document | **Partial:** permit generation, verification, QR check-in, and permit management exist; a complete official PDF document path is not confirmed. | Permit/clearance and check-in screens exist; document download coverage remains unclear. |
+| GAP-008 Eligibility skip-reason export | **Open:** eligibility and clearance checks exist; bulk export of exact blockers and remediation status was not found. | No dedicated blocker/remediation export screen identified. |
+| GAP-009 Sponsor consolidated invoicing | **Complete:** sponsor/period consolidated invoice generation and line records exist. | Finance sponsor workflows and invoice records are available; confirm the target institution's export/statement needs. |
+| GAP-010 FX rates and settlement | **Complete:** persisted FX rates, feed automation, settlement, and realized gain/loss support exist. | FX configuration/settlement is in enterprise/finance operations; verify role discoverability for finance users. |
+| GAP-011 Course exemption | **Partial:** credit-exemption support exists under a different domain name; equivalence to all exemption evidence/review rules needs confirmation. | Student workflow UI exists; confirm it covers exemption-specific evidence and decision history. |
+| GAP-012 Results remark request | **Open:** results appeals exist, but a distinct remarking request workflow was not identified. | Results appeal UI is not a substitute for remark-request actions and status. |
+| GAP-013 Academic improvement plan | **Partial:** a migration table exists, but a mapped, authorized service/API and student/staff UI were not confirmed. | No dedicated plan creation, follow-up, or closure workflow identified. |
+| GAP-014 Discontinuation record | **Partial:** a migration table exists; the separately audited discontinuation decision and record lifecycle were not confirmed. | No dedicated discontinuation decision/history UI identified. |
+| GAP-015 Disciplinary evidence/hearing/decision | **Partial:** disciplinary case support exists; the separate evidence, hearing, and decision lifecycle is not confirmed as usable APIs/UI. | Case management exists; evidence handling and structured hearing/decision history remain to verify. |
+| GAP-016 Complaint assignment/resolution | **Partial:** complaint records exist; assignment and resolution sub-workflows are not confirmed as mapped and exposed. | Complaint management exists; assignment, due dates, and resolution history need purpose-built UX. |
+| GAP-017 Student return request | **Partial:** migration schema exists, but no service/API and student-facing return-to-study flow were found. | No dedicated return-request experience identified. |
+| GAP-018 Financial adjustment | **Complete:** adjustment request, approval/decision, and finance handling exist. | Finance operations expose adjustment workflows; confirm applicants can track decision history. |
+| GAP-019 Refund transaction | **Partial:** refund requests and decisions exist; a separately persisted, reconciled payout transaction is not confirmed. | Finance refund handling exists; payment execution and settlement status need a clear UI path. |
+| GAP-020 Budget allocation/revision | **Partial:** institutional budgets and procurement encumbrance are implemented; separate allocation/revision entities seen in migration are not confirmed as operational workflows. | Budget and procurement screens exist; revision approvals and change history need verification. |
+| GAP-021 Procurement planning/quotations/payments | **Partial:** requisitions, suppliers, purchase orders, goods receipts, and invoices exist; the full plans/quotations/supplier-payment lifecycle is not established. | Procurement management exists; quotation comparison and supplier-payment UX remain to verify. |
+| GAP-022 Payroll period/records/approval/payslip | **Partial:** payroll calculation, runs/items, staff self-service, and payslip-related functionality exist; the full persisted approval-to-disbursement lifecycle needs confirmation. | Staff/payroll screens exist; ensure approver, payment, and payslip states are navigable end to end. |
+| GAP-023 Promotion/transfer/training | **Partial:** leave, appraisal, and development records exist; distinct promotion/transfer requests and training approval/completion are not confirmed. | Staff management exists; dedicated promotion, transfer, and training workflows remain to verify. |
+| GAP-024 Examination paper/moderation/timetable/invigilation | **Partial:** paper and timetable support, external moderation, and examination scheduling exist; venue/invigilation end-to-end coverage is incomplete or unconfirmed. | Examination workspaces exist; invigilator assignment/reporting and venue management need dedicated UX verification. |
+| GAP-025 Quality review/finding/action/accreditation | **Partial:** reviews, evidence, improvement actions, and accreditation tracking exist; a complete finding-to-closure and accreditation-review chain is not confirmed. | Quality management screens exist; link findings to accountable owners, due dates, and closure evidence. |
+| GAP-026 Research proposal/team/ethics/expenditure/progress | **Partial:** research projects, publications, funding requests, advising, and milestones exist; ethics, team governance, expenditure, and formal progress reporting are not confirmed. | Research/advising UI exists; full proposal lifecycle and external collaborators remain gaps. |
+| GAP-027 Maintenance and asset assignment | **Partial:** accommodation maintenance requests and asset lifecycle/disposal exist; a general asset-assignment history is not confirmed. | Maintenance workspaces exist; asset custody assignment and return flows need confirmation. |
+| GAP-028 Governance/communication entities | **Partial:** meetings/resolutions, policy, risk register, notifications/templates/deliveries, and audit/integration operations have substantial support; the whole consolidated inventory is not one complete workflow. | Governance, notifications, audit, and integration screens exist; meeting attendees/actions and compliance findings need traceable UI coverage. |
+| GAP-029 Distributed rate limiting | **Complete:** rate limiting supports shared database and Redis modes; in-memory mode remains an optional mode. | Operational configuration exists; deployment must select a shared mode for multi-instance production. |
+| GAP-030 Notification retry and dead-letter handling | **Complete:** scheduled dispatch, retry backoff, attempts, and dead-letter state exist. | Notification operations expose delivery states; recovery/replay UX should be verified against operator roles. |
+| GAP-031 Scheduled report delivery | **Complete:** report schedules and scheduled delivery automation exist. | Reports and schedule management are present; validate available formats/recipients against requirements. |
+| GAP-032 Retention/anonymization | **Partial:** retention policies, approvals, and scheduled execution exist; anonymization coverage across all required data types is not established. | Retention operations UI exists; approvals, dry-run impact, and execution evidence need operational acceptance. |
+| GAP-033 Tamper-evident certificates | **Complete:** document integrity hashing and QR verification support exist. | Public verification and document-integrity workspaces exist; issuance coverage depends on each document type. |
+| GAP-034 Alumni self-service portal | **Partial:** alumni profiles, engagement, and alumni operations exist; self-service career, mentorship, donation, and document workflows are not all established. | Alumni operations UI exists; distinguish staff administration from an authenticated alumni portal. |
+| GAP-035 External examiner portal | **Complete:** external examiner access/sign-off workflow exists. | Examiner-facing access and moderation UI are present; verify time limits and data boundaries operationally. |
+| GAP-036 Blind marking | **Partial:** anonymous script codes and anonymous marks exist in the backend; separation of identity from markers throughout the workflow requires confirmation. | A complete marker UI that never reveals identity was not confirmed. |
+| GAP-037 Exam QR/venue check-in | **Complete:** permit verification and exam check-in workflows exist. | Lifecycle/permit screens expose QR verification/check-in; confirm venue scanning devices and offline policy separately. |
+| GAP-038 Senate marksheet/graduation export pack | **Partial:** regulatory and general report exports exist; the specified Senate pack and approval/signature manifest were not confirmed. | Reports/graduation screens exist; a purpose-built export pack is still to verify. |
+| GAP-039 Library fine billing and blocks | **Partial:** overdue fines are automatically assessed and posted to finance; enforcement across every exam/graduation clearance path must be confirmed. | Library/fines and clearance screens exist; show the originating fine and remediation in eligibility UX. |
+| GAP-040 E-library/digital repository | **Complete:** repository items, managed files, and access grants exist. | E-library access workspace exists; repository discovery and student-facing browsing need acceptance review. |
+| GAP-041 Reservation expiry notifications | **Complete:** reservation expiry, ready notices, and pickup reminders are automated. | Library screens expose reservation states; confirm student notifications and staff queues are clear. |
+| GAP-042 Welfare confidentiality | **Partial:** welfare case scope controls exist; field-level encryption and a full least-privilege review were not established by this audit. | Welfare case screens exist; verify sensitive fields are hidden for unauthorized roles. |
+| GAP-043 Internship employer verification/logbooks | **Complete:** external supervisor verification and internship progress/logbook support exist. | Internship management and supervisor-facing flows exist; confirm employer onboarding and student progress visibility. |
+| GAP-044 Contract/probation alerts | **Complete:** scheduled staff contract alerts exist; probation alerts should be confirmed against configured staff data. | Staff alert operations exist; verify actionable notices and recipient targeting. |
+| GAP-045 Recruitment/ATS | **Complete:** applicant shortlisting, panel scoring, and hired-candidate conversion to staff exist. | Recruitment/enterprise workflows exist; verify candidate, panel, and HR handoff screens as a single flow. |
+| GAP-046 Budget encumbrance | **Complete:** procurement approval reserves budget and settlement updates the encumbrance. | Procurement approval includes budget selection; show remaining committed and available balances clearly. |
+| GAP-047 Quality action closure | **Complete:** quality actions have owners, due dates, progress, evidence references, verification, and closure states. | Quality management UI exists; verify overdue and evidence review affordances. |
+| GAP-048 Discussion forums | **Open:** no course-level threaded discussion workflow was identified. | No forum or moderation UI identified. |
+| GAP-049 SCORM/LTI/video conferencing | **Open:** no standards-based LMS or conferencing integration was identified. | No integration setup or course launch UX identified. |
+
+### Audit conclusions and follow-up
+
+- The previous percentage table and “54 missing entities” heading are not reliable
+  coverage figures: they conflict with the document's own 49-gap matrix, include
+  capabilities that have since been implemented, and mix database table names
+  with actual domain workflows.
+- The V88 migration contains additional schema for several old gaps. Migration
+  presence alone is not evidence of a complete entity, tenant-safe service, API,
+  permissions, audit trail, or frontend workflow. Those cases are marked partial.
+- The strongest confirmed remaining work is automatic registration billing and
+  reassessment, late penalties, student return/discontinuation and improvement
+  workflows, dedicated remarking, complete procurement/research/exam subflows,
+  and forums/LMS integrations.
+- Frontend follow-up should prioritize workflow search/filtering where lists are
+  large; explicit relationship pickers; status, ownership, due dates, and history;
+  reviewer evidence/attachments; actionable empty/error states; and mobile/table
+  accessibility. Do not treat generic CHECK5 CRUD as a substitute for those screens.
+- Approval requests already had decision comments and persisted action history.
+  The current continuation adds approval attachments with authenticated download
+  and displays the action timeline/files in the governance queue. This closes the
+  generic approval attachment/history gap, but does not establish that every
+  module-specific workflow is wired into the approval engine.
+- No build, compile, or tests were run, per instruction. Static whitespace checks
+  are not runtime validation; run the project checks later before release.
