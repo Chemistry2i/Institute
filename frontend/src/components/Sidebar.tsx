@@ -8,6 +8,7 @@ import {
   admissionsItems,
   adminNavigationItems,
   attendanceItems,
+  check4Items,
   examinationItems,
   financeItems,
   genericOperationalGroups,
@@ -21,6 +22,7 @@ import {
   studentManagementItems,
   timetablingItems,
   type NavigationItem,
+  type Permission,
   type RoleName,
 } from '../data'
 import { AcademicStructureNav } from './AcademicStructure'
@@ -40,6 +42,7 @@ type SubNavigationItem = {
   label: string
   href: string
   icon: LucideIcon
+  permission?: Permission
 }
 
 const groupedNavigationPaths = new Set([
@@ -54,6 +57,11 @@ const groupedNavigationPaths = new Set([
   '/attendance',
   ...genericOperationalGroups.map((group) => group.basePath),
 ])
+
+function isNavigationGroupActive(groupPath: string, pathname: string) {
+  return pathname.startsWith(groupPath)
+    || check4Items.some((item) => item.parentPath === groupPath && pathname.startsWith(item.href))
+}
 
 export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {
   const [modulesOpen, setModulesOpen] = useState(true)
@@ -77,7 +85,7 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
     .filter((item) => can(item.permission))
   const visibleAdmin = adminNavigationItems.filter((item) => can(item.permission))
   const activeGroup = [...visibleMain, ...visibleAdmin]
-    .find((item) => groupedNavigationPaths.has(item.href) && location.pathname.startsWith(item.href))
+    .find((item) => groupedNavigationPaths.has(item.href) && isNavigationGroupActive(item.href, location.pathname))
 
   useEffect(() => {
     setOpenGroup(activeGroup?.href ?? null)
@@ -253,10 +261,12 @@ function ModuleNavigationGroup({ item, items, collapsed, open, onOpenChange, onN
   onNavigate: () => void
 }) {
   const location = useLocation()
+  const { can } = useAppContext()
   const Icon = item.icon
-  const active = location.pathname.startsWith(item.href)
+  const active = isNavigationGroupActive(item.href, location.pathname)
   const DisclosureIcon = open ? Minus : Plus
   const linksId = `${item.href.slice(1).replace(/\//g, '-')}-links`
+  const visibleItems = items.filter((subItem) => !subItem.permission || can(subItem.permission))
 
   if (collapsed) {
     return <NavLink to={item.href} onClick={onNavigate} title={item.label} aria-label={item.label} className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
@@ -271,7 +281,7 @@ function ModuleNavigationGroup({ item, items, collapsed, open, onOpenChange, onN
       <DisclosureIcon size={14} className="academic-nav-disclosure" aria-hidden="true" />
     </button>
     {open && <div className="academic-subnav" id={linksId}>
-      {items.map((subItem) => { const SubIcon = subItem.icon; return <NavLink key={subItem.href} to={subItem.href} onClick={onNavigate} className={({ isActive }) => `academic-subnav-item ${isActive ? 'academic-subnav-item-active' : ''}`}>
+      {visibleItems.map((subItem) => { const SubIcon = subItem.icon; return <NavLink key={subItem.href} to={subItem.href} onClick={onNavigate} className={({ isActive }) => `academic-subnav-item ${isActive ? 'academic-subnav-item-active' : ''}`}>
         <SubIcon size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>{subItem.label}</span>
       </NavLink> })}

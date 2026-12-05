@@ -95,7 +95,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .sidebar-section-toggle > svg { color: #7893af; margin: 0 10px 9px 0; transition: transform .16s ease; }
 .sidebar-section-toggle > svg.sidebar-disclosure-icon { color: #8fa7c1; }
 .sidebar-nav { display: flex; flex-direction: column; gap: 3px; }
-.nav-item { display: flex; align-items: center; gap: 12px; height: 41px; padding: 0 12px; border-radius: 8px; color: var(--sidebar-muted); text-decoration: none; font-size: 12px; font-weight: 500; transition: background .16s ease, color .16s ease; position: relative; min-width: 0; white-space: nowrap; }
+.nav-item { display: flex; align-items: center; gap: 12px; height: 41px; padding: 0 12px; border-radius: 2px 8px 8px 2px; color: var(--sidebar-muted); text-decoration: none; font-size: 12px; font-weight: 500; transition: background .16s ease, color .16s ease; position: relative; min-width: 0; white-space: nowrap; }
 .nav-item:hover { background: rgba(255,255,255,.08); color: #fff; }
 .nav-item span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-item-active { background: color-mix(in srgb, var(--primary) 76%, #102f55); color: #fff; box-shadow: inset 3px 0 0 var(--secondary); }
@@ -111,7 +111,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .academic-nav-trigger-active > svg:last-child { margin-right: 12px; }
 .academic-subnav { position: relative; display: flex; flex-direction: column; gap: 4px; margin: 3px 0 7px 21px; padding-left: 19px; }
 .academic-subnav::before { content: ''; position: absolute; top: 14px; bottom: 14px; left: 5px; width: 1px; background: rgba(143,167,193,.38); }
-.academic-subnav-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 6px 9px; border-radius: 6px; color: #9fb3c8; text-decoration: none; font-size: 12px; line-height: 1.35; transition: color .16s ease, background .16s ease; }
+.academic-subnav-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 6px 9px; border-radius: 2px 6px 6px 2px; color: #9fb3c8; text-decoration: none; font-size: 12px; line-height: 1.35; transition: color .16s ease, background .16s ease; }
 .academic-subnav-item::before { content: ''; position: absolute; left: -17px; width: 7px; height: 7px; border: 1px solid #7893af; border-radius: 50%; background: var(--sidebar); }
 .academic-subnav-item > svg { flex: 0 0 14px; color: #89a6bf; }
 .academic-subnav-item:hover { color: #fff; background: rgba(255,255,255,.07); }

@@ -258,8 +258,6 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Clearance & permits', href: '/lifecycle-clearance', icon: ClipboardList, permission: 'finance.view' },
   { label: 'Student workflows', href: '/academic/student-workflows', icon: ClipboardList, permission: 'registration.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
-  { label: 'CHECK4 operations', href: '/check4', icon: ShieldCheck, permission: 'administration.manage' },
-  { label: 'CHECK5 institutional workflows', href: '/check5', icon: ClipboardList, permission: 'administration.manage' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
 ]
 
@@ -341,13 +339,23 @@ export const examinationItems = [
   { label: 'Results publication', href: '/examinations/publication', icon: CalendarDays, description: 'Control approved result release and publication status.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
+export const check4Items = [
+  { label: 'Timetable optimization', href: '/check4/timetable', parentPath: '/timetabling', icon: CalendarDays, description: 'Build teaching schedules while checking room and lecturer conflicts.', permission: 'administration.manage' },
+  { label: 'People & identity records', href: '/check4/identity', icon: Network, description: 'Link applicant, student, staff, and alumni records to one person.', permission: 'administration.manage' },
+  { label: 'Alumni mentorship & giving', href: '/check4/alumni', parentPath: '/graduation', icon: GraduationCap, description: 'Manage alumni mentorship requests and donations.', permission: 'administration.manage' },
+  { label: 'Digital library access', href: '/check4/repository', parentPath: '/library', icon: Library, description: 'Manage secure access to the digital repository.', permission: 'administration.manage' },
+  { label: 'Import bank statement', href: '/check4/bank', parentPath: '/finance', icon: CreditCard, description: 'Import bank statements into finance reconciliation.', permission: 'administration.manage' },
+  { label: 'Certificate & transcript signing', href: '/check4/integrity', parentPath: '/graduation', icon: ShieldCheck, description: 'Create verification signatures for certificates and transcripts.', permission: 'administration.manage' },
+] satisfies Array<{ label: string; href: string; parentPath?: string; icon: LucideIcon; description: string; permission: Permission }>
+
 export const financeItems = [
   { label: 'Overview', href: '/finance', icon: LayoutDashboard, description: 'Monitor billed fees, collections, reconciliation, and account exceptions.' },
   { label: 'Fees & billing', href: '/finance/billing', icon: CreditCard, description: 'Review fee schedules, invoices, and billing batches.' },
   { label: 'Payments & reconciliation', href: '/finance/reconciliation', icon: ArrowRightLeft, description: 'Match received payments and resolve unmatched transactions.' },
   { label: 'Student accounts', href: '/finance/accounts', icon: UsersRound, description: 'Review balances, statements, and account holds.' },
   { label: 'Refunds & adjustments', href: '/finance/refunds', icon: FileText, description: 'Process adjustment requests and controlled refund approvals.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+  ...check4Items.filter((item) => item.parentPath === '/finance'),
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const timetablingItems = [
   { label: 'Overview', href: '/timetabling', icon: LayoutDashboard, description: 'Review schedule readiness, venue use, lecturer allocation, and conflicts.' },
@@ -355,7 +363,8 @@ export const timetablingItems = [
   { label: 'Rooms & venues', href: '/timetabling/venues', icon: Building2, description: 'Track venue capacity, utilization, and room availability.' },
   { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, description: 'Balance teaching assignments and lecturer availability.' },
   { label: 'Conflict resolution', href: '/timetabling/conflicts', icon: ShieldCheck, description: 'Resolve room, lecturer, and cohort scheduling clashes.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+  ...check4Items.filter((item) => item.parentPath === '/timetabling'),
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const attendanceItems = [
   { label: 'Overview', href: '/attendance', icon: LayoutDashboard, description: 'Review attendance activity, thresholds, corrections, and participation trends.' },
@@ -388,7 +397,8 @@ export const libraryItems = [
   { label: 'Overdue & fines', href: '/library/overdue', icon: CirclePause, description: 'Follow overdue items, posted fine balances, and borrower reminders.' },
   { label: 'Clearances', href: '/library/clearances', icon: ShieldCheck, description: 'Process library clearance requests for graduating students.' },
   { label: 'Policy', href: '/library/policy', icon: Settings2, description: 'Configure loan periods, renewals, hold windows, overdue escalation, and fines.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+  ...check4Items.filter((item) => item.parentPath === '/library'),
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const staffItems = [
   { label: 'Overview', href: '/staff', icon: LayoutDashboard, description: 'Review staff records, contracts, leave, and workload exceptions.' },
@@ -428,16 +438,8 @@ export const graduationItems = [
   { label: 'Clearance', href: '/graduation/clearances', icon: ShieldCheck, description: 'Track academic, finance, and library clearance requirements.' },
   { label: 'Ceremony planning', href: '/graduation/ceremony', icon: CalendarDays, description: 'Coordinate ceremony schedules, awards, and candidate logistics.' },
   { label: 'Alumni records', href: '/graduation/alumni', icon: UsersRound, description: 'Maintain graduate profiles and alumni engagement records.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
-
-export const check4Items = [
-  { label: 'Timetable solver', href: '/check4/timetable', icon: CalendarDays, description: 'Solve clash-aware teaching sessions with room and lecturer constraints.' },
-  { label: 'Person identity graph', href: '/check4/identity', icon: Network, description: 'Link applicant, student, staff, and alumni person records.' },
-  { label: 'Alumni operations', href: '/check4/alumni', icon: GraduationCap, description: 'Manage mentorship requests and alumni donations.' },
-  { label: 'E-library access', href: '/check4/repository', icon: Library, description: 'Grant or revoke proxy and SSO repository access.' },
-  { label: 'MT940 bank feed', href: '/check4/bank', icon: CreditCard, description: 'Import MT940 statements into finance reconciliation.' },
-  { label: 'Document integrity', href: '/check4/integrity', icon: ShieldCheck, description: 'Sign certificates and transcripts with tamper-evident verification payloads.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+  ...check4Items.filter((item) => item.parentPath === '/graduation'),
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const communicationsItems = [
   { label: 'Overview', href: '/communications', icon: LayoutDashboard, description: 'Review announcements, templates, campaigns, and delivery status.' },
@@ -495,12 +497,13 @@ export const genericOperationalGroups = [
   { basePath: '/quality', items: qualityItems },
   { basePath: '/procurement', items: procurementItems },
   { basePath: '/reports', items: reportsItems },
-  { basePath: '/check4', items: check4Items },
   { basePath: '/administration', items: administrationItems },
 ]
 
 export const adminNavigationItems: NavigationItem[] = [
   { label: 'Users & roles', href: '/users', icon: ShieldCheck, permission: 'users.manage' },
+  { label: 'People & identity records', href: '/check4/identity', icon: Network, permission: 'administration.manage' },
+  { label: 'Data management', href: '/check5', icon: ClipboardList, permission: 'administration.manage' },
   { label: 'System administration', href: '/administration', icon: Settings2, permission: 'administration.manage' },
   { label: 'System health', href: '/administration/system-health', icon: ShieldCheck, permission: 'administration.read' },
   { label: 'Security & access', href: '/administration/security', icon: ShieldCheck, permission: 'administration.read' },
@@ -887,7 +890,13 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/quality/improvement-actions': { eyebrow: 'Quality assurance', title: 'Improvement actions', description: 'Assign owners, monitor progress, and independently verify completed actions.' },
   '/quality/surveys': { eyebrow: 'Quality assurance', title: 'Surveys & tracer studies', description: 'Manage student surveys, graduate tracer studies, and published aggregate findings.' },
   '/student/quality-surveys': { eyebrow: 'Student self-service', title: 'Course evaluations & surveys', description: 'Complete eligible course evaluations, institutional surveys, and graduate tracer studies.' },
-  '/check4': { eyebrow: 'CHECK4 operations', title: 'Enterprise operations', description: 'Manage institutional integrations for scheduling, identity, alumni, library access, banking, and document integrity.' },
+  '/check4/timetable': { eyebrow: 'Timetabling', title: 'Timetable optimization', description: 'Build teaching schedules while checking room and lecturer conflicts.' },
+  '/check4/identity': { eyebrow: 'Administration', title: 'People & identity records', description: 'Link applicant, student, staff, and alumni records to one person.' },
+  '/check4/alumni': { eyebrow: 'Graduation & alumni', title: 'Alumni mentorship & giving', description: 'Manage alumni mentorship requests and donations.' },
+  '/check4/repository': { eyebrow: 'Library services', title: 'Digital library access', description: 'Manage secure access to the digital repository.' },
+  '/check4/bank': { eyebrow: 'Student finance', title: 'Import bank statement', description: 'Import bank statements into finance reconciliation.' },
+  '/check4/integrity': { eyebrow: 'Graduation & alumni', title: 'Certificate & transcript signing', description: 'Create verification signatures for certificates and transcripts.' },
+  '/check5': { eyebrow: 'Administration', title: 'Data management', description: 'Review and maintain institution-scoped operational records.' },
   '/procurement': { eyebrow: 'Operations', title: 'Procurement & inventory', description: 'Coordinate suppliers, requisitions, stock movements, and institutional assets.' },
   '/administration': { eyebrow: 'Platform governance', title: 'System administration & audit', description: 'Monitor health, audit events, jobs, integrations, imports, and operational controls.' },
   '/administration/audit-log': { eyebrow: 'Platform governance', title: 'Audit log', description: 'Review authorized changes and actions recorded across TIMS.' },

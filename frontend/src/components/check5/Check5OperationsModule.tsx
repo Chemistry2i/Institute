@@ -342,8 +342,8 @@ export function Check5OperationsModule() {
 
   return <div className="system-admin-workspace">
     <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">CHECK5 institutional workflows</div><h2>Expanded institutional records</h2>
-        <p>Manage the remaining student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
+      <div><div className="eyebrow">Administration · Data management</div><h2>Institutional records</h2>
+        <p>Review and maintain student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
         <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
@@ -378,8 +378,8 @@ export function Check5OperationsModule() {
           </select>
         </label>}
       </div>
-      {error && <ErrorState title="CHECK5 records unavailable" description={error} />}
-      {loading ? <TableSkeleton rows={6} columns={5} label="Loading CHECK5 records"/> :
+      {error && <ErrorState title="Institutional records unavailable" description={error} />}
+      {loading ? <TableSkeleton rows={6} columns={5} label="Loading institutional records"/> :
         rows.length ? <><div className="table-responsive"><table className="data-table">
           <thead><tr>{columns.map((column) => <SortableTableHeader key={column}
             label={column.replace(/_/g,' ')} sortKey={column} activeSortKey={sortBy}

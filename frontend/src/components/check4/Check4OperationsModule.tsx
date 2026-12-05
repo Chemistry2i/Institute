@@ -1,14 +1,4 @@
-import { Link, useLocation } from 'react-router-dom'
-import {
-  CalendarDays,
-  CreditCard,
-  FileCheck2,
-  GraduationCap,
-  Library,
-  Network,
-  ShieldCheck,
-  type LucideIcon,
-} from 'lucide-react'
+import { useLocation } from 'react-router-dom'
 import { TimetableSolverWorkspace } from './TimetableSolverWorkspace'
 import { PersonIdentityWorkspace } from './PersonIdentityWorkspace'
 import { AlumniOperationsWorkspace } from './AlumniOperationsWorkspace'
@@ -18,14 +8,14 @@ import { DocumentIntegrityWorkspace } from './DocumentIntegrityWorkspace'
 
 type Section = 'timetable' | 'identity' | 'alumni' | 'repository' | 'bank' | 'integrity'
 
-const sections: Array<{ key: Section; label: string; href: string; icon: LucideIcon }> = [
-  { key: 'timetable', label: 'Timetable solver', href: '/check4/timetable', icon: CalendarDays },
-  { key: 'identity', label: 'Person identity', href: '/check4/identity', icon: Network },
-  { key: 'alumni', label: 'Alumni operations', href: '/check4/alumni', icon: GraduationCap },
-  { key: 'repository', label: 'E-library access', href: '/check4/repository', icon: Library },
-  { key: 'bank', label: 'MT940 bank feed', href: '/check4/bank', icon: CreditCard },
-  { key: 'integrity', label: 'Document integrity', href: '/check4/integrity', icon: FileCheck2 },
-]
+const sectionTitles: Record<Section, string> = {
+  timetable: 'Timetable optimization',
+  identity: 'People & identity records',
+  alumni: 'Alumni mentorship & giving',
+  repository: 'Digital library access',
+  bank: 'Import bank statement',
+  integrity: 'Certificate & transcript signing',
+}
 
 function sectionFor(pathname: string): Section {
   if (pathname.endsWith('/identity')) return 'identity'
@@ -40,15 +30,7 @@ export function Check4OperationsModule() {
   const { pathname } = useLocation()
   const section = sectionFor(pathname)
   return <div className="graduation-workspace module-workspace">
-    <div className="module-toolbar">
-      <nav className="staff-workspace-nav scholarship-tabs" aria-label="CHECK4 operations">
-        {sections.map(({ key, label, href, icon: Icon }) =>
-          <Link key={key} to={href} className={section === key ? 'active' : ''}>
-            <Icon size={15} />{label}
-          </Link>)}
-      </nav>
-      <div className="toolbar-actions"><ShieldCheck size={16} /><span>Institution-scoped workflows</span></div>
-    </div>
+    <div className="module-toolbar"><h2>{sectionTitles[section]}</h2></div>
     {section === 'timetable' ? <TimetableSolverWorkspace /> :
       section === 'identity' ? <PersonIdentityWorkspace /> :
       section === 'alumni' ? <AlumniOperationsWorkspace /> :
