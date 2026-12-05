@@ -1147,7 +1147,7 @@ function userFacingApiError(status: number, path: string, payload: ApiErrorPaylo
   if (status >= 500) return 'Something went wrong on our end. Please try again. If it continues, contact support.'
 
   if (code === 'VALIDATION_ERROR' || payload?.fields) {
-    return validationErrorMessage(payload.fields) || 'Please check the information you entered and try again.'
+    return validationErrorMessage(payload?.fields) || 'Please check the information you entered and try again.'
   }
 
   if (message && !/(?:^request failed\b|\b(?:exception|sqlstate|jdbc|hibernate|stack trace|caused by|internal server error|failed to execute|could not execute|no qualifying bean|constraint violation)\b)/i.test(message)) {

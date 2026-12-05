@@ -132,7 +132,7 @@ function BrandFooter({ compact = false }: { compact?: boolean }) {
 function App() {
   return <BrowserRouter><AppProvider><MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="top-center" toastOptions={{
     duration: 3200,
-    style: { fontFamily: 'Poppins, sans-serif', borderRadius: '12px' },
+    style: { fontFamily: 'Poppins, sans-serif', fontSize: '13px', borderRadius: '12px' },
     success: { icon: <CheckCircle2 size={18} aria-hidden="true" /> },
     error: { icon: <CircleAlert size={18} aria-hidden="true" /> },
   }} /></AppProvider></BrowserRouter>
