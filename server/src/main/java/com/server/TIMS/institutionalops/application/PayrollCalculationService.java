@@ -55,7 +55,7 @@ public class PayrollCalculationService {
         this.payeBands = parseBands(bands);
         this.pensionRate = validateRate(pensionRate, "pension");
         this.healthRate = validateRate(healthRate, "health");
-        this.overtimeMultiplier = validateRate(overtimeMultiplier, "overtime multiplier");
+        this.overtimeMultiplier = validateNonNegative(overtimeMultiplier, "overtime multiplier");
     }
 
     @Transactional(readOnly = true)
@@ -228,6 +228,13 @@ public class PayrollCalculationService {
             throw new IllegalArgumentException("Configured " + name + " rate must be between 0 and 1");
         }
         return rate;
+    }
+
+    private BigDecimal validateNonNegative(BigDecimal value, String name) {
+        if (value == null || value.signum() < 0) {
+            throw new IllegalArgumentException("Configured " + name + " must be non-negative");
+        }
+        return value;
     }
 
     private BigDecimal nonNegative(BigDecimal amount, String name) {

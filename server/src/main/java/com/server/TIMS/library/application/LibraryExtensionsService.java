@@ -61,11 +61,10 @@ public class LibraryExtensionsService {
     @Value("${tims.library.google-books-api-key:}")
     private String googleBooksApiKey;
 
-    public LibraryExtensionsService(JdbcTemplate jdbc, RestClient.Builder restClientBuilder,
-                                    LibraryCopyRepository copies,
+    public LibraryExtensionsService(JdbcTemplate jdbc, LibraryCopyRepository copies,
                                     AuditService audit, DocumentStorageService documentStorage) {
         this.jdbc = jdbc;
-        this.restClient = restClientBuilder.build();
+        this.restClient = RestClient.create();
         this.copies = copies;
         this.audit = audit;
         this.documentStorage = documentStorage;
