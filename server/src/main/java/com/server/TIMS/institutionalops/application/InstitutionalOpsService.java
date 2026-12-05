@@ -75,7 +75,8 @@ public class InstitutionalOpsService {
             return created;
         });
         r.update(req.minProbationGpa(), req.maxConsecutiveProbations(), req.maxCreditsPerSemester(),
-            req.retakeFeeAmount(), req.retakeGradePolicy().trim().toUpperCase(),
+            req.retakeFeeAmount(), req.lateRegistrationFeeAmount(),
+            req.retakeGradePolicy().trim().toUpperCase(),
             req.defermentMaxSemesters(), req.allowSelfProfileUpdate());
         rules.save(r);
         audit.record(currentActorId(), "UPDATE_INSTITUTIONAL_RULES", "INSTITUTIONAL_RULE", r.getId().toString(),
@@ -259,7 +260,8 @@ public class InstitutionalOpsService {
     private InstitutionalOpsDtos.InstitutionalRulesResponse toRulesResponse(InstitutionalRule r) {
         return new InstitutionalOpsDtos.InstitutionalRulesResponse(
             r.getId(), r.getMinProbationGpa(), r.getMaxConsecutiveProbations(),
-            r.getMaxCreditsPerSemester(), r.getRetakeFeeAmount(), r.getRetakeGradePolicy(),
+            r.getMaxCreditsPerSemester(), r.getRetakeFeeAmount(), r.getLateRegistrationFeeAmount(),
+            r.getRetakeGradePolicy(),
             r.getDefermentMaxSemesters(), r.isAllowSelfProfileUpdate(), r.getUpdatedAt());
     }
 

@@ -2,6 +2,7 @@ package com.server.TIMS.library.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.documents.application.DocumentStorageService;
 import com.server.TIMS.library.api.LibraryExtensionsDtos;
 import com.server.TIMS.library.domain.LibraryCopy;
 import com.server.TIMS.library.repository.LibraryCopyRepository;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.net.URI;
@@ -48,17 +50,25 @@ public class LibraryExtensionsService {
     private final RestClient restClient;
     private final LibraryCopyRepository copies;
     private final AuditService audit;
+    private final DocumentStorageService documentStorage;
 
     @Value("${tims.library.isbn-lookup-enabled:false}")
     private boolean isbnLookupEnabled;
 
+    @Value("${tims.library.isbn-provider:OPEN_LIBRARY}")
+    private String isbnProvider;
+
+    @Value("${tims.library.google-books-api-key:}")
+    private String googleBooksApiKey;
+
     public LibraryExtensionsService(JdbcTemplate jdbc, RestClient.Builder restClientBuilder,
                                     LibraryCopyRepository copies,
-                                    AuditService audit) {
+                                    AuditService audit, DocumentStorageService documentStorage) {
         this.jdbc = jdbc;
         this.restClient = restClientBuilder.build();
         this.copies = copies;
         this.audit = audit;
+        this.documentStorage = documentStorage;
     }
 
     @Transactional(readOnly = true)
@@ -102,42 +112,14 @@ public class LibraryExtensionsService {
         TenantContext.requireInstitutionId();
         String isbn = normalizeIsbn(rawIsbn);
         if (!isbnLookupEnabled) throw new IllegalStateException("ISBN metadata lookup is disabled by configuration");
-        try {
-            JsonNode book = restClient.get()
-                .uri("https://openlibrary.org/isbn/{isbn}.json", isbn)
-                .retrieve().onStatus(HttpStatusCode::isError,
-                    (request, response) -> { throw new IllegalArgumentException("ISBN metadata was not found"); })
-                .body(JsonNode.class);
-            if (book == null || !book.hasNonNull("title")) {
-                throw new IllegalArgumentException("ISBN metadata was not found");
-            }
-            String publisher = book.path("publishers").isArray() && !book.path("publishers").isEmpty()
-                ? book.path("publishers").get(0).asText() : null;
-            String edition = book.path("edition_name").asText(null);
-            Integer year = parseYear(book.path("publish_date").asText(null));
-            List<String> authors = new ArrayList<>();
-            JsonNode authorReferences = book.path("authors");
-            if (authorReferences.isArray()) {
-                for (JsonNode reference : authorReferences) {
-                    if (authors.size() == 3) break;
-                    String key = reference.path("key").asText("");
-                    if (!key.matches("/authors/OL[0-9]+A")) continue;
-                    try {
-                        JsonNode author = restClient.get()
-                            .uri(URI.create("https://openlibrary.org" + key + ".json"))
-                            .retrieve().body(JsonNode.class);
-                        if (author != null && author.hasNonNull("name")) authors.add(author.path("name").asText());
-                    } catch (RuntimeException ignored) {
-                        continue;
-                    }
-                }
-            }
-            return new LibraryExtensionsDtos.IsbnMetadataResponse(isbn,
-                book.path("title").asText(), authors.isEmpty() ? null : String.join(", ", authors),
-                publisher, edition, year, "Open Library");
-        } catch (RestClientResponseException ex) {
-            throw new IllegalArgumentException("ISBN metadata provider request failed", ex);
-        }
+        String provider = isbnProvider.trim().toUpperCase(Locale.ROOT);
+        return switch (provider) {
+            case "OPEN_LIBRARY" -> lookupOpenLibrary(isbn);
+            case "GOOGLE_BOOKS" -> lookupGoogleBooks(isbn);
+            case "OPEN_LIBRARY_THEN_GOOGLE_BOOKS" -> fallbackLookup(isbn, true);
+            case "GOOGLE_BOOKS_THEN_OPEN_LIBRARY" -> fallbackLookup(isbn, false);
+            default -> throw new IllegalStateException("Unsupported configured ISBN metadata provider");
+        };
     }
 
     @Transactional
@@ -164,9 +146,77 @@ public class LibraryExtensionsService {
         audit.record(actor, "CREATE", "LIBRARY_REPOSITORY_ITEM", itemId.toString(),
             "Repository item created with its embargo policy");
         return new LibraryExtensionsDtos.RepositoryItemResponse(itemId, request.title().trim(),
-            request.author().trim(), clean(request.abstractText()), request.documentUrl().trim(),
-            request.embargoUntil(), request.published(),
-            request.published() && (request.embargoUntil() == null || !request.embargoUntil().isAfter(LocalDate.now())));
+            request.author().trim(), clean(request.abstractText()), null,
+            request.embargoUntil(), request.published(), false);
+    }
+
+    @Transactional
+    public LibraryExtensionsDtos.RepositoryItemResponse uploadRepositoryItem(
+        LibraryExtensionsDtos.RepositoryUploadRequest request, MultipartFile upload) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        UUID actor = actorId();
+        if (request.embargoUntil() != null && request.published()
+            && request.embargoUntil().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("An embargo date cannot be in the past");
+        }
+        if (upload == null || upload.getOriginalFilename() == null
+            || !upload.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            throw new IllegalArgumentException("Repository documents must be uploaded as PDF files");
+        }
+        DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
+        UUID itemId = UUID.randomUUID();
+        try {
+            jdbc.update("""
+                insert into library_repository_items
+                  (id, institution_id, title, author, abstract_text, document_url, embargo_until,
+                   published, submitted_by, storage_key, stored_file_name, content_type, file_size,
+                   cloudinary_public_id, cloudinary_resource_type, cloudinary_format, cloudinary_version)
+                values (?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, itemId.toString(), tenant.toString(), request.title().trim(), request.author().trim(),
+                clean(request.abstractText()), request.embargoUntil(), request.published(), actor.toString(),
+                stored.key(), stored.fileName(), stored.contentType(), stored.size(), stored.publicId(),
+                stored.resourceType(), stored.format(), stored.version());
+            audit.record(actor, "UPLOAD", "LIBRARY_REPOSITORY_ITEM", itemId.toString(),
+                "Repository PDF stored with embargo controls");
+        } catch (RuntimeException ex) {
+            documentStorage.delete(stored.key(), stored.publicId(), stored.resourceType());
+            throw ex;
+        }
+        LocalDate today = LocalDate.now();
+        boolean accessible = request.published()
+            && (request.embargoUntil() == null || !request.embargoUntil().isAfter(today));
+        return new LibraryExtensionsDtos.RepositoryItemResponse(itemId, request.title().trim(),
+            request.author().trim(), clean(request.abstractText()),
+            accessible ? "/library/repository/" + itemId + "/file" : null,
+            request.embargoUntil(), request.published(), accessible);
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentStorageService.StoredFile repositoryFile(UUID itemId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select published, embargo_until, storage_key, stored_file_name, content_type,
+                   cloudinary_public_id, cloudinary_resource_type, cloudinary_format, cloudinary_version
+            from library_repository_items where id = ? and institution_id = ?
+            """, itemId.toString(), tenant.toString());
+        if (rows.isEmpty()) throw new IllegalArgumentException("Repository item not found");
+        Map<String, Object> row = rows.getFirst();
+        boolean manager = hasAuthority("library:write");
+        boolean published = Boolean.TRUE.equals(row.get("published"));
+        LocalDate embargo = row.get("embargo_until") instanceof java.sql.Date date ? date.toLocalDate() : null;
+        boolean accessible = published && (embargo == null || !embargo.isAfter(LocalDate.now()));
+        if (!accessible && !manager) throw new org.springframework.security.access.AccessDeniedException(
+            "Repository item is not available during its embargo");
+        if (row.get("storage_key") == null) {
+            throw new IllegalArgumentException("This legacy repository record has no managed binary");
+        }
+        byte[] content = documentStorage.retrieve(String.valueOf(row.get("storage_key")),
+            row.get("cloudinary_public_id") == null ? null : String.valueOf(row.get("cloudinary_public_id")),
+            row.get("cloudinary_resource_type") == null ? null : String.valueOf(row.get("cloudinary_resource_type")),
+            row.get("cloudinary_format") == null ? null : String.valueOf(row.get("cloudinary_format")),
+            row.get("cloudinary_version") instanceof Number number ? number.longValue() : null);
+        return new DocumentStorageService.StoredFile(content,
+            String.valueOf(row.get("stored_file_name")), String.valueOf(row.get("content_type")));
     }
 
     @Transactional
@@ -187,7 +237,7 @@ public class LibraryExtensionsService {
         UUID tenant = TenantContext.requireInstitutionId();
         boolean manager = hasAuthority("library:write");
         List<java.util.Map<String, Object>> rows = jdbc.queryForList("""
-            select id, title, author, abstract_text, document_url, embargo_until, published
+            select id, title, author, abstract_text, document_url, storage_key, embargo_until, published
             from library_repository_items where institution_id = ?
             order by created_at desc
             """, tenant.toString());
@@ -197,13 +247,14 @@ public class LibraryExtensionsService {
             LocalDate embargo = row.get("embargo_until") instanceof java.sql.Date date
                 ? date.toLocalDate() : null;
             boolean published = Boolean.TRUE.equals(row.get("published"));
-            boolean accessible = published && (embargo == null || !embargo.isAfter(today));
-            if (!manager && !accessible) continue;
+            boolean publishedAndUnembargoed = published && (embargo == null || !embargo.isAfter(today));
+            if (!manager && !publishedAndUnembargoed) continue;
+            boolean accessible = publishedAndUnembargoed && row.get("storage_key") != null;
             result.add(new LibraryExtensionsDtos.RepositoryItemResponse(
                 UUID.fromString(String.valueOf(row.get("id"))),
                 String.valueOf(row.get("title")), String.valueOf(row.get("author")),
                 String.valueOf(row.get("abstract_text")), accessible
-                    ? String.valueOf(row.get("document_url")) : null,
+                    ? "/library/repository/" + row.get("id") + "/file" : null,
                 embargo, published, accessible));
         }
         return List.copyOf(result);
@@ -239,6 +290,91 @@ public class LibraryExtensionsService {
             return Integer.valueOf(date.substring(0, 4));
         } catch (RuntimeException ignored) {
             return null;
+        }
+    }
+
+    private LibraryExtensionsDtos.IsbnMetadataResponse fallbackLookup(String isbn, boolean openLibraryFirst) {
+        try {
+            return openLibraryFirst ? lookupOpenLibrary(isbn) : lookupGoogleBooks(isbn);
+        } catch (RuntimeException primaryFailure) {
+            try {
+                return openLibraryFirst ? lookupGoogleBooks(isbn) : lookupOpenLibrary(isbn);
+            } catch (RuntimeException fallbackFailure) {
+                throw new IllegalArgumentException("Configured ISBN metadata providers did not find this book",
+                    fallbackFailure);
+            }
+        }
+    }
+
+    private LibraryExtensionsDtos.IsbnMetadataResponse lookupGoogleBooks(String isbn) {
+        try {
+            JsonNode response = restClient.get().uri(builder -> {
+                var uri = builder.scheme("https").host("www.googleapis.com")
+                    .path("/books/v1/volumes").queryParam("q", "isbn:" + isbn);
+                if (googleBooksApiKey != null && !googleBooksApiKey.isBlank()) {
+                    uri.queryParam("key", googleBooksApiKey.trim());
+                }
+                return uri.build();
+            }).retrieve().body(JsonNode.class);
+            JsonNode items = response == null ? null : response.path("items");
+            if (items == null || !items.isArray() || items.isEmpty()) {
+                throw new IllegalArgumentException("Google Books has no metadata for this ISBN");
+            }
+            JsonNode volume = items.get(0).path("volumeInfo");
+            if (!volume.hasNonNull("title")) {
+                throw new IllegalArgumentException("Google Books returned incomplete ISBN metadata");
+            }
+            List<String> authors = new ArrayList<>();
+            JsonNode authorList = volume.path("authors");
+            if (authorList.isArray()) {
+                authorList.forEach(author -> {
+                    if (authors.size() < 3 && !author.asText().isBlank()) authors.add(author.asText());
+                });
+            }
+            return new LibraryExtensionsDtos.IsbnMetadataResponse(isbn, volume.path("title").asText(),
+                authors.isEmpty() ? null : String.join(", ", authors),
+                volume.path("publisher").asText(null), volume.path("edition").asText(null),
+                parseYear(volume.path("publishedDate").asText(null)), "Google Books");
+        } catch (RestClientResponseException ex) {
+            throw new IllegalArgumentException("Google Books metadata provider request failed", ex);
+        }
+    }
+
+    private LibraryExtensionsDtos.IsbnMetadataResponse lookupOpenLibrary(String isbn) {
+        try {
+            JsonNode book = restClient.get()
+                .uri("https://openlibrary.org/isbn/{isbn}.json", isbn)
+                .retrieve().onStatus(HttpStatusCode::isError,
+                    (request, response) -> { throw new IllegalArgumentException("Open Library ISBN was not found"); })
+                .body(JsonNode.class);
+            if (book == null || !book.hasNonNull("title")) {
+                throw new IllegalArgumentException("Open Library has no metadata for this ISBN");
+            }
+            String publisher = book.path("publishers").isArray() && !book.path("publishers").isEmpty()
+                ? book.path("publishers").get(0).asText() : null;
+            List<String> authors = new ArrayList<>();
+            JsonNode authorReferences = book.path("authors");
+            if (authorReferences.isArray()) {
+                for (JsonNode reference : authorReferences) {
+                    if (authors.size() == 3) break;
+                    String key = reference.path("key").asText("");
+                    if (!key.matches("/authors/OL[0-9]+A")) continue;
+                    try {
+                        JsonNode author = restClient.get()
+                            .uri(URI.create("https://openlibrary.org" + key + ".json"))
+                            .retrieve().body(JsonNode.class);
+                        if (author != null && author.hasNonNull("name")) authors.add(author.path("name").asText());
+                    } catch (RuntimeException ignored) {
+                        continue;
+                    }
+                }
+            }
+            return new LibraryExtensionsDtos.IsbnMetadataResponse(isbn, book.path("title").asText(),
+                authors.isEmpty() ? null : String.join(", ", authors), publisher,
+                book.path("edition_name").asText(null), parseYear(book.path("publish_date").asText(null)),
+                "Open Library");
+        } catch (RestClientResponseException ex) {
+            throw new IllegalArgumentException("Open Library metadata provider request failed", ex);
         }
     }
 

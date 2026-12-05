@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -105,7 +106,11 @@ public final class QualityDtos {
                                                   @NotBlank @Size(max = 2000) String description,
                                                   @NotNull UUID ownerStaffId,
                                                   @NotNull LocalDate dueOn,
-                                                  @NotNull QualityActionPriority priority) {}
+                                                  @NotNull QualityActionPriority priority,
+                                                  @Pattern(regexp = "FINDING|REVIEW_RECOMMENDATION|ACCREDITATION_RECOMMENDATION")
+                                                  String sourceType,
+                                                  UUID sourceReferenceId,
+                                                  @Size(max = 2000) String sourceDescription) {}
 
     public record ImprovementActionUpdateRequest(@NotBlank @Size(max = 180) String title,
                                                   @NotBlank @Size(max = 2000) String description,
@@ -114,16 +119,20 @@ public final class QualityDtos {
                                                   @NotNull QualityActionPriority priority) {}
 
     public record ActionProgressRequest(@NotNull QualityActionStatus status,
-                                        @NotBlank @Size(max = 2000) String progressNote) {}
+                                        @NotBlank @Size(max = 2000) String progressNote,
+                                        @Size(max = 1000) String evidenceReference) {}
 
     public record ActionVerificationRequest(@NotNull Boolean approved,
                                            @NotBlank @Size(max = 1200) String note) {}
 
     public record ImprovementActionResponse(UUID id, UUID reviewId, String reviewTitle,
+                                            String sourceType, UUID sourceReferenceId,
+                                            String sourceDescription,
                                             String title, String description, UUID ownerStaffId,
                                             String ownerEmployeeNumber, String ownerName,
                                             LocalDate dueOn, QualityActionPriority priority,
                                             QualityActionStatus status, String progressNote,
+                                            String evidenceReference,
                                             String verificationNote, UUID createdBy, UUID verifiedBy,
                                             Instant verifiedAt, Instant createdAt, Instant updatedAt) {}
 

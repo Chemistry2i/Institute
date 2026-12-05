@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -128,6 +129,54 @@ public class LearningExtensionsController {
     @PreAuthorize("hasAuthority('student:self:read')")
     public List<LearningExtensionsDtos.StudentIntegrationResponse> studentIntegrations() {
         return service.studentIntegrations();
+    }
+
+    @PostMapping("/student/integrations/{integrationId}/launch")
+    @PreAuthorize("hasAuthority('student:self:learning:write')")
+    public LearningExtensionsDtos.IntegrationLaunchResponse launchIntegration(
+        @PathVariable UUID integrationId) {
+        return service.launchStudentIntegration(integrationId);
+    }
+
+    @PostMapping("/webhooks/integration-launch/{institutionId}/exchange")
+    public Map<String, Object> exchangeVideoLaunchTicket(@PathVariable UUID institutionId,
+        @Valid @RequestBody LearningExtensionsDtos.VideoLaunchTicketRequest request) {
+        return service.exchangeVideoLaunchTicket(institutionId, request.ticket());
+    }
+
+    @GetMapping("/student/integrations/{integrationId}/scorm-runtime")
+    @PreAuthorize("hasAuthority('student:self:read')")
+    public LearningExtensionsDtos.ScormRuntimeResponse readScormRuntime(@PathVariable UUID integrationId,
+        @RequestHeader("X-SCORM-Session-Token") String sessionToken) {
+        return service.readScormRuntime(integrationId, sessionToken);
+    }
+
+    @PutMapping("/student/integrations/{integrationId}/scorm-runtime")
+    @PreAuthorize("hasAuthority('student:self:learning:write')")
+    public LearningExtensionsDtos.ScormRuntimeResponse commitScormRuntime(@PathVariable UUID integrationId,
+        @RequestHeader("X-SCORM-Session-Token") String sessionToken,
+        @Valid @RequestBody LearningExtensionsDtos.ScormRuntimeRequest request) {
+        return service.commitScormRuntime(integrationId, sessionToken, request);
+    }
+
+    @GetMapping("/lti/jwks")
+    public Map<String, Object> ltiJwks() {
+        return service.ltiJwks();
+    }
+
+    @GetMapping("/integrations/{integrationId}/attendance")
+    @PreAuthorize("hasAnyAuthority('learning:grade','learning:manage')")
+    public List<LearningExtensionsDtos.IntegrationAttendanceResponse> integrationAttendance(
+        @PathVariable UUID integrationId) {
+        return service.integrationAttendance(integrationId);
+    }
+
+    @PostMapping("/webhooks/integration-attendance/{institutionId}")
+    public LearningExtensionsDtos.IntegrationAttendanceResponse integrationAttendanceWebhook(
+        @PathVariable UUID institutionId,
+        @RequestHeader("X-Webhook-Signature") @Size(max = 128) String signature,
+        @Valid @RequestBody LearningExtensionsDtos.IntegrationAttendanceWebhookRequest request) {
+        return service.acceptIntegrationAttendance(institutionId, request, signature);
     }
 
     @PostMapping("/webhooks/plagiarism/{institutionId}")

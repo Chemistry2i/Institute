@@ -31,6 +31,14 @@ public class TeachingController {
     @PostMapping("/offerings") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.OfferingResponse createOffering(@Valid @RequestBody TeachingDtos.OfferingRequest request){return service.createOffering(request);}
     @GetMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.SessionResponse> sessions(@RequestParam LocalDate date){return service.sessions(date);}
     @PostMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.SessionResponse createSession(@Valid @RequestBody TeachingDtos.SessionRequest request){return service.createSession(request);}
+    @PostMapping("/timetable/solve")
+    @PreAuthorize("hasAuthority('timetabling:write')")
+    public java.util.Map<String,Object> solveTimetable(@RequestParam UUID academicPeriodId,
+                                                       @RequestParam LocalDate date,
+                                                       @RequestParam java.time.LocalTime startsAt,
+                                                       @RequestParam java.time.LocalTime endsAt) {
+        return service.solveTimetable(academicPeriodId, date, startsAt, endsAt);
+    }
     @GetMapping("/analytics/lecturer-workload") @PreAuthorize("hasAuthority('timetabling:read')")
     public List<TeachingDtos.LecturerWorkloadResponse> lecturerWorkload(@RequestParam UUID academicPeriodId){return service.lecturerWorkload(academicPeriodId);}
     @GetMapping("/analytics/room-utilization") @PreAuthorize("hasAuthority('timetabling:read')")

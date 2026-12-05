@@ -21,6 +21,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.security.SecureRandom;
 import java.util.*;
 @Service
 public class ExaminationService {
@@ -39,6 +43,10 @@ public class ExaminationService {
  private CourseUnitRepository courses;
  private CourseRegistrationRepository registrations;
  private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
+ private com.server.TIMS.examinations.repository.AwardClassificationRuleRepository classificationRules;
+ private com.server.TIMS.examinations.repository.ExternalExaminerGrantRepository externalExaminerGrants;
+ private com.server.TIMS.enterprise.repository.ExamScriptCodeRepository examScriptCodes;
+ private static final SecureRandom EXTERNAL_TOKEN_RANDOM = new SecureRandom();
  public ExaminationService(AssessmentComponentRepository components,AssessmentMarkRepository marks,CourseResultRepository results,
                            ResultCorrectionRepository corrections,CourseOfferingRepository offerings,StudentRepository students,
                            GradingScaleRepository scales,GradeBandRepository bands,AcademicPeriodRepository periods,AuditService audit){
@@ -55,6 +63,15 @@ public class ExaminationService {
         CourseRegistrationRepository registrations,
         com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules) {
   this.courses=courses;this.registrations=registrations;this.institutionalRules=institutionalRules;
+ }
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setExtendedExaminationDependencies(
+        com.server.TIMS.examinations.repository.AwardClassificationRuleRepository classificationRules,
+        com.server.TIMS.examinations.repository.ExternalExaminerGrantRepository externalExaminerGrants,
+        com.server.TIMS.enterprise.repository.ExamScriptCodeRepository examScriptCodes) {
+  this.classificationRules=classificationRules;
+  this.externalExaminerGrants=externalExaminerGrants;
+  this.examScriptCodes=examScriptCodes;
  }
  @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
   UUID institution=TenantContext.requireInstitutionId();
@@ -216,6 +233,170 @@ public class ExaminationService {
   BigDecimal semesterGpa=weightedAverage(institution,published,latestPeriodId);
   boolean pass=published.isEmpty()?false:published.stream().allMatch(ExaminationDtos.ResultResponse::passStatus);
   return new ExaminationDtos.TranscriptResponse(studentId,semesterGpa,cumulative,pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE",published);
+ }
+
+ @Transactional(readOnly=true)
+ public List<ExaminationDtos.AwardClassificationRuleResponse> awardClassificationRules(UUID programmeId) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireClassificationDependencies();
+  programmes.findByIdAndInstitutionId(programmeId,institution)
+      .orElseThrow(()->new IllegalArgumentException("Programme not found"));
+  return classificationRules.findAllByInstitutionIdAndProgrammeIdOrderByMinimumCgpaAsc(
+      institution,programmeId).stream().map(this::classificationRule).toList();
+ }
+
+ @Transactional
+ public List<ExaminationDtos.AwardClassificationRuleResponse> replaceAwardClassificationRules(
+        UUID programmeId,ExaminationDtos.AwardClassificationRulesRequest request) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireClassificationDependencies();
+  programmes.findByIdAndInstitutionId(programmeId,institution)
+      .orElseThrow(()->new IllegalArgumentException("Programme not found"));
+  List<ExaminationDtos.AwardClassificationRuleRequest> requested=request.rules();
+  Set<String> names=new HashSet<>();
+  List<ExaminationDtos.AwardClassificationRuleRequest> ordered=requested.stream()
+      .sorted(Comparator.comparing(ExaminationDtos.AwardClassificationRuleRequest::minimumCgpa)).toList();
+  ExaminationDtos.AwardClassificationRuleRequest previous=null;
+  for(var rule:ordered) {
+   String normalized=rule.classification().trim().toLowerCase(Locale.ROOT);
+   if(!names.add(normalized))throw new IllegalArgumentException("Classification names must be unique");
+   if(rule.minimumCgpa().signum()<0||
+       (rule.maximumCgpa()!=null&&rule.maximumCgpa().compareTo(rule.minimumCgpa())<=0)) {
+    throw new IllegalArgumentException("Classification GPA ranges must have a non-negative minimum and a greater maximum");
+   }
+   if(previous!=null&&(previous.maximumCgpa()==null||
+       rule.minimumCgpa().compareTo(previous.maximumCgpa())<=0)) {
+    throw new IllegalArgumentException("Classification GPA ranges must not overlap");
+   }
+   previous=rule;
+  }
+  classificationRules.deleteAllByInstitutionIdAndProgrammeId(institution,programmeId);
+  List<ExaminationDtos.AwardClassificationRuleResponse> saved=new ArrayList<>();
+  for(var rule:ordered) {
+   var row=new AwardClassificationRule(programmeId,rule.classification().trim(),
+       rule.minimumCgpa(),rule.maximumCgpa());
+   row.assignInstitutionId(institution);
+   classificationRules.save(row);
+   saved.add(classificationRule(row));
+  }
+  audit.record(actorId(),"REPLACE","AWARD_CLASSIFICATION_RULES",programmeId.toString(),
+      "Award classification ranges replaced");
+  return saved;
+ }
+
+ @Transactional(readOnly=true)
+ public ExaminationDtos.AwardClassificationResponse awardClassification(UUID studentId) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireClassificationDependencies();
+  var student=students.findByIdAndInstitutionId(studentId,institution)
+      .orElseThrow(()->new IllegalArgumentException("Student not found"));
+  List<ExaminationDtos.ResultResponse> published=results
+      .findAllByInstitutionIdAndStudentIdAndStatus(institution,studentId,ResultStatus.PUBLISHED)
+      .stream().map(this::result).toList();
+  BigDecimal cgpa=weightedAverage(institution,published,null);
+  List<AwardClassificationRule> rules=classificationRules
+      .findAllByInstitutionIdAndProgrammeIdOrderByMinimumCgpaAsc(institution,student.getProgrammeId());
+  AwardClassificationRule match=published.isEmpty()?null:rules.stream().filter(rule->cgpa.compareTo(rule.getMinimumCgpa())>=0
+      &&(rule.getMaximumCgpa()==null||cgpa.compareTo(rule.getMaximumCgpa())<=0))
+      .findFirst().orElse(null);
+  return new ExaminationDtos.AwardClassificationResponse(studentId,student.getProgrammeId(),cgpa,
+      match==null?null:match.getClassification(),!rules.isEmpty());
+ }
+
+ @Transactional
+ public ExaminationDtos.ExternalExaminerGrantIssuedResponse issueExternalExaminerGrant(
+        ExaminationDtos.ExternalExaminerGrantRequest request) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireExternalExaminerDependencies();
+  periods.findByIdAndInstitutionId(request.academicPeriodId(),institution)
+      .orElseThrow(()->new IllegalArgumentException("Academic period not found"));
+  Instant now=Instant.now();
+  if(request.expiresAt().isBefore(now.plusSeconds(900))
+      ||request.expiresAt().isAfter(now.plusSeconds(30L*24*60*60))) {
+   throw new IllegalArgumentException("External examiner access must expire between 15 minutes and 30 days");
+  }
+  byte[] tokenBytes=new byte[32];
+  EXTERNAL_TOKEN_RANDOM.nextBytes(tokenBytes);
+  String token=Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+  ExternalExaminerGrant grant=new ExternalExaminerGrant(request.academicPeriodId(),
+      request.examinerName().trim(),hashExternalToken(token),request.expiresAt(),actorId());
+  grant.assignInstitutionId(institution);
+  externalExaminerGrants.save(grant);
+  audit.record(actorId(),"ISSUE","EXTERNAL_EXAMINER_GRANT",grant.getId().toString(),
+      "Time-limited external examiner access issued for academic period "+request.academicPeriodId());
+  return new ExaminationDtos.ExternalExaminerGrantIssuedResponse(externalGrant(grant),token);
+ }
+
+ @Transactional(readOnly=true)
+ public List<ExaminationDtos.ExternalExaminerGrantResponse> externalExaminerGrants() {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireExternalExaminerDependencies();
+  return externalExaminerGrants.findAllByInstitutionIdOrderByCreatedAtDesc(institution)
+      .stream().map(this::externalGrant).toList();
+ }
+
+ @Transactional
+ public ExaminationDtos.ExternalExaminerGrantResponse revokeExternalExaminerGrant(UUID grantId) {
+  UUID institution=TenantContext.requireInstitutionId();
+  requireExternalExaminerDependencies();
+  ExternalExaminerGrant grant=externalExaminerGrants.findByIdAndInstitutionId(grantId,institution)
+      .orElseThrow(()->new IllegalArgumentException("External examiner grant not found"));
+  grant.revoke();
+  audit.record(actorId(),"REVOKE","EXTERNAL_EXAMINER_GRANT",grantId.toString(),
+      "External examiner access revoked");
+  return externalGrant(grant);
+ }
+
+ @Transactional(readOnly=true)
+ public ExaminationDtos.ExternalExaminerScriptResponse externalExaminerScripts(UUID grantId,String bearerToken) {
+  requireExternalExaminerDependencies();
+  if(bearerToken==null||bearerToken.isBlank()) {
+   throw new org.springframework.security.access.AccessDeniedException("External examiner access is invalid or expired");
+  }
+  ExternalExaminerGrant grant=externalExaminerGrants
+      .findByIdAndTokenHashAndRevokedAtIsNullAndExpiresAtAfter(grantId,hashExternalToken(bearerToken),Instant.now())
+      .orElseThrow(()->new org.springframework.security.access.AccessDeniedException(
+          "External examiner access is invalid or expired"));
+  List<ExaminationDtos.ExternalExaminerScriptRow> rows=examScriptCodes
+      .findAllByInstitutionIdAndAcademicPeriodIdOrderByCreatedAtAsc(
+          grant.getInstitutionId(),grant.getAcademicPeriodId()).stream()
+      .map(script->{
+       CourseUnit course=courses.findByIdAndInstitutionId(script.getCourseUnitId(),grant.getInstitutionId())
+           .orElse(null);
+       return course==null?null:new ExaminationDtos.ExternalExaminerScriptRow(
+           course.getCode(),course.getTitle(),script.getScriptCode(),script.getAnonymousMark(),script.getStatus());
+      }).filter(Objects::nonNull).toList();
+  return new ExaminationDtos.ExternalExaminerScriptResponse(grant.getAcademicPeriodId(),
+      grant.getExaminerName(),grant.getExpiresAt(),rows);
+ }
+
+ private String hashExternalToken(String token) {
+  try {
+   return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+       .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+  } catch(NoSuchAlgorithmException exception) {
+   throw new IllegalStateException("SHA-256 is unavailable",exception);
+  }
+ }
+
+ private void requireClassificationDependencies() {
+  if(classificationRules==null||programmes==null||courses==null)
+   throw new IllegalStateException("Award classification dependencies are unavailable");
+ }
+
+ private void requireExternalExaminerDependencies() {
+  if(externalExaminerGrants==null||examScriptCodes==null||courses==null)
+   throw new IllegalStateException("External examiner access dependencies are unavailable");
+ }
+
+ private ExaminationDtos.AwardClassificationRuleResponse classificationRule(AwardClassificationRule row) {
+  return new ExaminationDtos.AwardClassificationRuleResponse(row.getId(),row.getProgrammeId(),
+      row.getClassification(),row.getMinimumCgpa(),row.getMaximumCgpa());
+ }
+
+ private ExaminationDtos.ExternalExaminerGrantResponse externalGrant(ExternalExaminerGrant grant) {
+  return new ExaminationDtos.ExternalExaminerGrantResponse(grant.getId(),grant.getAcademicPeriodId(),
+      grant.getExaminerName(),grant.getExpiresAt(),grant.getRevokedAt(),grant.getCreatedAt());
  }
 
  private BigDecimal weightedAverage(UUID institution,List<ExaminationDtos.ResultResponse> rows,UUID periodId) {

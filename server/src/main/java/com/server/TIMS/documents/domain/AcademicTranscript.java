@@ -58,6 +58,12 @@ public class AcademicTranscript extends InstitutionScopedEntity {
     @Column(name = "issued_by", length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID issuedBy;
+    @Column(name = "sha256_hash", length = 64)
+    private String sha256Hash;
+    @Column(name = "storage_key", length = 255)
+    private String storageKey;
+    @Column(name = "signed_payload", length = 65535)
+    private String signedPayload;
 
     protected AcademicTranscript() {}
 
@@ -91,6 +97,15 @@ public class AcademicTranscript extends InstitutionScopedEntity {
     public String getRevokedReason() { return revokedReason; }
     public Instant getIssuedAt() { return issuedAt; }
     public UUID getIssuedBy() { return issuedBy; }
+    public String getSha256Hash() { return sha256Hash; }
+    public String getStorageKey() { return storageKey; }
+    public String getSignedPayload() { return signedPayload; }
+
+    public void attachIntegrity(String sha256Hash, String storageKey, String signedPayload) {
+        this.sha256Hash = sha256Hash;
+        this.storageKey = storageKey;
+        this.signedPayload = signedPayload;
+    }
 
     public void revoke(UUID actorId, String reason) {
         this.status = "REVOKED";

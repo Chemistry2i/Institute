@@ -67,6 +67,49 @@ public class TeachingService {
     @Transactional(readOnly=true)
     public List<TeachingDtos.SessionResponse> sessions(java.time.LocalDate date){UUID institution=TenantContext.requireInstitutionId();return sessions.findAllByInstitutionIdAndSessionDate(institution,date).stream().map(this::session).toList();}
     @Transactional
+    public java.util.Map<String,Object> solveTimetable(UUID academicPeriodId, java.time.LocalDate date,
+                                                       java.time.LocalTime startsAt, java.time.LocalTime endsAt) {
+        UUID institution = TenantContext.requireInstitutionId();
+        java.util.List<CourseOffering> offeringRows = offerings.findAllByInstitutionIdAndAcademicPeriodId(institution, academicPeriodId);
+        java.util.List<Room> availableRooms = rooms.findAllByInstitutionIdAndActiveTrue(institution);
+        java.util.List<TeachingSession> scheduled = sessions.findAllByInstitutionIdAndSessionDate(institution, date);
+        int created = 0;
+        java.util.List<String> conflicts = new java.util.ArrayList<>();
+        java.time.Duration duration = java.time.Duration.between(startsAt, endsAt);
+        if (duration.isNegative() || duration.isZero()) throw new IllegalArgumentException("Invalid timetable window");
+        for (CourseOffering offering : offeringRows) {
+            if (!offering.isActive()) continue;
+            boolean alreadyScheduled = scheduled.stream().anyMatch(row ->
+                row.getOfferingId().equals(offering.getId()) && row.getStatus() != TeachingSessionStatus.CANCELLED);
+            if (alreadyScheduled) continue;
+            Room room = availableRooms.stream()
+                .filter(candidate -> candidate.getCapacity() >= offering.getCapacity())
+                .filter(candidate -> scheduled.stream().filter(row ->
+                        row.getStatus() != TeachingSessionStatus.CANCELLED
+                            && row.getRoomId().equals(candidate.getId()))
+                    .noneMatch(row -> startsAt.isBefore(row.getEndsAt()) && endsAt.isAfter(row.getStartsAt())))
+                .filter(candidate -> offering.getAssignedStaffId() == null || scheduled.stream()
+                    .filter(row -> row.getStatus() != TeachingSessionStatus.CANCELLED)
+                    .noneMatch(row -> java.util.Objects.equals(row.getLecturerId(),
+                        offering.getAssignedStaffId())
+                        && startsAt.isBefore(row.getEndsAt()) && endsAt.isAfter(row.getStartsAt())))
+                .findFirst().orElse(null);
+            if (room == null) {
+                conflicts.add(offering.getId().toString());
+                continue;
+            }
+            TeachingSession solved = new TeachingSession(offering.getId(), room.getId(),
+                offering.getAssignedStaffId(), date, startsAt, endsAt, "LECTURE");
+            solved.assignInstitutionId(institution);
+            sessions.save(solved);
+            scheduled.add(solved);
+            created++;
+        }
+        audit.record(null, "SOLVE_TIMETABLE", "TIMETABLE", academicPeriodId.toString(),
+            "Clash-aware timetable solver created " + created + " sessions");
+        return java.util.Map.of("createdSessions", created, "conflictOfferingIds", conflicts);
+    }
+    @Transactional
     public TeachingDtos.SessionResponse createSession(TeachingDtos.SessionRequest request){
         UUID institution=TenantContext.requireInstitutionId();
         if(!request.endsAt().isAfter(request.startsAt()))throw new IllegalArgumentException("Session end time must be after start time");

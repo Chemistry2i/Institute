@@ -22,6 +22,8 @@ public class InstitutionalRule extends InstitutionScopedEntity {
 
     @Column(name = "retake_fee_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal retakeFeeAmount = new BigDecimal("150000.00");
+    @Column(name = "late_registration_fee_amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal lateRegistrationFeeAmount = new BigDecimal("50000.00");
 
     @Column(name = "retake_grade_policy", nullable = false, length = 30)
     private String retakeGradePolicy = "REPLACE";
@@ -38,12 +40,14 @@ public class InstitutionalRule extends InstitutionScopedEntity {
     public InstitutionalRule() {}
 
     public void update(BigDecimal minProbationGpa, int maxConsecutiveProbations, int maxCreditsPerSemester,
-                       BigDecimal retakeFeeAmount, String retakeGradePolicy, int defermentMaxSemesters,
+                       BigDecimal retakeFeeAmount, BigDecimal lateRegistrationFeeAmount,
+                       String retakeGradePolicy, int defermentMaxSemesters,
                        boolean allowSelfProfileUpdate) {
         this.minProbationGpa = minProbationGpa;
         this.maxConsecutiveProbations = maxConsecutiveProbations;
         this.maxCreditsPerSemester = maxCreditsPerSemester;
         this.retakeFeeAmount = retakeFeeAmount;
+        this.lateRegistrationFeeAmount = lateRegistrationFeeAmount;
         this.retakeGradePolicy = retakeGradePolicy;
         this.defermentMaxSemesters = defermentMaxSemesters;
         this.allowSelfProfileUpdate = allowSelfProfileUpdate;
@@ -54,6 +58,7 @@ public class InstitutionalRule extends InstitutionScopedEntity {
     public int getMaxConsecutiveProbations() { return maxConsecutiveProbations; }
     public int getMaxCreditsPerSemester() { return maxCreditsPerSemester; }
     public BigDecimal getRetakeFeeAmount() { return retakeFeeAmount; }
+    public BigDecimal getLateRegistrationFeeAmount() { return lateRegistrationFeeAmount; }
     public String getRetakeGradePolicy() { return retakeGradePolicy; }
     public int getDefermentMaxSemesters() { return defermentMaxSemesters; }
     public boolean isAllowSelfProfileUpdate() { return allowSelfProfileUpdate; }

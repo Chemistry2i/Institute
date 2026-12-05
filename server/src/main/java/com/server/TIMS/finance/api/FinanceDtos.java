@@ -13,10 +13,17 @@ public final class FinanceDtos {
     private FinanceDtos() {}
     public record FeeItemRequest(@NotBlank @Size(max=30) String code,@NotBlank @Size(max=180) String description,@NotNull @DecimalMin("0.0001") BigDecimal amount){}
     public record FeeScheduleRequest(@NotBlank @Size(max=30) String code,@NotBlank @Size(max=150) String name,
-                                     @NotNull UUID academicPeriodId,UUID programmeId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
+                                     @NotNull UUID academicPeriodId,UUID programmeId,UUID facultyId,UUID departmentId,
+                                     UUID programmeVersionId,UUID academicYearId,UUID semesterId,Integer yearOfStudy,
+                                     String studyMode,String studentCategory,UUID campusId,String admissionCategory,
+                                     @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                      @NotEmpty List<@Valid FeeItemRequest> items){}
     public record FeeItemResponse(UUID id,String code,String description,BigDecimal amount){}
-    public record FeeScheduleResponse(UUID id,String code,String name,UUID academicPeriodId,UUID programmeId,String currency,boolean active,List<FeeItemResponse> items){}
+    public record FeeScheduleResponse(UUID id,String code,String name,UUID academicPeriodId,UUID programmeId,
+                                      UUID facultyId,UUID departmentId,UUID programmeVersionId,UUID academicYearId,
+                                      UUID semesterId,Integer yearOfStudy,String studyMode,String studentCategory,
+                                      UUID campusId,String admissionCategory,String currency,boolean active,
+                                      List<FeeItemResponse> items){}
     public record CreateInvoiceRequest(@NotBlank @Size(max=40) String invoiceNumber,@NotNull UUID studentId,
                                        @NotNull UUID feeScheduleId,@NotNull LocalDate dueOn){}
     public record InvoiceLineResponse(UUID id,String description,BigDecimal quantity,BigDecimal unitAmount,BigDecimal lineAmount){}
@@ -65,7 +72,7 @@ public final class FinanceDtos {
                                               @NotEmpty List<@Valid ReconciliationLineRequest> transactions){}
     public record FxSettlementRequest(@NotNull UUID invoiceId,@NotBlank @Pattern(regexp="[A-Za-z]{3}") String sourceCurrency,
                                       @NotNull @DecimalMin("0.0001") BigDecimal sourceAmount,
-                                      @NotBlank @Size(max=100) String idempotencyKey,
+                                      @NotBlank @Size(max=97) String idempotencyKey,
                                       @NotBlank @Size(max=100) String paymentReference){}
     public record FxSettlementResponse(UUID id,UUID invoiceId,UUID paymentId,String sourceCurrency,
                                        BigDecimal sourceAmount,String targetCurrency,BigDecimal targetAmount,
@@ -79,6 +86,8 @@ public final class FinanceDtos {
         String sourceInvoiceNumber,BigDecimal amount){}
     public record BankFeedImportRequest(@NotBlank @Size(max=100) String idempotencyKey,
         @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,@NotBlank @Size(max=1000000) String csv){}
+    public record Mt940ImportRequest(@NotBlank @Size(max=100) String idempotencyKey,
+        @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,@NotBlank @Size(max=500000) String statement){}
     public record BankFeedMatchRequest(@NotNull UUID studentId,@NotNull UUID invoiceId){}
     public record ReconciliationItemResponse(String externalReference,UUID studentId,String invoiceNumber,
                                              BigDecimal amount,ReconciliationItemStatus status,UUID paymentId,String message){}

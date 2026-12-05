@@ -12,6 +12,8 @@ import com.server.TIMS.identity.domain.StaffProfile;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.governance.domain.ProgrammeAccreditation;
+import com.server.TIMS.governance.repository.ProgrammeAccreditationRepository;
 import com.server.TIMS.quality.api.QualityDtos;
 import com.server.TIMS.quality.domain.QualityActionPriority;
 import com.server.TIMS.quality.domain.QualityActionStatus;
@@ -70,6 +72,7 @@ public class QualityService {
     private final QualityProgrammeReviewRepository reviews;
     private final QualityReviewEvidenceRepository evidence;
     private final QualityImprovementActionRepository actions;
+    private final ProgrammeAccreditationRepository accreditations;
     private final CourseOfferingRepository offerings;
     private final CourseUnitRepository courseUnits;
     private final AcademicPeriodRepository periods;
@@ -84,7 +87,8 @@ public class QualityService {
     public QualityService(QualitySurveyRepository surveys, QualitySurveyQuestionRepository questions,
                           QualitySurveyResponseRepository responses, QualitySurveyAnswerRepository answers,
                           QualityProgrammeReviewRepository reviews, QualityReviewEvidenceRepository evidence,
-                          QualityImprovementActionRepository actions, CourseOfferingRepository offerings,
+                          QualityImprovementActionRepository actions,
+                          ProgrammeAccreditationRepository accreditations, CourseOfferingRepository offerings,
                           CourseUnitRepository courseUnits, AcademicPeriodRepository periods,
                           ProgrammeRepository programmes, CourseRegistrationRepository registrations,
                           StudentRepository students, CurrentStudentProvider currentStudent,
@@ -97,6 +101,7 @@ public class QualityService {
         this.reviews = reviews;
         this.evidence = evidence;
         this.actions = actions;
+        this.accreditations = accreditations;
         this.offerings = offerings;
         this.courseUnits = courseUnits;
         this.periods = periods;
@@ -481,13 +486,47 @@ public class QualityService {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
         validateStaff(request.ownerStaffId(), institutionId);
-        if (request.reviewId() != null) {
-            QualityProgrammeReview review = requireReview(request.reviewId(), institutionId);
+        String sourceType = request.sourceType() == null
+            ? request.reviewId() == null ? "FINDING" : "REVIEW_RECOMMENDATION"
+            : request.sourceType().trim().toUpperCase(java.util.Locale.ROOT);
+        UUID reviewId = request.reviewId();
+        UUID sourceReferenceId = request.sourceReferenceId();
+        String sourceDescription = clean(request.sourceDescription());
+        if ("FINDING".equals(sourceType)) {
+            if (sourceReferenceId != null) {
+                throw new IllegalArgumentException("Standalone findings cannot reference another source record");
+            }
+            if (sourceDescription.isBlank()) sourceDescription = request.description();
+            sourceDescription = cleanRequired(sourceDescription);
+        } else if ("REVIEW_RECOMMENDATION".equals(sourceType)) {
+            if (sourceReferenceId == null) sourceReferenceId = reviewId;
+            if (sourceReferenceId == null || (reviewId != null && !reviewId.equals(sourceReferenceId))) {
+                throw new IllegalArgumentException("A matching programme review is required for this recommendation");
+            }
+            QualityProgrammeReview review = requireReview(sourceReferenceId, institutionId);
             if (review.getStatus() == QualityProgrammeReviewStatus.CLOSED) {
                 throw new IllegalArgumentException("An improvement action cannot be attached to a closed review");
             }
+            reviewId = review.getId();
+            if (sourceDescription.isBlank()) {
+                sourceDescription = review.getRecommendations().isBlank()
+                    ? review.getAreasForImprovement() : review.getRecommendations();
+            }
+            sourceDescription = cleanRequired(sourceDescription);
+        } else if ("ACCREDITATION_RECOMMENDATION".equals(sourceType)) {
+            if (sourceReferenceId == null || reviewId != null) {
+                throw new IllegalArgumentException("An accreditation record is required for this recommendation");
+            }
+            ProgrammeAccreditation accreditation = accreditations
+                .findByIdAndInstitutionId(sourceReferenceId, institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Accreditation record not found"));
+            if (sourceDescription.isBlank()) sourceDescription = accreditation.getRecommendations();
+            sourceDescription = cleanRequired(sourceDescription);
+        } else {
+            throw new IllegalArgumentException("Unsupported improvement-action source type");
         }
-        QualityImprovementAction action = new QualityImprovementAction(request.reviewId(),
+        QualityImprovementAction action = new QualityImprovementAction(reviewId, sourceType,
+            sourceReferenceId, sourceDescription,
             cleanRequired(request.title()), cleanRequired(request.description()), request.ownerStaffId(),
             request.dueOn(), request.priority(), actorId);
         action.assignInstitutionId(institutionId);
@@ -519,7 +558,8 @@ public class QualityService {
         UUID actorId = actorId();
         QualityImprovementAction action = actions.findByIdAndInstitutionIdForUpdate(actionId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Improvement action not found"));
-        action.updateProgress(request.status(), cleanRequired(request.progressNote()));
+        action.updateProgress(request.status(), cleanRequired(request.progressNote()),
+            clean(request.evidenceReference()));
         audit.record(actorId, "PROGRESS_" + request.status().name(), "QUALITY_IMPROVEMENT_ACTION",
             actionId.toString(), "Quality improvement progress recorded");
         return improvementActionResponse(action, institutionId);
@@ -689,9 +729,11 @@ public class QualityService {
         String reviewTitle = action.getReviewId() == null ? null
             : requireReview(action.getReviewId(), institutionId).getTitle();
         return new QualityDtos.ImprovementActionResponse(action.getId(), action.getReviewId(), reviewTitle,
+            action.getSourceType(), action.getSourceReferenceId(), action.getSourceDescription(),
             action.getTitle(), action.getDescription(), action.getOwnerStaffId(), owner.getEmployeeNumber(),
             ownerAccount.getFirstName() + " " + ownerAccount.getLastName(), action.getDueOn(),
-            action.getPriority(), action.getStatus(), action.getProgressNote(), action.getVerificationNote(),
+            action.getPriority(), action.getStatus(), action.getProgressNote(), action.getEvidenceReference(),
+            action.getVerificationNote(),
             action.getCreatedBy(), action.getVerifiedBy(), action.getVerifiedAt(), action.getCreatedAt(),
             action.getUpdatedAt());
     }

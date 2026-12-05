@@ -1,6 +1,8 @@
 package com.server.TIMS.examinations.api;
 import com.server.TIMS.examinations.application.ExaminationService;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -27,6 +29,36 @@ public class ExaminationController {
  @PostMapping("/results/{id}/approve") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse approve(@PathVariable UUID id,@Valid @RequestBody ExaminationDtos.ApprovalDecision decision){return service.approve(id,decision);}
  @PostMapping("/results/{id}/publish") @PreAuthorize("hasAuthority('examinations:write')") public ExaminationDtos.ResultResponse publish(@PathVariable UUID id){return service.publish(id);}
  @GetMapping("/students/{id}/transcript") @PreAuthorize("hasAuthority('examinations:read')") public ExaminationDtos.TranscriptResponse transcript(@PathVariable UUID id){return service.transcript(id);}
+ @GetMapping("/students/{id}/award-classification") @PreAuthorize("hasAuthority('examinations:read')")
+ public ExaminationDtos.AwardClassificationResponse awardClassification(@PathVariable UUID id){return service.awardClassification(id);}
+ @GetMapping("/programmes/{programmeId}/award-classification-rules") @PreAuthorize("hasAuthority('examinations:read')")
+ public List<ExaminationDtos.AwardClassificationRuleResponse> awardClassificationRules(@PathVariable UUID programmeId){
+  return service.awardClassificationRules(programmeId);
+ }
+ @PutMapping("/programmes/{programmeId}/award-classification-rules") @PreAuthorize("hasAuthority('examinations:write')")
+ public List<ExaminationDtos.AwardClassificationRuleResponse> replaceAwardClassificationRules(
+  @PathVariable UUID programmeId,@Valid @RequestBody ExaminationDtos.AwardClassificationRulesRequest request){
+  return service.replaceAwardClassificationRules(programmeId,request);
+ }
+ @PostMapping("/external-examiner-grants") @PreAuthorize("hasAnyAuthority('examinations:write','governance:approve')")
+ public ResponseEntity<ExaminationDtos.ExternalExaminerGrantIssuedResponse> issueExternalExaminerGrant(
+  @Valid @RequestBody ExaminationDtos.ExternalExaminerGrantRequest request){
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.issueExternalExaminerGrant(request));
+ }
+ @GetMapping("/external-examiner-grants") @PreAuthorize("hasAnyAuthority('examinations:read','governance:read')")
+ public List<ExaminationDtos.ExternalExaminerGrantResponse> externalExaminerGrants(){return service.externalExaminerGrants();}
+ @PostMapping("/external-examiner-grants/{id}/revoke")
+ @PreAuthorize("hasAnyAuthority('examinations:write','governance:approve')")
+ public ExaminationDtos.ExternalExaminerGrantResponse revokeExternalExaminerGrant(@PathVariable UUID id){
+  return service.revokeExternalExaminerGrant(id);
+ }
+ @GetMapping("/external/{grantId}/scripts")
+ public ResponseEntity<ExaminationDtos.ExternalExaminerScriptResponse> externalExaminerScripts(
+  @PathVariable UUID grantId,@RequestHeader(name="Authorization",required=false) String authorization){
+  String token=authorization!=null&&authorization.startsWith("Bearer ")
+      ?authorization.substring(7).trim():null;
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.externalExaminerScripts(grantId,token));
+ }
  @GetMapping(value="/senate-pack", produces="text/csv")
  @PreAuthorize("hasAnyAuthority('examinations:read','examinations:approve','governance:read','reports:read')")
  public String senatePack(@RequestParam UUID academicPeriodId){return service.senateExport(academicPeriodId);}

@@ -625,7 +625,8 @@ public class GovernanceService {
                     a.getAcademicUnitId(), a.getAcademicUnitId() != null && units.containsKey(a.getAcademicUnitId())
                         ? units.get(a.getAcademicUnitId()).getName() : null,
                     a.getAccreditingBody(), a.getReferenceNumber(), a.getStatus(),
-                    a.getAccreditedOn(), a.getExpiresOn(), a.getNextReviewOn(), a.getNotes());
+                    a.getAccreditedOn(), a.getExpiresOn(), a.getNextReviewOn(), a.getNotes(),
+                    a.getRecommendations());
             })
             .toList();
     }
@@ -638,7 +639,8 @@ public class GovernanceService {
         ProgrammeAccreditation acc = new ProgrammeAccreditation(
             request.programmeId(), request.academicUnitId(), request.accreditingBody().trim(),
             request.referenceNumber(), request.status().trim().toUpperCase(),
-            request.accreditedOn(), request.expiresOn(), request.nextReviewOn(), request.notes());
+            request.accreditedOn(), request.expiresOn(), request.nextReviewOn(), request.notes(),
+            request.recommendations());
         acc.assignInstitutionId(institutionId);
         ProgrammeAccreditation saved = accreditations.save(acc);
         Programme p = programmes.findByIdAndInstitutionId(saved.getProgrammeId(), institutionId).orElse(null);
@@ -648,7 +650,8 @@ public class GovernanceService {
             saved.getAcademicUnitId(), saved.getAcademicUnitId() != null && units.containsKey(saved.getAcademicUnitId())
                 ? units.get(saved.getAcademicUnitId()).getName() : null,
             saved.getAccreditingBody(), saved.getReferenceNumber(), saved.getStatus(),
-            saved.getAccreditedOn(), saved.getExpiresOn(), saved.getNextReviewOn(), saved.getNotes());
+            saved.getAccreditedOn(), saved.getExpiresOn(), saved.getNextReviewOn(), saved.getNotes(),
+            saved.getRecommendations());
     }
 
     @Transactional(readOnly = true)

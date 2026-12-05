@@ -11,6 +11,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ResponseEntity;
+import java.nio.charset.StandardCharsets;
 
 import java.util.List;
 
@@ -21,6 +30,28 @@ public class LibraryExtensionsController {
 
     public LibraryExtensionsController(LibraryExtensionsService service) {
         this.service = service;
+    }
+
+    @PostMapping(value = "/repository/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('library:write')")
+    public LibraryExtensionsDtos.RepositoryItemResponse uploadRepositoryItem(
+        @RequestPart("metadata") @Valid LibraryExtensionsDtos.RepositoryUploadRequest metadata,
+        @RequestPart("file") MultipartFile file) {
+        return service.uploadRepositoryItem(metadata, file);
+    }
+
+    @GetMapping("/repository/{itemId}/file")
+    @PreAuthorize("hasAnyAuthority('library:read','library:write','student:self:read')")
+    public ResponseEntity<ByteArrayResource> repositoryFile(@PathVariable java.util.UUID itemId) {
+        var file = service.repositoryFile(itemId);
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.inline().filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .contentType(MediaType.APPLICATION_PDF)
+            .contentLength(file.content().length)
+            .body(new ByteArrayResource(file.content()));
     }
 
     @GetMapping(value = "/copies/{copyId}/barcode-label", produces = "image/svg+xml")
@@ -51,7 +82,7 @@ public class LibraryExtensionsController {
     }
 
     @GetMapping("/repository")
-    @PreAuthorize("hasAnyAuthority('library:read','library:write')")
+    @PreAuthorize("hasAnyAuthority('library:read','library:write','student:self:read')")
     public List<LibraryExtensionsDtos.RepositoryItemResponse> repositoryItems() {
         return service.repositoryItems();
     }

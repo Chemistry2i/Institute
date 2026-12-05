@@ -2,6 +2,7 @@ package com.server.TIMS.student.application;
 
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.documents.application.DocumentGenerationService;
+import com.server.TIMS.documents.application.QrCodeRenderingService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.institution.repository.InstitutionRepository;
@@ -10,6 +11,7 @@ import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentDigitalIdCard;
 import com.server.TIMS.student.repository.StudentDigitalIdCardRepository;
 import com.server.TIMS.student.repository.StudentRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,18 +26,29 @@ public class StudentDigitalIdCardService {
     private final UserAccountRepository users;
     private final AuditService audit;
     private final DocumentGenerationService documentGeneration;
+    private final QrCodeRenderingService qrCodeRendering;
     private final InstitutionRepository institutions;
 
+    @Autowired
     public StudentDigitalIdCardService(StudentRepository students, StudentDigitalIdCardRepository cards,
                                        UserAccountRepository users, AuditService audit,
                                        DocumentGenerationService documentGeneration,
+                                       QrCodeRenderingService qrCodeRendering,
                                        InstitutionRepository institutions) {
         this.students = students;
         this.cards = cards;
         this.users = users;
         this.audit = audit;
         this.documentGeneration = documentGeneration;
+        this.qrCodeRendering = qrCodeRendering;
         this.institutions = institutions;
+    }
+
+    public StudentDigitalIdCardService(StudentRepository students, StudentDigitalIdCardRepository cards,
+                                       UserAccountRepository users, AuditService audit,
+                                       DocumentGenerationService documentGeneration,
+                                       InstitutionRepository institutions) {
+        this(students, cards, users, audit, documentGeneration, new QrCodeRenderingService(), institutions);
     }
 
     @Transactional
@@ -76,7 +89,27 @@ public class StudentDigitalIdCardService {
                 "Valid until: " + cardResponse.validUntil(),
                 "Barcode value: " + cardResponse.barcodeValue(),
                 "QR verification payload: " + cardResponse.qrPayload()),
-            null, "Verify card at the institution's student identity service.");
+            null, "Verify card at the institution's student identity service.",
+            qrCodeRendering.qrPng(cardResponse.qrPayload(), 240),
+            qrCodeRendering.code128Png(cardResponse.barcodeValue(), 600, 120));
+    }
+
+    @Transactional(readOnly = true)
+    public StudentDigitalIdCardDtos.VerificationResponse verify(String verificationCode) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (verificationCode == null || !verificationCode.matches("[A-Fa-f0-9]{32}")) {
+            throw new IllegalArgumentException("Student ID card verification code is invalid");
+        }
+        StudentDigitalIdCard card = cards.findByInstitutionIdAndVerificationCode(
+                institutionId, verificationCode.toUpperCase(java.util.Locale.ROOT))
+            .orElseThrow(() -> new IllegalArgumentException("Student ID card verification code is invalid"));
+        LocalDate today = LocalDate.now();
+        String status = card.getStatus();
+        if ("ACTIVE".equals(status) && today.isAfter(card.getValidUntil())) status = "EXPIRED";
+        else if ("ACTIVE".equals(status) && today.isBefore(card.getValidFrom())) status = "NOT_YET_VALID";
+        boolean valid = "ACTIVE".equals(status);
+        return new StudentDigitalIdCardDtos.VerificationResponse(
+            valid, valid ? "VALID" : status, valid ? card.getValidUntil() : null);
     }
 
     private StudentDigitalIdCard issue(Student student, UUID institutionId, UUID replaces) {
@@ -90,7 +123,8 @@ public class StudentDigitalIdCardService {
 
     private StudentDigitalIdCardDtos.Response response(StudentDigitalIdCard card, Student student) {
         return new StudentDigitalIdCardDtos.Response(card.getId(), card.getCardNumber(),
-            card.getVerificationCode(), card.getVerificationCode(), card.getVersionNumber(), card.getStatus(),
+            card.getVerificationCode(), "TIMS:STUDENT-ID:" + card.getVerificationCode(),
+            card.getVersionNumber(), card.getStatus(),
             card.getValidFrom(), card.getValidUntil(), student.getId(), student.getStudentNumber(),
             student.getFirstName(), student.getLastName(), student.getProgrammeId(), card.getIssuedAt(),
             card.getReplacementOf());

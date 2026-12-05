@@ -20,6 +20,7 @@ import com.server.TIMS.admissions.repository.AdmissionFeePaymentRepository;
 import com.server.TIMS.admissions.repository.AdmissionIntakeRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.documents.application.DocumentStorageService;
+import com.server.TIMS.documents.application.QrCodeRenderingService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
@@ -54,6 +55,13 @@ import java.util.UUID;
 
 @Service
 public class AdmissionsService {
+    private com.server.TIMS.finance.application.FinanceService financeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFinanceService(com.server.TIMS.finance.application.FinanceService financeService) {
+        this.financeService = financeService;
+    }
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final List<String> REQUIRED_DOCUMENTS = List.of("Identity document", "Academic certificate", "Academic transcript");
     private final AdmissionApplicationRepository applications;
@@ -73,6 +81,7 @@ public class AdmissionsService {
     private final DocumentTemplateRepository documentTemplates;
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
     private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
+    private QrCodeRenderingService qrCodeRendering;
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdmissionsService(AdmissionApplicationRepository applications, AdmissionDocumentRepository documents,
@@ -113,6 +122,11 @@ public class AdmissionsService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine) {
         this.approvalEngine = approvalEngine;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQrCodeRendering(QrCodeRenderingService qrCodeRendering) {
+        this.qrCodeRendering = qrCodeRendering;
     }
 
     @Transactional(readOnly = true)
@@ -505,6 +519,23 @@ public class AdmissionsService {
         return toResponse(application);
     }
 
+    @Transactional(readOnly = true)
+    public AdmissionsDtos.AdmissionLetterVerificationResponse verifyAdmissionLetter(String verificationCode) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (verificationCode == null || !verificationCode.matches("[A-Fa-f0-9]{32}")) {
+            throw new IllegalArgumentException("Admission-letter verification code is invalid");
+        }
+        AdmissionApplication application = applications
+            .findByInstitutionIdAndAdmissionLetterVerificationCode(
+                institutionId, verificationCode.toUpperCase(java.util.Locale.ROOT))
+            .orElseThrow(() -> new IllegalArgumentException("Admission-letter verification code is invalid"));
+        String programmeName = application.getOfferedChoice() == null
+            ? null : application.getOfferedChoice().getProgramme().getName();
+        return new AdmissionsDtos.AdmissionLetterVerificationResponse(
+            true, application.getStage().name(), application.getIntake(), programmeName,
+            application.getOfferExpiresOn(), application.isOfferConditional());
+    }
+
     @Transactional
     public AdmissionsDtos.ApplicationResponse convertConditionalOffer(UUID id, String evidenceNote, String actorEmail) {
         AdmissionApplication application = findApplication(id);
@@ -666,6 +697,9 @@ public class AdmissionsService {
             address, kinName, application.getKinRelationship(), application.getKinPhone(), application.getKinEmail());
         student.assignInstitutionId(institutionId);
         students.save(student);
+        if (financeService != null) {
+            financeService.billAdmissionAcceptance(student.getId());
+        }
         UUID actorUserId = actorId(actorEmail);
         if (actorUserId == null) throw new IllegalStateException("Authenticated matriculation actor could not be resolved");
         StudentStatusHistory initialStatus = new StudentStatusHistory(student.getId(), null, StudentStatus.ACTIVE,
@@ -809,6 +843,7 @@ public class AdmissionsService {
     private void attachAdmissionLetter(AdmissionApplication application) {
         if (!documentStorage.isCloudinaryConfigured() || application.getOfferedChoice() == null) return;
         String verificationCode = UUID.randomUUID().toString().replace("-", "").toUpperCase();
+        application.setAdmissionLetterVerificationCode(verificationCode);
         String programmeName = application.getOfferedChoice().getProgramme().getName();
         List<String> lines = new java.util.ArrayList<>(List.of(
             "Dear " + application.getFirstName() + " " + application.getLastName() + ",",
@@ -821,6 +856,7 @@ public class AdmissionsService {
             lines.add("Conditions: " + application.getOfferConditions());
         }
         lines.add("Verification code: " + verificationCode);
+        byte[] verificationQr = qrCodeRendering == null ? null : qrCodeRendering.qrPng(verificationCode, 240);
         UUID institutionId = TenantContext.requireInstitutionId();
         DocumentTemplate template = documentTemplates
             .findFirstByInstitutionIdAndTemplateKeyAndStatusOrderByVersionDesc(
@@ -836,12 +872,12 @@ public class AdmissionsService {
                 "intake", application.getIntake(),
                 "offerExpiresOn", String.valueOf(application.getOfferExpiresOn()),
                 "conditions", application.getOfferConditions() == null ? "" : application.getOfferConditions(),
-                "verificationCode", verificationCode));
+                "verificationCode", verificationCode), verificationQr);
         } else {
             lines.add("Verify this letter using code " + verificationCode);
             pdf = documentGeneration.renderPlainInstitutionalPdf("Institution", null, "Admissions Office",
                 "Admission Offer Letter", application.getReference(), lines, "Registrar",
-                "Verify this letter using code " + verificationCode);
+                "Verify this letter using code " + verificationCode, verificationQr, null);
         }
         DocumentStorageService.StoredDocument stored = documentStorage.storePdf(
             application.getReference() + "-admission-letter.pdf", pdf);

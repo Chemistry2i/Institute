@@ -248,13 +248,15 @@ public final class GovernanceDtos {
         LocalDate accreditedOn,
         LocalDate expiresOn,
         LocalDate nextReviewOn,
-        @Size(max = 1000) String notes
+        @Size(max = 1000) String notes,
+        @Size(max = 2000) String recommendations
     ) {}
 
     public record ProgrammeAccreditationResponse(
         UUID id, UUID programmeId, String programmeLabel, UUID academicUnitId, String unitName,
         String accreditingBody, String referenceNumber, String status,
-        LocalDate accreditedOn, LocalDate expiresOn, LocalDate nextReviewOn, String notes
+        LocalDate accreditedOn, LocalDate expiresOn, LocalDate nextReviewOn, String notes,
+        String recommendations
     ) {}
 
     public record StaffDevelopmentRequest(

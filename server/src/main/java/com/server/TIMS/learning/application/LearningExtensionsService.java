@@ -25,16 +25,24 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import io.jsonwebtoken.Jwts;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +51,8 @@ import java.util.UUID;
 
 @Service
 public class LearningExtensionsService {
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final CourseOfferingRepository offerings;
@@ -54,6 +64,21 @@ public class LearningExtensionsService {
 
     @Value("${tims.learning.plagiarism.webhook-secret:}")
     private String plagiarismWebhookSecret;
+
+    @Value("${tims.learning.integration.webhook-secret:}")
+    private String integrationWebhookSecret;
+
+    @Value("${tims.learning.lti.platform-issuer:}")
+    private String ltiPlatformIssuer;
+
+    @Value("${tims.learning.lti.signing-key:}")
+    private String ltiSigningKeyEncoded;
+
+    @Value("${tims.learning.lti.key-id:}")
+    private String ltiKeyId;
+
+    @Value("${tims.learning.scorm.session-minutes:120}")
+    private int scormSessionMinutes;
 
     public LearningExtensionsService(JdbcTemplate jdbc, ObjectMapper objectMapper,
                                      CourseOfferingRepository offerings,
@@ -69,6 +94,34 @@ public class LearningExtensionsService {
         this.components = components;
         this.marks = marks;
         this.audit = audit;
+    }
+
+    @Transactional
+    public Map<String, Object> exchangeVideoLaunchTicket(UUID tenant, String ticket) {
+        if (ticket == null || ticket.length() < 32 || ticket.length() > 128) {
+            throw new AccessDeniedException("Invalid or expired video launch ticket");
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select integration_id, student_id, expires_at
+            from learning_integration_launch_tickets
+            where institution_id = ? and token_hash = ? and consumed_at is null
+              and expires_at > current_timestamp
+            for update
+            """, id(tenant), sha256(ticket));
+        if (rows.isEmpty()) throw new AccessDeniedException("Invalid or expired video launch ticket");
+        Map<String, Object> row = rows.getFirst();
+        UUID integrationId = uuid(row.get("integration_id"));
+        UUID studentId = uuid(row.get("student_id"));
+        int consumed = jdbc.update("""
+            update learning_integration_launch_tickets set consumed_at = current_timestamp
+            where institution_id = ? and token_hash = ? and consumed_at is null
+              and expires_at > current_timestamp
+            """, id(tenant), sha256(ticket));
+        if (consumed != 1) throw new AccessDeniedException("Video launch ticket has already been consumed");
+        UUID offeringId = integrationOfferingForType(tenant, integrationId, "VIDEO");
+        requireRegistered(studentId, offeringId, tenant);
+        return Map.of("integrationId", integrationId, "studentId", studentId,
+            "offeringId", offeringId, "expiresAt", instant(row.get("expires_at")));
     }
 
     @Transactional
@@ -629,14 +682,305 @@ public class LearningExtensionsService {
         args.add(id(tenant));
         args.addAll(offeringIds.stream().map(LearningExtensionsService::id).toList());
         return jdbc.query("""
-            select id, offering_id, integration_type, title, launch_url
+            select id, offering_id, integration_type, title
             from learning_course_integrations
             where institution_id = ? and offering_id in (%s) and enabled = true
             order by created_at desc
             """.formatted(placeholders), (rs, rowNum) -> new LearningExtensionsDtos.StudentIntegrationResponse(
             UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("offering_id")),
-            rs.getString("integration_type"), rs.getString("title"), rs.getString("launch_url")),
+            rs.getString("integration_type"), rs.getString("title"), null,
+            "/learning/student/integrations/" + rs.getString("id") + "/launch", "POST"),
             args.toArray());
+    }
+
+    @Transactional
+    public LearningExtensionsDtos.IntegrationLaunchResponse launchStudentIntegration(UUID integrationId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        Student student = currentStudent.currentStudent();
+        Map<String, Object> integration = jdbc.queryForMap("""
+            select offering_id, integration_type, title, launch_url, configuration_json
+            from learning_course_integrations
+            where id = ? and institution_id = ? and enabled = true
+            """, id(integrationId), id(tenant));
+        UUID offeringId = uuid(integration.get("offering_id"));
+        requireRegistered(student.getId(), offeringId, tenant);
+        String type = String.valueOf(integration.get("integration_type")).toUpperCase(Locale.ROOT);
+        String launchUrl = String.valueOf(integration.get("launch_url"));
+        com.fasterxml.jackson.databind.JsonNode config;
+        try {
+            config = objectMapper.readTree(String.valueOf(integration.get("configuration_json")));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Stored integration configuration is invalid", e);
+        }
+        Instant now = Instant.now();
+        Instant expires = now.plus(Duration.ofMinutes(5));
+        if ("SCORM".equals(type)) {
+            String sessionToken = newLaunchToken();
+            int sessionMinutes = Math.max(5, Math.min(480, scormSessionMinutes));
+            expires = now.plus(Duration.ofMinutes(sessionMinutes));
+            jdbc.update("""
+                insert into learning_scorm_sessions
+                  (id, institution_id, integration_id, student_id, token_hash, expires_at)
+                values (?, ?, ?, ?, ?, ?)
+                """, id(UUID.randomUUID()), id(tenant), id(integrationId), id(student.getId()),
+                sha256(sessionToken), expires);
+            return new LearningExtensionsDtos.IntegrationLaunchResponse(integrationId, type, launchUrl,
+                "SCORM_API", Map.of(), sessionToken,
+                "/learning/student/integrations/" + integrationId + "/scorm-runtime", expires);
+        }
+        if ("LTI".equals(type)) {
+            String clientId = config.path("clientId").asText("").trim();
+            String deploymentId = config.path("deploymentId").asText("").trim();
+            String targetLinkUri = config.path("targetLinkUri").asText(launchUrl).trim();
+            if (clientId.isBlank() || deploymentId.isBlank() || !targetLinkUri.startsWith("https://")) {
+                throw new IllegalStateException("LTI integrations require HTTPS targetLinkUri, clientId, and deploymentId configuration");
+            }
+            String token = createLtiLaunchToken(integrationId, offeringId, student, clientId,
+                deploymentId, targetLinkUri, now, expires);
+            return new LearningExtensionsDtos.IntegrationLaunchResponse(integrationId, type, launchUrl,
+                "POST", Map.of("id_token", token, "state", newLaunchToken()), null, null, expires);
+        }
+        if ("VIDEO".equals(type)) {
+            String ticket = newLaunchToken();
+            jdbc.update("""
+                insert into learning_integration_launch_tickets
+                  (id, institution_id, integration_id, student_id, token_hash, expires_at)
+                values (?, ?, ?, ?, ?, ?)
+                """, id(UUID.randomUUID()), id(tenant), id(integrationId), id(student.getId()),
+                sha256(ticket), expires);
+            String signedUrl = UriComponentsBuilder.fromUriString(launchUrl)
+                .queryParam("tims_launch", ticket).build().encode().toUriString();
+            return new LearningExtensionsDtos.IntegrationLaunchResponse(integrationId, type, signedUrl,
+                "GET", Map.of(), null,
+                "/learning/webhooks/integration-launch/" + tenant + "/exchange", expires);
+        }
+        throw new IllegalArgumentException("Unsupported course integration type");
+    }
+
+    @Transactional(readOnly = true)
+    public LearningExtensionsDtos.ScormRuntimeResponse readScormRuntime(UUID integrationId, String token) {
+        return scormRuntime(integrationId, token, null, false);
+    }
+
+    @Transactional
+    public LearningExtensionsDtos.ScormRuntimeResponse commitScormRuntime(UUID integrationId, String token,
+        LearningExtensionsDtos.ScormRuntimeRequest request) {
+        if (request.lessonStatus() == null && request.score() == null
+            && request.suspendData() == null && request.totalTime() == null) {
+            throw new IllegalArgumentException("At least one SCORM runtime field must be provided");
+        }
+        return scormRuntime(integrationId, token, request, true);
+    }
+
+    public Map<String, Object> ltiJwks() {
+        RSAPrivateCrtKey privateKey = ltiPrivateKey();
+        String modulus = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(unsignedBytes(privateKey.getModulus().toByteArray()));
+        String exponent = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(unsignedBytes(privateKey.getPublicExponent().toByteArray()));
+        return Map.of("keys", List.of(Map.of("kty", "RSA", "use", "sig", "alg", "RS256",
+            "kid", configuredLtiKeyId(), "n", modulus, "e", exponent)));
+    }
+
+    private LearningExtensionsDtos.ScormRuntimeResponse scormRuntime(UUID integrationId, String token,
+        LearningExtensionsDtos.ScormRuntimeRequest update, boolean commit) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        Student student = currentStudent.currentStudent();
+        if (token == null || token.length() < 32 || token.length() > 128) {
+            throw new AccessDeniedException("Invalid or expired SCORM session token");
+        }
+        String sql = """
+            select lesson_status, score, suspend_data, total_time, started_at, expires_at
+            from learning_scorm_sessions
+            where institution_id = ? and integration_id = ? and student_id = ? and token_hash = ?
+              and expires_at > current_timestamp
+            """ + (commit ? " for update" : "");
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, id(tenant), id(integrationId),
+            id(student.getId()), sha256(token));
+        if (rows.isEmpty()) throw new AccessDeniedException("Invalid or expired SCORM session token");
+        requireRegistered(student.getId(), integrationOffering(tenant, integrationId), tenant);
+        if (commit) {
+            jdbc.update("""
+                update learning_scorm_sessions
+                set lesson_status = coalesce(?, lesson_status),
+                    score = coalesce(?, score),
+                    suspend_data = coalesce(?, suspend_data),
+                    total_time = coalesce(?, total_time),
+                    last_accessed_at = current_timestamp
+                where institution_id = ? and integration_id = ? and student_id = ?
+                  and token_hash = ? and expires_at > current_timestamp
+                """, update.lessonStatus(), update.score(), update.suspendData(), update.totalTime(),
+                id(tenant), id(integrationId), id(student.getId()), sha256(token));
+            rows = jdbc.queryForList(sql, id(tenant), id(integrationId), id(student.getId()), sha256(token));
+        }
+        Map<String, Object> row = rows.getFirst();
+        return new LearningExtensionsDtos.ScormRuntimeResponse(integrationId,
+            String.valueOf(row.get("lesson_status")), (BigDecimal) row.get("score"),
+            row.get("suspend_data") == null ? null : String.valueOf(row.get("suspend_data")),
+            String.valueOf(row.get("total_time")), instant(row.get("started_at")),
+            instant(row.get("expires_at")));
+    }
+
+    private UUID integrationOffering(UUID tenant, UUID integrationId) {
+        return integrationOfferingForType(tenant, integrationId, "SCORM");
+    }
+
+    private UUID integrationOfferingForType(UUID tenant, UUID integrationId, String integrationType) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select offering_id from learning_course_integrations
+            where id = ? and institution_id = ? and enabled = true and integration_type = ?
+            """, id(integrationId), id(tenant), integrationType);
+        if (rows.isEmpty()) throw new IllegalArgumentException("Enabled " + integrationType + " integration not found");
+        return uuid(rows.getFirst().get("offering_id"));
+    }
+
+    private String createLtiLaunchToken(UUID integrationId, UUID offeringId, Student student,
+        String clientId, String deploymentId, String targetLinkUri, Instant issuedAt, Instant expiresAt) {
+        if (ltiPlatformIssuer == null || !ltiPlatformIssuer.trim().startsWith("https://")) {
+            throw new IllegalStateException("LTI platform issuer must be configured as an HTTPS URL");
+        }
+        Map<String, Object> resourceLink = Map.of("id", id(integrationId));
+        Map<String, Object> context = Map.of("id", id(offeringId), "label", id(offeringId),
+            "title", "Course offering " + id(offeringId));
+        return Jwts.builder()
+            .issuer(ltiPlatformIssuer.trim())
+            .subject(id(student.getId()))
+            .audience().add(clientId).and()
+            .issuedAt(Date.from(issuedAt))
+            .expiration(Date.from(expiresAt))
+            .id(newLaunchToken())
+            .claim("nonce", newLaunchToken())
+            .claim("name", student.getFirstName() + " " + student.getLastName())
+            .claim("https://purl.imsglobal.org/spec/lti/claim/message_type", "LtiResourceLinkRequest")
+            .claim("https://purl.imsglobal.org/spec/lti/claim/version", "1.3.0")
+            .claim("https://purl.imsglobal.org/spec/lti/claim/deployment_id", deploymentId)
+            .claim("https://purl.imsglobal.org/spec/lti/claim/target_link_uri", targetLinkUri)
+            .claim("https://purl.imsglobal.org/spec/lti/claim/resource_link", resourceLink)
+            .claim("https://purl.imsglobal.org/spec/lti/claim/context", context)
+            .claim("https://purl.imsglobal.org/spec/lti/claim/roles",
+                List.of("http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"))
+            .header().keyId(configuredLtiKeyId()).and()
+            .signWith(ltiPrivateKey(), Jwts.SIG.RS256)
+            .compact();
+    }
+
+    private RSAPrivateCrtKey ltiPrivateKey() {
+        if (ltiSigningKeyEncoded == null || ltiSigningKeyEncoded.isBlank()) {
+            throw new IllegalStateException("LTI PKCS#8 private signing key is not configured");
+        }
+        try {
+            String key = ltiSigningKeyEncoded.replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "").replaceAll("\\s", "");
+            byte[] bytes = Base64.getDecoder().decode(key);
+            var generated = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(bytes));
+            if (!(generated instanceof RSAPrivateCrtKey rsaKey)) {
+                throw new IllegalStateException("LTI signing key must be an RSA PKCS#8 private key");
+            }
+            return rsaKey;
+        } catch (IllegalStateException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("LTI signing key is not a valid RSA PKCS#8 key", ex);
+        }
+    }
+
+    private String configuredLtiKeyId() {
+        if (ltiKeyId == null || ltiKeyId.isBlank()) {
+            throw new IllegalStateException("LTI signing key identifier is not configured");
+        }
+        return ltiKeyId.trim();
+    }
+
+    private String newLaunchToken() {
+        byte[] value = new byte[32];
+        SECURE_RANDOM.nextBytes(value);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    private String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Could not hash integration session token", ex);
+        }
+    }
+
+    private byte[] unsignedBytes(byte[] value) {
+        return value.length > 1 && value[0] == 0 ? java.util.Arrays.copyOfRange(value, 1, value.length) : value;
+    }
+
+    @Transactional
+    public LearningExtensionsDtos.IntegrationAttendanceResponse acceptIntegrationAttendance(
+        UUID tenant, LearningExtensionsDtos.IntegrationAttendanceWebhookRequest request, String signature) {
+        if (integrationWebhookSecret == null || integrationWebhookSecret.length() < 32) {
+            throw new IllegalStateException("An integration webhook secret of at least 32 characters is required");
+        }
+        String reference = request.eventReference().trim();
+        String canonical = String.join("|", id(tenant), id(request.integrationId()), id(request.studentId()),
+            reference, Integer.toString(request.attendedMinutes()));
+        byte[] expected = hmac(integrationWebhookSecret, canonical);
+        byte[] supplied;
+        try {
+            String encoded = signature == null ? "" : signature.trim();
+            if (encoded.regionMatches(true, 0, "sha256=", 0, 7)) encoded = encoded.substring(7);
+            supplied = HexFormat.of().parseHex(encoded);
+        } catch (IllegalArgumentException ex) {
+            throw new AccessDeniedException("Invalid integration attendance signature");
+        }
+        if (!MessageDigest.isEqual(expected, supplied)) {
+            throw new AccessDeniedException("Invalid integration attendance signature");
+        }
+        List<Map<String, Object>> integrations = jdbc.queryForList("""
+            select offering_id, integration_type from learning_course_integrations
+            where id = ? and institution_id = ? and enabled = true
+            """, id(request.integrationId()), id(tenant));
+        if (integrations.isEmpty()
+            || !"VIDEO".equalsIgnoreCase(String.valueOf(integrations.getFirst().get("integration_type")))) {
+            throw new IllegalArgumentException("Enabled video integration not found");
+        }
+        requireRegistered(request.studentId(), uuid(integrations.getFirst().get("offering_id")), tenant);
+        jdbc.update("""
+            insert into learning_integration_attendance
+              (id, institution_id, integration_id, student_id, event_reference, attended_minutes, received_at)
+            values (?, ?, ?, ?, ?, ?, ?)
+            on duplicate key update event_reference = values(event_reference)
+            """, id(UUID.randomUUID()), id(tenant), id(request.integrationId()), id(request.studentId()),
+            reference, request.attendedMinutes(), Instant.now());
+        Map<String, Object> saved = jdbc.queryForMap("""
+            select attended_minutes, received_at from learning_integration_attendance
+            where institution_id = ? and integration_id = ? and student_id = ? and event_reference = ?
+            """, id(tenant), id(request.integrationId()), id(request.studentId()), reference);
+        int savedMinutes = ((Number) saved.get("attended_minutes")).intValue();
+        if (savedMinutes != request.attendedMinutes()) {
+            throw new IllegalArgumentException("Attendance event reference was already used with a different duration");
+        }
+        Instant receivedAt = instant(saved.get("received_at"));
+        audit.recordForInstitution(tenant, null, "VIDEO_ATTENDANCE_WEBHOOK", "LEARNING_INTEGRATION",
+            request.integrationId().toString(), "Signed attendance event accepted");
+        return new LearningExtensionsDtos.IntegrationAttendanceResponse(request.integrationId(),
+            request.studentId(), reference, request.attendedMinutes(), receivedAt);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LearningExtensionsDtos.IntegrationAttendanceResponse> integrationAttendance(UUID integrationId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        UUID actor = actorId();
+        List<Map<String, Object>> integrations = jdbc.queryForList("""
+            select offering_id from learning_course_integrations
+            where id = ? and institution_id = ?
+            """, id(integrationId), id(tenant));
+        if (integrations.isEmpty()) throw new IllegalArgumentException("Learning integration not found");
+        editableOffering(uuid(integrations.getFirst().get("offering_id")), tenant, actor);
+        return jdbc.query("""
+            select student_id, event_reference, attended_minutes, received_at
+            from learning_integration_attendance
+            where institution_id = ? and integration_id = ?
+            order by received_at desc
+            """, (rs, rowNum) -> new LearningExtensionsDtos.IntegrationAttendanceResponse(
+                integrationId, UUID.fromString(rs.getString("student_id")), rs.getString("event_reference"),
+                rs.getInt("attended_minutes"), rs.getTimestamp("received_at").toInstant()),
+            id(tenant), id(integrationId));
     }
 
     @Transactional

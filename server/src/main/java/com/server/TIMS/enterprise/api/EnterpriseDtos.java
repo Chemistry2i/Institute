@@ -1,9 +1,16 @@
 package com.server.TIMS.enterprise.api;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -55,9 +62,30 @@ public final class EnterpriseDtos {
 
     public record JobApplicantResponse(UUID id, UUID jobPostingId, String fullName, String email,
                                        String phone, String qualification, Integer interviewScore,
-                                       String status, Instant createdAt) {}
+                                       java.math.BigDecimal panelScore, String panelNotes,
+                                       String panelMembersJson, String shortlistingNotes,
+                                       String status, Instant createdAt, UUID convertedStaffAccountId,
+                                       Instant convertedAt) {}
 
-    public record JobApplicantStatusRequest(@NotBlank String status, Integer interviewScore) {}
+    public record HiredCandidateConversionRequest(
+        @NotBlank @Size(max = 30) String employeeNumber,
+        @NotNull @PastOrPresent LocalDate startDate,
+        @NotEmpty @Size(max = 50) java.util.List<String> roleNames,
+        UUID primaryAcademicUnitId
+    ) {}
+
+    public record HiredCandidateConversionResponse(JobApplicantResponse applicant,
+                                                  UUID staffAccountId,
+                                                  boolean alreadyConverted) {}
+
+    public record JobApplicantStatusRequest(
+        @NotBlank @Pattern(regexp = "APPLIED|SHORTLISTED|INTERVIEW|OFFERED|HIRED|REJECTED|WITHDRAWN") String status,
+        @Min(0) @Max(100) Integer interviewScore,
+        @DecimalMin("0.00") @DecimalMax("100.00") java.math.BigDecimal panelScore,
+        @Size(max=2000) String panelNotes,
+        @Size(max=65535) String panelMembersJson,
+        @Size(max=2000) String shortlistingNotes
+    ) {}
 
     public record LmsAssignmentRequest(
         @NotNull UUID courseUnitId,
@@ -74,7 +102,6 @@ public final class EnterpriseDtos {
 
     public record LmsSubmissionRequest(
         @NotNull UUID assignmentId,
-        @NotNull UUID studentId,
         @NotBlank String submissionText
     ) {}
 
@@ -87,11 +114,22 @@ public final class EnterpriseDtos {
         @NotBlank String title,
         @NotNull LocalDate ceremonyDate,
         @NotBlank String venue,
-        @NotNull BigDecimal gownFee
+        @NotNull @DecimalMin("0.00") BigDecimal gownFee
     ) {}
 
     public record ConvocationResponse(UUID id, String title, LocalDate ceremonyDate, String venue,
                                       BigDecimal gownFee, String status, Instant createdAt) {}
+
+    public record ConvocationAttendeeRequest(@NotNull UUID candidateId,
+        @Min(0) @Max(10) int guestTickets,@Size(max=12) String gownSize,
+        @NotBlank @Size(max=24) String seatNumber,@NotBlank @Size(max=80) String awardClassification) {}
+
+    public record ConvocationAttendeeResponse(UUID id,UUID eventId,UUID candidateId,String studentNumber,
+        String graduateName,int guestTickets,String gownSize,String gownStatus,String seatNumber,
+        String awardClassification,String ticketCode,Instant checkedInAt,Instant createdAt) {}
+
+    public record ConvocationCheckInRequest(@NotBlank @Size(max=36) String ticketCode) {}
+    public record ConvocationGownRequest(@NotNull @Pattern(regexp="ISSUED|RETURNED") String status) {}
 
     public record AlumniRequest(
         @NotNull UUID studentId,

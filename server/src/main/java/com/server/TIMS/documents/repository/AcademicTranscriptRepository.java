@@ -12,5 +12,7 @@ public interface AcademicTranscriptRepository extends JpaRepository<AcademicTran
     List<AcademicTranscript> findAllByInstitutionIdAndTranscriptType(UUID institutionId, String transcriptType);
     List<AcademicTranscript> findAllByInstitutionIdAndStatus(UUID institutionId, String status);
     Optional<AcademicTranscript> findByInstitutionIdAndVerificationCode(UUID institutionId, String verificationCode);
+    Optional<AcademicTranscript> findByVerificationCode(String verificationCode);
     Optional<AcademicTranscript> findByInstitutionIdAndDocumentNumber(UUID institutionId, String documentNumber);
+    Optional<AcademicTranscript> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

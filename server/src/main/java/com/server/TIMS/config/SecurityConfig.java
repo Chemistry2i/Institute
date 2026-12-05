@@ -44,10 +44,15 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> {
                 auth.requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
                         "/auth/forgot-password", "/auth/reset-password", "/auth/activate").permitAll()
-                    .requestMatchers("/actuator/health", "/admissions/catalog/**", "/admissions/portal/**").permitAll()
+                    .requestMatchers("/actuator/health", "/admissions/catalog/**", "/admissions/portal/**",
+                        "/students/id-cards/verify/**", "/documents/verify/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/learning/lti/jwks").permitAll()
+                    .requestMatchers("/examinations/external/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/notifications/providers/africastalking/delivery-report").permitAll()
                     .requestMatchers(HttpMethod.POST, "/finance/payment-provider-webhooks/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/learning/webhooks/plagiarism/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/learning/webhooks/integration-attendance/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/learning/webhooks/integration-launch/**").permitAll()
                     .requestMatchers("/internship/supervisor/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll();
                 if (exposeOpenApi) {

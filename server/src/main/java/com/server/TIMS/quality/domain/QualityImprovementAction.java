@@ -20,6 +20,16 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID reviewId;
 
+    @Column(name = "source_type", nullable = false, length = 40)
+    private String sourceType = "FINDING";
+
+    @Column(name = "source_reference_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID sourceReferenceId;
+
+    @Column(name = "source_description", nullable = false, length = 2000)
+    private String sourceDescription = "";
+
     @Column(nullable = false, length = 180)
     private String title;
 
@@ -44,6 +54,9 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
     @Column(name = "progress_note", nullable = false, length = 2000)
     private String progressNote = "";
 
+    @Column(name = "evidence_reference", nullable = false, length = 1000)
+    private String evidenceReference = "";
+
     @Column(name = "verification_note", nullable = false, length = 1200)
     private String verificationNote = "";
 
@@ -66,10 +79,14 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
 
     protected QualityImprovementAction() {}
 
-    public QualityImprovementAction(UUID reviewId, String title, String description,
+    public QualityImprovementAction(UUID reviewId, String sourceType, UUID sourceReferenceId,
+                                    String sourceDescription, String title, String description,
                                     UUID ownerStaffId, LocalDate dueOn,
                                     QualityActionPriority priority, UUID createdBy) {
         this.reviewId = reviewId;
+        this.sourceType = sourceType;
+        this.sourceReferenceId = sourceReferenceId;
+        this.sourceDescription = sourceDescription;
         this.title = title;
         this.description = description;
         this.ownerStaffId = ownerStaffId;
@@ -79,6 +96,9 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
     }
 
     public UUID getReviewId() { return reviewId; }
+    public String getSourceType() { return sourceType; }
+    public UUID getSourceReferenceId() { return sourceReferenceId; }
+    public String getSourceDescription() { return sourceDescription; }
     public String getTitle() { return title; }
     public String getDescription() { return description; }
     public UUID getOwnerStaffId() { return ownerStaffId; }
@@ -86,6 +106,7 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
     public QualityActionPriority getPriority() { return priority; }
     public QualityActionStatus getStatus() { return status; }
     public String getProgressNote() { return progressNote; }
+    public String getEvidenceReference() { return evidenceReference; }
     public String getVerificationNote() { return verificationNote; }
     public UUID getCreatedBy() { return createdBy; }
     public UUID getVerifiedBy() { return verifiedBy; }
@@ -107,6 +128,10 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
     }
 
     public void updateProgress(QualityActionStatus status, String progressNote) {
+        updateProgress(status, progressNote, "");
+    }
+
+    public void updateProgress(QualityActionStatus status, String progressNote, String evidenceReference) {
         if (this.status == QualityActionStatus.VERIFIED || this.status == QualityActionStatus.CANCELLED) {
             throw new IllegalArgumentException("Verified or cancelled actions cannot be updated");
         }
@@ -115,6 +140,7 @@ public class QualityImprovementAction extends InstitutionScopedEntity {
         }
         this.status = status;
         this.progressNote = progressNote;
+        this.evidenceReference = evidenceReference == null ? "" : evidenceReference;
         this.updatedAt = Instant.now();
     }
 

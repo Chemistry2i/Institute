@@ -1,5 +1,6 @@
 package com.server.TIMS.examinations.api;
 import com.server.TIMS.examinations.domain.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -23,6 +24,29 @@ public final class ExaminationDtos {
                                      CorrectionStatus status,UUID reviewedBy,java.time.LocalDateTime reviewedAt,String reviewNote){}
     public record CorrectionDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
     public record TranscriptResponse(UUID studentId,BigDecimal gpa,BigDecimal cgpa,String progression,List<ResultResponse> publishedResults){}
+    public record AwardClassificationRuleRequest(
+        @NotBlank @Size(max=80) String classification,
+        @NotNull @DecimalMin("0.000") @Digits(integer=7,fraction=3) BigDecimal minimumCgpa,
+        @DecimalMin("0.000") @Digits(integer=7,fraction=3) BigDecimal maximumCgpa) {}
+    public record AwardClassificationRulesRequest(
+        @NotEmpty List<@Valid AwardClassificationRuleRequest> rules) {}
+    public record AwardClassificationRuleResponse(
+        UUID id,UUID programmeId,String classification,BigDecimal minimumCgpa,BigDecimal maximumCgpa) {}
+    public record AwardClassificationResponse(
+        UUID studentId,UUID programmeId,BigDecimal cgpa,String classification,boolean rulesConfigured) {}
+    public record ExternalExaminerGrantRequest(
+        @NotNull UUID academicPeriodId,@NotBlank @Size(max=150) String examinerName,
+        @NotNull java.time.Instant expiresAt) {}
+    public record ExternalExaminerGrantResponse(
+        UUID id,UUID academicPeriodId,String examinerName,java.time.Instant expiresAt,
+        java.time.Instant revokedAt,java.time.Instant createdAt) {}
+    public record ExternalExaminerGrantIssuedResponse(
+        ExternalExaminerGrantResponse grant,String accessToken) {}
+    public record ExternalExaminerScriptResponse(
+        UUID academicPeriodId,String examinerName,java.time.Instant expiresAt,
+        List<ExternalExaminerScriptRow> scripts) {}
+    public record ExternalExaminerScriptRow(
+        String courseCode,String courseTitle,String scriptCode,java.math.BigDecimal anonymousMark,String status) {}
     public record ComponentStatusCount(AssessmentStatus status,long count){}
     public record MarkStatusCount(MarkStatus status,long count){}
     public record ResultStatusCount(ResultStatus status,long count){}

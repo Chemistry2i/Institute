@@ -20,6 +20,8 @@ public class FeeSchedule extends InstitutionScopedEntity {
     @Column(name = "faculty_id", length = 36) @JdbcTypeCode(SqlTypes.CHAR) private UUID facultyId;
     @Column(name = "department_id", length = 36) @JdbcTypeCode(SqlTypes.CHAR) private UUID departmentId;
     @Column(name = "programme_version_id", length = 36) @JdbcTypeCode(SqlTypes.CHAR) private UUID programmeVersionId;
+    @Column(name = "academic_year_id", length = 36) @JdbcTypeCode(SqlTypes.CHAR) private UUID academicYearId;
+    @Column(name = "semester_id", length = 36) @JdbcTypeCode(SqlTypes.CHAR) private UUID semesterId;
     @Column(name = "year_of_study") private Integer yearOfStudy;
     @Column(name = "study_mode", length = 40) private String studyMode;
     @Column(name = "student_category", length = 40) private String studentCategory;
@@ -38,6 +40,8 @@ public class FeeSchedule extends InstitutionScopedEntity {
     public UUID getFacultyId(){return facultyId;}
     public UUID getDepartmentId(){return departmentId;}
     public UUID getProgrammeVersionId(){return programmeVersionId;}
+    public UUID getAcademicYearId(){return academicYearId;}
+    public UUID getSemesterId(){return semesterId;}
     public Integer getYearOfStudy(){return yearOfStudy;}
     public String getStudyMode(){return studyMode;}
     public String getStudentCategory(){return studentCategory;}
@@ -48,6 +52,8 @@ public class FeeSchedule extends InstitutionScopedEntity {
     public void setFacultyId(UUID facultyId){this.facultyId=facultyId;}
     public void setDepartmentId(UUID departmentId){this.departmentId=departmentId;}
     public void setProgrammeVersionId(UUID programmeVersionId){this.programmeVersionId=programmeVersionId;}
+    public void setAcademicYearId(UUID academicYearId){this.academicYearId=academicYearId;}
+    public void setSemesterId(UUID semesterId){this.semesterId=semesterId;}
     public void setYearOfStudy(Integer yearOfStudy){this.yearOfStudy=yearOfStudy;}
     public void setStudyMode(String studyMode){this.studyMode=studyMode;}
     public void setStudentCategory(String studentCategory){this.studentCategory=studentCategory;}

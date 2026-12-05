@@ -21,6 +21,7 @@ public final class InstitutionalOpsDtos {
         @Min(1) int maxConsecutiveProbations,
         @Min(1) int maxCreditsPerSemester,
         @NotNull BigDecimal retakeFeeAmount,
+        @NotNull BigDecimal lateRegistrationFeeAmount,
         @NotBlank String retakeGradePolicy,
         @Min(1) int defermentMaxSemesters,
         boolean allowSelfProfileUpdate
@@ -28,7 +29,8 @@ public final class InstitutionalOpsDtos {
 
     public record InstitutionalRulesResponse(
         UUID id, BigDecimal minProbationGpa, int maxConsecutiveProbations,
-        int maxCreditsPerSemester, BigDecimal retakeFeeAmount, String retakeGradePolicy,
+        int maxCreditsPerSemester, BigDecimal retakeFeeAmount, BigDecimal lateRegistrationFeeAmount,
+        String retakeGradePolicy,
         int defermentMaxSemesters, boolean allowSelfProfileUpdate, Instant updatedAt
     ) {}
 

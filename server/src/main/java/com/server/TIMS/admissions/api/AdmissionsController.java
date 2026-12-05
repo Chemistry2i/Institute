@@ -47,6 +47,13 @@ public class AdmissionsController {
         return admissionsService.publicIntakes();
     }
 
+    @GetMapping("/portal/letter-verification/{verificationCode}")
+    public ResponseEntity<AdmissionsDtos.AdmissionLetterVerificationResponse> verifyAdmissionLetter(
+        @PathVariable String verificationCode) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(admissionsService.verifyAdmissionLetter(verificationCode));
+    }
+
     @PostMapping("/applications")
     public ResponseEntity<AdmissionsDtos.ApplicationCreatedResponse> submit(
         @Valid @RequestBody AdmissionsDtos.ApplicationSubmissionRequest request) {

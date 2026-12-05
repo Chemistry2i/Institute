@@ -18,6 +18,8 @@ import java.util.UUID;
 
 public interface AdmissionApplicationRepository extends JpaRepository<AdmissionApplication, UUID>, JpaSpecificationExecutor<AdmissionApplication> {
     Optional<AdmissionApplication> findByReferenceAndInstitutionId(String reference, UUID institutionId);
+    Optional<AdmissionApplication> findByInstitutionIdAndAdmissionLetterVerificationCode(
+        UUID institutionId, String admissionLetterVerificationCode);
     Optional<AdmissionApplication> findByIdAndInstitutionId(UUID id, UUID institutionId);
     boolean existsByInstitutionIdAndReference(UUID institutionId, String reference);
 

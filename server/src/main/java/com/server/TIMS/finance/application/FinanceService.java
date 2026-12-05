@@ -8,6 +8,8 @@ import com.server.TIMS.finance.domain.*;
 import com.server.TIMS.finance.repository.*;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.lifecycle.domain.FinancialHold;
+import com.server.TIMS.lifecycle.repository.FinancialHoldRepository;
 import com.server.TIMS.enterprise.domain.FxRate;
 import com.server.TIMS.enterprise.repository.FxRateRepository;
 import com.server.TIMS.finance.repository.SponsorshipAllocationRepository;
@@ -53,6 +55,7 @@ public class FinanceService {
     private final AuditService audit;
     private final UserAccountRepository userAccounts;
     private final StudentSponsorRelationshipRepository sponsorRelationships;
+    private final FinancialHoldRepository financialHolds;
 
     public FinanceService(FeeScheduleRepository feeSchedules, FeeScheduleItemRepository feeItems,
                           InvoiceRepository invoices, InvoiceLineRepository invoiceLines,
@@ -62,12 +65,14 @@ public class FinanceService {
                           RefundRequestRepository refunds, ReconciliationBatchRepository batches,
                           ReconciliationItemRepository reconciliationItems, StudentRepository students,
                           AcademicPeriodRepository periods, ProgrammeRepository programmes, AuditService audit,
-                          UserAccountRepository userAccounts, StudentSponsorRelationshipRepository sponsorRelationships) {
+                          UserAccountRepository userAccounts, StudentSponsorRelationshipRepository sponsorRelationships,
+                          FinancialHoldRepository financialHolds) {
         this.feeSchedules=feeSchedules; this.feeItems=feeItems; this.invoices=invoices; this.invoiceLines=invoiceLines;
         this.payments=payments; this.allocations=allocations; this.reversals=reversals; this.ledger=ledger; this.adjustments=adjustments;
         this.refunds=refunds; this.batches=batches; this.reconciliationItems=reconciliationItems; this.students=students;
         this.periods=periods; this.programmes=programmes; this.audit=audit;
         this.userAccounts=userAccounts; this.sponsorRelationships=sponsorRelationships;
+        this.financialHolds=financialHolds;
     }
 
     @Transactional
@@ -77,6 +82,16 @@ public class FinanceService {
         periods.findByIdAndInstitutionId(request.academicPeriodId(),tenant).orElseThrow(()->new IllegalArgumentException("Academic period not found"));
         if(request.programmeId()!=null)programmes.findByIdAndInstitutionId(request.programmeId(),tenant).orElseThrow(()->new IllegalArgumentException("Programme not found"));
         FeeSchedule schedule=new FeeSchedule(request.code().trim(),request.name().trim(),request.academicPeriodId(),request.programmeId(),request.currency());
+        schedule.setFacultyId(request.facultyId());
+        schedule.setDepartmentId(request.departmentId());
+        schedule.setProgrammeVersionId(request.programmeVersionId());
+        schedule.setAcademicYearId(request.academicYearId());
+        schedule.setSemesterId(request.semesterId());
+        schedule.setYearOfStudy(request.yearOfStudy());
+        schedule.setStudyMode(request.studyMode());
+        schedule.setStudentCategory(request.studentCategory());
+        schedule.setCampusId(request.campusId());
+        schedule.setAdmissionCategory(request.admissionCategory());
         schedule.assignInstitutionId(tenant);feeSchedules.save(schedule);
         for(FinanceDtos.FeeItemRequest item:request.items()){
             if(item.amount().compareTo(BigDecimal.ZERO)<=0)throw new IllegalArgumentException("Fee item amounts must be positive");
@@ -127,6 +142,45 @@ public class FinanceService {
     }
 
     @Transactional
+    public void reassessCourseChange(UUID studentId, UUID academicPeriodId, UUID courseUnitId,
+                                     boolean add, String reason) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        BigDecimal perCredit = new BigDecimal("50000");
+        for (Invoice invoice : invoices.findAllByInstitutionIdAndStudentIdAndAcademicPeriodId(
+            tenant, studentId, academicPeriodId)) {
+            if (invoice.getStatus() == InvoiceStatus.VOID) continue;
+            BigDecimal delta = add ? perCredit : perCredit.negate();
+            invoice.adjustTotal(delta);
+            invoices.save(invoice);
+            InvoiceLine line = new InvoiceLine(invoice.getId(),
+                (add ? "ADDED COURSE " : "DROPPED COURSE ") + courseUnitId,
+                BigDecimal.ONE, delta.abs(), delta.abs());
+            line.assignInstitutionId(tenant);
+            invoiceLines.save(line);
+            postLedger(studentId, invoice.getCurrency(), delta.abs(),
+                add ? LedgerEntryType.DEBIT : LedgerEntryType.CREDIT,
+                "COURSE_REGISTRATION_ADJUSTMENT", courseUnitId,
+                reason == null || reason.isBlank() ? "Course registration financial re-assessment" : reason);
+        }
+        audit.record(actorId(), "REASSESS_COURSE_CHANGE", "COURSE_REGISTRATION",
+            courseUnitId.toString(), reason == null ? "Course finance re-assessed" : reason);
+    }
+
+    @Transactional
+    public void postLateRegistrationPenalty(UUID studentId, UUID academicPeriodId,
+                                            BigDecimal amount) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (amount == null || amount.signum() <= 0) return;
+        students.findByIdAndInstitutionIdForUpdate(studentId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        String key = "LATE-REG-" + studentId + "-" + academicPeriodId;
+        if (adjustments.findByInstitutionIdAndIdempotencyKey(tenant, key).isPresent()) return;
+        postAdjustment(new FinanceDtos.AdjustmentRequest(studentId, "UGX", amount,
+            AdjustmentType.DEBIT, "Late registration penalty",
+            key));
+    }
+
+    @Transactional
     public List<FinanceDtos.InvoiceResponse> billSemesterRegistration(UUID studentId, UUID academicPeriodId) {
         UUID tenant = TenantContext.requireInstitutionId();
         var student = students.findByIdAndInstitutionIdForUpdate(studentId, tenant)
@@ -152,6 +206,7 @@ public class FinanceService {
                     throw new IllegalStateException("Automated semester invoice identity conflicts with existing data");
                 }
                 if (existing.getStatus() == InvoiceStatus.POSTED) continue;
+                captureInvoiceFunctionalValue(existing, tenant);
                 existing.post();
                 postLedger(studentId, existing.getCurrency(), existing.getTotalAmount(), LedgerEntryType.DEBIT,
                     "INVOICE", existing.getId(), "Semester fee invoice " + invoiceNumber);
@@ -172,6 +227,7 @@ public class FinanceService {
                 line.assignInstitutionId(tenant);
                 invoiceLines.save(line);
             }
+            captureInvoiceFunctionalValue(invoice, tenant);
             invoice.post();
             postLedger(studentId, invoice.getCurrency(), invoice.getTotalAmount(), LedgerEntryType.DEBIT,
                 "INVOICE", invoice.getId(), "Semester fee invoice " + invoiceNumber);
@@ -180,6 +236,25 @@ public class FinanceService {
             posted.add(invoice(invoice, tenant));
         }
         return posted;
+    }
+
+    @Transactional
+    public List<FinanceDtos.InvoiceResponse> billAdmissionAcceptance(UUID studentId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        var student = students.findByIdAndInstitutionIdForUpdate(studentId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        java.time.LocalDate today = java.time.LocalDate.now();
+        List<com.server.TIMS.academic.domain.AcademicPeriod> currentPeriods =
+            periods.findAllByInstitutionIdAndActiveTrue(tenant).stream()
+                .filter(period -> !today.isBefore(period.getStartsOn()) && !today.isAfter(period.getEndsOn()))
+                .toList();
+        if (currentPeriods.size() != 1) return List.of();
+        UUID periodId = currentPeriods.get(0).getId();
+        boolean hasApplicableSchedule = feeSchedules.findAllByInstitutionId(tenant).stream()
+            .anyMatch(schedule -> schedule.isActive() && schedule.getAcademicPeriodId().equals(periodId)
+                && (schedule.getProgrammeId() == null || schedule.getProgrammeId().equals(student.getProgrammeId())));
+        if (!hasApplicableSchedule) return List.of();
+        return billSemesterRegistration(studentId, periodId);
     }
 
     @Transactional(readOnly=true)
@@ -223,6 +298,7 @@ public class FinanceService {
         Invoice initial=invoices.findByIdAndInstitutionId(invoiceId,tenant).orElseThrow(()->new IllegalArgumentException("Invoice not found"));
         students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
         Invoice invoice=invoices.findByIdAndInstitutionIdForUpdate(invoiceId,tenant).orElseThrow(()->new IllegalArgumentException("Invoice not found"));
+        captureInvoiceFunctionalValue(invoice, tenant);
         invoice.post();
         postLedger(invoice.getStudentId(),invoice.getCurrency(),invoice.getTotalAmount(),LedgerEntryType.DEBIT,"INVOICE",invoice.getId(),"Invoice "+invoice.getInvoiceNumber());
         audit.record(actorId(),"POST","INVOICE",invoiceId.toString(),"Invoice posted to student ledger");
@@ -436,6 +512,9 @@ public class FinanceService {
         if (fxRates == null || fxSettlements == null || generalLedger == null) {
             throw new IllegalStateException("FX settlement is not configured");
         }
+        if (request.paymentReference().trim().length() > 60) {
+            throw new IllegalArgumentException("Payment reference must not exceed 60 characters");
+        }
         String idempotencyKey = request.idempotencyKey().trim();
         FxSettlement existing = fxSettlements.findByInstitutionIdAndIdempotencyKey(tenant, idempotencyKey)
             .orElse(null);
@@ -444,7 +523,9 @@ public class FinanceService {
                 || !existing.getSourceCurrency().equals(request.sourceCurrency().trim().toUpperCase(Locale.ROOT))
                 || existing.getSourceAmount().compareTo(money(request.sourceAmount())) != 0
                 || !existing.getPaymentId().equals(payments.findByInstitutionIdAndIdempotencyKey(
-                    tenant, "fx:" + idempotencyKey).map(PaymentReceipt::getId).orElse(null))) {
+                    tenant, "fx:" + idempotencyKey)
+                    .filter(payment -> payment.getPaymentReference().equals(request.paymentReference().trim()))
+                    .map(PaymentReceipt::getId).orElse(null))) {
                 throw new IllegalArgumentException("FX idempotency key was already used with different details");
             }
             return fxSettlementResponse(existing);
@@ -459,11 +540,13 @@ public class FinanceService {
         String sourceCurrency = request.sourceCurrency().trim().toUpperCase(Locale.ROOT);
         String targetCurrency = invoice.getCurrency();
         java.time.LocalDate today = java.time.LocalDate.now();
-        var period = periods.findByIdAndInstitutionId(invoice.getAcademicPeriodId(), tenant)
-            .orElseThrow(() -> new IllegalStateException("Invoice academic period is missing"));
         BigDecimal currentSourceToUgx = rateToUgx(sourceCurrency, today, tenant);
         BigDecimal currentTargetToUgx = rateToUgx(targetCurrency, today, tenant);
-        BigDecimal carryingTargetToUgx = rateToUgx(targetCurrency, period.getStartsOn(), tenant);
+        if (!"UGX".equals(invoice.getFunctionalCurrency()) || invoice.getFunctionalExchangeRate() == null) {
+            throw new IllegalArgumentException(
+                "The invoice has no recorded UGX carrying rate; FX settlement requires an invoice posted with an effective rate");
+        }
+        BigDecimal carryingTargetToUgx = invoice.getFunctionalExchangeRate();
         BigDecimal conversionRate = currentSourceToUgx.divide(currentTargetToUgx, 10, RoundingMode.HALF_UP);
         BigDecimal targetAmount = money(request.sourceAmount().multiply(conversionRate));
         if (targetAmount.signum() <= 0) throw new IllegalArgumentException("FX conversion rounds to zero");
@@ -490,6 +573,14 @@ public class FinanceService {
         return fxSettlementResponse(settlement);
     }
 
+    @Transactional(readOnly = true)
+    public List<FinanceDtos.FxSettlementResponse> fxSettlements() {
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (fxSettlements == null) return List.of();
+        return fxSettlements.findAllByInstitutionIdOrderByCreatedAtDesc(tenant).stream()
+            .map(this::fxSettlementResponse).toList();
+    }
+
     private BigDecimal rateToUgx(String currency, java.time.LocalDate effectiveDate, UUID institutionId) {
         if ("UGX".equalsIgnoreCase(currency)) return BigDecimal.ONE;
         String normalized = currency.toUpperCase(Locale.ROOT);
@@ -501,6 +592,24 @@ public class FinanceService {
                 .map(rate -> BigDecimal.ONE.divide(rate.getRate(), 10, RoundingMode.HALF_UP)))
             .orElseThrow(() -> new IllegalArgumentException(
                 "No configured FX rate is available for " + normalized + "/UGX on " + effectiveDate));
+    }
+
+    private void captureInvoiceFunctionalValue(Invoice invoice, UUID institutionId) {
+        if (invoice.getFunctionalExchangeRate() != null) return;
+        if (fxRates == null) {
+            if ("UGX".equalsIgnoreCase(invoice.getCurrency())) {
+                invoice.captureFunctionalExchangeRate("UGX", BigDecimal.ONE);
+            }
+            return;
+        }
+        try {
+            invoice.captureFunctionalExchangeRate("UGX",
+                rateToUgx(invoice.getCurrency(), java.time.LocalDate.now(), institutionId));
+        } catch (IllegalArgumentException missingRate) {
+            if ("UGX".equalsIgnoreCase(invoice.getCurrency())) {
+                invoice.captureFunctionalExchangeRate("UGX", BigDecimal.ONE);
+            }
+        }
     }
 
     private FinanceDtos.FxSettlementResponse fxSettlementResponse(FxSettlement row) {
@@ -520,8 +629,8 @@ public class FinanceService {
         var existing = sponsorInvoices.findByInstitutionIdAndSponsorshipIdAndAcademicPeriodId(
             tenant, sponsorshipId, request.academicPeriodId()).orElse(null);
         if (existing != null) return sponsorConsolidatedResponse(existing, tenant);
-        Sponsorship sponsorship = sponsorships.findById(sponsorshipId)
-            .filter(row -> row.getInstitutionId().equals(tenant) && row.isActive())
+        Sponsorship sponsorship = sponsorships.findByIdAndInstitutionId(sponsorshipId, tenant)
+            .filter(Sponsorship::isActive)
             .orElseThrow(() -> new IllegalArgumentException("Active sponsorship not found"));
         periods.findByIdAndInstitutionId(request.academicPeriodId(), tenant)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
@@ -583,8 +692,7 @@ public class FinanceService {
 
     private FinanceDtos.SponsorConsolidatedInvoiceResponse sponsorConsolidatedResponse(
         SponsorConsolidatedInvoice row, UUID tenant) {
-        Sponsorship sponsorship = sponsorships.findById(row.getSponsorshipId())
-            .filter(value -> value.getInstitutionId().equals(tenant))
+        Sponsorship sponsorship = sponsorships.findByIdAndInstitutionId(row.getSponsorshipId(), tenant)
             .orElseThrow(() -> new IllegalStateException("Sponsor record is missing"));
         List<FinanceDtos.SponsorConsolidatedInvoiceLineResponse> linesForResponse =
             sponsorInvoiceLines.findAllByInstitutionIdAndConsolidatedInvoiceId(tenant, row.getId()).stream()
@@ -787,6 +895,87 @@ public class FinanceService {
     }
 
     @Transactional
+    public FinanceDtos.ReconciliationBatchResponse importMt940(FinanceDtos.Mt940ImportRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        String statement = request.statement();
+        if (statement == null || statement.length() > 500000) {
+            throw new IllegalArgumentException("MT940 statement is empty or too large");
+        }
+        String normalizedCurrency = request.currency().trim().toUpperCase(Locale.ROOT);
+        String payloadHash = sha256Hex(normalizedCurrency + "\n" + statement);
+        ReconciliationBatch prior = batches.findByInstitutionIdAndIdempotencyKey(
+            tenant, request.idempotencyKey().trim()).orElse(null);
+        if (prior != null) {
+            if (!prior.getPayloadHash().equals(payloadHash)) {
+                throw new IllegalArgumentException("MT940 idempotency key was reused with different content");
+            }
+            return reconciliationBatch(prior, tenant);
+        }
+        ReconciliationBatch batch = new ReconciliationBatch(request.idempotencyKey().trim(),
+            payloadHash, normalizedCurrency);
+        batch.assignInstitutionId(tenant);
+        batches.save(batch);
+        int imported = 0;
+        String description = "";
+        for (String rawLine : statement.replace("\r", "").split("\\n")) {
+            String line = rawLine.trim();
+            if (line.startsWith(":86:")) {
+                description = line.substring(4).trim();
+                continue;
+            }
+            if (!line.startsWith(":61:")) continue;
+            String value = line.substring(4);
+            if (value.length() < 11) throw new IllegalArgumentException("Invalid MT940 :61: transaction line");
+            String dateText = value.substring(0, 6);
+            java.time.LocalDate date;
+            try {
+                java.time.YearMonth yearMonth = java.time.YearMonth.now().withYear(
+                    Integer.parseInt("20" + dateText.substring(0, 2)));
+                date = yearMonth.atDay(Integer.parseInt(dateText.substring(4, 6)));
+                java.time.MonthDay monthDay = java.time.MonthDay.of(
+                    Integer.parseInt(dateText.substring(2, 4)),
+                    Integer.parseInt(dateText.substring(4, 6)));
+                date = monthDay.atYear(Integer.parseInt("20" + dateText.substring(0, 2)));
+            } catch (RuntimeException exception) {
+                throw new IllegalArgumentException("Invalid MT940 transaction date");
+            }
+            int markIndex = 10;
+            char mark = value.charAt(markIndex);
+            if (mark != 'C' && mark != 'D') markIndex = 6;
+            if (markIndex >= value.length()) throw new IllegalArgumentException("Invalid MT940 debit/credit marker");
+            mark = value.charAt(markIndex);
+            if (mark != 'C' && mark != 'D') throw new IllegalArgumentException("Invalid MT940 debit/credit marker");
+            String amountPart = value.substring(markIndex + 1).split("[A-Z]{3}", 2)[0].split("[N,F]", 2)[0];
+            amountPart = amountPart.replace(",", ".");
+            BigDecimal amount;
+            try {
+                amount = money(new BigDecimal(amountPart));
+            } catch (RuntimeException exception) {
+                throw new IllegalArgumentException("Invalid MT940 transaction amount");
+            }
+            if (amount.signum() <= 0) throw new IllegalArgumentException("MT940 amounts must be positive");
+            if (mark == 'D') amount = amount.negate();
+            String reference = value.contains("//") ? value.substring(value.indexOf("//") + 2).trim() : "";
+            if (reference.length() > 60) reference = reference.substring(0, 60);
+            if (reference.isBlank()) reference = "MT940-" + tenant.toString().substring(0, 8) + "-" + (++imported);
+            if (reconciliationItems.findByInstitutionIdAndExternalReference(tenant, reference).isPresent()
+                || payments.findByInstitutionIdAndPaymentReference(tenant, reference).isPresent()) {
+                throw new IllegalArgumentException("MT940 reference has already been imported: " + reference);
+            }
+            ReconciliationItem item = new ReconciliationItem(batch.getId(), reference, null, null,
+                amount.abs(), ReconciliationItemStatus.UNMATCHED, null,
+                "Imported from MT940 " + date + (description.isBlank() ? "" : ": " + description));
+            item.assignInstitutionId(tenant);
+            reconciliationItems.save(item);
+            description = "";
+        }
+        if (imported == 0) throw new IllegalArgumentException("MT940 statement contains no :61: transactions");
+        audit.record(actorId(), "IMPORT_MT940", "RECONCILIATION_BATCH", batch.getId().toString(),
+            "Imported " + imported + " MT940 bank transactions");
+        return reconciliationBatch(batch, tenant);
+    }
+
+    @Transactional
     public FinanceDtos.ReconciliationBatchResponse matchBankFeedItem(UUID itemId,
         FinanceDtos.BankFeedMatchRequest request) {
         UUID tenant = TenantContext.requireInstitutionId();
@@ -795,8 +984,7 @@ public class FinanceService {
         if (item.getStatus() != ReconciliationItemStatus.UNMATCHED) {
             throw new IllegalArgumentException("Only unmatched bank feed items can be matched");
         }
-        ReconciliationBatch batch = batches.findById(item.getBatchId())
-            .filter(row -> row.getInstitutionId().equals(tenant))
+        ReconciliationBatch batch = batches.findByIdAndInstitutionId(item.getBatchId(), tenant)
             .orElseThrow(() -> new IllegalStateException("Bank feed batch is missing"));
         Invoice invoice = invoices.findByIdAndInstitutionIdForUpdate(request.invoiceId(), tenant)
             .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
@@ -850,7 +1038,10 @@ public class FinanceService {
                 if (current == '\r' && index + 1 < csv.length() && csv.charAt(index + 1) == '\n') index++;
                 row.add(field.toString());
                 field.setLength(0);
-                if (row.stream().anyMatch(value -> !value.isBlank())) rows.add(List.copyOf(row));
+                if (row.stream().anyMatch(value -> !value.isBlank())) {
+                    rows.add(List.copyOf(row));
+                    if (rows.size() > 2001) throw new IllegalArgumentException("Bank CSV exceeds 2000 transaction rows");
+                }
                 row.clear();
             } else {
                 field.append(current);
@@ -859,7 +1050,10 @@ public class FinanceService {
         }
         if (quoted) throw new IllegalArgumentException("Bank CSV contains an unterminated quoted field");
         row.add(field.toString());
-        if (row.stream().anyMatch(value -> !value.isBlank())) rows.add(List.copyOf(row));
+        if (row.stream().anyMatch(value -> !value.isBlank())) {
+            rows.add(List.copyOf(row));
+            if (rows.size() > 2001) throw new IllegalArgumentException("Bank CSV exceeds 2000 transaction rows");
+        }
         return rows;
     }
 
@@ -895,6 +1089,14 @@ public class FinanceService {
             "LIBRARY_FINE", fineChargeId, description);
         entry.assignInstitutionId(institutionId);
         ledger.save(entry);
+        boolean alreadyRestricted = !financialHolds
+            .findAllByInstitutionIdAndStudentIdAndActiveTrue(institutionId, studentId).isEmpty();
+        if (!alreadyRestricted) {
+            FinancialHold hold = new FinancialHold(studentId,
+                "Library fine outstanding: " + description, null);
+            hold.assignInstitutionId(institutionId);
+            financialHolds.save(hold);
+        }
         if (generalLedger != null) {
             generalLedger.post(institutionId, currency, amount, LedgerEntryType.DEBIT,
                 "LIBRARY_FINE", fineChargeId, description);
@@ -949,7 +1151,12 @@ public class FinanceService {
     private FinanceDtos.FeeScheduleResponse feeSchedule(FeeSchedule schedule,UUID tenant){
         List<FinanceDtos.FeeItemResponse> items=feeItems.findAllByInstitutionIdAndFeeScheduleId(tenant,schedule.getId()).stream()
             .map(row->new FinanceDtos.FeeItemResponse(row.getId(),row.getCode(),row.getDescription(),row.getAmount())).toList();
-        return new FinanceDtos.FeeScheduleResponse(schedule.getId(),schedule.getCode(),schedule.getName(),schedule.getAcademicPeriodId(),schedule.getProgrammeId(),schedule.getCurrency(),schedule.isActive(),items);
+        return new FinanceDtos.FeeScheduleResponse(schedule.getId(),schedule.getCode(),schedule.getName(),
+            schedule.getAcademicPeriodId(),schedule.getProgrammeId(),schedule.getFacultyId(),
+            schedule.getDepartmentId(),schedule.getProgrammeVersionId(),schedule.getAcademicYearId(),
+            schedule.getSemesterId(),schedule.getYearOfStudy(),schedule.getStudyMode(),
+            schedule.getStudentCategory(),schedule.getCampusId(),schedule.getAdmissionCategory(),
+            schedule.getCurrency(),schedule.isActive(),items);
     }
     private FinanceDtos.InvoiceResponse invoice(Invoice row,UUID tenant){
         List<FinanceDtos.InvoiceLineResponse> lines=invoiceLines.findAllByInstitutionIdAndInvoiceId(tenant,row.getId()).stream()

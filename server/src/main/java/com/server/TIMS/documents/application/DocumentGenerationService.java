@@ -50,6 +50,11 @@ public class DocumentGenerationService {
     }
 
     public byte[] renderPdfWithVariables(DocumentTemplate template, String reference, Map<String, String> variables) {
+        return renderPdfWithVariables(template, reference, variables, null);
+    }
+
+    public byte[] renderPdfWithVariables(DocumentTemplate template, String reference, Map<String, String> variables,
+                                         byte[] verificationQrPng) {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.A4, 50, 50, 50, 50);
             PdfWriter.getInstance(document, output);
@@ -109,6 +114,7 @@ public class DocumentGenerationService {
                 footer.setAlignment(Element.ALIGN_CENTER);
                 document.add(footer);
             }
+            addVerificationQr(document, verificationQrPng, small);
             document.close();
             return output.toByteArray();
         } catch (Exception exception) {
@@ -119,6 +125,14 @@ public class DocumentGenerationService {
     public byte[] renderPlainInstitutionalPdf(String institutionName, String institutionAddress,
                                               String headerText, String documentTitle, String reference,
                                               List<String> bodyLines, String signatureLabel, String footerText) {
+        return renderPlainInstitutionalPdf(institutionName, institutionAddress, headerText, documentTitle,
+            reference, bodyLines, signatureLabel, footerText, null, null);
+    }
+
+    public byte[] renderPlainInstitutionalPdf(String institutionName, String institutionAddress,
+                                              String headerText, String documentTitle, String reference,
+                                              List<String> bodyLines, String signatureLabel, String footerText,
+                                              byte[] verificationQrPng, byte[] barcodePng) {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.A4, 50, 50, 50, 50);
             PdfWriter.getInstance(document, output);
@@ -156,11 +170,30 @@ public class DocumentGenerationService {
                 footer.setAlignment(Element.ALIGN_CENTER);
                 document.add(footer);
             }
+            if (barcodePng != null) {
+                document.add(new Paragraph("Barcode", small));
+                Image barcode = Image.getInstance(barcodePng);
+                barcode.scaleToFit(260, 70);
+                barcode.setAlignment(Element.ALIGN_CENTER);
+                document.add(barcode);
+            }
+            addVerificationQr(document, verificationQrPng, small);
             document.close();
             return output.toByteArray();
         } catch (Exception exception) {
             throw new IllegalStateException("Institutional PDF could not be generated", exception);
         }
+    }
+
+    private void addVerificationQr(Document document, byte[] verificationQrPng, Font small) throws Exception {
+        if (verificationQrPng == null || verificationQrPng.length == 0) return;
+        Paragraph label = new Paragraph("Scan to verify", small);
+        label.setAlignment(Element.ALIGN_CENTER);
+        document.add(label);
+        Image qr = Image.getInstance(verificationQrPng);
+        qr.scaleToFit(90, 90);
+        qr.setAlignment(Element.ALIGN_CENTER);
+        document.add(qr);
     }
 
     private String sha256(byte[] content) {

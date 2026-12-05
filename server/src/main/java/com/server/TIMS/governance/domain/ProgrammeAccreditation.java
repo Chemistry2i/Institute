@@ -42,11 +42,15 @@ public class ProgrammeAccreditation extends InstitutionScopedEntity {
     @Column(length = 1000)
     private String notes;
 
+    @Column(nullable = false, length = 2000)
+    private String recommendations = "";
+
     protected ProgrammeAccreditation() {}
 
     public ProgrammeAccreditation(UUID programmeId, UUID academicUnitId, String accreditingBody,
                                   String referenceNumber, String status, LocalDate accreditedOn,
-                                  LocalDate expiresOn, LocalDate nextReviewOn, String notes) {
+                                  LocalDate expiresOn, LocalDate nextReviewOn, String notes,
+                                  String recommendations) {
         this.programmeId = programmeId;
         this.academicUnitId = academicUnitId;
         this.accreditingBody = accreditingBody;
@@ -56,6 +60,7 @@ public class ProgrammeAccreditation extends InstitutionScopedEntity {
         this.expiresOn = expiresOn;
         this.nextReviewOn = nextReviewOn;
         this.notes = notes;
+        this.recommendations = recommendations == null ? "" : recommendations;
     }
 
     public UUID getProgrammeId() { return programmeId; }
@@ -67,6 +72,7 @@ public class ProgrammeAccreditation extends InstitutionScopedEntity {
     public LocalDate getExpiresOn() { return expiresOn; }
     public LocalDate getNextReviewOn() { return nextReviewOn; }
     public String getNotes() { return notes; }
+    public String getRecommendations() { return recommendations; }
 
     public void updateStatus(String status, LocalDate expiresOn, LocalDate nextReviewOn, String notes) {
         this.status = status;

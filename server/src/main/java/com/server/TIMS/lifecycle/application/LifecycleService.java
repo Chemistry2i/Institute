@@ -105,6 +105,7 @@ public class LifecycleService {
     private ExaminationAttendanceRecordRepository examAttendanceRecords;
     private com.server.TIMS.lifecycle.repository.ExaminationScheduleRepository examSchedules;
     private com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses;
+    private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedDependencies(
@@ -118,7 +119,8 @@ public class LifecycleService {
             RegistrationPeriodRepository registrationPeriods,
             ExaminationAttendanceRecordRepository examAttendanceRecords,
             com.server.TIMS.lifecycle.repository.ExaminationScheduleRepository examSchedules,
-            com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses) {
+            com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses,
+            com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules) {
         this.entityManager = entityManager;
         this.feeCategories = feeCategories;
         this.feeAssessments = feeAssessments;
@@ -130,6 +132,7 @@ public class LifecycleService {
         this.examAttendanceRecords = examAttendanceRecords;
         this.examSchedules = examSchedules;
         this.permitCourses = permitCourses;
+        this.institutionalRules = institutionalRules;
     }
 
     public LifecycleService(
@@ -365,6 +368,7 @@ public class LifecycleService {
         if (existing.isPresent()) {
             if (financeService != null) {
                 financeService.billSemesterRegistration(student.getId(), request.academicPeriodId());
+                applyLateRegistrationPenalty(institutionId, student.getId(), request.academicPeriodId());
             }
             return toSemesterRegistrationResponse(existing.get(), institutionId);
         }
@@ -412,6 +416,7 @@ public class LifecycleService {
         StudentSemesterRegistration saved = semesterRegistrations.save(reg);
         if (financeService != null) {
             financeService.billSemesterRegistration(student.getId(), request.academicPeriodId());
+            applyLateRegistrationPenalty(institutionId, student.getId(), request.academicPeriodId());
         }
         audit.record(actorId(institutionId), "SEMESTER_REGISTRATION", "SEMESTER_REGISTRATION",
             saved.getId().toString(), "Confirmed semester registration " + ref);
@@ -1238,5 +1243,22 @@ public class LifecycleService {
         return new LifecycleDtos.ExamCheckInResponse(
             true, permit.getPermitNumber(), holder, sessionTitle,
             "CHECKED_IN", "Candidate verified and checked in for examination.", Instant.now());
+    }
+
+    private void applyLateRegistrationPenalty(UUID institutionId, UUID studentId, UUID academicPeriodId) {
+        if (registrationPeriods == null || institutionalRules == null || financeService == null) return;
+        java.time.LocalDate today = java.time.LocalDate.now();
+        registrationPeriods.findFirstByInstitutionIdAndAcademicPeriodIdAndActiveTrue(
+            institutionId, academicPeriodId).ifPresent(period -> {
+                if (period.getLateClosesOn() == null
+                    || !today.isAfter(period.getClosesOn())
+                    || today.isAfter(period.getLateClosesOn())) return;
+                java.math.BigDecimal amount = institutionalRules.findByInstitutionId(institutionId)
+                    .map(com.server.TIMS.institutionalops.domain.InstitutionalRule::getLateRegistrationFeeAmount)
+                    .orElse(java.math.BigDecimal.ZERO);
+                if (amount.signum() > 0) {
+                    financeService.postLateRegistrationPenalty(studentId, academicPeriodId, amount);
+                }
+            });
     }
 }

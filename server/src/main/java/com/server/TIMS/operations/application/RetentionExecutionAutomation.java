@@ -16,13 +16,16 @@ public class RetentionExecutionAutomation {
     private final RetentionApprovalRequestRepository approvals;
     private final RetentionPolicyRepository policies;
     private final AuditEventRepository auditEvents;
+    private final RetentionDataLifecycle dataLifecycle;
     private final AuditService audit;
 
     public RetentionExecutionAutomation(RetentionApprovalRequestRepository approvals,
-        RetentionPolicyRepository policies, AuditEventRepository auditEvents, AuditService audit) {
+        RetentionPolicyRepository policies, AuditEventRepository auditEvents,
+        RetentionDataLifecycle dataLifecycle, AuditService audit) {
         this.approvals = approvals;
         this.policies = policies;
         this.auditEvents = auditEvents;
+        this.dataLifecycle = dataLifecycle;
         this.audit = audit;
     }
 
@@ -36,12 +39,13 @@ public class RetentionExecutionAutomation {
             var policy = policies.findByIdAndInstitutionId(request.getPolicyId(), request.getInstitutionId())
                 .orElse(null);
             if (policy == null || !policy.isEnabled()) continue;
-            int deleted = auditEvents.deleteByInstitutionIdAndOccurredAtBefore(
-                request.getInstitutionId(), request.getCutoffAt());
-            request.markExecuted(deleted);
+            long affected = dataLifecycle.execute(request.getResourceTypeSnapshot(),
+                request.getInstitutionId(), request.getCutoffAt(), auditEvents);
+            request.markExecuted(affected);
             audit.recordForInstitution(request.getInstitutionId(), request.getDecidedBy(),
                 "RETENTION_EXECUTED", "RETENTION_APPROVAL", request.getId().toString(),
-                "Approved audit-event retention executed at " + Instant.now() + "; deleted " + deleted + " event(s).");
+                "Approved " + request.getResourceTypeSnapshot() + " retention executed at "
+                    + Instant.now() + "; affected " + affected + " record(s).");
         }
     }
 }

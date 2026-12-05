@@ -162,6 +162,8 @@ public final class AdmissionsDtos {
     public record BatchOfferRequest(@NotBlank String intake, @NotNull UUID programmeId,
         @NotNull LocalDate expiresOn, @jakarta.validation.constraints.Min(1) int maximumOffers) {}
     public record BatchOfferResponse(int offersIssued, int waitlisted, int approvalPending, List<UUID> applicationIds) {}
+    public record AdmissionLetterVerificationResponse(boolean authentic, String offerStatus,
+        String intake, String programme, LocalDate offerExpiresOn, boolean conditional) {}
     public record OfferConditionRequest(@Size(max = 500) String note) {}
     public record StageCount(AdmissionStage stage, long count) {}
     public record IntakeCount(String intake, long count) {}

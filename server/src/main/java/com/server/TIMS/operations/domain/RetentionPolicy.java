@@ -14,7 +14,7 @@ import java.util.UUID;
 @Table(name = "retention_policies")
 public class RetentionPolicy extends InstitutionScopedEntity {
     @Column(name = "resource_type", nullable = false, length = 40)
-    private String resourceType = "AUDIT_EVENTS";
+    private String resourceType;
 
     @Column(name = "retention_days", nullable = false)
     private int retentionDays;
@@ -41,7 +41,8 @@ public class RetentionPolicy extends InstitutionScopedEntity {
 
     protected RetentionPolicy() { }
 
-    public RetentionPolicy(int retentionDays, boolean enabled, String reason, UUID actorId) {
+    public RetentionPolicy(int retentionDays, boolean enabled, String reason, UUID actorId, String resourceType) {
+        this.resourceType = resourceType;
         this.retentionDays = retentionDays;
         this.enabled = enabled;
         this.reason = reason;

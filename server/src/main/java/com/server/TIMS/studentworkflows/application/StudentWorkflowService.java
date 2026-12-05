@@ -43,6 +43,12 @@ public class StudentWorkflowService {
     private final AcademicPeriodRepository periods;
     private final UserAccountRepository users;
     private final AuditService audit;
+    private com.server.TIMS.finance.application.FinanceService financeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFinanceService(com.server.TIMS.finance.application.FinanceService financeService) {
+        this.financeService = financeService;
+    }
     private AcademicProbationRecordRepository probationRecords;
     private StudentProfileChangeRequestRepository profileChangeRequests;
     private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
@@ -384,6 +390,10 @@ public class StudentWorkflowService {
                         }
                     });
             }
+        }
+        if ("APPROVED".equals(status) && financeService != null) {
+            financeService.reassessCourseChange(entity.getStudentId(), entity.getAcademicPeriodId(),
+                entity.getCourseUnitId(), "ADD".equals(entity.getActionType()), entity.getReason());
         }
         courseAddDrops.save(entity);
         audit.record(actor, "DECIDE_ADD_DROP", "COURSE_ADD_DROP", id.toString(), status);

@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReconciliationBatchRepository extends JpaRepository<ReconciliationBatch,UUID> {
+    Optional<ReconciliationBatch> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<ReconciliationBatch> findByInstitutionIdAndIdempotencyKey(UUID institutionId,String key);
     java.util.List<ReconciliationBatch> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
     long countByInstitutionId(UUID institutionId);

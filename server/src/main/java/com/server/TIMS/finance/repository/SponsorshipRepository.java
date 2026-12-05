@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface SponsorshipRepository extends JpaRepository<Sponsorship, UUID> {
+    Optional<Sponsorship> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<Sponsorship> findByInstitutionIdAndCodeIgnoreCase(UUID institutionId, String code);
     List<Sponsorship> findAllByInstitutionIdOrderByNameAsc(UUID institutionId);
     List<Sponsorship> findAllByInstitutionIdAndActiveTrue(UUID institutionId);

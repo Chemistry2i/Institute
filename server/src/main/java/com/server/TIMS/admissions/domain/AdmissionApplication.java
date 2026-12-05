@@ -144,6 +144,9 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(name = "last_offer_reminder_on")
     private LocalDate lastOfferReminderOn;
 
+    @Column(name = "admission_letter_verification_code", length = 64)
+    private String admissionLetterVerificationCode;
+
     @Column(name = "student_id", length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID studentId;
@@ -291,6 +294,11 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         updatedAt = Instant.now();
     }
 
+    public void setAdmissionLetterVerificationCode(String verificationCode) {
+        this.admissionLetterVerificationCode = verificationCode;
+        this.updatedAt = Instant.now();
+    }
+
     public void setStudentId(UUID studentId) {
         this.studentId = studentId;
         this.updatedAt = Instant.now();
@@ -337,6 +345,7 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public boolean isOfferConditional() { return offerConditional; }
     public String getOfferConditions() { return offerConditions; }
     public LocalDate getLastOfferReminderOn() { return lastOfferReminderOn; }
+    public String getAdmissionLetterVerificationCode() { return admissionLetterVerificationCode; }
     public UUID getStudentId() { return studentId; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

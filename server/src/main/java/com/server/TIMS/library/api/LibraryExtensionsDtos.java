@@ -19,6 +19,10 @@ public final class LibraryExtensionsDtos {
                                         @NotBlank @Size(max = 1000)
                                         @Pattern(regexp = "https://.+") String documentUrl,
                                         LocalDate embargoUntil, boolean published) {}
+    public record RepositoryUploadRequest(@NotBlank @Size(max = 240) String title,
+                                          @NotBlank @Size(max = 180) String author,
+                                          @Size(max = 4000) String abstractText,
+                                          LocalDate embargoUntil, boolean published) {}
     public record RepositoryItemResponse(UUID id, String title, String author, String abstractText,
                                           String documentUrl, LocalDate embargoUntil,
                                           boolean published, boolean accessible) {}

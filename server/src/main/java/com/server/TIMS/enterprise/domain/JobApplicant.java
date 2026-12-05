@@ -25,10 +25,25 @@ public class JobApplicant extends InstitutionScopedEntity {
     private String qualification;
     @Column(name = "interview_score")
     private Integer interviewScore;
+    @Column(name = "panel_score", precision = 5, scale = 2)
+    private java.math.BigDecimal panelScore;
+    @Column(name = "panel_notes", length = 2000)
+    private String panelNotes;
+    @Column(name = "panel_members_json", length = 65535)
+    private String panelMembersJson;
+    @Column(name = "shortlisting_notes", length = 2000)
+    private String shortlistingNotes;
     @Column(nullable = false, length = 30)
     private String status = "APPLIED";
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(name = "converted_staff_account_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID convertedStaffAccountId;
+
+    @Column(name = "converted_at")
+    private Instant convertedAt;
 
     protected JobApplicant() {}
 
@@ -40,9 +55,28 @@ public class JobApplicant extends InstitutionScopedEntity {
         this.qualification = qualification;
     }
 
-    public void updateStatus(String status, Integer interviewScore) {
+    public void updateStatus(String status, Integer interviewScore, java.math.BigDecimal panelScore,
+                             String panelNotes, String panelMembersJson, String shortlistingNotes) {
+        if (convertedStaffAccountId != null && !"HIRED".equals(status)) {
+            throw new IllegalArgumentException("A converted hired candidate must remain in the hired status");
+        }
         this.status = status;
         if (interviewScore != null) this.interviewScore = interviewScore;
+        if (panelScore != null) this.panelScore = panelScore;
+        if (panelNotes != null) this.panelNotes = panelNotes;
+        if (panelMembersJson != null) this.panelMembersJson = panelMembersJson;
+        if (shortlistingNotes != null) this.shortlistingNotes = shortlistingNotes;
+    }
+
+    public void markConvertedToStaff(UUID staffAccountId) {
+        if (!"HIRED".equals(status)) {
+            throw new IllegalArgumentException("Only a hired candidate can be converted to staff");
+        }
+        if (convertedStaffAccountId != null) {
+            throw new IllegalArgumentException("This hired candidate has already been converted to staff");
+        }
+        convertedStaffAccountId = java.util.Objects.requireNonNull(staffAccountId, "staffAccountId");
+        convertedAt = Instant.now();
     }
 
     public UUID getJobPostingId() { return jobPostingId; }
@@ -51,6 +85,12 @@ public class JobApplicant extends InstitutionScopedEntity {
     public String getPhone() { return phone; }
     public String getQualification() { return qualification; }
     public Integer getInterviewScore() { return interviewScore; }
+    public java.math.BigDecimal getPanelScore() { return panelScore; }
+    public String getPanelNotes() { return panelNotes; }
+    public String getPanelMembersJson() { return panelMembersJson; }
+    public String getShortlistingNotes() { return shortlistingNotes; }
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public UUID getConvertedStaffAccountId() { return convertedStaffAccountId; }
+    public Instant getConvertedAt() { return convertedAt; }
 }

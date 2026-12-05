@@ -50,11 +50,12 @@ public class LifecycleScheduler {
                     paymentPlans.findByIdAndInstitutionId(inst.getPaymentPlanId(), inst.getInstitutionId())
                         .ifPresent(plan -> students.findByIdAndInstitutionId(plan.getStudentId(), plan.getInstitutionId())
                             .ifPresent(student -> {
+                                String reminderBody = "Instalment #" + inst.getInstalmentNumber() + " of "
+                                    + inst.getAmount() + " is due on " + inst.getDueOn() + ".";
                                 notifications.queueScheduledFinanceReminder(plan.getInstitutionId(),
                                     student.getAccountId(), student.getEmail(), student.getPhone(),
                                     "Payment plan instalment due in " + reminderDays + " day(s)",
-                                    "Instalment #" + inst.getInstalmentNumber() + " of "
-                                        + inst.getAmount().toString() + " is due on " + inst.getDueOn() + ".");
+                                    reminderBody);
                                 inst.markReminderSent(reminderDays);
                                 instalments.save(inst);
                             }));

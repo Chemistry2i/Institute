@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMax;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -70,7 +71,25 @@ public final class LearningExtensionsDtos {
                                       Instant closesAt, int timeLimitMinutes, int attemptsRemaining,
                                       List<Map<String, Object>> questions) {}
     public record StudentIntegrationResponse(UUID id, UUID offeringId, String integrationType,
-                                             String title, String launchUrl) {}
+                                             String title, String launchUrl, String launchEndpoint,
+                                             String launchMethod) {}
+    public record IntegrationAttendanceWebhookRequest(@NotNull UUID integrationId,
+        @NotNull UUID studentId, @NotBlank @Size(max = 180)
+        @Pattern(regexp = "[A-Za-z0-9._:-]{1,180}") String eventReference,
+        @Min(1) @Max(1440) int attendedMinutes) {}
+    public record IntegrationAttendanceResponse(UUID integrationId, UUID studentId,
+        String eventReference, int attendedMinutes, Instant receivedAt) {}
+    public record IntegrationLaunchResponse(UUID integrationId, String integrationType, String launchUrl,
+        String method, Map<String, String> formFields, String sessionToken, String runtimeEndpoint,
+        Instant expiresAt) {}
+    public record VideoLaunchTicketRequest(@NotBlank @Size(min = 32, max = 128) String ticket) {}
+    public record ScormRuntimeRequest(
+        @Pattern(regexp = "not attempted|incomplete|completed|passed|failed|browsed") String lessonStatus,
+        @DecimalMin("0.00") @DecimalMax("100.00") @Digits(integer = 3, fraction = 2) BigDecimal score,
+        @Size(max = 64000) String suspendData,
+        @Pattern(regexp = "[0-9]{4}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,2})?") String totalTime) {}
+    public record ScormRuntimeResponse(UUID integrationId, String lessonStatus, BigDecimal score,
+        String suspendData, String totalTime, Instant startedAt, Instant expiresAt) {}
     public record GradebookSyncResponse(UUID componentId, int updatedMarks, int skippedMarks,
                                         int studentsWithGradedCoursework) {}
 }

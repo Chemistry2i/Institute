@@ -6,11 +6,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,18 +28,34 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final int AUTH_LIMIT_PER_MIN = 30;
     private static final int PORTAL_LIMIT_PER_MIN = 60;
     private static final int MAX_TRACKED_KEYS = 20_000;
+    private static final DefaultRedisScript<Long> REDIS_INCREMENT_SCRIPT = new DefaultRedisScript<>("""
+        local serverTime = redis.call('TIME')
+        local nowMillis = tonumber(serverTime[1]) * 1000 + math.floor(tonumber(serverTime[2]) / 1000)
+        local window = math.floor(nowMillis / 60000)
+        local key = KEYS[1] .. ':' .. window
+        local count = redis.call('INCR', key)
+        if count == 1 then
+          redis.call('EXPIRE', key, 70)
+        end
+        return count
+        """, Long.class);
 
     private final Map<String, WindowCounter> counters = new ConcurrentHashMap<>();
     private final AtomicLong lastDatabasePurge = new AtomicLong();
     private final JdbcTemplate jdbc;
     private final boolean databaseBacked;
+    private final boolean redisBacked;
+    private final StringRedisTemplate redis;
     private final boolean trustForwardedFor;
 
     public RateLimitingFilter(JdbcTemplate jdbc,
                               @Value("${app.security.rate-limit.mode:database}") String mode,
+                              StringRedisTemplate redis,
                               @Value("${app.security.rate-limit.trust-forwarded-for:false}") boolean trustForwardedFor) {
         this.jdbc = jdbc;
-        this.databaseBacked = !"local".equalsIgnoreCase(mode);
+        this.redis = redis;
+        this.redisBacked = "redis".equalsIgnoreCase(mode);
+        this.databaseBacked = !"local".equalsIgnoreCase(mode) && !redisBacked;
         this.trustForwardedFor = trustForwardedFor;
     }
 
@@ -52,14 +73,22 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String bucketKey = clientIp + ":" + (path.startsWith("/auth/") ? "auth" : "portal");
         long now = Instant.now().toEpochMilli();
 
-        int count;
+        long count;
         try {
-            count = databaseBacked ? incrementSharedCounter(bucketKey, now) : incrementLocalCounter(bucketKey, now);
+            count = redisBacked ? incrementRedisCounter(bucketKey)
+                : databaseBacked ? incrementSharedCounter(bucketKey, now) : incrementLocalCounter(bucketKey, now);
         } catch (RuntimeException exception) {
             response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"Request rate limiting is temporarily unavailable.\"}");
             return;
+        }
+
+        private long incrementRedisCounter(String key) {
+            String redisKey = "tims:rate-limit:" + digest(key);
+            Long count = redis.execute(REDIS_INCREMENT_SCRIPT, java.util.List.of(redisKey));
+            if (count == null) throw new IllegalStateException("Redis did not return a rate-limit counter");
+            return count;
         }
 
         if (count > limit) {
@@ -107,6 +136,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (path.equals("/auth") || path.startsWith("/auth/")) return AUTH_LIMIT_PER_MIN;
         if ("POST".equalsIgnoreCase(method) && "/admissions/applications".equals(path)) return PORTAL_LIMIT_PER_MIN;
         if (path.startsWith("/admissions/portal/")) return PORTAL_LIMIT_PER_MIN;
+        if (path.startsWith("/examinations/external/")) return PORTAL_LIMIT_PER_MIN;
         return 0;
     }
 
@@ -116,6 +146,15 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return forwarded.split(",")[0].trim();
         }
         return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+    }
+
+    private String digest(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
     }
 
     private static final class WindowCounter {

@@ -51,6 +51,10 @@ public class FinanceController {
     public FinanceDtos.FxSettlementResponse settleFx(@Valid @RequestBody FinanceDtos.FxSettlementRequest request) {
         return service.settleFx(request);
     }
+    @GetMapping("/fx-settlements") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.FxSettlementResponse> fxSettlements() {
+        return service.fxSettlements();
+    }
     @GetMapping("/sponsor-consolidated-invoices") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.SponsorConsolidatedInvoiceResponse> sponsorConsolidatedInvoices() {
         return service.sponsorConsolidatedInvoices();
@@ -90,6 +94,12 @@ public class FinanceController {
     public FinanceDtos.ReconciliationBatchResponse importBankFeed(
         @Valid @RequestBody FinanceDtos.BankFeedImportRequest request) {
         return service.importBankFeed(request);
+    }
+    @PostMapping("/reconciliation/bank-feed/mt940")
+    @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.ReconciliationBatchResponse importMt940(
+        @Valid @RequestBody FinanceDtos.Mt940ImportRequest request) {
+        return service.importMt940(request);
     }
     @PostMapping("/reconciliation/bank-feed/items/{itemId}/match") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.ReconciliationBatchResponse matchBankFeedItem(@PathVariable UUID itemId,

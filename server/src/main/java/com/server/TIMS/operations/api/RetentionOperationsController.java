@@ -4,6 +4,7 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.audit.repository.AuditEventRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.operations.application.RetentionDataLifecycle;
 import com.server.TIMS.operations.domain.RetentionApprovalRequest;
 import com.server.TIMS.operations.domain.RetentionPolicy;
 import com.server.TIMS.operations.repository.RetentionApprovalRequestRepository;
@@ -14,6 +15,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -38,15 +40,17 @@ public class RetentionOperationsController {
     private final RetentionPolicyRepository policies;
     private final RetentionApprovalRequestRepository approvals;
     private final AuditEventRepository auditEvents;
+    private final RetentionDataLifecycle dataLifecycle;
     private final UserAccountRepository users;
     private final AuditService audit;
 
     public RetentionOperationsController(RetentionPolicyRepository policies,
         RetentionApprovalRequestRepository approvals, AuditEventRepository auditEvents,
-        UserAccountRepository users, AuditService audit) {
+        UserAccountRepository users, AuditService audit, RetentionDataLifecycle dataLifecycle) {
         this.policies = policies;
         this.approvals = approvals;
         this.auditEvents = auditEvents;
+        this.dataLifecycle = dataLifecycle;
         this.users = users;
         this.audit = audit;
     }
@@ -61,16 +65,18 @@ public class RetentionOperationsController {
     @Transactional
     public PolicyResponse createPolicy(@Valid @RequestBody PolicyRequest request, Authentication authentication) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        if (policies.existsByInstitutionIdAndResourceType(institutionId, "AUDIT_EVENTS")) {
-            throw new IllegalArgumentException("An audit-event retention policy already exists for this institution");
+        String resourceType = dataLifecycle.requireSupportedResourceType(request.resourceType());
+        if (policies.existsByInstitutionIdAndResourceType(institutionId, resourceType)) {
+            throw new IllegalArgumentException("A retention policy for this resource already exists for this institution");
         }
         UUID actorId = actorId(authentication, institutionId);
         RetentionPolicy policy = new RetentionPolicy(request.retentionDays(), request.enabled(),
-            request.reason().trim(), actorId);
+            request.reason().trim(), actorId, resourceType);
         policy.assignInstitutionId(institutionId);
         policies.save(policy);
         audit.record(actorId, "CREATE_RETENTION_POLICY", "RETENTION_POLICY", policy.getId().toString(),
-            "Audit-event retention set to " + policy.getRetentionDays() + " day(s); enabled=" + policy.isEnabled());
+            policy.getResourceType() + " retention set to " + policy.getRetentionDays()
+                + " day(s); enabled=" + policy.isEnabled());
         return toPolicyResponse(policy);
     }
 
@@ -84,7 +90,8 @@ public class RetentionOperationsController {
         UUID actorId = actorId(authentication, institutionId);
         policy.update(request.retentionDays(), request.enabled(), request.reason().trim(), actorId);
         audit.record(actorId, "UPDATE_RETENTION_POLICY", "RETENTION_POLICY", policyId.toString(),
-            "Audit-event retention set to " + policy.getRetentionDays() + " day(s); enabled=" + policy.isEnabled());
+            policy.getResourceType() + " retention set to " + policy.getRetentionDays()
+                + " day(s); enabled=" + policy.isEnabled());
         return toPolicyResponse(policy);
     }
 
@@ -95,8 +102,8 @@ public class RetentionOperationsController {
             .orElseThrow(() -> new IllegalArgumentException("Retention policy not found"));
         Instant generatedAt = Instant.now();
         Instant cutoffAt = generatedAt.minus(policy.getRetentionDays(), ChronoUnit.DAYS);
-        long candidateCount = auditEvents.countByInstitutionIdAndOccurredAtBefore(institutionId, cutoffAt);
-        return new RetentionPreview("AUDIT_EVENTS", policy.getRetentionDays(), generatedAt, cutoffAt,
+        long candidateCount = dataLifecycle.countCandidates(policy.getResourceType(), institutionId, cutoffAt, auditEvents);
+        return new RetentionPreview(policy.getResourceType(), policy.getRetentionDays(), generatedAt, cutoffAt,
             candidateCount, false, "Preview only. Execution requires an independent approval; approved requests are deleted by the retention scheduler.");
     }
 
@@ -113,13 +120,15 @@ public class RetentionOperationsController {
         }
         UUID actorId = actorId(authentication, institutionId);
         Instant cutoffAt = Instant.now().minus(policy.getRetentionDays(), ChronoUnit.DAYS);
-        long candidateCount = auditEvents.countByInstitutionIdAndOccurredAtBefore(institutionId, cutoffAt);
-        RetentionApprovalRequest approval = new RetentionApprovalRequest(policyId, policy.getRetentionDays(),
+        long candidateCount = dataLifecycle.countCandidates(policy.getResourceType(), institutionId, cutoffAt, auditEvents);
+        RetentionApprovalRequest approval = new RetentionApprovalRequest(policyId, policy.getResourceType(),
+            policy.getRetentionDays(),
             cutoffAt, candidateCount, actorId, request.reason().trim());
         approval.assignInstitutionId(institutionId);
         approvals.save(approval);
         audit.record(actorId, "REQUEST_RETENTION_APPROVAL", "RETENTION_APPROVAL", approval.getId().toString(),
-            "Dry-run identified " + candidateCount + " audit event(s) before " + cutoffAt
+            "Dry-run identified " + candidateCount + " " + policy.getResourceType()
+                + " record(s) before " + cutoffAt
                 + ". No records are deleted until independently approved; approved requests run asynchronously. Request note: "
                 + request.reason().trim());
         return toApprovalResponse(approval);
@@ -142,7 +151,7 @@ public class RetentionOperationsController {
         approval.decide(request.approved(), actorId, request.reason().trim());
         audit.record(actorId, request.approved() ? "APPROVE_RETENTION_POLICY" : "REJECT_RETENTION_POLICY",
             "RETENTION_APPROVAL", requestId.toString(),
-            "Audit-event retention request decided. " + approval.getCandidateCount()
+            approval.getResourceTypeSnapshot() + " retention request decided. " + approval.getCandidateCount()
                 + " candidate(s) at " + approval.getCutoffAt()
                 + (request.approved() ? "; approved for asynchronous deletion." : "; no records were deleted.")
                 + " Reason: "
@@ -164,7 +173,8 @@ public class RetentionOperationsController {
 
     private static RetentionApprovalResponse toApprovalResponse(RetentionApprovalRequest approval) {
         return new RetentionApprovalResponse(approval.getId(), approval.getPolicyId(),
-            approval.getRetentionDaysSnapshot(), approval.getCutoffAt(), approval.getCandidateCount(),
+            approval.getResourceTypeSnapshot(), approval.getRetentionDaysSnapshot(),
+            approval.getCutoffAt(), approval.getCandidateCount(),
             approval.getRequestReason(),
             approval.getRequestedBy(), approval.getRequestedAt(), approval.getStatus(),
             approval.getDecidedBy(), approval.getDecidedAt(), approval.getDecisionReason(),
@@ -172,6 +182,7 @@ public class RetentionOperationsController {
     }
 
     public record PolicyRequest(@Min(1) @Max(36500) int retentionDays, boolean enabled,
+                                @Pattern(regexp = "AUDIT_EVENTS|JOB_APPLICANT_PII") String resourceType,
                                 @NotBlank @Size(max = 500) String reason) { }
     public record ApprovalRequest(@NotBlank @Size(max = 500) String reason) { }
     public record ApprovalDecision(@NotNull Boolean approved, @NotBlank @Size(max = 500) String reason) { }
@@ -181,7 +192,8 @@ public class RetentionOperationsController {
     public record RetentionPreview(String resourceType, int retentionDays, Instant generatedAt,
                                    Instant cutoffAt, long candidateCount, boolean deletionExecuted,
                                    String disclosure) { }
-    public record RetentionApprovalResponse(UUID id, UUID policyId, int retentionDaysSnapshot,
+    public record RetentionApprovalResponse(UUID id, UUID policyId, String resourceTypeSnapshot,
+        int retentionDaysSnapshot,
         Instant cutoffAt, long candidateCount, String requestReason, UUID requestedBy, Instant requestedAt, String status,
         UUID decidedBy, Instant decidedAt, String decisionReason, Instant executedAt, long deletedCount) { }
 }

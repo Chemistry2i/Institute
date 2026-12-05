@@ -9,4 +9,5 @@ public final class StudentDigitalIdCardDtos {
     public record Response(UUID id, String cardNumber, String barcodeValue, String qrPayload, int versionNumber,
         String status, LocalDate validFrom, LocalDate validUntil, UUID studentId, String studentNumber,
         String firstName, String lastName, UUID programmeId, Instant issuedAt, UUID replacementOf) {}
+    public record VerificationResponse(boolean valid, String status, LocalDate validUntil) {}
 }

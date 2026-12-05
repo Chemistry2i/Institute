@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public interface ExamScriptCodeRepository extends JpaRepository<ExamScriptCode, UUID> {
     List<ExamScriptCode> findByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
+    List<ExamScriptCode> findAllByInstitutionIdAndAcademicPeriodIdOrderByCreatedAtAsc(
+        UUID institutionId, UUID academicPeriodId);
     Optional<ExamScriptCode> findByIdAndInstitutionId(UUID id, UUID institutionId);
     boolean existsByInstitutionIdAndScriptCode(UUID institutionId, String scriptCode);
 }

@@ -152,7 +152,14 @@ export type ApiStudentTranscript = {
     grade:string; gradePoints:number|null; passStatus:boolean
   }>
 }
-export type ApiFeeSchedule = { id:string; code:string; name:string; academicPeriodId:string; programmeId:string|null; currency:string; active:boolean; items:Array<{id:string;code:string;description:string;amount:number}> }
+export type ApiFeeSchedule = {
+  id:string; code:string; name:string; academicPeriodId:string; programmeId:string|null;
+  facultyId:string|null; departmentId:string|null; programmeVersionId:string|null;
+  academicYearId:string|null; semesterId:string|null; yearOfStudy:number|null;
+  studyMode:string|null; studentCategory:string|null; campusId:string|null;
+  admissionCategory:string|null; currency:string; active:boolean;
+  items:Array<{id:string;code:string;description:string;amount:number}>
+}
 export type ApiFinanceAcademicPeriodLookup = { id:string; academicYear:string; semester:string; startsOn:string; endsOn:string }
 export type ApiFinanceProgrammeLookup = { id:string; code:string; name:string; faculty:string }
 export type ApiInvoice = { id:string; invoiceNumber:string; studentId:string; academicPeriodId:string; currency:string; totalAmount:number; outstanding:number; status:'DRAFT'|'POSTED'|'VOID'; dueOn:string; lines:Array<{id:string;description:string;quantity:number;unitAmount:number;lineAmount:number}> }
@@ -1442,7 +1449,14 @@ export const admissionsApi = {
     const params=new URLSearchParams({query})
     return request<ApiFinanceStudentLookup[]>(`/finance/students/search?${params}`)
   },
-  createFinanceFeeSchedule(payload:{code:string;name:string;academicPeriodId:string;programmeId?:string;currency:string;items:Array<{code:string;description:string;amount:number}>}) {
+  createFinanceFeeSchedule(payload:{
+    code:string; name:string; academicPeriodId:string; programmeId?:string;
+    facultyId?:string; departmentId?:string; programmeVersionId?:string;
+    academicYearId?:string; semesterId?:string; yearOfStudy?:number;
+    studyMode?:string; studentCategory?:string; campusId?:string;
+    admissionCategory?:string; currency:string;
+    items:Array<{code:string;description:string;amount:number}>
+  }) {
     return request<ApiFeeSchedule>('/finance/fee-schedules',{method:'POST',body:JSON.stringify(payload)})
   },
   financeInvoices(studentId?:string) {

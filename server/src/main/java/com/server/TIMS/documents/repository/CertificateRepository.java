@@ -13,5 +13,7 @@ public interface CertificateRepository extends JpaRepository<Certificate, UUID> 
     List<Certificate> findAllByInstitutionIdAndCertificateType(UUID institutionId, String certificateType);
     List<Certificate> findAllByInstitutionIdAndStatus(UUID institutionId, String status);
     Optional<Certificate> findByInstitutionIdAndVerificationCode(UUID institutionId, String verificationCode);
+    Optional<Certificate> findByVerificationCode(String verificationCode);
     Optional<Certificate> findByInstitutionIdAndDocumentNumber(UUID institutionId, String documentNumber);
+    Optional<Certificate> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }
