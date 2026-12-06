@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { BookOpenText, Building2, CalendarDays, GraduationCap, Plus, RefreshCw } from 'lucide-react'
+import { BookOpenText, Building2, CalendarDays, GraduationCap, Plus, RefreshCw, Search } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -174,7 +174,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
         { header: 'Status', value: (unit) => unit.active ? 'Active' : 'Inactive' },
       ]}
       filters={<>
-        <label className="live-field"><span>Search units</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or parent unit" /></label>
+        <label className="live-field academic-search-filter"><span>Search units</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or parent unit" /></div></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
       createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>}
@@ -279,7 +279,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
         { header: 'Status', value: (programme) => programme.active ? 'Active' : 'Inactive' },
       ]}
       filters={<>
-        <label className="live-field"><span>Search programmes</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, name, or faculty" /></label>
+        <label className="live-field academic-search-filter"><span>Search programmes</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, name, or faculty" /></div></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
       createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>}
@@ -405,7 +405,7 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
         { header: 'Status', value: (course) => course.active ? 'Active' : 'Inactive' },
       ]}
       filters={<>
-        <label className="live-field"><span>Search courses</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, title, or programme" /></label>
+        <label className="live-field academic-search-filter"><span>Search courses</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, title, or programme" /></div></label>
         <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
@@ -520,7 +520,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
         { header: 'Status', value: (period) => period.active ? 'Active' : 'Inactive' },
       ]}
       filters={<>
-        <label className="live-field"><span>Search periods</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Academic year or semester" /></label>
+        <label className="live-field academic-search-filter"><span>Search periods</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Academic year or semester" /></div></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
         <label className="live-field"><span>Sort by</span><select value={sortKey} onChange={(event) => { setSortKey(event.target.value as typeof sortKey); setPage(0) }}><option value="academicYear">Academic year</option><option value="semester">Semester</option><option value="startsOn">Start date</option><option value="endsOn">End date</option></select></label>
       </>}

@@ -1156,6 +1156,9 @@ function userFacingApiError(status: number, path: string, payload: ApiErrorPaylo
   if (endpoint === '/auth/login/verify-mfa' && (status === 401 || /invalid.*(?:code|credential)|(?:code|challenge).*expired/i.test(message))) {
     return 'The verification code is incorrect or expired. Check it and try again.'
   }
+  if (endpoint === '/auth/me' && (status === 401 || status === 403)) {
+    return 'Your session is missing or expired. Sign in again.'
+  }
   if (status === 401) return 'Your session has expired. Sign in again.'
   if (status === 403) return 'You do not have permission to do that. Contact your administrator if you need access.'
   if (status === 404 && (!message || /not found|no handler|no static resource/i.test(message))) {

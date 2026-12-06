@@ -1,9 +1,8 @@
-import { useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { TimetableSolverWorkspace } from './TimetableSolverWorkspace'
 import { PersonIdentityWorkspace } from './PersonIdentityWorkspace'
 import { AlumniOperationsWorkspace } from './AlumniOperationsWorkspace'
 import { ELibraryAccessWorkspace } from './ELibraryAccessWorkspace'
-import { Mt940ImportWorkspace } from './Mt940ImportWorkspace'
 import { DocumentIntegrityWorkspace } from './DocumentIntegrityWorkspace'
 
 type Section = 'timetable' | 'identity' | 'alumni' | 'repository' | 'bank' | 'integrity'
@@ -29,13 +28,13 @@ function sectionFor(pathname: string): Section {
 export function Check4OperationsModule() {
   const { pathname } = useLocation()
   const section = sectionFor(pathname)
+  if (section === 'bank') return <Navigate to="/finance/reconciliation?reconciliationTab=bank-statement" replace />
   return <div className="graduation-workspace module-workspace">
     <div className="module-toolbar"><h2>{sectionTitles[section]}</h2></div>
     {section === 'timetable' ? <TimetableSolverWorkspace /> :
       section === 'identity' ? <PersonIdentityWorkspace /> :
       section === 'alumni' ? <AlumniOperationsWorkspace /> :
       section === 'repository' ? <ELibraryAccessWorkspace /> :
-      section === 'bank' ? <Mt940ImportWorkspace /> :
       <DocumentIntegrityWorkspace />}
   </div>
 }

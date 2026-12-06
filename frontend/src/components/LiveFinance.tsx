@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
 import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
+import { financeItems } from '../data'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { EntitySearchSelect, StudentSearchSelect as BaseStudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
+import { Mt940ImportWorkspace } from './check4/Mt940ImportWorkspace'
 
 const currencyInput = (form: FormData, key: string) => String(form.get(key)).trim().toUpperCase()
 
@@ -32,11 +34,13 @@ function StudentSearchSelect({ label, name, onSelect, selectedStudent, required,
 
 export function LiveFinance({ path }: { path: string }) {
   const { can } = useAppContext()
+  const [searchParams] = useSearchParams()
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
   const [refreshKey,setRefreshKey]=useState(0)
   const [schedules,setSchedules]=useState<ApiFeeSchedule[]>([])
   const [invoices,setInvoices]=useState<ApiInvoice[]>([])
+  const [budgets,setBudgets]=useState<ApiInstitutionalBudget[]>([])
   const [refunds,setRefunds]=useState<ApiRefund[]>([])
   const [adjustments,setAdjustments]=useState<ApiAdjustment[]>([])
   const [statement,setStatement]=useState<ApiAccountStatement|null>(null)
@@ -57,7 +61,7 @@ export function LiveFinance({ path }: { path: string }) {
   const [reconciliationBatches,setReconciliationBatches]=useState<ApiReconciliationBatch[]>([])
   const [refundDecisionNote,setRefundDecisionNote]=useState('')
   const [adjustmentDecisionNote,setAdjustmentDecisionNote]=useState('')
-  const [dialog,setDialog]=useState<'schedule'|'invoice'|'payment'|'allocate'|'import'|'refund'|'adjustment'|null>(null)
+  const [dialog,setDialog]=useState<'schedule'|'invoice'|'payment'|'allocate'|'import'|'statement'|'refund'|'adjustment'|null>(null)
   const [scheduleQuery,setScheduleQuery]=useState('')
   const [scheduleCurrency,setScheduleCurrency]=useState('')
   const [schedulePage,setSchedulePage]=useState(0)
@@ -116,6 +120,9 @@ export function LiveFinance({ path }: { path: string }) {
             path==='/finance/billing'?admissionsApi.financeProgrammes():Promise.resolve([]),
           ])
           if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows)}
+        }else if(path==='/finance/budgets'){
+          const budgetRows=await admissionsApi.institutionalBudgets()
+          if(active)setBudgets(budgetRows)
         }else if(path==='/finance/refunds'){
           const [refundRows,adjustmentRows]=await Promise.all([admissionsApi.financeRefunds(),admissionsApi.financeAdjustments()])
           if(active){setRefunds(refundRows);setAdjustments(adjustmentRows)}
@@ -200,7 +207,7 @@ export function LiveFinance({ path }: { path: string }) {
   }
   const loadStatement=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget);const id=String(form.get('studentId')).trim();const currency=currencyInput(form,'currency')
-    try{const [account,paymentRows]=await Promise.all([admissionsApi.financeStatement(id,currency),admissionsApi.financePayments(id)]);setStatement(account);setPayments(paymentRows)}
+    try{const [account,paymentRows]=await Promise.all([admissionsApi.financeStatement(id,currency),admissionsApi.financePayments(id)]);setStatement(account);setPayments(paymentRows);setDialog(null);toast.success('Student account loaded')}
     catch(reason){toast.error(reason instanceof Error?reason.message:'Student statement could not be loaded')}
   }
   const refund=async(event:FormEvent<HTMLFormElement>)=>{
@@ -332,12 +339,31 @@ export function LiveFinance({ path }: { path: string }) {
     setAdjPage(0)
   }
 
-  return <section className="live-academic-page">
+  const navigation=financeItems.filter(item=>!item.permission||can(item.permission))
+  const billingTab=searchParams.get('billingTab')==='invoices'?'invoices':'schedules'
+  const reconciliationTabValue=searchParams.get('reconciliationTab')
+  const reconciliationTab=reconciliationTabValue==='allocations'||reconciliationTabValue==='imports'
+    ?reconciliationTabValue
+    :reconciliationTabValue==='bank-statement'&&can('administration.manage')
+      ?'bank-statement'
+    :'receipts'
+  const refundsTab=searchParams.get('refundsTab')==='adjustments'?'adjustments':'refunds'
+  return <section className="live-finance-page">
     <header className="live-module-heading live-module-heading-actions-only"><Button variant="outline" onClick={refresh}>Refresh</Button></header>
+    <nav className="live-module-tabs finance-module-tabs" aria-label="Finance workflows">
+      {navigation.map(({label,href,icon:Icon})=><Link key={href} to={href} aria-current={path===href?'page':undefined} className={path===href?'live-module-tab active':'live-module-tab'}><Icon size={15}/>{label}</Link>)}
+    </nav>
     {loading?(path==='/finance'?<OverviewSkeleton label="Loading finance overview"/>:<TableSkeleton rows={5} columns={5} label="Loading finance records"/>):
       path==='/finance/billing'?<>
-        <div className="live-module-action-row"><Button onClick={()=>setDialog('schedule')}><Plus size={14}/>Create fee schedule</Button><Button variant="outline" onClick={()=>setDialog('invoice')} disabled={!schedules.length}><Plus size={14}/>Create invoice</Button></div>
-        {dialog==='schedule'&&<ModalShell title="Create fee schedule" description="Define charges for an academic period. Each fee item must be entered as code, description, and amount." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-fee-schedule">Save schedule</Button></>}>
+        <FinanceSubmoduleTabs label="Billing sections" active={billingTab} onNavigate={()=>setDialog(null)} tabs={[
+          {label:'Fee schedules',value:'schedules',to:`${path}?billingTab=schedules`},
+          {label:'Invoices',value:'invoices',to:`${path}?billingTab=invoices`},
+        ]}/>
+        <div className="live-module-action-row">
+          {billingTab==='schedules'&&<Button onClick={()=>setDialog('schedule')}><Plus size={14}/>Create fee schedule</Button>}
+          {billingTab==='invoices'&&<Button onClick={()=>setDialog('invoice')} disabled={!schedules.length}><Plus size={14}/>Create invoice</Button>}
+        </div>
+        {billingTab==='schedules'&&dialog==='schedule'&&<ModalShell title="Create fee schedule" description="Define charges for an academic period. Each fee item must be entered as code, description, and amount." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-fee-schedule">Save schedule</Button></>}>
           <form id="create-fee-schedule" onSubmit={createSchedule}><div className="live-form-grid">
             <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>
             <EntitySearchSelect label="Academic period" name="academicPeriodId" options={periods.map(row=>({value:row.id,label:`${row.academicYear} · ${row.semester.replace('_',' ')}`,detail:`${row.startsOn} – ${row.endsOn}`}))} required emptyMessage="No academic periods are available."/>
@@ -356,26 +382,36 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Fee items</span><textarea name="items" rows={4} required placeholder={'TUITION | Tuition fees | 1200000\\nREG | Registration fee | 50000'}/></label>
           </div><p className="live-form-hint">One item per line: code | description | amount. Amounts use decimal precision.</p></form>
         </ModalShell>}
-        {dialog==='invoice'&&<ModalShell title="Create student invoice" description="Create a draft invoice for a student using an existing fee schedule." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-student-invoice">Create draft invoice</Button></>}>
+        {billingTab==='invoices'&&dialog==='invoice'&&<ModalShell title="Create student invoice" description="Create a draft invoice for a student using an existing fee schedule." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-student-invoice">Create draft invoice</Button></>}>
           <form id="create-student-invoice" onSubmit={createInvoice}><div className="live-form-grid">
             <label className="live-field"><span>Invoice number</span><input name="invoiceNumber" required maxLength={40}/></label><StudentSearchSelect label="Student" name="studentId" required/>
             <label className="live-field"><span>Fee schedule</span><select name="feeScheduleId" required defaultValue=""><option value="" disabled>Select schedule</option>{schedules.map(row=><option value={row.id} key={row.id}>{row.code} — {row.name}</option>)}</select></label>
             <label className="live-field"><span>Due date</span><input name="dueOn" type="date" required/></label>
           </div></form>
         </ModalShell>}
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Fee schedules</strong><small>{filteredSchedules.length} matching · {schedules.length} total</small></div>
+        {billingTab==='schedules'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Fee schedules</strong><small>{filteredSchedules.length} matching · {schedules.length} total</small></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search schedules</span><input type="search" value={scheduleQuery} onChange={event=>{setScheduleQuery(event.target.value);setSchedulePage(0)}} placeholder="Code or name"/></label>
             <label className="live-field"><span>Currency</span><select value={scheduleCurrency} onChange={event=>{setScheduleCurrency(event.target.value);setSchedulePage(0)}}><option value="">All currencies</option>{scheduleCurrencies.map(currency=><option key={currency} value={currency}>{currency}</option>)}</select></label>
           </div>
           <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Schedule</th><th>Period</th><th>Currency</th><th>Items</th><th>Total</th></tr></thead><tbody>{schedules.length===0?<TableEmptyRow colSpan={5} message="No fee schedules configured."/>:visibleSchedules.length===0?<TableEmptyRow colSpan={5} message="No schedules match these filters." actionLabel="Clear filters" onAction={()=>{setScheduleQuery('');setScheduleCurrency('');setSchedulePage(0)}}/>:visibleSchedules.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.academicPeriodId}</td><td>{row.currency}</td><td>{row.items.length}</td><td>{row.items.reduce((sum,item)=>sum+item.amount,0).toLocaleString()}</td></tr>)}</tbody></table></div>
           {filteredSchedules.length>0&&<TablePagination page={schedulePage} pageSize={schedulePageSize} total={filteredSchedules.length} pageSizeOptions={[10,25,50]} onPageChange={setSchedulePage} onPageSizeChange={size=>{setSchedulePageSize(size);setSchedulePage(0)}} label="Fee schedule pages"/>}
-        </Card>
-        <InvoiceTable invoices={invoices} onPost={postInvoice}/>
+        </Card>}
+        {billingTab==='invoices'&&<InvoiceTable invoices={invoices} onPost={postInvoice}/>}
       </>:
       path==='/finance/reconciliation'?<>
-        <div className="live-module-action-row"><Button onClick={()=>setDialog('payment')}><Plus size={14}/>Record payment</Button><Button variant="outline" onClick={()=>setDialog('allocate')}><CreditCard size={14}/>Allocate funds</Button><Button variant="outline" onClick={()=>setDialog('import')}><FileText size={14}/>Import transactions</Button></div>
-        {dialog==='payment'&&<ModalShell title="Record payment receipt" description="Record funds received for a student. Funds remain unapplied until allocated to a posted invoice." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="record-payment">Record payment</Button></>}>
+        <FinanceSubmoduleTabs label="Payments and reconciliation sections" active={reconciliationTab} onNavigate={()=>setDialog(null)} tabs={[
+          {label:'Payment receipts',value:'receipts',to:`${path}?reconciliationTab=receipts`},
+          {label:'Allocations',value:'allocations',to:`${path}?reconciliationTab=allocations`},
+          {label:'Imports & batches',value:'imports',to:`${path}?reconciliationTab=imports`},
+          ...(can('administration.manage')?[{label:'Bank statement',value:'bank-statement',to:`${path}?reconciliationTab=bank-statement`}]:[]),
+        ]}/>
+        {reconciliationTab!=='bank-statement'&&<div className="live-module-action-row">
+          {reconciliationTab==='receipts'&&<Button onClick={()=>setDialog('payment')}><Plus size={14}/>Record payment</Button>}
+          {reconciliationTab==='allocations'&&<Button onClick={()=>setDialog('allocate')}><CreditCard size={14}/>Allocate funds</Button>}
+          {reconciliationTab==='imports'&&<Button onClick={()=>setDialog('import')}><FileText size={14}/>Import transactions</Button>}
+        </div>}
+        {reconciliationTab==='receipts'&&dialog==='payment'&&<ModalShell title="Record payment receipt" description="Record funds received for a student. Funds remain unapplied until allocated to a posted invoice." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="record-payment">Record payment</Button></>}>
           <form id="record-payment" onSubmit={recordPayment}><div className="live-form-grid">
             <label className="live-field"><span>Payment reference</span><input name="paymentReference" required maxLength={60}/></label><label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label>
             <StudentSearchSelect label="Student" name="studentId" selectedStudent={paymentStudent} onSelect={setPaymentStudent} required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
@@ -383,7 +419,7 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Sponsor payer email (optional)</span><input name="sponsorEmail" type="email" maxLength={180} placeholder="Must have active consent for this student"/></label>
           </div></form>
         </ModalShell>}
-        {dialog==='allocate'&&<ModalShell title="Allocate received funds" description="Apply unapplied payment funds to an outstanding posted invoice." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="allocate-payment">Allocate payment</Button></>}>
+        {reconciliationTab==='allocations'&&dialog==='allocate'&&<ModalShell title="Allocate received funds" description="Apply unapplied payment funds to an outstanding posted invoice." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="allocate-payment">Allocate payment</Button></>}>
           <form id="allocate-payment" onSubmit={allocate}><div className="live-form-grid">
             <StudentSearchSelect label="Student with received payment" name="allocationStudentSelection" selectedStudent={allocationStudent} onSelect={student=>{setAllocationStudent(student);setAllocationStudentId(student?.id??'');setActivePaymentId('')}} required/>
             <EntitySearchSelect label="Payment receipt" name="paymentId" value={activePaymentId} options={allocationPayments.filter(row=>!row.reversed&&row.unappliedAmount>0).map(row=>({value:row.id,label:row.paymentReference,detail:`${row.amount.toLocaleString()} ${row.currency} · ${row.unappliedAmount.toLocaleString()} unapplied · ${new Date(row.receivedAt).toLocaleDateString()}`}))} onChange={setActivePaymentId} required emptyMessage="No unapplied payment receipts found for this student." placeholder="Search the selected student's payments"/>
@@ -391,7 +427,7 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Allocation amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label>
           </div></form>
         </ModalShell>}
-        {dialog==='import'&&<ModalShell title="Import bank or mobile-money transactions" description="Reconcile each imported transaction against a student and optional invoice. Import requests are idempotent." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="import-reconciliation">Import and reconcile</Button></>}>
+        {reconciliationTab==='imports'&&dialog==='import'&&<ModalShell title="Import bank or mobile-money transactions" description="Reconcile each imported transaction against a student and optional invoice. Import requests are idempotent." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="import-reconciliation">Import and reconcile</Button></>}>
           <form id="import-reconciliation" onSubmit={importReconciliation}><div className="live-form-grid">
           <label className="live-field"><span>Import idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
         </div>
@@ -408,7 +444,7 @@ export function LiveFinance({ path }: { path: string }) {
         </div>
         <div className="settings-actions"><Button type="button" variant="outline" onClick={()=>{setReconciliationRows(rows=>[...rows,nextReconciliationRow]);setNextReconciliationRow(value=>value+1)}}>Add transaction</Button></div></form>
         </ModalShell>}
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Payment receipts</strong><small>{sortedPayments.length} matching · {allPayments.length} total</small><Button type="button" size="sm" variant="outline" disabled={sortedPayments.length===0} onClick={()=>{downloadCsv('finance-payments.csv',['Reference','Student','Method','Amount','Unapplied','Currency','Status','Received'],sortedPayments.map(row=>[row.paymentReference,row.studentId,row.paymentMethod,row.amount,row.unappliedAmount,row.currency,row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED',row.receivedAt]));toast.success(`${sortedPayments.length} matching payments exported.`)}}><Download size={14}/>Export matching CSV ({sortedPayments.length})</Button></div>
+        {reconciliationTab==='receipts'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Payment receipts</strong><small>{sortedPayments.length} matching · {allPayments.length} total</small><Button type="button" size="sm" variant="outline" disabled={sortedPayments.length===0} onClick={()=>{downloadCsv('finance-payments.csv',['Reference','Student','Method','Amount','Unapplied','Currency','Status','Received'],sortedPayments.map(row=>[row.paymentReference,row.studentId,row.paymentMethod,row.amount,row.unappliedAmount,row.currency,row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED',row.receivedAt]));toast.success(`${sortedPayments.length} matching payments exported.`)}}><Download size={14}/>Export matching CSV ({sortedPayments.length})</Button></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search payments</span><input type="search" value={paymentQuery} onChange={event=>{setPaymentQuery(event.target.value);setPaymentPage(0)}} placeholder="Reference, student ID, or method"/></label>
             <label className="live-field"><span>Status</span><select value={paymentState} onChange={event=>{setPaymentState(event.target.value as typeof paymentState);setPaymentPage(0)}}><option value="ALL">All states</option><option value="UNAPPLIED">Unapplied</option><option value="APPLIED">Fully applied</option><option value="REVERSED">Reversed</option></select></label>
@@ -418,8 +454,8 @@ export function LiveFinance({ path }: { path: string }) {
           </div>
           <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Reference" sortKey="paymentReference" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Student</th><th>Method</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><SortableTableHeader label="Unapplied" sortKey="unappliedAmount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Status</th><SortableTableHeader label="Received" sortKey="receivedAt" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/></tr></thead><tbody>{allPayments.length===0?<TableEmptyRow colSpan={7} message="No payment receipts recorded."/>:visiblePayments.length===0?<TableEmptyRow colSpan={7} message="No payments match these filters." actionLabel="Clear filters" onAction={()=>{setPaymentQuery('');setPaymentState('ALL');setPaymentCurrency('');setPaymentFrom('');setPaymentTo('');setPaymentPage(0)}}/>:visiblePayments.map(row=><tr key={row.id}><td>{row.paymentReference}</td><td>{row.studentId}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td><Badge tone={row.reversed?'danger':row.unappliedAmount>0?'warning':'success'}>{row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED'}</Badge></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td></tr>)}</tbody></table></div>
           {sortedPayments.length>0&&<TablePagination page={paymentPage} pageSize={paymentPageSize} total={sortedPayments.length} pageSizeOptions={[10,25,50,100]} onPageChange={setPaymentPage} onPageSizeChange={size=>{setPaymentPageSize(size);setPaymentPage(0)}} label="Payment receipts pages"/>}
-        </Card>
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Payment allocations</strong><small>{filteredAllocations.length} matching · {allAllocations.length} total</small></div>
+        </Card>}
+        {reconciliationTab==='allocations'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Payment allocations</strong><small>{filteredAllocations.length} matching · {allAllocations.length} total</small></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search allocations</span><input type="search" value={allocQuery} onChange={event=>{setAllocQuery(event.target.value);setAllocPage(0)}} placeholder="Payment ID or invoice ID"/></label>
             <label className="live-field"><span>From</span><input type="date" value={allocFrom} onChange={event=>{setAllocFrom(event.target.value);setAllocPage(0)}}/></label>
@@ -427,8 +463,8 @@ export function LiveFinance({ path }: { path: string }) {
           </div>
           <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Payment</th><th>Invoice</th><th>Amount</th><th>Allocated</th></tr></thead><tbody>{allAllocations.length===0?<TableEmptyRow colSpan={4} message="No payment allocations recorded."/>:visibleAllocations.length===0?<TableEmptyRow colSpan={4} message="No allocations match these filters." actionLabel="Clear filters" onAction={()=>{setAllocQuery('');setAllocFrom('');setAllocTo('');setAllocPage(0)}}/>:visibleAllocations.map(row=><tr key={row.id}><td>{row.paymentId}</td><td>{row.invoiceId}</td><td>{row.amount.toLocaleString()}</td><td>{new Date(row.allocatedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
           {filteredAllocations.length>0&&<TablePagination page={allocPage} pageSize={allocPageSize} total={filteredAllocations.length} pageSizeOptions={[10,25,50]} onPageChange={setAllocPage} onPageSizeChange={size=>{setAllocPageSize(size);setAllocPage(0)}} label="Allocation pages"/>}
-        </Card>
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Reconciliation imports</strong><small>{filteredReconItems.length} matching · {reconItems.length} total across {reconRows.length} batch(es)</small><Button type="button" size="sm" variant="outline" disabled={filteredReconItems.length===0} onClick={()=>{downloadCsv('finance-reconciliation.csv',['Batch','Reference','Student','Invoice','Amount','Currency','Status','Note'],filteredReconItems.map(row=>[row.batchKey,row.externalReference,row.studentId??'',row.invoiceNumber??'',row.amount,row.currency,row.status,row.message??'']));toast.success(`${filteredReconItems.length} reconciliation rows exported.`)}}><Download size={14}/>Export matching CSV ({filteredReconItems.length})</Button></div>
+        </Card>}
+        {reconciliationTab==='imports'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Reconciliation imports</strong><small>{filteredReconItems.length} matching · {reconItems.length} total across {reconRows.length} batch(es)</small><Button type="button" size="sm" variant="outline" disabled={filteredReconItems.length===0} onClick={()=>{downloadCsv('finance-reconciliation.csv',['Batch','Reference','Student','Invoice','Amount','Currency','Status','Note'],filteredReconItems.map(row=>[row.batchKey,row.externalReference,row.studentId??'',row.invoiceNumber??'',row.amount,row.currency,row.status,row.message??'']));toast.success(`${filteredReconItems.length} reconciliation rows exported.`)}}><Download size={14}/>Export matching CSV ({filteredReconItems.length})</Button></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search reconciliation</span><input type="search" value={reconQuery} onChange={event=>{setReconQuery(event.target.value);setReconPage(0)}} placeholder="Reference, batch, student, or invoice"/></label>
             <label className="live-field"><span>Status</span><select value={reconStatus} onChange={event=>{setReconStatus(event.target.value as typeof reconStatus);setReconPage(0)}}><option value="ALL">All statuses</option><option value="MATCHED">Matched</option><option value="UNAPPLIED">Unapplied</option><option value="UNMATCHED">Unmatched</option></select></label>
@@ -438,30 +474,42 @@ export function LiveFinance({ path }: { path: string }) {
           </div>
           <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Batch</th><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{reconItems.length===0?<TableEmptyRow colSpan={6} message="No reconciliation transactions imported yet." />:visibleReconItems.length===0?<TableEmptyRow colSpan={6} message="No reconciliation items match these filters." actionLabel="Clear filters" onAction={()=>{setReconQuery('');setReconStatus('ALL');setReconCurrency('');setReconFrom('');setReconTo('');setReconPage(0)}}/>:visibleReconItems.map((row,idx)=><tr key={`${row.batchKey}-${row.externalReference}-${idx}`}><td>{row.batchKey}</td><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {row.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message??'—'}</td></tr>)}</tbody></table></div>
           {filteredReconItems.length>0&&<TablePagination page={reconPage} pageSize={reconPageSize} total={filteredReconItems.length} pageSizeOptions={[10,25,50]} onPageChange={setReconPage} onPageSizeChange={size=>{setReconPageSize(size);setReconPage(0)}} label="Reconciliation item pages"/>}
-        </Card>
+        </Card>}
+        {reconciliationTab==='bank-statement'&&<Mt940ImportWorkspace/>}
       </>:
       path==='/finance/accounts'?<>
-        <Card className="live-form-card"><form onSubmit={loadStatement}><div className="live-form-heading"><strong>Load student account</strong></div><div className="live-form-grid"><StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label></div><Button type="submit">Load statement</Button></form></Card>
+        <div className="live-module-action-row"><Button type="button" onClick={()=>setDialog('statement')}><FileText size={14}/>Load student account</Button></div>
+        {dialog==='statement'&&<ModalShell title="Load student account" description="Choose a student and currency to view their account statement and payment receipts." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="load-student-account">Load statement</Button></>}>
+          <form id="load-student-account" onSubmit={loadStatement}><div className="live-form-grid"><StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label></div></form>
+        </ModalShell>}
         {statement&&<><Card className="live-table-card"><div className="live-form-heading"><strong>Account balance: {statement.balance.toLocaleString()} {statement.currency}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Posted</th><th>Entry</th><th>Source</th><th>Description</th><th>Amount</th></tr></thead><tbody>{statement.entries.length===0?<TableEmptyRow colSpan={5} message="No posted ledger entries."/>:statement.entries.map(row=><tr key={row.id}><td>{new Date(row.postedAt).toLocaleString()}</td><td><Badge tone={row.entryType==='DEBIT'?'warning':'success'}>{row.entryType}</Badge></td><td>{row.sourceType}</td><td>{row.description}</td><td>{row.amount.toLocaleString()} {row.currency}</td></tr>)}</tbody></table></div></Card>
         <Card className="live-table-card"><div className="live-form-heading"><strong>Receipts and unapplied funds</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Received</th><th>Method</th><th>Amount</th><th>Unapplied</th><th>Action</th></tr></thead><tbody>{payments.length===0?<TableEmptyRow colSpan={6} message="No payment receipts."/>:payments.map(row=><tr key={row.id}><td>{row.paymentReference}<small>{row.id}</small></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td>{can('finance.approve')&&!row.reversed&&row.unappliedAmount===row.amount&&<Button size="sm" variant="outline" onClick={()=>void reversePayment(row)}>Reverse payment</Button>}</td></tr>)}</tbody></table></div></Card></>}
       </>:
+      path==='/finance/budgets'?<FinanceBudgets budgets={budgets} onRefresh={refresh}/>:
       path==='/finance/refunds'?<>
-        <div className="live-module-action-row"><Button onClick={()=>setDialog('refund')}><Plus size={14}/>Request refund</Button><Button variant="outline" onClick={()=>setDialog('adjustment')}><Plus size={14}/>Request adjustment</Button></div>
-        {dialog==='refund'&&<ModalShell title="Request finance refund" description="Submit a refund request for independent approval. Approved refunds post a debit to the student's ledger." icon={<RotateCcw size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="request-refund">Submit request</Button></>}>
+        <FinanceSubmoduleTabs label="Refund and adjustment sections" active={refundsTab} onNavigate={()=>setDialog(null)} tabs={[
+          {label:'Refund requests',value:'refunds',to:`${path}?refundsTab=refunds`},
+          {label:'Adjustments',value:'adjustments',to:`${path}?refundsTab=adjustments`},
+        ]}/>
+        <div className="live-module-action-row">
+          {refundsTab==='refunds'&&<Button onClick={()=>setDialog('refund')}><Plus size={14}/>Request refund</Button>}
+          {refundsTab==='adjustments'&&<Button onClick={()=>setDialog('adjustment')}><Plus size={14}/>Request adjustment</Button>}
+        </div>
+        {refundsTab==='refunds'&&dialog==='refund'&&<ModalShell title="Request finance refund" description="Submit a refund request for independent approval. Approved refunds post a debit to the student's ledger." icon={<RotateCcw size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="request-refund">Submit request</Button></>}>
           <form id="request-refund" onSubmit={refund}><div className="live-form-grid">
             <StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
             <label className="live-field"><span>Amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label><label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label>
             <label className="live-field"><span>Reason</span><input name="reason" required maxLength={500}/></label>
           </div></form>
         </ModalShell>}
-        {dialog==='adjustment'&&<ModalShell title="Request account adjustment" description="Submit a credit or debit adjustment for independent approval and audit review." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="request-account-adjustment">Submit adjustment</Button></>}>
+        {refundsTab==='adjustments'&&dialog==='adjustment'&&<ModalShell title="Request account adjustment" description="Submit a credit or debit adjustment for independent approval and audit review." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="request-account-adjustment">Submit adjustment</Button></>}>
           <form id="request-account-adjustment" onSubmit={adjustment}><div className="live-form-grid">
             <StudentSearchSelect label="Student" name="studentId" required/><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
             <label className="live-field"><span>Type</span><select name="type"><option value="CREDIT">Credit</option><option value="DEBIT">Debit</option></select></label><label className="live-field"><span>Amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label>
             <label className="live-field"><span>Idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Reason</span><input name="reason" required maxLength={500}/></label>
           </div></form>
         </ModalShell>}
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Refund decisions</strong><small>{sortedRefunds.length} matching · {refunds.length} total ({refunds.filter(r=>r.status==='PENDING').length} pending)</small></div>
+        {refundsTab==='refunds'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Refund decisions</strong><small>{sortedRefunds.length} matching · {refunds.length} total ({refunds.filter(r=>r.status==='PENDING').length} pending)</small></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search refunds</span><input type="search" value={refundQuery} onChange={event=>{setRefundQuery(event.target.value);setRefundPage(0)}} placeholder="Student ID, reason, or note"/></label>
             <label className="live-field"><span>Status</span><select value={refundStatus} onChange={event=>{setRefundStatus(event.target.value as typeof refundStatus);setRefundPage(0)}}><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
@@ -471,8 +519,8 @@ export function LiveFinance({ path }: { path: string }) {
           </div>
           <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: debit posted to student ledger.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
           {sortedRefunds.length>0&&<TablePagination page={refundPage} pageSize={refundPageSize} total={sortedRefunds.length} pageSizeOptions={[10,25,50]} onPageChange={setRefundPage} onPageSizeChange={size=>{setRefundPageSize(size);setRefundPage(0)}} label="Refund request pages"/>}
-        </Card>
-        <Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong><small>{sortedAdjustments.length} matching · {adjustments.length} total ({adjustments.filter(a=>a.status==='PENDING').length} pending)</small></div>
+        </Card>}
+        {refundsTab==='adjustments'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong><small>{sortedAdjustments.length} matching · {adjustments.length} total ({adjustments.filter(a=>a.status==='PENDING').length} pending)</small></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search adjustments</span><input type="search" value={adjQuery} onChange={event=>{setAdjQuery(event.target.value);setAdjPage(0)}} placeholder="Student ID, type, reason, or note"/></label>
             <label className="live-field"><span>Status</span><select value={adjStatus} onChange={event=>{setAdjStatus(event.target.value as typeof adjStatus);setAdjPage(0)}}><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
@@ -482,10 +530,14 @@ export function LiveFinance({ path }: { path: string }) {
           </div>
           <label className="live-field decision-reason-form"><span>Adjustment decision reason (required)</span><textarea value={adjustmentDecisionNote} onChange={event=>setAdjustmentDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Type</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments."/>:visibleAdjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments match these filters." actionLabel="Clear filters" onAction={()=>{setAdjQuery('');setAdjStatus('ALL');setAdjCurrency('');setAdjFrom('');setAdjTo('');setAdjPage(0)}}/>:visibleAdjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: adjustment ledger entry posted.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideAdjustment(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideAdjustment(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
           {sortedAdjustments.length>0&&<TablePagination page={adjPage} pageSize={adjPageSize} total={sortedAdjustments.length} pageSizeOptions={[10,25,50]} onPageChange={setAdjPage} onPageSizeChange={size=>{setAdjPageSize(size);setAdjPage(0)}} label="Adjustment request pages"/>}
-        </Card>
+        </Card>}
       </>:
       <FinanceOverview invoices={invoices} refunds={refunds}/>}
   </section>
+}
+
+function FinanceSubmoduleTabs({label,active,tabs,onNavigate}:{label:string;active:string;tabs:Array<{label:string;value:string;to:string}>;onNavigate:()=>void}){
+  return <nav className="live-module-tabs finance-submodule-tabs" aria-label={label}>{tabs.map(tab=><Link key={tab.value} to={tab.to} onClick={onNavigate} aria-current={active===tab.value?'page':undefined} className={active===tab.value?'live-module-tab active':'live-module-tab'}>{tab.label}</Link>)}</nav>
 }
 
 function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string)=>void}){
@@ -529,50 +581,83 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
 }
 
 function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRefund[]}){
-  const [budgets, setBudgets] = useState<ApiInstitutionalBudget[]>([])
-  const [budgetReload, setBudgetReload] = useState(0)
-  useEffect(() => {
-    admissionsApi.institutionalBudgets().then(setBudgets).catch(() => setBudgets([]))
-  }, [budgetReload])
   const totals=new Map<string,{billed:number;outstanding:number}>()
   invoices.filter(row=>row.status==='POSTED').forEach(row=>{
     const total=totals.get(row.currency)??{billed:0,outstanding:0}
     total.billed+=row.totalAmount;total.outstanding+=row.outstanding;totals.set(row.currency,total)
   })
-  return <><div className="stats-grid module-kpi-strip">{[...totals].map(([currency,total])=><KpiCard key={currency} label={`${currency} posted billing`} value={total.billed.toLocaleString()} detail={`Allocated ${(total.billed-total.outstanding).toLocaleString()} · Outstanding ${total.outstanding.toLocaleString()}`} tone="blue" icon={CreditCard} />)}<KpiCard label="Refund requests" value={`${refunds.length}`} detail="Pending approval" tone="amber" icon={RotateCcw} /></div><InvoiceTable invoices={invoices} onPost={()=>{}}/>
-    <Card className="live-table-card">
-      <div className="live-form-heading"><strong>Institutional budgets ({budgets.length})</strong><small>Departmental & academic year budget allocations</small></div>
-      <form className="modal-form-grid" onSubmit={(e) => {
-        e.preventDefault()
-        const form = new FormData(e.currentTarget)
-        void admissionsApi.createInstitutionalBudget({
-          academicYear: String(form.get('academicYear')).trim(),
-          unitOrDepartment: String(form.get('unitOrDepartment')).trim(),
-          category: String(form.get('category')).trim(),
-          allocatedAmount: Number(form.get('allocatedAmount')),
-          currency: String(form.get('currency')).trim() || 'UGX',
-          notes: String(form.get('notes')).trim() || undefined,
-        }).then(() => { toast.success('Budget created.'); setBudgetReload((k) => k + 1) })
-          .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create budget.'))
-      }}>
-        <label>Academic year<input name="academicYear" required defaultValue="2026/2027" /></label>
-        <label>Unit / Department<input name="unitOrDepartment" required placeholder="Faculty of Science" /></label>
-        <label>Category<input name="category" required defaultValue="Operations" /></label>
-        <label>Allocated amount<input name="allocatedAmount" type="number" step="0.01" min="0" required /></label>
-        <label>Currency<input name="currency" defaultValue="UGX" maxLength={12} /></label>
-        <label>Notes<input name="notes" maxLength={500} /></label>
-        <div className="modal-form-wide"><Button type="submit">Create budget allocation</Button></div>
-      </form>
-      <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th>Year</th><th>Unit / Department</th><th>Category</th><th>Allocated</th><th>Spent</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody>{budgets.length ? budgets.map((b) => <tr key={b.id}>
-          <td>{b.academicYear}</td><td><strong>{b.unitOrDepartment}</strong></td><td>{b.category}</td>
-          <td>{b.allocatedAmount.toLocaleString()} {b.currency}</td>
-          <td>{b.spentAmount.toLocaleString()} {b.currency}</td>
-          <td><Badge tone={b.status === 'APPROVED' ? 'success' : b.status === 'CLOSED' ? 'neutral' : 'warning'}>{b.status}</Badge></td>
-          <td>{b.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateInstitutionalBudget(b.id, { status: 'APPROVED' }).then(() => { toast.success('Budget approved.'); setBudgetReload((k) => k + 1) })}>Approve</Button>}</td>
-        </tr>) : <TableEmptyRow colSpan={7} message="No institutional budgets created yet." />}</tbody>
-      </table></div>
+  const pendingRefunds=refunds.filter(row=>row.status==='PENDING').length
+  const destinations=[
+    {label:'Fees & billing',description:'Manage fee schedules, invoices, and billing batches.',href:'/finance/billing',icon:CreditCard},
+    {label:'Payments & reconciliation',description:'Match payments and resolve unmatched transactions.',href:'/finance/reconciliation',icon:RotateCcw},
+    {label:'Student accounts',description:'Review account balances, statements, and holds.',href:'/finance/accounts',icon:FileText},
+    {label:'Budgets',description:'Create and review institutional budget allocations.',href:'/finance/budgets',icon:Plus},
+    {label:'Refunds & adjustments',description:'Review refund requests and adjustment decisions.',href:'/finance/refunds',icon:Download},
+  ]
+  return <>
+    <div className="stats-grid module-kpi-strip">
+      {[...totals].map(([currency,total])=><KpiCard key={currency} label={`${currency} posted billing`} value={total.billed.toLocaleString()} detail={`Collected ${(total.billed-total.outstanding).toLocaleString()} · Outstanding ${total.outstanding.toLocaleString()}`} tone="blue" icon={CreditCard}/>)}
+      <KpiCard label="Pending refunds" value={pendingRefunds.toLocaleString()} detail={`${refunds.length} requests total`} tone="amber" icon={RotateCcw}/>
+    </div>
+    <Card className="finance-overview-card">
+      <div className="live-form-heading"><strong>Finance workflows</strong><small>Choose a workspace to continue</small></div>
+      <div className="finance-destination-grid">{destinations.map(({label,description,href,icon:Icon})=><Link className="finance-destination" to={href} key={href}><span className="finance-destination-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">→</span></Link>)}</div>
     </Card>
-    <Link className="ui-button ui-button-primary" to="/finance/billing">Open billing</Link></>
+  </>
+}
+
+function FinanceBudgets({budgets,onRefresh}:{budgets:ApiInstitutionalBudget[];onRefresh:()=>void}){
+  const [createOpen,setCreateOpen]=useState(false)
+  const createBudget=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault()
+    const formElement=event.currentTarget
+    const form=new FormData(formElement)
+    try{
+      await admissionsApi.createInstitutionalBudget({
+        academicYear:String(form.get('academicYear')).trim(),
+        unitOrDepartment:String(form.get('unitOrDepartment')).trim(),
+        category:String(form.get('category')).trim(),
+        allocatedAmount:Number(form.get('allocatedAmount')),
+        currency:String(form.get('currency')).trim()||'UGX',
+        notes:String(form.get('notes')).trim()||undefined,
+      })
+      toast.success('Budget created.')
+      formElement.reset()
+      setCreateOpen(false)
+      onRefresh()
+    }catch(error){
+      toast.error(error instanceof Error?error.message:'Could not create budget.')
+    }
+  }
+  const approveBudget=async(id:string)=>{
+    try{
+      await admissionsApi.updateInstitutionalBudget(id,{status:'APPROVED'})
+      toast.success('Budget approved.')
+      onRefresh()
+    }catch(error){
+      toast.error(error instanceof Error?error.message:'Could not approve budget.')
+    }
+  }
+  return <Card className="live-table-card finance-budgets-card">
+    <div className="live-form-heading"><div><strong>Institutional budgets ({budgets.length})</strong><small>Departmental and academic-year budget allocations</small></div><Button type="button" onClick={()=>setCreateOpen(true)}><Plus size={14}/>Create budget</Button></div>
+    {createOpen&&<ModalShell title="Create budget allocation" description="Set an academic-year budget for a unit or department." icon={<Plus size={20}/>} onClose={()=>setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-institutional-budget">Create budget</Button></>}>
+      <form id="create-institutional-budget" className="modal-form-grid" onSubmit={event=>void createBudget(event)}>
+        <label>Academic year<input name="academicYear" required defaultValue="2026/2027"/></label>
+        <label>Unit / Department<input name="unitOrDepartment" required placeholder="Faculty of Science"/></label>
+        <label>Category<input name="category" required defaultValue="Operations"/></label>
+        <label>Allocated amount<input name="allocatedAmount" type="number" step="0.01" min="0" required/></label>
+        <label>Currency<input name="currency" defaultValue="UGX" maxLength={12}/></label>
+        <label>Notes<input name="notes" maxLength={500}/></label>
+      </form>
+    </ModalShell>}
+    <div className="table-responsive"><table className="data-table live-data-table">
+      <thead><tr><th>Year</th><th>Unit / Department</th><th>Category</th><th>Allocated</th><th>Spent</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>{budgets.length?budgets.map(budget=><tr key={budget.id}>
+        <td>{budget.academicYear}</td><td><strong>{budget.unitOrDepartment}</strong></td><td>{budget.category}</td>
+        <td>{budget.allocatedAmount.toLocaleString()} {budget.currency}</td><td>{budget.spentAmount.toLocaleString()} {budget.currency}</td>
+        <td><Badge tone={budget.status==='APPROVED'?'success':budget.status==='CLOSED'?'neutral':'warning'}>{budget.status}</Badge></td>
+        <td>{budget.status==='DRAFT'&&<Button type="button" size="sm" onClick={()=>void approveBudget(budget.id)}>Approve</Button>}</td>
+      </tr>):<TableEmptyRow colSpan={7} message="No institutional budgets created yet."/>}</tbody>
+    </table></div>
+  </Card>
 }

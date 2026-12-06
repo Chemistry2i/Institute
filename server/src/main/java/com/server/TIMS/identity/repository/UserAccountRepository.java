@@ -67,7 +67,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     @Query("""
         select distinct user from UserAccount user
-        left join StaffProfile profile on profile.accountId = user.id and profile.institutionId = user.institutionId
+        join StaffProfile profile on profile.accountId = user.id and profile.institutionId = user.institutionId
         left join user.roles role
         where user.institutionId = :institutionId
           and (:query is null or

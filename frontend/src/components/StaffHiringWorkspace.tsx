@@ -5,6 +5,7 @@ import {
   type ApiStaffHiringApplication,
   type ApiStaffHiringVacancy,
 } from '../admissions-api'
+import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, TableEmptyRow } from './ui'
 
 function getErrorMessage(error: unknown) {
@@ -17,6 +18,7 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [offerFor, setOfferFor] = useState<ApiStaffHiringApplication | null>(null)
+  const [vacancyOpen, setVacancyOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -49,6 +51,7 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
         closesOn: String(form.get('closesOn')),
       })
       formElement.reset()
+      setVacancyOpen(false)
       toast.success('Draft vacancy created.')
       refresh()
     } catch (error) {
@@ -120,22 +123,9 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
     }
   }
 
-  return <div className="staff-hiring-workspace">
-    {canManage && <Card className="live-table-card">
-      <div className="table-card-head">
-        <div><h3>Create a vacancy</h3><p>New vacancies stay in draft until published.</p></div>
-      </div>
-      <form className="modal-form-grid" onSubmit={(event) => void createVacancy(event)}>
-        <label>Job title<input name="title" required maxLength={140} /></label>
-        <label>Department<input name="department" maxLength={100} /></label>
-        <label>Employment type<input name="employmentType" required maxLength={30} placeholder="Full-time, contract…" /></label>
-        <label>Application closes<input name="closesOn" type="date" required /></label>
-        <label className="modal-form-wide">Role description<textarea name="description" rows={4} required maxLength={3000} /></label>
-        <div className="modal-form-wide"><Button type="submit" disabled={submitting}>Save draft vacancy</Button></div>
-      </form>
-    </Card>}
-
-    <Card className="live-table-card">
+  return <div className="staff-hiring-workspace staff-hr-workspace">
+    {canManage && <div className="staff-hr-action-row"><Button type="button" onClick={() => setVacancyOpen(true)}>Create vacancy</Button></div>}
+    <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
         <div><h3>Vacancies ({vacancies.length})</h3><p>Publish roles to accept candidate applications.</p></div>
       </div>
@@ -153,7 +143,7 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
       </table></div>
     </Card>
 
-    <Card className="live-table-card">
+    <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
         <div><h3>Applications ({applications.length})</h3><p>Review, shortlist, interview, and issue offers with contract terms.</p></div>
       </div>
@@ -181,23 +171,29 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
       </table></div>
     </Card>
 
-    {offerFor && <Card className="live-table-card">
-      <div className="table-card-head"><div><h3>Offer for {offerFor.firstName} {offerFor.lastName}</h3><p>The candidate will receive an email with a secure acceptance link.</p></div>
-        <Button type="button" variant="outline" onClick={() => setOfferFor(null)}>Cancel</Button>
-      </div>
-      <form className="modal-form-grid" onSubmit={(event) => void issueOffer(event)}>
-        <label>Employee number<input name="employeeNumber" required maxLength={30} /></label>
-        <label>Job title<input name="jobTitle" defaultValue={offerFor.vacancyTitle} required maxLength={100} /></label>
-        <label>Department<input name="department" maxLength={100} /></label>
-        <label>Employment type<input name="employmentType" defaultValue={offerFor.employmentType ?? 'FULL_TIME'} required maxLength={30} /></label>
-        <label>Contract type<input name="contractType" required maxLength={30} placeholder="PERMANENT, FIXED_TERM…" /></label>
-        <label>Contract reference<input name="contractReference" required maxLength={80} /></label>
-        <label>Start date<input name="startsOn" type="date" required /></label>
-        <label>End date<input name="endsOn" type="date" /></label>
-        <label>Probation ends<input name="probationEndsOn" type="date" /></label>
-        <label className="modal-form-wide">Contract notes<textarea name="contractNotes" rows={3} maxLength={1000} /></label>
-        <div className="modal-form-wide"><Button type="submit" disabled={submitting}>Send offer</Button></div>
+    {vacancyOpen&&<ModalShell title="Create vacancy" description="New vacancies stay in draft until published." onClose={()=>setVacancyOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setVacancyOpen(false)}>Cancel</Button><Button type="submit" form="create-staff-vacancy" loading={submitting}>Save draft vacancy</Button></>}>
+      <form id="create-staff-vacancy" className="modal-form-grid" onSubmit={(event)=>void createVacancy(event)}>
+        <label>Job title<input name="title" required maxLength={140}/></label>
+        <label>Department<input name="department" maxLength={100}/></label>
+        <label>Employment type<input name="employmentType" required maxLength={30} placeholder="Full-time, contract…"/></label>
+        <label>Application closes<input name="closesOn" type="date" required/></label>
+        <label className="modal-form-wide">Role description<textarea name="description" rows={4} required maxLength={3000}/></label>
       </form>
-    </Card>}
+    </ModalShell>}
+
+    {offerFor&&<ModalShell title={`Offer for ${offerFor.firstName} ${offerFor.lastName}`} description="The candidate will receive an email with a secure acceptance link." onClose={()=>setOfferFor(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setOfferFor(null)}>Cancel</Button><Button type="submit" form="issue-staff-offer" loading={submitting}>Send offer</Button></>}>
+      <form id="issue-staff-offer" className="modal-form-grid" onSubmit={(event)=>void issueOffer(event)}>
+        <label>Employee number<input name="employeeNumber" required maxLength={30}/></label>
+        <label>Job title<input name="jobTitle" defaultValue={offerFor.vacancyTitle} required maxLength={100}/></label>
+        <label>Department<input name="department" maxLength={100}/></label>
+        <label>Employment type<input name="employmentType" defaultValue={offerFor.employmentType ?? 'FULL_TIME'} required maxLength={30}/></label>
+        <label>Contract type<input name="contractType" required maxLength={30} placeholder="PERMANENT, FIXED_TERM…"/></label>
+        <label>Contract reference<input name="contractReference" required maxLength={80}/></label>
+        <label>Start date<input name="startsOn" type="date" required/></label>
+        <label>End date<input name="endsOn" type="date"/></label>
+        <label>Probation ends<input name="probationEndsOn" type="date"/></label>
+        <label className="modal-form-wide">Contract notes<textarea name="contractNotes" rows={3} maxLength={1000}/></label>
+      </form>
+    </ModalShell>}
   </div>
 }

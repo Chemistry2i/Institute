@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, CalendarDays, Download, FileText, History, ShieldCheck, Upload, UserRound, UsersRound } from 'lucide-react'
+import { Award, BriefcaseBusiness, CalendarDays, Download, FileText, History, Plus, ShieldCheck, Upload, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -24,7 +24,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyState, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 
 type StaffRoute = { staffId?: string; section: 'directory' | 'leave' | 'hr-operations' | 'hiring' }
@@ -299,35 +299,37 @@ export function StaffManagement() {
     }
   }
 
-  return <>
-    <div className="module-toolbar student-toolbar">
-      <nav className="staff-workspace-nav" aria-label="Staff HR sections">
-        <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
-        <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
-        <Link to="/staff/hiring"><Award size={15} />Hiring</Link>
-        <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
-      </nav>
+  return <div className="staff-hr-workspace">
+    <nav className="staff-workspace-nav staff-hr-primary-nav" aria-label="Staff HR sections">
+      <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
+      <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+      <Link to="/staff/hiring"><Award size={15} />Hiring</Link>
+      <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
+    </nav>
+    <div className="staff-directory-toolbar">
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
-      <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export matching CSV ({total})</Button>
-      {can('staff.manage') && <>
-        <input ref={importInput} className="dashboard-sr-only" type="file" accept=".csv,text/csv" aria-label="Choose staff CSV file" onChange={(event) => {
-          const file = event.currentTarget.files?.[0]
-          if (file) void previewImport(file)
-        }} />
-        <Button type="button" size="sm" variant="outline" loading={importSubmitting} onClick={() => importInput.current?.click()}><Upload size={14} /> Import CSV</Button>
-        <Button type="button" size="sm" variant="outline" onClick={downloadImportTemplate}>Template</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>Import history</Button>
-        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>Add staff</Button>
-      </>}
+      <div className="staff-directory-actions">
+        <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export CSV ({total})</Button>
+        {can('staff.manage') && <>
+          <input ref={importInput} className="dashboard-sr-only" type="file" accept=".csv,text/csv" aria-label="Choose staff CSV file" onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            if (file) void previewImport(file)
+          }} />
+          <Button type="button" size="sm" variant="outline" loading={importSubmitting} onClick={() => importInput.current?.click()}><Upload size={14} /> Import CSV</Button>
+          <Button type="button" size="sm" variant="outline" onClick={downloadImportTemplate}>Template</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>{importHistoryOpen ? 'Hide import history' : 'Import history'}</Button>
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}><Plus size={14} />Add staff</Button>
+        </>}
+      </div>
     </div>
-    <div className="live-form-grid academic-list-filters">
+    <div className="staff-filter-row">
       <label className="live-field"><span>Academic unit</span><select value={unitFilter} onChange={(event) => { setUnitFilter(event.target.value); setPage(0) }} aria-label="Filter by academic unit"><option value="">All units</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select></label>
       <label className="live-field"><span>Employment type</span><select value={employmentTypeFilter} onChange={(event) => { setEmploymentTypeFilter(event.target.value); setPage(0) }} aria-label="Filter by employment type"><option value="">All types</option><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="ADJUNCT">Adjunct</option><option value="CONTRACT">Contract</option><option value="VISITING">Visiting</option></select></label>
       <label className="live-field"><span>Employment status</span><select value={employmentStatusFilter} onChange={(event) => { setEmploymentStatusFilter(event.target.value); setPage(0) }} aria-label="Filter by employment status"><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select></label>
       <label className="live-field"><span>Role</span><select value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setPage(0) }} aria-label="Filter by role"><option value="">All roles</option>{accessRoles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
       {hasFilters && <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" size="sm" variant="ghost" onClick={() => { setQuery(''); setUnitFilter(''); setEmploymentTypeFilter(''); setEmploymentStatusFilter(''); setRoleFilter(''); setPage(0) }}>Clear filters</Button></div>}
     </div>
-    <Card className="module-table-card student-directory-card">
+    <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
         <div><h2>Staff directory</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
@@ -349,9 +351,9 @@ export function StaffManagement() {
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
     </Card>
-    {importHistoryOpen && <Card className="module-table-card">
+    {importHistoryOpen && <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head"><div><h2>Staff import jobs</h2><p>{filteredImportHistory.length} matching of {importHistory.length} durable CSV import batches</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
-      <div className="live-form-grid academic-list-filters">
+      <div className="staff-filter-row staff-import-filters">
         <label className="live-field"><span>Search file</span><input value={importSearch} onChange={(event) => { setImportSearch(event.target.value); setImportPage(0) }} placeholder="Filter by CSV file name" /></label>
         <label className="live-field"><span>Status</span><select value={importStatusFilter} onChange={(event) => { setImportStatusFilter(event.target.value); setImportPage(0) }}><option value="">All statuses</option><option value="PREVIEWED">Previewed</option><option value="PROCESSING">Processing</option><option value="COMPLETED">Completed</option><option value="FAILED">Failed</option></select></label>
       </div>
@@ -372,7 +374,7 @@ export function StaffManagement() {
     {importBatch && <StaffImportReview batch={importBatch} submitting={importSubmitting}
       onClose={() => setImportBatch(null)} onCommit={() => void commitImport()}
       onRetry={() => void commitImport(true)} />}
-  </>
+  </div>
 }
 
 function StaffImportReview({ batch, submitting, onClose, onCommit, onRetry }: {
@@ -1081,12 +1083,9 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
   })
   const pagedRequests = filteredRequests.slice(page * pageSize, page * pageSize + pageSize)
 
-  return <div className="staff-profile-workspace module-workspace">
-    <div className="module-toolbar"><nav className="staff-workspace-nav" aria-label="Staff HR sections">
-      <Link to="/staff"><UsersRound size={15} />Profiles</Link><Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
-    </nav></div>
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending leave approvals</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
-      <div className="live-form-grid academic-list-filters">
+  return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
+    <Card className="module-table-card student-directory-card staff-hr-table-card"><div className="table-card-head"><div><h2>Leave requests awaiting decision</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
+      <div className="staff-filter-row staff-leave-filters">
         <label className="live-field"><span>Search</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} placeholder="Search staff name, employee #, or reason" /></label>
         <label className="live-field"><span>Leave category</span><select value={leaveTypeFilter} onChange={(event) => { setLeaveTypeFilter(event.target.value); setPage(0) }}><option value="">All categories</option><option value="ANNUAL">Annual</option><option value="SICK">Sick</option><option value="MATERNITY">Maternity</option><option value="PATERNITY">Paternity</option><option value="COMPASSIONATE">Compassionate</option><option value="OTHER">Other</option></select></label>
       </div>
@@ -1100,7 +1099,11 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
           </tr>
         })}</tbody></table></div>
         <TablePagination page={page} pageSize={pageSize} total={filteredRequests.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Pending leave pages" />
-      </> : !loading && <Empty>{requests.length ? 'No pending leave requests match the current filter.' : 'No pending leave requests.'}</Empty>}
+      </> : !loading && <EmptyState
+        title={requests.length ? 'No matching leave requests' : 'No pending leave requests'}
+        description={requests.length ? 'Try changing or clearing the search and leave category filters.' : 'There are no leave requests waiting for an HR decision.'}
+        icon={CalendarDays}
+      />}
     </Card>
   </div>
 }
@@ -1123,6 +1126,10 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
   const [movements, setMovements] = useState<ApiStaffMovementRequest[]>([])
   const [staffDirectory, setStaffDirectory] = useState<ApiStaff[]>([])
   const [reloadKey, setReloadKey] = useState(0)
+  const [payrollRunOpen, setPayrollRunOpen] = useState(false)
+  const [payslipOpen, setPayslipOpen] = useState(false)
+  const [appraisalOpen, setAppraisalOpen] = useState(false)
+  const [movementOpen, setMovementOpen] = useState(false)
 
   const refresh = () => setReloadKey((k) => k + 1)
 
@@ -1148,30 +1155,93 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
     return { staffName: `${match.firstName} ${match.lastName}`.trim(), staffNumber: match.employeeNumber }
   }
 
+  const createPayrollRun = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      const run = await admissionsApi.createPayrollRun({
+        periodLabel: String(form.get('periodLabel')).trim(),
+        payDate: String(form.get('payDate')),
+        currency: String(form.get('currency')).trim() || 'UGX',
+      })
+      toast.success(`Payroll run ${run.periodLabel} created.`)
+      setSelectedRunId(run.id)
+      setPayrollRunOpen(false)
+      refresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not create payroll run.'))
+    }
+  }
+
+  const createPayslipItem = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    let picked: { staffName: string; staffNumber: string }
+    try {
+      picked = staffFromForm(form)
+      await admissionsApi.addPayrollItem(selectedRunId, {
+        ...picked,
+        basicSalary: Number(form.get('basicSalary')),
+        allowances: Number(form.get('allowances') || 0),
+        deductions: Number(form.get('deductions') || 0),
+      })
+      toast.success('Payslip item added.')
+      setPayslipOpen(false)
+      refresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not add payslip item.'))
+    }
+  }
+
+  const createAppraisal = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      const picked = staffFromForm(form)
+      await admissionsApi.createStaffAppraisal({
+        ...picked,
+        reviewPeriod: String(form.get('reviewPeriod')).trim(),
+        objectivesSummary: String(form.get('objectivesSummary')).trim(),
+        score: Number(form.get('score')),
+        rating: String(form.get('rating')).trim(),
+      })
+      toast.success('Appraisal recorded.')
+      setAppraisalOpen(false)
+      refresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not save appraisal.'))
+    }
+  }
+
+  const createMovement = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      const picked = staffFromForm(form)
+      await admissionsApi.createStaffMovement({
+        ...picked,
+        requestType: String(form.get('requestType')),
+        currentRoleOrUnit: String(form.get('currentRoleOrUnit')).trim(),
+        targetRoleOrUnit: String(form.get('targetRoleOrUnit')).trim(),
+        reason: String(form.get('reason')).trim(),
+      })
+      toast.success('Staff movement submitted.')
+      setMovementOpen(false)
+      refresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not submit movement.'))
+    }
+  }
+
   useEffect(() => {
     if (!selectedRunId) { setItems([]); return }
     admissionsApi.payrollItems(selectedRunId).then(setItems).catch(() => setItems([]))
   }, [selectedRunId, reloadKey])
 
-  return <div className="staff-profile-workspace module-workspace">
+  return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
     <div className="reports-schedule-grid">
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Payroll runs ({runs.length})</h3><p>Manage monthly payroll periods, payslip items, and approval status.</p></div></div>
-        {canManage && <form className="modal-form-grid" onSubmit={(e) => {
-          e.preventDefault()
-          const form = new FormData(e.currentTarget)
-          void admissionsApi.createPayrollRun({
-            periodLabel: String(form.get('periodLabel')).trim(),
-            payDate: String(form.get('payDate')),
-            currency: String(form.get('currency')).trim() || 'UGX',
-          }).then((run) => { toast.success(`Payroll run ${run.periodLabel} created.`); setSelectedRunId(run.id); refresh() })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create payroll run.'))
-        }}>
-          <label>Period label<input name="periodLabel" required placeholder="e.g. December 2026" /></label>
-          <label>Pay date<input name="payDate" type="date" required /></label>
-          <label>Currency<input name="currency" defaultValue="UGX" maxLength={12} /></label>
-          <div className="modal-form-wide"><Button type="submit">Create payroll run</Button></div>
-        </form>}
+      <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h3>Payroll runs ({runs.length})</h3><p>Manage monthly payroll periods, payslip items, and approval status.</p></div>{canManage&&<Button type="button" onClick={()=>setPayrollRunOpen(true)}><Plus size={14}/>Create payroll run</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Period</th><th>Pay date</th><th>Net total</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{runs.length ? runs.map((r) => <tr key={r.id}>
@@ -1197,28 +1267,16 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
         </table></div>
       </Card>
+      {payrollRunOpen&&<Modal title="Create payroll run" description="Set the payroll period, pay date, and currency." onClose={()=>setPayrollRunOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayrollRunOpen(false)}>Cancel</Button><Button type="submit" form="create-payroll-run">Create payroll run</Button></>}>
+        <form id="create-payroll-run" className="modal-form-grid" onSubmit={(event)=>void createPayrollRun(event)}>
+          <label>Period label<input name="periodLabel" required placeholder="e.g. December 2026"/></label>
+          <label>Pay date<input name="payDate" type="date" required/></label>
+          <label>Currency<input name="currency" defaultValue="UGX" maxLength={12}/></label>
+        </form>
+      </Modal>}
 
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Payslip items {selectedRunId ? `(${items.length})` : ''}</h3><p>Add staff earnings and deductions to the selected payroll run.</p></div></div>
-        {canManage && selectedRunId && <form className="modal-form-grid" onSubmit={(e) => {
-          e.preventDefault()
-          const form = new FormData(e.currentTarget)
-          let picked: { staffName: string; staffNumber: string }
-          try { picked = staffFromForm(form) } catch (err) { toast.error((err as Error).message); return }
-          void admissionsApi.addPayrollItem(selectedRunId, {
-            ...picked,
-            basicSalary: Number(form.get('basicSalary')),
-            allowances: Number(form.get('allowances') || 0),
-            deductions: Number(form.get('deductions') || 0),
-          }).then(() => { toast.success('Payslip item added.'); refresh() })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add payslip item.'))
-        }}>
-          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((s) => <option key={s.accountId} value={s.accountId}>{s.employeeNumber} · {s.firstName} {s.lastName}</option>)}</select></label>
-          <label>Basic salary<input name="basicSalary" type="number" step="0.01" min="0" required /></label>
-          <label>Allowances<input name="allowances" type="number" step="0.01" min="0" defaultValue="0" /></label>
-          <label>Deductions<input name="deductions" type="number" step="0.01" min="0" defaultValue="0" /></label>
-          <div className="modal-form-wide"><Button type="submit">Add payslip item</Button></div>
-        </form>}
+      <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h3>Payslip items {selectedRunId ? `(${items.length})` : ''}</h3><p>Add staff earnings and deductions to the selected payroll run.</p></div>{canManage&&selectedRunId&&<Button type="button" onClick={()=>setPayslipOpen(true)}><Plus size={14}/>Add payslip item</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net pay</th></tr></thead>
           <tbody>{items.length ? items.map((i) => <tr key={i.id}>
@@ -1228,32 +1286,19 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
           </tr>) : <TableEmptyRow colSpan={5} message={selectedRunId ? 'No payslip items in this run.' : 'Select a payroll run.'} />}</tbody>
         </table></div>
       </Card>
+      {payslipOpen&&selectedRunId&&<Modal title="Add payslip item" description="Add earnings and deductions for a staff member in the selected payroll run." onClose={()=>setPayslipOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayslipOpen(false)}>Cancel</Button><Button type="submit" form="add-payslip-item">Add payslip item</Button></>}>
+        <form id="add-payslip-item" className="modal-form-grid" onSubmit={(event)=>void createPayslipItem(event)}>
+          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((staff)=><option key={staff.accountId} value={staff.accountId}>{staff.employeeNumber} · {staff.firstName} {staff.lastName}</option>)}</select></label>
+          <label>Basic salary<input name="basicSalary" type="number" step="0.01" min="0" required/></label>
+          <label>Allowances<input name="allowances" type="number" step="0.01" min="0" defaultValue="0"/></label>
+          <label>Deductions<input name="deductions" type="number" step="0.01" min="0" defaultValue="0"/></label>
+        </form>
+      </Modal>}
     </div>
 
     <div className="reports-schedule-grid">
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Staff performance appraisals ({appraisals.length})</h3></div></div>
-        {canManage && <form className="modal-form-grid" onSubmit={(e) => {
-          e.preventDefault()
-          const form = new FormData(e.currentTarget)
-          let picked: { staffName: string; staffNumber: string }
-          try { picked = staffFromForm(form) } catch (err) { toast.error((err as Error).message); return }
-          void admissionsApi.createStaffAppraisal({
-            ...picked,
-            reviewPeriod: String(form.get('reviewPeriod')).trim(),
-            objectivesSummary: String(form.get('objectivesSummary')).trim(),
-            score: Number(form.get('score')),
-            rating: String(form.get('rating')).trim(),
-          }).then(() => { toast.success('Appraisal recorded.'); refresh() })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save appraisal.'))
-        }}>
-          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((s) => <option key={s.accountId} value={s.accountId}>{s.employeeNumber} · {s.firstName} {s.lastName}</option>)}</select></label>
-          <label>Review period<input name="reviewPeriod" required defaultValue="2026 Annual" /></label>
-          <label>Score (0-100)<input name="score" type="number" min="0" max="100" defaultValue="85" required /></label>
-          <label>Rating<select name="rating"><option value="EXCEEDS_EXPECTATIONS">Exceeds expectations</option><option value="MEETS_EXPECTATIONS">Meets expectations</option><option value="NEEDS_IMPROVEMENT">Needs improvement</option></select></label>
-          <label className="modal-form-wide">Objectives summary<input name="objectivesSummary" required maxLength={1000} /></label>
-          <div className="modal-form-wide"><Button type="submit">Record appraisal</Button></div>
-        </form>}
+      <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h3>Staff performance appraisals ({appraisals.length})</h3></div>{canManage&&<Button type="button" onClick={()=>setAppraisalOpen(true)}><Plus size={14}/>Record appraisal</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Period</th><th>Score & Rating</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{appraisals.length ? appraisals.map((a) => <tr key={a.id}>
@@ -1264,29 +1309,8 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
         </table></div>
       </Card>
 
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Staff promotions & transfers ({movements.length})</h3></div></div>
-        {canManage && <form className="modal-form-grid" onSubmit={(e) => {
-          e.preventDefault()
-          const form = new FormData(e.currentTarget)
-          let picked: { staffName: string; staffNumber: string }
-          try { picked = staffFromForm(form) } catch (err) { toast.error((err as Error).message); return }
-          void admissionsApi.createStaffMovement({
-            ...picked,
-            requestType: String(form.get('requestType')),
-            currentRoleOrUnit: String(form.get('currentRoleOrUnit')).trim(),
-            targetRoleOrUnit: String(form.get('targetRoleOrUnit')).trim(),
-            reason: String(form.get('reason')).trim(),
-          }).then(() => { toast.success('Staff movement submitted.'); refresh() })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit movement.'))
-        }}>
-          <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((s) => <option key={s.accountId} value={s.accountId}>{s.employeeNumber} · {s.firstName} {s.lastName}</option>)}</select></label>
-          <label>Type<select name="requestType"><option value="PROMOTION">Promotion</option><option value="TRANSFER">Transfer</option></select></label>
-          <label>Current role / unit<input name="currentRoleOrUnit" required /></label>
-          <label>Target role / unit<input name="targetRoleOrUnit" required /></label>
-          <label className="modal-form-wide">Reason<input name="reason" required maxLength={600} /></label>
-          <div className="modal-form-wide"><Button type="submit">Submit movement request</Button></div>
-        </form>}
+      <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h3>Staff promotions & transfers ({movements.length})</h3></div>{canManage&&<Button type="button" onClick={()=>setMovementOpen(true)}><Plus size={14}/>Submit movement</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Type</th><th>Move</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{movements.length ? movements.map((m) => <tr key={m.id}>
@@ -1301,5 +1325,23 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
         </table></div>
       </Card>
     </div>
+    {appraisalOpen&&<Modal title="Record staff appraisal" description="Capture the staff member's performance review period, rating, and objectives." onClose={()=>setAppraisalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setAppraisalOpen(false)}>Cancel</Button><Button type="submit" form="record-staff-appraisal">Record appraisal</Button></>}>
+      <form id="record-staff-appraisal" className="modal-form-grid" onSubmit={(event)=>void createAppraisal(event)}>
+        <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((staff)=><option key={staff.accountId} value={staff.accountId}>{staff.employeeNumber} · {staff.firstName} {staff.lastName}</option>)}</select></label>
+        <label>Review period<input name="reviewPeriod" required defaultValue="2026 Annual"/></label>
+        <label>Score (0-100)<input name="score" type="number" min="0" max="100" defaultValue="85" required/></label>
+        <label>Rating<select name="rating"><option value="EXCEEDS_EXPECTATIONS">Exceeds expectations</option><option value="MEETS_EXPECTATIONS">Meets expectations</option><option value="NEEDS_IMPROVEMENT">Needs improvement</option></select></label>
+        <label className="modal-form-wide">Objectives summary<input name="objectivesSummary" required maxLength={1000}/></label>
+      </form>
+    </Modal>}
+    {movementOpen&&<Modal title="Submit staff promotion or transfer" description="Record the staff member, current and target role or unit, and reason for review." onClose={()=>setMovementOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setMovementOpen(false)}>Cancel</Button><Button type="submit" form="submit-staff-movement">Submit movement request</Button></>}>
+      <form id="submit-staff-movement" className="modal-form-grid" onSubmit={(event)=>void createMovement(event)}>
+        <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((staff)=><option key={staff.accountId} value={staff.accountId}>{staff.employeeNumber} · {staff.firstName} {staff.lastName}</option>)}</select></label>
+        <label>Type<select name="requestType"><option value="PROMOTION">Promotion</option><option value="TRANSFER">Transfer</option></select></label>
+        <label>Current role / unit<input name="currentRoleOrUnit" required/></label>
+        <label>Target role / unit<input name="targetRoleOrUnit" required/></label>
+        <label className="modal-form-wide">Reason<input name="reason" required maxLength={600}/></label>
+      </form>
+    </Modal>}
   </div>
 }

@@ -350,14 +350,14 @@ export const check4Items = [
   { label: 'Certificate & transcript signing', href: '/check4/integrity', parentPath: '/graduation', icon: ShieldCheck, description: 'Create verification signatures for certificates and transcripts.', permission: 'administration.manage' },
 ] satisfies Array<{ label: string; href: string; parentPath?: string; icon: LucideIcon; description: string; permission: Permission }>
 
-export const financeItems = [
+export const financeItems: Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }> = [
   { label: 'Overview', href: '/finance', icon: LayoutDashboard, description: 'Monitor billed fees, collections, reconciliation, and account exceptions.' },
   { label: 'Fees & billing', href: '/finance/billing', icon: CreditCard, description: 'Review fee schedules, invoices, and billing batches.' },
   { label: 'Payments & reconciliation', href: '/finance/reconciliation', icon: ArrowRightLeft, description: 'Match received payments and resolve unmatched transactions.' },
   { label: 'Student accounts', href: '/finance/accounts', icon: UsersRound, description: 'Review balances, statements, and account holds.' },
+  { label: 'Budgets', href: '/finance/budgets', icon: ChartNoAxesCombined, description: 'Plan and review institutional budget allocations.' },
   { label: 'Refunds & adjustments', href: '/finance/refunds', icon: FileText, description: 'Process adjustment requests and controlled refund approvals.' },
-  ...check4Items.filter((item) => item.parentPath === '/finance'),
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
+]
 
 export const timetablingItems = [
   { label: 'Overview', href: '/timetabling', icon: LayoutDashboard, description: 'Review schedule readiness, venue use, lecturer allocation, and conflicts.' },
@@ -870,6 +870,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/finance/billing': { eyebrow: 'Student finance', title: 'Fees & billing', description: 'Review fee schedules, invoices, and billing batches.' },
   '/finance/reconciliation': { eyebrow: 'Student finance', title: 'Payments & reconciliation', description: 'Match received payments and resolve unmatched transactions.' },
   '/finance/accounts': { eyebrow: 'Student finance', title: 'Student accounts', description: 'Review balances, statements, and account holds.' },
+  '/finance/budgets': { eyebrow: 'Student finance', title: 'Institutional budgets', description: 'Plan and review departmental and academic-year budget allocations.' },
   '/finance/refunds': { eyebrow: 'Student finance', title: 'Refunds & adjustments', description: 'Process adjustment requests and controlled refund approvals.' },
   '/scholarships': { eyebrow: 'Student finance', title: 'Scholarships & sponsorships', description: 'Manage approved awards, sponsor allocations, limits, and student funding.' },
   '/learning': { eyebrow: 'Learning resources', title: 'Learning resources', description: 'Organize course materials, assignments, submissions, and learner access.' },

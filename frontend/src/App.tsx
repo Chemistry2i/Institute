@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
@@ -246,7 +246,6 @@ function LoginPage() {
           <div className="login-card-heading"><div><h2>Sign in to TIMS</h2><p>Use your institutional account to continue.</p></div></div>
           <form onSubmit={submit} className="login-form"><label>Institutional email<div className="login-input"><Mail size={16} /><input name="email" type="email" autoComplete="username" placeholder="name@institution.ac.ug" required /></div></label><label>Password<div className="login-input"><LockKeyhole size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="login-options"><label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Remember this device</span></label><button type="button" className="login-link" onClick={() => navigate('/forgot-password')}>Forgot password?</button></div><Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}</Button></form>
           <div className="login-demo-note"><CircleHelp size={15} /><span>Sign-in is verified by the TIMS backend. An administrator must invite you to activate your account.</span></div>
-          <p className="login-careers-link"><Link to="/careers">View open staff vacancies</Link></p>
         </> : <>
           <div className="login-card-heading"><div className="login-icon"><ShieldCheck size={19} /></div><div><h2>Verify it’s you</h2><p>Complete your second sign-in step.</p></div></div>
           {availableMethods.length > 1 && <label className="login-form">Verification method<select className="auth-select" value={mfaMethod} onChange={(event) => setMfaMethod(event.target.value as 'EMAIL' | 'TOTP')}><option value="EMAIL">Email code</option><option value="TOTP">Authenticator app</option></select></label>}
