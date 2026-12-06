@@ -654,7 +654,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
-    <Route path="/reports" element={<LiveReportsOverview />} />
+    <Route path="/reports/*" element={<LiveReportsOverview path={pathname} />} />
     <Route path="/registration/*" element={pathname === '/registration'
       ? <OperationalModuleRoute basePath="/registration" items={registrationItems} />
       : ['/registration/course-registration', '/registration/approvals', '/registration/add-drop', '/registration/credit-load'].includes(pathname)

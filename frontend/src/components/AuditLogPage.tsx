@@ -58,7 +58,7 @@ export function AuditLogPage() {
       </div>
     </div>
     <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div><h2>Tenant audit log</h2><p>{total} audit events</p></div></div>
+      <div className="table-card-head"><div><h2>Audit events</h2><p>{total} audit events</p></div></div>
       {loading ? <TableSkeleton rows={5} columns={5} label="Loading audit events" /> :
         <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Detail</th><th>Actor</th></tr></thead>
           <tbody>{rows.length ? rows.map((event) => <tr key={event.id}>

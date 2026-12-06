@@ -203,9 +203,7 @@ export function SecurityOperationsPage() {
   const mfaRecoveryTarget = accounts.find((account) => account.id === mfaRecoveryTargetId)
 
   return <div className="system-admin-workspace">
-    <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">Platform governance</div><h2>Security & access</h2>
-        <p>Review security events and account MFA enrollment without exposing secrets or verification codes.</p></div>
+    <div className="system-admin-actions-only">
       <Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}
         disabled={eventsLoading || (canReadAccounts && accountsLoading)}>Refresh</Button>
     </div>

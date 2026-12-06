@@ -132,9 +132,17 @@ function Check5ReferenceField({ area, table, field, value, onChange }: {
   </>
 }
 
-export function Check5OperationsModule() {
-  const [area, setArea] = useState<Area>('student')
-  const [table, setTable] = useState(modules[0].tables[0].table)
+export function Check5OperationsModule({ staffDevelopmentOnly = false, canManage = true, initialTable }: {
+  staffDevelopmentOnly?: boolean
+  canManage?: boolean
+  initialTable?: string
+}) {
+  const [area, setArea] = useState<Area>(staffDevelopmentOnly ? 'staff' : 'student')
+  const initialTables = staffDevelopmentOnly
+    ? modules.find((item) => item.area === 'staff')!.tables.filter((item) => item.table.startsWith('staff_training_'))
+    : modules[0].tables
+  const [table, setTable] = useState(() =>
+    initialTables.find((item) => item.table === initialTable)?.table ?? initialTables[0].table)
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -154,9 +162,15 @@ export function Check5OperationsModule() {
   const [sortBy, setSortBy] = useState('')
   const [sortDirection, setSortDirection] = useState<'ASC'|'DESC'>('DESC')
   const module = modules.find((item) => item.area === area)!
+  const recordTypes = staffDevelopmentOnly
+    ? module.tables.filter((item) => item.table.startsWith('staff_training_'))
+    : module.tables
 
   useEffect(() => {
-    setTable(modules.find((item) => item.area === area)!.tables[0].table)
+    const tables = staffDevelopmentOnly
+      ? modules.find((item) => item.area === 'staff')!.tables.filter((item) => item.table.startsWith('staff_training_'))
+      : modules.find((item) => item.area === area)!.tables
+    setTable((current) => tables.some((item) => item.table === current) ? current : tables[0].table)
     setSearchInput('')
     setSearch('')
     setStatusFilter('')
@@ -164,7 +178,7 @@ export function Check5OperationsModule() {
     setSortBy('')
     setSortDirection('DESC')
     setEditingRecordId('')
-  }, [area])
+  }, [area, staffDevelopmentOnly])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -341,20 +355,26 @@ export function Check5OperationsModule() {
   }
 
   return <div className="system-admin-workspace">
-    <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">Administration · Data management</div><h2>Institutional records</h2>
+    {staffDevelopmentOnly ? <div className="system-admin-actions-only">
+      <div className="live-module-action-row">
+        <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
+        <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
+      </div>
+    </div> : <div className="admissions-page-heading system-admin-heading">
+      <div><div className="eyebrow">Administration · Data management</div>
+        <h2>Institutional records</h2>
         <p>Review and maintain student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
         <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
       </div>
-    </div>
+    </div>}
     <Card className="system-admin-panel">
       <div className="card-header"><div><h2>{module.label}</h2><p>Search and manage institution-scoped records. Results are filtered and paginated on the server.</p></div></div>
       <div className="live-form-grid">
-        <label className="live-field"><span>Module</span><select value={area} onChange={(event) => setArea(event.target.value as Area)}>
+        {!staffDevelopmentOnly && <label className="live-field"><span>Module</span><select value={area} onChange={(event) => setArea(event.target.value as Area)}>
           {modules.map((item) => <option key={item.area} value={item.area}>{item.label}</option>)}
-        </select></label>
+        </select></label>}
         <label className="live-field"><span>Record type</span><select value={table} onChange={(event) => {
           setTable(event.target.value)
           setStatusFilter('')
@@ -363,7 +383,7 @@ export function Check5OperationsModule() {
           setSortDirection('DESC')
           setEditingRecordId('')
         }}>
-          {module.tables.map((item) => <option key={item.table} value={item.table}>{item.label}</option>)}
+          {recordTypes.map((item) => <option key={item.table} value={item.table}>{item.label}</option>)}
         </select></label>
       </div>
       <div className="live-form-grid">
@@ -391,8 +411,8 @@ export function Check5OperationsModule() {
               .filter(([key]) => key !== 'institution_id')
               .map(([key, value]) => <div key={key}><dt>{key.replace(/_/g, ' ')}</dt><dd>{String(value ?? '—')}</dd></div>)}
             </dl></details></td>
-            <td><Button type="button" variant="outline" size="sm" disabled={!schema}
-              onClick={() => editRecord(row)}>Edit</Button></td>
+            <td>{canManage && <Button type="button" variant="outline" size="sm" disabled={!schema}
+              onClick={() => editRecord(row)}>Edit</Button>}</td>
           </tr>)}          </tbody></table></div>
           <TablePagination page={page} pageSize={pageSize} total={total}
             pageCountOverride={totalPages} onPageChange={setPage}
@@ -401,7 +421,7 @@ export function Check5OperationsModule() {
           {search || statusFilter ? 'No records match the selected search and filters.' : 'No records have been created yet.'}
         </EmptyNotice>}
     </Card>
-    <Card className="system-admin-panel">
+    {canManage && <Card className="system-admin-panel">
       <div className="card-header" id="check5-create-record">
         <div><h2>{editingRecordId ? 'Edit record' : 'Create record'}</h2>
           <p>Fields and validation are based on this record type’s schema.</p></div></div>
@@ -413,8 +433,8 @@ export function Check5OperationsModule() {
           {editingRecordId && <Button type="button" variant="outline" onClick={cancelEdit}>Cancel edit</Button>}
         </div>
       </form>
-    </Card>
-    {schema?.stateColumn && rows.some((row) => row[schema.stateColumn!] !== undefined) && <Card className="system-admin-panel">
+    </Card>}
+    {canManage && schema?.stateColumn && rows.some((row) => row[schema.stateColumn!] !== undefined) && <Card className="system-admin-panel">
       <div className="card-header"><div><h2>Workflow actions</h2><p>Only valid next states are available for each record.</p></div></div>
       <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Record</th><th>Current state</th><th>Next state</th><th>Action</th></tr></thead>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BarChart3, CalendarClock, Download, FileSpreadsheet, FileText, Play, RefreshCw, RotateCcw, Search, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
+import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
@@ -23,6 +24,8 @@ import {
 } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { reportsItems } from '../data'
+import { ModalShell } from './ModuleWorkspace'
 
 const reportTypes: Array<{ value: ApiReportType; label: string }> = [
   { value: 'FINANCE', label: 'Finance totals' },
@@ -33,6 +36,20 @@ const reportTypes: Array<{ value: ApiReportType; label: string }> = [
   { value: 'STAFF_WORKLOAD', label: 'Staff and workload' },
   { value: 'LIBRARY_CLEARANCE', label: 'Library and clearance' },
 ]
+const reportTypesBySection: Record<string, ApiReportType[]> = {
+  '/reports': reportTypes.map((item) => item.value),
+  '/reports/institutional': ['ADMISSIONS'],
+  '/reports/academic-performance': ['ACADEMIC_OUTCOMES', 'REGISTRATION', 'ATTENDANCE'],
+  '/reports/finance-analytics': ['FINANCE'],
+  '/reports/operations': ['STAFF_WORKLOAD', 'LIBRARY_CLEARANCE'],
+}
+const defaultReportTypeBySection: Record<string, ApiReportType> = {
+  '/reports': 'FINANCE',
+  '/reports/institutional': 'ADMISSIONS',
+  '/reports/academic-performance': 'ACADEMIC_OUTCOMES',
+  '/reports/finance-analytics': 'FINANCE',
+  '/reports/operations': 'STAFF_WORKLOAD',
+}
 const emptyReportFilters: ApiReportFilter = {
   academicPeriodId: null,
   programmeId: null,
@@ -53,8 +70,10 @@ const moduleLabels: Record<string, string> = {
   COMMUNICATIONS: 'Communications',
 }
 
-export function LiveReportsOverview() {
+export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
   const { can } = useAppContext()
+  const activeSection = reportsItems.find((item) => item.href === path) ?? reportsItems[0]
+  const availableReportTypes = reportTypesBySection[activeSection.href] ?? reportTypesBySection['/reports']
   const [admissions, setAdmissions] = useState<ApiAdmissionsSummary | null>(null)
   const [operations, setOperations] = useState<ApiOperationalSummary[] | null>(null)
   const [errors, setErrors] = useState<string[]>([])
@@ -64,7 +83,7 @@ export function LiveReportsOverview() {
   const [notifications, setNotifications] = useState<ApiNotification[]>([])
   const [reportOptions, setReportOptions] = useState<ApiReportOptions | null>(null)
   const [reportOptionsError, setReportOptionsError] = useState('')
-  const [reportType, setReportType] = useState<ApiReportType>('FINANCE')
+  const [reportType, setReportType] = useState<ApiReportType>(() => defaultReportTypeBySection[activeSection.href] ?? 'FINANCE')
   const [reportFilters, setReportFilters] = useState<ApiReportFilter>(emptyReportFilters)
   const [appliedFilters, setAppliedFilters] = useState<ApiReportFilter>(emptyReportFilters)
   const [reportData, setReportData] = useState<ApiReportData | null>(null)
@@ -75,6 +94,7 @@ export function LiveReportsOverview() {
   const [scheduleError, setScheduleError] = useState('')
   const [scheduleLoading, setScheduleLoading] = useState(true)
   const [scheduleSaving, setScheduleSaving] = useState(false)
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false)
   const [scheduleBusyId, setScheduleBusyId] = useState<string | null>(null)
   const [scheduleSearch, setScheduleSearch] = useState('')
   const [scheduleStatusFilter, setScheduleStatusFilter] = useState('')
@@ -123,6 +143,15 @@ export function LiveReportsOverview() {
       })
     return () => { active = false }
   }, [reloadKey])
+
+  useEffect(() => {
+    setReportType(defaultReportTypeBySection[activeSection.href] ?? 'FINANCE')
+    setReportFilters(emptyReportFilters)
+    setAppliedFilters(emptyReportFilters)
+    setDrilldownOpen(false)
+    setDrilldownCategory('')
+    setScheduleModalOpen(false)
+  }, [activeSection.href])
 
   useEffect(() => {
     let active = true
@@ -360,6 +389,7 @@ export function LiveReportsOverview() {
       setSchedules((current) => [...current, created].sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt)))
       formElement.reset()
       setScheduleError('')
+      setScheduleModalOpen(false)
       toast.success('Scheduled report created.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Scheduled report could not be created.')
@@ -457,16 +487,41 @@ export function LiveReportsOverview() {
   }).format(new Date(value))
 
   return <>
-    <div className="admissions-page-heading">
-      <div><div className="eyebrow">Live institutional reporting</div><h2>Reports & analytics</h2><p>Tenant-locked to your signed-in institution across finance, academic, registration, attendance, admissions, staffing, and library reports.</p></div>
-      <div className="toolbar-actions"><Badge tone="success">Tenant-locked · Live data</Badge><Button type="button" variant="outline" disabled={loading || (!admissions && !operations)} onClick={exportSummary}><Download size={14} />Export overview CSV</Button><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={14} />Refresh</Button></div>
-    </div>
+    <div className="reports-page">
+      <div className="reports-page-toolbar">
+        <Badge tone="success">Tenant-locked · Live data</Badge>
+        <div className="reports-heading-actions">
+          {activeSection.href === '/reports' && <Button type="button" variant="outline" disabled={loading || (!admissions && !operations)} onClick={exportSummary}><Download size={14} />Export overview CSV</Button>}
+          <Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
+        </div>
+      </div>
+      <nav className="live-module-tabs reports-module-tabs" aria-label="Reports sections">
+        {reportsItems.map(({ label, href, icon: Icon }) => <Link key={href} to={href}
+          aria-current={activeSection.href === href ? 'page' : undefined}
+          className={activeSection.href === href ? 'live-module-tab active' : 'live-module-tab'}>
+          <Icon size={15} />{label}
+        </Link>)}
+      </nav>
+
+      {activeSection.href === '/reports/institutional' && !loading && institutional && <section className="stats-grid module-kpi-strip reports-section-kpis" aria-label="Institutional performance">
+        <KpiCard label="Students" value={`${institutional.students}`} detail={`${institutional.activeStudents} active students`} tone="blue" icon={UsersRound} />
+        <KpiCard label="Registered students" value={`${institutional.registeredStudents}`} detail="Current academic registrations" tone="teal" icon={ShieldCheck} />
+        <KpiCard label="Applications" value={`${institutional.applications}`} detail="Recorded admissions applications" tone="purple" icon={FileText} />
+        <KpiCard label="Published results" value={`${institutional.publishedResults}`} detail="Results available to students" tone="amber" icon={BarChart3} />
+      </section>}
+      {activeSection.href === '/reports' && !loading && <section className="stats-grid module-kpi-strip reports-section-kpis" aria-label="Live report metrics">
+        <KpiCard label="Applications" value={`${admissions?.totalApplications ?? '—'}`} detail="All recorded admission periods" tone="blue" icon={UsersRound} />
+        <KpiCard label="Students" value={`${institutional?.students ?? '—'}`} detail={`${institutional?.activeStudents ?? 0} active`} tone="teal" icon={UsersRound} />
+        <KpiCard label="Operational records" value={`${totalOperational}`} detail="Across connected record modules" tone="teal" icon={BarChart3} />
+        <KpiCard label="Needs attention" value={`${totalAttention}`} detail="Operational records marked for review" tone="amber" icon={ShieldCheck} />
+        <KpiCard label="Approved / published" value={`${totalApproved}`} detail="Operational records only" tone="purple" icon={RefreshCw} />
+      </section>}
 
     <section className="reports-workspace" aria-label="Institutional reporting">
       <Card className="reports-builder-card">
         <div className="card-header">
-          <div><h2>Build a report</h2><p>Live totals are locked to {reportOptions?.institutionName ?? 'your current institution'} and cannot be switched to another tenant.</p></div>
-          <Badge tone="info">Tenant-locked: {reportOptions?.institutionName ?? 'Current institution'}</Badge>
+          <div><h2>Report builder</h2><p>Choose filters to review matching totals, reconcile source records, or export the result.</p></div>
+          <Badge tone="info">{reportOptions?.institutionName ?? 'Current institution'}</Badge>
         </div>
           <div className="reports-builder-toolbar">
           <label>Report
@@ -477,7 +532,7 @@ export function LiveReportsOverview() {
               setDrilldownCategory('')
               setDrilldownPage(0)
             }}>
-              {reportTypes.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}
+              {reportTypes.filter((item) => availableReportTypes.includes(item.value)).map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}
             </select>
           </label>
           <div className="toolbar-actions">
@@ -596,17 +651,12 @@ export function LiveReportsOverview() {
 
       <div className="reports-schedule-grid">
         <Card className="reports-schedule-card">
-          <div className="card-header"><div><h2>Schedule delivery</h2><p>Email this filtered report on a recurring schedule.</p></div><CalendarClock size={18} className="header-icon" /></div>
-          <form className="reports-schedule-form" onSubmit={(event) => void createReportSchedule(event)}>
-            <label>Recipient emails<input name="recipients" type="text" placeholder="person@example.edu, team@example.edu" required /></label>
-            <small>Separate recipients with commas or semicolons. Active report filters are saved with the schedule.</small>
-            <div className="reports-schedule-fields">
-              <label>Frequency<select name="frequency" defaultValue="WEEKLY"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select></label>
-              <label>Attachment format<select name="format" defaultValue="CSV"><option value="CSV">CSV</option><option value="PDF">PDF</option></select></label>
-              <label>First delivery (institution time)<input name="startsAt" type="datetime-local" required /></label>
-            </div>
-            <Button type="submit" disabled={scheduleSaving || !reportData}><CalendarClock size={14} />{scheduleSaving ? 'Saving…' : `Schedule ${typeLabel.toLowerCase()}`}</Button>
-          </form>
+          <div className="card-header"><div><h2>Schedule delivery</h2><p>Email this report and its active filters on a recurring schedule.</p></div><CalendarClock size={18} className="header-icon" /></div>
+          <div className="reports-schedule-launch">
+            <div className="reports-schedule-summary"><strong>{typeLabel} report</strong><span>{filterDescription(appliedFilters)}</span></div>
+            <Button type="button" disabled={scheduleSaving || !reportData} onClick={() => setScheduleModalOpen(true)}><CalendarClock size={14} />Create schedule</Button>
+            {!reportData && <small>Generate a report before scheduling its delivery.</small>}
+          </div>
         </Card>
         <Card className="reports-schedule-card">
           <div className="card-header"><div><h2>Scheduled reports</h2><p>{filteredSchedules.length} matching of {schedules.length} schedules ({schedules.filter((item) => item.active).length} active) · Institution timezone: {reportOptions?.institutionTimezone ?? '—'}</p></div><Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={13} />Refresh</Button></div>
@@ -638,17 +688,36 @@ export function LiveReportsOverview() {
       </div>
     </section>
 
-    {errors.length > 0 && <Card className="permission-empty" role="alert"><h2>Some report sources are unavailable</h2><ul>{errors.map((error) => <li key={error}>{error}</li>)}</ul><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry reports</Button></Card>}
+    <AnimatePresence>
+      {scheduleModalOpen && <ModalShell className="reports-schedule-modal" title="Schedule report delivery"
+        description="Set the recipients, delivery frequency, attachment format, and first delivery time."
+        icon={<CalendarClock size={20} />}
+        onClose={() => { if (!scheduleSaving) setScheduleModalOpen(false) }}
+        footer={<>
+          <Button type="button" variant="ghost" disabled={scheduleSaving} onClick={() => setScheduleModalOpen(false)}>Cancel</Button>
+          <Button type="submit" form="create-report-schedule" loading={scheduleSaving} disabled={!reportData || scheduleSaving}>
+            <CalendarClock size={14} />Schedule report
+          </Button>
+        </>}>
+        <form id="create-report-schedule" className="reports-schedule-form" onSubmit={(event) => void createReportSchedule(event)}>
+          <div className="reports-schedule-modal-summary">
+            <strong>{typeLabel} report</strong>
+            <span>{filterDescription(appliedFilters)}</span>
+          </div>
+          <div className="live-form-grid reports-schedule-modal-fields">
+            <label className="live-field"><span>Recipient emails</span><input name="recipients" type="text" placeholder="person@example.edu, team@example.edu" required /></label>
+            <label className="live-field"><span>Frequency</span><select name="frequency" defaultValue="WEEKLY"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select></label>
+            <label className="live-field"><span>Attachment format</span><select name="format" defaultValue="CSV"><option value="CSV">CSV</option><option value="PDF">PDF</option></select></label>
+            <label className="live-field"><span>First delivery (institution time)</span><input name="startsAt" type="datetime-local" required /></label>
+          </div>
+          <p className="reports-schedule-modal-hint">Separate recipients with commas or semicolons. The current report filters will be saved with this schedule.</p>
+        </form>
+      </ModalShell>}
+    </AnimatePresence>
 
-    {loading ? <OverviewSkeleton label="Loading live reports overview" /> : <>
-      <section className="stats-grid module-kpi-strip" aria-label="Live report metrics">
-        <KpiCard label="Applications" value={`${admissions?.totalApplications ?? '—'}`} detail="All recorded admission periods" tone="blue" icon={UsersRound} />
-        <KpiCard label="Students" value={`${institutional?.students ?? '—'}`} detail={`${institutional?.activeStudents ?? 0} active`} tone="teal" icon={UsersRound} />
-        <KpiCard label="Operational records" value={`${totalOperational}`} detail="Across connected record modules" tone="teal" icon={BarChart3} />
-        <KpiCard label="Needs attention" value={`${totalAttention}`} detail="Operational records marked for review" tone="amber" icon={ShieldCheck} />
-        <KpiCard label="Approved / published" value={`${totalApproved}`} detail="Operational records only" tone="purple" icon={RefreshCw} />
-      </section>
+    {activeSection.href === '/reports' && errors.length > 0 && <Card className="permission-empty" role="alert"><h2>Some report sources are unavailable</h2><ul>{errors.map((error) => <li key={error}>{error}</li>)}</ul><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry reports</Button></Card>}
 
+    {activeSection.href === '/reports' && (loading ? <OverviewSkeleton label="Loading live reports overview" /> : <>
       <div className="live-report-grid">
         <Card className="admissions-report-card">
           <div className="card-header"><div><h2>Admissions by stage</h2><p>All recorded applications</p></div><Link to="/admissions/reports" className="live-report-link">Details <ArrowRight size={13} /></Link></div>
@@ -687,8 +756,9 @@ export function LiveReportsOverview() {
           {notification.status === 'FAILED' && can('communications.write') && <Button type="button" size="sm" variant="outline" onClick={() => void retryNotification(notification.id)}>Retry</Button>}
         </div>) : <EmptyNotice>No notifications have been queued.</EmptyNotice>}
       </Card>}
-    </>}
+    </>)}
 
-    {!loading && !admissions && !operations && <Card className="permission-empty"><h2>No live report data</h2><p>Both report sources failed. Retry after the backend is available.</p><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry</Button></Card>}
+    {activeSection.href === '/reports' && !loading && !admissions && !operations && <Card className="permission-empty"><h2>No live report data</h2><p>Both report sources failed. Retry after the backend is available.</p><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry</Button></Card>}
+    </div>
   </>
 }

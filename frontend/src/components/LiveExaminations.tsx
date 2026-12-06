@@ -180,7 +180,6 @@ export function LiveExaminations({ path }: { path:string }) {
 
   if(error)return <ErrorState title="Examination data unavailable" description={error} onRetry={()=>setRefreshKey(v=>v+1)} />
   return <section className="live-academic-page">
-    <h2>{isSetup?'Assessment setup':isMarksEntry?'Marks entry':isModeration?'Moderation & approvals':'Results publication'}</h2>
     <Card className="live-form-card"><div className="live-form-grid"><EntitySearchSelect label="Course offering" name="offeringSelection" value={offeringId} options={offeringOptions} onChange={value=>{setOfferingId(value);setComponentId('');setCorrectionStudent(null);setCorrectionResultId('')}} required /></div></Card>
     {loading?<TableSkeleton rows={6} columns={5} label="Loading examination records"/>:<>
       {isSetup&&<>

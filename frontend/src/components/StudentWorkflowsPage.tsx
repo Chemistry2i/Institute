@@ -123,12 +123,7 @@ export function StudentWorkflowsAdminPage() {
     + complaints.filter((x) => x.status === 'SUBMITTED').length
 
   return <>
-    <div className="admissions-page-heading">
-      <div>
-        <div className="eyebrow">CHECK3 institutional workflows</div>
-        <h2>Student academic, exam & welfare workflows</h2>
-        <p>Manage programme changes, course add/drop, credit transfers, retakes, special exams, appeals, deferments, disciplinary cases, complaints, exam papers, and timetables.</p>
-      </div>
+    <div className="admissions-page-actions-only">
       <div className="toolbar-actions">
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
@@ -477,6 +472,8 @@ export function StudentSelfWorkflowsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [creditTransferSource, setCreditTransferSource] = useState<'internal' | 'external'>('external')
+  const [previousProgrammeId, setPreviousProgrammeId] = useState('')
 
   const refresh = () => setReloadKey((k) => k + 1)
 
@@ -509,12 +506,7 @@ export function StudentSelfWorkflowsPage() {
   }, [reloadKey])
 
   return <>
-    <div className="admissions-page-heading">
-      <div>
-        <div className="eyebrow">Student portal</div>
-        <h2>Academic & welfare requests</h2>
-        <p>Submit and track programme changes, course add/drop, credit transfers, retakes, special exams, results appeals, deferments, and complaints.</p>
-      </div>
+    <div className="admissions-page-actions-only">
       <div className="toolbar-actions">
         <Link className="ui-button ui-button-outline" to="/student/permits">Clearance & permits</Link>
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
@@ -650,21 +642,54 @@ export function StudentSelfWorkflowsPage() {
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
+            const internalProgramme = creditTransferSource === 'internal'
+              ? programmes.find((programme) => programme.id === previousProgrammeId)
+              : undefined
+            const internalCourse = creditTransferSource === 'internal'
+              ? courses.find((course) => course.id === String(form.get('internalCourseUnitId'))
+                && course.programmeId === previousProgrammeId)
+              : undefined
+            if (creditTransferSource === 'internal' && (!internalProgramme || !internalCourse)) {
+              toast.error("Select a programme and course from this institution's catalog.")
+              return
+            }
             void admissionsApi.submitMyCreditTransfer({
-              previousInstitution: String(form.get('previousInstitution')).trim(),
-              previousProgramme: String(form.get('previousProgramme')).trim(),
-              previousCourseCode: String(form.get('previousCourseCode')).trim(),
-              previousCourseTitle: String(form.get('previousCourseTitle')).trim(),
+              previousInstitution: creditTransferSource === 'internal'
+                ? 'Internal (this institution)' : String(form.get('previousInstitution')).trim(),
+              previousProgramme: internalProgramme
+                ? `${internalProgramme.code} · ${internalProgramme.name}` : String(form.get('previousProgramme')).trim(),
+              previousCourseCode: internalCourse?.code ?? String(form.get('previousCourseCode')).trim(),
+              previousCourseTitle: internalCourse?.title ?? String(form.get('previousCourseTitle')).trim(),
               previousGrade: String(form.get('previousGrade')).trim(),
               creditsRequested: Number(form.get('creditsRequested')),
               targetCourseUnitId: String(form.get('targetCourseUnitId')),
             }).then(() => { toast.success('Credit transfer request submitted.'); refresh() })
               .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not submit credit transfer.'))
           }}>
-            <label>Previous institution<input name="previousInstitution" required /></label>
-            <label>Previous programme<input name="previousProgramme" required /></label>
-            <label>Previous course code<input name="previousCourseCode" required /></label>
-            <label>Previous course title<input name="previousCourseTitle" required /></label>
+            <label>Previous study source<select name="creditTransferSource" value={creditTransferSource}
+              onChange={(event) => {
+                setCreditTransferSource(event.target.value as 'internal' | 'external')
+                setPreviousProgrammeId('')
+              }}>
+              <option value="external">Another institution</option>
+              <option value="internal">This institution</option>
+            </select></label>
+            {creditTransferSource === 'internal' ? <>
+              <label>Previous programme<select name="internalProgrammeId" value={previousProgrammeId} required
+                onChange={(event) => setPreviousProgrammeId(event.target.value)}>
+                <option value="">Select a programme</option>{programmes.map((programme) =>
+                  <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}
+              </select></label>
+              <label>Previous course<select name="internalCourseUnitId" required disabled={!previousProgrammeId}>
+                <option value="">Select a course</option>{courses.filter((course) => course.programmeId === previousProgrammeId).map((course) =>
+                  <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}
+              </select></label>
+            </> : <>
+              <label>Previous institution<input name="previousInstitution" required /></label>
+              <label>Previous programme<input name="previousProgramme" required /></label>
+              <label>Previous course code<input name="previousCourseCode" required /></label>
+              <label>Previous course title<input name="previousCourseTitle" required /></label>
+            </>}
             <label>Previous grade<input name="previousGrade" required defaultValue="B" /></label>
             <label>Credits<input name="creditsRequested" type="number" min="1" defaultValue="3" required /></label>
             <label className="modal-form-wide">Target equivalent course<select name="targetCourseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>

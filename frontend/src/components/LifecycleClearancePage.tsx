@@ -228,12 +228,7 @@ export function LifecycleClearancePage() {
   }
 
   return <>
-    <div className="admissions-page-heading">
-      <div>
-        <div className="eyebrow">Student lifecycle integration</div>
-        <h2>Financial clearance, registration & exam permits</h2>
-        <p>Configurable fee structures, assessments, enrolment proof, registration rules, payment plans, and examination permits.</p>
-      </div>
+    <div className="admissions-page-actions-only">
       <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
     </div>
 

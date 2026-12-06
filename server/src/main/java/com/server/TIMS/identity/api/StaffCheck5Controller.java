@@ -38,20 +38,20 @@ public class StaffCheck5Controller {
     }
 
     @PostMapping("/{table}")
-    @PreAuthorize("hasAuthority('administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:write', 'administration:manage')")
     public Map<String,Object> create(@PathVariable String table, @RequestBody Map<String,Object> request) {
         return service.create(table, TABLES, request);
     }
 
     @PutMapping("/{table}/{id}")
-    @PreAuthorize("hasAuthority('administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:write', 'administration:manage')")
     public Map<String,Object> update(@PathVariable String table, @PathVariable UUID id,
                                      @RequestBody Map<String,Object> request) {
         return service.update(table, TABLES, id, request);
     }
 
     @PostMapping("/{table}/{id}/status")
-    @PreAuthorize("hasAuthority('administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:write', 'administration:manage')")
     public Map<String,Object> status(@PathVariable String table, @PathVariable UUID id,
                                      @RequestBody Map<String,Object> request) {
         return service.updateStatus(table, TABLES, id, request);

@@ -2,11 +2,13 @@ package com.server.TIMS.identity.api;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public final class StaffHiringDtos {
@@ -45,6 +47,7 @@ public final class StaffHiringDtos {
         @NotBlank @Size(max = 30) String employeeNumber,
         @NotBlank @Size(max = 100) String jobTitle,
         @Size(max = 100) String department,
+        @NotEmpty @Size(max = 50) List<@NotBlank @Size(max = 50) String> roleNames,
         @NotBlank @Size(max = 30) String employmentType,
         @NotBlank @Size(max = 30) String contractType,
         @NotBlank @Size(max = 80) String contractReference,
@@ -56,12 +59,16 @@ public final class StaffHiringDtos {
 
     public record CandidateDecisionRequest(@NotBlank @Size(max = 200) String token) {}
 
+    public record AccessRolesRequest(
+        @NotEmpty @Size(max = 50) List<@NotBlank @Size(max = 50) String> roleNames
+    ) {}
+
     public record ApplicationResponse(
         UUID id, UUID vacancyId, String vacancyTitle,
         String firstName, String lastName, String email, String phone, String coverLetter,
         String status, String decisionNote, Instant submittedAt,
         String employeeNumber, String jobTitle, String employmentType,
-        String contractType, String contractReference, LocalDate startsOn, LocalDate endsOn,
+        List<String> roleNames, String contractType, String contractReference, LocalDate startsOn, LocalDate endsOn,
         Instant offerExpiresAt, Instant acceptedAt, UUID staffAccountId
     ) {}
 

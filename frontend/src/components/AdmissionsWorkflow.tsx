@@ -1091,7 +1091,7 @@ export function AdmissionsReportsPage() {
     URL.revokeObjectURL(url)
   }
   return <>
-    <div className="admissions-page-heading"><div><div className="eyebrow">Admissions analytics</div><h2>Reports & trends</h2><p>Live stage and intake totals from the admissions database. Totals cover all recorded applications.</p></div><Button type="button" variant="outline" disabled={!summary} onClick={exportCsv}><Download size={14} />Export stage summary CSV</Button></div>
+    <div className="admissions-page-heading admissions-report-actions"><Button type="button" variant="outline" disabled={!summary} onClick={exportCsv}><Download size={14} />Export stage summary CSV</Button></div>
     {error && <Card className="permission-empty" role="alert"><h2>Report unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
     {loading ? <div className="admissions-report-skeleton" role="status" aria-label="Loading admissions reports" aria-busy="true">
       <div className="stats-grid module-kpi-strip">{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</div>

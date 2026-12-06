@@ -47,6 +47,7 @@ public class StaffHiringService {
     private final StaffProfileRepository profiles;
     private final StaffContractRepository contracts;
     private final StaffStatusHistoryRepository statusHistory;
+    private final StaffService staffService;
     private final UserAccountRepository users;
     private final AccountSecurityService accountSecurity;
     private final PasswordEncoder passwordEncoder;
@@ -59,6 +60,7 @@ public class StaffHiringService {
                               StaffProfileRepository profiles,
                               StaffContractRepository contracts,
                               StaffStatusHistoryRepository statusHistory,
+                              StaffService staffService,
                               UserAccountRepository users,
                               AccountSecurityService accountSecurity,
                               PasswordEncoder passwordEncoder,
@@ -70,6 +72,7 @@ public class StaffHiringService {
         this.profiles = profiles;
         this.contracts = contracts;
         this.statusHistory = statusHistory;
+        this.staffService = staffService;
         this.users = users;
         this.accountSecurity = accountSecurity;
         this.passwordEncoder = passwordEncoder;
@@ -201,6 +204,7 @@ public class StaffHiringService {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
         StaffHiringApplication application = application(applicationId, institutionId);
+        List<String> assignedRoles = staffService.validateHiringRoles(request.roleNames(), institutionId);
         if (request.endsOn() != null && request.endsOn().isBefore(request.startsOn())) {
             throw new IllegalArgumentException("Contract end date cannot be before its start date");
         }
@@ -220,7 +224,7 @@ public class StaffHiringService {
         }
         String rawToken = createToken();
         application.offer(request.employeeNumber().trim(), request.jobTitle().trim(),
-            clean(request.department()), request.employmentType().trim(), request.contractType().trim().toUpperCase(),
+            clean(request.department()), assignedRoles, request.employmentType().trim(), request.contractType().trim().toUpperCase(),
             request.contractReference().trim(), clean(request.contractNotes()), request.startsOn(), request.endsOn(),
             request.probationEndsOn(), hash(rawToken), Instant.now().plus(java.time.Duration.ofDays(14)), actorId);
         StaffVacancy vacancy = vacancy(application.getVacancyId(), institutionId);
@@ -240,11 +244,38 @@ public class StaffHiringService {
     }
 
     @Transactional
+    public StaffHiringDtos.ApplicationResponse assignAccessRoles(
+            UUID applicationId, StaffHiringDtos.AccessRolesRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        StaffHiringApplication application = application(applicationId, institutionId);
+        boolean accepted = "ACCEPTED".equals(application.getStatus());
+        if (!accepted && !"OFFERED".equals(application.getStatus())) {
+            throw new IllegalArgumentException("Access roles can only be assigned to an offer or accepted staff hire");
+        }
+        List<String> assignedRoles = staffService.validateHiringRoles(request.roleNames(), institutionId);
+        if (accepted) {
+            UserAccount account = users.findByIdAndInstitutionId(application.getStaffAccountId(), institutionId)
+                .orElseThrow(() -> new IllegalStateException("Accepted staff account is unavailable"));
+            staffService.assignHiringRoles(account, assignedRoles, institutionId, actorId);
+        }
+        application.assignAccessRoles(assignedRoles, actorId);
+        audit.record(actorId, accepted ? "ASSIGN_HIRED_STAFF_ACCESS_ROLES" : "SET_OFFER_ACCESS_ROLES",
+            "STAFF_HIRING_APPLICATION", applicationId.toString(),
+            "System access roles set: " + String.join(", ", assignedRoles));
+        return applicationResponse(application, institutionId);
+    }
+
+    @Transactional
     public StaffHiringDtos.CandidateDecisionResponse acceptOffer(String rawToken) {
         UUID institutionId = TenantContext.requireInstitutionId();
         StaffHiringApplication application = offerApplication(rawToken, institutionId);
         if (!"OFFERED".equals(application.getStatus()) || application.offerExpired(Instant.now())) {
             throw new IllegalArgumentException("Offer is expired or no longer available");
+        }
+        if (application.getAccessRoleNames().isEmpty()) {
+            throw new IllegalArgumentException(
+                "This offer is missing its required system access role. Contact the hiring administrator to update the offer.");
         }
         if (profiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(
             application.getEmployeeNumber(), institutionId).isPresent()) {
@@ -269,6 +300,8 @@ public class StaffHiringService {
             account.assignInstitutionId(institutionId);
             users.save(account);
         }
+        staffService.assignHiringRoles(account, application.getAccessRoleNames(),
+            institutionId, application.getAccessRolesAssignedBy());
 
         StaffProfile profile = new StaffProfile(account.getId(), application.getEmployeeNumber(),
             application.getJobTitle(), application.getDepartment(), application.getEmploymentType(),
@@ -295,7 +328,7 @@ public class StaffHiringService {
         }
         audit.recordForInstitution(institutionId, application.getReviewedBy(), "ACCEPT_STAFF_OFFER",
             "STAFF_HIRING_APPLICATION", application.getId().toString(),
-            "Candidate accepted offer; staff profile and contract created");
+            "Candidate accepted offer; staff profile, contract, and assigned access roles created");
         return new StaffHiringDtos.CandidateDecisionResponse("ACCEPTED",
             "Offer accepted. An account activation email has been sent when required.");
     }
@@ -346,11 +379,17 @@ public class StaffHiringService {
     private StaffHiringDtos.ApplicationResponse applicationResponse(
             StaffHiringApplication application, UUID institutionId) {
         String vacancyTitle = vacancy(application.getVacancyId(), institutionId).getTitle();
+        List<String> roleNames = application.getAccessRoleNames();
+        if ("ACCEPTED".equals(application.getStatus()) && application.getStaffAccountId() != null) {
+            roleNames = users.findByIdAndInstitutionId(application.getStaffAccountId(), institutionId)
+                .map(account -> account.getRoles().stream().map(role -> role.getName()).sorted().toList())
+                .orElse(roleNames);
+        }
         return new StaffHiringDtos.ApplicationResponse(application.getId(), application.getVacancyId(),
             vacancyTitle, application.getFirstName(), application.getLastName(), application.getEmail(),
             application.getPhone(), application.getCoverLetter(), application.getStatus(),
             application.getDecisionNote(), application.getSubmittedAt(), application.getEmployeeNumber(),
-            application.getJobTitle(), application.getEmploymentType(), application.getContractType(),
+            application.getJobTitle(), application.getEmploymentType(), roleNames, application.getContractType(),
             application.getContractReference(), application.getStartsOn(), application.getEndsOn(),
             application.getOfferExpiresAt(), application.getAcceptedAt(), application.getStaffAccountId());
     }

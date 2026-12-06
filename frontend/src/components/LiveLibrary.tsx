@@ -8,6 +8,8 @@ import { admissionsApi, type ApiDocumentTemplate, type ApiDocumentTemplatePayloa
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
+import { ModalShell } from './ModuleWorkspace'
+import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
 const defaultPageSize = 25
 const libraryTabs = [
@@ -165,6 +167,9 @@ function CataloguePage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showForm, setShowForm] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [selectedId, setSelectedId] = useState('')
   const [selectedCatalogueIds, setSelectedCatalogueIds] = useState<string[]>([])
@@ -186,6 +191,25 @@ function CataloguePage() {
     current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id])
   const toggleAllCatalogueItems = () => setSelectedCatalogueIds(allPageSelected
     ? [] : sortedCatalogue.map((item) => item.id))
+  const downloadImportTemplate = () => downloadCsv('library-catalogue-import-template.csv',
+    ['title', 'author', 'isbn', 'publisher', 'subject', 'publicationYear', 'barcodes', 'location'], [])
+  const runImport = async () => {
+    if (!importFile || busy) return
+    setBusy(true)
+    try {
+      setImportProgress({ percentage: 0, label: 'Reading catalogue file' })
+      const imported = await importCatalogue(importFile, () => setRefreshKey((value) => value + 1), setImportProgress)
+      if (imported) {
+        setImportModalOpen(false)
+        setImportFile(null)
+        setImportProgress(null)
+      } else {
+        setImportProgress(null)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
   const exportRows = async (format: 'csv' | 'xlsx', selectedOnly = false) => {
     setBusy(true)
     try {
@@ -214,7 +238,7 @@ function CataloguePage() {
       <div className="live-toolbar-actions">
         <Button variant="outline" size="sm" disabled={busy || !result?.totalElements} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> Matching CSV ({result?.totalElements ?? 0})</Button>
         <Button variant="outline" size="sm" disabled={busy || !result?.totalElements} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Matching Excel</Button>
-        <label className="ui-button ui-button-outline ui-button-sm live-upload-button"><FilePlus2 size={14} /> Import CSV / Excel<input type="file" accept=".csv,.xlsx,.xls" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importCatalogue(file, () => setRefreshKey((value) => value + 1)); event.currentTarget.value = '' }} /></label>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setImportModalOpen(true)}><FilePlus2 size={14} /> Import CSV / Excel</Button>
         <Button size="sm" onClick={() => setShowForm((value) => !value)}><FilePlus2 size={14} /> Add title</Button>
         <Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
       </div>
@@ -224,6 +248,14 @@ function CataloguePage() {
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv', true)}><ArrowDownToLine size={14} />Export selected ({selectedCatalogueIds.length})</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedCatalogueIds([])}>Clear</Button>
     </div>}
+    {importModalOpen && <ModalShell title="Import library catalogue" description="Upload a CSV or Excel file with catalogue details and optional copy barcodes." onClose={() => { if (!busy) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+      <Button type="button" variant="ghost" disabled={busy} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
+      <Button type="button" disabled={!importFile || busy} loading={busy} onClick={() => void runImport()}>Import catalogue</Button>
+    </>}>
+      <ImportFilePicker accept=".csv,.xlsx,.xls" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName="library-catalogue-import-template.csv" onDownloadTemplate={downloadImportTemplate}
+        progress={importProgress} disabled={busy}/>
+    </ModalShell>}
     {showForm && <CatalogueCreateForm onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); setRefreshKey((value) => value + 1) }} />}
     {error ? <ErrorState title="Could not load catalogue" description={error} onRetry={() => setRefreshKey((value) => value + 1)} /> :
       !result ? <TableSkeleton rows={5} columns={6} label="Loading catalogue" /> :
@@ -806,7 +838,7 @@ function renderBody(template: string, values: Record<string, string>) {
   return template.replace(/\{\{(studentName|studentNumber|issuedDate|documentReference)\}\}/g, (_match, key: string) => values[key] ?? '')
 }
 
-async function importCatalogue(file: File, onImported: () => void) {
+async function importCatalogue(file: File, onImported: () => void, onProgress: (progress: ImportProgress) => void): Promise<boolean> {
   try {
     const rows = await (file.name.toLowerCase().endsWith('.csv')
       ? new Promise<Record<string, unknown>[]>((resolve, reject) => Papa.parse<Record<string, unknown>>(file, {
@@ -835,6 +867,7 @@ async function importCatalogue(file: File, onImported: () => void) {
     })
     const allBarcodes = normalized.flatMap((row) => row.barcodes.map((barcode) => barcode.toLowerCase()))
     if (new Set(allBarcodes).size !== allBarcodes.length) throw new Error('The import contains duplicate barcodes.')
+    onProgress({ percentage: 0, label: 'Creating catalogue records', detail: `${normalized.length} rows validated` })
     let titles = 0
     let copies = 0
     const failures: string[] = []
@@ -850,13 +883,20 @@ async function importCatalogue(file: File, onImported: () => void) {
       } catch (reason) {
         failures.push(`Row ${index + 2}: ${messageOf(reason)}`)
       }
+      onProgress({
+        percentage: ((index + 1) / normalized.length) * 100,
+        label: 'Creating catalogue records',
+        detail: `${index + 1} of ${normalized.length} rows processed`,
+      })
     }
     onImported()
     const summary = `${titles} titles and ${copies} copies imported${failures.length ? `; ${failures.length} row(s) need review: ${failures.slice(0, 3).join(' | ')}` : '.'}`
     if (failures.length) toast.error(summary)
     else toast.success(summary)
+    return true
   } catch (reason) {
     toast.error(messageOf(reason))
+    return false
   }
 }
 

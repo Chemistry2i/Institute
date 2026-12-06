@@ -498,12 +498,7 @@ export function AcademicGovernance() {
   }
 
   return <>
-    <div className="admissions-page-heading">
-      <div>
-        <div className="eyebrow">Academic leadership & governance</div>
-        <h2>Dean & HOD workspace</h2>
-        <p>Organisational scoping, School/Department dashboards, course coverage, meetings, configurable approvals, and delegations.</p>
-      </div>
+    <div className="admissions-page-actions-only">
       <div className="toolbar-actions">
         {scope && <Badge tone={scope.unrestricted ? 'info' : 'success'}>{scope.unrestricted ? 'Institution-wide oversight' : `Scoped to ${scope.accessibleUnits.length} unit(s)`}</Badge>}
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>

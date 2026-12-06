@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, Upload, UsersRound } from 'lucide-react'
+import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Button, Card, ContentSkeleton, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
   { value: 'ACTIVE', label: 'Active' },
@@ -72,6 +73,9 @@ export function LiveStudentDirectory() {
   const [importPreview, setImportPreview] = useState<ApiStudentImportBatch | null>(null)
   const [importHistory, setImportHistory] = useState<ApiStudentImportBatch[]>([])
   const [importing, setImporting] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const [exporting, setExporting] = useState(false)
 
   const programmeNames = useMemo(() => new Map(programmes.map((programme) => [programme.id, programme.name])), [programmes])
@@ -206,19 +210,28 @@ export function LiveStudentDirectory() {
     downloadCsv('student-import-template.csv', importHeaders, [])
   }
 
-  const prepareImport = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+  const prepareImport = async (file: File) => {
     if (!file) return
+    setImporting(true)
+    setImportProgress({ percentage: 0, label: 'Uploading student file' })
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const batch = await admissionsApi.previewStudentImport(file, crypto.randomUUID())
+      const batch = await admissionsApi.previewStudentImport(file, crypto.randomUUID(), (percentage) => setImportProgress({
+        percentage,
+        label: percentage >= 100 ? 'Validation complete' : percentage >= 95 ? 'Validating rows on the server' : 'Uploading student file',
+        detail: percentage >= 95 && percentage < 100 ? 'The file is uploaded; the server is checking each row.' : undefined,
+      }))
       setImportPreview(batch)
       setImportHistory((current) => [batch, ...current.filter((item) => item.id !== batch.id)])
+      setImportModalOpen(false)
+      setImportFile(null)
+      setImportProgress(null)
     } catch (error) {
+      setImportProgress(null)
       toast.error(error instanceof Error ? error.message : 'The CSV file could not be read.')
       setImportPreview(null)
     } finally {
-      event.target.value = ''
+      setImporting(false)
     }
   }
 
@@ -378,8 +391,7 @@ export function LiveStudentDirectory() {
       <label className="student-status-filter"><span className="visually-hidden">Filter by admission year</span><input type="number" min="1900" max={new Date().getFullYear() + 1} step="1" value={admissionYearFilter} onChange={(event) => { setAdmissionYearFilter(event.target.value); setPage(0); setSelectedIds([]) }} placeholder="Admission year" aria-label="Filter by admission year" /></label>
       {(statusFilter || programmeFilter || campusFilter || admissionYearFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter(''); setProgrammeFilter(''); setCampusFilter(''); setAdmissionYearFilter(''); setPage(0); setSelectedIds([]) }}>Clear filters</Button>}
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={downloadImportTemplate}><Download size={14} />CSV template</Button>
-        <label className="ui-button ui-button-outline ui-button-sm live-student-import"><Upload size={14} />Import CSV<input type="file" accept=".csv,text/csv" onChange={(event) => void prepareImport(event)} aria-label="Import student CSV" /></label>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>Import CSV</Button>
         <Button type="button" variant="outline" size="sm" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('csv')}><Download size={14} />{exporting ? 'Exporting…' : `Export all matching CSV (${total})`}</Button>
         <Button type="button" variant="outline" size="sm" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('json')}><Download size={14} />{exporting ? 'Exporting…' : `Export all matching JSON (${total})`}</Button>
         <Button type="button" size="sm" disabled={!programmes.length} onClick={() => setCreateOpen(true)}><Plus size={14} />Add student</Button>
@@ -448,6 +460,15 @@ export function LiveStudentDirectory() {
         <label>Programme<select name="programmeId" required defaultValue=""><option value="" disabled>Select a programme</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.name} ({programme.code})</option>)}</select></label>
         <label>Admission year<input name="admissionYear" type="number" min="1900" max={new Date().getFullYear() + 1} defaultValue={new Date().getFullYear()} required /></label>
       </form>
+    </ModalShell>}
+
+    {importModalOpen && <ModalShell title="Import student records" description="Download the CSV template and upload a completed file. The server validates every row before import." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+      <Button type="button" variant="ghost" disabled={importing} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
+      <Button type="button" disabled={!importFile || importing} loading={importing} onClick={() => importFile && void prepareImport(importFile)}>Validate file</Button>
+    </>}>
+      <ImportFilePicker accept=".csv,text/csv" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName="student-import-template.csv" onDownloadTemplate={downloadImportTemplate}
+        progress={importProgress} disabled={importing}/>
     </ModalShell>}
 
     {importPreview && <ModalShell title="Import student CSV" description="Review validation before creating records. The server stores this batch and processes rows independently." onClose={() => !importing && setImportPreview(null)} footer={<>

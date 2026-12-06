@@ -91,9 +91,7 @@ export function MaintenanceWindowsPage() {
   }
 
   return <div className="system-admin-workspace">
-    <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">Platform governance</div><h2>Scheduled maintenance</h2>
-        <p>Publish tenant-scoped notices for planned service windows. Notices do not block access or stop background work.</p></div>
+    <div className="system-admin-actions-only">
       <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
     </div>
     {error && <p className="system-admin-error" role="alert">{error}</p>}

@@ -1,6 +1,10 @@
 package com.server.TIMS.finance.api;
 
+import com.server.TIMS.academic.api.AcademicDtos;
+import com.server.TIMS.academic.application.AcademicUnitService;
 import com.server.TIMS.finance.application.FinanceService;
+import com.server.TIMS.institution.api.InstitutionDtos;
+import com.server.TIMS.institution.application.InstitutionService;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -11,7 +15,13 @@ import java.util.UUID;
 @RequestMapping("/finance")
 public class FinanceController {
     private final FinanceService service;
-    public FinanceController(FinanceService service){this.service=service;}
+    private final AcademicUnitService academicUnitService;
+    private final InstitutionService institutionService;
+    public FinanceController(FinanceService service, AcademicUnitService academicUnitService, InstitutionService institutionService) {
+        this.service=service;
+        this.academicUnitService=academicUnitService;
+        this.institutionService=institutionService;
+    }
 
     @GetMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){return service.feeSchedules();}
@@ -27,6 +37,10 @@ public class FinanceController {
     public List<FinanceDtos.AcademicPeriodLookupResponse> academicPeriods(){return service.academicPeriodLookups();}
     @GetMapping("/programmes") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.ProgrammeLookupResponse> programmes(){return service.programmeLookups();}
+    @GetMapping("/academic-units") @PreAuthorize("hasAuthority('finance:read')")
+    public List<AcademicDtos.AcademicUnitResponse> academicUnits(){return academicUnitService.list(null);}
+    @GetMapping("/campuses") @PreAuthorize("hasAuthority('finance:read')")
+    public List<InstitutionDtos.CampusResponse> campuses(){return institutionService.campuses();}
     @PostMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.FeeScheduleResponse createFeeSchedule(@Valid @RequestBody FinanceDtos.FeeScheduleRequest request){return service.createFeeSchedule(request);}
     @GetMapping("/invoices") @PreAuthorize("hasAuthority('finance:read')")

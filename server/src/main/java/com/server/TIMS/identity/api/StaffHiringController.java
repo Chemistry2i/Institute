@@ -85,6 +85,13 @@ public class StaffHiringController {
         return service.issueOffer(id, request);
     }
 
+    @PostMapping("/applications/{id}/access-roles")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'administration:manage')")
+    public StaffHiringDtos.ApplicationResponse assignAccessRoles(@PathVariable UUID id,
+            @Valid @RequestBody StaffHiringDtos.AccessRolesRequest request) {
+        return service.assignAccessRoles(id, request);
+    }
+
     @PostMapping("/offers/accept")
     public StaffHiringDtos.CandidateDecisionResponse accept(
             @Valid @RequestBody StaffHiringDtos.CandidateDecisionRequest request) {

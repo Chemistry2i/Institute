@@ -121,9 +121,7 @@ export function ConfigurationBaselinePage() {
   </Card>
 
   return <div className="system-admin-workspace">
-    <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">Platform governance</div><h2>Configuration baseline</h2>
-        <p>Compare redacted configuration statuses with the latest independently approved deployment baseline.</p></div>
+    <div className="system-admin-actions-only">
       <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
     </div>
     <div className="retention-safety-note" role="note">

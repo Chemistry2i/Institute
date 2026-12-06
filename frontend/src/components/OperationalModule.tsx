@@ -42,7 +42,7 @@ export function ModuleLanding({ basePath, items, steps }: ModuleLandingProps) {
       </div>)}
     </section>}
     <section className="academic-area-group">
-      <div className="academic-area-heading"><h2>{meta.title} work areas</h2><span>{items.length - 1} areas</span></div>
+      <div className="academic-area-heading"><h2>Work areas</h2><span>{items.length - 1} areas</span></div>
       <div className="academic-area-grid">
         {items.filter((area) => area.href !== basePath).map((area) => {
           const AreaIcon = area.icon

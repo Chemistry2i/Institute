@@ -14,6 +14,7 @@ import {
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
+import type { ImportProgress } from './ImportFilePicker'
 
 const academicTabs = [
   { label: 'Faculties & schools', href: '/academics/faculties', icon: Building2 },
@@ -146,7 +147,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
-  const importUnits = (records: readonly unknown[]) => importAcademicRecords(records, kind === 'department' ? 'departments' : 'academic units', (record) => {
+  const importUnits = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, kind === 'department' ? 'departments' : 'academic units', (record) => {
     let type: ApiAcademicUnitType
     if (kind === 'department') type = 'DEPARTMENT'
     else if (record.type === undefined || record.type === 'FACULTY') type = 'FACULTY'
@@ -160,7 +161,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
       name: requiredText(record, 'name', 'Name'),
       ...(parentUnitId ? { parentUnitId } : {}),
     }
-  }, (payload) => admissionsApi.createAcademicUnit(payload))
+  }, (payload) => admissionsApi.createAcademicUnit(payload), onProgress)
   return <>
     <AcademicListToolbar
       label={kind === 'department' ? 'Departments' : 'Faculties and schools'}
@@ -253,7 +254,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
-  const importProgrammes = (records: readonly unknown[]) => importAcademicRecords(records, 'programmes', (record) => {
+  const importProgrammes = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'programmes', (record) => {
     const faculty = optionalText(record, 'faculty')
     return {
       code: requiredText(record, 'code', 'Programme code'),
@@ -263,7 +264,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       totalCredits: requiredNumber(record, 'totalCredits', 'Total credits', 1),
       ...(faculty ? { faculty } : {}),
     }
-  }, (payload) => admissionsApi.createAcademicProgramme(payload))
+  }, (payload) => admissionsApi.createAcademicProgramme(payload), onProgress)
   return <>
     <AcademicListToolbar
       label="Programmes"
@@ -386,12 +387,12 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
     if (sortKey === next) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
     else { setSortKey(next); setSortDirection('ascending') }
   }
-  const importCourses = (records: readonly unknown[]) => importAcademicRecords(records, 'course units', (record) => ({
+  const importCourses = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'course units', (record) => ({
     code: requiredText(record, 'code', 'Course code'),
     title: requiredText(record, 'title', 'Course title'),
     creditUnits: requiredNumber(record, 'creditUnits', 'Credit units', 1),
     programmeId: requiredText(record, 'programmeId', 'Programme ID'),
-  }), (payload) => admissionsApi.createAcademicCourse(payload))
+  }), (payload) => admissionsApi.createAcademicCourse(payload), onProgress)
   return <>
     <AcademicListToolbar
       label="Course units"
@@ -489,7 +490,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
-  const importPeriods = (records: readonly unknown[]) => importAcademicRecords(records, 'academic periods', (record) => {
+  const importPeriods = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'academic periods', (record) => {
     const semester = record.semester
     if (semester !== 'SEMESTER_ONE' && semester !== 'SEMESTER_TWO' && semester !== 'SUMMER') {
       throw new Error('Semester must be SEMESTER_ONE, SEMESTER_TWO, or SUMMER.')
@@ -506,7 +507,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       ...(registrationOpensOn ? { registrationOpensOn } : {}),
       ...(registrationClosesOn ? { registrationClosesOn } : {}),
     }
-  }, (payload) => admissionsApi.createAcademicPeriod(payload))
+  }, (payload) => admissionsApi.createAcademicPeriod(payload), onProgress)
   return <>
     <AcademicListToolbar
       label="Academic periods"

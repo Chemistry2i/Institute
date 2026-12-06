@@ -15,6 +15,7 @@ import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from '.
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
+import type { ImportProgress } from './ImportFilePicker'
 
 const tabs = [
   { label: 'Institutions & campuses', href: '/academics/institutions', icon: Building2 },
@@ -110,7 +111,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
     (status === 'ALL' || (status === 'ACTIVE' ? campus.active : !campus.active)))
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
-  const importCampuses = (records: readonly unknown[]) => importAcademicRecords(records, 'campuses', (record) => {
+  const importCampuses = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'campuses', (record) => {
     const location = optionalText(record, 'location')
     return {
       code: requiredText(record, 'code', 'Campus code'),
@@ -118,7 +119,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       ...(location ? { location } : {}),
       active: optionalActive(record),
     }
-  }, (payload) => admissionsApi.createCampus(payload))
+  }, (payload) => admissionsApi.createCampus(payload), onProgress)
   return <>
     <AcademicListToolbar
       label="Campuses"
@@ -213,7 +214,7 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
     (listStatus === 'ALL' || curriculum.status === listStatus))
   const activePage = Math.min(page, Math.max(0, Math.ceil(filteredCurricula.length / pageSize) - 1))
   const visibleCurricula = filteredCurricula.slice(activePage * pageSize, (activePage + 1) * pageSize)
-  const importCurricula = (records: readonly unknown[]) => importAcademicRecords(records, 'curricula', (record) => {
+  const importCurricula = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'curricula', (record) => {
     if (!Array.isArray(record.items) || record.items.length === 0) throw new Error('At least one curriculum course item is required.')
     const items = record.items.map((item, index) => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`Course item ${index + 1} must be an object.`)
@@ -242,7 +243,7 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
       academicYear: requiredText(record, 'academicYear', 'Academic year'),
       items,
     }
-  }, (payload) => admissionsApi.createCurriculum(payload))
+  }, (payload) => admissionsApi.createCurriculum(payload), onProgress)
   return <>
     <AcademicListToolbar
       label="Curricula"
@@ -337,7 +338,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     (status === 'ALL' || (status === 'ACTIVE' ? scale.active : !scale.active)))
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
-  const importGradingScales = (records: readonly unknown[]) => importAcademicRecords(records, 'grading scales', (record) => {
+  const importGradingScales = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'grading scales', (record) => {
     if (!Array.isArray(record.bands) || record.bands.length === 0) throw new Error('At least one grade band is required.')
     const bands = record.bands.map((band, index) => {
       if (!band || typeof band !== 'object' || Array.isArray(band)) throw new Error(`Grade band ${index + 1} must be an object.`)
@@ -369,7 +370,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       effectiveFrom: requiredText(record, 'effectiveFrom', 'Effective from date'),
       bands,
     }
-  }, (payload) => admissionsApi.createGradingScale(payload))
+  }, (payload) => admissionsApi.createGradingScale(payload), onProgress)
   return <>
     <AcademicListToolbar
       label="Grading scales"

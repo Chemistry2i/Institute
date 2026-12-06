@@ -9,6 +9,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -51,6 +53,13 @@ public class StaffHiringApplication extends InstitutionScopedEntity {
 
     @Column(name = "job_title", length = 100)
     private String jobTitle;
+
+    @Column(name = "access_role_names", length = 1000)
+    private String accessRoleNames;
+
+    @Column(name = "access_roles_assigned_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID accessRolesAssignedBy;
 
     @Column(length = 100)
     private String department;
@@ -126,16 +135,22 @@ public class StaffHiringApplication extends InstitutionScopedEntity {
         reviewedBy = actorId;
     }
 
-    public void offer(String employeeNumber, String jobTitle, String department, String employmentType,
+    public void offer(String employeeNumber, String jobTitle, String department, List<String> roleNames,
+                      String employmentType,
                       String contractType, String contractReference, String contractNotes,
                       LocalDate startsOn, LocalDate endsOn, LocalDate probationEndsOn,
                       String tokenHash, Instant expiresAt, UUID actorId) {
         if (!"INTERVIEWED".equals(status) && !"OFFERED".equals(status)) {
             throw new IllegalStateException("Only interviewed candidates can receive an offer");
         }
+        if (roleNames == null || roleNames.isEmpty()) {
+            throw new IllegalArgumentException("At least one access role must be assigned with the offer");
+        }
         this.employeeNumber = employeeNumber;
         this.jobTitle = jobTitle;
         this.department = department;
+        this.accessRoleNames = String.join("|", roleNames);
+        this.accessRolesAssignedBy = actorId;
         this.employmentType = employmentType;
         this.contractType = contractType;
         this.contractReference = contractReference;
@@ -156,6 +171,17 @@ public class StaffHiringApplication extends InstitutionScopedEntity {
         acceptedAt = Instant.now();
         staffAccountId = accountId;
         clearOfferToken();
+    }
+
+    public void assignAccessRoles(List<String> roleNames, UUID actorId) {
+        if (!"OFFERED".equals(status) && !"ACCEPTED".equals(status)) {
+            throw new IllegalStateException("Access roles can only be assigned to an offer or accepted hire");
+        }
+        if (roleNames == null || roleNames.isEmpty()) {
+            throw new IllegalArgumentException("At least one access role is required");
+        }
+        accessRoleNames = String.join("|", roleNames);
+        accessRolesAssignedBy = actorId;
     }
 
     public void decline() {
@@ -191,6 +217,11 @@ public class StaffHiringApplication extends InstitutionScopedEntity {
     public Instant getSubmittedAt() { return submittedAt; }
     public String getEmployeeNumber() { return employeeNumber; }
     public String getJobTitle() { return jobTitle; }
+    public List<String> getAccessRoleNames() {
+        return accessRoleNames == null || accessRoleNames.isBlank()
+            ? List.of() : Arrays.asList(accessRoleNames.split("\\|"));
+    }
+    public UUID getAccessRolesAssignedBy() { return accessRolesAssignedBy; }
     public String getDepartment() { return department; }
     public String getEmploymentType() { return employmentType; }
     public String getContractType() { return contractType; }

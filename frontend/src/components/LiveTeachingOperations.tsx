@@ -196,7 +196,6 @@ export function LiveTimetabling({ path }: { path: string }) {
 
   if (error) return <ErrorState title="Timetabling unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
-    <h2>{isVenues ? 'Rooms & venues' : isSchedules ? 'Weekly schedules' : isLecturerAllocation ? 'Lecturer allocation' : 'Conflict resolution'}</h2>
     {isVenues && <>
       <Button onClick={() => setDialog('room')}><MapPin size={14} /> Add room</Button>
       {dialog === 'room' && <ModalShell title="Add teaching room" description="Add a venue with a code, location, and seating capacity." icon={<MapPin size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-room-form">Create room</Button></>}>
@@ -368,7 +367,6 @@ export function LiveAttendance({ path }: { path: string }) {
   const pendingCorrectionCount = corrections.filter((row) => row.status === 'PENDING').length
   if (error) return <ErrorState title="Attendance unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
-    <h2>{isSessions ? 'Sessions & registers' : isAlerts ? 'Attendance alerts' : isCorrections ? 'Correction requests' : 'Session attendance report'}</h2>
     {!isCorrections && <Card className="live-form-card"><div className="live-form-heading"><strong>Select session date</strong></div><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setSessionId('') }} /></Card>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading attendance" /> : <>
       {isSessions && <Card className="live-form-card"><form onSubmit={record}><div className="live-form-heading"><strong>Record attendance</strong></div><div className="live-form-grid">
@@ -509,12 +507,6 @@ export function LiveRegistrationControls({ path }: { path: string }) {
     catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Course drop could not be approved') }
   }
 
-  const titles: Record<string, string> = {
-    'course-registration': 'Course registration',
-    approvals: 'Course drop approvals',
-    'add-drop': 'Add/drop requests',
-    'credit-load': 'Credit-load compliance',
-  }
   const courseOptions = courses.map((row) => ({ value: row.id, label: `${row.code} — ${row.title}`, detail: `${row.creditUnits} credit units` }))
   const offeringOptions = offerings.filter((row) => !courseUnitId || row.courseUnitId === courseUnitId).map((row) => ({
     value: row.id,
@@ -535,7 +527,6 @@ export function LiveRegistrationControls({ path }: { path: string }) {
   const visibleRegistrations = filteredRegistrations.slice(regPage * regPageSize, (regPage + 1) * regPageSize)
 
   return <section className="live-academic-page">
-    <h2>{titles[page ?? ''] ?? 'Registration workflow'}</h2>
     {error && <ErrorState title="Registration controls unavailable" description={error} />}
     {isCreditLoad && <Card className="live-form-card">
       <h3>Server validation is active</h3>

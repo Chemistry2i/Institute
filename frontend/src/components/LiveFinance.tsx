@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import Papa from 'papaparse'
 import toast from 'react-hot-toast'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
-import { admissionsApi, type ApiAccountStatement, type ApiAdjustment, type ApiFeeSchedule, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
 import { financeItems } from '../data'
@@ -10,8 +11,17 @@ import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, SortableTab
 import { EntitySearchSelect, StudentSearchSelect as BaseStudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { Mt940ImportWorkspace } from './check4/Mt940ImportWorkspace'
+import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
 
 const currencyInput = (form: FormData, key: string) => String(form.get(key)).trim().toUpperCase()
+type ReconciliationImportRow = {
+  externalReference: string
+  studentId: string
+  invoiceNumber?: string
+  amount: number
+  paymentMethod: string
+  sponsorEmail?: string
+}
 
 function StudentSearchSelect({ label, name, onSelect, selectedStudent, required, placeholder }: {
   label: string
@@ -53,8 +63,15 @@ export function LiveFinance({ path }: { path: string }) {
   const [allocationLookupVersion,setAllocationLookupVersion]=useState(0)
   const [periods,setPeriods]=useState<Awaited<ReturnType<typeof admissionsApi.financeAcademicPeriods>>>([])
   const [programmes,setProgrammes]=useState<Awaited<ReturnType<typeof admissionsApi.financeProgrammes>>>([])
+  const [academicUnits,setAcademicUnits]=useState<ApiAcademicUnit[]>([])
+  const [campuses,setCampuses]=useState<ApiCampus[]>([])
   const [reconciliationRows,setReconciliationRows]=useState<number[]>([0])
   const [nextReconciliationRow,setNextReconciliationRow]=useState(1)
+  const [reconciliationFile,setReconciliationFile]=useState<File|null>(null)
+  const [reconciliationFileRows,setReconciliationFileRows]=useState<ReconciliationImportRow[]|null>(null)
+  const [validatingReconciliationFile,setValidatingReconciliationFile]=useState(false)
+  const [importingReconciliation,setImportingReconciliation]=useState(false)
+  const [reconciliationProgress,setReconciliationProgress]=useState<ImportProgress|null>(null)
   const [batch,setBatch]=useState<ApiReconciliationBatch|null>(null)
   const [allPayments,setAllPayments]=useState<ApiPayment[]>([])
   const [allAllocations,setAllAllocations]=useState<ApiPaymentAllocation[]>([])
@@ -112,17 +129,23 @@ export function LiveFinance({ path }: { path: string }) {
     void (async()=>{
       try{
         if(path==='/finance'||path==='/finance/billing'){
-          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows]=await Promise.all([
+          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows]=await Promise.all([
             admissionsApi.financeFeeSchedules(),
             admissionsApi.financeInvoices(),
             admissionsApi.pendingFinanceRefunds(),
             path==='/finance/billing'?admissionsApi.financeAcademicPeriods():Promise.resolve([]),
             path==='/finance/billing'?admissionsApi.financeProgrammes():Promise.resolve([]),
+            path==='/finance/billing'?admissionsApi.financeAcademicUnits():Promise.resolve([]),
+            path==='/finance/billing'?admissionsApi.financeCampuses():Promise.resolve([]),
           ])
-          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows)}
+          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active))}
         }else if(path==='/finance/budgets'){
-          const budgetRows=await admissionsApi.institutionalBudgets()
-          if(active)setBudgets(budgetRows)
+          const [budgetRows,periodRows,unitRows]=await Promise.all([
+            admissionsApi.institutionalBudgets(),
+            admissionsApi.financeAcademicPeriods(),
+            admissionsApi.financeAcademicUnits(),
+          ])
+          if(active){setBudgets(budgetRows);setPeriods(periodRows);setAcademicUnits(unitRows.filter(unit=>unit.active))}
         }else if(path==='/finance/refunds'){
           const [refundRows,adjustmentRows]=await Promise.all([admissionsApi.financeRefunds(),admissionsApi.financeAdjustments()])
           if(active){setRefunds(refundRows);setAdjustments(adjustmentRows)}
@@ -172,9 +195,6 @@ export function LiveFinance({ path }: { path: string }) {
         programmeId:String(form.get('programmeId')).trim()||undefined,
         facultyId:String(form.get('facultyId')).trim()||undefined,
         departmentId:String(form.get('departmentId')).trim()||undefined,
-        programmeVersionId:String(form.get('programmeVersionId')).trim()||undefined,
-        academicYearId:String(form.get('academicYearId')).trim()||undefined,
-        semesterId:String(form.get('semesterId')).trim()||undefined,
         yearOfStudy:Number(form.get('yearOfStudy'))||undefined,
         studyMode:String(form.get('studyMode')).trim()||undefined,
         studentCategory:String(form.get('studentCategory')).trim()||undefined,
@@ -236,8 +256,10 @@ export function LiveFinance({ path }: { path: string }) {
   }
   const importReconciliation=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
+    setImportingReconciliation(true)
+    setReconciliationProgress({percentage:0,label:'Submitting reconciliation batch'})
     try{
-      const transactions=reconciliationRows.map((key)=>({
+      const transactions=reconciliationFileRows ?? reconciliationRows.map((key)=>({
         externalReference:String(form.get(`externalReference-${key}`)).trim(),
         studentId:String(form.get(`studentId-${key}`)).trim(),
         invoiceNumber:String(form.get(`invoiceNumber-${key}`)).trim()||undefined,
@@ -245,9 +267,60 @@ export function LiveFinance({ path }: { path: string }) {
         paymentMethod:String(form.get(`paymentMethod-${key}`)),
         sponsorEmail:String(form.get(`sponsorEmail-${key}`)).trim()||undefined,
       }))
-      const result=await admissionsApi.importFinanceReconciliation({idempotencyKey:String(form.get('idempotencyKey')).trim(),currency:currencyInput(form,'currency'),transactions})
-      setBatch(result);toast.success('Reconciliation import processed');setDialog(null)
-    }catch(reason){toast.error(reason instanceof Error?reason.message:'Import must contain valid JSON transaction rows')}
+      const result=await admissionsApi.importFinanceReconciliation(
+        {idempotencyKey:String(form.get('idempotencyKey')).trim(),currency:currencyInput(form,'currency'),transactions},
+        percentage=>setReconciliationProgress({
+          percentage,
+          label:percentage>=95?'Processing reconciliation batch':'Uploading transaction batch',
+          detail:percentage>=95?'Transactions are uploaded; finance is reconciling them.':undefined,
+        }))
+      setBatch(result);toast.success('Reconciliation import processed');setDialog(null);setReconciliationFile(null);setReconciliationFileRows(null);setReconciliationProgress(null)
+    }catch(reason){setReconciliationProgress(null);toast.error(reason instanceof Error?reason.message:'Import must contain valid JSON transaction rows')}
+    finally{setImportingReconciliation(false)}
+  }
+  const validateReconciliationFile=async()=>{
+    if(!reconciliationFile||validatingReconciliationFile)return
+    setValidatingReconciliationFile(true)
+    setReconciliationProgress({percentage:0,label:'Reading transaction CSV'})
+    try{
+      if(reconciliationFile.size>2_000_000)throw new Error('Import files must be smaller than 2 MB.')
+      const contents=await readFileTextWithProgress(reconciliationFile,percentage=>setReconciliationProgress({
+        percentage:percentage*0.5,
+        label:'Reading transaction CSV',
+      }))
+      const parsedRows=await new Promise<Record<string,string>[]>((resolve,reject)=>Papa.parse<Record<string,string>>(contents,{
+        header:true,skipEmptyLines:true,transformHeader:header=>header.trim().toLowerCase(),
+        complete:result=>result.errors.length?reject(new Error(result.errors[0].message)):resolve(result.data),
+      }))
+      if(!parsedRows.length||parsedRows.length>500)throw new Error('Choose a CSV with 1 to 500 transaction rows.')
+      const references=new Set<string>()
+      const rows=parsedRows.map((record,index)=>{
+        const externalReference=String(record.externalreference??'').trim()
+        const studentId=String(record.studentid??'').trim()
+        const invoiceNumber=String(record.invoicenumber??'').trim()
+        const amount=Number(record.amount)
+        const paymentMethodInput=String(record.paymentmethod??'').trim()
+        const paymentMethod=['Bank transfer','Cash','Mobile money','Cheque','Other'].find(method=>method.toLowerCase()===paymentMethodInput.toLowerCase())
+        const sponsorEmail=String(record.sponsoremail??'').trim()
+        if(!externalReference||!studentId||!paymentMethod||!Number.isFinite(amount)||amount<=0)
+          throw new Error(`Row ${index+2} needs an external reference, student ID, positive amount, and payment method.`)
+        if(references.has(externalReference.toLowerCase()))
+          throw new Error(`Row ${index+2} repeats external reference ${externalReference}.`)
+        references.add(externalReference.toLowerCase())
+        if(sponsorEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sponsorEmail))
+          throw new Error(`Row ${index+2} has an invalid sponsor email.`)
+        setReconciliationProgress({
+          percentage:50+((index+1)/parsedRows.length)*50,
+          label:'Validating transaction rows',
+          detail:`${index+1} of ${parsedRows.length} rows checked`,
+        })
+        return {externalReference,studentId,...(invoiceNumber?{invoiceNumber}:{}),amount,paymentMethod,...(sponsorEmail?{sponsorEmail}:{})}
+      })
+      setReconciliationFileRows(rows)
+      setReconciliationProgress(null)
+      toast.success(`${rows.length} transaction row(s) validated.`)
+    }catch(reason){setReconciliationFileRows(null);setReconciliationProgress(null);toast.error(reason instanceof Error?reason.message:'The reconciliation CSV could not be read.')}
+    finally{setValidatingReconciliationFile(false)}
   }
 
   if(error)return <ErrorState title="Finance data unavailable" description={error} onRetry={refresh}/>
@@ -368,15 +441,12 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>
             <EntitySearchSelect label="Academic period" name="academicPeriodId" options={periods.map(row=>({value:row.id,label:`${row.academicYear} · ${row.semester.replace('_',' ')}`,detail:`${row.startsOn} – ${row.endsOn}`}))} required emptyMessage="No academic periods are available."/>
             <EntitySearchSelect label="Programme (optional)" name="programmeId" options={programmes.map(row=>({value:row.id,label:`${row.code} — ${row.name}`,detail:row.faculty}))} emptyMessage="No programmes are available."/>
-            <label className="live-field"><span>Faculty / school ID</span><input name="facultyId" /></label>
-            <label className="live-field"><span>Department ID</span><input name="departmentId" /></label>
-            <label className="live-field"><span>Programme version ID</span><input name="programmeVersionId" /></label>
-            <label className="live-field"><span>Academic year ID</span><input name="academicYearId" /></label>
-            <label className="live-field"><span>Semester ID</span><input name="semesterId" /></label>
+            <label className="live-field"><span>Faculty / school (optional)</span><select name="facultyId" defaultValue=""><option value="">Any</option>{academicUnits.filter(unit=>unit.type==='FACULTY'||unit.type==='SCHOOL').map(unit=><option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select></label>
+            <label className="live-field"><span>Department (optional)</span><select name="departmentId" defaultValue=""><option value="">Any</option>{academicUnits.filter(unit=>unit.type==='DEPARTMENT').map(unit=><option key={unit.id} value={unit.id}>{unit.code} · {unit.name}{unit.parentName?` · ${unit.parentName}`:''}</option>)}</select></label>
             <label className="live-field"><span>Year of study</span><input name="yearOfStudy" type="number" min="1" max="12" /></label>
             <label className="live-field"><span>Study mode</span><select name="studyMode" defaultValue=""><option value="">Any</option><option>FULL_TIME</option><option>PART_TIME</option><option>DISTANCE</option><option>ONLINE</option><option>BLOCK</option></select></label>
             <label className="live-field"><span>Student category</span><select name="studentCategory" defaultValue=""><option value="">Any</option><option>GOVERNMENT</option><option>PRIVATE</option><option>INTERNATIONAL</option><option>STAFF</option><option>ALUMNI</option></select></label>
-            <label className="live-field"><span>Campus ID</span><input name="campusId" /></label>
+            <label className="live-field"><span>Campus (optional)</span><select name="campusId" defaultValue=""><option value="">Any</option>{campuses.map(campus=><option key={campus.id} value={campus.id}>{campus.code} · {campus.name}</option>)}</select></label>
             <label className="live-field"><span>Admission category</span><select name="admissionCategory" defaultValue=""><option value="">Any</option><option>DIRECT</option><option>MATURE</option><option>DIPLOMA</option><option>CERTIFICATE</option><option>TRANSFER</option></select></label>
             <label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
             <label className="live-field"><span>Fee items</span><textarea name="items" rows={4} required placeholder={'TUITION | Tuition fees | 1200000\\nREG | Registration fee | 50000'}/></label>
@@ -394,7 +464,10 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Search schedules</span><input type="search" value={scheduleQuery} onChange={event=>{setScheduleQuery(event.target.value);setSchedulePage(0)}} placeholder="Code or name"/></label>
             <label className="live-field"><span>Currency</span><select value={scheduleCurrency} onChange={event=>{setScheduleCurrency(event.target.value);setSchedulePage(0)}}><option value="">All currencies</option>{scheduleCurrencies.map(currency=><option key={currency} value={currency}>{currency}</option>)}</select></label>
           </div>
-          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Schedule</th><th>Period</th><th>Currency</th><th>Items</th><th>Total</th></tr></thead><tbody>{schedules.length===0?<TableEmptyRow colSpan={5} message="No fee schedules configured."/>:visibleSchedules.length===0?<TableEmptyRow colSpan={5} message="No schedules match these filters." actionLabel="Clear filters" onAction={()=>{setScheduleQuery('');setScheduleCurrency('');setSchedulePage(0)}}/>:visibleSchedules.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.academicPeriodId}</td><td>{row.currency}</td><td>{row.items.length}</td><td>{row.items.reduce((sum,item)=>sum+item.amount,0).toLocaleString()}</td></tr>)}</tbody></table></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Schedule</th><th>Period</th><th>Currency</th><th>Items</th><th>Total</th></tr></thead><tbody>{schedules.length===0?<TableEmptyRow colSpan={5} message="No fee schedules configured."/>:visibleSchedules.length===0?<TableEmptyRow colSpan={5} message="No schedules match these filters." actionLabel="Clear filters" onAction={()=>{setScheduleQuery('');setScheduleCurrency('');setSchedulePage(0)}}/>:visibleSchedules.map(row=>{
+            const period=periods.find(item=>item.id===row.academicPeriodId)
+            return <tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{period?`${period.academicYear} · ${period.semester.replace('_',' ')}`:'Academic period unavailable'}</td><td>{row.currency}</td><td>{row.items.length}</td><td>{row.items.reduce((sum,item)=>sum+item.amount,0).toLocaleString()}</td></tr>
+          })}</tbody></table></div>
           {filteredSchedules.length>0&&<TablePagination page={schedulePage} pageSize={schedulePageSize} total={filteredSchedules.length} pageSizeOptions={[10,25,50]} onPageChange={setSchedulePage} onPageSizeChange={size=>{setSchedulePageSize(size);setSchedulePage(0)}} label="Fee schedule pages"/>}
         </Card>}
         {billingTab==='invoices'&&<InvoiceTable invoices={invoices} onPost={postInvoice}/>}
@@ -409,7 +482,7 @@ export function LiveFinance({ path }: { path: string }) {
         {reconciliationTab!=='bank-statement'&&<div className="live-module-action-row">
           {reconciliationTab==='receipts'&&<Button onClick={()=>setDialog('payment')}><Plus size={14}/>Record payment</Button>}
           {reconciliationTab==='allocations'&&<Button onClick={()=>setDialog('allocate')}><CreditCard size={14}/>Allocate funds</Button>}
-          {reconciliationTab==='imports'&&<Button onClick={()=>setDialog('import')}><FileText size={14}/>Import transactions</Button>}
+          {reconciliationTab==='imports'&&<Button onClick={()=>{setReconciliationFile(null);setReconciliationFileRows(null);setReconciliationRows([0]);setDialog('import')}}><FileText size={14}/>Import transactions</Button>}
         </div>}
         {reconciliationTab==='receipts'&&dialog==='payment'&&<ModalShell title="Record payment receipt" description="Record funds received for a student. Funds remain unapplied until allocated to a posted invoice." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="record-payment">Record payment</Button></>}>
           <form id="record-payment" onSubmit={recordPayment}><div className="live-form-grid">
@@ -427,11 +500,17 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Allocation amount</span><input name="amount" type="number" min="0.0001" step="0.0001" required/></label>
           </div></form>
         </ModalShell>}
-        {reconciliationTab==='imports'&&dialog==='import'&&<ModalShell title="Import bank or mobile-money transactions" description="Reconcile each imported transaction against a student and optional invoice. Import requests are idempotent." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="import-reconciliation">Import and reconcile</Button></>}>
+        {reconciliationTab==='imports'&&dialog==='import'&&<ModalShell title="Import bank or mobile-money transactions" description="Upload a transaction CSV or enter transactions manually. Use the exact TIMS student record ID in CSV files; invoice number is optional." icon={<FileText size={20}/>} onClose={()=>{if(!validatingReconciliationFile&&!importingReconciliation){setDialog(null);setReconciliationFile(null);setReconciliationFileRows(null);setReconciliationProgress(null)}}} footer={<><Button type="button" variant="ghost" disabled={validatingReconciliationFile||importingReconciliation} onClick={()=>{setDialog(null);setReconciliationFile(null);setReconciliationFileRows(null);setReconciliationProgress(null)}}>Cancel</Button><Button type="submit" form="import-reconciliation" disabled={Boolean(reconciliationFile&&!reconciliationFileRows)||validatingReconciliationFile||importingReconciliation} loading={importingReconciliation}>Import and reconcile</Button></>}>
           <form id="import-reconciliation" onSubmit={importReconciliation}><div className="live-form-grid">
           <label className="live-field"><span>Import idempotency key</span><input name="idempotencyKey" required maxLength={100}/></label><label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
         </div>
-        <div className="reconciliation-import-rows">
+        <ImportFilePicker accept=".csv,text/csv" file={reconciliationFile} onFileChange={file=>{setReconciliationFile(file);setReconciliationFileRows(null);setReconciliationProgress(null)}}
+          templateFileName="finance-reconciliation-template.csv"
+          onDownloadTemplate={()=>downloadCsv('finance-reconciliation-template.csv',['externalReference','studentId','invoiceNumber','amount','paymentMethod','sponsorEmail'],[])}
+          progress={reconciliationProgress} disabled={validatingReconciliationFile||importingReconciliation}/>
+        {reconciliationFile&&!reconciliationFileRows&&<Button type="button" variant="outline" disabled={validatingReconciliationFile} loading={validatingReconciliationFile} onClick={()=>void validateReconciliationFile()}>Validate CSV</Button>}
+        {reconciliationFileRows&&<div className="settings-muted-copy" role="status"><strong>{reconciliationFileRows.length} transaction rows validated</strong><p>Rows will be matched using the exact TIMS student record ID and optional invoice number.</p></div>}
+        {!reconciliationFile&&<><p className="settings-muted-copy">Alternatively, enter transactions manually below.</p><div className="reconciliation-import-rows">
           {reconciliationRows.map(key=><div className="reconciliation-import-row" key={key}>
             <label className="live-field"><span>External reference</span><input name={`externalReference-${key}`} required maxLength={100}/></label>
             <StudentSearchSelect label="Student" name={`studentId-${key}`} required/>
@@ -442,7 +521,7 @@ export function LiveFinance({ path }: { path: string }) {
             {reconciliationRows.length>1&&<Button type="button" variant="outline" size="sm" onClick={()=>setReconciliationRows(rows=>rows.filter(row=>row!==key))}>Remove transaction</Button>}
           </div>)}
         </div>
-        <div className="settings-actions"><Button type="button" variant="outline" onClick={()=>{setReconciliationRows(rows=>[...rows,nextReconciliationRow]);setNextReconciliationRow(value=>value+1)}}>Add transaction</Button></div></form>
+        <div className="settings-actions"><Button type="button" variant="outline" onClick={()=>{setReconciliationRows(rows=>[...rows,nextReconciliationRow]);setNextReconciliationRow(value=>value+1)}}>Add transaction</Button></div></>}</form>
         </ModalShell>}
         {reconciliationTab==='receipts'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Payment receipts</strong><small>{sortedPayments.length} matching · {allPayments.length} total</small><Button type="button" size="sm" variant="outline" disabled={sortedPayments.length===0} onClick={()=>{downloadCsv('finance-payments.csv',['Reference','Student','Method','Amount','Unapplied','Currency','Status','Received'],sortedPayments.map(row=>[row.paymentReference,row.studentId,row.paymentMethod,row.amount,row.unappliedAmount,row.currency,row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED',row.receivedAt]));toast.success(`${sortedPayments.length} matching payments exported.`)}}><Download size={14}/>Export matching CSV ({sortedPayments.length})</Button></div>
           <div className="live-form-grid academic-list-filters">
@@ -485,7 +564,7 @@ export function LiveFinance({ path }: { path: string }) {
         {statement&&<><Card className="live-table-card"><div className="live-form-heading"><strong>Account balance: {statement.balance.toLocaleString()} {statement.currency}</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Posted</th><th>Entry</th><th>Source</th><th>Description</th><th>Amount</th></tr></thead><tbody>{statement.entries.length===0?<TableEmptyRow colSpan={5} message="No posted ledger entries."/>:statement.entries.map(row=><tr key={row.id}><td>{new Date(row.postedAt).toLocaleString()}</td><td><Badge tone={row.entryType==='DEBIT'?'warning':'success'}>{row.entryType}</Badge></td><td>{row.sourceType}</td><td>{row.description}</td><td>{row.amount.toLocaleString()} {row.currency}</td></tr>)}</tbody></table></div></Card>
         <Card className="live-table-card"><div className="live-form-heading"><strong>Receipts and unapplied funds</strong></div><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Received</th><th>Method</th><th>Amount</th><th>Unapplied</th><th>Action</th></tr></thead><tbody>{payments.length===0?<TableEmptyRow colSpan={6} message="No payment receipts."/>:payments.map(row=><tr key={row.id}><td>{row.paymentReference}<small>{row.id}</small></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td>{can('finance.approve')&&!row.reversed&&row.unappliedAmount===row.amount&&<Button size="sm" variant="outline" onClick={()=>void reversePayment(row)}>Reverse payment</Button>}</td></tr>)}</tbody></table></div></Card></>}
       </>:
-      path==='/finance/budgets'?<FinanceBudgets budgets={budgets} onRefresh={refresh}/>:
+      path==='/finance/budgets'?<FinanceBudgets budgets={budgets} units={academicUnits} periods={periods} onRefresh={refresh}/>:
       path==='/finance/refunds'?<>
         <FinanceSubmoduleTabs label="Refund and adjustment sections" active={refundsTab} onNavigate={()=>setDialog(null)} tabs={[
           {label:'Refund requests',value:'refunds',to:`${path}?refundsTab=refunds`},
@@ -606,16 +685,18 @@ function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRe
   </>
 }
 
-function FinanceBudgets({budgets,onRefresh}:{budgets:ApiInstitutionalBudget[];onRefresh:()=>void}){
+function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutionalBudget[];units:ApiAcademicUnit[];periods:Awaited<ReturnType<typeof admissionsApi.financeAcademicPeriods>>;onRefresh:()=>void}){
   const [createOpen,setCreateOpen]=useState(false)
   const createBudget=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault()
     const formElement=event.currentTarget
     const form=new FormData(formElement)
+    const selectedUnit=units.find(unit=>unit.id===String(form.get('academicUnitId')))
+    if(!selectedUnit){toast.error('Select an existing academic unit.');return}
     try{
       await admissionsApi.createInstitutionalBudget({
         academicYear:String(form.get('academicYear')).trim(),
-        unitOrDepartment:String(form.get('unitOrDepartment')).trim(),
+        unitOrDepartment:selectedUnit.name,
         category:String(form.get('category')).trim(),
         allocatedAmount:Number(form.get('allocatedAmount')),
         currency:String(form.get('currency')).trim()||'UGX',
@@ -638,12 +719,13 @@ function FinanceBudgets({budgets,onRefresh}:{budgets:ApiInstitutionalBudget[];on
       toast.error(error instanceof Error?error.message:'Could not approve budget.')
     }
   }
+  const academicYears=[...new Set(periods.map(period=>period.academicYear))].sort().reverse()
   return <Card className="live-table-card finance-budgets-card">
     <div className="live-form-heading"><div><strong>Institutional budgets ({budgets.length})</strong><small>Departmental and academic-year budget allocations</small></div><Button type="button" onClick={()=>setCreateOpen(true)}><Plus size={14}/>Create budget</Button></div>
     {createOpen&&<ModalShell title="Create budget allocation" description="Set an academic-year budget for a unit or department." icon={<Plus size={20}/>} onClose={()=>setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-institutional-budget">Create budget</Button></>}>
       <form id="create-institutional-budget" className="modal-form-grid" onSubmit={event=>void createBudget(event)}>
-        <label>Academic year<input name="academicYear" required defaultValue="2026/2027"/></label>
-        <label>Unit / Department<input name="unitOrDepartment" required placeholder="Faculty of Science"/></label>
+        <label>Academic year<select name="academicYear" required defaultValue="" disabled={!academicYears.length}><option value="" disabled>Select academic year</option>{academicYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label>
+        <label>Unit / Department<select name="academicUnitId" required defaultValue="" disabled={!units.length}><option value="" disabled>Select academic unit</option>{units.map(unit=><option key={unit.id} value={unit.id}>{unit.type} · {unit.code} · {unit.name}{unit.parentName?` · ${unit.parentName}`:''}</option>)}</select></label>
         <label>Category<input name="category" required defaultValue="Operations"/></label>
         <label>Allocated amount<input name="allocatedAmount" type="number" step="0.01" min="0" required/></label>
         <label>Currency<input name="currency" defaultValue="UGX" maxLength={12}/></label>

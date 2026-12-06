@@ -41,7 +41,7 @@ export function StaffOfferAcceptancePage() {
           <Button type="button" disabled={busy || !token} onClick={() => void decide(true)}>Accept offer</Button>
           <Button type="button" variant="outline" disabled={busy || !token} onClick={() => void decide(false)}>Decline offer</Button>
         </div>
-        <small>Accepting creates your staff profile and employment contract. You will receive a separate account activation email if needed.</small>
+        <small>Your hiring team has selected the system access roles for this position. Accepting creates your staff profile and contract, then sends an account activation email if needed.</small>
       </>}
     </Card>
   </main>

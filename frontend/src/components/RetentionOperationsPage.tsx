@@ -143,9 +143,7 @@ export function RetentionOperationsPage() {
   }
 
   return <div className="system-admin-workspace">
-    <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">Platform governance</div><h2>Data retention review</h2>
-        <p>Configure audit-event retention and review a dry-run candidate count. This workflow does not delete data.</p></div>
+    <div className="system-admin-actions-only">
       <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
     </div>
     <div className="retention-safety-note" role="note">

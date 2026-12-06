@@ -124,14 +124,14 @@ export function SettingsPage() {
   </div></SettingsWorkflowContext.Provider>
 }
 
-function SettingsPanel({ eyebrow, title, description, scope = 'server', children }: {
-  eyebrow: string; title: string; description: string
+function SettingsPanel({ eyebrow, description, scope = 'server', children }: {
+  eyebrow: string; description: string
   scope?: 'server' | 'readonly'; children: ReactNode
 }) {
   const scopeLabel = scope === 'readonly' ? 'Deployment-managed (read-only)' : 'Server-persisted'
   return <Card className="settings-card">
     <div className="settings-card-heading">
-      <div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2><p>{description}</p></div>
+      <div><div className="eyebrow">{eyebrow}</div><p>{description}</p></div>
       <Badge tone={scope === 'server' ? 'success' : 'neutral'}>{scopeLabel}</Badge>
     </div>
     {children}
@@ -299,7 +299,7 @@ function InstitutionIdentitySettings() {
     }
   })()
 
-  return <SettingsPanel eyebrow="Institution profile" title="Institution identity" description="Maintain institution identity and contact details from the institution database. Unsaved changes remain in memory until saved.">
+  return <SettingsPanel eyebrow="Institution profile" description="Maintain institution identity and contact details from the institution database. Unsaved changes remain in memory until saved.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> : loadError ? <div className="settings-form-message settings-form-error" role="alert">
       <p>{loadError}</p><Button type="button" variant="outline" onClick={() => { setLoadError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading institution details</Button>
     </div> : <>
@@ -420,7 +420,7 @@ function AppearanceSettings() {
     }
   }
 
-  return <SettingsPanel eyebrow="Interface system" title="Theme & appearance" description="Institution color tokens and default mode are saved to the database. Your personal light/dark preference is saved to your account.">
+  return <SettingsPanel eyebrow="Interface system" description="Institution color tokens and default mode are saved to the database. Your personal light/dark preference is saved to your account.">
     <div className="settings-theme-preview" aria-label="Current theme preview"><span className="theme-preview-primary" style={{ background: draft.colors.primary }} /><span className="theme-preview-secondary" style={{ background: draft.colors.secondary }} /><div><strong>Workspace preview (unsaved preview until saved)</strong><small>Buttons, links, status accents, and KPI tones follow these tokens.</small></div>{personalMode !== null && <Button type="button" size="sm" variant="ghost" onClick={() => void clearPersonalModeOverride()} disabled={loading || saving}>Reset personal theme</Button>}</div>
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /><Skeleton className="skeleton-form-line" /></div> : loadError ? <div className="settings-actions"><Button type="button" variant="outline" onClick={() => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading appearance</Button></div> : <>
       <div className="settings-section"><div className="settings-section-heading"><div><h3>Color tokens</h3><p>Customize semantic colors without changing component code.</p></div><Badge tone="info">Admin only</Badge></div>
@@ -471,7 +471,7 @@ function AcademicCalendarSettings() {
 
   const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
 
-  return <SettingsPanel eyebrow="Academic configuration" title="Academic calendar" scope="server" description="Review institution academic periods. Calendar changes are managed by the live academic calendar workflow.">
+  return <SettingsPanel eyebrow="Academic configuration" scope="server" description="Review institution academic periods. Calendar changes are managed by the live academic calendar workflow.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="Academic calendar unavailable" description={error} onRetry={retry} /> :
         periods.length ? <div className="settings-live-list">{periods.map((period) => <div className="settings-live-row" key={period.id}>
@@ -505,7 +505,7 @@ function NotificationSettings() {
 
   const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
 
-  return <SettingsPanel eyebrow="Workspace preferences" title="Notifications" scope="readonly" description="Review live notification preferences and templates configured in TIMS.">
+  return <SettingsPanel eyebrow="Workspace preferences" scope="readonly" description="Review live notification preferences and templates configured in TIMS.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="Notification settings unavailable" description={error} onRetry={retry} /> :
         <>
@@ -522,7 +522,7 @@ function NotificationSettings() {
 }
 
 function SecuritySettings() {
-  return <SettingsPanel eyebrow="Access governance" title="Security policy" scope="server" description="Configure account verification and multi-factor sign-in, alongside deployment-managed policy guidance.">
+  return <SettingsPanel eyebrow="Access governance" scope="server" description="Configure account verification and multi-factor sign-in, alongside deployment-managed policy guidance.">
     <AccountMfaSettings />
     <div className="settings-footnote"><ShieldCheck size={15} /><span>Account MFA actions above use the TIMS identity API. Password rules, lockout thresholds, and session timeouts are deployment-managed and are not presented as editable tenant settings.</span></div>
     <div className="settings-actions"><Link className="ui-button ui-button-outline" to="/administration/security"><ShieldCheck size={14} />Review security events</Link></div>
@@ -638,7 +638,7 @@ function SystemDefaultsSettings() {
   const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
   const activePeriod = periods.find((period) => period.active)
 
-  return <SettingsPanel eyebrow="Platform configuration" title="System defaults" scope="readonly" description="Review defaults backed by live institution and academic records. Disconnected preview toggles have been removed.">
+  return <SettingsPanel eyebrow="Platform configuration" scope="readonly" description="Review defaults backed by live institution and academic records. Disconnected preview toggles have been removed.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="System defaults unavailable" description={error} onRetry={retry} /> :
         <div className="settings-info-grid">
@@ -668,7 +668,7 @@ function IntegrationSettings() {
   }, [refreshKey])
   const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
 
-  return <SettingsPanel eyebrow="Platform connectivity" title="Integrations" scope="readonly" description="Integration status is read from the server. Endpoint changes and credentials are managed in protected deployment configuration.">
+  return <SettingsPanel eyebrow="Platform connectivity" scope="readonly" description="Integration status is read from the server. Endpoint changes and credentials are managed in protected deployment configuration.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="Integration status unavailable" description={error} onRetry={retry} /> :
         integrations.length ? <div className="settings-live-list">{integrations.map((integration) => <div className="settings-live-row" key={integration.id}>
@@ -699,7 +699,7 @@ function BackupSettings() {
   const retry = () => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }
   const backupCheck = health?.checks.find((check) => check.key === 'backup')
 
-  return <SettingsPanel eyebrow="Data protection" title="Backups & restore" scope="readonly" description="Review server-reported backup configuration. Backup execution and restore drills are managed outside this settings page.">
+  return <SettingsPanel eyebrow="Data protection" scope="readonly" description="Review server-reported backup configuration. Backup execution and restore drills are managed outside this settings page.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="Backup status unavailable" description={error} onRetry={retry} /> :
         backupCheck ? <div className="settings-live-list"><div className="settings-live-row"><div><strong>{backupCheck.label}</strong><small>{backupCheck.detail}</small></div><Badge tone={backupCheck.status === 'UP' ? 'success' : 'warning'}>{backupCheck.status.replace(/_/g, ' ')}</Badge></div></div> :
@@ -731,7 +731,7 @@ function RoleSettings() {
   const visibleRoles = roleRows.filter((roleTemplate) =>
     `${roleTemplate.displayName} ${roleTemplate.name} ${roleTemplate.description}`.toLowerCase().includes(query.toLowerCase()))
 
-  return <SettingsPanel eyebrow="Access governance" title="Roles & permissions" scope="readonly" description="Review server-managed role templates and permission grants. Make changes in the protected roles workspace.">
+  return <SettingsPanel eyebrow="Access governance" scope="readonly" description="Review server-managed role templates and permission grants. Make changes in the protected roles workspace.">
     <label className="toolbar-search settings-role-search"><UsersRound size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search server role templates" aria-label="Search role templates" /></label>
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="Role templates unavailable" description={error} onRetry={retry} /> :

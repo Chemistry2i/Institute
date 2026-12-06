@@ -234,6 +234,7 @@ export type ApiStaffHiringApplication = {
   id:string; vacancyId:string; vacancyTitle:string; firstName:string; lastName:string
   email:string; phone:string|null; coverLetter:string; status:string; decisionNote:string|null
   submittedAt:string; employeeNumber:string|null; jobTitle:string|null; employmentType:string|null
+  roleNames:string[]
   contractType:string|null; contractReference:string|null; startsOn:string|null; endsOn:string|null
   offerExpiresAt:string|null; acceptedAt:string|null; staffAccountId:string|null
 }
@@ -1190,6 +1191,52 @@ async function fetchApi(path: string, init: RequestInit) {
   }
 }
 
+function requestWithUploadProgress<T>(
+  path: string,
+  body: FormData | string,
+  onProgress?: (percentage: number) => void,
+  contentType?: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${apiBaseUrl}${path}`)
+    xhr.setRequestHeader('X-Institution-Code', institutionCode)
+    if (contentType) xhr.setRequestHeader('Content-Type', contentType)
+    const staffToken = getStaffToken()
+    if (staffToken) xhr.setRequestHeader('Authorization', `Bearer ${staffToken}`)
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) onProgress?.(Math.min(95, Math.round((event.loaded / event.total) * 95)))
+    })
+    xhr.upload.addEventListener('load', () => onProgress?.(95))
+    xhr.addEventListener('load', () => {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        let payload: ApiErrorPayload | null = null
+        try {
+          payload = xhr.responseText ? JSON.parse(xhr.responseText) as ApiErrorPayload : null
+        } catch {
+          payload = null
+        }
+        reject(new Error(userFacingApiError(xhr.status, path, payload)))
+        return
+      }
+      if (xhr.status === 204) {
+        resolve(undefined as T)
+        return
+      }
+      try {
+        resolve(JSON.parse(xhr.responseText) as T)
+        onProgress?.(100)
+      } catch (error) {
+        reject(error)
+      }
+    })
+    xhr.addEventListener('error', () => reject(new Error('We could not connect to the server. Check your connection and try again.')))
+    xhr.addEventListener('abort', () => reject(new Error('The request was cancelled. Try again if you still need it.')))
+    onProgress?.(0)
+    xhr.send(body)
+  })
+}
+
 async function responseError(response: Response, path: string) {
   const payload = await response.json().catch(() => null) as ApiErrorPayload | null
   return new Error(userFacingApiError(response.status, path, payload))
@@ -1596,6 +1643,8 @@ export const admissionsApi = {
   financeFeeSchedules() { return request<ApiFeeSchedule[]>('/finance/fee-schedules') },
   financeAcademicPeriods() { return request<ApiFinanceAcademicPeriodLookup[]>('/finance/academic-periods') },
   financeProgrammes() { return request<ApiFinanceProgrammeLookup[]>('/finance/programmes') },
+  financeAcademicUnits() { return request<ApiAcademicUnit[]>('/finance/academic-units') },
+  financeCampuses() { return request<ApiCampus[]>('/finance/campuses') },
   financeStudentLookup(query:string) {
     const params=new URLSearchParams({query})
     return request<ApiFinanceStudentLookup[]>(`/finance/students/search?${params}`)
@@ -1659,8 +1708,12 @@ export const admissionsApi = {
   decideFinanceRefund(id:string,approved:boolean,note:string) {
     return request<ApiRefund>(`/finance/refunds/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify({approved,note})})
   },
-  importFinanceReconciliation(payload:{idempotencyKey:string;currency:string;transactions:Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>}) {
-    return request<ApiReconciliationBatch>('/finance/reconciliation/import',{method:'POST',body:JSON.stringify(payload)})
+  importFinanceReconciliation(
+    payload:{idempotencyKey:string;currency:string;transactions:Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>},
+    onProgress?: (percentage: number) => void,
+  ) {
+    return requestWithUploadProgress<ApiReconciliationBatch>(
+      '/finance/reconciliation/import', JSON.stringify(payload), onProgress, 'application/json')
   },
   students(
     query = '',
@@ -1694,14 +1747,11 @@ export const admissionsApi = {
       body: JSON.stringify(student),
     })
   },
-  previewStudentImport(file: File, idempotencyKey: string) {
+  previewStudentImport(file: File, idempotencyKey: string, onProgress?: (percentage: number) => void) {
     const form = new FormData()
     form.set('file', file)
     form.set('idempotencyKey', idempotencyKey)
-    return request<ApiStudentImportBatch>('/students/imports/preview', {
-      method: 'POST',
-      body: form,
-    })
+    return requestWithUploadProgress<ApiStudentImportBatch>('/students/imports/preview', form, onProgress)
   },
   commitStudentImport(batchId: string) {
     return request<ApiStudentImportBatch>(`/students/imports/${encodeURIComponent(batchId)}/commit`, {
@@ -1781,12 +1831,17 @@ export const admissionsApi = {
     })
   },
   issueStaffOffer(id: string, payload: {
-    employeeNumber: string; jobTitle: string; department?: string; employmentType: string
+    employeeNumber: string; jobTitle: string; department?: string; roleNames: string[]; employmentType: string
     contractType: string; contractReference: string; contractNotes?: string
     startsOn: string; endsOn?: string; probationEndsOn?: string
   }) {
     return request<ApiStaffHiringApplication>(`/staff-hiring/applications/${encodeURIComponent(id)}/offer`, {
       method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  assignStaffHiringRoles(id: string, roleNames: string[]) {
+    return request<ApiStaffHiringApplication>(`/staff-hiring/applications/${encodeURIComponent(id)}/access-roles`, {
+      method: 'POST', body: JSON.stringify({ roleNames }),
     })
   },
   acceptStaffOffer(token: string) {
@@ -1799,11 +1854,11 @@ export const admissionsApi = {
       method: 'POST', body: JSON.stringify({ token }),
     })
   },
-  previewStaffImport(file: File, idempotencyKey: string) {
+  previewStaffImport(file: File, idempotencyKey: string, onProgress?: (percentage: number) => void) {
     const form = new FormData()
     form.set('file', file)
     form.set('idempotencyKey', idempotencyKey)
-    return request<ApiStaffImportBatch>('/staff/imports/preview', { method: 'POST', body: form })
+    return requestWithUploadProgress<ApiStaffImportBatch>('/staff/imports/preview', form, onProgress)
   },
   commitStaffImport(batchId: string) {
     return request<ApiStaffImportBatch>(`/staff/imports/${encodeURIComponent(batchId)}/commit`, { method: 'POST' })
@@ -3929,11 +3984,9 @@ export const admissionsApi = {
     return request<{ createdSessions: number; conflictOfferingIds: string[] }>(
       `/teaching/timetable/solve?${params}`, { method: 'POST' })
   },
-  mt940Import(payload: { idempotencyKey: string; currency: string; statement: string }) {
-    return request<ApiReconciliationBatch>('/finance/reconciliation/bank-feed/mt940', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
+  mt940Import(payload: { idempotencyKey: string; currency: string; statement: string }, onProgress?: (percentage: number) => void) {
+    return requestWithUploadProgress<ApiReconciliationBatch>(
+      '/finance/reconciliation/bank-feed/mt940', JSON.stringify(payload), onProgress, 'application/json')
   },
   personIdentityGraph(personId: string) {
     return request<Record<string, unknown>>(`/student/person-identity/${encodeURIComponent(personId)}`)

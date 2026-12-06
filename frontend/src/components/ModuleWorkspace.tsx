@@ -7,6 +7,7 @@ import { adminNavigationItems, moduleIcons, moduleKpis, moduleRows, navigationIt
 import { useAppContext } from '../app-context'
 import { addMatriculatedStudent, readModuleRows, writeModuleRows, type DemoRow } from '../demo-store'
 import { downloadCsv } from '../csv'
+import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
 
 type ModuleRow = DemoRow
 type ModalMode = 'create' | 'filters' | 'detail' | null
@@ -266,7 +267,10 @@ export function ModuleWorkspace({ path }: { path: string }) {
   const [bulkStatus, setBulkStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
   const selectAllRef = useRef<HTMLInputElement>(null)
-  const importInputRef = useRef<HTMLInputElement>(null)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const searchTerm = search.trim().toLowerCase()
   const matchingRows = rows.filter((row) => {
     const matchesSearch = Object.values(row).some((value) => value.toLowerCase().includes(searchTerm))
@@ -389,12 +393,18 @@ export function ModuleWorkspace({ path }: { path: string }) {
     updateRecord({ ...row, status })
   }
 
-  const importRows = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
+  const importRows = async (file: File) => {
+    if (!file || importing) return
+    setImporting(true)
+    setImportProgress({ percentage: 0, label: 'Reading JSON file' })
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const parsed = JSON.parse(await file.text()) as { records?: unknown } | unknown[]
+      const contents = await readFileTextWithProgress(file, (percentage) => setImportProgress({
+        percentage: percentage * 0.6,
+        label: 'Reading JSON file',
+      }))
+      const parsed = JSON.parse(contents) as { records?: unknown } | unknown[]
+      setImportProgress({ percentage: 65, label: 'Validating records' })
       const incoming = Array.isArray(parsed) ? parsed : (parsed as { records?: unknown }).records
       if (!Array.isArray(incoming) || !incoming.every((row) => row && typeof row === 'object' && typeof (row as ModuleRow).reference === 'string')) {
         throw new Error('Choose a JSON array of records or a TIMS export file.')
@@ -402,11 +412,19 @@ export function ModuleWorkspace({ path }: { path: string }) {
       if (!incoming.every((row) => Object.values(row as ModuleRow).every((value) => typeof value === 'string'))) throw new Error('Every imported record field must be text.')
       const existing = new Set(rows.map((row) => row.reference))
       const uniqueRows = (incoming as ModuleRow[]).filter((row) => !existing.has(row.reference))
-      if (persistRows([...uniqueRows, ...rows])) toast.success(`${uniqueRows.length} records imported; duplicate references were skipped.`)
+      setImportProgress({ percentage: 85, label: 'Saving records', detail: `${uniqueRows.length} new record(s)` })
+      if (persistRows([...uniqueRows, ...rows])) {
+        setImportProgress({ percentage: 100, label: 'Import complete' })
+        toast.success(`${uniqueRows.length} records imported; duplicate references were skipped.`)
+        setImportModalOpen(false)
+        setImportFile(null)
+        setImportProgress(null)
+      } else setImportProgress(null)
     } catch (caught) {
+      setImportProgress(null)
       toast.error(caught instanceof Error ? caught.message : 'The import file could not be read.')
     } finally {
-      event.target.value = ''
+      setImporting(false)
     }
   }
 
@@ -446,8 +464,7 @@ export function ModuleWorkspace({ path }: { path: string }) {
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${meta.title.toLowerCase()}`} aria-label={`Search ${meta.title}`} /></label>
       <div className="toolbar-actions">
         <Button variant="outline" size="sm" onClick={() => setModal('filters')}><Filter size={15} /> Filters</Button>
-        <Button variant="outline" size="sm" onClick={() => importInputRef.current?.click()}><Plus size={15} /> Import</Button>
-        <input ref={importInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importRows(event)} aria-label={`Import ${meta.title} JSON file`} />
+        <Button variant="outline" size="sm" onClick={() => setImportModalOpen(true)}><Plus size={15} /> Import</Button>
         <Button variant="outline" size="sm" onClick={() => exportRowsCsv(filteredRows)}><Download size={15} /> Export filtered CSV ({filteredRows.length})</Button>
         <Button size="sm" onClick={() => exportRows(filteredRows)}><Download size={15} /> Export filtered JSON ({filteredRows.length})</Button>
         <Button size="sm" onClick={() => setModal('create')}><Plus size={15} /> {academicConfig?.action ?? 'New record'}</Button>
@@ -464,6 +481,17 @@ export function ModuleWorkspace({ path }: { path: string }) {
       {modal === 'filters' && <FilterModal key="filters" statuses={statusOptions} status={statusFilter} onApply={setStatusFilter} onClose={() => setModal(null)} />}
       {modal === 'detail' && selectedRow && <DetailModal key={`detail-${selectedRow.reference}`} row={selectedRow} fields={academicFields} requiredFields={academicFields?.filter((field) => field.required).map((field) => field.key)} getFieldOptions={getFieldOptions} formatFieldValue={formatFieldValue} entity={academicConfig?.entity} onClose={() => setModal(null)} onSave={updateRecord} />}
     </AnimatePresence>
+    {importModalOpen && <ModalShell title={`Import ${meta.title.toLowerCase()}`} description="Upload a JSON array or a TIMS export containing a records array. Imported records stay in this browser preview." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+      <Button type="button" variant="ghost" disabled={importing} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
+      <Button type="button" disabled={!importFile || importing} loading={importing} onClick={() => importFile && void importRows(importFile)}>Import records</Button>
+    </>}>
+      <ImportFilePicker accept="application/json,.json" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName={tableFields.length ? `${path.split('/').filter(Boolean).join('-') || 'module'}-import-template.json` : undefined}
+        onDownloadTemplate={tableFields.length ? () => downloadJson(`${path.split('/').filter(Boolean).join('-') || 'module'}-import-template.json`,
+          JSON.stringify({ records: [Object.fromEntries(tableFields.map((key) => [key, '']))] }, null, 2)) : undefined}
+        progress={importProgress} disabled={importing}/>
+      {!tableFields.length && <p className="settings-muted-copy">A template will be available once this module has a record schema.</p>}
+    </ModalShell>}
   </>
 }
 
@@ -477,7 +505,7 @@ export function ModalShell({ title, description, children, onClose, footer, clas
   const titleId = useId()
   const descriptionId = useId()
   useModalAccessibility(dialogRef, onClose)
-  return <motion.div className="modal-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><motion.div ref={dialogRef} tabIndex={-1} className={`workflow-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ duration: 0.2, ease: 'easeOut' }}><div className="workflow-modal-head"><span className="workflow-modal-head-icon" aria-hidden="true">{icon ?? <ClipboardList size={20} />}</span><div className="workflow-modal-head-copy"><div className="eyebrow">TIMS workspace</div><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><button className="modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></div><div className="workflow-modal-body">{children}</div><div className="workflow-modal-foot">{footer}</div></motion.div></motion.div>
+  return <motion.div className="modal-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><motion.div ref={dialogRef} tabIndex={-1} className={`workflow-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ duration: 0.2, ease: 'easeOut' }}><div className="workflow-modal-head"><span className="workflow-modal-head-icon" aria-hidden="true">{icon ?? <ClipboardList size={20} />}</span><div className="workflow-modal-head-copy"><div className="eyebrow">TIMS workspace</div><h2 id={titleId}>{title}</h2><p id={descriptionId} className="modal-header-description-sr-only">{description}</p></div><button className="modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button></div><div className="workflow-modal-body">{children}</div><div className="workflow-modal-foot">{footer}</div></motion.div></motion.div>
 }
 
 export function useModalAccessibility<T extends HTMLElement>(dialogRef: { current: T | null }, onClose: () => void) {

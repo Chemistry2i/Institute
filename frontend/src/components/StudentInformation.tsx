@@ -10,6 +10,7 @@ import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
+import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
 
 type ProfileTab = 'overview' | 'personal' | 'documents' | 'history'
 const studentSortKeys: Array<keyof StudentRecord> = ['id', 'name', 'programme', 'year', 'status', 'balance', 'lastSeen']
@@ -90,7 +91,10 @@ export function StudentInformation() {
   const [bulkStatus, setBulkStatus] = useState<StudentRecord['status'] | ''>('')
   const [createOpen, setCreateOpen] = useState(false)
   const selectAllRef = useRef<HTMLInputElement>(null)
-  const importInputRef = useRef<HTMLInputElement>(null)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
 
   const normalizedSearch = search.trim().toLowerCase()
   const matchingRecords = records.filter((student) => {
@@ -150,27 +154,39 @@ export function StudentInformation() {
     setBulkStatus('')
     toast.success(`${ids.size} student records updated in this preview.`)
   }
-  const importStudents = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+  const importStudents = async (file: File) => {
     if (!file) return
+    setImporting(true)
+    setImportProgress({ percentage: 0, label: 'Reading student records file' })
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const parsed = JSON.parse(await file.text()) as { students?: unknown } | unknown[]
+      const contents = await readFileTextWithProgress(file, (percentage) => setImportProgress({
+        percentage: percentage * 0.6,
+        label: 'Reading student records file',
+      }))
+      const parsed = JSON.parse(contents) as { students?: unknown } | unknown[]
+      setImportProgress({ percentage: 65, label: 'Validating student records' })
       const incoming = Array.isArray(parsed) ? parsed : (parsed as { students?: unknown }).students
       if (!Array.isArray(incoming) || !incoming.every(isStudentRecord)) throw new Error('Choose a JSON array of valid student records.')
       const existing = new Set(records.map((student) => student.id.toLowerCase()))
       const newRecords = (incoming as StudentRecord[]).filter((student) => !existing.has(student.id.toLowerCase()))
       const nextRecords = [...newRecords, ...records]
+      setImportProgress({ percentage: 85, label: 'Saving student records', detail: `${newRecords.length} new record(s)` })
       const nextProfiles = { ...profiles }
       for (const student of newRecords) nextProfiles[student.id] ??= createPreviewProfile(student)
       writeStudentRecords(nextRecords, nextProfiles)
       setRecords(nextRecords)
       setProfiles(nextProfiles)
       toast.success(`${newRecords.length} student records imported; duplicate IDs were skipped.`)
+      setImportProgress({ percentage: 100, label: 'Import complete' })
+      setImportModalOpen(false)
+      setImportFile(null)
+      setImportProgress(null)
     } catch (caught) {
+      setImportProgress(null)
       toast.error(caught instanceof Error ? caught.message : 'The student import file could not be read.')
     } finally {
-      event.target.value = ''
+      setImporting(false)
     }
   }
   const clearFilters = () => {
@@ -223,14 +239,23 @@ export function StudentInformation() {
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, student ID, or programme" aria-label="Search student records" /></label>
       <div className="toolbar-actions">
         <label className="student-status-filter"><Filter size={15} /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by student status"><option>All statuses</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label>
-        <input ref={importInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importStudents(event)} aria-label="Import student records JSON file" />
-        <Button type="button" variant="outline" size="sm" onClick={() => importInputRef.current?.click()}><Upload size={14} /> Import records</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import records</Button>
         <Button variant="outline" size="sm" onClick={() => exportStudentsCsv(false)}><Download size={14} /> Export CSV</Button>
         <Button variant="outline" size="sm" onClick={() => exportStudents(false)}><Download size={14} /> Export JSON</Button>
         <Button size="sm" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add student</Button>
       </div>
     </div>
     {selectedVisibleStudents.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedVisibleStudents.length} students selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as StudentRecord['status'] | '')}><option value="">Choose status</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label><Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={applyBulkStatus}><Check size={14} /> Apply</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudentsCsv(true)}><Download size={14} /> Export selected CSV</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudents(true)}><Download size={14} /> Export selected JSON</Button><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedStudentIds([])}><X size={14} /> Clear selection</Button></div>}
+
+    {importModalOpen && <ModalShell title="Import preview student records" description="Download a JSON template and upload valid student records into this browser-local preview." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+      <Button type="button" variant="ghost" disabled={importing} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
+      <Button type="button" disabled={!importFile || importing} loading={importing} onClick={() => importFile && void importStudents(importFile)}>Import records</Button>
+    </>}>
+      <ImportFilePicker accept="application/json,.json" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName="student-records-import-template.json" onDownloadTemplate={() => downloadStudentJson('student-records-import-template.json', {
+          students: [{ id: '', name: '', programme: '', year: '', status: 'Active', balance: '', lastSeen: '' }],
+        })} progress={importProgress} disabled={importing}/>
+    </ModalShell>}
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
@@ -268,7 +293,7 @@ function StudentProfileDialog({ student, profile, onClose }: { student: StudentR
   return <motion.div className="modal-backdrop student-profile-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <motion.section ref={dialogRef} tabIndex={-1} className="student-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="student-profile-title" aria-describedby="student-profile-description" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
       <header className="student-profile-header">
-        <div className="student-profile-heading"><div className="student-profile-avatar">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</div><div><div className="eyebrow">Student profile</div><h2 id="student-profile-title">{student.name}</h2><p id="student-profile-description">{student.id} <span>·</span> {student.programme}</p></div></div>
+        <div className="student-profile-heading"><div className="student-profile-avatar">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</div><div><div className="eyebrow">Student profile</div><h2 id="student-profile-title">{student.name}</h2><p id="student-profile-description" className="modal-header-description-sr-only">{student.id} <span>·</span> {student.programme}</p></div></div>
         <button className="modal-close" onClick={onClose} aria-label="Close student profile"><X size={18} /></button>
       </header>
       <div className="student-profile-summary"><StudentStatusBadge status={student.status} /><span><GraduationCap size={14} /> {student.year}</span><span><Building2 size={14} /> {profile.campus}</span><span className={student.balance === 'UGX 0' ? 'balance-clear' : ''}>Balance: {student.balance}</span></div>
@@ -307,24 +332,55 @@ function ProfileField({ label, children }: { label: string; children: ReactNode 
 
 function StudentCreateModal({ onClose, onCreate }: { onClose: () => void; onCreate: (student: StudentRecord, profile: StudentProfileData) => boolean }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogError, setCatalogError] = useState('')
+  const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
+  const [campuses, setCampuses] = useState<ApiCampus[]>([])
+
+  useEffect(() => {
+    let active = true
+    setCatalogLoading(true)
+    setCatalogError('')
+    void Promise.all([admissionsApi.academicProgrammes(), admissionsApi.campuses()])
+      .then(([programmeRows, campusRows]) => {
+        if (!active) return
+        setProgrammes(programmeRows.filter((programme) => programme.active))
+        setCampuses(campusRows.filter((campus) => campus.active))
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        const message = error instanceof Error ? error.message : 'Academic programme and campus options could not be loaded.'
+        setCatalogError(message)
+        toast.error(message)
+      })
+      .finally(() => { if (active) setCatalogLoading(false) })
+    return () => { active = false }
+  }, [])
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setIsSubmitting(true)
 
     const formData = new FormData(event.currentTarget)
+    const programme = programmes.find((item) => item.id === String(formData.get('programmeId')))
+    const campus = campuses.find((item) => item.id === String(formData.get('campusId')))
+    if (!programme || !campus) {
+      toast.error('Select a programme and campus from the available records.')
+      setIsSubmitting(false)
+      return
+    }
     const student: StudentRecord = {
       id: String(formData.get('studentId')).trim(),
       name: String(formData.get('fullName')).trim(),
-      programme: String(formData.get('programme')).trim(),
+      programme: `${programme.code} · ${programme.name}`,
       year: String(formData.get('year')),
       status: String(formData.get('status')) as StudentRecord['status'],
       balance: 'UGX 0',
       lastSeen: 'Not yet active',
     }
     const profile: StudentProfileData = {
-      campus: String(formData.get('campus')),
-      faculty: 'To be assigned',
+      campus: campus.name,
+      faculty: programme.faculty,
       department: 'To be assigned',
       semester: 'Not assigned',
       intake: 'New record',
@@ -353,19 +409,20 @@ function StudentCreateModal({ onClose, onCreate }: { onClose: () => void; onCrea
     }, 500)
   }
 
-  return <ModalShell title="Add student record" description="Create a student profile with academic placement and emergency contact details." onClose={onClose} footer={<><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button><Button type="submit" form="student-create-form" loading={isSubmitting}><Plus size={14} /> Create student</Button></>}>
+  return <ModalShell title="Add student record" description="Create a student profile with academic placement and emergency contact details." onClose={onClose} footer={<><Button variant="ghost" type="button" onClick={onClose}>Cancel</Button><Button type="submit" form="student-create-form" loading={isSubmitting} disabled={catalogLoading || !programmes.length || !campuses.length}><Plus size={14} /> Create student</Button></>}>
     <form className="modal-form-grid student-create-form" id="student-create-form" onSubmit={submit}>
       <label>Student ID<input name="studentId" placeholder="e.g. 25/BCS/0142" required /></label>
       <label>Full name<input name="fullName" placeholder="Student full name" required /></label>
-      <label>Programme<input name="programme" placeholder="Select or enter a programme" required /></label>
+      <label>Programme<select name="programmeId" defaultValue="" required disabled={catalogLoading || !programmes.length}><option value="" disabled>{catalogLoading ? 'Loading programmes…' : 'Select a programme'}</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
       <label>Year of study<select name="year" defaultValue="Year 1"><option>Year 1</option><option>Year 2</option><option>Year 3</option><option>Year 4</option><option>Year 5</option></select></label>
-      <label>Campus<select name="campus" defaultValue="Main campus"><option>Main campus</option><option>East campus</option><option>North campus</option></select></label>
+      <label>Campus<select name="campusId" defaultValue="" required disabled={catalogLoading || !campuses.length}><option value="" disabled>{catalogLoading ? 'Loading campuses…' : 'Select a campus'}</option>{campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.code} · {campus.name}</option>)}</select></label>
       <label>Student status<select name="status" defaultValue="Active"><option>Active</option><option>On hold</option><option>Graduating</option></select></label>
       <label>Email address<input name="email" type="email" placeholder="student@institution.ac.ug" required /></label>
       <label>Phone number<input name="phone" type="tel" placeholder="+256 7XX XXX XXX" required /></label>
       <label>Emergency contact name<input name="kinName" placeholder="Next of kin full name" required /></label>
       <label>Relationship<input name="kinRelationship" placeholder="e.g. Parent, guardian" required /></label>
       <label className="modal-form-wide">Emergency contact phone<input name="kinPhone" type="tel" placeholder="+256 7XX XXX XXX" required /></label>
+      {catalogError && <p className="application-error modal-form-wide" role="alert">{catalogError}</p>}
       <div className="modal-info modal-form-wide"><CircleAlert size={15} /><span>New records and documents are stored in frontend preview state only.</span></div>
     </form>
   </ModalShell>

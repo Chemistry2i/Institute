@@ -1,9 +1,11 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { Download, Printer, Upload } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Download, Printer } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import toast from 'react-hot-toast'
 import { downloadCsv } from '../csv'
 import { Button } from './ui'
+import { ModalShell } from './ModuleWorkspace'
+import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
 
 export type AcademicExportColumn<T> = {
   header: string
@@ -22,7 +24,9 @@ export function importAcademicRecords<T>(
   entityLabel: string,
   parseRow: (record: Record<string, unknown>) => T,
   create: (payload: T) => Promise<unknown>,
+  onProgress?: (progress: ImportProgress) => void,
 ) {
+  onProgress?.({ percentage: 0, label: 'Validating records', detail: `${rows.length} record(s) found` })
   if (rows.length === 0) throw new Error('The import file does not contain any records.')
   const payloads = rows.map((row, index) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) {
@@ -38,10 +42,16 @@ export function importAcademicRecords<T>(
 
   return (async () => {
     let importedCount = 0
+    onProgress?.({ percentage: 0, label: 'Creating records', detail: `0 of ${payloads.length} records created` })
     for (const [index, payload] of payloads.entries()) {
       try {
         await create(payload)
         importedCount += 1
+        onProgress?.({
+          percentage: (importedCount / payloads.length) * 100,
+          label: 'Creating records',
+          detail: `${importedCount} of ${payloads.length} records created`,
+        })
       } catch (reason) {
         const detail = reason instanceof Error ? reason.message : 'The server rejected this record.'
         throw new AcademicImportError(
@@ -104,11 +114,13 @@ export function AcademicListToolbar<T>({
   columns: readonly AcademicExportColumn<T>[]
   filters: ReactNode
   createAction: ReactNode
-  onImport: (rows: readonly unknown[]) => Promise<number>
+  onImport: (rows: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => Promise<number>
   onImported: () => void
 }) {
-  const fileInput = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify({ module: filename, exportedAt: new Date().toISOString(), records }, null, 2)], { type: 'application/json' })
@@ -154,27 +166,53 @@ export function AcademicListToolbar<T>({
     toast.success(`${records.length} ${label.toLowerCase()} exported as PDF.`)
   }
 
-  const importJson = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+  const templateKeys = records[0] && typeof records[0] === 'object' && !Array.isArray(records[0])
+    ? Object.keys(records[0] as Record<string, unknown>)
+    : []
+  const downloadImportTemplate = () => {
+    const blob = new Blob([JSON.stringify({ records: [Object.fromEntries(templateKeys.map((key) => [key, '']))] }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${filename}-import-template.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+
+  const importJson = async (file: File) => {
     if (!file) return
     setImporting(true)
+    setImportProgress({ percentage: 0, label: 'Reading JSON file' })
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const parsed: unknown = JSON.parse(await file.text())
+      const contents = await readFileTextWithProgress(file, (percentage) => setImportProgress({
+        percentage: percentage * 0.15,
+        label: 'Reading JSON file',
+      }))
+      const parsed: unknown = JSON.parse(contents)
       const rows = Array.isArray(parsed)
         ? parsed
         : parsed && typeof parsed === 'object' && 'records' in parsed && Array.isArray(parsed.records)
           ? parsed.records
           : null
       if (!rows) throw new Error('Choose a JSON array or a TIMS academic export file.')
-      const count = await onImport(rows)
+      setImportProgress({ percentage: 20, label: 'Validating records', detail: `${rows.length} record(s) found` })
+      const count = await onImport(rows, (progress) => setImportProgress({
+        ...progress,
+        percentage: 20 + progress.percentage * 0.8,
+      }))
       onImported()
       toast.success(`${count} ${label.toLowerCase()} imported.`)
+      setImportModalOpen(false)
+      setImportFile(null)
+      setImportProgress(null)
     } catch (reason) {
+      setImportProgress(null)
       if (reason instanceof AcademicImportError && reason.importedCount > 0) onImported()
       toast.error(reason instanceof Error ? reason.message : `${label} could not be imported.`)
     } finally {
-      event.target.value = ''
       setImporting(false)
     }
   }
@@ -182,13 +220,22 @@ export function AcademicListToolbar<T>({
   return <div className="academic-module-toolbar">
     <div className="live-form-grid academic-list-filters">{filters}</div>
     <div className="academic-submodule-actions academic-data-actions">
-      <input ref={fileInput} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importJson(event)} aria-label={`Import ${label} JSON file`} />
-      <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => fileInput.current?.click()}><Upload size={14} /> {importing ? 'Importing...' : 'Import'}</Button>
+      <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => setImportModalOpen(true)}>Import</Button>
       <Button type="button" variant="outline" size="sm" disabled={!records.length} aria-label={`Export ${label} as CSV`} onClick={exportCsv}><Download size={14} /> CSV</Button>
       <Button type="button" variant="outline" size="sm" disabled={!records.length} aria-label={`Export ${label} as JSON`} onClick={exportJson}><Download size={14} /> JSON</Button>
       <Button type="button" variant="outline" size="sm" disabled={!records.length} aria-label={`Export ${label} as PDF`} onClick={exportPdf}><Download size={14} /> PDF</Button>
       <Button type="button" variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
       {createAction}
     </div>
+    {importModalOpen && <ModalShell title={`Import ${label.toLowerCase()}`} description="Upload a JSON array or a TIMS export containing a records array." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+      <Button type="button" variant="ghost" disabled={importing} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
+      <Button type="button" disabled={!importFile || importing} loading={importing} onClick={() => importFile && void importJson(importFile)}>Import records</Button>
+    </>}>
+      <ImportFilePicker accept="application/json,.json" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName={templateKeys.length ? `${filename}-import-template.json` : undefined}
+        onDownloadTemplate={templateKeys.length ? downloadImportTemplate : undefined}
+        progress={importProgress} disabled={importing}/>
+      {!templateKeys.length && <p className="settings-muted-copy">A template will be available after records have been loaded, so its field names match this module.</p>}
+    </ModalShell>}
   </div>
 }

@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -40,6 +41,7 @@ public class StaffService {
         "user:write", "institution:write", "finance:approve", "procurement:approve",
         "scholarships:approve", "communications:approve", "documents:approve",
         "student:lifecycle:approve", "welfare:manage", "administration:read", "administration:manage", "audit:read");
+    private static final Set<String> NON_STAFF_ROLES = Set.of("STUDENT", "PARENT_SPONSOR");
     private static final List<java.util.Set<String>> SEPARATION_OF_DUTIES = List.of(
         java.util.Set.of("finance:write", "finance:approve"),
         java.util.Set.of("procurement:manage", "procurement:approve"),
@@ -130,10 +132,34 @@ public class StaffService {
     public List<StaffDtos.AccessRoleOption> availableRoles() {
         UUID institutionId = TenantContext.requireInstitutionId();
         return roles.findAllByInstitutionIdIsNullOrInstitutionId(institutionId).stream()
+            .filter(this::isAssignableToStaff)
             .map(role -> new StaffDtos.AccessRoleOption(role.getName(), role.getDisplayName()))
             .sorted(Comparator.comparing(StaffDtos.AccessRoleOption::displayName,
                 String.CASE_INSENSITIVE_ORDER))
             .toList();
+    }
+
+    public List<String> validateHiringRoles(List<String> roleNames, UUID institutionId) {
+        Set<String> normalizedNames = normalizeRoleNames(roleNames);
+        Set<Role> selectedRoles = resolveRoles(normalizedNames, institutionId);
+        if (selectedRoles.stream().anyMatch(role -> !isAssignableToStaff(role))) {
+            throw new IllegalArgumentException("The selected role is not assignable to staff through hiring");
+        }
+        validateRoleSeparationOfDuties(selectedRoles);
+        return normalizedNames.stream().sorted().toList();
+    }
+
+    @Transactional
+    public void assignHiringRoles(UserAccount user, List<String> roleNames, UUID institutionId, UUID actorId) {
+        List<String> previousRoles = user.getRoles().stream().map(Role::getName).sorted().toList();
+        var mergedRoleNames = new java.util.LinkedHashSet<>(previousRoles);
+        mergedRoleNames.addAll(roleNames);
+        List<String> assignedRoles = replaceRoles(user, List.copyOf(mergedRoleNames), institutionId);
+        users.save(user);
+        if (!previousRoles.equals(assignedRoles)) {
+            recordRoleHistory(user.getId(), previousRoles, assignedRoles,
+                "Assigned from accepted employment offer", actorId, institutionId);
+        }
     }
 
     @Transactional
@@ -321,15 +347,8 @@ public class StaffService {
     }
 
     private List<String> replaceRoles(UserAccount user, List<String> roleNames, UUID institutionId) {
-        if (roleNames == null || roleNames.isEmpty()) throw new IllegalArgumentException("At least one role is required");
+        Set<String> selected = normalizeRoleNames(roleNames);
         var existingRoles = new HashSet<>(user.getRoles());
-        var selected = new HashSet<String>();
-        var selectedRoles = new HashSet<Role>();
-        for (String roleName : roleNames) {
-            if (roleName == null || roleName.isBlank()) throw new IllegalArgumentException("Role name is required");
-            selected.add(roleName.trim().toUpperCase().replace(' ', '_'));
-        }
-        if (selected.size() != roleNames.size()) throw new IllegalArgumentException("Role names must be unique");
         List<String> currentRoleNames = existingRoles.stream().map(Role::getName).sorted().toList();
         if (user.getId() != null && !currentRoleNames.equals(selected.stream().sorted().toList())
             && approvalRequests.existsByInstitutionIdAndAccountIdAndStatus(
@@ -337,44 +356,73 @@ public class StaffService {
             throw new IllegalArgumentException(
                 "This account has a pending privileged role request; resolve it before changing roles");
         }
-        if (existingRoles.stream().anyMatch(role -> {
-            boolean privileged = "SUPER_ADMINISTRATOR".equals(role.getName())
-                || role.getPermissions().stream().map(permission -> permission.getCode())
-                    .anyMatch(PRIVILEGED_PERMISSIONS::contains);
-            return privileged && !selected.contains(role.getName());
-        })) {
+        if (existingRoles.stream().anyMatch(role -> isPrivileged(role) && !selected.contains(role.getName()))) {
             throw new IllegalArgumentException(
                 "Privileged role revocations must be reviewed through Users & roles");
         }
-        for (String roleName : selected) {
-            var role = roles.findById(roleName);
-            if (role.isEmpty() || (role.get().getInstitutionId() != null
-                && !role.get().getInstitutionId().equals(institutionId))) {
-                throw new IllegalArgumentException("Role not available for this institution: " + roleName);
+        Set<Role> selectedRoles = resolveRoles(selected, institutionId);
+        for (Role role : selectedRoles) {
+            if (NON_STAFF_ROLES.contains(role.getName()) && !existingRoles.contains(role)) {
+                throw new IllegalArgumentException("Role is not assignable to a staff account: " + role.getName());
             }
-            boolean privileged = "SUPER_ADMINISTRATOR".equals(role.get().getName())
-                || role.get().getPermissions().stream().map(permission -> permission.getCode())
-                    .anyMatch(PRIVILEGED_PERMISSIONS::contains);
-            if (privileged && !existingRoles.contains(role.get())) {
+            if (isPrivileged(role) && !existingRoles.contains(role)) {
                 throw new IllegalArgumentException(
                     "Request privileged role assignments through Users & roles for independent approval");
             }
-            selectedRoles.add(role.get());
         }
-        if (selectedRoles.stream().noneMatch(role -> role.getName().equals("SUPER_ADMINISTRATOR"))) {
-            java.util.Set<String> permissionCodes = selectedRoles.stream()
-                .flatMap(role -> role.getPermissions().stream()).map(permission -> permission.getCode())
-                .collect(java.util.stream.Collectors.toSet());
-            for (java.util.Set<String> conflict : SEPARATION_OF_DUTIES) {
-                if (permissionCodes.containsAll(conflict)) {
-                    throw new IllegalArgumentException("Role assignment violates separation of duties: "
-                        + String.join(" and ", conflict.stream().sorted().toList()));
-                }
-            }
-        }
+        validateRoleSeparationOfDuties(selectedRoles);
         user.getRoles().clear();
         user.getRoles().addAll(selectedRoles);
         return selected.stream().sorted().toList();
+    }
+
+    private Set<String> normalizeRoleNames(List<String> roleNames) {
+        if (roleNames == null || roleNames.isEmpty()) {
+            throw new IllegalArgumentException("At least one staff access role is required");
+        }
+        Set<String> normalized = new java.util.LinkedHashSet<>();
+        for (String roleName : roleNames) {
+            if (roleName == null || roleName.isBlank()) throw new IllegalArgumentException("Role name is required");
+            normalized.add(roleName.trim().toUpperCase(java.util.Locale.ROOT).replace(' ', '_'));
+        }
+        if (normalized.size() != roleNames.size()) throw new IllegalArgumentException("Role names must be unique");
+        return normalized;
+    }
+
+    private Set<Role> resolveRoles(Set<String> roleNames, UUID institutionId) {
+        Set<Role> resolved = new HashSet<>();
+        for (String roleName : roleNames) {
+            Role role = roles.findById(roleName)
+                .filter(candidate -> candidate.getInstitutionId() == null
+                    || candidate.getInstitutionId().equals(institutionId))
+                .orElseThrow(() -> new IllegalArgumentException(
+                    "Role not available for this institution: " + roleName));
+            resolved.add(role);
+        }
+        return resolved;
+    }
+
+    private boolean isPrivileged(Role role) {
+        return "SUPER_ADMINISTRATOR".equals(role.getName())
+            || role.getPermissions().stream().map(permission -> permission.getCode())
+                .anyMatch(PRIVILEGED_PERMISSIONS::contains);
+    }
+
+    private boolean isAssignableToStaff(Role role) {
+        return !isPrivileged(role) && !NON_STAFF_ROLES.contains(role.getName());
+    }
+
+    private void validateRoleSeparationOfDuties(Set<Role> selectedRoles) {
+        if (selectedRoles.stream().anyMatch(role -> role.getName().equals("SUPER_ADMINISTRATOR"))) return;
+        java.util.Set<String> permissionCodes = selectedRoles.stream()
+            .flatMap(role -> role.getPermissions().stream()).map(permission -> permission.getCode())
+            .collect(java.util.stream.Collectors.toSet());
+        for (java.util.Set<String> conflict : SEPARATION_OF_DUTIES) {
+            if (permissionCodes.containsAll(conflict)) {
+                throw new IllegalArgumentException("Role assignment violates separation of duties: "
+                    + String.join(" and ", conflict.stream().sorted().toList()));
+            }
+        }
     }
 
     private StaffDtos.Response toResponse(UserAccount user, UUID institutionId) {

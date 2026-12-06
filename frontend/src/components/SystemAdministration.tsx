@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Activity, ArrowRight, Database, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
@@ -6,6 +6,8 @@ import { admissionsApi, type ApiAuditEvent, type ApiBackgroundJob, type ApiInsti
 import { useAppContext } from '../app-context'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, EmptyState, ErrorState, KpiCard, KpiSkeleton, TableEmptyRow, TableSkeleton } from './ui'
+import { ModalShell } from './ModuleWorkspace'
+import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
 type Resource<T> = {
   data: T | null
@@ -42,14 +44,11 @@ function HealthDetails({ health }: { health: ApiSystemHealth }) {
   </div>
 }
 
-function AdminPageHeader({ title, description, onRefresh, loading }: {
-  title: string
-  description: string
+function AdminPageActions({ onRefresh, loading }: {
   onRefresh: () => void
   loading: boolean
 }) {
-  return <div className="admissions-page-heading system-admin-heading">
-    <div><div className="eyebrow">Platform governance</div><h2>{title}</h2><p>{description}</p></div>
+  return <div className="system-admin-actions-only">
     <Button type="button" variant="outline" onClick={onRefresh} disabled={loading}><RefreshCw size={14} />Refresh</Button>
   </div>
 }
@@ -125,8 +124,7 @@ export function SystemAdministrationOverview() {
   if (!canManage) return <AdminPermissionRequired />
 
   return <div className="system-admin-workspace">
-    <AdminPageHeader title="System administration" description="Live application health, institution operations, and privileged audit events."
-      onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
+    <AdminPageActions onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
 
     <section className="system-admin-kpis" role={loading ? 'status' : undefined}
       aria-label={loading ? 'Loading system overview' : undefined} aria-busy={loading}>
@@ -206,8 +204,7 @@ export function SystemHealthWorkspace() {
   if (!canRead) return <AdminPermissionRequired />
 
   return <div className="system-admin-workspace">
-    <AdminPageHeader title="System health" description="Current application and dependency status reported by the backend."
-      onRefresh={() => setReloadKey((key) => key + 1)} loading={health.loading} />
+    <AdminPageActions onRefresh={() => setReloadKey((key) => key + 1)} loading={health.loading} />
     <Card className="system-admin-panel system-health-panel">
       {health.loading ? <ContentSkeleton label="Checking application health" />
         : health.error ? <ErrorState title="Health status unavailable" description={health.error}
@@ -318,8 +315,7 @@ export function SystemJobsWorkspace() {
   if (!canManage) return <AdminPermissionRequired />
 
   return <div className="system-admin-workspace">
-    <AdminPageHeader title="Jobs & integrations" description="Monitor durable delivery queues, recurring notification schedules, and configured email/SMS providers."
-      onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
+    <AdminPageActions onRefresh={() => setReloadKey((key) => key + 1)} loading={loading} />
     <section className="system-admin-kpis system-admin-kpis-compact" role={loading ? 'status' : undefined}
       aria-label={loading ? 'Loading notification workload summary' : undefined} aria-busy={loading}>
       {report.loading ? <KpiSkeleton /> : <KpiCard label="Queued" value={report.data ? `${report.data.queuedNotifications}` : '—'}
@@ -399,6 +395,9 @@ export function SystemDataOperationsWorkspace() {
   const [reloadKey, setReloadKey] = useState(0)
   const [preview, setPreview] = useState<ApiStudentImportBatch | null>(null)
   const [busy, setBusy] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const [timeline, setTimeline] = useState<Resource<ApiAuditEvent[]>>(() => resource<ApiAuditEvent[]>())
 
   useEffect(() => {
@@ -439,21 +438,28 @@ export function SystemDataOperationsWorkspace() {
     return () => { active = false }
   }, [reloadKey, canManage, canAudit])
 
-  const previewFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+  const previewFile = async (file: File) => {
     if (!file) return
     setBusy(true)
+    setImportProgress({ percentage: 0, label: 'Uploading student file' })
     try {
       if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
-      const batch = await admissionsApi.previewStudentImport(file, crypto.randomUUID())
+      const batch = await admissionsApi.previewStudentImport(file, crypto.randomUUID(), (percentage) => setImportProgress({
+        percentage,
+        label: percentage >= 100 ? 'Validation complete' : percentage >= 95 ? 'Validating rows on the server' : 'Uploading student file',
+        detail: percentage >= 95 && percentage < 100 ? 'The file is uploaded; the server is checking each row.' : undefined,
+      }))
       setPreview(batch)
       setBatches((current) => [batch, ...current.filter((item) => item.id !== batch.id)])
+      setImportModalOpen(false)
+      setImportFile(null)
+      setImportProgress(null)
       toast.success('Import batch validated. Review the row results before committing.')
     } catch (error) {
+      setImportProgress(null)
       toast.error(errorMessage(error, 'The CSV file could not be previewed.'))
     } finally {
       setBusy(false)
-      event.target.value = ''
     }
   }
 
@@ -514,22 +520,26 @@ export function SystemDataOperationsWorkspace() {
   if (!canManage) return <AdminPermissionRequired />
 
   return <div className="system-admin-workspace">
-    <AdminPageHeader title="Imports & data quality" description="Preview student CSV batches, inspect row validation, and commit or retry failed records."
-      onRefresh={() => setReloadKey((key) => key + 1)} loading={loading || busy} />
+    <AdminPageActions onRefresh={() => setReloadKey((key) => key + 1)} loading={loading || busy} />
     {canWrite && <Card className="system-admin-import-tool">
       <div><FileSpreadsheet size={22} /><span><strong>Student CSV import</strong><small>Up to 500 records per batch; rows are validated before they are created.</small></span></div>
       <div className="system-admin-import-actions">
         <Link className="system-admin-link" to="/students">Student records & exports <ArrowRight size={14} /></Link>
-        <Button type="button" variant="outline" onClick={downloadTemplate}>Download CSV template</Button>
-        <label className="system-admin-file-button">{busy ? 'Processing…' : 'Choose CSV file'}
-          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={(event) => void previewFile(event)} />
-        </label>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => setImportModalOpen(true)}>Import CSV</Button>
       </div>
     </Card>}
     {!canRead && <Card className="permission-empty" role="alert"><h2>Read permission required</h2>
       <p>Student record access is needed to list and review import batches.</p></Card>}
     {batchError && <ErrorState title="Import history unavailable" description={batchError}
       onRetry={() => setReloadKey((key) => key + 1)} />}
+    {importModalOpen && <ModalShell title="Import student records" description="Download the CSV template and upload a completed file. The server validates each row before import." onClose={() => { if (!busy) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
+      <Button type="button" variant="ghost" disabled={busy} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
+      <Button type="button" disabled={!importFile || busy} loading={busy} onClick={() => importFile && void previewFile(importFile)}>Validate file</Button>
+    </>}>
+      <ImportFilePicker accept=".csv,text/csv" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
+        templateFileName="student-import-template.csv" onDownloadTemplate={downloadTemplate}
+        progress={importProgress} disabled={busy}/>
+    </ModalShell>}
     {preview && <Card className="system-admin-panel system-import-preview">
       <div className="card-header"><div><h2>Batch review · {preview.sourceFileName}</h2>
         <p>{preview.totalRows} rows · {preview.validRows} valid · {preview.rejectedRows} rejected · {preview.failedRows} failed</p></div>

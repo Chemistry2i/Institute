@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
+  type ApiAcademicUnit,
+  type ApiStaffAccessRole,
   type ApiStaffHiringApplication,
   type ApiStaffHiringVacancy,
 } from '../admissions-api'
@@ -12,23 +14,26 @@ function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Staff hiring data could not be loaded.'
 }
 
-export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
+export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean; units: ApiAcademicUnit[] }) {
   const [vacancies, setVacancies] = useState<ApiStaffHiringVacancy[]>([])
   const [applications, setApplications] = useState<ApiStaffHiringApplication[]>([])
+  const [accessRoles, setAccessRoles] = useState<ApiStaffAccessRole[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [offerFor, setOfferFor] = useState<ApiStaffHiringApplication | null>(null)
+  const [roleAssignmentFor, setRoleAssignmentFor] = useState<ApiStaffHiringApplication | null>(null)
   const [vacancyOpen, setVacancyOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
     setLoading(true)
-    Promise.all([admissionsApi.staffHiringVacancies(), admissionsApi.staffHiringApplications()])
-      .then(([vacancyRows, applicationRows]) => {
+    Promise.all([admissionsApi.staffHiringVacancies(), admissionsApi.staffHiringApplications(), admissionsApi.staffAvailableRoles()])
+      .then(([vacancyRows, applicationRows, roleRows]) => {
         if (!active) return
         setVacancies(vacancyRows)
         setApplications(applicationRows)
+        setAccessRoles(roleRows)
       })
       .catch((error) => toast.error(getErrorMessage(error)))
       .finally(() => { if (active) setLoading(false) })
@@ -41,11 +46,12 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
     event.preventDefault()
     const formElement = event.currentTarget
     const form = new FormData(formElement)
+    const academicUnit = units.find((unit) => unit.id === String(form.get('academicUnitId')))
     setSubmitting(true)
     try {
       await admissionsApi.createStaffHiringVacancy({
         title: String(form.get('title')).trim(),
-        department: String(form.get('department')).trim(),
+        department: academicUnit?.name ?? '',
         employmentType: String(form.get('employmentType')).trim(),
         description: String(form.get('description')).trim(),
         closesOn: String(form.get('closesOn')),
@@ -99,12 +105,19 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
     event.preventDefault()
     if (!offerFor) return
     const form = new FormData(event.currentTarget)
+    const academicUnit = units.find((unit) => unit.id === String(form.get('academicUnitId')))
+    const roleNames = form.getAll('roleName').map(String).filter(Boolean)
+    if (roleNames.length === 0) {
+      toast.error('Select at least one system access role before sending the offer.')
+      return
+    }
     setSubmitting(true)
     try {
       await admissionsApi.issueStaffOffer(offerFor.id, {
         employeeNumber: String(form.get('employeeNumber')).trim(),
         jobTitle: String(form.get('jobTitle')).trim(),
-        department: String(form.get('department')).trim(),
+        department: academicUnit?.name ?? '',
+        roleNames,
         employmentType: String(form.get('employmentType')).trim(),
         contractType: String(form.get('contractType')).trim(),
         contractReference: String(form.get('contractReference')).trim(),
@@ -115,6 +128,27 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
       })
       setOfferFor(null)
       toast.success('Offer sent to candidate for acceptance.')
+      refresh()
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const assignRoles = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!roleAssignmentFor) return
+    const roleNames = new FormData(event.currentTarget).getAll('roleName').map(String).filter(Boolean)
+    if (roleNames.length === 0) {
+      toast.error('Select at least one system access role for this staff member.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      await admissionsApi.assignStaffHiringRoles(roleAssignmentFor.id, roleNames)
+      setRoleAssignmentFor(null)
+      toast.success('Staff access roles assigned.')
       refresh()
     } catch (error) {
       toast.error(getErrorMessage(error))
@@ -134,7 +168,7 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
         <tbody>{loading ? <TableEmptyRow colSpan={5} message="Loading vacancies…" /> : vacancies.length === 0
           ? <TableEmptyRow colSpan={5} message="No vacancies have been created." />
           : vacancies.map((vacancy) => <tr key={vacancy.id}>
-            <td><strong>{vacancy.title}</strong><small>{vacancy.department ?? 'No department specified'}</small></td>
+            <td><strong>{vacancy.title}</strong><small>{vacancy.department ?? 'No academic unit specified'}</small></td>
             <td>{vacancy.employmentType}</td><td>{vacancy.closesOn}</td>
             <td><Badge tone={vacancy.status === 'OPEN' ? 'success' : vacancy.status === 'DRAFT' ? 'warning' : 'neutral'}>{vacancy.status}</Badge></td>
             <td>{canManage && vacancy.status === 'DRAFT' && <Button size="sm" onClick={() => void changeVacancy(vacancy, 'publish')}>Publish</Button>}
@@ -165,7 +199,11 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
               </>}
               {canManage && application.status === 'SHORTLISTED' && <Button size="sm" onClick={() => void recordInterview(application)}>Record interview</Button>}
               {canManage && application.status === 'INTERVIEWED' && <Button size="sm" onClick={() => setOfferFor(application)}>Prepare offer</Button>}
-              {application.status === 'ACCEPTED' && application.staffAccountId && <small>Staff profile created · assign access roles separately</small>}
+              {canManage && application.status === 'OFFERED' && application.roleNames.length === 0 &&
+                <Button size="sm" onClick={() => setRoleAssignmentFor(application)}>Complete role assignment</Button>}
+              {application.roleNames.length > 0 && <small>Access roles: {application.roleNames.join(', ')}</small>}
+              {application.status === 'ACCEPTED' && application.staffAccountId && application.roleNames.length === 0 &&
+                <div><small>Onboarding incomplete · no access roles assigned</small>{canManage&&<Button size="sm" onClick={()=>setRoleAssignmentFor(application)}>Assign roles</Button>}</div>}
             </div></td>
           </tr>)}</tbody>
       </table></div>
@@ -174,18 +212,23 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
     {vacancyOpen&&<ModalShell title="Create vacancy" description="New vacancies stay in draft until published." onClose={()=>setVacancyOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setVacancyOpen(false)}>Cancel</Button><Button type="submit" form="create-staff-vacancy" loading={submitting}>Save draft vacancy</Button></>}>
       <form id="create-staff-vacancy" className="modal-form-grid" onSubmit={(event)=>void createVacancy(event)}>
         <label>Job title<input name="title" required maxLength={140}/></label>
-        <label>Department<input name="department" maxLength={100}/></label>
+        <label>Faculty / school / department<select name="academicUnitId" defaultValue="" disabled={!units.length}>
+          <option value="">Not specified</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.code} · {unit.name}{unit.parentName ? ` · ${unit.parentName}` : ''}</option>)}
+        </select></label>
         <label>Employment type<input name="employmentType" required maxLength={30} placeholder="Full-time, contract…"/></label>
         <label>Application closes<input name="closesOn" type="date" required/></label>
         <label className="modal-form-wide">Role description<textarea name="description" rows={4} required maxLength={3000}/></label>
       </form>
     </ModalShell>}
 
-    {offerFor&&<ModalShell title={`Offer for ${offerFor.firstName} ${offerFor.lastName}`} description="The candidate will receive an email with a secure acceptance link." onClose={()=>setOfferFor(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setOfferFor(null)}>Cancel</Button><Button type="submit" form="issue-staff-offer" loading={submitting}>Send offer</Button></>}>
+    {offerFor&&<ModalShell title={`Offer for ${offerFor.firstName} ${offerFor.lastName}`} description="Set the employment title and required system access roles. Roles are assigned before the account invitation is sent." onClose={()=>setOfferFor(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setOfferFor(null)}>Cancel</Button><Button type="submit" form="issue-staff-offer" loading={submitting} disabled={accessRoles.length===0}>{offerFor.status==='OFFERED'?'Update offer':'Send offer'}</Button></>}>
       <form id="issue-staff-offer" className="modal-form-grid" onSubmit={(event)=>void issueOffer(event)}>
         <label>Employee number<input name="employeeNumber" required maxLength={30}/></label>
         <label>Job title<input name="jobTitle" defaultValue={offerFor.vacancyTitle} required maxLength={100}/></label>
-        <label>Department<input name="department" maxLength={100}/></label>
+        <label>Faculty / school / department<select name="academicUnitId" defaultValue={units.find((unit) =>
+          unit.name === vacancies.find((vacancy) => vacancy.id === offerFor.vacancyId)?.department)?.id ?? ''} disabled={!units.length}>
+          <option value="">Not specified</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.code} · {unit.name}{unit.parentName ? ` · ${unit.parentName}` : ''}</option>)}
+        </select></label>
         <label>Employment type<input name="employmentType" defaultValue={offerFor.employmentType ?? 'FULL_TIME'} required maxLength={30}/></label>
         <label>Contract type<input name="contractType" required maxLength={30} placeholder="PERMANENT, FIXED_TERM…"/></label>
         <label>Contract reference<input name="contractReference" required maxLength={80}/></label>
@@ -193,6 +236,26 @@ export function StaffHiringWorkspace({ canManage }: { canManage: boolean }) {
         <label>End date<input name="endsOn" type="date"/></label>
         <label>Probation ends<input name="probationEndsOn" type="date"/></label>
         <label className="modal-form-wide">Contract notes<textarea name="contractNotes" rows={3} maxLength={1000}/></label>
+        <fieldset className="staff-role-picker modal-form-wide" aria-required="true">
+          <legend>System access roles</legend>
+          <p>Choose the roles that match the approved job duties. The candidate cannot choose their own permissions.</p>
+          {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role)=><label className="staff-role-option" key={role.name}>
+            <input type="checkbox" name="roleName" value={role.name} defaultChecked={offerFor.roleNames.includes(role.name)}/>
+            <span><strong>{role.displayName}</strong><small>{role.name}</small></span>
+          </label>)}</div> : <p className="staff-role-empty">No assignable roles are available. Configure roles before issuing an offer.</p>}
+        </fieldset>
+      </form>
+    </ModalShell>}
+    {roleAssignmentFor&&<ModalShell title={`Assign roles to ${roleAssignmentFor.firstName} ${roleAssignmentFor.lastName}`} description={roleAssignmentFor.status==='OFFERED'?"Set the required access roles before the candidate accepts the offer.":"Assign the approved access roles to this accepted staff member. Privileged roles require separate approval."} onClose={()=>setRoleAssignmentFor(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setRoleAssignmentFor(null)}>Cancel</Button><Button type="submit" form="assign-hired-staff-roles" loading={submitting} disabled={accessRoles.length===0}>Assign roles</Button></>}>
+      <form id="assign-hired-staff-roles" className="modal-form-grid" onSubmit={(event)=>void assignRoles(event)}>
+        <fieldset className="staff-role-picker modal-form-wide" aria-required="true">
+          <legend>System access roles</legend>
+          <p>Choose the roles that match the staff member’s approved job duties.</p>
+          {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role)=><label className="staff-role-option" key={role.name}>
+            <input type="checkbox" name="roleName" value={role.name} defaultChecked={roleAssignmentFor.roleNames.includes(role.name)}/>
+            <span><strong>{role.displayName}</strong><small>{role.name}</small></span>
+          </label>)}</div> : <p className="staff-role-empty">No assignable roles are available.</p>}
+        </fieldset>
       </form>
     </ModalShell>}
   </div>
