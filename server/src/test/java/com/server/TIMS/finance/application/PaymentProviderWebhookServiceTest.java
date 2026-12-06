@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.server.TIMS.admissions.application.AdmissionsService;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.domain.PaymentProviderEvent;
+import com.server.TIMS.finance.domain.PaymentProviderEventStatus;
 import com.server.TIMS.finance.repository.PaymentProviderEventRepository;
 import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
