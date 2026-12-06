@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -1019,7 +1021,7 @@ public class StudentWorkflowService {
         Programme prog = programmes.findByIdAndInstitutionId(s.getProgrammeId(), inst).orElse(null);
         var currentCurriculum = currentPublishedCurriculum(inst, s.getProgrammeId());
         UUID curriculumId = currentCurriculum == null ? null : currentCurriculum.getId();
-        int requiredCredits = prog != null && prog.getTotalCredits() > 0 ? prog.getTotalCredits() : 120;
+        int requiredCredits = prog != null && prog.getTotalCredits() > 0 ? prog.getTotalCredits() : 0;
         String progLabel = prog != null ? prog.getCode() + " · " + prog.getName() : s.getProgrammeId().toString();
 
         List<StudentWorkflowDtos.DegreeAuditCourse> auditCourses = new java.util.ArrayList<>();
@@ -1079,9 +1081,31 @@ public class StudentWorkflowService {
         int remaining = Math.max(0, requiredCredits - earnedCredits);
         java.math.BigDecimal cgpa = gradedCount == 0 ? java.math.BigDecimal.ZERO
             : sumPoints.divide(new java.math.BigDecimal(gradedCount), 2, java.math.RoundingMode.HALF_UP);
+        boolean requiredCoursesComplete = false;
+        if (currentCurriculum != null && entityManager != null && prog != null && requiredCredits > 0) {
+            Set<String> passedCourseCodes = auditCourses.stream()
+                .filter(StudentWorkflowDtos.DegreeAuditCourse::passed)
+                .map(StudentWorkflowDtos.DegreeAuditCourse::courseCode)
+                .map(code -> code.toUpperCase(java.util.Locale.ROOT))
+                .collect(Collectors.toSet());
+            List<com.server.TIMS.academic.domain.CurriculumItem> requiredItems = entityManager.createQuery(
+                "SELECT item FROM CurriculumItem item WHERE item.institutionId = :inst "
+                    + "AND item.curriculumId = :curriculumId "
+                    + "AND item.requirementType = :required",
+                com.server.TIMS.academic.domain.CurriculumItem.class)
+                .setParameter("inst", inst)
+                .setParameter("curriculumId", currentCurriculum.getId())
+                .setParameter("required", com.server.TIMS.academic.domain.CurriculumRequirementType.REQUIRED)
+                .getResultList();
+            requiredCoursesComplete = requiredItems.stream().allMatch(item ->
+                courseUnits.findByIdAndInstitutionId(item.getCourseUnitId(), inst)
+                    .map(course -> passedCourseCodes.contains(course.getCode().toUpperCase(java.util.Locale.ROOT)))
+                    .orElse(false));
+        }
         return new StudentWorkflowDtos.DegreeAuditResponse(
             s.getId(), studentLabel(inst, s.getId()), progLabel, curriculumId,
-            requiredCredits, earnedCredits, remaining, cgpa, remaining == 0, auditCourses);
+            requiredCredits, earnedCredits, remaining, cgpa,
+            requiredCoursesComplete && remaining == 0, auditCourses);
     }
 
     private com.server.TIMS.academic.domain.CurriculumVersion currentPublishedCurriculum(UUID inst, UUID programmeId) {

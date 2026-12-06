@@ -245,6 +245,12 @@ public class StaffHrService {
         leaveRequests.save(leaveRequest);
         audit.record(actorId, "CREATE_LEAVE_REQUEST", "STAFF_LEAVE_REQUEST", leaveRequest.getId().toString(),
             "Leave request submitted for " + accountId);
+        if (approvalEngine != null) {
+            approvalEngine.submitIfConfigured("STAFF_LEAVE", "STAFF_LEAVE_REQUEST",
+                leaveRequest.getId().toString(), profile.getPrimaryAcademicUnitId(),
+                "Leave request (" + leaveRequest.getLeaveType() + ")",
+                leaveRequest.getReason());
+        }
         return leaveRequestResponse(leaveRequest);
     }
 

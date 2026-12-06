@@ -25,14 +25,18 @@ import {
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 
-type StaffRoute = { staffId?: string; section: 'directory' | 'leave' | 'hr-operations' }
+type StaffRoute = { staffId?: string; section: 'directory' | 'leave' | 'hr-operations' | 'hiring' }
 
 function routeFromPath(path: string): StaffRoute {
   const detail = path.match(/^\/staff\/profile\/([^/]+)\/?$/)
   if (detail) return { staffId: decodeURIComponent(detail[1]), section: 'directory' }
-  const section = path.match(/^\/staff\/(leave|hr-operations)\/?$/)?.[1]
-  return { section: section === 'leave' ? 'leave' : section === 'hr-operations' ? 'hr-operations' : 'directory' }
+  const section = path.match(/^\/staff\/(leave|hr-operations|hiring)\/?$/)?.[1]
+  return {
+    section: section === 'leave' ? 'leave' : section === 'hr-operations' ? 'hr-operations'
+      : section === 'hiring' ? 'hiring' : 'directory',
+  }
 }
 
 function statusLabel(status: ApiStaffEmploymentStatus) {
@@ -96,7 +100,7 @@ export function StaffManagement() {
   }, [location.search])
 
   useEffect(() => {
-    if (!can('staff.view') || route.staffId || route.section === 'leave') return
+    if (!can('staff.view') || route.staffId || route.section !== 'directory') return
     let active = true
     setLoading(true)
     setLoadError(null)
@@ -122,7 +126,8 @@ export function StaffManagement() {
   }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, can, route.staffId, route.section])
 
   useEffect(() => {
-    if (!can('staff.view') || referencesReady || referencesLoading || referencesAttempted) return
+    if (!can('staff.view') || (route.section !== 'directory' && !route.staffId)
+      || referencesReady || referencesLoading || referencesAttempted) return
     let active = true
     setReferencesAttempted(true)
     setReferencesLoading(true)
@@ -144,7 +149,7 @@ export function StaffManagement() {
     }).catch((error) => toast.error(errorMessage(error, 'Academic selectors could not be loaded.')))
       .finally(() => { if (active) setReferencesLoading(false) })
     return () => { active = false }
-  }, [can, referencesReady, referencesLoading, referencesAttempted])
+  }, [can, referencesReady, referencesLoading, referencesAttempted, route.section, route.staffId])
 
   if (!can('staff.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
@@ -170,6 +175,7 @@ export function StaffManagement() {
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link to="/staff"><UsersRound size={15} />Profiles</Link>
         <Link className="active" to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link to="/staff/hiring"><Award size={15} />Hiring</Link>
         <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
       </nav>
       <LeaveApprovals canManage={can('staff.manage')} />
@@ -181,9 +187,22 @@ export function StaffManagement() {
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link to="/staff"><UsersRound size={15} />Profiles</Link>
         <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link to="/staff/hiring"><Award size={15} />Hiring</Link>
         <Link className="active" to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
       </nav>
       <StaffHrOperationsView canManage={can('staff.manage')} />
+    </>
+  }
+
+  if (route.section === 'hiring') {
+    return <>
+      <nav className="staff-workspace-nav" aria-label="Staff HR sections">
+        <Link to="/staff"><UsersRound size={15} />Profiles</Link>
+        <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link className="active" to="/staff/hiring"><Award size={15} />Hiring</Link>
+        <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
+      </nav>
+      <StaffHiringWorkspace canManage={can('staff.manage')} />
     </>
   }
 
@@ -285,6 +304,7 @@ export function StaffManagement() {
       <nav className="staff-workspace-nav" aria-label="Staff HR sections">
         <Link className={route.section === 'directory' ? 'active' : ''} to="/staff"><UsersRound size={15} />Profiles</Link>
         <Link to="/staff/leave"><CalendarDays size={15} />Leave approvals</Link>
+        <Link to="/staff/hiring"><Award size={15} />Hiring</Link>
         <Link to="/staff/hr-operations"><BriefcaseBusiness size={15} />Payroll & appraisals</Link>
       </nav>
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
@@ -1161,7 +1181,18 @@ function StaffHrOperationsView({ canManage }: { canManage: boolean }) {
             <td><div className="student-row-actions">
               <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRunId(r.id)}>Items</Button>
               {canManage && r.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() })}>Approve</Button>}
-              {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => { if (window.confirm(`Mark payroll run ${r.periodLabel} (${r.totalNet.toLocaleString()} ${r.currency}) as PAID?`)) void admissionsApi.updatePayrollRunStatus(r.id, 'PAID').then(() => { toast.success('Marked paid.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not mark paid.')) }}>Mark paid</Button>}
+              {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
+                const paymentReference = window.prompt('Enter the payment or bank transfer reference')
+                if (!paymentReference?.trim()) return
+                const settlementNote = window.prompt('Optional settlement note') ?? ''
+                void admissionsApi.settlePayrollRun(r.id, {
+                  paymentReference: paymentReference.trim(),
+                  idempotencyKey: crypto.randomUUID(),
+                  amount: r.totalNet,
+                  settlementNote: settlementNote.trim(),
+                }).then(() => { toast.success('Payroll settlement recorded.'); refresh() })
+                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payroll settlement.'))
+              }}>Record payment</Button>}
             </div></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
         </table></div>

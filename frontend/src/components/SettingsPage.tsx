@@ -4,7 +4,7 @@ import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZa
 import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton } from './ui'
-import { admissionsApi, type ApiAcademicPeriod, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
+import { admissionsApi, type ApiAcademicPeriod, type ApiCampus, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
 type SettingsWorkflow = (key: string, dirty: boolean) => void
@@ -171,6 +171,7 @@ function InstitutionIdentitySettings() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [campusValidationAttempted, setCampusValidationAttempted] = useState(false)
   useEffect(() => {
     let active = true
     void Promise.all([admissionsApi.currentInstitution(), admissionsApi.campuses()])
@@ -220,13 +221,19 @@ function InstitutionIdentitySettings() {
   }))
   const saveIdentity = () => void (async () => {
     const validation = (value: typeof draft) => {
-    if (!value.name.trim() || !value.shortName.trim()) return 'Institution name and short name are required.'
-    if (!/^\S+@\S+\.\S+$/.test(value.email)) return 'Enter a valid institutional contact email.'
-    if (!value.campuses.length || value.campuses.some((campus) => !campus.name.trim() || !campus.location.trim())) return 'Each campus needs a name and location.'
-    if (value.campuses.some((campus) => !campus.code.trim())) return 'Each campus needs a campus code.'
-    if (!value.campuses.some((campus) => campus.active)) return 'At least one campus must remain active.'
-    return null
+      if (!value.name.trim() || !value.shortName.trim()) return 'Institution name and short name are required.'
+      if (!/^\S+@\S+\.\S+$/.test(value.email)) return 'Enter a valid institutional contact email.'
+      if (!value.campuses.length) return 'Add at least one campus.'
+      for (const [index, campus] of value.campuses.entries()) {
+        const label = campus.name.trim() || `campus ${index + 1}`
+        if (!campus.name.trim()) return `Enter a name for campus ${index + 1}.`
+        if (!campus.location.trim()) return `Enter a location for ${label}.`
+        if (!campus.code.trim()) return `Enter a campus code for ${label}.`
+      }
+      if (!value.campuses.some((campus) => campus.active)) return 'At least one campus must remain active.'
+      return null
     }
+    setCampusValidationAttempted(true)
     const validationError = validation(draft)
     if (validationError) {
       toast.error(validationError)
@@ -286,6 +293,7 @@ function InstitutionIdentitySettings() {
         }
       })
       toast.success('Institution settings and campuses saved.')
+      setCampusValidationAttempted(false)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Institution settings could not be saved.')
     }
@@ -299,7 +307,7 @@ function InstitutionIdentitySettings() {
     <div className="identity-fields">
       <label>Institution name<input value={draft.name} onChange={(event) => update('name', event.target.value)} /></label>
       <label>Short name<input value={draft.shortName} onChange={(event) => update('shortName', event.target.value)} /></label>
-      <label>Location<input value={draft.location} onChange={(event) => update('location', event.target.value)} /></label>
+      <label>Institution location<input value={draft.location} onChange={(event) => update('location', event.target.value)} /></label>
       <label>Contact email<input type="email" value={draft.email} onChange={(event) => update('email', event.target.value)} /></label>
       <label>Phone number<input value={draft.phone} onChange={(event) => update('phone', event.target.value)} /></label>
       <label>Postal address<input value={draft.address} onChange={(event) => update('address', event.target.value)} /></label>
@@ -307,8 +315,24 @@ function InstitutionIdentitySettings() {
       <label>Locale<select value={draft.locale} onChange={(event) => update('locale', event.target.value)}><option value="en-UG">English (Uganda)</option><option value="en-KE">English (Kenya)</option><option value="en-GB">English (United Kingdom)</option></select></label>
       <label>Currency<select value={draft.currency} onChange={(event) => update('currency', event.target.value)}><option value="UGX">UGX · Ugandan Shilling</option><option value="KES">KES · Kenyan Shilling</option><option value="USD">USD · US Dollar</option></select></label>
     </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Campuses</h3><p>Manage campus locations used throughout institutional workflows.</p></div><Button variant="outline" size="sm" onClick={addCampus}>Add campus</Button></div>
-      <div className="settings-campus-list">{draft.campuses.map((campus) => <div className="settings-campus-row" key={campus.id}><label>Campus code<input value={campus.code} onChange={(event) => updateCampus(campus.id, 'code', event.target.value)} maxLength={24} /></label><label>Campus name<input value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} /></label><label>Location<input value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} /></label><label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label></div>)}</div>
+    <div className="settings-section"><div className="settings-section-heading"><div><h3>Campuses</h3><p>Each campus needs its own code, name, and location. Institution location above does not replace campus locations.</p></div><Button variant="outline" size="sm" onClick={addCampus}>Add campus</Button></div>
+      <div className="settings-campus-list">{draft.campuses.map((campus, index) => {
+        const missingCode = campusValidationAttempted && !campus.code.trim()
+        const missingName = campusValidationAttempted && !campus.name.trim()
+        const missingLocation = campusValidationAttempted && !campus.location.trim()
+        return <div className="settings-campus-row" key={campus.id}>
+          <label>Campus code (required)<input aria-invalid={missingCode} aria-describedby={missingCode ? `campus-${campus.id}-code-error` : undefined} value={campus.code} onChange={(event) => updateCampus(campus.id, 'code', event.target.value)} maxLength={24} required />
+            {missingCode && <small id={`campus-${campus.id}-code-error`} className="settings-campus-field-error" role="alert">Enter a code for campus {index + 1}.</small>}
+          </label>
+          <label>Campus name (required)<input aria-invalid={missingName} aria-describedby={missingName ? `campus-${campus.id}-name-error` : undefined} value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} required />
+            {missingName && <small id={`campus-${campus.id}-name-error`} className="settings-campus-field-error" role="alert">Enter a name for campus {index + 1}.</small>}
+          </label>
+          <label>Campus location (required)<input aria-invalid={missingLocation} aria-describedby={missingLocation ? `campus-${campus.id}-location-error` : undefined} value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} required />
+            {missingLocation && <small id={`campus-${campus.id}-location-error`} className="settings-campus-field-error" role="alert">Enter a location for {campus.name.trim() || `campus ${index + 1}`}.</small>}
+          </label>
+          <label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label>
+        </div>
+      })}</div>
     </div>
     <div className="settings-info-grid">
       <div><span>Campuses</span><strong>{draft.campuses.length}</strong></div>

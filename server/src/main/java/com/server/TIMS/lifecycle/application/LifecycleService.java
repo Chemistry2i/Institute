@@ -10,6 +10,7 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.domain.Invoice;
 import com.server.TIMS.finance.domain.InvoiceStatus;
 import com.server.TIMS.finance.application.FinanceService;
+import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.finance.domain.PaymentReceipt;
 import com.server.TIMS.finance.repository.InvoiceRepository;
 import com.server.TIMS.finance.repository.PaymentReceiptRepository;
@@ -693,19 +694,72 @@ public class LifecycleService {
         return instalments.findAllByInstitutionIdAndPaymentPlanIdOrderByInstalmentNumberAsc(institutionId, planId)
             .stream().map(i -> new LifecycleDtos.PaymentPlanInstalmentResponse(
                 i.getId(), i.getPaymentPlanId(), i.getInstalmentNumber(), i.getDueOn(),
-                i.getAmount(), i.getPaidAmount(), i.getStatus(), i.getPaidAt()))
+                i.getAmount(), i.getPaidAmount(), i.getStatus(), i.getPaidAt(),
+                i.getPaymentReceiptId(), paymentReference(i.getPaymentReceiptId(), institutionId)))
             .toList();
     }
 
     @Transactional
-    public LifecycleDtos.PaymentPlanInstalmentResponse markInstalmentPaid(UUID instalmentId, BigDecimal amount) {
+    public LifecycleDtos.PaymentPlanInstalmentResponse markInstalmentPaid(
+            UUID instalmentId, LifecycleDtos.PaymentPlanInstalmentPaymentRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        PaymentPlanInstalment inst = instalments.findByIdAndInstitutionId(instalmentId, institutionId)
+        UUID paymentPlanId = instalments.findPaymentPlanIdByIdAndInstitutionId(instalmentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Payment plan instalment not found"));
-        inst.markPaid(amount != null ? amount : inst.getAmount());
+        if (financeService == null) {
+            throw new IllegalStateException("Finance payment recording is unavailable");
+        }
+        StudentPaymentPlan plan = paymentPlans.findByIdAndInstitutionId(paymentPlanId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Payment plan not found"));
+        students.findByIdAndInstitutionIdForUpdate(plan.getStudentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        PaymentPlanInstalment inst = instalments.findByIdAndInstitutionIdForUpdate(instalmentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Payment plan instalment not found"));
+        if (!"ACTIVE".equalsIgnoreCase(plan.getStatus())) {
+            throw new IllegalArgumentException("Only active payment plans can receive instalment payments");
+        }
+        if (request.amount() == null || request.amount().compareTo(inst.getAmount()) != 0) {
+            throw new IllegalArgumentException("Payment amount must exactly match the instalment amount");
+        }
+        if ("PAID".equalsIgnoreCase(inst.getStatus())) {
+            PaymentReceipt receipt = receipts.findByIdAndInstitutionId(inst.getPaymentReceiptId(), institutionId)
+                .orElseThrow(() -> new IllegalStateException("The instalment receipt is missing"));
+            if (!receipt.getIdempotencyKey().equals(request.idempotencyKey().trim())
+                || !receipt.getPaymentReference().equals(request.paymentReference().trim())
+                || receipt.getAmount().compareTo(request.amount()) != 0
+                || !receipt.getCurrency().equals(plan.getCurrency())
+                || !receipt.getPaymentMethod().equals(request.paymentMethod().trim())
+                || receipt.isReversed()) {
+                throw new IllegalArgumentException("This instalment has already been settled with different payment details");
+            }
+            return instalmentResponse(inst, institutionId);
+        }
+        FinanceDtos.PaymentResponse receipt = financeService.recordPayment(new FinanceDtos.PaymentRequest(
+            request.paymentReference(), request.idempotencyKey(), plan.getStudentId(), plan.getCurrency(),
+            request.amount(), request.paymentMethod()));
+        if (instalments.existsByInstitutionIdAndPaymentReceiptId(institutionId, receipt.id())) {
+            throw new IllegalArgumentException("This payment receipt is already linked to another instalment");
+        }
+        inst.markPaid(receipt.amount(), receipt.id());
         return new LifecycleDtos.PaymentPlanInstalmentResponse(
             inst.getId(), inst.getPaymentPlanId(), inst.getInstalmentNumber(), inst.getDueOn(),
-            inst.getAmount(), inst.getPaidAmount(), inst.getStatus(), inst.getPaidAt());
+            inst.getAmount(), inst.getPaidAmount(), inst.getStatus(), inst.getPaidAt(),
+            inst.getPaymentReceiptId(), receipt.paymentReference());
+    }
+
+    private LifecycleDtos.PaymentPlanInstalmentResponse instalmentResponse(
+            PaymentPlanInstalment instalment, UUID institutionId) {
+        return new LifecycleDtos.PaymentPlanInstalmentResponse(
+            instalment.getId(), instalment.getPaymentPlanId(), instalment.getInstalmentNumber(),
+            instalment.getDueOn(), instalment.getAmount(), instalment.getPaidAmount(),
+            instalment.getStatus(), instalment.getPaidAt(), instalment.getPaymentReceiptId(),
+            paymentReference(instalment.getPaymentReceiptId(), institutionId));
+    }
+
+    private String paymentReference(UUID receiptId, UUID institutionId) {
+        if (receiptId == null) return null;
+        return receipts.findByIdAndInstitutionId(receiptId, institutionId)
+            .map(PaymentReceipt::getPaymentReference)
+            .orElseThrow(() -> new IllegalStateException("The linked payment receipt is missing"));
     }
 
     @Transactional(readOnly = true)

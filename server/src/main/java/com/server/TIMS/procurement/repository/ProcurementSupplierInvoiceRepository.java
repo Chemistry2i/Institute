@@ -12,4 +12,5 @@ public interface ProcurementSupplierInvoiceRepository extends JpaRepository<Proc
     Optional<ProcurementSupplierInvoice> findByIdAndInstitutionId(UUID id, UUID institutionId);
     boolean existsByInstitutionIdAndSupplierIdAndInvoiceNumberIgnoreCase(
         UUID institutionId, UUID supplierId, String invoiceNumber);
+    boolean existsByInstitutionIdAndPaymentReferenceIgnoreCase(UUID institutionId, String paymentReference);
 }

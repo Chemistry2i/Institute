@@ -176,8 +176,8 @@ public class LifecycleController {
     @PreAuthorize("hasAnyAuthority('finance:clearance', 'finance:write', 'administration:manage')")
     public LifecycleDtos.PaymentPlanInstalmentResponse markInstalmentPaid(
             @PathVariable UUID instalmentId,
-            @RequestParam(required = false) java.math.BigDecimal amount) {
-        return service.markInstalmentPaid(instalmentId, amount);
+            @Valid @RequestBody LifecycleDtos.PaymentPlanInstalmentPaymentRequest request) {
+        return service.markInstalmentPaid(instalmentId, request);
     }
 
     @GetMapping("/enrolment-verifications")

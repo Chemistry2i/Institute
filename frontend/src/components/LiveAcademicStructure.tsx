@@ -9,9 +9,11 @@ import {
   type ApiAcademicPeriod,
   type ApiAcademicProgramme,
   type ApiAcademicUnit,
+  type ApiAcademicUnitType,
 } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
 
 const academicTabs = [
   { label: 'Faculties & schools', href: '/academics/faculties', icon: Building2 },
@@ -144,10 +146,41 @@ function UnitPage({ kind, units, loading, onChanged }: {
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
+  const importUnits = (records: readonly unknown[]) => importAcademicRecords(records, kind === 'department' ? 'departments' : 'academic units', (record) => {
+    let type: ApiAcademicUnitType
+    if (kind === 'department') type = 'DEPARTMENT'
+    else if (record.type === undefined || record.type === 'FACULTY') type = 'FACULTY'
+    else if (record.type === 'SCHOOL') type = 'SCHOOL'
+    else throw new Error('Type must be FACULTY or SCHOOL.')
+    const parentUnitId = optionalText(record, 'parentUnitId')
+    if (type !== 'FACULTY' && !parentUnitId) throw new Error('Parent faculty ID is required for a school or department.')
+    return {
+      type,
+      code: requiredText(record, 'code', 'Code'),
+      name: requiredText(record, 'name', 'Name'),
+      ...(parentUnitId ? { parentUnitId } : {}),
+    }
+  }, (payload) => admissionsApi.createAcademicUnit(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
-    </div>
+    <AcademicListToolbar
+      label={kind === 'department' ? 'Departments' : 'Faculties and schools'}
+      filename={kind === 'department' ? 'academic-departments' : 'academic-faculties'}
+      records={sortedRows}
+      columns={[
+        { header: 'Code', value: (unit) => unit.code },
+        { header: 'Name', value: (unit) => unit.name },
+        { header: 'Type', value: (unit) => unit.type },
+        { header: 'Parent', value: (unit) => unit.parentName ?? '' },
+        { header: 'Status', value: (unit) => unit.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search units</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or parent unit" /></label>
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>}
+      onImport={importUnits}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title={`Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description="Add an academic unit to the institution's organisational structure." icon={<Building2 size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={kind === 'department' && parents.length === 0}>Create unit</Button></>}>
       <form id="create-academic-unit" onSubmit={submit}>
         <div className="live-form-grid">
@@ -165,10 +198,6 @@ function UnitPage({ kind, units, loading, onChanged }: {
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic units" /> :
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</strong><small>{filteredRows.length} matching · {rows.length} total</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search units</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or parent unit" /></label>
-          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-        </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><SortableTableHeader label="Unit" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
         <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={5} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
@@ -224,10 +253,39 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
+  const importProgrammes = (records: readonly unknown[]) => importAcademicRecords(records, 'programmes', (record) => {
+    const faculty = optionalText(record, 'faculty')
+    return {
+      code: requiredText(record, 'code', 'Programme code'),
+      name: requiredText(record, 'name', 'Programme name'),
+      departmentId: requiredText(record, 'departmentId', 'Department ID'),
+      durationYears: requiredNumber(record, 'durationYears', 'Duration', 1),
+      totalCredits: requiredNumber(record, 'totalCredits', 'Total credits', 1),
+      ...(faculty ? { faculty } : {}),
+    }
+  }, (payload) => admissionsApi.createAcademicProgramme(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>
-    </div>
+    <AcademicListToolbar
+      label="Programmes"
+      filename="academic-programmes"
+      records={sortedProgrammes}
+      columns={[
+        { header: 'Code', value: (programme) => programme.code },
+        { header: 'Name', value: (programme) => programme.name },
+        { header: 'Faculty', value: (programme) => programme.faculty },
+        { header: 'Department ID', value: (programme) => programme.departmentId ?? '' },
+        { header: 'Duration years', value: (programme) => programme.durationYears },
+        { header: 'Total credits', value: (programme) => programme.totalCredits },
+        { header: 'Status', value: (programme) => programme.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search programmes</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, name, or faculty" /></label>
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>}
+      onImport={importProgrammes}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title="Add programme" description="Create an academic programme and assign it to an active department." icon={<GraduationCap size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>Create programme</Button></>}>
       <form id="create-academic-programme" onSubmit={create}>
       <div className="live-form-grid">
@@ -243,10 +301,6 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     {loading ? <TableSkeleton rows={5} columns={6} label="Loading programmes" /> :
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>Programmes</strong><small>{filteredProgrammes.length} matching · {programmes.length} total</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search programmes</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, name, or faculty" /></label>
-          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-        </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><SortableTableHeader label="Programme" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Department</th><SortableTableHeader label="Duration" sortKey="durationYears" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Credits" sortKey="totalCredits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead>
         <tbody>{programmes.length === 0 ? <TableEmptyRow colSpan={6} message="No academic programmes have been created." /> :
@@ -332,10 +386,33 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
     if (sortKey === next) setSortDirection((current) => current === 'ascending' ? 'descending' : 'ascending')
     else { setSortKey(next); setSortDirection('ascending') }
   }
+  const importCourses = (records: readonly unknown[]) => importAcademicRecords(records, 'course units', (record) => ({
+    code: requiredText(record, 'code', 'Course code'),
+    title: requiredText(record, 'title', 'Course title'),
+    creditUnits: requiredNumber(record, 'creditUnits', 'Credit units', 1),
+    programmeId: requiredText(record, 'programmeId', 'Programme ID'),
+  }), (payload) => admissionsApi.createAcademicCourse(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>
-    </div>
+    <AcademicListToolbar
+      label="Course units"
+      filename="academic-course-units"
+      records={sortedCourses}
+      columns={[
+        { header: 'Code', value: (course) => course.code },
+        { header: 'Title', value: (course) => course.title },
+        { header: 'Credit units', value: (course) => course.creditUnits },
+        { header: 'Programme ID', value: (course) => course.programmeId },
+        { header: 'Status', value: (course) => course.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search courses</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, title, or programme" /></label>
+        <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>}
+      onImport={importCourses}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title="Add course unit" description="Create a course unit and connect it to an active programme." icon={<BookOpenText size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>Create course unit</Button></>}>
       <form id="create-academic-course" onSubmit={create}>
       <div className="live-form-grid">
@@ -350,11 +427,6 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading course units" /> :
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>Course units</strong><small>{filteredCourses.length} matching · {courses.length} total</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search courses</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, title, or programme" /></label>
-          <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
-          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-        </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><SortableTableHeader label="Course unit" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme</th><SortableTableHeader label="Credits" sortKey="creditUnits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead>
         <tbody>{courses.length === 0 ? <TableEmptyRow colSpan={4} message="No course units have been created." /> :
@@ -417,10 +489,45 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
+  const importPeriods = (records: readonly unknown[]) => importAcademicRecords(records, 'academic periods', (record) => {
+    const semester = record.semester
+    if (semester !== 'SEMESTER_ONE' && semester !== 'SEMESTER_TWO' && semester !== 'SUMMER') {
+      throw new Error('Semester must be SEMESTER_ONE, SEMESTER_TWO, or SUMMER.')
+    }
+    const validSemester: ApiAcademicPeriod['semester'] = semester
+    const registrationOpensOn = optionalText(record, 'registrationOpensOn')
+    const registrationClosesOn = optionalText(record, 'registrationClosesOn')
+    return {
+      academicYear: requiredText(record, 'academicYear', 'Academic year'),
+      semester: validSemester,
+      startsOn: requiredText(record, 'startsOn', 'Start date'),
+      endsOn: requiredText(record, 'endsOn', 'End date'),
+      active: optionalActive(record),
+      ...(registrationOpensOn ? { registrationOpensOn } : {}),
+      ...(registrationClosesOn ? { registrationClosesOn } : {}),
+    }
+  }, (payload) => admissionsApi.createAcademicPeriod(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add academic period</Button>
-    </div>
+    <AcademicListToolbar
+      label="Academic periods"
+      filename="academic-periods"
+      records={sortedPeriods}
+      columns={[
+        { header: 'Academic year', value: (period) => period.academicYear },
+        { header: 'Semester', value: (period) => period.semester },
+        { header: 'Starts on', value: (period) => period.startsOn },
+        { header: 'Ends on', value: (period) => period.endsOn },
+        { header: 'Status', value: (period) => period.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search periods</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Academic year or semester" /></label>
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        <label className="live-field"><span>Sort by</span><select value={sortKey} onChange={(event) => { setSortKey(event.target.value as typeof sortKey); setPage(0) }}><option value="academicYear">Academic year</option><option value="semester">Semester</option><option value="startsOn">Start date</option><option value="endsOn">End date</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add academic period</Button>}
+      onImport={importPeriods}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
       <form id="create-academic-period" onSubmit={create}>
       <div className="live-form-grid">
@@ -435,11 +542,6 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic periods" /> :
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>Academic calendar</strong><small>{sortedPeriods.length} matching · {periods.length} total</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search periods</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Academic year or semester" /></label>
-          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-          <label className="live-field"><span>Sort by</span><select value={sortKey} onChange={(event) => { setSortKey(event.target.value as typeof sortKey); setPage(0) }}><option value="academicYear">Academic year</option><option value="semester">Semester</option><option value="startsOn">Start date</option><option value="endsOn">End date</option></select></label>
-        </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
         <tbody>{periods.length === 0 ? <TableEmptyRow colSpan={6} message="No academic periods have been configured." /> :

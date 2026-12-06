@@ -2,21 +2,17 @@ package com.server.TIMS.finance.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.server.TIMS.admissions.application.AdmissionsService;
-import com.server.TIMS.audit.application.AuditService;
-import com.server.TIMS.finance.domain.PaymentProviderEvent;
-import com.server.TIMS.finance.domain.PaymentProviderEventStatus;
 import com.server.TIMS.finance.repository.PaymentProviderEventRepository;
 import com.server.TIMS.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.math.BigDecimal;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -27,24 +23,22 @@ import java.util.UUID;
 public class PaymentProviderWebhookService {
     private final PaymentProviderEventRepository events;
     private final PaymentProviderConfiguration configuration;
-    private final FinanceService finance;
-    private final AdmissionsService admissions;
     private final ObjectMapper objectMapper;
-    private final AuditService audit;
+    private final PaymentProviderWebhookEventStateService eventState;
+    private final PaymentProviderWebhookProcessor processor;
 
     public PaymentProviderWebhookService(PaymentProviderEventRepository events,
                                          PaymentProviderConfiguration configuration,
-                                         FinanceService finance, AdmissionsService admissions, ObjectMapper objectMapper,
-                                         AuditService audit) {
+                                         ObjectMapper objectMapper,
+                                         PaymentProviderWebhookEventStateService eventState,
+                                         PaymentProviderWebhookProcessor processor) {
         this.events = events;
         this.configuration = configuration;
-        this.finance = finance;
-        this.admissions = admissions;
         this.objectMapper = objectMapper;
-        this.audit = audit;
+        this.eventState = eventState;
+        this.processor = processor;
     }
 
-    @Transactional
     public WebhookResponse process(String provider, String signature, byte[] body) {
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalizedProvider = normalizeProvider(provider);
@@ -61,8 +55,8 @@ public class PaymentProviderWebhookService {
         final JsonNode payload;
         try {
             payload = objectMapper.readTree(body);
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("Payment provider webhook payload is invalid");
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("Payment provider webhook payload is invalid", exception);
         }
         String eventId = text(payload, "eventId", "providerEventId", "id");
         String paymentReference = text(payload, "paymentReference", "reference", "txRef", "transactionReference");
@@ -78,65 +72,26 @@ public class PaymentProviderWebhookService {
         var existing = events.findByInstitutionIdAndProviderAndProviderEventId(
             institutionId, normalizedProvider, eventId);
         if (existing.isPresent()) {
-            if (!existing.get().getPayloadHash().equals(payloadHash)
-                && existing.get().getStatus() != PaymentProviderEventStatus.DUPLICATE) {
+            if (!existing.get().getPayloadHash().equals(payloadHash)) {
                 throw new IllegalArgumentException("Provider event ID was already used with different payment data");
             }
-            existing.get().markDuplicate();
-            events.save(existing.get());
             return new WebhookResponse(normalizedProvider, eventId, "DUPLICATE", paymentReference);
         }
 
-        PaymentProviderEvent event = new PaymentProviderEvent(
-            normalizedProvider, eventId, payloadHash, PaymentProviderEventStatus.RECEIVED, paymentReference);
-        event.assignInstitutionId(institutionId);
-        events.save(event);
+        UUID persistedEventId = eventState.recordReceived(
+            normalizedProvider, eventId, payloadHash, paymentReference);
 
         String status = text(payload, "status", "eventStatus", "paymentStatus");
         if (!isSuccessfulStatus(status)) {
-            event.markIgnored("Provider event status is not successful: " + status);
-            events.save(event);
-            audit.record(null, "PAYMENT_PROVIDER_EVENT_IGNORED", "PAYMENT_PROVIDER_EVENT",
-                event.getId().toString(), "Tenant payment provider event ignored");
+            eventState.markIgnored(persistedEventId, "Provider event status is not successful: " + status);
             return new WebhookResponse(normalizedProvider, eventId, "IGNORED", paymentReference);
         }
 
         try {
-            UUID applicationId = uuid(payload, "applicationId");
-            UUID studentId = uuid(payload, "studentId");
-            String currency = text(payload, "currency");
-            BigDecimal amount = decimal(payload, "amount");
-            String paymentMethod = text(payload, "paymentMethod", "channel");
-            boolean exactlyOnePaymentSubject = (studentId == null) != (applicationId == null);
-            if (currency == null || amount == null || !exactlyOnePaymentSubject) {
-                throw new IllegalArgumentException("Exactly one of studentId or applicationId, plus currency and amount, is required for a successful provider event");
-            }
-            if (!currency.trim().matches("[A-Za-z]{3}")) {
-                throw new IllegalArgumentException("Payment currency must be a three-letter ISO code");
-            }
-            String normalizedCurrency = currency.trim().toUpperCase(Locale.ROOT);
-            if (amount.stripTrailingZeros().scale() > 2) {
-                throw new IllegalArgumentException("Payment amount must not have more than two decimal places");
-            }
-            amount = amount.setScale(2, java.math.RoundingMode.UNNECESSARY);
-            if (applicationId != null) {
-                admissions.verifyApplicationFeeFromProvider(applicationId, paymentReference, amount,
-                    normalizedCurrency, normalizedProvider);
-            } else {
-                finance.processProviderPayment(
-                    paymentReference, eventId, studentId, normalizedCurrency,
-                    amount, paymentMethod == null || paymentMethod.isBlank() ? normalizedProvider : paymentMethod);
-            }
-            event.markProcessed();
-            events.save(event);
-            audit.record(null, "PAYMENT_PROVIDER_EVENT_PROCESSED", "PAYMENT_PROVIDER_EVENT",
-                eventId, "Tenant payment provider event processed");
+            processor.process(persistedEventId, normalizedProvider, eventId, paymentReference, payload);
             return new WebhookResponse(normalizedProvider, eventId, "PROCESSED", paymentReference);
         } catch (RuntimeException exception) {
-            event.markFailed(exception.getMessage());
-            events.save(event);
-            audit.record(null, "PAYMENT_PROVIDER_EVENT_FAILED", "PAYMENT_PROVIDER_EVENT",
-                eventId, "Tenant payment provider event processing failed");
+            eventState.markFailed(persistedEventId, exception.getMessage());
             throw exception;
         }
     }
@@ -151,8 +106,8 @@ public class PaymentProviderWebhookService {
             String expected = HexFormat.of().formatHex(mac.doFinal(body));
             return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 normalized.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
-        } catch (Exception exception) {
-            return false;
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException("Could not validate payment provider signature", exception);
         }
     }
 
@@ -186,28 +141,6 @@ public class PaymentProviderWebhookService {
         for (String field : fields) {
             JsonNode node = payload.get(field);
             if (node != null && node.isTextual() && !node.asText().isBlank()) return node.asText().trim();
-        }
-        return null;
-    }
-
-    private UUID uuid(JsonNode payload, String field) {
-        String value = text(payload, field);
-        if (value == null) return null;
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(field + " must be a valid UUID");
-        }
-    }
-
-    private BigDecimal decimal(JsonNode payload, String field) {
-        JsonNode node = payload.get(field);
-        if (node == null) return null;
-        try {
-            if (node.isNumber()) return node.decimalValue();
-            if (node.isTextual()) return new BigDecimal(node.asText().trim());
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Payment amount is invalid");
         }
         return null;
     }

@@ -34,6 +34,17 @@ public class ProcurementSupplierInvoice extends InstitutionScopedEntity {
     private Instant matchedAt;
     @Column(name = "decision_note", nullable = false, length = 1000)
     private String decisionNote = "";
+    @Column(name = "payment_reference", length = 100)
+    private String paymentReference;
+    @Column(name = "payment_method", length = 30)
+    private String paymentMethod;
+    @Column(name = "settlement_note", length = 500)
+    private String settlementNote;
+    @Column(name = "paid_at")
+    private Instant paidAt;
+    @Column(name = "paid_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID paidBy;
 
     protected ProcurementSupplierInvoice() {}
 
@@ -58,6 +69,18 @@ public class ProcurementSupplierInvoice extends InstitutionScopedEntity {
         status = "APPROVED_FOR_PAYMENT";
     }
 
+    public void settle(String paymentReference, String paymentMethod, String settlementNote, UUID paidBy) {
+        if (!"APPROVED_FOR_PAYMENT".equals(status)) {
+            throw new IllegalStateException("Only invoices approved for payment can be settled");
+        }
+        this.paymentReference = paymentReference;
+        this.paymentMethod = paymentMethod;
+        this.settlementNote = settlementNote;
+        this.paidBy = paidBy;
+        this.paidAt = Instant.now();
+        this.status = "PAID";
+    }
+
     public UUID getPurchaseOrderId() { return purchaseOrderId; }
     public UUID getSupplierId() { return supplierId; }
     public String getInvoiceNumber() { return invoiceNumber; }
@@ -67,4 +90,9 @@ public class ProcurementSupplierInvoice extends InstitutionScopedEntity {
     public Instant getSubmittedAt() { return submittedAt; }
     public Instant getMatchedAt() { return matchedAt; }
     public String getDecisionNote() { return decisionNote; }
+    public String getPaymentReference() { return paymentReference; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public String getSettlementNote() { return settlementNote; }
+    public Instant getPaidAt() { return paidAt; }
+    public UUID getPaidBy() { return paidBy; }
 }

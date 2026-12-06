@@ -14,6 +14,7 @@ import {
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
+import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
 
 const tabs = [
   { label: 'Institutions & campuses', href: '/academics/institutions', icon: Building2 },
@@ -109,10 +110,34 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
     (status === 'ALL' || (status === 'ACTIVE' ? campus.active : !campus.active)))
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const importCampuses = (records: readonly unknown[]) => importAcademicRecords(records, 'campuses', (record) => {
+    const location = optionalText(record, 'location')
+    return {
+      code: requiredText(record, 'code', 'Campus code'),
+      name: requiredText(record, 'name', 'Campus name'),
+      ...(location ? { location } : {}),
+      active: optionalActive(record),
+    }
+  }, (payload) => admissionsApi.createCampus(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Add campus</Button>
-    </div>
+    <AcademicListToolbar
+      label="Campuses"
+      filename="academic-campuses"
+      records={filtered}
+      columns={[
+        { header: 'Code', value: (campus) => campus.code },
+        { header: 'Name', value: (campus) => campus.name },
+        { header: 'Location', value: (campus) => campus.location ?? '' },
+        { header: 'Status', value: (campus) => campus.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search campuses</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or location" /></label>
+        <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Add campus</Button>}
+      onImport={importCampuses}
+      onImported={onChanged}
+    />
     {createOpen && <ModalShell title="Add campus" description="Create an institution campus for academic and student operations." icon={<Building2 size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-campus-form" loading={busy}>Create campus</Button></>}>
       <form id="create-campus-form" onSubmit={submit}><div className="live-form-grid">
         <label className="live-field"><span>Campus code</span><input name="code" required maxLength={24} /></label>
@@ -122,10 +147,6 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
     </ModalShell>}
     {loading ? <TableSkeleton rows={4} columns={4} label="Loading campuses" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Campuses</strong><small>{filtered.length} matching · {campuses.length} total</small></div>
-      <div className="live-form-grid academic-list-filters">
-        <label className="live-field"><span>Search campuses</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or location" /></label>
-        <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-      </div>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Campus</th><th>Location</th><th>Status</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={3} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={3} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td><strong>{campus.name}</strong><small>{campus.code}</small></td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
       <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
@@ -192,10 +213,57 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
     (listStatus === 'ALL' || curriculum.status === listStatus))
   const activePage = Math.min(page, Math.max(0, Math.ceil(filteredCurricula.length / pageSize) - 1))
   const visibleCurricula = filteredCurricula.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const importCurricula = (records: readonly unknown[]) => importAcademicRecords(records, 'curricula', (record) => {
+    if (!Array.isArray(record.items) || record.items.length === 0) throw new Error('At least one curriculum course item is required.')
+    const items = record.items.map((item, index) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`Course item ${index + 1} must be an object.`)
+      const itemRecord = item as Record<string, unknown>
+      const semester = itemRecord.semester
+      if (semester !== 'SEMESTER_ONE' && semester !== 'SEMESTER_TWO' && semester !== 'SUMMER') {
+        throw new Error(`Course item ${index + 1} has an invalid semester.`)
+      }
+      const validSemester: 'SEMESTER_ONE' | 'SEMESTER_TWO' | 'SUMMER' = semester
+      const requirementType = itemRecord.requirementType
+      if (requirementType !== 'REQUIRED' && requirementType !== 'ELECTIVE') {
+        throw new Error(`Course item ${index + 1} must be REQUIRED or ELECTIVE.`)
+      }
+      const validRequirementType: 'REQUIRED' | 'ELECTIVE' = requirementType
+      return {
+        courseUnitId: requiredText(itemRecord, 'courseUnitId', `Course item ${index + 1} course unit ID`),
+        yearLevel: requiredNumber(itemRecord, 'yearLevel', `Course item ${index + 1} year level`, 1),
+        semester: validSemester,
+        requirementType: validRequirementType,
+      }
+    })
+    return {
+      code: requiredText(record, 'code', 'Curriculum code'),
+      name: requiredText(record, 'name', 'Curriculum name'),
+      programmeId: requiredText(record, 'programmeId', 'Programme ID'),
+      academicYear: requiredText(record, 'academicYear', 'Academic year'),
+      items,
+    }
+  }, (payload) => admissionsApi.createCurriculum(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create curriculum</Button>
-    </div>
+    <AcademicListToolbar
+      label="Curricula"
+      filename="academic-curricula"
+      records={filteredCurricula}
+      columns={[
+        { header: 'Code', value: (curriculum) => curriculum.code },
+        { header: 'Name', value: (curriculum) => curriculum.name },
+        { header: 'Programme ID', value: (curriculum) => curriculum.programmeId },
+        { header: 'Academic year', value: (curriculum) => curriculum.academicYear },
+        { header: 'Status', value: (curriculum) => curriculum.status },
+        { header: 'Course items', value: (curriculum) => curriculum.items },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search curricula</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Name, code, programme, or year" /></label>
+        <label className="live-field"><span>Status</span><select value={listStatus} onChange={(event) => { setListStatus(event.target.value); setPage(0) }}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="UNDER_REVIEW">Under review</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create curriculum</Button>}
+      onImport={importCurricula}
+      onImported={onChanged}
+    />
     {createOpen && <ModalShell title="Create curriculum draft" description="Define a curriculum version, select its programme and course units, and save it as a draft." icon={<ListTree size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-curriculum-form" loading={busy}>Create draft</Button></>}>
       <form id="create-curriculum-form" onSubmit={submit}><div className="live-form-grid">
       <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
@@ -220,10 +288,6 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
     </ModalShell>}
     {loading ? <TableSkeleton rows={5} columns={6} label="Loading curricula" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Curricula</strong><small>{filteredCurricula.length} matching · {curricula.length} total</small></div>
-      <div className="live-form-grid academic-list-filters">
-        <label className="live-field"><span>Search curricula</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Name, code, programme, or year" /></label>
-        <label className="live-field"><span>Status</span><select value={listStatus} onChange={(event) => { setListStatus(event.target.value); setPage(0) }}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="UNDER_REVIEW">Under review</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
-      </div>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Curriculum</th><th>Programme</th><th>Year</th><th>Credits</th><th>Status</th><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={6} message="No curricula have been created." /> : visibleCurricula.length === 0 ? <TableEmptyRow colSpan={6} message="No curricula match these filters." /> : visibleCurricula.map((curriculum) => <tr key={curriculum.id}><td><strong>{curriculum.name}</strong><small>{curriculum.code}</small></td><td>{curriculum.programmeCode}</td><td>{curriculum.academicYear}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td>{curriculum.status === 'DRAFT' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void publish(curriculum.id)}>Publish</Button>}</td></tr>)}</tbody></table></div>
       <ListNavigation count={filteredCurricula.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
@@ -273,10 +337,64 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     (status === 'ALL' || (status === 'ACTIVE' ? scale.active : !scale.active)))
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
+  const importGradingScales = (records: readonly unknown[]) => importAcademicRecords(records, 'grading scales', (record) => {
+    if (!Array.isArray(record.bands) || record.bands.length === 0) throw new Error('At least one grade band is required.')
+    const bands = record.bands.map((band, index) => {
+      if (!band || typeof band !== 'object' || Array.isArray(band)) throw new Error(`Grade band ${index + 1} must be an object.`)
+      const bandRecord = band as Record<string, unknown>
+      const passGrade = bandRecord.passGrade
+      if (typeof passGrade !== 'boolean' && passGrade !== 'true' && passGrade !== 'false') {
+        throw new Error(`Grade band ${index + 1} passGrade must be true or false.`)
+      }
+      const gradePointsValue = bandRecord.gradePoints
+      const gradePoints = gradePointsValue === undefined || gradePointsValue === null || gradePointsValue === ''
+        ? null
+        : requiredNumber({ gradePoints: gradePointsValue }, 'gradePoints', `Grade band ${index + 1} grade points`)
+      return {
+        grade: requiredText(bandRecord, 'grade', `Grade band ${index + 1} grade`),
+        minimumScore: requiredNumber(bandRecord, 'minimumScore', `Grade band ${index + 1} minimum score`),
+        maximumScore: requiredNumber(bandRecord, 'maximumScore', `Grade band ${index + 1} maximum score`),
+        gradePoints,
+        passGrade: passGrade === true || passGrade === 'true',
+      }
+    })
+    return {
+      code: requiredText(record, 'code', 'Grading scale code'),
+      name: requiredText(record, 'name', 'Grading scale name'),
+      awardLevel: requiredText(record, 'awardLevel', 'Award level'),
+      scaleType: requiredText(record, 'scaleType', 'Scale type'),
+      minimumScore: requiredNumber(record, 'minimumScore', 'Minimum score'),
+      maximumScore: requiredNumber(record, 'maximumScore', 'Maximum score'),
+      passMark: requiredNumber(record, 'passMark', 'Pass mark'),
+      effectiveFrom: requiredText(record, 'effectiveFrom', 'Effective from date'),
+      bands,
+    }
+  }, (payload) => admissionsApi.createGradingScale(payload))
   return <>
-    <div className="academic-submodule-actions">
-      <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>
-    </div>
+    <AcademicListToolbar
+      label="Grading scales"
+      filename="academic-grading-scales"
+      records={filtered}
+      columns={[
+        { header: 'Code', value: (scale) => scale.code },
+        { header: 'Name', value: (scale) => scale.name },
+        { header: 'Award level', value: (scale) => scale.awardLevel },
+        { header: 'Scale type', value: (scale) => scale.scaleType },
+        { header: 'Minimum score', value: (scale) => scale.minimumScore },
+        { header: 'Maximum score', value: (scale) => scale.maximumScore },
+        { header: 'Pass mark', value: (scale) => scale.passMark },
+        { header: 'Effective from', value: (scale) => scale.effectiveFrom },
+        { header: 'Grade bands', value: (scale) => scale.bands },
+        { header: 'Status', value: (scale) => scale.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <label className="live-field"><span>Search grading scales</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, award level, or scale type" /></label>
+        <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+      </>}
+      createAction={<Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>}
+      onImport={importGradingScales}
+      onImported={onChanged}
+    />
     {createOpen && <ModalShell title="Create grading scale" description="Define a grading scale and the score bands used by result calculations." icon={<ShieldCheck size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-grading-scale-form" loading={busy}>Create scale</Button></>}>
       <form id="create-grading-scale-form" onSubmit={submit}><div className="live-form-grid">
       <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
@@ -292,10 +410,6 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     </ModalShell>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading grading scales" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Grading scales</strong><small>{filtered.length} matching · {scales.length} total</small></div>
-      <div className="live-form-grid academic-list-filters">
-        <label className="live-field"><span>Search grading scales</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, award level, or scale type" /></label>
-        <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-      </div>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Scale</th><th>Award level</th><th>Range</th><th>Effective</th><th>Status</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={5} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={5} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><strong>{scale.name}</strong><small>{scale.code}</small></td><td>{scale.awardLevel}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
       <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}

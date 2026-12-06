@@ -12,6 +12,10 @@ import com.server.TIMS.governance.repository.ApprovalActionRepository;
 import com.server.TIMS.governance.repository.ApprovalInstanceRepository;
 import com.server.TIMS.governance.repository.ApprovalWorkflowRepository;
 import com.server.TIMS.governance.repository.ApprovalWorkflowStepRepository;
+import com.server.TIMS.governance.repository.AuthorityDelegationRepository;
+import com.server.TIMS.governance.domain.AuthorityDelegation;
+import com.server.TIMS.identity.domain.Permission;
+import com.server.TIMS.identity.domain.Role;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
@@ -23,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.time.LocalDate;
 import java.util.stream.Collectors;
 
 @Service
@@ -33,6 +38,7 @@ public class ApprovalEngineService {
     private final ApprovalActionRepository actions;
     private final AcademicUnitRepository academicUnits;
     private final UserAccountRepository users;
+    private final AuthorityDelegationRepository delegations;
     private final OrganisationalScopeService scopeService;
     private final AuditService audit;
 
@@ -43,6 +49,7 @@ public class ApprovalEngineService {
             ApprovalActionRepository actions,
             AcademicUnitRepository academicUnits,
             UserAccountRepository users,
+            AuthorityDelegationRepository delegations,
             OrganisationalScopeService scopeService,
             AuditService audit) {
         this.workflows = workflows;
@@ -51,6 +58,7 @@ public class ApprovalEngineService {
         this.actions = actions;
         this.academicUnits = academicUnits;
         this.users = users;
+        this.delegations = delegations;
         this.scopeService = scopeService;
         this.audit = audit;
     }
@@ -149,6 +157,27 @@ public class ApprovalEngineService {
     }
 
     @Transactional
+    public boolean submitIfConfigured(String workflowCode, String entityType, String entityId,
+                                      UUID academicUnitId, String title, String summary) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (instances.findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
+            institutionId, entityType.trim().toUpperCase(), entityId).isPresent()) {
+            return false;
+        }
+        ApprovalWorkflow workflow = workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, workflowCode)
+            .orElse(null);
+        if (workflow == null) {
+            return false;
+        }
+        if (!workflow.isActive()) {
+            throw new IllegalArgumentException("Approval workflow is inactive: " + workflowCode);
+        }
+        submit(new GovernanceDtos.ApprovalSubmitRequest(
+            workflowCode, entityType, entityId, academicUnitId, title, summary));
+        return true;
+    }
+
+    @Transactional
     public GovernanceDtos.ApprovalInstanceResponse act(UUID instanceId, GovernanceDtos.ApprovalDecisionRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
@@ -168,6 +197,15 @@ public class ApprovalEngineService {
             .orElseThrow(() -> new IllegalStateException("Workflow missing"));
         List<ApprovalWorkflowStep> wfSteps = steps
             .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
+        ApprovalWorkflowStep currentApprovalStep = wfSteps.stream()
+            .filter(step -> step.getStepOrder() == instance.getCurrentStepOrder())
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("Current approval step is missing"));
+        UserAccount actor = users.findByIdAndInstitutionId(actorId, institutionId)
+            .orElseThrow(() -> new AccessDeniedException("Approver account not found"));
+        if (!isAuthorizedForStep(actor, currentApprovalStep, instance.getAcademicUnitId(), institutionId)) {
+            throw new AccessDeniedException("You do not have the configured role or permission for this approval step");
+        }
 
         String decision = request.decision().trim().toUpperCase();
         int currentStep = instance.getCurrentStepOrder();
@@ -187,9 +225,7 @@ public class ApprovalEngineService {
             }
             case "REJECT" -> instance.markStatus("REJECTED");
             case "RETURN" -> {
-                ApprovalWorkflowStep step = wfSteps.stream()
-                    .filter(s -> s.getStepOrder() == currentStep).findFirst().orElse(null);
-                if (step != null && !step.isAllowReturn()) {
+                if (!currentApprovalStep.isAllowReturn()) {
                     throw new IllegalArgumentException("This step does not allow returning for correction");
                 }
                 instance.markStatus("RETURNED");
@@ -247,7 +283,61 @@ public class ApprovalEngineService {
             instance.getTitle(), instance.getSummary(), instance.getRequestedBy(),
             userName(institutionId, instance.getRequestedBy()),
             instance.getCurrentStepOrder(), stepName, instance.getStatus(),
-            instance.getCreatedAt(), instance.getUpdatedAt(), actionRows);
+            instance.getCreatedAt(), instance.getUpdatedAt(), instance.getSlaEscalatedAt(), actionRows);
+    }
+
+    private boolean isAuthorizedForStep(UserAccount actor, ApprovalWorkflowStep step,
+                                        UUID academicUnitId, UUID institutionId) {
+        if (!actor.isActive()) {
+            return false;
+        }
+        if (hasRoleAndPermission(actor, step)) {
+            return true;
+        }
+        if (!step.isAllowDelegate()) {
+            return false;
+        }
+        LocalDate today = LocalDate.now();
+        return delegations.findAllByInstitutionIdAndDelegateAccountIdAndActiveTrueAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(
+                institutionId, actor.getId(), today, today).stream()
+            .filter(delegation -> delegation.getAcademicUnitId() == null
+                || delegation.getAcademicUnitId().equals(academicUnitId))
+            .filter(delegation -> delegationCoversStep(delegation, step))
+            .map(delegation -> users.findByIdAndInstitutionId(delegation.getDelegatorAccountId(), institutionId).orElse(null))
+            .anyMatch(delegator -> delegator != null && delegator.isActive()
+                && hasRoleAndPermission(delegator, step));
+    }
+
+    private boolean hasRoleAndPermission(UserAccount account, ApprovalWorkflowStep step) {
+        boolean hasRole = account.getRoles().stream().anyMatch(role ->
+            "APPROVER".equalsIgnoreCase(step.getApproverRole())
+                ? hasGenericApprovalPermission(role)
+                : role.getName().equalsIgnoreCase(step.getApproverRole()));
+        boolean hasRequiredPermission = step.getRequiredPermission() == null
+            || step.getRequiredPermission().isBlank()
+            || account.getRoles().stream().flatMap(role -> role.getPermissions().stream())
+                .map(Permission::getCode).anyMatch(step.getRequiredPermission()::equals);
+        boolean administrator = account.getRoles().stream().anyMatch(role ->
+            role.getPermissions().stream().map(Permission::getCode)
+                .anyMatch("administration:manage"::equals));
+        return administrator || (hasRole && hasRequiredPermission);
+    }
+
+    private boolean hasGenericApprovalPermission(Role role) {
+        return role.getPermissions().stream().map(Permission::getCode).anyMatch(code ->
+            "approval:act".equals(code) || "administration:manage".equals(code) || code.endsWith(":approve"));
+    }
+
+    private boolean delegationCoversStep(AuthorityDelegation delegation, ApprovalWorkflowStep step) {
+        Set<String> delegatedPermissions = java.util.Arrays.stream(delegation.getPermissionsCsv().split(","))
+            .map(String::trim).filter(value -> !value.isBlank()).collect(Collectors.toSet());
+        String requiredPermission = step.getRequiredPermission();
+        if (requiredPermission != null && !requiredPermission.isBlank()) {
+            return delegatedPermissions.contains(requiredPermission) || delegatedPermissions.contains("*");
+        }
+        return delegatedPermissions.contains("approval:act")
+            || delegatedPermissions.contains(step.getApproverRole())
+            || delegatedPermissions.contains("*");
     }
 
     @Transactional
@@ -256,6 +346,9 @@ public class ApprovalEngineService {
             String entityType, String entityId, UUID academicUnitId, String title,
             UUID requestedBy, UUID actorId, String decision, String comment) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        if (actorId == null) {
+            throw new AccessDeniedException("An authenticated approver is required");
+        }
         ApprovalWorkflow workflow = workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, workflowCode)
             .orElseGet(() -> {
                 ApprovalWorkflow created = new ApprovalWorkflow(
@@ -268,6 +361,11 @@ public class ApprovalEngineService {
                 steps.save(step);
                 return savedWf;
             });
+        List<ApprovalWorkflowStep> workflowSteps = steps
+            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
+        if (workflowSteps.isEmpty()) {
+            throw new IllegalStateException("Approval workflow has no configured steps");
+        }
 
         ApprovalInstance instance = instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId).stream()
             .filter(i -> i.getEntityType().equalsIgnoreCase(entityType) && i.getEntityId().equals(entityId))
@@ -281,12 +379,39 @@ public class ApprovalEngineService {
             });
 
         String normalizedDecision = decision.trim().toUpperCase();
+        String targetStatus = switch (normalizedDecision) {
+            case "APPROVE", "APPROVED" -> "APPROVED";
+            case "RETURN", "RETURNED" -> "RETURNED";
+            case "REJECT", "REJECTED" -> "REJECTED";
+            default -> throw new IllegalArgumentException("Unsupported approval decision: " + decision);
+        };
+        if ("PENDING".equals(instance.getStatus()) || "RETURNED".equals(instance.getStatus())) {
+            if (workflowSteps.size() != 1) {
+                throw new IllegalArgumentException(
+                    "This request must complete its configured approval workflow before the module decision can be recorded");
+            }
+            if (instance.getRequestedBy().equals(actorId)) {
+                throw new AccessDeniedException("Segregation of duties prevents deciding your own request");
+            }
+            ApprovalWorkflowStep step = workflowSteps.getFirst();
+            UserAccount actor = users.findByIdAndInstitutionId(actorId, institutionId)
+                .orElseThrow(() -> new AccessDeniedException("Approver account not found"));
+            if (!isAuthorizedForStep(actor, step, instance.getAcademicUnitId(), institutionId)) {
+                throw new AccessDeniedException("You do not have the configured role or permission for this approval step");
+            }
+        } else if (!targetStatus.equals(instance.getStatus())) {
+            throw new IllegalArgumentException("The module decision does not match the finalized approval outcome");
+        }
+        if (!"PENDING".equals(instance.getStatus()) && !"RETURNED".equals(instance.getStatus())) {
+            ApprovalAction externalAction = new ApprovalAction(
+                instance.getId(), instance.getCurrentStepOrder(), actorId, normalizedDecision,
+                comment != null && !comment.isBlank() ? comment.trim() : normalizedDecision);
+            externalAction.assignInstitutionId(institutionId);
+            actions.save(externalAction);
+            return;
+        }
         instance.markStatus(
-            "APPROVE".equals(normalizedDecision) || "APPROVED".equals(normalizedDecision)
-                ? "APPROVED"
-                : "RETURN".equals(normalizedDecision) || "RETURNED".equals(normalizedDecision)
-                    ? "RETURNED"
-                    : "REJECTED");
+            targetStatus);
         ApprovalAction action = new ApprovalAction(
             instance.getId(), instance.getCurrentStepOrder(),
             actorId != null ? actorId : instance.getRequestedBy(),
@@ -308,7 +433,8 @@ public class ApprovalEngineService {
                 .findFirst().orElse(null);
             if (current != null && current.getSlaHours() != null && current.getSlaHours() > 0) {
                 java.time.Instant deadline = instance.getUpdatedAt().plus(current.getSlaHours(), java.time.temporal.ChronoUnit.HOURS);
-                if (deadline.isBefore(now)) {
+                if (deadline.isBefore(now) && instance.getSlaEscalatedAt() == null) {
+                    instance.markSlaEscalated(now);
                     audit.record(null, "SLA_ESCALATION_ALERT", "APPROVAL_INSTANCE", instance.getId().toString(),
                         "Approval SLA (" + current.getSlaHours() + "h) breached at step " + current.getStepName());
                     escalated++;

@@ -2,6 +2,9 @@ package com.server.TIMS.institutionalops.application;
 
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.domain.StaffProfile;
+import com.server.TIMS.identity.domain.StaffContract;
+import com.server.TIMS.identity.domain.ContractStatus;
+import com.server.TIMS.identity.repository.StaffContractRepository;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.institutionalops.api.InstitutionalOpsDtos;
@@ -30,6 +33,7 @@ public class PayrollCalculationService {
     private final PayrollRunRepository runs;
     private final PayrollItemRepository items;
     private final StaffProfileRepository profiles;
+    private StaffContractRepository contracts;
     private final UserAccountRepository users;
     private final AuditService audit;
     private final StaffPayrollProfileRepository payrollProfiles;
@@ -56,6 +60,11 @@ public class PayrollCalculationService {
         this.pensionRate = validateRate(pensionRate, "pension");
         this.healthRate = validateRate(healthRate, "health");
         this.overtimeMultiplier = validateNonNegative(overtimeMultiplier, "overtime multiplier");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStaffContractRepository(StaffContractRepository contracts) {
+        this.contracts = contracts;
     }
 
     @Transactional(readOnly = true)
@@ -108,6 +117,10 @@ public class PayrollCalculationService {
                 .map(staff -> staff.getEmploymentStatus()
                     == com.server.TIMS.identity.domain.StaffEmploymentStatus.ACTIVE)
                 .orElse(false))
+            .filter(profile -> hasValidContract(profile.getAccountId(), institutionId, payDate))
+            .filter(profile -> users.findByIdAndInstitutionId(profile.getAccountId(), institutionId)
+                .map(account -> account.isActive())
+                .orElse(false))
             .toList();
         if (profilesForInstitution.isEmpty()) return;
         String currency = profilesForInstitution.getFirst().getCurrency();
@@ -158,8 +171,14 @@ public class PayrollCalculationService {
         if (profile.getEmploymentStatus() != com.server.TIMS.identity.domain.StaffEmploymentStatus.ACTIVE) {
             throw new IllegalArgumentException("Only active staff may be included in payroll");
         }
+        if (!hasValidContract(input.accountId(), institutionId, run.getPayDate())) {
+            throw new IllegalArgumentException("Staff must have an accepted, active contract on the payroll pay date");
+        }
         var account = users.findByIdAndInstitutionId(input.accountId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
+        if (!account.isActive()) {
+            throw new IllegalArgumentException("Staff account must be activated before payroll eligibility");
+        }
         if (items.findByInstitutionIdAndPayrollRunIdOrderByStaffNameAsc(institutionId, run.getId()).stream()
             .anyMatch(existing -> input.accountId().equals(existing.getStaffAccountId()))) {
             throw new IllegalArgumentException("A payroll item already exists for staff member " + profile.getEmployeeNumber());
@@ -189,6 +208,14 @@ public class PayrollCalculationService {
         run.addItemTotals(gross, deductions, gross.subtract(deductions));
         runs.save(run);
         return response(item);
+    }
+
+    private boolean hasValidContract(UUID accountId, UUID institutionId, LocalDate payrollDate) {
+        if (contracts == null) return false;
+        return contracts.findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(institutionId, accountId).stream()
+            .anyMatch(contract -> contract.getStatus() == ContractStatus.ACTIVE
+                && !contract.getStartsOn().isAfter(payrollDate)
+                && (contract.getEndsOn() == null || !contract.getEndsOn().isBefore(payrollDate)));
     }
 
     private BigDecimal progressivePaye(BigDecimal taxableGross) {

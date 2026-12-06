@@ -9,7 +9,9 @@ import com.server.TIMS.finance.repository.*;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.lifecycle.domain.FinancialHold;
+import com.server.TIMS.lifecycle.domain.PaymentPlanInstalment;
 import com.server.TIMS.lifecycle.repository.FinancialHoldRepository;
+import com.server.TIMS.lifecycle.repository.PaymentPlanInstalmentRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.enterprise.domain.FxRate;
 import com.server.TIMS.enterprise.repository.FxRateRepository;
@@ -57,6 +59,7 @@ public class FinanceService {
     private final UserAccountRepository userAccounts;
     private final StudentSponsorRelationshipRepository sponsorRelationships;
     private final FinancialHoldRepository financialHolds;
+    private final PaymentPlanInstalmentRepository planInstalments;
     private CourseUnitRepository courseUnits;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -69,13 +72,15 @@ public class FinanceService {
                           ReconciliationItemRepository reconciliationItems, StudentRepository students,
                           AcademicPeriodRepository periods, ProgrammeRepository programmes, AuditService audit,
                           UserAccountRepository userAccounts, StudentSponsorRelationshipRepository sponsorRelationships,
-                          FinancialHoldRepository financialHolds) {
+                          FinancialHoldRepository financialHolds,
+                          PaymentPlanInstalmentRepository planInstalments) {
         this.feeSchedules=feeSchedules; this.feeItems=feeItems; this.invoices=invoices; this.invoiceLines=invoiceLines;
         this.payments=payments; this.allocations=allocations; this.reversals=reversals; this.ledger=ledger; this.adjustments=adjustments;
         this.refunds=refunds; this.batches=batches; this.reconciliationItems=reconciliationItems; this.students=students;
         this.periods=periods; this.programmes=programmes; this.audit=audit;
         this.userAccounts=userAccounts; this.sponsorRelationships=sponsorRelationships;
         this.financialHolds=financialHolds;
+        this.planInstalments=planInstalments;
     }
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setCourseUnits(CourseUnitRepository courseUnits) {
@@ -439,6 +444,10 @@ public class FinanceService {
         if(unapplied(payment,tenant).compareTo(payment.getAmount())!=0)throw new IllegalArgumentException("Only a fully unapplied payment can be reversed");
         PaymentReversal reversal=new PaymentReversal(paymentId,request.reason().trim(),request.idempotencyKey().trim());
         reversal.assignInstitutionId(tenant);reversals.save(reversal);
+        payment.setReversed(true);
+        payments.save(payment);
+        planInstalments.findByInstitutionIdAndPaymentReceiptIdForUpdate(tenant, paymentId)
+            .ifPresent(PaymentPlanInstalment::reversePayment);
         LedgerEntry entry=postLedger(payment.getStudentId(),payment.getCurrency(),payment.getAmount(),LedgerEntryType.DEBIT,
             "PAYMENT_REVERSAL",reversal.getId(),"Payment reversal "+payment.getPaymentReference()+": "+request.reason().trim());
         audit.record(actorId(),"REVERSE","PAYMENT",paymentId.toString(),"Unapplied payment reversed");
@@ -471,6 +480,12 @@ public class FinanceService {
         FinanceAdjustment adjustment=new FinanceAdjustment(request.studentId(),request.currency(),money(request.amount()),request.type(),request.reason().trim(),request.idempotencyKey().trim());
         adjustment.assignInstitutionId(tenant);adjustments.save(adjustment);
         audit.record(actorId(),"REQUEST_ADJUSTMENT","FINANCE_ADJUSTMENT",adjustment.getId().toString(),"Student account adjustment submitted for approval");
+        if (approvalEngine != null) {
+            approvalEngine.submitIfConfigured("FINANCE_ADJUSTMENT", "FINANCE_ADJUSTMENT",
+                adjustment.getId().toString(), null,
+                "Adjustment " + adjustment.getAdjustmentType() + " " + adjustment.getAmount() + " " + adjustment.getCurrency(),
+                adjustment.getReason());
+        }
         return adjustment(adjustment);
     }
 
@@ -769,6 +784,10 @@ public class FinanceService {
         if(request.amount().compareTo(availableCredit)>0)throw new IllegalArgumentException("Refund exceeds the student's available credit");
         RefundRequest row=new RefundRequest(request.studentId(),request.currency(),money(request.amount()),request.reason().trim(),request.idempotencyKey().trim());
         row.assignInstitutionId(tenant);refunds.save(row);audit.record(actorId(),"REQUEST_REFUND","REFUND",row.getId().toString(),"Refund request submitted");
+        if (approvalEngine != null) {
+            approvalEngine.submitIfConfigured("FINANCE_REFUND", "REFUND", row.getId().toString(), null,
+                "Refund " + row.getAmount() + " " + row.getCurrency(), row.getReason());
+        }
         return refund(row);
     }
 

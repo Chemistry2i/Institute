@@ -226,6 +226,18 @@ export type ApiStaff = {
   phone:string|null; accountActive:boolean; emailVerified:boolean; accountInvitationStatus:'ACTIVE'|'DEACTIVATED'|'INVITATION_PENDING'
   primaryAcademicUnitId:string|null; primaryAcademicUnitName:string|null; roles:string[]
 }
+export type ApiStaffHiringVacancy = {
+  id:string; title:string; department:string|null; employmentType:string
+  description:string; closesOn:string; status:'DRAFT'|'OPEN'|'CLOSED'|'FILLED'; createdAt:string
+}
+export type ApiStaffHiringApplication = {
+  id:string; vacancyId:string; vacancyTitle:string; firstName:string; lastName:string
+  email:string; phone:string|null; coverLetter:string; status:string; decisionNote:string|null
+  submittedAt:string; employeeNumber:string|null; jobTitle:string|null; employmentType:string|null
+  contractType:string|null; contractReference:string|null; startsOn:string|null; endsOn:string|null
+  offerExpiresAt:string|null; acceptedAt:string|null; staffAccountId:string|null
+}
+export type ApiStaffHiringCandidateDecision = { status:string; message:string }
 export type ApiStaffHistory = {
   id:string; previousStatus:ApiStaffEmploymentStatus|null; newStatus:ApiStaffEmploymentStatus
   reason:string; actorUserId:string; changedAt:string
@@ -808,6 +820,12 @@ export type ApiProcurementPurchaseOrderLine = {
 export type ApiProcurementPurchaseOrder = {
   id:string;orderNumber:string;requisitionId:string;supplierId:string;currency:string;expectedOn:string|null
   notes:string;orderedAt:string;status:ApiProcurementPurchaseOrderStatus;lines:ApiProcurementPurchaseOrderLine[]
+}
+export type ApiSupplierInvoice = {
+  id:string;purchaseOrderId:string;supplierId:string;invoiceNumber:string;amount:number;currency:string
+  status:string;submittedAt:string;matchedAt:string|null;decisionNote:string
+  paymentReference:string|null;paymentMethod:string|null;settlementNote:string|null
+  paidAt:string|null;paidBy:string|null
 }
 export type ApiProcurementInventoryItem = {
   id:string;itemCode:string;name:string;category:string;unitOfMeasure:string;campusId:string
@@ -1720,6 +1738,64 @@ export const admissionsApi = {
   staffAvailableRoles() {
     return request<ApiStaffAccessRole[]>('/staff/available-roles')
   },
+  staffHiringVacancies() {
+    return request<ApiStaffHiringVacancy[]>('/staff-hiring/vacancies')
+  },
+  openStaffHiringVacancies() {
+    return request<ApiStaffHiringVacancy[]>('/staff-hiring/vacancies/open')
+  },
+  createStaffHiringVacancy(payload: {
+    title: string; department?: string; employmentType: string; description: string; closesOn: string
+  }) {
+    return request<ApiStaffHiringVacancy>('/staff-hiring/vacancies', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  publishStaffHiringVacancy(id: string) {
+    return request<ApiStaffHiringVacancy>(`/staff-hiring/vacancies/${encodeURIComponent(id)}/publish`, { method: 'POST' })
+  },
+  closeStaffHiringVacancy(id: string) {
+    return request<ApiStaffHiringVacancy>(`/staff-hiring/vacancies/${encodeURIComponent(id)}/close`, { method: 'POST' })
+  },
+  staffHiringApplications() {
+    return request<ApiStaffHiringApplication[]>('/staff-hiring/applications')
+  },
+  applyForStaffVacancy(payload: {
+    vacancyId: string; firstName: string; lastName: string; email: string; phone?: string; coverLetter: string
+  }) {
+    return request<ApiStaffHiringApplication>('/staff-hiring/applications', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  reviewStaffHiringApplication(id: string, decision: 'SHORTLISTED' | 'REJECTED', note?: string) {
+    return request<ApiStaffHiringApplication>(`/staff-hiring/applications/${encodeURIComponent(id)}/review`, {
+      method: 'POST', body: JSON.stringify({ decision, note }),
+    })
+  },
+  recordStaffCandidateInterview(id: string, note?: string) {
+    return request<ApiStaffHiringApplication>(`/staff-hiring/applications/${encodeURIComponent(id)}/interview`, {
+      method: 'POST', body: JSON.stringify({ note }),
+    })
+  },
+  issueStaffOffer(id: string, payload: {
+    employeeNumber: string; jobTitle: string; department?: string; employmentType: string
+    contractType: string; contractReference: string; contractNotes?: string
+    startsOn: string; endsOn?: string; probationEndsOn?: string
+  }) {
+    return request<ApiStaffHiringApplication>(`/staff-hiring/applications/${encodeURIComponent(id)}/offer`, {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  acceptStaffOffer(token: string) {
+    return request<ApiStaffHiringCandidateDecision>('/staff-hiring/offers/accept', {
+      method: 'POST', body: JSON.stringify({ token }),
+    })
+  },
+  declineStaffOffer(token: string) {
+    return request<ApiStaffHiringCandidateDecision>('/staff-hiring/offers/decline', {
+      method: 'POST', body: JSON.stringify({ token }),
+    })
+  },
   previewStaffImport(file: File, idempotencyKey: string) {
     const form = new FormData()
     form.set('file', file)
@@ -2578,6 +2654,29 @@ export const admissionsApi = {
   },
   procurementPurchaseOrders() {
     return request<ApiProcurementPurchaseOrder[]>('/procurement/purchase-orders')
+  },
+  procurementSupplierInvoices() {
+    return request<ApiSupplierInvoice[]>('/procurement/supplier-invoices')
+  },
+  createProcurementSupplierInvoice(payload: {
+    purchaseOrderId: string; invoiceNumber: string; amount: number; currency: string
+  }) {
+    return request<ApiSupplierInvoice>('/procurement/supplier-invoices', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  matchProcurementSupplierInvoice(id: string) {
+    return request<ApiSupplierInvoice>(`/procurement/supplier-invoices/${encodeURIComponent(id)}/match`, { method: 'POST' })
+  },
+  approveProcurementSupplierInvoice(id: string) {
+    return request<ApiSupplierInvoice>(`/procurement/supplier-invoices/${encodeURIComponent(id)}/approve-for-payment`, { method: 'POST' })
+  },
+  settleProcurementSupplierInvoice(id: string, payload: {
+    paymentReference: string; paymentMethod: string; settlementNote?: string
+  }) {
+    return request<ApiSupplierInvoice>(`/procurement/supplier-invoices/${encodeURIComponent(id)}/settle`, {
+      method: 'POST', body: JSON.stringify(payload),
+    })
   },
   receiveProcurementPurchaseOrder(id:string,lines:Array<{orderLineId:string;quantity:number}>) {
     return request<ApiProcurementPurchaseOrder>(`/procurement/purchase-orders/${encodeURIComponent(id)}/receipts`,
@@ -3583,9 +3682,12 @@ export const admissionsApi = {
   paymentPlanInstalments(planId: string) {
     return request<ApiPaymentPlanInstalment[]>(`/lifecycle/payment-plans/${encodeURIComponent(planId)}/instalments`)
   },
-  markInstalmentPaid(instalmentId: string, amount?: number) {
-    const q = amount != null ? `?amount=${encodeURIComponent(String(amount))}` : ''
-    return request<ApiPaymentPlanInstalment>(`/lifecycle/payment-plans/instalments/${encodeURIComponent(instalmentId)}/mark-paid${q}`, { method: 'POST' })
+  markInstalmentPaid(instalmentId: string, payload: {
+    paymentReference: string; idempotencyKey: string; amount: number; paymentMethod: string
+  }) {
+    return request<ApiPaymentPlanInstalment>(`/lifecycle/payment-plans/instalments/${encodeURIComponent(instalmentId)}/mark-paid`, {
+      method: 'POST', body: JSON.stringify(payload),
+    })
   },
   enrolmentVerifications() {
     return request<ApiEnrolmentVerification[]>('/lifecycle/enrolment-verifications')
@@ -3772,6 +3874,13 @@ export const admissionsApi = {
   },
   updatePayrollRunStatus(id: string, status: string) {
     return request<ApiPayrollRun>(`/institutional-ops/payroll-runs/${encodeURIComponent(id)}/status?status=${encodeURIComponent(status)}`, { method: 'POST' })
+  },
+  settlePayrollRun(id: string, payload: {
+    paymentReference: string; idempotencyKey: string; amount: number; settlementNote?: string
+  }) {
+    return request<ApiPayrollRun>(`/institutional-ops/payroll-runs/${encodeURIComponent(id)}/settlement`, {
+      method: 'POST', body: JSON.stringify(payload),
+    })
   },
   payrollItems(runId: string) { return request<ApiPayrollItem[]>(`/institutional-ops/payroll-runs/${encodeURIComponent(runId)}/items`) },
   addPayrollItem(runId: string, payload: { staffName: string; staffNumber: string; basicSalary: number; allowances?: number; deductions?: number }) {
@@ -3977,7 +4086,7 @@ export type ApiApprovalInstance = {
   entityType: string; entityId: string; academicUnitId: string | null; unitName: string | null
   title: string; summary: string | null; requestedBy: string; requesterName: string
   currentStepOrder: number; currentStepName: string; status: string
-  createdAt: string; updatedAt: string; actions: ApiApprovalAction[]
+  createdAt: string; updatedAt: string; slaEscalatedAt: string | null; actions: ApiApprovalAction[]
 }
 export type ApiCourseCoverageRecord = {
   id: string; offeringId: string; offeringLabel: string; academicUnitId: string | null; unitName: string | null
@@ -4103,6 +4212,7 @@ export type ApiFeeAssessment = {
 export type ApiPaymentPlanInstalment = {
   id: string; paymentPlanId: string; instalmentNumber: number; dueOn: string
   amount: number; paidAmount: number; status: string; paidAt: string | null
+  paymentReceiptId: string | null; paymentReference: string | null
 }
 export type ApiEnrolmentVerification = {
   id: string; studentId: string; studentLabel: string
@@ -4232,6 +4342,7 @@ export type ApiPayrollRun = {
   id: string; periodLabel: string; payDate: string
   totalGross: number; totalDeductions: number; totalNet: number
   currency: string; status: string; createdAt: string
+  paymentReference: string | null; settlementNote: string | null; paidAt: string | null; paidBy: string | null
 }
 export type ApiPayrollItem = {
   id: string; payrollRunId: string; staffName: string; staffNumber: string

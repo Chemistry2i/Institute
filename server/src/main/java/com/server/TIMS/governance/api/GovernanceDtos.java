@@ -168,7 +168,8 @@ public final class GovernanceDtos {
         String entityType, String entityId, UUID academicUnitId, String unitName,
         String title, String summary, UUID requestedBy, String requesterName,
         int currentStepOrder, String currentStepName, String status,
-        Instant createdAt, Instant updatedAt, List<ApprovalActionResponse> actions
+        Instant createdAt, Instant updatedAt, Instant slaEscalatedAt,
+        List<ApprovalActionResponse> actions
     ) {}
 
     public record CourseCoverageRequest(

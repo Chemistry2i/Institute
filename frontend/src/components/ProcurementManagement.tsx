@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Archive, Boxes, Building2, ClipboardList, LayoutDashboard, PackageCheck, Plus, RefreshCw, Truck } from 'lucide-react'
+import { Archive, Boxes, Building2, ClipboardList, FileText, LayoutDashboard, PackageCheck, Plus, RefreshCw, Truck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -19,8 +19,9 @@ import {
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { SupplierInvoiceWorkspace } from './SupplierInvoiceWorkspace'
 
-type Section = 'overview'|'requisitions'|'suppliers'|'inventory'|'assets'
+type Section = 'overview'|'requisitions'|'suppliers'|'invoices'|'inventory'|'assets'
 type LineDraft = { inventoryItemId: string; itemDescription: string; quantity: string; unitOfMeasure: string; estimatedUnitCost: string }
 type Dialog =
   | { kind: 'supplier'; row?: ApiProcurementSupplier }
@@ -37,6 +38,7 @@ const links: Array<{ key: Section; label: string; href: string; icon: typeof Lay
   { key: 'overview', label: 'Overview', href: '/procurement', icon: LayoutDashboard },
   { key: 'requisitions', label: 'Requisitions & orders', href: '/procurement/requisitions', icon: ClipboardList },
   { key: 'suppliers', label: 'Suppliers', href: '/procurement/suppliers', icon: Truck },
+  { key: 'invoices', label: 'Supplier invoices', href: '/procurement/invoices', icon: FileText },
   { key: 'inventory', label: 'Inventory & stores', href: '/procurement/inventory', icon: Boxes },
   { key: 'assets', label: 'Asset register', href: '/procurement/assets', icon: Archive },
 ]
@@ -48,6 +50,7 @@ const emptyLine = (): LineDraft => ({
 function sectionFor(path: string): Section {
   if (path.endsWith('/requisitions')) return 'requisitions'
   if (path.endsWith('/suppliers')) return 'suppliers'
+  if (path.endsWith('/invoices')) return 'invoices'
   if (path.endsWith('/inventory')) return 'inventory'
   if (path.endsWith('/assets')) return 'assets'
   return 'overview'
@@ -200,6 +203,7 @@ export function ProcurementManagement() {
       section === 'suppliers' ? <SuppliersTable rows={suppliers} canManage={canManage}
         onEdit={(row) => setDialog({ kind: 'supplier', row })}
         onStatus={changeSupplierStatus} /> :
+      section === 'invoices' ? <SupplierInvoiceWorkspace canManage={canManage} canApprove={canApprove} /> :
       section === 'requisitions' ? <RequisitionSection rows={requisitions} orders={orders} suppliers={suppliers}
         departments={departments}
         canManage={canManage} canApprove={canApprove} canReceive={canReceive}

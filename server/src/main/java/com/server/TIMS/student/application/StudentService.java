@@ -45,6 +45,7 @@ public class StudentService {
     private final UserAccountRepository userAccounts;
     private final GraduationService graduationService;
     private final CampusRepository campuses;
+    private com.server.TIMS.studentworkflows.application.StudentWorkflowService studentWorkflowService;
 
     public StudentService(StudentRepository students, ProgrammeRepository programmes,
                           AcademicPeriodRepository periods, CourseRegistrationRepository registrations,
@@ -62,6 +63,12 @@ public class StudentService {
         this.userAccounts = userAccounts;
         this.graduationService = graduationService;
         this.campuses = campuses;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStudentWorkflowService(
+            com.server.TIMS.studentworkflows.application.StudentWorkflowService studentWorkflowService) {
+        this.studentWorkflowService = studentWorkflowService;
     }
 
     @Transactional
@@ -349,6 +356,16 @@ public class StudentService {
         if (approved) {
             validateLifecycleRequest(student, row.getRequestType(), row.getTargetProgrammeId(),
                 row.getEffectiveOn(), institutionId);
+            if (row.getRequestType() == StudentLifecycleType.COMPLETION) {
+                if (studentWorkflowService == null) {
+                    throw new IllegalStateException("Degree audit is unavailable; student completion cannot be approved");
+                }
+                var degreeAudit = studentWorkflowService.degreeAudit(student.getId(), false);
+                if (!degreeAudit.graduationEligible()) {
+                    throw new IllegalArgumentException(
+                        "Student completion requires the published curriculum and programme credit requirements to be met");
+                }
+            }
             applyLifecycleRequest(student, row);
             recordStatus(student, previousStatus, student.getStatus(),
                 row.getReason(), row.getId(), actorId, institutionId);

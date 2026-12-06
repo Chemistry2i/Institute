@@ -10,4 +10,5 @@ import java.util.UUID;
 public interface StaffContractRepository extends JpaRepository<StaffContract, UUID> {
     List<StaffContract> findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(UUID institutionId, UUID accountId);
     Optional<StaffContract> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    boolean existsByInstitutionIdAndReferenceIgnoreCase(UUID institutionId, String reference);
 }

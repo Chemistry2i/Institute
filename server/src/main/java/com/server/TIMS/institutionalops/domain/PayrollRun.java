@@ -35,6 +35,17 @@ public class PayrollRun extends InstitutionScopedEntity {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+    @Column(name = "payment_reference", length = 100)
+    private String paymentReference;
+    @Column(name = "settlement_idempotency_key", length = 100)
+    private String settlementIdempotencyKey;
+    @Column(name = "settlement_note", length = 500)
+    private String settlementNote;
+    @Column(name = "paid_at")
+    private Instant paidAt;
+    @Column(name = "paid_by", length = 36)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
+    private java.util.UUID paidBy;
 
     protected PayrollRun() {}
 
@@ -52,6 +63,21 @@ public class PayrollRun extends InstitutionScopedEntity {
 
     public void setStatus(String status) { this.status = status; }
 
+    public void settle(String reference, String idempotencyKey, String note, java.util.UUID actorId) {
+        if (!"APPROVED".equals(status)) {
+            throw new IllegalStateException("Only approved payroll runs can be settled");
+        }
+        if (totalNet.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("Payroll run must have a positive net amount before settlement");
+        }
+        paymentReference = reference;
+        settlementIdempotencyKey = idempotencyKey;
+        settlementNote = note;
+        paidBy = actorId;
+        paidAt = Instant.now();
+        status = "PAID";
+    }
+
     public String getPeriodLabel() { return periodLabel; }
     public LocalDate getPayDate() { return payDate; }
     public BigDecimal getTotalGross() { return totalGross; }
@@ -60,4 +86,9 @@ public class PayrollRun extends InstitutionScopedEntity {
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getPaymentReference() { return paymentReference; }
+    public String getSettlementIdempotencyKey() { return settlementIdempotencyKey; }
+    public String getSettlementNote() { return settlementNote; }
+    public Instant getPaidAt() { return paidAt; }
+    public java.util.UUID getPaidBy() { return paidBy; }
 }

@@ -54,7 +54,10 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/learning/webhooks/integration-attendance/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/learning/webhooks/integration-launch/**").permitAll()
                     .requestMatchers("/internship/supervisor/**").permitAll()
-                    .requestMatchers(HttpMethod.POST, "/admissions/applications").permitAll();
+                    .requestMatchers(HttpMethod.POST, "/admissions/applications",
+                        "/staff-hiring/applications", "/staff-hiring/offers/accept",
+                        "/staff-hiring/offers/decline").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/staff-hiring/vacancies/open").permitAll();
                 if (exposeOpenApi) {
                     auth.requestMatchers("/openapi/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }

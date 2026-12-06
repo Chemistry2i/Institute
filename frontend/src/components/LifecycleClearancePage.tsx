@@ -77,6 +77,24 @@ export function LifecycleClearancePage() {
   const [reloadKey, setReloadKey] = useState(0)
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const recordInstalmentPayment = async (instalment: ApiPaymentPlanInstalment) => {
+    const paymentReference = window.prompt('Enter the receipt or transaction reference')
+    if (!paymentReference?.trim()) return
+    const paymentMethod = window.prompt('Enter the payment method', 'MANUAL')
+    if (!paymentMethod?.trim()) return
+    try {
+      await admissionsApi.markInstalmentPaid(instalment.id, {
+        paymentReference: paymentReference.trim(),
+        idempotencyKey: `${instalment.id}:${paymentReference.trim()}`,
+        amount: instalment.amount,
+        paymentMethod: paymentMethod.trim(),
+      })
+      toast.success('Payment receipt recorded and instalment settled.')
+      refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Payment could not be recorded.')
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -299,11 +317,12 @@ export function LifecycleClearancePage() {
           </tr>)}</tbody>
         </table></div>
         {selectedPlanId && instalments.length > 0 && <div className="table-responsive governance-inline-panel"><table className="data-table live-data-table">
-          <thead><tr><th>#</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>#</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Receipt</th><th>Action</th></tr></thead>
           <tbody>{instalments.map((inst) => <tr key={inst.id}>
             <td>Instalment {inst.instalmentNumber}</td><td>{inst.dueOn}</td><td>{inst.amount.toLocaleString()}</td>
             <td>{inst.paidAmount.toLocaleString()}</td><td><Badge tone={inst.status === 'PAID' ? 'success' : 'warning'}>{inst.status}</Badge></td>
-            <td>{inst.status !== 'PAID' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.markInstalmentPaid(inst.id).then(() => { toast.success('Instalment marked paid.'); refresh() })}>Mark paid</Button>}</td>
+            <td>{inst.paymentReference ?? '—'}</td>
+            <td>{inst.status !== 'PAID' && <Button type="button" size="sm" variant="outline" onClick={() => void recordInstalmentPayment(inst)}>Record payment</Button>}</td>
           </tr>)}</tbody>
         </table></div>}
       </Card>}

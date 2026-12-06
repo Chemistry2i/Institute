@@ -53,6 +53,17 @@ public class ProcurementInvoiceController {
         return service.approveForPayment(id);
     }
 
+    @PostMapping("/{id}/settle")
+    @PreAuthorize("hasAnyAuthority('finance:approve', 'finance:manage', 'administration:manage')")
+    public SupplierInvoiceService.InvoiceResponse settle(@PathVariable UUID id,
+            @Valid @RequestBody SettlementRequest request) {
+        return service.settle(id, new SupplierInvoiceService.SettlementRequest(
+            request.paymentReference(), request.paymentMethod(), request.settlementNote()));
+    }
+
     public record InvoiceRequest(@NotNull UUID purchaseOrderId, @NotBlank @Size(max = 80) String invoiceNumber,
         @NotNull @DecimalMin(value = "0.01") BigDecimal amount, @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency) {}
+
+    public record SettlementRequest(@NotBlank @Size(max = 100) String paymentReference,
+        @NotBlank @Size(max = 30) String paymentMethod, @Size(max = 500) String settlementNote) {}
 }

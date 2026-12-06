@@ -63,7 +63,15 @@ public final class InstitutionalOpsDtos {
     public record PayrollRunResponse(
         UUID id, String periodLabel, LocalDate payDate,
         BigDecimal totalGross, BigDecimal totalDeductions, BigDecimal totalNet,
-        String currency, String status, Instant createdAt
+        String currency, String status, Instant createdAt,
+        String paymentReference, String settlementNote, Instant paidAt, UUID paidBy
+    ) {}
+
+    public record PayrollSettlementRequest(
+        @NotBlank @Size(max = 100) String paymentReference,
+        @NotBlank @Size(max = 100) String idempotencyKey,
+        @NotNull @DecimalMin(value = "0.01") BigDecimal amount,
+        @Size(max = 500) String settlementNote
     ) {}
 
     public record PayrollItemCreateRequest(

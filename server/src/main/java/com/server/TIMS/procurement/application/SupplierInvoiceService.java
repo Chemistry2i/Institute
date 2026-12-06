@@ -125,6 +125,27 @@ public class SupplierInvoiceService {
         return response(invoice);
     }
 
+    @Transactional
+    public InvoiceResponse settle(UUID invoiceId, SettlementRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ProcurementSupplierInvoice invoice = invoices.findByIdAndInstitutionId(invoiceId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Supplier invoice not found"));
+        String reference = request.paymentReference().trim();
+        String method = request.paymentMethod().trim().toUpperCase(Locale.ROOT);
+        if (reference.isBlank() || method.isBlank()) {
+            throw new IllegalArgumentException("Payment reference and method are required");
+        }
+        if (invoices.existsByInstitutionIdAndPaymentReferenceIgnoreCase(institutionId, reference)) {
+            throw new IllegalArgumentException("Payment reference has already been used for a supplier invoice");
+        }
+        UUID actorId = actorId(institutionId);
+        invoice.settle(reference, method,
+            request.settlementNote() == null ? "" : request.settlementNote().trim(), actorId);
+        audit.record(actorId, "SETTLE", "SUPPLIER_INVOICE", invoiceId.toString(),
+            "Supplier invoice settlement recorded with reference " + reference);
+        return response(invoice);
+    }
+
     private UUID actorId(UUID institutionId) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getName() == null) return null;
@@ -135,11 +156,15 @@ public class SupplierInvoiceService {
     private InvoiceResponse response(ProcurementSupplierInvoice invoice) {
         return new InvoiceResponse(invoice.getId(), invoice.getPurchaseOrderId(), invoice.getSupplierId(),
             invoice.getInvoiceNumber(), invoice.getInvoiceAmount(), invoice.getCurrency(), invoice.getStatus(),
-            invoice.getSubmittedAt(), invoice.getMatchedAt(), invoice.getDecisionNote());
+            invoice.getSubmittedAt(), invoice.getMatchedAt(), invoice.getDecisionNote(),
+            invoice.getPaymentReference(), invoice.getPaymentMethod(), invoice.getSettlementNote(),
+            invoice.getPaidAt(), invoice.getPaidBy());
     }
 
     public record InvoiceRequest(UUID purchaseOrderId, String invoiceNumber, BigDecimal amount, String currency) {}
+    public record SettlementRequest(String paymentReference, String paymentMethod, String settlementNote) {}
     public record InvoiceResponse(UUID id, UUID purchaseOrderId, UUID supplierId, String invoiceNumber,
         BigDecimal amount, String currency, String status, java.time.Instant submittedAt,
-        java.time.Instant matchedAt, String decisionNote) {}
+        java.time.Instant matchedAt, String decisionNote, String paymentReference,
+        String paymentMethod, String settlementNote, java.time.Instant paidAt, UUID paidBy) {}
 }

@@ -37,6 +37,10 @@ public class PaymentPlanInstalment extends InstitutionScopedEntity {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    @Column(name = "payment_receipt_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID paymentReceiptId;
+
     @Column(name = "reminder_7_sent_at")
     private Instant reminder7SentAt;
 
@@ -59,13 +63,34 @@ public class PaymentPlanInstalment extends InstitutionScopedEntity {
     public BigDecimal getPaidAmount() { return paidAmount; }
     public String getStatus() { return status; }
     public Instant getPaidAt() { return paidAt; }
+    public UUID getPaymentReceiptId() { return paymentReceiptId; }
     public Instant getReminder7SentAt() { return reminder7SentAt; }
     public Instant getReminder1SentAt() { return reminder1SentAt; }
 
-    public void markPaid(BigDecimal paidAmount) {
+    public void markPaid(BigDecimal paidAmount, UUID paymentReceiptId) {
+        if ("PAID".equals(status) || this.paymentReceiptId != null) {
+            throw new IllegalStateException("Instalment is already settled");
+        }
+        if (paidAmount == null || paidAmount.compareTo(amount) != 0) {
+            throw new IllegalArgumentException("The recorded payment must match the instalment amount");
+        }
+        if (paymentReceiptId == null) {
+            throw new IllegalArgumentException("A payment receipt is required to settle an instalment");
+        }
         this.paidAmount = paidAmount;
+        this.paymentReceiptId = paymentReceiptId;
         this.status = "PAID";
         this.paidAt = Instant.now();
+    }
+
+    public void reversePayment() {
+        if (paymentReceiptId == null) {
+            throw new IllegalStateException("Instalment has no linked payment receipt");
+        }
+        paidAmount = BigDecimal.ZERO;
+        paymentReceiptId = null;
+        paidAt = null;
+        status = dueOn.isBefore(LocalDate.now()) ? "OVERDUE" : "PENDING";
     }
 
     public void markOverdue() {

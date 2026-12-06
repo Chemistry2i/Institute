@@ -152,7 +152,15 @@ public final class LifecycleDtos {
 
     public record PaymentPlanInstalmentResponse(
         UUID id, UUID paymentPlanId, int instalmentNumber, LocalDate dueOn,
-        BigDecimal amount, BigDecimal paidAmount, String status, Instant paidAt
+        BigDecimal amount, BigDecimal paidAmount, String status, Instant paidAt,
+        UUID paymentReceiptId, String paymentReference
+    ) {}
+
+    public record PaymentPlanInstalmentPaymentRequest(
+        @NotBlank @jakarta.validation.constraints.Size(max = 60) String paymentReference,
+        @NotBlank @jakarta.validation.constraints.Size(max = 100) String idempotencyKey,
+        @NotNull BigDecimal amount,
+        @NotBlank @jakarta.validation.constraints.Size(max = 30) String paymentMethod
     ) {}
 
     public record EnrolmentVerificationRequest(

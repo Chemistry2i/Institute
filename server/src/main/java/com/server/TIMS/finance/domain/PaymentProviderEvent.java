@@ -61,11 +61,6 @@ public class PaymentProviderEvent extends InstitutionScopedEntity {
     public Instant getProcessedAt() { return processedAt; }
     public String getErrorMessage() { return errorMessage; }
 
-    public void markDuplicate() {
-        status = PaymentProviderEventStatus.DUPLICATE;
-        processedAt = Instant.now();
-    }
-
     public void markProcessed() {
         status = PaymentProviderEventStatus.PROCESSED;
         processedAt = Instant.now();
@@ -82,6 +77,6 @@ public class PaymentProviderEvent extends InstitutionScopedEntity {
     public void markIgnored(String reason) {
         status = PaymentProviderEventStatus.IGNORED;
         processedAt = Instant.now();
-        this.errorMessage = reason;
+        this.errorMessage = reason == null ? null : reason.substring(0, Math.min(reason.length(), 1000));
     }
 }

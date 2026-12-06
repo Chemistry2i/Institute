@@ -49,6 +49,9 @@ public class ApprovalInstance extends InstitutionScopedEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Column(name = "sla_escalated_at")
+    private Instant slaEscalatedAt;
+
     protected ApprovalInstance() {}
 
     public ApprovalInstance(UUID workflowId, String entityType, String entityId, UUID academicUnitId,
@@ -73,15 +76,23 @@ public class ApprovalInstance extends InstitutionScopedEntity {
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getSlaEscalatedAt() { return slaEscalatedAt; }
 
     public void advanceTo(int nextStepOrder) {
         this.currentStepOrder = nextStepOrder;
         this.status = "PENDING";
         this.updatedAt = Instant.now();
+        this.slaEscalatedAt = null;
     }
 
     public void markStatus(String status) {
         this.status = status;
         this.updatedAt = Instant.now();
+    }
+
+    public void markSlaEscalated(Instant escalatedAt) {
+        if (slaEscalatedAt == null) {
+            slaEscalatedAt = escalatedAt;
+        }
     }
 }

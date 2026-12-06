@@ -86,6 +86,14 @@ public class InstitutionalOpsController {
         return service.updatePayrollRunStatus(id, status);
     }
 
+    @PostMapping("/payroll-runs/{id}/settlement")
+    @PreAuthorize("hasAnyAuthority('finance:manage', 'administration:manage')")
+    public InstitutionalOpsDtos.PayrollRunResponse settlePayrollRun(
+            @PathVariable UUID id,
+            @Valid @RequestBody InstitutionalOpsDtos.PayrollSettlementRequest request) {
+        return service.settlePayrollRun(id, request);
+    }
+
     @PostMapping("/payroll-runs/{runId}/calculate")
     @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:manage', 'administration:manage')")
     public List<InstitutionalOpsDtos.PayrollItemResponse> calculatePayroll(

@@ -253,6 +253,11 @@ public class ProcurementService {
         requisition.submit();
         audit.record(actorId, "SUBMIT", "PROCUREMENT_REQUISITION", requisitionId.toString(),
             "Requisition submitted for approval");
+        if (approvalEngine != null) {
+            approvalEngine.submitIfConfigured("PROCUREMENT_REQUISITION", "PROCUREMENT_REQUISITION",
+                requisitionId.toString(), null, "Requisition " + requisition.getRequisitionNumber(),
+                requisition.getPurpose());
+        }
         return requisitionResponse(requisition, institutionId);
     }
 

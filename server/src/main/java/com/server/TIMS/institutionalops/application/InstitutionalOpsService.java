@@ -3,6 +3,11 @@ package com.server.TIMS.institutionalops.application;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
+import com.server.TIMS.identity.domain.StaffContract;
+import com.server.TIMS.identity.domain.ContractStatus;
+import com.server.TIMS.identity.domain.StaffEmploymentStatus;
+import com.server.TIMS.identity.repository.StaffContractRepository;
+import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.institutionalops.api.InstitutionalOpsDtos;
 import com.server.TIMS.institutionalops.domain.*;
@@ -27,6 +32,8 @@ public class InstitutionalOpsService {
     private final InstitutionalPolicyRepository policies;
     private final UserAccountRepository users;
     private final AuditService audit;
+    private StaffProfileRepository staffProfiles;
+    private StaffContractRepository staffContracts;
 
     public InstitutionalOpsService(
             InstitutionalRuleRepository rules,
@@ -47,6 +54,13 @@ public class InstitutionalOpsService {
         this.policies = policies;
         this.users = users;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPayrollEligibilityRepositories(StaffProfileRepository staffProfiles,
+                                                   StaffContractRepository staffContracts) {
+        this.staffProfiles = staffProfiles;
+        this.staffContracts = staffContracts;
     }
 
     private UUID currentActorId() {
@@ -135,15 +149,47 @@ public class InstitutionalOpsService {
         PayrollRun run = payrollRuns.findByIdAndInstitutionId(id, inst)
             .orElseThrow(() -> new IllegalArgumentException("Payroll run not found"));
         String normalized = status.trim().toUpperCase();
-        if ("APPROVED".equals(normalized) || "PAID".equals(normalized)) {
-            if (payrollItems.findByInstitutionIdAndPayrollRunIdOrderByStaffNameAsc(inst, id).isEmpty()
-                || run.getTotalNet().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException("Cannot approve or pay an empty payroll run with zero net pay");
-            }
+        if (!"APPROVED".equals(normalized)) {
+            throw new IllegalArgumentException("Payroll status can only be moved to APPROVED here; use settlement evidence to mark it paid");
+        }
+        if (!"DRAFT".equals(run.getStatus())) {
+            throw new IllegalArgumentException("Only draft payroll runs can be approved");
+        }
+        if (payrollItems.findByInstitutionIdAndPayrollRunIdOrderByStaffNameAsc(inst, id).isEmpty()
+            || run.getTotalNet().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Cannot approve an empty payroll run with zero net pay");
         }
         run.setStatus(normalized);
         payrollRuns.save(run);
         audit.record(currentActorId(), "UPDATE_PAYROLL_RUN", "PAYROLL_RUN", id.toString(), run.getStatus());
+        return toPayrollRunResponse(run);
+    }
+
+    @Transactional
+    public InstitutionalOpsDtos.PayrollRunResponse settlePayrollRun(
+            UUID id, InstitutionalOpsDtos.PayrollSettlementRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        PayrollRun run = payrollRuns.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Payroll run not found"));
+        String reference = request.paymentReference().trim();
+        String key = request.idempotencyKey().trim();
+        if ("PAID".equals(run.getStatus())) {
+            if (key.equals(run.getSettlementIdempotencyKey()) && reference.equals(run.getPaymentReference())
+                && request.amount().compareTo(run.getTotalNet()) == 0) {
+                return toPayrollRunResponse(run);
+            }
+            throw new IllegalArgumentException("Payroll run has already been settled with different payment details");
+        }
+        if (payrollRuns.existsByInstitutionIdAndSettlementIdempotencyKey(institutionId, key)) {
+            throw new IllegalArgumentException("Settlement idempotency key has already been used");
+        }
+        if (request.amount().compareTo(run.getTotalNet()) != 0) {
+            throw new IllegalArgumentException("Settlement amount must match the payroll net total");
+        }
+        UUID actorId = currentActorId();
+        run.settle(reference, key, request.settlementNote() == null ? "" : request.settlementNote().trim(), actorId);
+        audit.record(actorId, "SETTLE_PAYROLL_RUN", "PAYROLL_RUN", id.toString(),
+            "Payroll settlement recorded with reference " + reference);
         return toPayrollRunResponse(run);
     }
 
@@ -159,9 +205,40 @@ public class InstitutionalOpsService {
         UUID inst = TenantContext.requireInstitutionId();
         PayrollRun run = payrollRuns.findByIdAndInstitutionId(runId, inst)
             .orElseThrow(() -> new IllegalArgumentException("Payroll run not found"));
-        PayrollItem item = new PayrollItem(
-            runId, req.staffName().trim(), req.staffNumber().trim(),
-            req.basicSalary(), req.allowances(), req.deductions());
+        if (!"DRAFT".equals(run.getStatus())) {
+            throw new IllegalArgumentException("Payroll items can only be added to a draft run");
+        }
+        if (staffProfiles == null || staffContracts == null) {
+            throw new IllegalStateException("Staff contract validation is unavailable");
+        }
+        var staff = staffProfiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(
+                req.staffNumber().trim(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Payroll item must reference an existing staff member"));
+        if (staff.getEmploymentStatus() != StaffEmploymentStatus.ACTIVE
+            || !staffContracts.findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(inst, staff.getAccountId()).stream()
+                .anyMatch(contract -> contract.getStatus() == ContractStatus.ACTIVE
+                    && !contract.getStartsOn().isAfter(run.getPayDate())
+                    && (contract.getEndsOn() == null || !contract.getEndsOn().isBefore(run.getPayDate())))) {
+            throw new IllegalArgumentException("Payroll eligibility requires active staff with a valid contract on the pay date");
+        }
+        if (req.basicSalary() == null || req.basicSalary().signum() < 0
+            || (req.allowances() != null && req.allowances().signum() < 0)
+            || (req.deductions() != null && req.deductions().signum() < 0)) {
+            throw new IllegalArgumentException("Payroll amounts cannot be negative");
+        }
+        if (payrollItems.findByInstitutionIdAndPayrollRunIdOrderByStaffNameAsc(inst, runId).stream()
+            .anyMatch(existing -> staff.getAccountId().equals(existing.getStaffAccountId()))) {
+            throw new IllegalArgumentException("A payroll item already exists for this staff member");
+        }
+        UserAccount account = users.findByIdAndInstitutionId(staff.getAccountId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
+        if (!account.isActive()) {
+            throw new IllegalArgumentException("Staff account must be activated before payroll eligibility");
+        }
+        PayrollItem item = new PayrollItem(runId, staff.getAccountId(),
+            account.getFirstName() + " " + account.getLastName(), staff.getEmployeeNumber(),
+            req.basicSalary(), req.allowances(), req.deductions(),
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         item.assignInstitutionId(inst);
         payrollItems.save(item);
         BigDecimal gross = item.getBasicSalary().add(item.getAllowances());
@@ -275,7 +352,8 @@ public class InstitutionalOpsService {
     private InstitutionalOpsDtos.PayrollRunResponse toPayrollRunResponse(PayrollRun r) {
         return new InstitutionalOpsDtos.PayrollRunResponse(
             r.getId(), r.getPeriodLabel(), r.getPayDate(), r.getTotalGross(),
-            r.getTotalDeductions(), r.getTotalNet(), r.getCurrency(), r.getStatus(), r.getCreatedAt());
+            r.getTotalDeductions(), r.getTotalNet(), r.getCurrency(), r.getStatus(), r.getCreatedAt(),
+            r.getPaymentReference(), r.getSettlementNote(), r.getPaidAt(), r.getPaidBy());
     }
 
     private InstitutionalOpsDtos.PayrollItemResponse toPayrollItemResponse(PayrollItem i) {

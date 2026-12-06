@@ -816,7 +816,8 @@ export function AcademicGovernance() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Approval queue ({instances.length} total · {instances.filter((i) => i.status === 'PENDING').length} pending)</h3><p>Configured workflows: {workflows.length}. Requesters cannot approve their own submissions.</p></div></div>
         {instances.length ? instances.map((inst) => <div className="role-approval-item" key={inst.id}>
-          <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge></div>
+          <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge>
+            {inst.slaEscalatedAt && inst.status === 'PENDING' && <Badge tone="danger">SLA breached</Badge>}</div>
           <small>{inst.workflowName} · Step {inst.currentStepOrder}: {inst.currentStepName} · Requested by {inst.requesterName} {inst.unitName ? `· ${inst.unitName}` : ''}</small>
           {inst.summary && <small>{inst.summary}</small>}
           <div className="toolbar-actions">
