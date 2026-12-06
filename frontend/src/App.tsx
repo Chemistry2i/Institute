@@ -315,6 +315,7 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [profileError, setProfileError] = useState('')
+  const [themeSaving, setThemeSaving] = useState(false)
   const { role, setRole, mode, setMode, setColors, can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
@@ -326,6 +327,30 @@ function Shell() {
   const breadcrumbRoot = routeRoots
     .filter((item) => item.href !== '/' && (location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)))
     .sort((left, right) => right.href.length - left.href.length)[0]
+  useEffect(() => {
+    try {
+      const obsoleteKeys = new Set([
+        'tims-mode',
+        'tims-colors',
+        'tims-mode-user-override',
+        'tims-demo-student-records',
+        'tims-demo-student-profiles',
+        'tims-demo-matriculated-students',
+      ])
+      const keysToRemove: string[] = []
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index)
+        if (key && (
+          obsoleteKeys.has(key)
+          || key.startsWith('tims-demo-rows:')
+          || key.startsWith('tims-settings-')
+        )) keysToRemove.push(key)
+      }
+      for (const key of keysToRemove) localStorage.removeItem(key)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Obsolete browser-stored data could not be cleared.')
+    }
+  }, [])
   const currentMeta = location.pathname === '/'
     ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' }
     : isSponsorAcademicSummary
@@ -363,21 +388,30 @@ function Shell() {
   useEffect(() => {
     if (!currentUser) return
     let active = true
-    void admissionsApi.institutionAppearance().then((appearance) => {
-      if (!active) return
-      setColors({
-        primary: appearance.primaryColor,
-        secondary: appearance.secondaryColor,
-        success: appearance.successColor,
-        warning: appearance.warningColor,
-        danger: appearance.dangerColor,
-        info: appearance.infoColor,
+    void Promise.allSettled([admissionsApi.institutionAppearance(), admissionsApi.accountPreferences()])
+      .then(([appearanceResult, preferencesResult]) => {
+        if (!active) return
+        if (appearanceResult.status === 'fulfilled') {
+          const appearance = appearanceResult.value
+          setColors({
+            primary: appearance.primaryColor,
+            secondary: appearance.secondaryColor,
+            success: appearance.successColor,
+            warning: appearance.warningColor,
+            danger: appearance.dangerColor,
+            info: appearance.infoColor,
+          })
+        } else {
+          toast.error(appearanceResult.reason instanceof Error ? appearanceResult.reason.message : 'Institution appearance could not be loaded.')
+        }
+        if (preferencesResult.status === 'fulfilled') {
+          setMode(preferencesResult.value.themeMode
+            ?? (appearanceResult.status === 'fulfilled' ? appearanceResult.value.mode : 'light'))
+        } else {
+          if (appearanceResult.status === 'fulfilled') setMode(appearanceResult.value.mode)
+          toast.error(preferencesResult.reason instanceof Error ? preferencesResult.reason.message : 'Personal appearance preferences could not be loaded.')
+        }
       })
-      const personalMode = localStorage.getItem('tims-mode-user-override')
-      setMode(personalMode === 'light' || personalMode === 'dark' ? personalMode : appearance.mode)
-    }).catch((error: unknown) => {
-      if (active) toast.error(error instanceof Error ? error.message : 'Institution appearance could not be loaded.')
-    })
     return () => { active = false }
   }, [currentUser?.id, setColors, setMode])
 
@@ -403,14 +437,18 @@ function Shell() {
     toast.success('You have been logged out successfully.')
     navigate('/login', { replace: true })
   }
-  const toggleThemeMode = () => {
+  const toggleThemeMode = async () => {
+    if (themeSaving) return
     const nextMode = mode === 'light' ? 'dark' : 'light'
+    setThemeSaving(true)
     try {
-      localStorage.setItem('tims-mode-user-override', nextMode)
-    } catch {
-      toast.error('Your theme choice could not be saved in this browser.')
+      await admissionsApi.updateAccountPreferences({ themeMode: nextMode })
+      setMode(nextMode)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Your theme preference could not be saved.')
+    } finally {
+      setThemeSaving(false)
     }
-    setMode(nextMode)
   }
 
   return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
@@ -429,7 +467,7 @@ function Shell() {
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           <HelpPopover />
           <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>
-          <button type="button" className="theme-toggle" aria-label="Toggle dark mode" onClick={toggleThemeMode}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+          <button type="button" className="theme-toggle" aria-label="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
         </div>
       </header>

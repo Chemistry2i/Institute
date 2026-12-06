@@ -48,6 +48,9 @@ public class UserAccount extends BaseEntity {
     @Column(name = "totp_secret", length = 64)
     private String totpSecret;
 
+    @Column(name = "preferred_theme_mode", length = 5)
+    private String preferredThemeMode;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_roles",
         joinColumns = @JoinColumn(name = "user_id"),
@@ -75,6 +78,7 @@ public class UserAccount extends BaseEntity {
     public boolean isMfaEmailEnabled() { return mfaEmailEnabled; }
     public boolean isMfaTotpEnabled() { return mfaTotpEnabled; }
     public String getTotpSecret() { return totpSecret; }
+    public String getPreferredThemeMode() { return preferredThemeMode; }
     public Set<Role> getRoles() { return roles; }
 
     public void assignInstitutionId(java.util.UUID institutionId) {
@@ -116,6 +120,17 @@ public class UserAccount extends BaseEntity {
 
     public void setMfaEmailEnabled(boolean enabled) {
         this.mfaEmailEnabled = enabled;
+    }
+
+    public void setPreferredThemeMode(String mode) {
+        if (mode == null) {
+            this.preferredThemeMode = null;
+            return;
+        }
+        if (!mode.equalsIgnoreCase("light") && !mode.equalsIgnoreCase("dark")) {
+            throw new IllegalArgumentException("Theme mode must be light or dark");
+        }
+        this.preferredThemeMode = mode.toLowerCase(java.util.Locale.ROOT);
     }
 
     public void setTotpSecret(String secret) {

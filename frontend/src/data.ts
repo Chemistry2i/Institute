@@ -509,9 +509,6 @@ export const adminNavigationItems: NavigationItem[] = [
   { label: 'System administration', href: '/administration', icon: Settings2, permission: 'administration.manage' },
   { label: 'System health', href: '/administration/system-health', icon: ShieldCheck, permission: 'administration.read' },
   { label: 'Security & access', href: '/administration/security', icon: ShieldCheck, permission: 'administration.read' },
-  { label: 'Maintenance notices', href: '/administration/maintenance', icon: CalendarDays, permission: 'administration.manage' },
-  { label: 'Data retention', href: '/administration/retention', icon: ClipboardList, permission: 'administration.manage' },
-  { label: 'Configuration baseline', href: '/administration/configuration-baseline', icon: ShieldCheck, permission: 'administration.read' },
   { label: 'Settings', href: '/settings', icon: Settings2, permission: 'settings.manage' },
 ]
 

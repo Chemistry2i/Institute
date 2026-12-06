@@ -145,7 +145,9 @@ function UnitPage({ kind, units, loading, onChanged }: {
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <>
-    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
+    </div>
     {dialogOpen && <ModalShell title={`Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description="Add an academic unit to the institution's organisational structure." icon={<Building2 size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={kind === 'department' && parents.length === 0}>Create unit</Button></>}>
       <form id="create-academic-unit" onSubmit={submit}>
         <div className="live-form-grid">
@@ -223,7 +225,9 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <>
-    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>
+    </div>
     {dialogOpen && <ModalShell title="Add programme" description="Create an academic programme and assign it to an active department." icon={<GraduationCap size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>Create programme</Button></>}>
       <form id="create-academic-programme" onSubmit={create}>
       <div className="live-form-grid">
@@ -329,7 +333,9 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
     else { setSortKey(next); setSortDirection('ascending') }
   }
   return <>
-    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>
+    </div>
     {dialogOpen && <ModalShell title="Add course unit" description="Create a course unit and connect it to an active programme." icon={<BookOpenText size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>Create course unit</Button></>}>
       <form id="create-academic-course" onSubmit={create}>
       <div className="live-form-grid">
@@ -412,7 +418,9 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <>
-    <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add academic period</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add academic period</Button>
+    </div>
     {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
       <form id="create-academic-period" onSubmit={create}>
       <div className="live-form-grid">

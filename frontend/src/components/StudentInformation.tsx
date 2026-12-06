@@ -599,10 +599,14 @@ export function StudentLifecyclePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [requestModalOpen, setRequestModalOpen] = useState(false)
+  const [requestSubmitting, setRequestSubmitting] = useState(false)
+  const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [profileStudentNumber, setProfileStudentNumber] = useState('')
   const [profile, setProfile] = useState<ApiStudentProfile | null>(null)
   const [history, setHistory] = useState<ApiStudentStatusHistory[]>([])
   const [profileLoading, setProfileLoading] = useState(false)
+  const [profileSaving, setProfileSaving] = useState(false)
   const [requestType, setRequestType] = useState<ApiStudentLifecycleRequest['type']>('DEFERMENT')
 
   useEffect(() => {
@@ -635,11 +639,22 @@ export function StudentLifecyclePage() {
   if (!can('students.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to lifecycle management and approvals.</p></Card>
 
   const refresh = () => setRefreshKey((current) => current + 1)
+  const closeRequestModal = () => {
+    setRequestModalOpen(false)
+    setRequestType('DEFERMENT')
+  }
+  const closeProfileModal = () => {
+    setProfileModalOpen(false)
+    setProfileStudentNumber('')
+    setProfile(null)
+    setHistory([])
+  }
   const createRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
     const form = new FormData(formElement)
     const type = String(form.get('type')) as ApiStudentLifecycleRequest['type']
+    setRequestSubmitting(true)
     try {
       await admissionsApi.createStudentLifecycleRequest({
         studentNumber: String(form.get('studentNumber')).trim(),
@@ -652,9 +667,12 @@ export function StudentLifecyclePage() {
       toast.success('Lifecycle request submitted for approval.')
       formElement.reset()
       setRequestType('DEFERMENT')
+      setRequestModalOpen(false)
       refresh()
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : 'Lifecycle request could not be submitted.')
+    } finally {
+      setRequestSubmitting(false)
     }
   }
   const decideRequest = async (id: string, approved: boolean) => {
@@ -720,6 +738,7 @@ export function StudentLifecyclePage() {
     if (!profile) return
     const form = new FormData(event.currentTarget)
     const optional = (key: string) => String(form.get(key) ?? '').trim() || null
+    setProfileSaving(true)
     try {
       const updated = await admissionsApi.updateStudentProfile(profile.studentId, {
         phone: optional('phone'),
@@ -735,6 +754,8 @@ export function StudentLifecyclePage() {
       toast.success('Student contact profile saved.')
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : 'Student profile could not be saved.')
+    } finally {
+      setProfileSaving(false)
     }
   }
   const today = new Date()
@@ -749,21 +770,11 @@ export function StudentLifecyclePage() {
       <KpiCard label="Total cases" value={`${requests.length}`} detail="Institution lifecycle history" tone="purple" icon={CalendarDays} />
     </section>
 
-    {can('students.manage')&&<Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><Plus size={19} /></div><div><h2>Submit lifecycle request</h2><p>Changes take effect only after an authorized approval.</p></div></div></div>
-      <form className="live-form-grid" onSubmit={(event) => void createRequest(event)}>
-        <label className="live-field"><span>Student number</span><input name="studentNumber" required maxLength={30} /></label>
-        <label className="live-field"><span>Request type</span><select name="type" required value={requestType} onChange={(event) => setRequestType(event.target.value as ApiStudentLifecycleRequest['type'])}><option value="DEFERMENT">Deferment</option><option value="LEAVE_OF_ABSENCE">Leave of absence</option><option value="PROGRAMME_TRANSFER">Programme transfer</option><option value="WITHDRAWAL">Withdrawal</option><option value="REINSTATEMENT">Reinstatement</option><option value="COMPLETION">Completion</option><option value="GRADUATION">Graduation</option></select></label>
-        {requestType === 'PROGRAMME_TRANSFER' && <label className="live-field"><span>Target programme</span><select name="targetProgrammeId" required defaultValue=""><option value="" disabled>Select programme</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} — {programme.name}</option>)}</select></label>}
-        <label className="live-field"><span>Effective date</span><input name="effectiveOn" type="date" defaultValue={todayValue} max={todayValue} required /></label>
-        <label className="live-field"><span>Reason</span><textarea name="reason" maxLength={1000} rows={3} required /></label>
-        <div><Button type="submit" disabled={loading}>Submit for approval</Button></div>
-      </form>
-    </Card>}
-
-    <div className="module-toolbar student-toolbar">
+    <div className="module-toolbar student-toolbar student-lifecycle-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases, students, type, or approver" aria-label="Search lifecycle cases" /></label>
       <div className="toolbar-actions">
+        {can('students.manage') && <Button type="button" size="sm" onClick={() => { setRequestType('DEFERMENT'); setRequestModalOpen(true) }}><Plus size={14} />New lifecycle request</Button>}
+        <Button type="button" variant="outline" size="sm" onClick={() => { setProfileStudentNumber(''); setProfile(null); setHistory([]); setProfileModalOpen(true) }}><UserRound size={14} />Student contact profile</Button>
         <Button type="button" variant="outline" size="sm" onClick={() => exportCases()}><Download size={14} />Export CSV</Button>
       </div>
     </div>
@@ -792,27 +803,47 @@ export function StudentLifecyclePage() {
       }
     </Card>
 
-    <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UserRound size={19} /></div><div><h2>Student contact profile</h2><p>Update authorized contact and emergency-contact details.</p></div></div></div>
-      <form className="live-form-grid" onSubmit={(event) => void loadStudentProfile(event)}>
-        <label className="live-field"><span>Student number</span><input value={profileStudentNumber} onChange={(event) => { setProfileStudentNumber(event.target.value); setProfile(null); setHistory([]) }} required maxLength={30} /></label>
-        <div><Button type="submit" variant="outline" loading={profileLoading}>Load profile</Button></div>
-      </form>
-      {profile&&can('students.manage')&&<form key={profile.studentId} className="live-form-grid" onSubmit={(event)=>void saveStudentProfile(event)}>
-        <label className="live-field"><span>Student</span><input value={`${profile.firstName} ${profile.lastName} · ${profile.studentNumber}`} readOnly /></label>
-        <label className="live-field"><span>Institutional email</span><input value={profile.email} readOnly /></label>
-        <label className="live-field"><span>Phone</span><input name="phone" defaultValue={profile.phone??''} maxLength={40}/></label>
-        <label className="live-field"><span>Date of birth</span><input name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth??''} max={todayValue}/></label>
-        <label className="live-field"><span>Gender</span><input name="gender" defaultValue={profile.gender??''} maxLength={40}/></label>
-        <label className="live-field"><span>Address</span><input name="address" defaultValue={profile.address??''} maxLength={300}/></label>
-        <label className="live-field"><span>Next of kin</span><input name="nextOfKinName" defaultValue={profile.nextOfKinName??''} maxLength={250}/></label>
-        <label className="live-field"><span>Relationship</span><input name="nextOfKinRelationship" defaultValue={profile.nextOfKinRelationship??''} maxLength={40}/></label>
-        <label className="live-field"><span>Next-of-kin phone</span><input name="nextOfKinPhone" defaultValue={profile.nextOfKinPhone??''} maxLength={40}/></label>
-        <label className="live-field"><span>Next-of-kin email</span><input name="nextOfKinEmail" type="email" defaultValue={profile.nextOfKinEmail??''} maxLength={180}/></label>
-        <div><Button type="submit">Save contact profile</Button></div>
-      </form>}
-      {profile&&<div className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16}/><h3>Status history</h3></div>{history.length?<ol className="student-status-timeline">{history.map((entry)=><li key={entry.id}><span className="student-timeline-marker"/><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.newStatus.replace(/_/g,' ')} /><time>{new Date(entry.changedAt).toLocaleString()}</time></div><p>{entry.previousStatus&&entry.previousStatus!==entry.newStatus?`${entry.previousStatus} → `:''}{entry.newStatus}: {entry.reason}</p></div></li>)}</ol>:<EmptyNotice>No status history is available.</EmptyNotice>}</section></div>}
-    </Card>
+    <AnimatePresence>
+      {requestModalOpen && <ModalShell className="student-lifecycle-modal" title="New lifecycle request"
+        description="Submit a student status or programme change for authorized review."
+        icon={<ArrowRightLeft size={20} />} onClose={closeRequestModal}
+        footer={<><Button type="button" variant="ghost" disabled={requestSubmitting} onClick={closeRequestModal}>Cancel</Button>
+          <Button type="submit" form="student-lifecycle-request-form" loading={requestSubmitting} disabled={requestSubmitting || loading}><Check size={14} />Submit for approval</Button></>}>
+        <form id="student-lifecycle-request-form" className="modal-form-grid" onSubmit={(event) => void createRequest(event)}>
+          <label>Student number<input name="studentNumber" autoFocus maxLength={30} required /></label>
+          <label>Request type<select name="type" required value={requestType} onChange={(event) => setRequestType(event.target.value as ApiStudentLifecycleRequest['type'])}>
+            <option value="DEFERMENT">Deferment</option><option value="LEAVE_OF_ABSENCE">Leave of absence</option><option value="PROGRAMME_TRANSFER">Programme transfer</option>
+            <option value="WITHDRAWAL">Withdrawal</option><option value="REINSTATEMENT">Reinstatement</option><option value="COMPLETION">Completion</option><option value="GRADUATION">Graduation</option>
+          </select></label>
+          {requestType === 'PROGRAMME_TRANSFER' && <label>Target programme<select name="targetProgrammeId" required defaultValue=""><option value="" disabled>Select programme</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} — {programme.name}</option>)}</select></label>}
+          <label>Effective date<input name="effectiveOn" type="date" defaultValue={todayValue} max={todayValue} required /></label>
+          <label className="modal-form-wide">Reason<textarea name="reason" maxLength={1000} rows={3} required /></label>
+        </form>
+      </ModalShell>}
+      {profileModalOpen && <ModalShell className="student-lifecycle-modal" title="Student contact profile"
+        description="Find a student to review their contact details and status history."
+        icon={<UserRound size={20} />} onClose={closeProfileModal}
+        footer={<><Button type="button" variant="ghost" disabled={profileLoading || profileSaving} onClick={closeProfileModal}>Close</Button>
+          {profile && can('students.manage') && <Button type="submit" form="student-contact-profile-form" loading={profileSaving} disabled={profileSaving}><Check size={14} />Save contact profile</Button>}</>}>
+        <form id="student-profile-lookup-form" className="student-lifecycle-profile-search" onSubmit={(event) => void loadStudentProfile(event)}>
+          <label className="live-field"><span>Student number</span><input value={profileStudentNumber} onChange={(event) => { setProfileStudentNumber(event.target.value); setProfile(null); setHistory([]) }} autoFocus required maxLength={30} /></label>
+          <Button type="submit" variant="outline" loading={profileLoading}><Search size={14} />Load profile</Button>
+        </form>
+        {profile && can('students.manage') && <form key={profile.studentId} id="student-contact-profile-form" className="modal-form-grid student-contact-profile-form" onSubmit={(event) => void saveStudentProfile(event)}>
+          <label>Student<input value={`${profile.firstName} ${profile.lastName} · ${profile.studentNumber}`} readOnly /></label>
+          <label>Institutional email<input value={profile.email} readOnly /></label>
+          <label>Phone<input name="phone" defaultValue={profile.phone ?? ''} maxLength={40} /></label>
+          <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth ?? ''} max={todayValue} /></label>
+          <label>Gender<input name="gender" defaultValue={profile.gender ?? ''} maxLength={40} /></label>
+          <label>Address<input name="address" defaultValue={profile.address ?? ''} maxLength={300} /></label>
+          <label>Next of kin<input name="nextOfKinName" defaultValue={profile.nextOfKinName ?? ''} maxLength={250} /></label>
+          <label>Relationship<input name="nextOfKinRelationship" defaultValue={profile.nextOfKinRelationship ?? ''} maxLength={40} /></label>
+          <label>Next-of-kin phone<input name="nextOfKinPhone" defaultValue={profile.nextOfKinPhone ?? ''} maxLength={40} /></label>
+          <label>Next-of-kin email<input name="nextOfKinEmail" type="email" defaultValue={profile.nextOfKinEmail ?? ''} maxLength={180} /></label>
+        </form>}
+        {profile && <div className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div>{history.length ? <ol className="student-status-timeline">{history.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.newStatus.replace(/_/g, ' ')} /><time>{new Date(entry.changedAt).toLocaleString()}</time></div><p>{entry.previousStatus && entry.previousStatus !== entry.newStatus ? `${entry.previousStatus} → ` : ''}{entry.newStatus}: {entry.reason}</p></div></li>)}</ol> : <EmptyNotice>No status history is available.</EmptyNotice>}</section></div>}
+      </ModalShell>}
+    </AnimatePresence>
   </>
 }
 
@@ -830,6 +861,7 @@ export function StudentDocumentsPage() {
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [uploading, setUploading] = useState(false)
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
   const [selected, setSelected] = useState<ApiStudentDocument | null>(null)
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
   const [preview, setPreview] = useState<{ fileName: string; contentType: string; file: Blob } | null>(null)
@@ -888,6 +920,7 @@ export function StudentDocumentsPage() {
       )
       toast.success('Student document uploaded and added to the verification queue.')
       formElement.reset()
+      setUploadDialogOpen(false)
       setPage(0)
       refresh()
     } catch (reason) {
@@ -954,21 +987,14 @@ export function StudentDocumentsPage() {
     setPage(0)
   }
 
-  return <>
-    {can('students.manage') && <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><Upload size={19} /></div><div><h2>Upload student document</h2><p>Uploads are stored securely and require independent verification.</p></div></div></div>
-      <form className="live-form-grid" onSubmit={(event) => void uploadDocument(event)}>
-        <label className="live-field"><span>Student number</span><input name="studentNumber" maxLength={30} required /></label>
-        <label className="live-field"><span>Document name</span><input name="name" maxLength={100} placeholder="e.g. Academic transcript" required /></label>
-        <label className="live-field"><span>File (PDF, JPG, PNG; max 10 MB)</span><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /></label>
-        <div><Button type="submit" loading={uploading} disabled={uploading}><Upload size={14} />Upload document</Button></div>
-      </form>
-    </Card>}
-    <div className="module-toolbar student-toolbar">
+  return <div className="student-documents-page">
+    <div className="module-toolbar student-toolbar student-documents-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, document, or file" aria-label="Search documents" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => exportDocuments()}><Download size={14} />Export CSV</Button>
         <label className="student-status-filter"><span className="visually-hidden">Filter documents by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
+        <Button type="button" variant="outline" size="sm" disabled={loading || documents.length === 0}
+          onClick={() => exportDocuments()}><Download size={14} />Export CSV</Button>
+        {can('students.manage') && <Button type="button" onClick={() => setUploadDialogOpen(true)}><Upload size={14} />Upload document</Button>}
       </div>
     </div>
     {selectedDocuments.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
@@ -1007,7 +1033,41 @@ export function StudentDocumentsPage() {
     {preview && <DocumentPreviewModal title="Student document preview" fileName={preview.fileName}
       contentType={preview.contentType} file={preview.file} onClose={() => setPreview(null)} />}
     {selected && <StudentDocumentReviewModal document={selected} onClose={() => setSelected(null)} onReview={reviewDocument} />}
-  </>
+    {uploadDialogOpen && can('students.manage') && <StudentDocumentUploadModal
+      uploading={uploading}
+      onClose={() => { if (!uploading) setUploadDialogOpen(false) }}
+      onSubmit={uploadDocument}
+    />}
+  </div>
+}
+
+function StudentDocumentUploadModal({ uploading, onClose, onSubmit }: {
+  uploading: boolean
+  onClose: () => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>
+}) {
+  return <ModalShell className="student-document-upload-modal" title="Upload student document"
+    description="Add a document to the institution's verification queue."
+    onClose={onClose}
+    footer={<><Button type="button" variant="ghost" disabled={uploading} onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="student-document-upload-form" loading={uploading}>
+        <Upload size={14} />Upload document
+      </Button></>}>
+    <form id="student-document-upload-form" className="student-document-upload-form"
+      onSubmit={(event) => void onSubmit(event)}>
+      <label className="live-field"><span>Student number</span>
+        <input name="studentNumber" autoFocus maxLength={30} required />
+      </label>
+      <label className="live-field"><span>Document name</span>
+        <input name="name" maxLength={100} placeholder="e.g. Academic transcript" required />
+      </label>
+      <label className="live-field student-document-upload-file">
+        <span>Document file</span>
+        <input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+        <small>PDF, JPG, JPEG, or PNG · Maximum 10 MB</small>
+      </label>
+    </form>
+  </ModalShell>
 }
 
 function StudentDocumentReviewModal({ document, onClose, onReview }: {

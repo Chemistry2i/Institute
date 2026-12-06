@@ -416,6 +416,7 @@ export type ApiCurrentUser = {
   roles: string[]
   institutionId: string | null
 }
+export type ApiAccountPreferences = { themeMode: 'light' | 'dark' | null }
 export type ApiStudentStatus = 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
 export type ApiStudentDocumentStatus = 'RECEIVED' | 'VERIFIED' | 'REJECTED'
 export type ApiStudentLifecycleType = 'DEFERMENT'|'LEAVE_OF_ABSENCE'|'PROGRAMME_TRANSFER'|'WITHDRAWAL'|'REINSTATEMENT'|'COMPLETION'|'GRADUATION'
@@ -1269,6 +1270,15 @@ export const admissionsApi = {
   },
   currentUser() {
     return request<ApiCurrentUser>('/auth/me')
+  },
+  accountPreferences() {
+    return request<ApiAccountPreferences>('/auth/me/preferences')
+  },
+  updateAccountPreferences(payload: ApiAccountPreferences) {
+    return request<ApiAccountPreferences>('/auth/me/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
   },
   academicUnits(type?: ApiAcademicUnitType) {
     const params = new URLSearchParams()

@@ -1,5 +1,5 @@
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
-import { ChevronRight, CircleHelp, Minus, Plus } from 'lucide-react'
+import { CalendarDays, ChevronRight, CircleHelp, Minus, Plus } from 'lucide-react'
 import { academicStructureItems, type NavigationItem } from '../data'
 import { useAppContext } from '../app-context'
 import { Card } from './ui'
@@ -72,6 +72,7 @@ function AcademicStructureOverview() {
         <Link className="ui-button ui-button-outline ui-button-sm" to="/academics/institutions"><Plus size={14} />Manage campuses</Link>
         <Link className="ui-button ui-button-outline ui-button-sm" to="/academics/programmes"><Plus size={14} />Manage programmes</Link>
         <Link className="ui-button ui-button-outline ui-button-sm" to="/academics/courses"><Plus size={14} />Manage course units</Link>
+        <Link className="ui-button ui-button-outline ui-button-sm" to="/academics/calendar"><CalendarDays size={14} />Manage calendar</Link>
       </div>
     </section>
     <ModuleOverviewCharts path="/academics" />

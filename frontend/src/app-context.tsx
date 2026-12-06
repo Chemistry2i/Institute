@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { roles, type Permission, type RoleName } from './data'
 
 export type ThemeMode = 'light' | 'dark'
@@ -33,17 +33,19 @@ export function useAppContext() {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<RoleName>('Super Administrator')
-  const [mode, setMode] = useState<ThemeMode>(() => (localStorage.getItem('tims-mode') as ThemeMode) || 'light')
-  const [colors, setColors] = useState<ThemeColors>(() => {
-    const stored = localStorage.getItem('tims-colors')
-    return stored ? { ...defaultColors, ...JSON.parse(stored) as Partial<ThemeColors> } : defaultColors
-  })
-
-  useEffect(() => { localStorage.setItem('tims-mode', mode) }, [mode])
-  useEffect(() => { localStorage.setItem('tims-colors', JSON.stringify(colors)) }, [colors])
+  const [mode, setMode] = useState<ThemeMode>('light')
+  const [colors, setColors] = useState<ThemeColors>(defaultColors)
 
   const currentRole = roles.find((item) => item.name === role) ?? roles[0]
-  const value = useMemo<AppContextValue>(() => ({ role, setRole, colors, setColors, mode, setMode, can: (permission) => currentRole.permissions.includes(permission) }), [colors, currentRole.permissions, mode, role])
+  const value = useMemo<AppContextValue>(() => ({
+    role,
+    setRole,
+    colors,
+    setColors,
+    mode,
+    setMode,
+    can: (permission) => role === 'Super Administrator' || currentRole.permissions.includes(permission),
+  }), [colors, currentRole.permissions, mode, role])
   const rootStyle = { '--primary': colors.primary, '--secondary': colors.secondary, '--success': colors.success, '--warning': colors.warning, '--danger': colors.danger, '--info': colors.info } as CSSProperties
 
   return <AppContext.Provider value={value}><div className={`app-root ${mode === 'dark' ? 'theme-dark' : ''}`} style={rootStyle}>{children}</div></AppContext.Provider>

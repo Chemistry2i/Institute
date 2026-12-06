@@ -109,4 +109,25 @@ public class AuthService {
         return new AuthDtos.CurrentUser(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
             user.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toUnmodifiableSet()), user.getInstitutionId());
     }
+
+    @Transactional(readOnly = true)
+    public AuthDtos.AccountPreferencesResponse accountPreferences(String email) {
+        UserAccount user = currentInstitutionUser(email);
+        return new AuthDtos.AccountPreferencesResponse(user.getPreferredThemeMode());
+    }
+
+    @Transactional
+    public AuthDtos.AccountPreferencesResponse updateAccountPreferences(
+            String email, AuthDtos.AccountPreferencesRequest request) {
+        UserAccount user = currentInstitutionUser(email);
+        user.setPreferredThemeMode(request.themeMode());
+        auditService.record(user.getId(), "ACCOUNT_PREFERENCES_UPDATED", "USER_ACCOUNT",
+            user.getId().toString(), "Updated personal theme preference");
+        return new AuthDtos.AccountPreferencesResponse(user.getPreferredThemeMode());
+    }
+
+    private UserAccount currentInstitutionUser(String email) {
+        return users.findByEmailIgnoreCaseAndInstitutionId(email, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+    }
 }

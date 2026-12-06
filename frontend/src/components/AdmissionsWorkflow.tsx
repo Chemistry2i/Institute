@@ -880,8 +880,10 @@ export function AdmissionsIntakePlanningPage() {
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [intakes, setIntakes] = useState<ApiIntake[]>([])
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [selectedIntakeIds, setSelectedIntakeIds] = useState<string[]>([])
+  const [intakeModalOpen, setIntakeModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [opensOn, setOpensOn] = useState('')
@@ -930,6 +932,11 @@ export function AdmissionsIntakePlanningPage() {
     setCapacities(intake.programmeCapacities.map((capacity) => ({
       programmeId: capacity.programmeId, seatCapacity: String(capacity.seatCapacity),
     })))
+    setIntakeModalOpen(true)
+  }
+  const closeIntakeModal = () => {
+    setIntakeModalOpen(false)
+    reset()
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -944,14 +951,18 @@ export function AdmissionsIntakePlanningPage() {
         programmeId: capacity.programmeId, seatCapacity: Number(capacity.seatCapacity),
       })),
     }
+    setSaving(true)
     try {
       if (editingId) await admissionsApi.updateIntake(editingId, payload)
       else await admissionsApi.createIntake(payload)
       toast.success(editingId ? 'Admissions intake updated.' : 'Admissions intake created.')
       reset()
+      setIntakeModalOpen(false)
       await refresh()
     } catch (requestError) {
       toast.error(requestError instanceof Error ? requestError.message : 'The admissions intake could not be saved.')
+    } finally {
+      setSaving(false)
     }
   }
   const filteredIntakes = intakes.filter((intake) =>
@@ -983,35 +994,14 @@ export function AdmissionsIntakePlanningPage() {
   const allIntakesSelected = visibleIntakes.length > 0 && visibleIntakes.every((intake) => selectedIntakeIds.includes(intake.id))
 
   return <>
-    <div className="admissions-page-heading"><div><div className="eyebrow">Admissions operations</div><h2>Intake planning</h2><p>Set application windows and plan seats for active programmes.</p></div></div>
     {error && <Card className="permission-empty" role="alert"><h2>Intakes unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={() => void refresh()}>Retry</Button></Card>}
-    <Card className="admissions-intake-form-card">
-      <div className="table-card-head"><div><h2>{editingId ? 'Edit intake plan' : 'Create intake plan'}</h2><p>Only configured programme capacities will be offered to applicants for this intake.</p></div></div>
-      {loading ? <div className="admissions-inline-loading" role="status" aria-label="Loading programme options"><Skeleton className="skeleton-form-line" /></div> : programmes.length === 0 && <EmptyNotice>Create active programmes in Academic Structure before setting up admissions capacity.</EmptyNotice>}
-      <form className="admissions-intake-form" onSubmit={(event) => void submit(event)}>
-        <label>Intake name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. August 2027" required maxLength={80} /></label>
-        <label>Applications open<input type="date" value={opensOn} onChange={(event) => setOpensOn(event.target.value)} required /></label>
-        <label>Applications close<input type="date" value={closesOn} onChange={(event) => setClosesOn(event.target.value)} min={opensOn || undefined} required /></label>
-        <label className="admissions-intake-active"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Intake active</label>
-        <div className="admissions-capacity-editor">
-          <div className="admissions-capacity-heading"><div><strong>Programme seat targets</strong><small>Application volume may exceed seats; use this for planning, not as an application cutoff.</small></div><Button type="button" variant="outline" size="sm" disabled={capacities.length >= programmes.length} onClick={() => setCapacities((current) => [...current, { programmeId: '', seatCapacity: '50' }])}><Plus size={13} />Add programme</Button></div>
-          {capacities.map((capacity, index) => <div className="admissions-capacity-row" key={`capacity-${index}`}>
-            <label>Programme<select value={capacity.programmeId} onChange={(event) => setCapacities((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, programmeId: event.target.value } : item))} required>
-              <option value="">Select programme</option>{programmes.map((programme) => <option key={programme.id} value={programme.id} disabled={capacities.some((item, currentIndex) => currentIndex !== index && item.programmeId === programme.id)}>{programme.name} · {programme.code}</option>)}
-            </select></label>
-            <label>Planned seats<input type="number" min="1" max="100000" value={capacity.seatCapacity} onChange={(event) => setCapacities((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, seatCapacity: event.target.value } : item))} required /></label>
-            <Button type="button" variant="ghost" size="sm" disabled={capacities.length <= 1} aria-label={`Remove programme capacity ${index + 1}`} onClick={() => setCapacities((current) => current.filter((_, currentIndex) => currentIndex !== index))}><Trash2 size={14} /></Button>
-          </div>)}
-        </div>
-        <div className="admissions-intake-form-actions">{editingId && <Button type="button" variant="ghost" onClick={reset}>Cancel edit</Button>}<Button type="submit" disabled={programmes.length === 0 || loading}><Check size={14} />{editingId ? 'Save intake' : 'Create intake'}</Button></div>
-      </form>
-    </Card>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Intake capacity and demand</h2><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
+      <div className="table-card-head admissions-intake-card-head"><div><h2>Intake capacity and demand</h2><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
+        <Button type="button" size="sm" onClick={() => { reset(); setIntakeModalOpen(true) }}><Plus size={14} />Create intake</Button>
         {selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
         <Button type="button" variant="outline" size="sm" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
       </div></div>
-      <div className="live-form-grid academic-list-filters">
+      <div className="live-form-grid academic-list-filters admissions-intake-filters">
         <label className="live-field"><span>Search intake plans</span><input type="search" value={intakeQuery} onChange={(event) => { setIntakeQuery(event.target.value); setIntakePage(0) }} placeholder="Intake name or programme" /></label>
         <label className="live-field"><span>Status</span><select value={intakeStatusFilter} onChange={(event) => { setIntakeStatusFilter(event.target.value as typeof intakeStatusFilter); setIntakePage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
         {(intakeQuery || intakeStatusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }}><X size={13} />Clear filters</Button>}
@@ -1022,7 +1012,7 @@ export function AdmissionsIntakePlanningPage() {
           <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allIntakesSelected} onChange={(event) => setSelectedIntakeIds((current) => { const pageIds = visibleIntakes.map((intake) => intake.id); return event.target.checked ? [...new Set([...current, ...pageIds])] : current.filter((id) => !pageIds.includes(id)) })} aria-label="Select visible intake plans" /></th><SortableTableHeader label="Intake" sortKey="name" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Application window" sortKey="opensOn" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
           <tbody>{intakes.length === 0
             ? <TableEmptyRow colSpan={9} message="No intake plans yet."
-              description="Create an intake and assign programme seat targets above." />
+              description="Use Create intake to set an application window and programme seat targets." />
             : visibleIntakes.length === 0
               ? <TableEmptyRow colSpan={9} message="No intake plans match these filters." actionLabel="Clear filters" onAction={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }} />
             : visibleIntakes.flatMap((intake) => {
@@ -1046,6 +1036,30 @@ export function AdmissionsIntakePlanningPage() {
       </div>}
       {sortedIntakes.length > 0 && <TablePagination page={activeIntakePage} pageSize={intakePageSize} total={sortedIntakes.length} pageSizeOptions={[10, 25, 50]} onPageChange={setIntakePage} onPageSizeChange={(size) => { setIntakePageSize(size); setIntakePage(0) }} label="Intake plan pages" />}
     </Card>
+    <AnimatePresence>
+      {intakeModalOpen && <ModalShell className="admissions-intake-modal" title={editingId ? 'Edit intake plan' : 'Create intake plan'}
+        description="Set the application window and planned seats for each active programme."
+        icon={<CalendarDays size={20} />} onClose={closeIntakeModal}
+        footer={<><Button type="button" variant="ghost" onClick={closeIntakeModal}>Cancel</Button><Button type="submit" form="admissions-intake-form" disabled={programmes.length === 0 || loading || saving} loading={saving}><Check size={14} />{editingId ? 'Save intake' : 'Create intake'}</Button></>}>
+        {loading ? <div className="admissions-inline-loading" role="status" aria-label="Loading programme options"><Skeleton className="skeleton-form-line" /></div> : programmes.length === 0 && <EmptyNotice>Create active programmes in Academic Structure before setting up admissions capacity.</EmptyNotice>}
+        <form className="admissions-intake-form modal-form-grid" id="admissions-intake-form" onSubmit={(event) => void submit(event)}>
+          <label>Intake name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. August 2027" required maxLength={80} /></label>
+          <label>Applications open<input type="date" value={opensOn} onChange={(event) => setOpensOn(event.target.value)} required /></label>
+          <label>Applications close<input type="date" value={closesOn} onChange={(event) => setClosesOn(event.target.value)} min={opensOn || undefined} required /></label>
+          <label className="admissions-intake-active"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Intake active</label>
+          <div className="admissions-capacity-editor">
+            <div className="admissions-capacity-heading"><div><strong>Programme seat targets</strong><small>Plan seat numbers for each programme in this intake.</small></div><Button type="button" variant="outline" size="sm" disabled={capacities.length >= programmes.length} onClick={() => setCapacities((current) => [...current, { programmeId: '', seatCapacity: '50' }])}><Plus size={13} />Add programme</Button></div>
+            {capacities.map((capacity, index) => <div className="admissions-capacity-row" key={`capacity-${index}`}>
+              <label>Programme<select value={capacity.programmeId} onChange={(event) => setCapacities((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, programmeId: event.target.value } : item))} required>
+                <option value="">Select programme</option>{programmes.map((programme) => <option key={programme.id} value={programme.id} disabled={capacities.some((item, currentIndex) => currentIndex !== index && item.programmeId === programme.id)}>{programme.name} · {programme.code}</option>)}
+              </select></label>
+              <label>Planned seats<input type="number" min="1" max="100000" value={capacity.seatCapacity} onChange={(event) => setCapacities((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, seatCapacity: event.target.value } : item))} required /></label>
+              <Button type="button" variant="ghost" size="sm" disabled={capacities.length <= 1} aria-label={`Remove programme capacity ${index + 1}`} onClick={() => setCapacities((current) => current.filter((_, currentIndex) => currentIndex !== index))}><Trash2 size={14} /></Button>
+            </div>)}
+          </div>
+        </form>
+      </ModalShell>}
+    </AnimatePresence>
   </>
 }
 

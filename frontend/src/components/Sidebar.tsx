@@ -224,7 +224,6 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
         })}</nav>
       </>}
     </div>
-    {!collapsed && <div className="sidebar-status"><div className="sidebar-status-mark" aria-hidden="true">i</div><div><strong>Workspace navigation</strong><span>Data status is shown on each page</span></div></div>}
     <div className="sidebar-profile">
       <div className="profile-avatar">{currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'}</div>
       {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : <Skeleton className="sidebar-profile-name-skeleton" />}</strong><span>{role}</span></div>}

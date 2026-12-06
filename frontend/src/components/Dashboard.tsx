@@ -914,8 +914,7 @@ export function Dashboard() {
       </div>
       <div className="dashboard-filter-controls">
         <label>Institution
-          <input value={reportOptions ? `${reportOptions.institutionName} (${reportOptions.institutionCode})` : 'Current institution'} readOnly aria-describedby="dashboard-institution-scope" />
-          <small id="dashboard-institution-scope" className="dashboard-scope-note">Tenant scope is enforced by your account.</small>
+          <input value={reportOptions ? `${reportOptions.institutionName} (${reportOptions.institutionCode})` : 'Current institution'} readOnly />
         </label>
         <label htmlFor="dashboard-report-scope">Report scope
           <select id="dashboard-report-scope" value={reportScope} onChange={(event) => setReportScope(event.target.value as 'institution' | 'academic-period')}>

@@ -3,7 +3,6 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZap, Settings2, ShieldCheck, SlidersHorizontal, Sun, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
-import { institutionDefaults } from '../data'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton } from './ui'
 import { admissionsApi, type ApiAcademicPeriod, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
@@ -12,74 +11,41 @@ type SettingsWorkflow = (key: string, dirty: boolean) => void
 type SettingsDraft<T extends object> = {
   draft: T
   setDraft: Dispatch<SetStateAction<T>>
+  setSavedValue: Dispatch<SetStateAction<T>>
   isDirty: boolean
   saveState: SettingsSaveState
   saveError: string
-  save: (validate?: (value: T) => string | null, apply?: (value: T) => void) => Promise<boolean>
+  save: (persist: (value: T) => Promise<T>) => Promise<T>
   discard: () => void
 }
 
 const SettingsWorkflowContext = createContext<SettingsWorkflow | null>(null)
 
-function readSavedSettings<T extends object>(key: string, fallback: T): T {
-  try {
-    const saved = localStorage.getItem(`tims-settings-${key}`)
-    return { ...fallback, ...JSON.parse(saved ?? 'null') } as T
-  } catch {
-    return fallback
-  }
-}
-
-function readDraftSettings<T extends object>(key: string, savedValue: T): T {
-  try {
-    const draft = localStorage.getItem(`tims-settings-draft-${key}`)
-    return draft ? { ...savedValue, ...JSON.parse(draft) } as T : savedValue
-  } catch {
-    return savedValue
-  }
-}
-
 function useSettingsDraft<T extends object>(key: string, initialValue: T): SettingsDraft<T> {
   const reportDirty = useContext(SettingsWorkflowContext)
-  const [savedValue, setSavedValue] = useState(() => readSavedSettings(key, initialValue))
-  const [draft, setDraft] = useState(() => readDraftSettings(key, readSavedSettings(key, initialValue)))
+  const [savedValue, setSavedValue] = useState(initialValue)
+  const [draft, setDraft] = useState(initialValue)
   const [saveState, setSaveState] = useState<SettingsSaveState>('idle')
   const [saveError, setSaveError] = useState('')
   const isDirty = JSON.stringify(draft) !== JSON.stringify(savedValue)
 
   useEffect(() => {
     reportDirty?.(key, isDirty)
-    try {
-      if (isDirty) localStorage.setItem(`tims-settings-draft-${key}`, JSON.stringify(draft))
-      else localStorage.removeItem(`tims-settings-draft-${key}`)
-    } catch {
-      setSaveError('The draft could not be stored in this browser.')
-      setSaveState('error')
-    }
-  }, [draft, isDirty, key, reportDirty])
+  }, [isDirty, key, reportDirty])
 
-  const save = async (validate?: (value: T) => string | null, apply?: (value: T) => void) => {
-    const validationError = validate?.(draft)
-    if (validationError) {
-      setSaveError(validationError)
-      setSaveState('error')
-      return false
-    }
-
+  const save = async (persist: (value: T) => Promise<T>) => {
     setSaveState('saving')
     setSaveError('')
-    await new Promise((resolve) => window.setTimeout(resolve, 320))
     try {
-      localStorage.setItem(`tims-settings-${key}`, JSON.stringify(draft))
-      localStorage.removeItem(`tims-settings-draft-${key}`)
-      apply?.(draft)
-      setSavedValue(draft)
+      const saved = await persist(draft)
+      setDraft(saved)
+      setSavedValue(saved)
       setSaveState('saved')
-      return true
-    } catch {
-      setSaveError('Settings could not be saved in this browser. Check available storage and retry.')
+      return saved
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Settings could not be saved.')
       setSaveState('error')
-      return false
+      throw error
     }
   }
 
@@ -87,10 +53,9 @@ function useSettingsDraft<T extends object>(key: string, initialValue: T): Setti
     setDraft(savedValue)
     setSaveError('')
     setSaveState('idle')
-    try { localStorage.removeItem(`tims-settings-draft-${key}`) } catch { /* The in-memory draft is still restored. */ }
   }
 
-  return { draft, setDraft, isDirty, saveState, saveError, save, discard }
+  return { draft, setDraft, setSavedValue, isDirty, saveState, saveError, save, discard }
 }
 
 const settingsSections = [
@@ -127,7 +92,7 @@ export function SettingsPage() {
   }, [dirtySections.length])
 
   const guardNavigation = (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    if (dirtySections.length > 0 && !window.confirm('Unsaved settings drafts are stored in this browser. Leave this section?')) event.preventDefault()
+    if (dirtySections.length > 0 && !window.confirm('Unsaved settings changes will be discarded. Leave this section?')) event.preventDefault()
   }
 
   if (!can('settings.manage')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to institution settings.</p></Card>
@@ -161,23 +126,19 @@ export function SettingsPage() {
 
 function SettingsPanel({ eyebrow, title, description, scope = 'server', children }: {
   eyebrow: string; title: string; description: string
-  scope?: 'server' | 'hybrid' | 'readonly'; children: ReactNode
+  scope?: 'server' | 'readonly'; children: ReactNode
 }) {
-  const scopeLabel = scope === 'hybrid'
-    ? 'Server-persisted · Browser-local draft/override'
-    : scope === 'readonly'
-      ? 'Deployment-managed (read-only)'
-      : 'Server-persisted'
+  const scopeLabel = scope === 'readonly' ? 'Deployment-managed (read-only)' : 'Server-persisted'
   return <Card className="settings-card">
     <div className="settings-card-heading">
       <div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2><p>{description}</p></div>
-      <Badge tone={scope === 'server' ? 'success' : scope === 'hybrid' ? 'info' : 'neutral'}>{scopeLabel}</Badge>
+      <Badge tone={scope === 'server' ? 'success' : 'neutral'}>{scopeLabel}</Badge>
     </div>
     {children}
   </Card>
 }
 
-function SettingsActions({ isDirty, saveState, saveError, onSave, onDiscard, saveLabel = 'Save preview changes', savedMessage = 'Saved to this browser only. These values do not change TIMS operational settings.' }: {
+function SettingsActions({ isDirty, saveState, saveError, onSave, onDiscard, saveLabel = 'Save changes', savedMessage = 'Saved to TIMS.' }: {
   isDirty: boolean
   saveState: SettingsSaveState
   saveError: string
@@ -194,55 +155,59 @@ function SettingsActions({ isDirty, saveState, saveError, onSave, onDiscard, sav
 }
 
 function InstitutionIdentitySettings() {
-  const { draft, setDraft, isDirty, saveState, saveError, save, discard } = useSettingsDraft('identity', {
-    name: institutionDefaults.name,
-    shortName: institutionDefaults.shortName,
-    location: institutionDefaults.location,
-    email: institutionDefaults.email,
-    phone: institutionDefaults.phone,
-    address: institutionDefaults.address,
-    timezone: 'Africa/Kampala',
-    locale: 'en-UG',
-    currency: 'UGX',
-    campuses: [
-      { id: 'main', code: 'MAIN', name: 'Main campus', location: 'Kampala', active: true },
-      { id: 'east', code: 'EAST', name: 'East campus', location: 'Jinja', active: true },
-    ],
+  const { draft, setDraft, setSavedValue, isDirty, saveState, saveError, save, discard } = useSettingsDraft('identity', {
+    name: '',
+    shortName: '',
+    location: '',
+    email: '',
+    phone: '',
+    address: '',
+    timezone: '',
+    locale: '',
+    currency: '',
+    campuses: [] as Array<{ id: string; code: string; name: string; location: string; active: boolean }>,
   })
   const [institutionId, setInstitutionId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
   useEffect(() => {
     let active = true
     void Promise.all([admissionsApi.currentInstitution(), admissionsApi.campuses()])
       .then(([institution, campusRows]) => {
         if (!active) return
-        setInstitutionId(institution.id)
-        setDraft((current) => ({
-          ...current,
+        const serverValue = {
           name: institution.name,
           shortName: institution.shortName ?? institution.code,
-          location: institution.location ?? current.location,
-          email: institution.email ?? current.email,
-          phone: institution.phone ?? current.phone,
-          address: institution.address ?? current.address,
+          location: institution.location ?? '',
+          email: institution.email ?? '',
+          phone: institution.phone ?? '',
+          address: institution.address ?? '',
           timezone: institution.timezone,
-          locale: institution.locale ?? current.locale,
+          locale: institution.locale ?? '',
           currency: institution.currency,
-          campuses: campusRows.map((campus) => {
-            const existing = current.campuses.find((row) =>
-              row.id === campus.id || row.code.trim().toUpperCase() === campus.code.trim().toUpperCase())
-            return {
-              id: campus.id,
-              code: campus.code,
-              name: campus.name,
-              location: campus.location?.trim() || existing?.location || '',
-              active: campus.active,
-            }
-          }),
-        }))
+          campuses: campusRows.map((campus) => ({
+            id: campus.id,
+            code: campus.code,
+            name: campus.name,
+            location: campus.location ?? '',
+            active: campus.active,
+          })),
+        }
+        setInstitutionId(institution.id)
+        setDraft(serverValue)
+        setSavedValue(serverValue)
+        setLoadError('')
       })
-      .catch((error) => toast.error(error instanceof Error ? error.message : 'Institution settings could not be loaded.'))
+      .catch((error: unknown) => {
+        if (!active) return
+        const message = error instanceof Error ? error.message : 'Institution settings could not be loaded.'
+        setLoadError(message)
+        toast.error(message)
+      })
+      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [setDraft])
+  }, [refreshKey, setDraft, setSavedValue])
 
   const update = (key: 'name' | 'shortName' | 'location' | 'email' | 'phone' | 'address' | 'timezone' | 'locale' | 'currency', value: string) => setDraft((current) => ({ ...current, [key]: value }))
   const updateCampus = (id: string, key: 'code' | 'name' | 'location' | 'active', value: string | boolean) => setDraft((current) => ({
@@ -272,39 +237,65 @@ function InstitutionIdentitySettings() {
       return
     }
     try {
-      await admissionsApi.updateInstitution(institutionId, {
-        name: draft.name.trim(),
-        shortName: draft.shortName.trim(),
-        location: draft.location.trim(),
-        email: draft.email.trim(),
-        phone: draft.phone.trim(),
-        address: draft.address.trim(),
-        locale: draft.locale,
-        timezone: draft.timezone,
-        currency: draft.currency,
+      await save(async (value) => {
+        const institution = await admissionsApi.updateInstitution(institutionId, {
+          name: value.name.trim(),
+          shortName: value.shortName.trim(),
+          location: value.location.trim(),
+          email: value.email.trim(),
+          phone: value.phone.trim(),
+          address: value.address.trim(),
+          locale: value.locale,
+          timezone: value.timezone,
+          currency: value.currency,
+        })
+        const campuses: typeof value.campuses = []
+        for (const campus of value.campuses) {
+          const payload = {
+            code: campus.code.trim().toUpperCase(),
+            name: campus.name.trim(),
+            location: campus.location.trim(),
+            active: campus.active,
+          }
+          let savedCampus: ApiCampus
+          if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(campus.id)) {
+            savedCampus = await admissionsApi.updateCampus(campus.id, payload)
+          } else {
+            savedCampus = await admissionsApi.createCampus(payload)
+          }
+          campuses.push({
+            id: savedCampus.id,
+            code: savedCampus.code,
+            name: savedCampus.name,
+            location: savedCampus.location ?? '',
+            active: savedCampus.active,
+          })
+        }
+        return {
+          ...value,
+          name: institution.name,
+          shortName: institution.shortName ?? institution.code,
+          location: institution.location ?? '',
+          email: institution.email ?? '',
+          phone: institution.phone ?? '',
+          address: institution.address ?? '',
+          timezone: institution.timezone,
+          locale: institution.locale ?? '',
+          currency: institution.currency,
+          campuses,
+        }
       })
-      for (const campus of draft.campuses) {
-        const payload = {
-          code: campus.code.trim().toUpperCase(),
-          name: campus.name.trim(),
-          location: campus.location.trim(),
-          active: campus.active,
-        }
-        if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(campus.id)) {
-          await admissionsApi.updateCampus(campus.id, payload)
-        } else {
-          await admissionsApi.createCampus(payload)
-        }
-      }
-      await save()
       toast.success('Institution settings and campuses saved.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Institution settings could not be saved.')
     }
   })()
 
-  return <SettingsPanel eyebrow="Institution profile" title="Institution identity" scope="hybrid" description="Maintain the identity and contact details stored by the institution API. Unsaved edits are autosaved as a browser-local draft until you click Save.">
-    <div className="identity-block"><div className="identity-logo">{draft.shortName.slice(0, 1)}</div><div><strong>{draft.name}</strong><span>{institutionDefaults.type} · {draft.location}</span><small>{draft.address}</small></div></div>
+  return <SettingsPanel eyebrow="Institution profile" title="Institution identity" description="Maintain institution identity and contact details from the institution database. Unsaved changes remain in memory until saved.">
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> : loadError ? <div className="settings-form-message settings-form-error" role="alert">
+      <p>{loadError}</p><Button type="button" variant="outline" onClick={() => { setLoadError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading institution details</Button>
+    </div> : <>
+    <div className="identity-block"><div className="identity-logo">{draft.shortName.slice(0, 1)}</div><div><strong>{draft.name}</strong><span>{draft.location}</span><small>{draft.address}</small></div></div>
     <div className="identity-fields">
       <label>Institution name<input value={draft.name} onChange={(event) => update('name', event.target.value)} /></label>
       <label>Short name<input value={draft.shortName} onChange={(event) => update('shortName', event.target.value)} /></label>
@@ -320,13 +311,12 @@ function InstitutionIdentitySettings() {
       <div className="settings-campus-list">{draft.campuses.map((campus) => <div className="settings-campus-row" key={campus.id}><label>Campus code<input value={campus.code} onChange={(event) => updateCampus(campus.id, 'code', event.target.value)} maxLength={24} /></label><label>Campus name<input value={campus.name} onChange={(event) => updateCampus(campus.id, 'name', event.target.value)} /></label><label>Location<input value={campus.location} onChange={(event) => updateCampus(campus.id, 'location', event.target.value)} /></label><label className="settings-inline-toggle"><input type="checkbox" checked={campus.active} onChange={(event) => updateCampus(campus.id, 'active', event.target.checked)} /> Active</label></div>)}</div>
     </div>
     <div className="settings-info-grid">
-      <div><span>Institution type</span><strong>{institutionDefaults.type}</strong></div>
       <div><span>Campuses</span><strong>{draft.campuses.length}</strong></div>
-      <div><span>Accreditation status</span><strong>{institutionDefaults.accreditation}</strong></div>
     </div>
     <div className="settings-footnote"><CircleHelp size={15} /><span>Disconnected action: institution logo upload is not connected to the institution API, so no browser-only upload is offered here.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={saveIdentity} onDiscard={discard}
       saveLabel="Save institution details" savedMessage="Institution details and campus records saved to TIMS." />
+    </>}
   </SettingsPanel>
 }
 
@@ -334,6 +324,7 @@ function AppearanceSettings() {
   const { colors, setColors, mode, setMode } = useAppContext()
   const [draft, setDraft] = useState<{ colors: ThemeColors; mode: ThemeMode }>({ colors, mode })
   const [savedValue, setSavedValue] = useState(draft)
+  const [personalMode, setPersonalMode] = useState<ThemeMode | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -342,18 +333,19 @@ function AppearanceSettings() {
   const isDirty = JSON.stringify(draft) !== JSON.stringify(savedValue)
   useEffect(() => {
     let active = true
-    void admissionsApi.institutionAppearance().then((appearance) => {
+    void Promise.all([admissionsApi.institutionAppearance(), admissionsApi.accountPreferences()]).then(([appearance, preferences]) => {
       if (!active) return
       const value = { colors: appearanceColors(appearance), mode: appearance.mode }
       setDraft(value)
       setSavedValue(value)
+      setPersonalMode(preferences.themeMode)
       setColors(value.colors)
-      const personalMode = localStorage.getItem('tims-mode-user-override')
-      setMode(personalMode === 'light' || personalMode === 'dark' ? personalMode : value.mode)
+      setMode(preferences.themeMode ?? value.mode)
       setLoadError(false)
     }).catch((failure: unknown) => {
       if (active) {
-        setError(failure instanceof Error ? failure.message : 'Institution appearance could not be loaded.')
+        const message = failure instanceof Error ? failure.message : 'Appearance settings could not be loaded.'
+        setError(message)
         setLoadError(true)
       }
     }).finally(() => {
@@ -376,15 +368,10 @@ function AppearanceSettings() {
         mode: draft.mode,
       })
       const saved = { colors: appearanceColors(appearance), mode: appearance.mode }
-      try {
-        localStorage.removeItem('tims-mode-user-override')
-      } catch {
-        toast.error('Institution appearance was saved, but the personal theme override could not be cleared.')
-      }
       setSavedValue(saved)
       setDraft(saved)
       setColors(saved.colors)
-      setMode(saved.mode)
+      setMode(personalMode ?? saved.mode)
       toast.success('Institution appearance saved.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Institution appearance could not be saved.')
@@ -395,26 +382,32 @@ function AppearanceSettings() {
   }
   const discard = () => { setDraft(savedValue); setError('') }
 
-  const hasLocalModeOverride = (() => {
-    try { return Boolean(localStorage.getItem('tims-mode-user-override')) } catch { return false }
-  })()
-  const clearLocalModeOverride = () => {
-    try { localStorage.removeItem('tims-mode-user-override') } catch { /* ignore */ }
-    setMode(savedValue.mode)
-    toast.success('Browser-local mode override cleared; using server default.')
+  const clearPersonalModeOverride = async () => {
+    setError('')
+    try {
+      const preferences = await admissionsApi.updateAccountPreferences({ themeMode: null })
+      setPersonalMode(preferences.themeMode)
+      setMode(preferences.themeMode ?? savedValue.mode)
+      toast.success('Personal theme preference cleared; using the institution default.')
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Personal theme preference could not be cleared.'
+      setError(message)
+      toast.error(message)
+    }
   }
 
-  return <SettingsPanel eyebrow="Interface system" title="Theme & appearance" scope="hybrid" description="Institution color tokens and default mode are server-persisted. Your personal light/dark toggle is saved locally in this browser.">
-    <div className="settings-theme-preview" aria-label="Current theme preview"><span className="theme-preview-primary" style={{ background: draft.colors.primary }} /><span className="theme-preview-secondary" style={{ background: draft.colors.secondary }} /><div><strong>Workspace preview (unsaved preview until saved)</strong><small>Buttons, links, status accents, and KPI tones follow these tokens.</small></div>{hasLocalModeOverride && <Button type="button" size="sm" variant="ghost" onClick={clearLocalModeOverride}>Clear browser mode override</Button>}</div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Color tokens</h3><p>Customize semantic colors without changing component code.</p></div><Badge tone="info">Admin only</Badge></div>
-      {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> : <div className="color-grid">{(Object.keys(draft.colors) as Array<keyof ThemeColors>).map((key) => <label className="color-field" key={key}><span><i className="color-swatch" style={{ background: draft.colors[key] }} />{key[0].toUpperCase() + key.slice(1)}</span><div className="color-input-wrap"><input type="color" value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} color`} /><input value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} hex value`} /></div></label>)}</div>}
-    </div>
-    <div className="settings-section"><div className="settings-section-heading"><div><h3>Interface mode</h3><p>Choose the default viewing mode for your workspace.</p></div></div>
-      <div className="mode-options"><button type="button" className={`mode-option ${draft.mode === 'light' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'light' }))}><Sun size={18} /><span><strong>Light mode</strong><small>Bright and print-friendly</small></span>{draft.mode === 'light' && <span className="mode-selected" />}</button><button type="button" className={`mode-option ${draft.mode === 'dark' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'dark' }))}><Moon size={18} /><span><strong>Dark mode</strong><small>Reduced glare for late sessions</small></span>{draft.mode === 'dark' && <span className="mode-selected" />}</button></div>
-    </div>
+  return <SettingsPanel eyebrow="Interface system" title="Theme & appearance" description="Institution color tokens and default mode are saved to the database. Your personal light/dark preference is saved to your account.">
+    <div className="settings-theme-preview" aria-label="Current theme preview"><span className="theme-preview-primary" style={{ background: draft.colors.primary }} /><span className="theme-preview-secondary" style={{ background: draft.colors.secondary }} /><div><strong>Workspace preview (unsaved preview until saved)</strong><small>Buttons, links, status accents, and KPI tones follow these tokens.</small></div>{personalMode !== null && <Button type="button" size="sm" variant="ghost" onClick={() => void clearPersonalModeOverride()} disabled={loading || saving}>Reset personal theme</Button>}</div>
+    {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /><Skeleton className="skeleton-form-line" /></div> : loadError ? <div className="settings-actions"><Button type="button" variant="outline" onClick={() => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading appearance</Button></div> : <>
+      <div className="settings-section"><div className="settings-section-heading"><div><h3>Color tokens</h3><p>Customize semantic colors without changing component code.</p></div><Badge tone="info">Admin only</Badge></div>
+        <div className="color-grid">{(Object.keys(draft.colors) as Array<keyof ThemeColors>).map((key) => <label className="color-field" key={key}><span><i className="color-swatch" style={{ background: draft.colors[key] }} />{key[0].toUpperCase() + key.slice(1)}</span><div className="color-input-wrap"><input type="color" value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} color`} /><input value={draft.colors[key]} onChange={(event) => updateColor(key, event.target.value)} aria-label={`${key} hex value`} /></div></label>)}</div>
+      </div>
+      <div className="settings-section"><div className="settings-section-heading"><div><h3>Institution default mode</h3><p>Choose the default viewing mode for accounts without a personal preference.</p></div></div>
+        <div className="mode-options"><button type="button" className={`mode-option ${draft.mode === 'light' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'light' }))}><Sun size={18} /><span><strong>Light mode</strong><small>Bright and print-friendly</small></span>{draft.mode === 'light' && <span className="mode-selected" />}</button><button type="button" className={`mode-option ${draft.mode === 'dark' ? 'selected' : ''}`} onClick={() => setDraft((current) => ({ ...current, mode: 'dark' }))}><Moon size={18} /><span><strong>Dark mode</strong><small>Reduced glare for late sessions</small></span>{draft.mode === 'dark' && <span className="mode-selected" />}</button></div>
+      </div>
+    </>}
     {error && <div className="settings-form-message settings-form-error" role="alert">{error}</div>}
-    {loadError && <div className="settings-actions"><Button type="button" variant="outline" onClick={() => { setError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading appearance</Button></div>}
-    <div className="settings-actions"><Button variant="ghost" onClick={discard} disabled={!isDirty || saving}>Discard changes</Button><Button variant="outline" onClick={() => setDraft({ colors: defaultColors, mode: 'light' })} disabled={loading || saving}>Reset to default</Button><Button onClick={() => void saveAppearance()} loading={saving} disabled={loading || saving || !isDirty}>{saving ? 'Saving' : 'Save appearance'}</Button></div>
+    <div className="settings-actions"><Button variant="ghost" onClick={discard} disabled={!isDirty || saving || loading || loadError}>Discard changes</Button><Button variant="outline" onClick={() => setDraft({ colors: defaultColors, mode: 'light' })} disabled={loading || saving || loadError}>Reset to default</Button><Button onClick={() => void saveAppearance()} loading={saving} disabled={loading || loadError || saving || !isDirty}>{saving ? 'Saving' : 'Save appearance'}</Button></div>
   </SettingsPanel>
 }
 

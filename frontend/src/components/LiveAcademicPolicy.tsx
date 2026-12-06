@@ -110,7 +110,9 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
   return <>
-    <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Add campus</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Add campus</Button>
+    </div>
     {createOpen && <ModalShell title="Add campus" description="Create an institution campus for academic and student operations." icon={<Building2 size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-campus-form" loading={busy}>Create campus</Button></>}>
       <form id="create-campus-form" onSubmit={submit}><div className="live-form-grid">
         <label className="live-field"><span>Campus code</span><input name="code" required maxLength={24} /></label>
@@ -191,7 +193,9 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
   const activePage = Math.min(page, Math.max(0, Math.ceil(filteredCurricula.length / pageSize) - 1))
   const visibleCurricula = filteredCurricula.slice(activePage * pageSize, (activePage + 1) * pageSize)
   return <>
-    <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create curriculum</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create curriculum</Button>
+    </div>
     {createOpen && <ModalShell title="Create curriculum draft" description="Define a curriculum version, select its programme and course units, and save it as a draft." icon={<ListTree size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-curriculum-form" loading={busy}>Create draft</Button></>}>
       <form id="create-curriculum-form" onSubmit={submit}><div className="live-form-grid">
       <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
@@ -270,7 +274,9 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
   const activePage = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(activePage * pageSize, (activePage + 1) * pageSize)
   return <>
-    <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>
+    <div className="academic-submodule-actions">
+      <Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>
+    </div>
     {createOpen && <ModalShell title="Create grading scale" description="Define a grading scale and the score bands used by result calculations." icon={<ShieldCheck size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-grading-scale-form" loading={busy}>Create scale</Button></>}>
       <form id="create-grading-scale-form" onSubmit={submit}><div className="live-form-grid">
       <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
