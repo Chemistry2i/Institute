@@ -3,6 +3,7 @@ package com.server.TIMS.finance.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.server.TIMS.admissions.application.AdmissionsService;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.finance.domain.PaymentProviderEvent;
 import com.server.TIMS.finance.repository.PaymentProviderEventRepository;
 import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
@@ -34,12 +35,22 @@ class PaymentProviderWebhookServiceTest {
         PaymentProviderEventRepository events = mock(PaymentProviderEventRepository.class);
         when(events.findByInstitutionIdAndProviderAndProviderEventId(
             institutionId, "provider", "event-1")).thenReturn(Optional.empty());
+        UUID persistedEventId = UUID.randomUUID();
+        PaymentProviderEvent persistedEvent = new PaymentProviderEvent(
+            "provider", "event-1", "payload-hash", PaymentProviderEventStatus.RECEIVED, "app-fee-1");
+        persistedEvent.assignInstitutionId(institutionId);
+        when(events.findByIdAndInstitutionId(persistedEventId, institutionId))
+            .thenReturn(Optional.of(persistedEvent));
         PaymentProviderConfiguration configuration = new PaymentProviderConfiguration();
         configuration.setDefaultSecret("test-webhook-secret");
         AdmissionsService admissions = mock(AdmissionsService.class);
         FinanceService finance = mock(FinanceService.class);
+        PaymentProviderWebhookEventStateService eventState = mock(PaymentProviderWebhookEventStateService.class);
+        when(eventState.recordReceived(eq("provider"), eq("event-1"), anyString(), eq("app-fee-1")))
+            .thenReturn(persistedEventId);
         PaymentProviderWebhookService service = new PaymentProviderWebhookService(
-            events, configuration, finance, admissions, new ObjectMapper(), mock(AuditService.class));
+            events, configuration, new ObjectMapper(), eventState,
+            new PaymentProviderWebhookProcessor(events, finance, admissions, mock(AuditService.class)));
 
         byte[] body = ("""
             {"eventId":"event-1","paymentReference":"app-fee-1","applicationId":"%s",
@@ -63,12 +74,22 @@ class PaymentProviderWebhookServiceTest {
         PaymentProviderEventRepository events = mock(PaymentProviderEventRepository.class);
         when(events.findByInstitutionIdAndProviderAndProviderEventId(
             institutionId, "provider", "event-2")).thenReturn(Optional.empty());
+        UUID persistedEventId = UUID.randomUUID();
+        PaymentProviderEvent persistedEvent = new PaymentProviderEvent(
+            "provider", "event-2", "payload-hash", PaymentProviderEventStatus.RECEIVED, "app-fee-2");
+        persistedEvent.assignInstitutionId(institutionId);
+        when(events.findByIdAndInstitutionId(persistedEventId, institutionId))
+            .thenReturn(Optional.of(persistedEvent));
         PaymentProviderConfiguration configuration = new PaymentProviderConfiguration();
         configuration.setDefaultSecret("test-webhook-secret");
         AdmissionsService admissions = mock(AdmissionsService.class);
+        PaymentProviderWebhookEventStateService eventState = mock(PaymentProviderWebhookEventStateService.class);
+        when(eventState.recordReceived(eq("provider"), eq("event-2"), anyString(), eq("app-fee-2")))
+            .thenReturn(persistedEventId);
         PaymentProviderWebhookService service = new PaymentProviderWebhookService(
-            events, configuration, mock(FinanceService.class), admissions, new ObjectMapper(),
-            mock(AuditService.class));
+            events, configuration, new ObjectMapper(), eventState,
+            new PaymentProviderWebhookProcessor(events, mock(FinanceService.class), admissions,
+                mock(AuditService.class)));
 
         byte[] body = ("""
             {"eventId":"event-2","paymentReference":"app-fee-2","applicationId":"%s",
