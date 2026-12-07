@@ -1532,6 +1532,10 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
           ? <div className="admissions-inline-loading" role="status" aria-label="Loading programme options"><Skeleton className="skeleton-form-line" /></div>
           : <EmptyNotice>No active programmes are available. Please contact admissions before applying.</EmptyNotice>)}
         {programmes.length > 0 && availableProgrammes.length === 0 && !catalogLoading && <EmptyNotice>The selected intake has no programme capacity configured yet.</EmptyNotice>}
+        <div className="application-programme-toolbar application-field-wide">
+          {draft.programmeChoices.length < 6 && <Button type="button" variant="outline" size="sm" onClick={addProgrammeChoice} disabled={availableProgrammes.length <= draft.programmeChoices.filter(Boolean).length}><Plus size={13} />Add programme choice ({draft.programmeChoices.length}/6)</Button>}
+          <ApplicationField label="Intake" icon={CalendarDays}><select value={draft.intake} onChange={(event) => changeIntake(event.target.value)} required disabled={intakes.length === 0 || catalogLoading}><option value="">Select an open intake</option>{intakes.map((intake) => <option key={intake.id} value={intake.name}>{intake.name}</option>)}</select></ApplicationField>
+        </div>
         {draft.programmeChoices.map((choice, index) => <div className="application-choice-row application-field-wide" key={`choice-${index}`}>
           <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional={index > 0}>
             <select value={choice} onChange={(event) => updateProgrammeChoice(index, event.target.value)} required={index === 0} disabled={availableProgrammes.length === 0}>
@@ -1543,8 +1547,6 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
           </ApplicationField>
           {draft.programmeChoices.length > 1 && <button type="button" className="application-remove-result" aria-label={`Remove programme choice ${index + 1}`} onClick={() => removeProgrammeChoice(index)}><Trash2 size={14} /></button>}
         </div>)}
-        {draft.programmeChoices.length < 6 && <Button type="button" variant="outline" size="sm" onClick={addProgrammeChoice} disabled={availableProgrammes.length <= draft.programmeChoices.filter(Boolean).length}><Plus size={13} />Add programme choice ({draft.programmeChoices.length}/6)</Button>}
-        <ApplicationField label="Intake" icon={CalendarDays}><select value={draft.intake} onChange={(event) => changeIntake(event.target.value)} required disabled={intakes.length === 0 || catalogLoading}><option value="">Select an open intake</option>{intakes.map((intake) => <option key={intake.id} value={intake.name}>{intake.name}</option>)}</select></ApplicationField>
         {intakes.length === 0 && !catalogLoading && <EmptyNotice>There are no open intakes at this time.</EmptyNotice>}
         <ApplicationField label="Study mode" icon={Clock3}><select value={draft.studyMode} onChange={(event) => update('studyMode', event.target.value)} required><option>Day</option><option>Evening</option><option>Weekend</option><option>Distance</option></select></ApplicationField>
       </section>}
