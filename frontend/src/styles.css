@@ -392,6 +392,15 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
   .live-academic-page .live-data-table, .live-finance-page .live-data-table { min-width: 0; }
   .official-document-preview { min-height: 0; border: 0; box-shadow: none; }
   .document-issued-table { display: none; }
+  .online-application-card { padding: 0; border: 0; box-shadow: none; }
+  .online-application-wrap .student-profile-tabs, .application-stepper, .application-step-actions, .online-demo-disclaimer { display: none !important; }
+  .application-review-grid { display: block; }
+  .application-review-grid > section { margin-bottom: 12px; break-inside: avoid; }
+  .application-review-record { break-inside: avoid; }
+  .application-results-table-wrap { overflow: visible !important; }
+  .application-results-table { width: 100% !important; min-width: 0 !important; table-layout: fixed; }
+  .application-results-table th, .application-results-table td { padding: 5px; font-size: 8pt; overflow-wrap: anywhere; }
+  .application-results-table tr { break-inside: avoid; }
 }
 .mini-avatar { width: 25px; height: 25px; font-size: 8px; }
 .content-wrap { padding: 34px 42px 50px; max-width: 1640px; margin: 0 auto; }
@@ -823,6 +832,8 @@ button.settings-role-row { cursor: pointer; }
 .application-results-table th, .application-results-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); color: var(--ink); font-size: 8px; text-align: left; }
 .application-results-table th { background: var(--surface-muted); color: var(--muted); font-weight: 600; }
 .application-results-table tr:last-child td { border-bottom: 0; }
+.application-review-record { display: grid; gap: 5px; margin-top: 10px; }
+.application-review-record > strong { color: var(--ink); font-size: 8px; }
 .application-details-document-list { display: grid; gap: 7px; }
 .application-details-document { display: flex; align-items: center; gap: 9px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
 .application-details-document-icon { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); color: var(--primary); }

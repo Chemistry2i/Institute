@@ -65,7 +65,7 @@ type Application = {
   educationRecords?: ApiEducationRecord[]
   secondChoice?: string
   studyMode?: string
-  programmeChoices?: Array<{ id: string; programmeId: string; name: string; code: string; priority: number }>
+  programmeChoices?: Array<{ id: string; programmeId: string; name: string; code: string; faculty?: string; durationYears?: number; priority: number }>
   offeredProgrammeChoiceId?: string | null
   offerExpiresOn?: string | null
   createdAt?: string
@@ -147,7 +147,7 @@ function applicationFromApi(application: ApiApplication): Application {
     phone: application.phone,
     programme: choices[0]?.name ?? '',
     secondChoice: choices[1]?.name ?? '',
-    programmeChoices: choices.map((choice) => ({ id: choice.id, programmeId: choice.programmeId, name: choice.name, code: choice.code, priority: choice.priority })),
+    programmeChoices: choices.map((choice) => ({ id: choice.id, programmeId: choice.programmeId, name: choice.name, code: choice.code, faculty: choice.faculty, durationYears: choice.durationYears, priority: choice.priority })),
     intake: application.intake,
     stage: stageFromApi[application.stage] ?? 'Submitted',
     documents: application.documents.map((document) => ({
@@ -270,6 +270,58 @@ function generateApplicationFormPdf(
     }
   }
 
+  const drawTable = (headers: string[], rows: string[][], widths: number[]) => {
+    const rowPadding = 2
+    const lineHeight = 3.8
+    const headerHeight = 8
+    const tableWidths = widths.map((width) => contentWidth * width)
+    const drawHeader = () => {
+      doc.setFillColor(23, 74, 132)
+      doc.setDrawColor(203, 213, 225)
+      doc.rect(marginX, y, contentWidth, headerHeight, 'FD')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(6.5)
+      doc.setTextColor(255, 255, 255)
+      let x = marginX
+      headers.forEach((header, index) => {
+        const lines = doc.splitTextToSize(header, tableWidths[index] - rowPadding * 2) as string[]
+        doc.text(lines, x + rowPadding, y + 3.2)
+        x += tableWidths[index]
+      })
+      y += headerHeight
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.5)
+      doc.setTextColor(30, 41, 59)
+    }
+
+    ensureSpace(headerHeight + 8)
+    drawHeader()
+    rows.forEach((row, rowIndex) => {
+      const wrapped = row.map((value, index) =>
+        doc.splitTextToSize(value?.trim() || '—', tableWidths[index] - rowPadding * 2) as string[])
+      const rowHeight = Math.max(7, Math.max(...wrapped.map((lines) => lines.length)) * lineHeight + rowPadding * 2)
+      if (y + rowHeight > pageHeight - 20) {
+        doc.addPage()
+        y = 18
+        drawHeader()
+      }
+      if (rowIndex % 2 === 1) {
+        doc.setFillColor(246, 249, 252)
+        doc.rect(marginX, y, contentWidth, rowHeight, 'F')
+      }
+      doc.setDrawColor(203, 213, 225)
+      doc.rect(marginX, y, contentWidth, rowHeight)
+      let x = marginX
+      wrapped.forEach((lines, index) => {
+        doc.text(lines, x + rowPadding, y + rowPadding + 2.8)
+        x += tableWidths[index]
+        if (index < wrapped.length - 1) doc.line(x, y, x, y + rowHeight)
+      })
+      y += rowHeight
+    })
+    y += 3
+  }
+
   // Header
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
@@ -318,14 +370,25 @@ function generateApplicationFormPdf(
   drawField('District / Location', [application.district, application.location || application.address].filter(Boolean).join(' · '))
 
   drawSectionTitle('2. Programme Choices & Intake')
-  drawField('Intake', application.intake)
-  drawField('Study Mode', application.studyMode || '')
   if (application.programmeChoices && application.programmeChoices.length > 0) {
-    for (const choice of application.programmeChoices) {
-      drawField(`Choice ${choice.priority}`, `${choice.name} (${choice.code})`)
-    }
+    drawTable(
+      ['Priority', 'Programme', 'Code', 'Faculty', 'Duration', 'Intake', 'Mode'],
+      application.programmeChoices.map((choice) => [
+        String(choice.priority), choice.name, choice.code, choice.faculty || 'Not provided',
+        choice.durationYears ? `${choice.durationYears} ${choice.durationYears === 1 ? 'year' : 'years'}` : 'Not provided',
+        application.intake, application.studyMode || 'Not provided',
+      ]),
+      [0.08, 0.25, 0.11, 0.19, 0.12, 0.13, 0.12],
+    )
   } else {
-    drawField('Programme', application.programme)
+    drawTable(
+      ['Priority', 'Programme', 'Code', 'Faculty', 'Duration', 'Intake', 'Mode'],
+      [[
+        '1', application.programme || 'Not provided', '—', 'Not provided', 'Not provided',
+        application.intake, application.studyMode || 'Not provided',
+      ]],
+      [0.08, 0.25, 0.11, 0.19, 0.12, 0.13, 0.12],
+    )
   }
   if (application.offeredProgrammeChoiceId) {
     const offered = application.programmeChoices?.find((c) => c.id === application.offeredProgrammeChoiceId)
@@ -344,25 +407,48 @@ function generateApplicationFormPdf(
 
   drawSectionTitle('4. Previous Education & Academic Results')
   if (application.educationRecords && application.educationRecords.length > 0) {
-    for (const record of application.educationRecords) {
-      drawField(`${record.level} School`, record.schoolName)
-      drawField(`${record.level} Examination`, `${record.level} · ${record.completionYear}`)
-      drawField(`${record.level} UNEB Index Number`, `${record.centreNumber}/${record.candidateNumber}`)
-      for (const result of record.academicResults) {
-        drawField(`${record.level} Subject (${result.subject})`, `Grade: ${result.grade}`)
-      }
-    }
+    drawTable(
+      ['Level', 'School', 'Year', 'UNEB index', 'Subject', 'Grade', 'Exam body'],
+      application.educationRecords.flatMap((record) => record.academicResults.length
+        ? record.academicResults.map((result) => [
+          record.level, record.schoolName, String(record.completionYear),
+          `${record.centreNumber}/${record.candidateNumber}`, result.subject, result.grade,
+          result.examinationBody || 'Not provided',
+        ])
+        : [[record.level, record.schoolName, String(record.completionYear),
+          `${record.centreNumber}/${record.candidateNumber}`, 'No subjects recorded', '—', '—']]),
+      [0.08, 0.2, 0.08, 0.15, 0.21, 0.08, 0.2],
+    )
   } else if (application.previousEducation && application.previousEducation.length > 0) {
-    for (const edu of application.previousEducation) {
-      drawField('Previous Institution', `${edu.institution || 'Not provided'} · ${edu.qualification || 'Qualification'} (${edu.completionYear || '—'})`)
-    }
     if (application.academicResults && application.academicResults.length > 0) {
-      for (const res of application.academicResults) {
-        drawField(`Subject (${res.subject})`, `Grade: ${res.grade}${res.examinationBody ? ` · ${res.examinationBody}` : ''}`)
-      }
+      drawTable(
+        ['Level', 'School', 'Year', 'UNEB index', 'Subject', 'Grade', 'Exam body'],
+        application.academicResults.map((result) => {
+          const education = application.previousEducation?.find((item) => item.qualification === result.level)
+            ?? application.previousEducation?.[0]
+          return [
+            result.level || education?.qualification || '—', education?.institution || 'Not provided',
+            education?.completionYear || '—', '—', result.subject, result.grade, result.examinationBody || 'Not provided',
+          ]
+        }),
+        [0.08, 0.2, 0.08, 0.15, 0.21, 0.08, 0.2],
+      )
+    } else {
+      drawTable(
+        ['Qualification', 'Institution', 'Completion year'],
+        application.previousEducation.map((education) => [
+          education.qualification || 'Not provided', education.institution || 'Not provided',
+          education.completionYear || '—',
+        ]),
+        [0.28, 0.52, 0.2],
+      )
     }
   } else {
-    drawField('Previous Education', 'None recorded')
+    drawTable(
+      ['Level', 'School', 'Year', 'UNEB index', 'Subject', 'Grade', 'Exam body'],
+      [['—', 'None recorded', '—', '—', '—', '—', '—']],
+      [0.08, 0.2, 0.08, 0.15, 0.21, 0.08, 0.2],
+    )
   }
 
   drawSectionTitle('5. Supporting Documents Checklist')
@@ -1614,20 +1700,18 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         <div className="application-section-heading"><h3>Review your application</h3><p>Check your details before sending this application to admissions.</p></div>
         <div className="application-review-grid">
           <section><h4>Personal details</h4><dl><dt>First name</dt><dd>{draft.firstName}</dd><dt>Middle name</dt><dd>{draft.middleName || 'Not provided'}</dd><dt>Last name</dt><dd>{draft.lastName}</dd><dt>Email / phone</dt><dd>{draft.email} · {formatPhone(draft.phoneCountry, draft.phoneNumber)}</dd><dt>Date of birth</dt><dd>{draft.dateOfBirth}</dd><dt>Disability / support</dt><dd>{draft.hasDisability ? `Yes — ${draft.disabilityDetails}` : 'No'}</dd><dt>Nationality</dt><dd>{draft.nationality}</dd><dt>District</dt><dd>{draft.district}</dd><dt>Location</dt><dd>{draft.location}</dd><dt>Next of kin</dt><dd>{[draft.nextOfKin.firstName, draft.nextOfKin.middleName, draft.nextOfKin.lastName].filter(Boolean).join(' ')} · {draft.nextOfKin.relationship} · {formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}</dd></dl></section>
-          <section className="application-review-wide"><h4>Education and examination results</h4><div className="application-review-education-list">{draft.educationRecords.map((record) => <div className="application-education-item" key={record.level}>
+          <section className="application-review-wide"><h4>Education and examination results</h4>{draft.educationRecords.map((record) => <div className="application-review-record" key={record.level}>
             <strong>{record.level === 'UCE' ? 'O-Level · Uganda Certificate of Education (UCE)' : 'A-Level · Uganda Advanced Certificate of Education (UACE)'}</strong>
-            <span>{record.schoolName}</span>
-            <small>Completed {record.completionYear} · UNEB index {record.centreNumber}/{record.candidateNumber}</small>
-            <div className="application-results-table-wrap" role="region" aria-label={`${record.level} subjects and grades`} tabIndex={0}>
-              <table className="application-results-table"><caption className="visually-hidden">{record.level} subjects and grades</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{record.academicResults.map((result, index) => <tr key={`${record.level}-${index}`}><td>{result.subject === otherSubjectOption ? result.subjectOther : result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>)}</tbody></table>
+            <div className="application-results-table-wrap" role="region" aria-label={`${record.level} subjects and examination details`} tabIndex={0}>
+              <table className="application-results-table"><caption className="visually-hidden">{record.level} subjects and related examination information</caption><thead><tr><th scope="col">School</th><th scope="col">Year</th><th scope="col">UNEB index</th><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{record.academicResults.map((result, index) => <tr key={`${record.level}-${index}`}><td>{record.schoolName}</td><td>{record.completionYear}</td><td>{record.centreNumber}/{record.candidateNumber}</td><td>{result.subject === otherSubjectOption ? result.subjectOther : result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>)}</tbody></table>
             </div>
-          </div>)}</div></section>
+          </div>)}</section>
           <section className="application-review-wide"><h4>Programme choices</h4><div className="application-results-table-wrap" role="region" aria-label="Programme choices and study details" tabIndex={0}>
-            <table className="application-results-table"><caption className="visually-hidden">Programme choices, faculty, duration and study mode</caption><thead><tr><th scope="col">Priority</th><th scope="col">Programme</th><th scope="col">Faculty</th><th scope="col">Duration</th><th scope="col">Study mode</th></tr></thead><tbody>{draft.programmeChoices.filter(Boolean).map((id, index) => {
+            <table className="application-results-table"><caption className="visually-hidden">Programme choices, faculty, duration, intake and study mode</caption><thead><tr><th scope="col">Priority</th><th scope="col">Programme</th><th scope="col">Faculty</th><th scope="col">Duration</th><th scope="col">Intake</th><th scope="col">Study mode</th></tr></thead><tbody>{draft.programmeChoices.filter(Boolean).map((id, index) => {
               const programme = programmes.find((item) => item.id === id)
-              return <tr key={id}><td>{index + 1}</td><td>{programme ? `${programme.name} · ${programme.code}` : id}</td><td>{programme?.faculty || 'Not provided'}</td><td>{programme?.durationYears ? `${programme.durationYears} ${programme.durationYears === 1 ? 'year' : 'years'}` : 'Not provided'}</td><td>{draft.studyMode}</td></tr>
+              return <tr key={id}><td>{index + 1}</td><td>{programme ? `${programme.name} · ${programme.code}` : id}</td><td>{programme?.faculty || 'Not provided'}</td><td>{programme?.durationYears ? `${programme.durationYears} ${programme.durationYears === 1 ? 'year' : 'years'}` : 'Not provided'}</td><td>{draft.intake}</td><td>{draft.studyMode}</td></tr>
             })}</tbody></table>
-          </div><p className="application-review-intake">Intake: {draft.intake}</p></section>
+          </div></section>
           <section className="application-review-documents"><h4>Documents</h4>{draft.documents.map((document) => <p key={document.name}><FileText size={13} />{document.name}: {document.fileName || 'Not attached'}{document.fileName && <span className="application-upload-check" role="status"><Check size={12} aria-hidden="true" /><span className="visually-hidden">Ready to upload</span></span>}{document.required && !document.fileName && <em>Required</em>}</p>)}</section>
         </div>
         <label className="application-declaration"><input type="checkbox" checked={declarationAccepted} onChange={(event) => setDeclarationAccepted(event.target.checked)} required /><span>I confirm that the information and results provided are accurate and authorize the institution to verify them.</span></label>
@@ -1722,12 +1806,10 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
         {application.educationRecords && application.educationRecords.length > 0
           ? application.educationRecords.map((record) => <div className="application-education-item" key={record.level}>
             <strong>{record.level === 'UCE' ? 'O-Level · UCE' : 'A-Level · UACE'}</strong>
-            <span>{record.schoolName}</span>
-            <small>Completed {record.completionYear} · UNEB centre {record.centreNumber} · candidate {record.candidateNumber}</small>
-            <div className="application-results-table-wrap" role="region" aria-label={`${record.level} subjects and grades`} tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">{record.level} subjects and grades</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th></tr></thead><tbody>{record.academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.subject}</td><td>{result.grade}</td></tr>)}</tbody></table></div>
+            <div className="application-results-table-wrap" role="region" aria-label={`${record.level} subjects and examination details`} tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">{record.level} subjects and examination details</caption><thead><tr><th scope="col">School</th><th scope="col">Year</th><th scope="col">UNEB index</th><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{record.academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{record.schoolName}</td><td>{record.completionYear}</td><td>{record.centreNumber}/{record.candidateNumber}</td><td>{result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>)}</tbody></table></div>
           </div>)
           : <>{previousEducation.length > 0 ? <div className="application-education-list">{previousEducation.map((education, index) => <div className="application-education-item" key={`${education.institution}-${index}`}><strong>{education.qualification || 'Qualification not specified'}</strong><span>{education.institution || 'Institution not specified'}</span><small>Completed {education.completionYear || 'year not provided'}</small></div>)}</div> : <EmptyNotice>No previous education details were included.</EmptyNotice>}
-            <div className="application-results-table-wrap" role="region" aria-label="Applicant academic results" tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">Applicant academic results</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{academicResults.length > 0 ? academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>) : <TableEmptyRow colSpan={3} message="No academic results recorded." />}</tbody></table></div></>}
+            <div className="application-results-table-wrap" role="region" aria-label="Applicant academic results" tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">Applicant academic results</caption><thead><tr><th scope="col">Level</th><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{academicResults.length > 0 ? academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.level || 'Not provided'}</td><td>{result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>) : <TableEmptyRow colSpan={4} message="No academic results recorded." />}</tbody></table></div></>}
       </section>
       <section id="application-documents" className="application-details-section"><div className="student-section-heading"><FileText size={15} /><h3>Supporting documents</h3><span className="application-details-section-count">{application.documents.length}</span></div><div className="application-details-document-list">
         {application.documents.length > 0 ? application.documents.map((document) => <div className="application-details-document" key={document.name}><span className="application-details-document-icon"><FileText size={15} /></span><span className="application-details-document-copy"><strong>{document.name}{document.required && <small>Required</small>}</strong><span>{document.fileName || 'No file attached'}</span></span><Badge tone={document.status === 'Verified' ? 'success' : document.status === 'Received' ? 'info' : 'warning'}>{document.status}</Badge></div>) : <EmptyNotice>No documents are recorded for this application.</EmptyNotice>}
