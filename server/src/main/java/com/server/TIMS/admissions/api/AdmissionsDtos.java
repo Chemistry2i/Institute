@@ -153,6 +153,7 @@ public final class AdmissionsDtos {
             this(name, opensOn, closesOn, active, null, programmeCapacities);
         }
     }
+    public record IntakeStatusRequest(boolean active) {}
     public record IntakeCapacityResponse(UUID programmeId, String programmeCode, String programmeName,
                                          int seatCapacity, long applications) {}
     public record IntakeResponse(UUID id, String name, LocalDate opensOn, LocalDate closesOn, boolean active,

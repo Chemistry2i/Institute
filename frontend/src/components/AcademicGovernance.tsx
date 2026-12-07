@@ -3,10 +3,12 @@ import { Link, useLocation } from 'react-router-dom'
 import {
   AlertTriangle,
   Award,
+  Ban,
   BookOpen,
   Building2,
   CalendarClock,
   CheckCircle2,
+  Clock3,
   ClipboardCheck,
   FileText,
   GitBranch,
@@ -47,7 +49,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton } from './ui'
 
 type GovernanceTab = 'dean' | 'dean-students' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
 
@@ -261,13 +263,16 @@ export function AcademicGovernance() {
   }
 
   const markCoverage = async (row: ApiCourseCoverageRecord, status: string) => {
-    const delayReason = status === 'DELAYED' ? window.prompt('Reason for delay:') ?? '' : undefined
-    if (status === 'DELAYED' && !delayReason?.trim()) return
+    const reason = status === 'DELAYED' || status === 'SKIPPED'
+      ? window.prompt(status === 'DELAYED' ? 'Reason for delay:' : 'Reason topic was skipped:') ?? ''
+      : undefined
+    if ((status === 'DELAYED' || status === 'SKIPPED') && !reason?.trim()) return
     try {
       await admissionsApi.updateCourseCoverage(row.id, {
         status,
         actualDate: status === 'COVERED' ? new Date().toISOString().slice(0, 10) : undefined,
-        delayReason: delayReason?.trim() || undefined,
+        delayReason: status === 'DELAYED' ? reason?.trim() : undefined,
+        notes: status === 'SKIPPED' ? reason?.trim() : undefined,
       })
       toast.success(`Topic marked ${status.toLowerCase()}.`)
       refresh()
@@ -725,7 +730,11 @@ export function AcademicGovernance() {
               <td>{row.offeringLabel}</td><td><strong>{row.topicTitle}</strong>{row.delayReason && <small>{row.delayReason}</small>}</td>
               <td>{row.lecturerName || '—'}</td><td>{row.plannedDate}</td><td>{row.actualDate ?? '—'}</td>
               <td><Badge tone={row.status === 'COVERED' ? 'success' : row.status === 'DELAYED' ? 'danger' : 'warning'}>{row.status}</Badge></td>
-              <td><div className="toolbar-actions"><Button type="button" size="sm" variant="outline" onClick={() => void markCoverage(row, 'COVERED')}><CheckCircle2 size={13} />Covered</Button><Button type="button" size="sm" variant="ghost" onClick={() => void markCoverage(row, 'DELAYED')}>Delayed</Button></div></td>
+              <td><TableRowActions actions={[
+                { label: 'Mark topic covered', icon: CheckCircle2, tone: 'success', confirmMessage: `Mark "${row.topicTitle}" as covered?`, onClick: () => void markCoverage(row, 'COVERED') },
+                { label: 'Mark topic delayed', icon: Clock3, tone: 'warning', confirmMessage: `Mark "${row.topicTitle}" as delayed?`, onClick: () => void markCoverage(row, 'DELAYED') },
+                { label: 'Mark topic skipped', icon: Ban, tone: 'danger', confirmMessage: `Mark "${row.topicTitle}" as skipped?`, onClick: () => void markCoverage(row, 'SKIPPED') },
+              ]} /></td>
             </tr>) : <TableEmptyRow colSpan={7} message="No course coverage records match." />}</tbody>
           </table></div>
           <TablePagination page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(0) }} />

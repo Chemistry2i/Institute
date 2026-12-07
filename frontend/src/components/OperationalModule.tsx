@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAppContext } from '../app-context'
 import { adminNavigationItems, navigationItems, pageMeta } from '../data'
 import { ModuleOverviewCharts } from './ModuleOverviewCharts'
+import { OperationalModuleOverview } from './OperationalModuleOverview'
 import { Card } from './ui'
 import { LiveOperationalModule } from './LiveOperationalModule'
 
@@ -34,7 +35,9 @@ export function ModuleLanding({ basePath, items, steps }: ModuleLandingProps) {
   if (permission && !can(permission)) return <Card className="permission-empty"><h2>Permission required</h2><p>Your current role does not have access to this module.</p></Card>
 
   return <div className="academic-overview">
-    <ModuleOverviewCharts path={basePath} />
+    {['/registration', '/examinations', '/timetabling', '/attendance'].includes(basePath)
+      ? <OperationalModuleOverview path={basePath} />
+      : <ModuleOverviewCharts path={basePath} />}
     {steps && <section className="academic-hierarchy" aria-label={`${meta.title} workflow`}>
       {steps.map((step, index) => <div className="academic-hierarchy-step" key={step.href}>
         <Link to={step.href}>{step.label}</Link>

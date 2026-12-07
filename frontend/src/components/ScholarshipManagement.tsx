@@ -189,6 +189,8 @@ export function ScholarshipManagement() {
 
 function Overview({ programs, applications }: { programs: ApiScholarshipProgram[]; applications: ApiScholarshipApplication[] }) {
   const pending = applications.filter((application) => application.status === 'PENDING' || application.status === 'UNDER_REVIEW').length
+  const oldestPending = applications.filter((application) => application.status === 'PENDING' || application.status === 'UNDER_REVIEW')
+    .slice().sort((left, right) => left.createdAt.localeCompare(right.createdAt)).slice(0, 5)
   return <>
     <div className="stats-grid module-kpi-strip scholarship-kpis">
       <KpiCard label="Active programs" value={`${programs.filter((program) => program.active).length}`} detail="Live program records" tone="blue" icon={Award} />
@@ -199,6 +201,18 @@ function Overview({ programs, applications }: { programs: ApiScholarshipProgram[
     <Card className="module-table-card">
       <div className="table-card-head"><div><h2>Funding programs</h2><p>Current sponsor commitments, approved awards, and funds remaining.</p></div></div>
       {programs.length ? <ProgramTable programs={programs} /> : <EmptyState>No scholarship programs are configured yet.</EmptyState>}
+    </Card>
+    <Card className="module-table-card">
+      <div className="table-card-head"><div><h2>Applications awaiting decision</h2><p>Oldest pending applications first.</p></div></div>
+      {oldestPending.length ? <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Period</th><th>Status</th><th>Submitted</th></tr></thead>
+        <tbody>{oldestPending.map((application) => <tr key={application.id}>
+          <td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td>
+          <td>{application.programName}</td><td>{application.academicYear} · {application.semester}</td>
+          <td><Badge tone="warning">{application.status.replace(/_/g, ' ').toLowerCase()}</Badge></td>
+          <td>{dateLabel(application.createdAt.slice(0, 10))}</td>
+        </tr>)}</tbody>
+      </table></div> : <EmptyState>No scholarship applications are awaiting a decision.</EmptyState>}
     </Card>
   </>
 }

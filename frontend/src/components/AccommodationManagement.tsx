@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BedDouble, Building2, Check, ClipboardList, Pencil, RefreshCw, UsersRound, Wrench, X } from 'lucide-react'
+import { BedDouble, Building2, Check, ClipboardList, Pencil, Power, RefreshCw, UsersRound, Wrench, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -109,6 +109,27 @@ export function AccommodationManagement() {
     setDialog(null)
     refresh()
   }
+  const toggleResidence = async (residence: ApiAccommodationResidence) => {
+    try {
+      const updated = await admissionsApi.updateAccommodationResidence(residence.id, {
+        code: residence.code, name: residence.name, location: residence.location, active: !residence.active,
+      })
+      setResidences((current) => current.map((row) => row.id === updated.id ? updated : row))
+      toast.success(`${residence.name} ${updated.active ? 'activated' : 'deactivated'}.`)
+      refresh()
+    } catch (caught) { toast.error(errorText(caught, 'Residence status could not be changed.')) }
+  }
+  const toggleRoom = async (room: ApiAccommodationRoom) => {
+    try {
+      const updated = await admissionsApi.updateAccommodationRoom(room.id, {
+        residenceId: room.residenceId, roomNumber: room.roomNumber, roomType: room.roomType,
+        capacity: room.capacity, feePerPeriod: room.feePerPeriod, currency: room.currency, active: !room.active,
+      })
+      setRooms((current) => current.map((row) => row.id === updated.id ? updated : row))
+      toast.success(`Room ${room.roomNumber} ${updated.active ? 'activated' : 'deactivated'}.`)
+      refresh()
+    } catch (caught) { toast.error(errorText(caught, 'Room status could not be changed.')) }
+  }
 
   if (!can('accommodation.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to residence management.</p></Card>
@@ -136,7 +157,9 @@ export function AccommodationManagement() {
         allocations={allocations} maintenance={maintenance} /> :
       section === 'residences' ? <ResidenceInventory residences={residences} rooms={rooms} canWrite={canWrite}
         onEditResidence={(residence) => setDialog({ kind: 'residence', residence })}
-        onEditRoom={(room) => setDialog({ kind: 'room', room })} /> :
+        onEditRoom={(room) => setDialog({ kind: 'room', room })}
+        onToggleResidence={(residence) => void toggleResidence(residence)}
+        onToggleRoom={(room) => void toggleRoom(room)} /> :
       section === 'applications' ? <ApplicationQueue applications={applications} canWrite={canWrite}
         onAllocate={(application) => setDialog({ kind: 'allocation', application })}
         onReject={(application) => setDialog({ kind: 'reject', application })} /> :
@@ -173,9 +196,12 @@ function Overview({ overview, residences, applications, allocations, maintenance
   allocations: ApiAccommodationAllocation[]
   maintenance: ApiAccommodationMaintenance[]
 }) {
+  const occupancyPercent = overview && overview.totalBeds > 0
+    ? Math.round((overview.occupiedBeds / overview.totalBeds) * 100)
+    : 0
   const metrics = [
     { label: 'Active residences', value: overview?.residenceCount ?? 0, detail: `${residences.length} configured`, icon: Building2, tone: 'blue' as const },
-    { label: 'Bed capacity', value: overview?.totalBeds ?? 0, detail: `${overview?.availableBeds ?? 0} available`, icon: BedDouble, tone: 'teal' as const },
+    { label: 'Bed capacity', value: overview?.totalBeds ?? 0, detail: `${occupancyPercent}% occupied · ${overview?.availableBeds ?? 0} available`, icon: BedDouble, tone: 'teal' as const },
     { label: 'Pending applications', value: overview?.pendingApplications ?? 0, detail: `${applications.length} applications`, icon: ClipboardList, tone: 'amber' as const },
     { label: 'Residents checked in', value: overview?.checkedInResidents ?? 0, detail: `${allocations.length} allocations`, icon: UsersRound, tone: 'purple' as const },
     { label: 'Open maintenance', value: overview?.openMaintenanceRequests ?? 0, detail: `${maintenance.length} requests total`, icon: Wrench, tone: 'blue' as const },
@@ -198,19 +224,26 @@ function Overview({ overview, residences, applications, allocations, maintenance
   </>
 }
 
-function ResidenceInventory({ residences, rooms, canWrite, onEditResidence, onEditRoom }: {
+function ResidenceInventory({ residences, rooms, canWrite, onEditResidence, onEditRoom, onToggleResidence, onToggleRoom }: {
   residences: ApiAccommodationResidence[]; rooms: ApiAccommodationRoom[]; canWrite: boolean
   onEditResidence: (residence: ApiAccommodationResidence) => void; onEditRoom: (room: ApiAccommodationRoom) => void
+  onToggleResidence: (residence: ApiAccommodationResidence) => void; onToggleRoom: (room: ApiAccommodationRoom) => void
 }) {
   return <div className="accommodation-inventory">
     <Card className="module-table-card"><div className="table-card-head"><div><h2>Residences</h2><p>Institution residences and live capacity.</p></div></div>
       {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
-        {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[{ label: 'Edit residence', icon: Pencil, onClick: () => onEditResidence(residence) }]} /></td>}</tr>)}
+        {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
+          { label: 'Edit residence', icon: Pencil, onClick: () => onEditResidence(residence) },
+          { label: residence.active ? 'Deactivate residence' : 'Activate residence', icon: Power, tone: residence.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${residence.active ? 'deactivate' : 'activate'} ${residence.name}?`, onClick: () => onToggleResidence(residence) },
+        ]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No residences are configured.</EmptyState>}
     </Card>
     <Card className="module-table-card"><div className="table-card-head"><div><h2>Rooms & beds</h2><p>Room-level capacity, rates, and availability.</p></div></div>
       {rooms.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Room</th><th>Residence</th><th>Type</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Rate / period</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
-        {rooms.map((room) => <tr key={room.id}><td><strong>{room.roomNumber}</strong></td><td>{room.residenceName}</td><td>{room.roomType}</td><td>{room.capacity}</td><td>{room.occupiedBeds}</td><td>{room.availableBeds}</td><td>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[{ label: 'Edit room', icon: Pencil, onClick: () => onEditRoom(room) }]} /></td>}</tr>)}
+        {rooms.map((room) => <tr key={room.id}><td><strong>{room.roomNumber}</strong></td><td>{room.residenceName}</td><td>{room.roomType}</td><td>{room.capacity}</td><td>{room.occupiedBeds}</td><td>{room.availableBeds}</td><td>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
+          { label: 'Edit room', icon: Pencil, onClick: () => onEditRoom(room) },
+          { label: room.active ? 'Deactivate room' : 'Activate room', icon: Power, tone: room.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${room.active ? 'deactivate' : 'activate'} room ${room.roomNumber}?`, onClick: () => onToggleRoom(room) },
+        ]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No residence rooms are configured.</EmptyState>}
     </Card>
   </div>

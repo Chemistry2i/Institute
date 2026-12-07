@@ -53,8 +53,21 @@ export function LiveLibrary() {
 function LibraryOverview({ summary, refreshKey }: { summary: ApiLibrarySummary | null; refreshKey: number }) {
   const [policy, setPolicy] = useState<ApiLibraryPolicy | null>(null)
   const [policyError, setPolicyError] = useState('')
+  const [reservations, setReservations] = useState<ApiLibraryReservation[]>([])
+  const [reservationTotal, setReservationTotal] = useState<number | null>(null)
+  const [reservationError, setReservationError] = useState('')
+  const [reservationLoading, setReservationLoading] = useState(true)
   useEffect(() => {
     void admissionsApi.libraryPolicy().then(setPolicy).catch((reason: unknown) => setPolicyError(messageOf(reason)))
+  }, [refreshKey])
+  useEffect(() => {
+    setReservationLoading(true)
+    setReservationError('')
+    void admissionsApi.libraryReservations(0, 5, 'PENDING').then((data) => {
+      setReservations(data.content)
+      setReservationTotal(data.totalElements)
+    }).catch((reason: unknown) => setReservationError(messageOf(reason)))
+      .finally(() => setReservationLoading(false))
   }, [refreshKey])
   if (!summary) return <OverviewSkeleton label="Loading library overview" />
   const metrics = [
@@ -67,7 +80,20 @@ function LibraryOverview({ summary, refreshKey }: { summary: ApiLibrarySummary |
     <div className="stats-grid module-kpi-strip library-stat-grid">
       {metrics.map((metric) => <KpiCard key={metric.label} label={metric.label}
         value={`${metric.value}`} detail={metric.detail} tone={metric.tone} icon={metric.icon} />)}
+      <KpiCard label="Pending reservations" value={reservationTotal === null ? '—' : `${reservationTotal}`}
+        detail="Waiting for a copy to become available" tone="amber" icon={FilePlus2} />
     </div>
+    {reservationError ? <ErrorState title="Could not load reservation queue" description={reservationError} /> :
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>Reservation queue</h2>
+        <p>Pending requests, ordered by most recently submitted.</p></div><Link to="/library/circulation">Open circulation</Link></div>
+        {reservationLoading ? <p>Loading reservation queue...</p> : reservations.length ? <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Title</th><th>Student</th><th>Requested</th></tr></thead>
+          <tbody>{reservations.map((reservation) => <tr key={reservation.id}>
+            <td>{reservation.title}</td><td><strong>{reservation.studentName}</strong><small>{reservation.studentNumber}</small></td>
+            <td>{new Date(reservation.requestedAt).toLocaleDateString()}</td>
+          </tr>)}</tbody>
+        </table></div> : <p>No pending reservations.</p>}
+      </Card>}
     {policyError ? <ErrorState title="Could not load circulation policy" description={policyError} /> :
       policy && <Card className="library-notice"><BookOpen size={19} /><div><strong>Current circulation policy</strong><p>
         Loans last {policy.loanDays} days with up to {policy.maxRenewals} renewal(s). Ready holds expire after {policy.holdPickupHours} hours.

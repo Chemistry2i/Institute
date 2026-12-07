@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Phone, Plus, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
+import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
-import { findUgandanSecondarySchool, ugandanSecondarySchools, ugandanSchoolDirectorySource } from '../uganda-schools'
+import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 
@@ -434,6 +434,14 @@ export function AdmissionsOverview() {
       <div className="table-card-head"><div><h2>Application-to-student workflow</h2><p>Each step updates the same application record through to the student directory.</p></div><Badge tone="success">Connected to admissions API</Badge></div>
       <div className="admissions-flow-grid">{steps.map(({ title, detail, href, icon: Icon }, index) => <button type="button" className="admissions-flow-step" key={href} onClick={() => navigate(href)}><span className="admissions-flow-icon"><Icon size={17} /></span><span className="admissions-flow-copy"><small>STEP {index + 1}</small><strong>{title}</strong><span>{detail}</span></span></button>)}</div>
       <div className="admissions-flow-note"><ShieldCheck size={15} /><span>Applications, decisions, verification history, and matriculation are stored by the backend. Applicant document access uses a private, unguessable access token.</span></div>
+    </Card>
+    <Card className="module-table-card">
+      <div className="table-card-head"><div><h2>Applications by intake</h2><p>Current application volume grouped by recorded intake.</p></div></div>
+      {summary?.intakes.length ? <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Intake</th><th>Applications</th></tr></thead>
+        <tbody>{summary.intakes.slice().sort((left, right) => right.count - left.count).map((intake) =>
+          <tr key={intake.intake}><td>{intake.intake}</td><td>{intake.count}</td></tr>)}</tbody>
+      </table></div> : <p>No intake application records are available.</p>}
     </Card>
     <section className="admissions-shortcuts">
       <div className="academic-area-heading"><h2>Admissions work areas</h2><span>{active} active applications</span></div>
@@ -925,6 +933,7 @@ export function AdmissionsIntakePlanningPage() {
   const [intakeSortDir, setIntakeSortDir] = useState<TableSortDirection>('descending')
   const [intakePage, setIntakePage] = useState(0)
   const [intakePageSize, setIntakePageSize] = useState(10)
+  const [statusBusyId, setStatusBusyId] = useState('')
 
   const refresh = async () => {
     setLoading(true)
@@ -966,6 +975,18 @@ export function AdmissionsIntakePlanningPage() {
   const closeIntakeModal = () => {
     setIntakeModalOpen(false)
     reset()
+  }
+  const toggleIntakeStatus = async (intake: ApiIntake) => {
+    setStatusBusyId(intake.id)
+    try {
+      const updated = await admissionsApi.changeIntakeStatus(intake.id, !intake.active)
+      setIntakes((current) => current.map((row) => row.id === updated.id ? updated : row))
+      toast.success(`${intake.name} ${updated.active ? 'activated' : 'deactivated'}.`)
+    } catch (requestError) {
+      toast.error(requestError instanceof Error ? requestError.message : 'Intake status could not be changed.')
+    } finally {
+      setStatusBusyId('')
+    }
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -1057,7 +1078,10 @@ export function AdmissionsIntakePlanningPage() {
                   <td>{capacity?.seatCapacity ?? '—'}</td>
                   <td>{capacity?.applications ?? '—'}</td>
                   <td>{capacity ? <div className="admissions-intake-demand" aria-label={`${Math.round(ratio)} percent of seat target in applications`}><span>{capacity.applications}/{capacity.seatCapacity}</span><div className="admissions-capacity-track"><span style={{ width: `${ratio}%` }} /></div></div> : '—'}</td>
-                  <td><Button type="button" variant="outline" size="sm" onClick={() => edit(intake)}>Edit plan</Button></td>
+                  {capacityIndex === 0 && <td rowSpan={capacities.length}><TableRowActions actions={[
+                    { label: 'Edit intake plan', icon: Pencil, onClick: () => edit(intake) },
+                    { label: intake.active ? 'Deactivate intake' : 'Activate intake', icon: Power, tone: intake.active ? 'warning' : 'success', disabled: statusBusyId === intake.id, confirmMessage: `Are you sure you want to ${intake.active ? 'deactivate' : 'activate'} ${intake.name}?`, onClick: () => void toggleIntakeStatus(intake) },
+                  ]} /></td>}
                 </tr>
               })
             })}</tbody>
@@ -1455,10 +1479,11 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
       </section>}
       {step === 1 && <section className="application-step-content">
         <div className="application-section-heading"><h3>O-Level and A-Level education</h3><p>Enter both UNEB examination records as printed on your results slips. Centre and candidate numbers together form your UNEB index number.</p></div>
+        <datalist id="ugandan-secondary-schools">{ugandanSecondarySchoolOptions.map((school) => <option key={`${school.unebCentreNumber ?? 'other'}-${school.name}`} value={school.name}>{school.name} · {school.district}{school.unebCentreNumber ? ` · ${school.unebCentreNumber}` : ' · centre code not listed'}</option>)}</datalist>
         {draft.educationRecords.map((record, recordIndex) => <section className="application-education-record application-field-wide" key={record.level}>
           <div className="application-subsection-heading"><div><h4>{record.level === 'UCE' ? 'O-Level · Uganda Certificate of Education (UCE)' : 'A-Level · Uganda Advanced Certificate of Education (UACE)'}</h4><p>Use the school and index details from the results slip.</p></div></div>
           <ApplicationField label="School (search suggestions or type the name)" icon={Building2}>
-            <input list={`ugandan-schools-${record.level}`} value={record.schoolName} onChange={(event) => {
+            <input list="ugandan-secondary-schools" value={record.schoolName} onChange={(event) => {
               const schoolName = event.target.value
               const school = findUgandanSecondarySchool(schoolName)
               updateEducationRecord(recordIndex, {
@@ -1466,10 +1491,9 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
                 centreNumber: school?.unebCentreNumber ?? '',
               })
             }} autoComplete="off" required />
-            <datalist id={`ugandan-schools-${record.level}`}>{ugandanSecondarySchools.map((school) => <option key={`${school.district}-${school.name}`} value={school.name}>{school.name} · {school.district}{school.unebCentreNumber ? ` · ${school.unebCentreNumber}` : ''}</option>)}</datalist>
           </ApplicationField>
-          <ApplicationField label={findUgandanSecondarySchool(record.schoolName)?.unebCentreNumber ? 'UNEB school centre number' : 'UNEB school centre number (check results slip)'} icon={Building2}>
-            <input value={record.centreNumber} onChange={(event) => updateEducationRecord(recordIndex, { centreNumber: event.target.value.toUpperCase() })} readOnly={Boolean(findUgandanSecondarySchool(record.schoolName)?.unebCentreNumber)} placeholder="e.g. U2444" required />
+          <ApplicationField label={findUgandanSecondarySchool(record.schoolName)?.unebCentreNumber ? `UNEB centre number (${findUgandanSecondarySchool(record.schoolName)?.sourceYear} list)` : 'UNEB centre number (check results slip)'} icon={Building2}>
+            <input value={record.centreNumber} onChange={(event) => updateEducationRecord(recordIndex, { centreNumber: event.target.value.toUpperCase() })} placeholder="e.g. U2444" required />
           </ApplicationField>
           <ApplicationField label="Your UNEB personal candidate number" icon={UserRound}><input inputMode="numeric" value={record.candidateNumber} onChange={(event) => updateEducationRecord(recordIndex, { candidateNumber: event.target.value.replace(/\D/g, '') })} placeholder="e.g. 005" required /></ApplicationField>
           <ApplicationField label="Examination year" icon={CalendarDays}><select value={record.completionYear} onChange={(event) => updateEducationRecord(recordIndex, { completionYear: event.target.value })} required><option value="">Select year</option>{educationYears.map((year) => <option key={year} value={year}>{year}</option>)}</select></ApplicationField>
@@ -1481,7 +1505,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
             <button type="button" className="application-remove-result" aria-label={`Remove ${record.level} subject ${resultIndex + 1}`} disabled={record.academicResults.length === 1} onClick={() => updateEducationRecord(recordIndex, { academicResults: record.academicResults.filter((_, currentIndex) => currentIndex !== resultIndex) })}><Trash2 size={14} /></button>
           </div>)}
         </section>)}
-        <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>The suggestions are a starter list from the <a href={ugandanSchoolDirectorySource} target="_blank" rel="noreferrer">Ministry of Education and Sports’ private-school register</a>, not a complete UNEB centre directory. Where a verified UNEB centre number is available it is filled from the school selection; otherwise enter the centre number from your results slip. Then enter only your personal candidate number. The combined index is shown in the review.</span></div>
+        <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>The shared school search includes UNEB centre codes from a <a href={unebCentreDirectorySource} target="_blank" rel="noreferrer">2014 centre list</a> and suggestions from the <a href={ugandanSchoolDirectorySource} target="_blank" rel="noreferrer">Ministry of Education and Sports register</a>. The UNEB list may be outdated or incomplete: verify the displayed centre number against your results slip. If your school is not listed, type its name and enter the centre number manually. Enter only your personal candidate number when the centre code is correct.</span></div>
       </section>}
       {step === 2 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Programme and intake selection</h3><p>Rank up to six available programmes. Admissions reviews your first choice before considering lower preferences.</p></div>

@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
-import { CalendarDays, ChevronRight, CircleHelp, Minus, Plus } from 'lucide-react'
+import { BookOpen, Building2, CalendarDays, ChevronRight, CircleHelp, GraduationCap, Minus, Plus, RefreshCw } from 'lucide-react'
+import { admissionsApi, type ApiAcademicCourse, type ApiAcademicProgramme, type ApiAcademicUnit } from '../admissions-api'
 import { academicStructureItems, type NavigationItem } from '../data'
 import { useAppContext } from '../app-context'
-import { Card } from './ui'
-import { ModuleOverviewCharts } from './ModuleOverviewCharts'
+import { Button, Card, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 import { LiveAcademicStructure } from './LiveAcademicStructure'
 import { LiveAcademicPolicy } from './LiveAcademicPolicy'
 
@@ -63,9 +64,54 @@ export function AcademicStructureRoute() {
 
 function AcademicStructureOverview() {
   const { can } = useAppContext()
+  const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
+  const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    if (!can('academics.view')) return
+    let active = true
+    setLoading(true)
+    setError('')
+    void Promise.all([
+      admissionsApi.academicUnits(),
+      admissionsApi.academicProgrammes(),
+      admissionsApi.academicCourses(),
+    ]).then(([unitRows, programmeRows, courseRows]) => {
+      if (!active) return
+      setUnits(unitRows)
+      setProgrammes(programmeRows)
+      setCourses(courseRows)
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : 'Academic structure summary could not be loaded.')
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [can, reloadKey])
+
   if (!can('academics.view')) return <Card className="permission-empty"><div className="permission-empty-icon"><CircleHelp size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to academic structure.</p></Card>
 
+  if (loading) return <OverviewSkeleton label="Loading academic structure overview" />
+  if (error) return <ErrorState title="Academic structure unavailable" description={error}
+    onRetry={() => setReloadKey((key) => key + 1)} />
+
+  const activeUnits = units.filter((unit) => unit.active)
+  const activeProgrammes = programmes.filter((programme) => programme.active)
+  const activeCourses = courses.filter((course) => course.active)
+
   return <div className="academic-overview">
+    <div className="module-toolbar">
+      <div><h2>Academic structure overview</h2><p>Live totals for active institutional units, programmes, and course units.</p></div>
+      <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
+    </div>
+    <section className="stats-grid module-kpi-strip" aria-label="Academic structure totals">
+      <KpiCard label="Academic units" value={`${activeUnits.length}`} detail={`${activeUnits.filter((unit) => unit.type !== 'DEPARTMENT').length} faculties or schools · ${activeUnits.filter((unit) => unit.type === 'DEPARTMENT').length} departments`} tone="blue" icon={Building2} />
+      <KpiCard label="Active programmes" value={`${activeProgrammes.length}`} detail={`${programmes.length} programme records`} tone="teal" icon={GraduationCap} />
+      <KpiCard label="Active course units" value={`${activeCourses.length}`} detail={`${courses.length} course records`} tone="purple" icon={BookOpen} />
+      <KpiCard label="Inactive academic records" value={`${units.length - activeUnits.length + programmes.length - activeProgrammes.length + courses.length - activeCourses.length}`} detail="Units, programmes, and courses" tone="amber" icon={CalendarDays} />
+    </section>
     <section className="academic-quick-actions" aria-label="Academic structure shortcuts">
       <div><strong>Build the academic structure</strong><span>Set up campuses and academic units, then connect programmes, course units, curricula, and policies.</span></div>
       <div className="academic-quick-action-links">
@@ -75,7 +121,6 @@ function AcademicStructureOverview() {
         <Link className="ui-button ui-button-outline ui-button-sm" to="/academics/calendar"><CalendarDays size={14} />Manage calendar</Link>
       </div>
     </section>
-    <ModuleOverviewCharts path="/academics" />
     <section className="academic-hierarchy" aria-label="Academic structure hierarchy">
       {[
         { label: 'Institution', href: '/academics/institutions' },

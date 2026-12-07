@@ -247,6 +247,9 @@ export type ApiStaffContract = {
   id:string; contractType:string; reference:string; startsOn:string; endsOn:string|null
   status:'ACTIVE'|'EXPIRED'|'CLOSED'; notes:string|null; createdBy:string; createdAt:string
 }
+export type ApiStaffContractAlert = {
+  id:string; contractId:string; alertType:string; alertedOn:string; createdAt:string
+}
 export type ApiStaffQualification = {
   id:string; credential:string; awardingBody:string; credentialReference:string|null
   awardedOn:string|null; expiresOn:string|null; verificationStatus:'PENDING'|'VERIFIED'|'REJECTED'
@@ -1392,6 +1395,9 @@ export const admissionsApi = {
   updateAcademicProgramme(id: string, payload: { code: string; name: string; faculty?: string; departmentId: string; durationYears: number; totalCredits: number }) {
     return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
+  changeAcademicProgrammeStatus(id: string, active: boolean) {
+    return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) })
+  },
   academicCourses() {
     return request<ApiAcademicCourse[]>('/academics/courses')
   },
@@ -1400,6 +1406,12 @@ export const admissionsApi = {
   },
   createAcademicCourse(payload: { code: string; title: string; creditUnits: number; programmeId: string }) {
     return request<ApiAcademicCourse>('/academics/courses', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateAcademicCourse(id: string, payload: { code: string; title: string; creditUnits: number; programmeId: string }) {
+    return request<ApiAcademicCourse>(`/academics/courses/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  changeAcademicCourseStatus(id: string, active: boolean) {
+    return request<ApiAcademicCourse>(`/academics/courses/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) })
   },
   academicPeriods() {
     return request<ApiAcademicPeriod[]>('/academics/periods')
@@ -1948,6 +1960,9 @@ export const admissionsApi = {
   closeStaffContract(id:string) {
     return request<ApiStaffContract>(`/staff/contracts/${encodeURIComponent(id)}/close`,{method:'PATCH'})
   },
+  staffContractAlerts() {
+    return request<ApiStaffContractAlert[]>('/staff/contracts/alerts')
+  },
   addStaffQualification(id:string,payload:{credential:string;awardingBody:string;credentialReference?:string;awardedOn?:string;expiresOn?:string}) {
     return request<ApiStaffQualification>(`/staff/${encodeURIComponent(id)}/qualifications`,{method:'POST',body:JSON.stringify(payload)})
   },
@@ -2275,6 +2290,9 @@ export const admissionsApi = {
   },
   updateIntake(id: string, intake: Omit<ApiIntake, 'id' | 'programmeCapacities'> & { programmeCapacities: Array<{ programmeId: string; seatCapacity: number }> }) {
     return request<ApiIntake>(`/admissions/intakes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(intake) })
+  },
+  changeIntakeStatus(id: string, active: boolean) {
+    return request<ApiIntake>(`/admissions/intakes/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) })
   },
   summary() {
     return request<ApiAdmissionsSummary>('/admissions/reports/summary')

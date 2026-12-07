@@ -118,7 +118,7 @@ export function NotificationsWorkspace() {
   const queuedCount = notifications.reduce((total, row) =>
     total + row.deliveries.filter((delivery) => delivery.status === 'QUEUE' || delivery.status === 'PROCESSING').length, 0)
   const deliveredCount = notifications.reduce((total, row) =>
-    total + row.deliveries.filter((delivery) => delivery.status === 'DELIVERED').length, 0)
+    total + row.deliveries.filter((delivery) => delivery.channel === 'SMS' && delivery.status === 'DELIVERED').length, 0)
 
   const refresh = () => setReloadKey((key) => key + 1)
 

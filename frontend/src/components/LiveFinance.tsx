@@ -3,7 +3,7 @@ import Papa from 'papaparse'
 import toast from 'react-hot-toast'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
-import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
 import { financeItems } from '../data'
@@ -50,6 +50,7 @@ export function LiveFinance({ path }: { path: string }) {
   const [refreshKey,setRefreshKey]=useState(0)
   const [schedules,setSchedules]=useState<ApiFeeSchedule[]>([])
   const [invoices,setInvoices]=useState<ApiInvoice[]>([])
+  const [dashboardSummary,setDashboardSummary]=useState<ApiFinanceDashboardSummary|null>(null)
   const [budgets,setBudgets]=useState<ApiInstitutionalBudget[]>([])
   const [refunds,setRefunds]=useState<ApiRefund[]>([])
   const [adjustments,setAdjustments]=useState<ApiAdjustment[]>([])
@@ -129,7 +130,7 @@ export function LiveFinance({ path }: { path: string }) {
     void (async()=>{
       try{
         if(path==='/finance'||path==='/finance/billing'){
-          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows]=await Promise.all([
+          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows,summary,budgetRows]=await Promise.all([
             admissionsApi.financeFeeSchedules(),
             admissionsApi.financeInvoices(),
             admissionsApi.pendingFinanceRefunds(),
@@ -137,8 +138,10 @@ export function LiveFinance({ path }: { path: string }) {
             path==='/finance/billing'?admissionsApi.financeProgrammes():Promise.resolve([]),
             path==='/finance/billing'?admissionsApi.financeAcademicUnits():Promise.resolve([]),
             path==='/finance/billing'?admissionsApi.financeCampuses():Promise.resolve([]),
+            path==='/finance'?admissionsApi.financeDashboardSummary():Promise.resolve(null),
+            path==='/finance'?admissionsApi.institutionalBudgets():Promise.resolve([]),
           ])
-          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active))}
+          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active));setDashboardSummary(summary);setBudgets(budgetRows)}
         }else if(path==='/finance/budgets'){
           const [budgetRows,periodRows,unitRows]=await Promise.all([
             admissionsApi.institutionalBudgets(),
@@ -611,7 +614,7 @@ export function LiveFinance({ path }: { path: string }) {
           {sortedAdjustments.length>0&&<TablePagination page={adjPage} pageSize={adjPageSize} total={sortedAdjustments.length} pageSizeOptions={[10,25,50]} onPageChange={setAdjPage} onPageSizeChange={size=>{setAdjPageSize(size);setAdjPage(0)}} label="Adjustment request pages"/>}
         </Card>}
       </>:
-      <FinanceOverview invoices={invoices} refunds={refunds}/>}
+      <FinanceOverview invoices={invoices} refunds={refunds} summary={dashboardSummary} budgets={budgets}/>}
   </section>
 }
 
@@ -659,13 +662,31 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
   </Card>
 }
 
-function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRefund[]}){
+function FinanceOverview({invoices,refunds,summary,budgets}:{invoices:ApiInvoice[];refunds:ApiRefund[];summary:ApiFinanceDashboardSummary|null;budgets:ApiInstitutionalBudget[]}){
   const totals=new Map<string,{billed:number;outstanding:number}>()
   invoices.filter(row=>row.status==='POSTED').forEach(row=>{
     const total=totals.get(row.currency)??{billed:0,outstanding:0}
     total.billed+=row.totalAmount;total.outstanding+=row.outstanding;totals.set(row.currency,total)
   })
   const pendingRefunds=refunds.filter(row=>row.status==='PENDING').length
+  const now=new Date()
+  const today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`
+  const overdueByCurrency=new Map<string,{count:number;amount:number}>()
+  invoices.filter(row=>row.status==='POSTED'&&row.outstanding>0&&row.dueOn<today).forEach(row=>{
+    const overdue=overdueByCurrency.get(row.currency)??{count:0,amount:0}
+    overdue.count+=1
+    overdue.amount+=row.outstanding
+    overdueByCurrency.set(row.currency,overdue)
+  })
+  const approvedBudgets=budgets.filter(row=>row.status==='APPROVED')
+  const budgetTotals=new Map<string,{allocated:number;spent:number}>()
+  approvedBudgets.forEach(row=>{
+    const total=budgetTotals.get(row.currency)??{allocated:0,spent:0}
+    total.allocated+=row.allocatedAmount
+    total.spent+=row.spentAmount
+    budgetTotals.set(row.currency,total)
+  })
+  const budgetRows=approvedBudgets.slice().sort((left,right)=>right.academicYear.localeCompare(left.academicYear)).slice(0,6)
   const destinations=[
     {label:'Fees & billing',description:'Manage fee schedules, invoices, and billing batches.',href:'/finance/billing',icon:CreditCard},
     {label:'Payments & reconciliation',description:'Match payments and resolve unmatched transactions.',href:'/finance/reconciliation',icon:RotateCcw},
@@ -676,8 +697,22 @@ function FinanceOverview({invoices,refunds}:{invoices:ApiInvoice[];refunds:ApiRe
   return <>
     <div className="stats-grid module-kpi-strip">
       {[...totals].map(([currency,total])=><KpiCard key={currency} label={`${currency} posted billing`} value={total.billed.toLocaleString()} detail={`Collected ${(total.billed-total.outstanding).toLocaleString()} · Outstanding ${total.outstanding.toLocaleString()}`} tone="blue" icon={CreditCard}/>)}
+      {[...overdueByCurrency].map(([currency,overdue])=><KpiCard key={`overdue-${currency}`} label={`${currency} overdue receivables`} value={overdue.amount.toLocaleString()} detail={`${overdue.count} posted invoices past due`} tone="amber" icon={FileText}/>)}
       <KpiCard label="Pending refunds" value={pendingRefunds.toLocaleString()} detail={`${refunds.length} requests total`} tone="amber" icon={RotateCcw}/>
+      {[...budgetTotals].map(([currency,total])=><KpiCard key={`budget-${currency}`} label={`${currency} budget utilization`} value={`${total.allocated>0?Math.round(total.spent/total.allocated*100):0}%`} detail={`${total.spent.toLocaleString()} spent of ${total.allocated.toLocaleString()} approved`} tone={total.allocated>0&&total.spent>total.allocated?'amber':'teal'} icon={CreditCard}/>)}
+      {summary && <>
+        <KpiCard label="Unmatched reconciliation items" value={`${summary.unmatchedItems}`} detail={`${summary.unappliedItems} unapplied items`} tone="purple" icon={RotateCcw}/>
+        <KpiCard label="Reconciliation batches" value={`${summary.reconciliationBatches}`} detail={`${summary.matchedItems} matched transactions`} tone="blue" icon={FileText}/>
+        <KpiCard label="Pending finance approvals" value={`${summary.pendingAdjustments + summary.pendingRefunds}`} detail={`${summary.pendingAdjustments} adjustments · ${summary.pendingRefunds} refunds`} tone="amber" icon={FileText}/>
+        {summary.ledgerBalances.map((balance) => <KpiCard key={balance.currency} label={`${balance.currency} ledger balance`} value={balance.balance.toLocaleString()} detail="Posted ledger balance" tone="teal" icon={CreditCard}/>)}
+      </>}
     </div>
+    <Card className="live-table-card">
+      <div className="live-form-heading"><div><strong>Approved budget execution</strong><small>Spending against approved allocations; currencies are kept separate.</small></div><Link to="/finance/budgets">Manage budgets</Link></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Academic year</th><th>Unit / department</th><th>Category</th><th>Allocated</th><th>Spent</th><th>Utilization</th></tr></thead><tbody>
+        {budgetRows.length?budgetRows.map(row=><tr key={row.id}><td>{row.academicYear}</td><td>{row.unitOrDepartment}</td><td>{row.category}</td><td>{row.allocatedAmount.toLocaleString()} {row.currency}</td><td>{row.spentAmount.toLocaleString()} {row.currency}</td><td>{row.allocatedAmount>0?`${Math.round(row.spentAmount/row.allocatedAmount*100)}%`:'—'}</td></tr>):<TableEmptyRow colSpan={6} message="No approved budget allocations are available."/>}
+      </tbody></table></div>
+    </Card>
     <Card className="finance-overview-card">
       <div className="live-form-heading"><strong>Finance workflows</strong><small>Choose a workspace to continue</small></div>
       <div className="finance-destination-grid">{destinations.map(({label,description,href,icon:Icon})=><Link className="finance-destination" to={href} key={href}><span className="finance-destination-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">→</span></Link>)}</div>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, ClipboardList, FileText, GraduationCap, LayoutDashboard, Plus, RefreshCw } from 'lucide-react'
+import { BookOpen, ClipboardList, Eye, EyeOff, FileText, GraduationCap, LayoutDashboard, Pencil, Plus, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -10,7 +10,7 @@ import {
   type ApiLearningSubmission,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'courses' | 'resources' | 'assignments' | 'submissions'
@@ -124,6 +124,26 @@ export function LearningManagement() {
   const showSubmissions = (assignment: ApiLearningAssignment) => {
     navigate('/learning/submissions', { state: { assignmentId: assignment.id } })
   }
+  const toggleResourcePublished = async (resource: ApiLearningResource) => {
+    try {
+      const updated = await admissionsApi.updateLearningResource(resource.id, {
+        offeringId: resource.offeringId, title: resource.title, description: resource.description,
+        url: resource.url, published: !resource.published,
+      })
+      setResources((current) => current.map((row) => row.id === updated.id ? updated : row))
+      toast.success(`Resource ${updated.published ? 'published' : 'unpublished'}.`)
+    } catch (caught) { toast.error(errorText(caught, 'Resource publication status could not be changed.')) }
+  }
+  const toggleAssignmentPublished = async (assignment: ApiLearningAssignment) => {
+    try {
+      const updated = await admissionsApi.updateLearningAssignment(assignment.id, {
+        offeringId: assignment.offeringId, title: assignment.title, instructions: assignment.instructions,
+        dueAt: assignment.dueAt, maximumScore: assignment.maximumScore, published: !assignment.published,
+      })
+      setAssignments((current) => current.map((row) => row.id === updated.id ? updated : row))
+      toast.success(`Assignment ${updated.published ? 'published' : 'unpublished'}.`)
+    } catch (caught) { toast.error(errorText(caught, 'Assignment publication status could not be changed.')) }
+  }
 
   return <div className="learning-workspace module-workspace">
     <div className="module-toolbar">
@@ -140,8 +160,8 @@ export function LearningManagement() {
       error ? <ErrorState title="Learning records unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> :
       section === 'overview' ? <LearningOverview courses={courses} resources={resources} assignments={assignments} /> :
       section === 'courses' ? <CourseSpaces courses={courses} /> :
-      section === 'resources' ? <Resources resources={resources} canWrite={canWrite} onEdit={setResourceModal} /> :
-      section === 'assignments' ? <Assignments assignments={assignments} canWrite={canWrite} canGrade={canGrade} onEdit={setAssignmentModal} onSubmissions={showSubmissions} /> :
+      section === 'resources' ? <Resources resources={resources} canWrite={canWrite} onEdit={setResourceModal} onTogglePublished={toggleResourcePublished} /> :
+      section === 'assignments' ? <Assignments assignments={assignments} canWrite={canWrite} canGrade={canGrade} onEdit={setAssignmentModal} onSubmissions={showSubmissions} onTogglePublished={toggleAssignmentPublished} /> :
       <Submissions assignments={assignments} submissions={submissions} selectedAssignmentId={selectedAssignmentId}
         onSelectAssignment={setSelectedAssignmentId} canGrade={canGrade} loading={submissionLoading}
         error={submissionError} onRetry={() => setReloadKey((key) => key + 1)} onGrade={setGradeModal} />}
@@ -164,14 +184,18 @@ function LearningOverview({ courses, resources, assignments }: {
   courses: ApiLearningCourseSpace[]; resources: ApiLearningResource[]; assignments: ApiLearningAssignment[]
 }) {
   const published = resources.filter((resource) => resource.published).length
-  const openAssignments = assignments.filter((assignment) => assignment.published && Date.parse(assignment.dueAt) >= Date.now()).length
+  const now = Date.now()
+  const openAssignments = assignments.filter((assignment) => assignment.published && Date.parse(assignment.dueAt) >= now).length
+  const overdueAssignments = assignments.filter((assignment) => assignment.published && Date.parse(assignment.dueAt) < now).length
   const submissions = assignments.reduce((total, assignment) => total + assignment.submissionCount, 0)
+  const ungraded = assignments.reduce((total, assignment) => total + Math.max(0, assignment.submissionCount - assignment.gradedCount), 0)
   return <>
     <div className="stats-grid module-kpi-strip learning-kpis">
       <KpiCard label="Course spaces" value={`${courses.length}`} detail={`${courses.reduce((total, course) => total + course.enrolledStudents, 0)} registered students`} tone="blue" icon={BookOpen} />
       <KpiCard label="Published resources" value={`${published}`} detail={`${resources.length} resource records`} tone="teal" icon={FileText} />
       <KpiCard label="Open assignments" value={`${openAssignments}`} detail={`${assignments.length} assignments total`} tone="amber" icon={ClipboardList} />
-      <KpiCard label="Submissions received" value={`${submissions}`} detail={`${assignments.reduce((total, assignment) => total + assignment.gradedCount, 0)} graded`} tone="purple" icon={GraduationCap} />
+      <KpiCard label="Submissions received" value={`${submissions}`} detail={`${ungraded} awaiting grading`} tone="purple" icon={GraduationCap} />
+      <KpiCard label="Past-due assignments" value={`${overdueAssignments}`} detail="Published assignments past their due date" tone={overdueAssignments ? 'amber' : 'teal'} icon={ClipboardList} />
     </div>
     <Card className="module-table-card">
       <div className="table-card-head"><div><h2>Course spaces</h2><p>Live course offerings with registered learners, resources, and assessment activity.</p></div></div>
@@ -195,8 +219,9 @@ function CourseTable({ courses }: { courses: ApiLearningCourseSpace[] }) {
   </tbody></table></div>
 }
 
-function Resources({ resources, canWrite, onEdit }: {
+function Resources({ resources, canWrite, onEdit, onTogglePublished }: {
   resources: ApiLearningResource[]; canWrite: boolean; onEdit: (resource: ApiLearningResource) => void
+  onTogglePublished: (resource: ApiLearningResource) => void
 }) {
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h2>Learning resources</h2><p>Publish course materials as secure institutional or external HTTPS links.</p></div></div>
@@ -204,14 +229,18 @@ function Resources({ resources, canWrite, onEdit }: {
       {resources.map((resource) => <tr key={resource.id}><td><strong>{resource.title}</strong><small>{resource.description}</small></td>
         <td>{resource.courseCode}<small>{resource.courseTitle}</small></td><td><a href={resource.url} target="_blank" rel="noopener noreferrer">Open resource</a></td>
         <td><Badge tone={resource.published ? 'success' : 'neutral'}>{resource.published ? 'published' : 'draft'}</Badge></td>
-        <td>{canWrite && <Button type="button" size="sm" variant="outline" onClick={() => onEdit(resource)}>Edit</Button>}</td></tr>)}
+        <td>{canWrite && <TableRowActions actions={[
+          { label: 'Edit resource', icon: Pencil, onClick: () => onEdit(resource) },
+          { label: resource.published ? 'Unpublish resource' : 'Publish resource', icon: resource.published ? EyeOff : Eye, tone: resource.published ? 'warning' : 'info', confirmMessage: `Are you sure you want to ${resource.published ? 'unpublish' : 'publish'} "${resource.title}"?`, onClick: () => void onTogglePublished(resource) },
+        ]} />}</td></tr>)}
     </tbody></table></div> : <EmptyState>No learning resources have been created.</EmptyState>}
   </Card>
 }
 
-function Assignments({ assignments, canWrite, canGrade, onEdit, onSubmissions }: {
+function Assignments({ assignments, canWrite, canGrade, onEdit, onSubmissions, onTogglePublished }: {
   assignments: ApiLearningAssignment[]; canWrite: boolean; canGrade: boolean
   onEdit: (assignment: ApiLearningAssignment) => void; onSubmissions: (assignment: ApiLearningAssignment) => void
+  onTogglePublished: (assignment: ApiLearningAssignment) => void
 }) {
   return <Card className="module-table-card">
     <div className="table-card-head"><div><h2>Assignments</h2><p>Due dates, publishing status, received submissions, and marking progress.</p></div></div>
@@ -220,8 +249,13 @@ function Assignments({ assignments, canWrite, canGrade, onEdit, onSubmissions }:
         <td>{assignment.courseCode}<small>{assignment.courseTitle}</small></td><td>{dueLabel(assignment.dueAt)}</td>
         <td>{assignment.maximumScore}</td><td>{assignment.gradedCount} / {assignment.submissionCount} graded</td>
         <td><Badge tone={assignment.published ? 'success' : 'neutral'}>{assignment.published ? 'published' : 'draft'}</Badge></td>
-        <td><div className="student-row-actions">{canWrite && <Button type="button" size="sm" variant="outline" onClick={() => onEdit(assignment)}>Edit</Button>}
-          {canGrade && <Button type="button" size="sm" onClick={() => onSubmissions(assignment)}>Review</Button>}</div></td>
+        <td><TableRowActions actions={[
+          ...(canWrite ? [
+            { label: 'Edit assignment', icon: Pencil, onClick: () => onEdit(assignment) },
+            { label: assignment.published ? 'Unpublish assignment' : 'Publish assignment', icon: assignment.published ? EyeOff : Eye, tone: assignment.published ? 'warning' : 'info', disabled: assignment.published && assignment.submissionCount > 0, title: assignment.published && assignment.submissionCount > 0 ? 'Assignments with submissions cannot be unpublished.' : undefined, confirmMessage: `Are you sure you want to ${assignment.published ? 'unpublish' : 'publish'} "${assignment.title}"?`, onClick: () => void onTogglePublished(assignment) },
+          ] : []),
+          ...(canGrade ? [{ label: 'Review submissions', icon: ClipboardList, onClick: () => onSubmissions(assignment) }] : []),
+        ]} /></td>
       </tr>)}
     </tbody></table></div> : <EmptyState>No assignments have been created.</EmptyState>}
   </Card>

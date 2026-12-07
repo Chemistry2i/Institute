@@ -826,6 +826,17 @@ public class AdmissionsService {
         return toResponse(intake);
     }
 
+    @Transactional
+    public AdmissionsDtos.IntakeResponse changeIntakeStatus(UUID id, boolean active, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionIntake intake = intakes.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Admissions intake not found"));
+        intake.changeStatus(active);
+        auditService.record(actorId(actorEmail), active ? "ACTIVATE" : "DEACTIVATE",
+            "ADMISSION_INTAKE", id.toString(), intake.getName());
+        return toResponse(intake);
+    }
+
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.IntakeResponse> intakes() {
         return intakes.findAllByInstitutionIdOrderByOpensOnDesc(TenantContext.requireInstitutionId()).stream().map(this::toResponse).toList();

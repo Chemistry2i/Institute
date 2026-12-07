@@ -83,6 +83,10 @@ public class AdmissionIntake extends InstitutionScopedEntity {
         programmeCapacities.clear();
     }
 
+    public void changeStatus(boolean active) {
+        this.active = active;
+    }
+
     public void addProgrammeCapacity(com.server.TIMS.academic.domain.Programme programme, int seats) {
         programmeCapacities.add(new AdmissionIntakeCapacity(this, programme, seats));
     }

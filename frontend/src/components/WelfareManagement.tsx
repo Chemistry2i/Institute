@@ -206,12 +206,16 @@ function WelfareOverview({ overview, cases, appointments, referrals, followUps, 
   referrals: ApiWelfareReferral[]; followUps: ApiWelfareFollowUp[]
   onNavigate: (path: string) => void
 }) {
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const overdueFollowUps = followUps.filter((row) => row.status === 'OPEN' && row.dueOn !== null && row.dueOn < today).length
   const metrics = [
     { label: 'Open cases', value: overview?.openCases ?? 0, detail: 'Confidential active cases', icon: HeartHandshake, tone: 'blue' as const },
     { label: 'Urgent cases', value: overview?.urgentCases ?? 0, detail: 'Require priority attention', icon: ShieldCheck, tone: 'amber' as const },
     { label: 'Upcoming appointments', value: overview?.upcomingAppointments ?? 0, detail: 'Requested or confirmed', icon: CalendarDays, tone: 'teal' as const },
     { label: 'Pending referrals', value: overview?.pendingReferrals ?? 0, detail: 'Awaiting service follow-up', icon: ArrowRightLeft, tone: 'purple' as const },
     { label: 'Open follow-ups', value: overview?.openFollowUps ?? 0, detail: 'Assigned support tasks', icon: ClipboardList, tone: 'blue' as const },
+    { label: 'Overdue follow-ups', value: overdueFollowUps, detail: 'Open tasks past their due date', icon: CalendarDays, tone: overdueFollowUps ? 'amber' as const : 'teal' as const },
   ]
   return <>
     <div className="stats-grid module-kpi-strip welfare-metrics">{metrics.map((metric) =>

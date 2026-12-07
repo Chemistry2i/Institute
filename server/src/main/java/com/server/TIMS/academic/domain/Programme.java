@@ -67,4 +67,8 @@ public class Programme extends InstitutionScopedEntity {
         this.totalCredits = totalCredits;
         this.departmentId = departmentId;
     }
+
+    public void changeStatus(boolean active) {
+        this.active = active;
+    }
 }

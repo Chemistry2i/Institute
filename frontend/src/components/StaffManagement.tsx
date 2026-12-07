@@ -24,7 +24,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, EmptyState, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
@@ -61,7 +61,9 @@ function routeFromPath(path: string, search: string): StaffRoute {
 }
 
 function StaffWorkspaceNav({ active }: { active: StaffSection }) {
+  const { pathname } = useLocation()
   return <nav className="staff-workspace-nav staff-hr-primary-nav" aria-label="Staff HR sections">
+    <Link to="/staff" className={pathname === '/staff' ? 'active' : ''}><UsersRound size={15} />Overview</Link>
     {staffNavigation.map(({ section, label, href, icon: Icon }) =>
       <Link key={section} to={href} className={active === section ? 'active' : ''}><Icon size={15} />{label}</Link>)}
   </nav>
@@ -83,6 +85,68 @@ function formatDate(value: string | null | undefined) {
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
+}
+
+function StaffOverview() {
+  const { can } = useAppContext()
+  const canManage = can('staff.manage')
+  const canViewPayroll = canManage || can('finance.view')
+  const [total, setTotal] = useState<number | null>(null)
+  const [active, setActive] = useState<number | null>(null)
+  const [pendingLeave, setPendingLeave] = useState<number | null>(null)
+  const [contractAlerts, setContractAlerts] = useState<number | null>(null)
+  const [latestPayroll, setLatestPayroll] = useState<ApiPayrollRun | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let activeRequest = true
+    setLoading(true)
+    setError('')
+    void Promise.all([
+      admissionsApi.staff('', 0, 1),
+      admissionsApi.staff('', 0, 1, { employmentStatus: 'ACTIVE' }),
+      canManage ? admissionsApi.pendingStaffLeaveRequests() : Promise.resolve(null),
+      admissionsApi.staffContractAlerts(),
+      canViewPayroll ? admissionsApi.payrollRuns() : Promise.resolve(null),
+    ]).then(([staffPage, activePage, leaveRequests, alerts, payrollRuns]) => {
+      if (!activeRequest) return
+      setTotal(staffPage.totalElements)
+      setActive(activePage.totalElements)
+      setPendingLeave(leaveRequests?.length ?? null)
+      setContractAlerts(alerts.length)
+      setLatestPayroll(payrollRuns?.slice().sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0] ?? null)
+    }).catch((reason: unknown) => {
+      if (activeRequest) setError(errorMessage(reason, 'Staff overview could not be loaded.'))
+    }).finally(() => { if (activeRequest) setLoading(false) })
+    return () => { activeRequest = false }
+  }, [canManage, canViewPayroll, reloadKey])
+
+  return <section className="module-workspace">
+    <div className="module-toolbar">
+      <div><h2>Staff and HR overview</h2><p>Institution-wide staff totals and role-authorized HR actions.</p></div>
+      <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
+    </div>
+    {loading ? <OverviewSkeleton label="Loading staff overview" />
+      : error ? <ErrorState title="Staff overview unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />
+        : <div className="stats-grid module-kpi-strip">
+          <KpiCard label="Staff records" value={`${total ?? 0}`} detail="Institution staff directory" tone="blue" icon={UsersRound} />
+          <KpiCard label="Active staff" value={`${active ?? 0}`} detail="Currently active employment records" tone="teal" icon={BriefcaseBusiness} />
+          {pendingLeave !== null && <KpiCard label="Leave requests pending" value={`${pendingLeave}`} detail="Awaiting HR review" tone="amber" icon={CalendarDays} />}
+          <KpiCard label="Contract reminders issued" value={`${contractAlerts ?? 0}`} detail="Expiry or probation alerts logged" tone={contractAlerts ? 'amber' : 'teal'} icon={CalendarDays} />
+          {latestPayroll && <KpiCard label="Latest payroll run" value={latestPayroll.periodLabel}
+            detail={`${latestPayroll.status} · ${latestPayroll.totalNet.toLocaleString()} ${latestPayroll.currency} net`} tone="purple" icon={CreditCard} />}
+        </div>}
+    <div className="academic-area-group">
+      <div className="academic-area-heading"><h2>HR work areas</h2><span>{staffNavigation.length} areas</span></div>
+      <div className="academic-area-grid">{staffNavigation.map(({ label, href, icon: Icon }) =>
+        <Link className="academic-area-link" to={href} key={href}>
+          <span className="academic-area-icon"><Icon size={17} /></span>
+          <span className="academic-area-copy"><strong>{label}</strong><small>Open staff workflow</small></span>
+        </Link>)}</div>
+    </div>
+  </section>
 }
 
 export function StaffManagement() {
@@ -130,7 +194,7 @@ export function StaffManagement() {
   }, [location.search])
 
   useEffect(() => {
-    if (!can('staff.view') || route.staffId
+    if (!can('staff.view') || location.pathname === '/staff' || route.staffId
       || !['directory', 'contracts', 'workload'].includes(route.section)) return
     let active = true
     setLoading(true)
@@ -154,11 +218,12 @@ export function StaffManagement() {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, can, route.staffId, route.section])
+  }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, can, route.staffId, route.section, location.pathname])
 
   useEffect(() => {
     if (!can('staff.view') || (route.section !== 'directory' && route.section !== 'hiring'
       && route.section !== 'appraisals' && !route.staffId)
+      || location.pathname === '/staff'
       || referencesReady || referencesLoading || referencesAttempted) return
     let active = true
     setReferencesAttempted(true)
@@ -181,11 +246,13 @@ export function StaffManagement() {
     }).catch((error) => toast.error(errorMessage(error, 'Academic selectors could not be loaded.')))
       .finally(() => { if (active) setReferencesLoading(false) })
     return () => { active = false }
-  }, [can, referencesReady, referencesLoading, referencesAttempted, route.section, route.staffId])
+  }, [can, referencesReady, referencesLoading, referencesAttempted, route.section, route.staffId, location.pathname])
 
   if (!can('staff.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
   }
+
+  if (location.pathname === '/staff') return <StaffOverview />
 
   if (route.staffId) {
     const activeSection = route.profileTab ?? 'directory'

@@ -171,6 +171,12 @@ export function ProcurementManagement() {
     void perform(() => admissionsApi.changeProcurementSupplierStatus(row.id, status),
       `Supplier status changed to ${display(status)}.`)
 
+  const changeInventoryStatus = (row: ApiProcurementInventoryItem) =>
+    void perform(() => admissionsApi.updateProcurementInventoryItem(row.id, {
+      itemCode: row.itemCode, name: row.name, category: row.category, unitOfMeasure: row.unitOfMeasure,
+      campusId: row.campusId, reorderLevel: row.reorderLevel, active: !row.active,
+    }), `Inventory item ${row.active ? 'deactivated' : 'activated'}.`)
+
   const changeAssetStatus = (row: ApiProcurementAsset, status: ApiProcurementAssetStatus) => {
     void perform(() => admissionsApi.changeProcurementAssetStatus(row.id, status),
       `Asset status changed to ${display(status)}.`)
@@ -212,6 +218,7 @@ export function ProcurementManagement() {
         onReceive={(row) => setDialog({ kind: 'receipt', row })} /> :
       section === 'inventory' ? <InventoryTable rows={inventory} campuses={campuses} canManage={canManage} canMoveStock={canMoveStock}
         onEdit={(row) => setDialog({ kind: 'inventory', row })}
+        onStatus={changeInventoryStatus}
         onMovement={(row) => setDialog({ kind: 'movement', row })}
         onHistory={(row) => setDialog({ kind: 'movements', row })} /> :
       <AssetsTable rows={assets} campuses={campuses} departments={departments} staff={staff}
@@ -346,10 +353,11 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
   </div>
 }
 
-function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onMovement, onHistory }: {
+function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onStatus, onMovement, onHistory }: {
   rows: ApiProcurementInventoryItem[]; campuses: ApiProcurementCampusOption[]
   canManage: boolean; canMoveStock: boolean
-  onEdit: (row: ApiProcurementInventoryItem) => void; onMovement: (row: ApiProcurementInventoryItem) => void
+  onEdit: (row: ApiProcurementInventoryItem) => void; onStatus: (row: ApiProcurementInventoryItem) => void
+  onMovement: (row: ApiProcurementInventoryItem) => void
   onHistory: (row: ApiProcurementInventoryItem) => void
 }) {
   return <SectionCard title="Inventory catalogue and stock levels">
@@ -359,7 +367,10 @@ function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onMov
         <td>{row.reorderLevel} {row.unitOfMeasure}</td><td>{row.lowStock ? <Badge tone="warning">Reorder</Badge> : <StatusBadge status={row.active ? 'ACTIVE' : 'INACTIVE'} />}</td>
         <td><TableRowActions actions={[
           { label: 'View stock history', icon: History, onClick: () => onHistory(row) },
-          ...(canManage ? [{ label: 'Edit inventory item', icon: Pencil, onClick: () => onEdit(row) }] : []),
+          ...(canManage ? [
+            { label: 'Edit inventory item', icon: Pencil, onClick: () => onEdit(row) },
+            { label: row.active ? 'Deactivate inventory item' : 'Activate inventory item', icon: Power, tone: row.active ? 'warning' as const : 'success' as const, confirmMessage: `Are you sure you want to ${row.active ? 'deactivate' : 'activate'} ${row.name}?`, onClick: () => onStatus(row) },
+          ] : []),
           ...(canMoveStock && row.active ? [{ label: 'Issue or adjust stock', icon: Boxes, onClick: () => onMovement(row) }] : []),
         ]} /></td></tr>)}
       {!rows.length && <TableEmptyRow colSpan={7} message="No inventory items have been configured." />}

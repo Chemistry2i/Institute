@@ -52,10 +52,31 @@ public class AcademicController {
         return academicService.programmes();
     }
 
+    @PatchMapping("/programmes/{id}/status")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.ProgrammeResponse changeProgrammeStatus(@PathVariable UUID id,
+            @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
+        return academicService.changeProgrammeStatus(id, request.active());
+    }
+
     @PostMapping("/courses")
     @PreAuthorize("hasAuthority('academic:write')")
     public AcademicDtos.CourseResponse createCourse(@Valid @RequestBody AcademicDtos.CreateCourseRequest request) {
         return academicService.createCourse(request);
+    }
+
+    @PutMapping("/courses/{id}")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.CourseResponse updateCourse(@PathVariable UUID id,
+            @Valid @RequestBody AcademicDtos.CreateCourseRequest request) {
+        return academicService.updateCourse(id, request);
+    }
+
+    @PatchMapping("/courses/{id}/status")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.CourseResponse changeCourseStatus(@PathVariable UUID id,
+            @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
+        return academicService.changeCourseStatus(id, request.active());
     }
 
     @GetMapping("/courses")

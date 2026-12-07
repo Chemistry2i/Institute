@@ -246,6 +246,13 @@ public class AdmissionsController {
         return admissionsService.updateIntake(id, request, principal.getName());
     }
 
+    @PatchMapping("/intakes/{id}/status")
+    @PreAuthorize("hasAuthority('admissions:intake:manage')")
+    public AdmissionsDtos.IntakeResponse changeIntakeStatus(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.IntakeStatusRequest request, java.security.Principal principal) {
+        return admissionsService.changeIntakeStatus(id, request.active(), principal.getName());
+    }
+
     @GetMapping("/reports/summary")
     @PreAuthorize("hasAuthority('admissions:report')")
     public AdmissionsDtos.SummaryResponse summary() {

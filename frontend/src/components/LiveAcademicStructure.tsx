@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { BookOpenText, Building2, CalendarDays, GraduationCap, Plus, Power, RefreshCw, Search } from 'lucide-react'
+import { BookOpenText, Building2, CalendarDays, GraduationCap, Pencil, Plus, Power, RefreshCw, Search } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -93,13 +93,18 @@ function UnitPage({ kind, units, loading, onChanged }: {
   const [error, setError] = useState('')
   const [unitType, setUnitType] = useState<'FACULTY' | 'SCHOOL'>('FACULTY')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingUnit, setEditingUnit] = useState<ApiAcademicUnit | null>(null)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [sortKey, setSortKey] = useState<'name' | 'type' | 'parent' | 'status'>('name')
   const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
-  const parents = units.filter((unit) => unit.active && (unit.type === 'FACULTY' || unit.type === 'SCHOOL'))
+  const parents = units.filter((unit) => (unit.active || unit.id === editingUnit?.parentUnitId)
+    && (unit.type === 'FACULTY' || unit.type === 'SCHOOL'))
+  const parentOptions = editingUnit?.type === 'SCHOOL'
+    ? units.filter((unit) => unit.type === 'FACULTY' && (unit.active || unit.id === editingUnit.parentUnitId))
+    : parents
   const rows = kind === 'faculty'
     ? units.filter((unit) => unit.type === 'FACULTY' || unit.type === 'SCHOOL')
     : units.filter((unit) => unit.type === 'DEPARTMENT')
@@ -115,25 +120,44 @@ function UnitPage({ kind, units, loading, onChanged }: {
     else { setSortKey(next); setSortDirection('ascending') }
   }
 
+  const closeDialog = () => {
+    setDialogOpen(false)
+    setEditingUnit(null)
+  }
+
+  const editUnit = (unit: ApiAcademicUnit) => {
+    setEditingUnit(unit)
+    setUnitType(unit.type === 'SCHOOL' ? 'SCHOOL' : 'FACULTY')
+    setError('')
+    setDialogOpen(true)
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
     const form = new FormData(formElement)
-    const type = kind === 'department' ? 'DEPARTMENT' : String(form.get('type')) as 'FACULTY' | 'SCHOOL'
+    const type = editingUnit?.type ?? (kind === 'department' ? 'DEPARTMENT' : String(form.get('type')) as 'FACULTY' | 'SCHOOL')
     const parentUnitId = type === 'FACULTY' ? undefined : String(form.get('parentUnitId') || '')
     setBusy(true)
     setError('')
     try {
-      await admissionsApi.createAcademicUnit({
-        type,
-        code: String(form.get('code')).trim(),
-        name: String(form.get('name')).trim(),
-        ...(parentUnitId ? { parentUnitId } : {}),
-      })
+      if (editingUnit) {
+        await admissionsApi.updateAcademicUnit(editingUnit.id, {
+          name: String(form.get('name')).trim(),
+          ...(parentUnitId ? { parentUnitId } : {}),
+        })
+      } else {
+        await admissionsApi.createAcademicUnit({
+          type,
+          code: String(form.get('code')).trim(),
+          name: String(form.get('name')).trim(),
+          ...(parentUnitId ? { parentUnitId } : {}),
+        })
+      }
       formElement.reset()
       setUnitType('FACULTY')
-      toast.success(`${type === 'DEPARTMENT' ? 'Department' : type.toLowerCase()} created.`)
-      setDialogOpen(false)
+      toast.success(editingUnit ? `${editingUnit.name} updated.` : `${type === 'DEPARTMENT' ? 'Department' : type.toLowerCase()} created.`)
+      closeDialog()
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
@@ -178,18 +202,19 @@ function UnitPage({ kind, units, loading, onChanged }: {
         <label className="live-field academic-search-filter"><span>Search units</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or parent unit" /></div></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
-      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>}
+      createAction={<Button onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>}
       onImport={importUnits}
       onImported={onChanged}
     />
-    {dialogOpen && <ModalShell title={`Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description="Add an academic unit to the institution's organisational structure." icon={<Building2 size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={kind === 'department' && parents.length === 0}>Create unit</Button></>}>
+    {dialogOpen && <ModalShell title={editingUnit ? `Edit ${editingUnit.type.toLowerCase()}` : `Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description={editingUnit ? 'Update this academic unit’s name and parent.' : "Add an academic unit to the institution's organisational structure."} icon={<Building2 size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={(kind === 'department' || editingUnit?.type === 'SCHOOL') && parents.length === 0}>{editingUnit ? 'Save changes' : 'Create unit'}</Button></>}>
       <form id="create-academic-unit" onSubmit={submit}>
         <div className="live-form-grid">
-          {kind === 'faculty' && <label className="live-field"><span>Unit type</span><select name="type" value={unitType} onChange={(event) => setUnitType(event.target.value as 'FACULTY' | 'SCHOOL')}><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option></select></label>}
-          <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
-          <label className="live-field"><span>Name</span><input name="name" required maxLength={120} /></label>
-          {kind === 'department' && <label className="live-field"><span>Faculty or school</span><select name="parentUnitId" required defaultValue=""><option value="" disabled>Select a parent unit</option>{parents.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
-          {kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
+          {!editingUnit && kind === 'faculty' && <label className="live-field"><span>Unit type</span><select name="type" value={unitType} onChange={(event) => setUnitType(event.target.value as 'FACULTY' | 'SCHOOL')}><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option></select></label>}
+          {!editingUnit && <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>}
+          {editingUnit && <label className="live-field"><span>Code</span><input value={editingUnit.code} readOnly /></label>}
+          <label className="live-field"><span>Name</span><input name="name" required maxLength={120} defaultValue={editingUnit?.name ?? ''} /></label>
+          {(kind === 'department' || editingUnit?.type === 'SCHOOL') && <label className="live-field"><span>{editingUnit?.type === 'SCHOOL' ? 'Parent faculty' : 'Faculty or school'}</span><select name="parentUnitId" required defaultValue={editingUnit?.parentUnitId ?? ''}><option value="" disabled>Select a parent unit</option>{parentOptions.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
+          {!editingUnit && kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
         </div>
         {kind === 'department' && parents.length === 0 && <p className="live-form-hint">Create an active faculty or school before adding a department.</p>}
         {error && <p className="live-form-error" role="alert">{error}</p>}
@@ -203,7 +228,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
         <thead><tr><SortableTableHeader label="Unit" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
         <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={5} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
           visibleRows.length === 0 ? <TableEmptyRow colSpan={5} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleRows.map((unit) => <tr key={unit.id}><td><strong>{unit.name}</strong><small>{unit.code}</small></td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
+          visibleRows.map((unit) => <tr key={unit.id}><td><strong>{unit.name}</strong><small>{unit.code}</small></td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'Edit unit', icon: Pencil, onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate unit' : 'Activate unit', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
       </Card>}
@@ -219,6 +244,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingProgramme, setEditingProgramme] = useState<ApiAcademicProgramme | null>(null)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [sortKey, setSortKey] = useState<'name' | 'faculty' | 'durationYears' | 'totalCredits'>('name')
@@ -243,16 +269,31 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     const form = new FormData(formElement)
     setBusy(true); setError('')
     try {
-      await admissionsApi.createAcademicProgramme({
+      const payload = {
         code: String(form.get('code')).trim(), name: String(form.get('name')).trim(),
         departmentId: String(form.get('departmentId')), durationYears: Number(form.get('durationYears')),
         totalCredits: Number(form.get('totalCredits')),
-      })
+      }
+      if (editingProgramme) await admissionsApi.updateAcademicProgramme(editingProgramme.id, payload)
+      else await admissionsApi.createAcademicProgramme(payload)
       formElement.reset()
-      toast.success('Programme created and assigned to its department.')
+      toast.success(editingProgramme ? 'Programme updated.' : 'Programme created and assigned to its department.')
+      setEditingProgramme(null)
       setDialogOpen(false)
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const editProgramme = (programme: ApiAcademicProgramme) => {
+    setEditingProgramme(programme)
+    setError('')
+    setDialogOpen(true)
+  }
+  const changeProgrammeStatus = async (programme: ApiAcademicProgramme) => {
+    try {
+      await admissionsApi.changeAcademicProgrammeStatus(programme.id, !programme.active)
+      toast.success(`${programme.code} ${programme.active ? 'deactivated' : 'activated'}.`)
+      onChanged()
+    } catch (reason) { toast.error(messageOf(reason)) }
   }
   const importProgrammes = (records: readonly unknown[], onProgress?: (progress: ImportProgress) => void) => importAcademicRecords(records, 'programmes', (record) => {
     const faculty = optionalText(record, 'faculty')
@@ -283,18 +324,18 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
         <label className="live-field academic-search-filter"><span>Search programmes</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Code, name, or faculty" /></div></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
-      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>}
+      createAction={<Button onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} /> Add programme</Button>}
       onImport={importProgrammes}
       onImported={onChanged}
     />
-    {dialogOpen && <ModalShell title="Add programme" description="Create an academic programme and assign it to an active department." icon={<GraduationCap size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>Create programme</Button></>}>
+    {dialogOpen && <ModalShell title={editingProgramme ? 'Edit programme' : 'Add programme'} description="Maintain the programme details and its active department." icon={<GraduationCap size={20} />} onClose={() => { setDialogOpen(false); setEditingProgramme(null) }} footer={<><Button type="button" variant="ghost" onClick={() => { setDialogOpen(false); setEditingProgramme(null) }}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>{editingProgramme ? 'Save changes' : 'Create programme'}</Button></>}>
       <form id="create-academic-programme" onSubmit={create}>
       <div className="live-form-grid">
-        <label className="live-field"><span>Programme code</span><input name="code" required maxLength={20} /></label>
-        <label className="live-field"><span>Programme name</span><input name="name" required maxLength={150} /></label>
-        <label className="live-field"><span>Department</span><select name="departmentId" required defaultValue=""><option value="" disabled>Select a department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}{unit.parentName ? ` · ${unit.parentName}` : ''}</option>)}</select></label>
-        <label className="live-field"><span>Duration (years)</span><input name="durationYears" type="number" min="1" required /></label>
-        <label className="live-field"><span>Total credits</span><input name="totalCredits" type="number" min="1" required /></label>
+        <label className="live-field"><span>Programme code</span><input name="code" required maxLength={20} defaultValue={editingProgramme?.code ?? ''} readOnly={Boolean(editingProgramme)} /></label>
+        <label className="live-field"><span>Programme name</span><input name="name" required maxLength={150} defaultValue={editingProgramme?.name ?? ''} /></label>
+        <label className="live-field"><span>Department</span><select name="departmentId" required defaultValue={editingProgramme?.departmentId ?? ''}><option value="" disabled>Select a department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}{unit.parentName ? ` · ${unit.parentName}` : ''}</option>)}</select></label>
+        <label className="live-field"><span>Duration (years)</span><input name="durationYears" type="number" min="1" required defaultValue={editingProgramme?.durationYears ?? ''} /></label>
+        <label className="live-field"><span>Total credits</span><input name="totalCredits" type="number" min="1" required defaultValue={editingProgramme?.totalCredits ?? ''} /></label>
       </div>
       {departments.length === 0 && <p className="live-form-hint">Create an active department before adding a programme.</p>}
       {error && <p className="live-form-error" role="alert">{error}</p>}
@@ -303,20 +344,22 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>Programmes</strong><small>{filteredProgrammes.length} matching · {programmes.length} total</small></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><SortableTableHeader label="Programme" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Department</th><SortableTableHeader label="Duration" sortKey="durationYears" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Credits" sortKey="totalCredits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead>
-        <tbody>{programmes.length === 0 ? <TableEmptyRow colSpan={6} message="No academic programmes have been created." /> :
-          visibleProgrammes.length === 0 ? <TableEmptyRow colSpan={6} message="No programmes match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleProgrammes.map((programme) => <ProgrammeRow key={programme.id} programme={programme} departments={departments} onChanged={onChanged} />)}</tbody>
+        <thead><tr><SortableTableHeader label="Programme" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Department</th><SortableTableHeader label="Duration" sortKey="durationYears" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Credits" sortKey="totalCredits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>{programmes.length === 0 ? <TableEmptyRow colSpan={7} message="No academic programmes have been created." /> :
+          visibleProgrammes.length === 0 ? <TableEmptyRow colSpan={7} message="No programmes match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
+          visibleProgrammes.map((programme) => <ProgrammeRow key={programme.id} programme={programme} departments={departments} onChanged={onChanged} onEdit={editProgramme} onStatus={changeProgrammeStatus} />)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedProgrammes.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Programmes pages" />
       </Card>}
   </>
 }
 
-function ProgrammeRow({ programme, departments, onChanged }: {
+function ProgrammeRow({ programme, departments, onChanged, onEdit, onStatus }: {
   programme: ApiAcademicProgramme
   departments: ApiAcademicUnit[]
   onChanged: () => void
+  onEdit: (programme: ApiAcademicProgramme) => void
+  onStatus: (programme: ApiAcademicProgramme) => void
 }) {
   const [departmentId, setDepartmentId] = useState(programme.departmentId ?? '')
   const [busy, setBusy] = useState(false)
@@ -338,6 +381,7 @@ function ProgrammeRow({ programme, departments, onChanged }: {
     <td>{programme.faculty}</td>
     <td><div className="academic-assignment-control"><select aria-label={`Department for ${programme.code}`} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select>{departmentId !== programme.departmentId && <Button size="sm" variant="outline" loading={busy} onClick={() => void assign()}>Save</Button>}</div>{error && <small className="live-form-error">{error}</small>}</td>
     <td>{programme.durationYears} years</td><td>{programme.totalCredits}</td><td><Badge tone={programme.active ? 'success' : 'neutral'}>{programme.active ? 'Active' : 'Inactive'}</Badge></td>
+    <td><TableRowActions actions={[{ label: 'Edit programme', icon: Pencil, onClick: () => onEdit(programme) }, { label: programme.active ? 'Deactivate programme' : 'Activate programme', icon: Power, tone: programme.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${programme.active ? 'deactivate' : 'activate'} ${programme.name}?`, onClick: () => onStatus(programme) }]} /></td>
   </tr>
 }
 
@@ -350,6 +394,7 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingCourse, setEditingCourse] = useState<ApiAcademicCourse | null>(null)
   const [query, setQuery] = useState('')
   const [programmeFilter, setProgrammeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
@@ -364,15 +409,30 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
     const form = new FormData(formElement)
     setBusy(true); setError('')
     try {
-      await admissionsApi.createAcademicCourse({
+      const payload = {
         code: String(form.get('code')).trim(), title: String(form.get('title')).trim(),
         creditUnits: Number(form.get('creditUnits')), programmeId: String(form.get('programmeId')),
-      })
+      }
+      if (editingCourse) await admissionsApi.updateAcademicCourse(editingCourse.id, payload)
+      else await admissionsApi.createAcademicCourse(payload)
       formElement.reset()
-      toast.success('Course unit created.')
+      toast.success(editingCourse ? 'Course unit updated.' : 'Course unit created.')
+      setEditingCourse(null)
       setDialogOpen(false)
       onChanged()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
+  }
+  const editCourse = (course: ApiAcademicCourse) => {
+    setEditingCourse(course)
+    setError('')
+    setDialogOpen(true)
+  }
+  const changeCourseStatus = async (course: ApiAcademicCourse) => {
+    try {
+      await admissionsApi.changeAcademicCourseStatus(course.id, !course.active)
+      toast.success(`${course.code} ${course.active ? 'deactivated' : 'activated'}.`)
+      onChanged()
+    } catch (reason) { toast.error(messageOf(reason)) }
   }
   const programmeName = (id: string) => programmes.find((programme) => programme.id === id)?.name ?? 'Unknown programme'
   const filteredCourses = courses.filter((course) =>
@@ -410,17 +470,17 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
         <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
-      createAction={<Button onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>}
+      createAction={<Button onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} /> Add course unit</Button>}
       onImport={importCourses}
       onImported={onChanged}
     />
-    {dialogOpen && <ModalShell title="Add course unit" description="Create a course unit and connect it to an active programme." icon={<BookOpenText size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>Create course unit</Button></>}>
+    {dialogOpen && <ModalShell title={editingCourse ? 'Edit course unit' : 'Add course unit'} description="Maintain the course unit details and programme." icon={<BookOpenText size={20} />} onClose={() => { setDialogOpen(false); setEditingCourse(null) }} footer={<><Button type="button" variant="ghost" onClick={() => { setDialogOpen(false); setEditingCourse(null) }}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>{editingCourse ? 'Save changes' : 'Create course unit'}</Button></>}>
       <form id="create-academic-course" onSubmit={create}>
       <div className="live-form-grid">
-        <label className="live-field"><span>Course code</span><input name="code" required maxLength={20} /></label>
-        <label className="live-field"><span>Course title</span><input name="title" required maxLength={150} /></label>
-        <label className="live-field"><span>Credit units</span><input name="creditUnits" type="number" min="1" required /></label>
-        <label className="live-field"><span>Programme</span><select name="programmeId" required defaultValue=""><option value="" disabled>Select a programme</option>{activeProgrammes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+        <label className="live-field"><span>Course code</span><input name="code" required maxLength={20} defaultValue={editingCourse?.code ?? ''} readOnly={Boolean(editingCourse)} /></label>
+        <label className="live-field"><span>Course title</span><input name="title" required maxLength={150} defaultValue={editingCourse?.title ?? ''} /></label>
+        <label className="live-field"><span>Credit units</span><input name="creditUnits" type="number" min="1" required defaultValue={editingCourse?.creditUnits ?? ''} /></label>
+        <label className="live-field"><span>Programme</span><select name="programmeId" required defaultValue={editingCourse?.programmeId ?? ''}><option value="" disabled>Select a programme</option>{activeProgrammes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
       </div>
       {activeProgrammes.length === 0 && <p className="live-form-hint">Create or activate a programme before adding course units.</p>}
       {error && <p className="live-form-error" role="alert">{error}</p>}
@@ -429,10 +489,10 @@ function CoursePage({ programmes, courses, loading, onChanged }: {
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>Course units</strong><small>{filteredCourses.length} matching · {courses.length} total</small></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><SortableTableHeader label="Course unit" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme</th><SortableTableHeader label="Credits" sortKey="creditUnits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead>
-        <tbody>{courses.length === 0 ? <TableEmptyRow colSpan={4} message="No course units have been created." /> :
-          visibleCourses.length === 0 ? <TableEmptyRow colSpan={4} message="No course units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setProgrammeFilter(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleCourses.map((course) => <tr key={course.id}><td><strong>{course.title}</strong><small>{course.code}</small></td><td>{programmeName(course.programmeId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody>
+        <thead><tr><SortableTableHeader label="Course unit" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme</th><SortableTableHeader label="Credits" sortKey="creditUnits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>{courses.length === 0 ? <TableEmptyRow colSpan={5} message="No course units have been created." /> :
+          visibleCourses.length === 0 ? <TableEmptyRow colSpan={5} message="No course units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setProgrammeFilter(''); setStatusFilter('ALL'); setPage(0) }} /> :
+          visibleCourses.map((course) => <tr key={course.id}><td><strong>{course.title}</strong><small>{course.code}</small></td><td>{programmeName(course.programmeId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'Edit course unit', icon: Pencil, onClick: () => editCourse(course) }, { label: course.active ? 'Deactivate course unit' : 'Activate course unit', icon: Power, tone: course.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${course.active ? 'deactivate' : 'activate'} ${course.title}?`, onClick: () => void changeCourseStatus(course) }]} /></td></tr>)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedCourses.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Course units pages" />
       </Card>}

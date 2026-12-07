@@ -45,4 +45,14 @@ public class CourseUnit extends InstitutionScopedEntity {
     public int getCreditUnits() { return creditUnits; }
     public UUID getProgrammeId() { return programmeId; }
     public boolean isActive() { return active; }
+
+    public void update(String title, int creditUnits, UUID programmeId) {
+        this.title = title;
+        this.creditUnits = creditUnits;
+        this.programmeId = programmeId;
+    }
+
+    public void changeStatus(boolean active) {
+        this.active = active;
+    }
 }

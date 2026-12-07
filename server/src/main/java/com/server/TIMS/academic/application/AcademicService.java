@@ -65,6 +65,17 @@ public class AcademicService {
         return toResponse(programme);
     }
 
+    @Transactional
+    public AcademicDtos.ProgrammeResponse changeProgrammeStatus(UUID id, boolean active) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Programme programme = programmes.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
+        programme.changeStatus(active);
+        auditService.record(null, active ? "ACTIVATE" : "DEACTIVATE", "PROGRAMME", id.toString(),
+            "Programme status changed");
+        return toResponse(programme);
+    }
+
     @Transactional(readOnly = true)
     public List<AcademicDtos.ProgrammeResponse> programmes() {
         return programmes.findAllByInstitutionId(TenantContext.requireInstitutionId()).stream().map(this::toResponse).toList();
@@ -84,6 +95,33 @@ public class AcademicService {
         course.assignInstitutionId(institutionId);
         courses.save(course);
         auditService.record(null, "CREATE", "COURSE_UNIT", course.getId().toString(), "Course unit created");
+        return toResponse(course);
+    }
+
+    @Transactional
+    public AcademicDtos.CourseResponse updateCourse(UUID id, AcademicDtos.CreateCourseRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseUnit course = courses.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        if (!course.getCode().equalsIgnoreCase(request.code().trim())) {
+            throw new IllegalArgumentException("Course unit codes cannot be changed");
+        }
+        Programme programme = programmes.findByIdAndInstitutionId(request.programmeId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
+        if (!programme.isActive()) throw new IllegalArgumentException("Programme is inactive");
+        course.update(request.title().trim(), request.creditUnits(), request.programmeId());
+        auditService.record(null, "UPDATE", "COURSE_UNIT", id.toString(), "Course unit updated");
+        return toResponse(course);
+    }
+
+    @Transactional
+    public AcademicDtos.CourseResponse changeCourseStatus(UUID id, boolean active) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        CourseUnit course = courses.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        course.changeStatus(active);
+        auditService.record(null, active ? "ACTIVATE" : "DEACTIVATE", "COURSE_UNIT", id.toString(),
+            "Course unit status changed");
         return toResponse(course);
     }
 
