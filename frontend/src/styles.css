@@ -2472,3 +2472,19 @@ button.settings-role-row { cursor: pointer; }
     width: min(100%, 960px);
   }
 }
+
+.stats-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.kpi-card {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  flex-direction: column;
+}
+
+.kpi-card .stat-detail {
+  margin-top: auto;
+  padding-top: 7px;
+}
