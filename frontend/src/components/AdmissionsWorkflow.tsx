@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
+import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -18,8 +19,9 @@ type ApplicationStage = 'Submitted' | 'Screening' | 'Faculty review' | 'Approved
 type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
 type DocumentState = 'Missing' | 'Received' | 'Verified'
 type ApplicationDocument = { id?: string; name: string; status: DocumentState; fileName: string; required: boolean; fileSize?: number | null }
-type AcademicResult = { subject: string; grade: string; examinationBody: string; level?: 'UCE' | 'UACE' }
+type AcademicResult = { subject: string; subjectOther?: string; grade: string; examinationBody: string; level?: 'UCE' | 'UACE' }
 type ExaminationLevel = 'UCE' | 'UACE'
+const otherSubjectOption = '__OTHER__'
 type EducationRecordDraft = {
   level: ExaminationLevel
   schoolName: string
@@ -1242,7 +1244,10 @@ export function OnlineApplicationPage() {
           centreNumber: record.centreNumber.trim(),
           candidateNumber: record.candidateNumber.trim(),
           completionYear: Number(record.completionYear),
-          academicResults: record.academicResults,
+          academicResults: record.academicResults.map(({ subject, subjectOther, ...result }) => ({
+            ...result,
+            subject: subject === otherSubjectOption ? subjectOther?.trim() ?? '' : subject,
+          })),
         })),
       })
       sessionStorage.setItem(applicantTokenKey, submitted.applicantAccessToken)
@@ -1433,7 +1438,8 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
       }
     }
     if (step === 1 && draft.educationRecords.some((record) =>
-      !record.academicResults.some((result) => result.subject.trim() && result.grade.trim()))) {
+      !record.academicResults.some((result) =>
+        (result.subject === otherSubjectOption ? result.subjectOther?.trim() : result.subject.trim()) && result.grade.trim()))) {
       toast.error('Add at least one subject and grade for both UCE and UACE.')
       return
     }
@@ -1504,9 +1510,16 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
           <ApplicationField label="Your UNEB personal candidate number" icon={UserRound}><input inputMode="numeric" value={record.candidateNumber} onChange={(event) => updateEducationRecord(recordIndex, { candidateNumber: event.target.value.replace(/\D/g, '') })} placeholder="e.g. 005" required /></ApplicationField>
           <ApplicationField label="Examination year" icon={CalendarDays}><select value={record.completionYear} onChange={(event) => updateEducationRecord(recordIndex, { completionYear: event.target.value })} required><option value="">Select year</option>{educationYears.map((year) => <option key={year} value={year}>{year}</option>)}</select></ApplicationField>
           {record.centreNumber && record.candidateNumber && <p className="application-index-preview application-field-wide">UNEB index number: <strong>{record.centreNumber}/{record.candidateNumber}</strong></p>}
-          <div className="application-subsection-heading application-field-wide"><div><h4>Subjects and grades</h4><p>Enter the subjects exactly as shown on your UNEB results slip.</p></div><Button type="button" variant="outline" size="sm" disabled={record.academicResults.length >= 30} onClick={() => updateEducationRecord(recordIndex, { academicResults: [...record.academicResults, { subject: '', grade: '', examinationBody: 'UNEB' }] })}><Plus size={13} />Add subject</Button></div>
+          <div className="application-subsection-heading application-field-wide"><div><h4>Subjects and grades</h4><p>Choose a common subject or select “Not listed” and enter it as shown on your UNEB results slip.</p></div><Button type="button" variant="outline" size="sm" disabled={record.academicResults.length >= 30} onClick={() => updateEducationRecord(recordIndex, { academicResults: [...record.academicResults, { subject: '', grade: '', examinationBody: 'UNEB' }] })}><Plus size={13} />Add subject</Button></div>
           {record.academicResults.map((result, resultIndex) => <div className="application-result-row application-field-wide" key={`${record.level}-${resultIndex}`}>
-            <ApplicationField label="Subject" icon={BookOpen}><input value={result.subject} onChange={(event) => updateResult(recordIndex, resultIndex, { subject: event.target.value })} required /></ApplicationField>
+            <ApplicationField label="Subject" icon={BookOpen}>
+              <select value={result.subject === otherSubjectOption ? otherSubjectOption : ugandanSecondarySubjects[record.level].includes(result.subject) ? result.subject : result.subject ? otherSubjectOption : ''} onChange={(event) => updateResult(recordIndex, resultIndex, event.target.value === otherSubjectOption ? { subject: otherSubjectOption, subjectOther: '' } : { subject: event.target.value, subjectOther: undefined })} required>
+                <option value="">Select a subject</option>
+                {ugandanSecondarySubjects[record.level].map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+                <option value={otherSubjectOption}>Not listed (specify)</option>
+              </select>
+              {result.subject === otherSubjectOption && <input aria-label="Enter subject name" placeholder="Enter subject as shown on results slip" value={result.subjectOther ?? ''} onChange={(event) => updateResult(recordIndex, resultIndex, { subjectOther: event.target.value })} required />}
+            </ApplicationField>
             <ApplicationField label="Grade" icon={Award}><select value={result.grade} onChange={(event) => updateResult(recordIndex, resultIndex, { grade: event.target.value })} required><option value="">Select grade</option>{['A', 'B', 'C', 'D', 'E', 'O', 'F', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((grade) => <option key={grade}>{grade}</option>)}</select></ApplicationField>
             <button type="button" className="application-remove-result" aria-label={`Remove ${record.level} subject ${resultIndex + 1}`} disabled={record.academicResults.length === 1} onClick={() => updateEducationRecord(recordIndex, { academicResults: record.academicResults.filter((_, currentIndex) => currentIndex !== resultIndex) })}><Trash2 size={14} /></button>
           </div>)}
@@ -1549,7 +1562,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
           <section><h4>Personal details</h4><dl><dt>First name</dt><dd>{draft.firstName}</dd><dt>Middle name</dt><dd>{draft.middleName || 'Not provided'}</dd><dt>Last name</dt><dd>{draft.lastName}</dd><dt>Email / phone</dt><dd>{draft.email} · {formatPhone(draft.phoneCountry, draft.phoneNumber)}</dd><dt>Date of birth</dt><dd>{draft.dateOfBirth}</dd><dt>Nationality</dt><dd>{draft.nationality}</dd><dt>District</dt><dd>{draft.district}</dd><dt>Location</dt><dd>{draft.location}</dd><dt>Next of kin</dt><dd>{[draft.nextOfKin.firstName, draft.nextOfKin.middleName, draft.nextOfKin.lastName].filter(Boolean).join(' ')} · {draft.nextOfKin.relationship} · {formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}</dd></dl></section>
           <section><h4>Education and programme</h4><dl>{draft.educationRecords.flatMap((record) => [
             <dt key={`${record.level}-label`}>{record.level}</dt>,
-            <dd key={`${record.level}-details`}>{record.schoolName} · {record.completionYear} · UNEB index {record.centreNumber}/{record.candidateNumber} · {record.academicResults.map((result) => `${result.subject}: ${result.grade}`).join(', ')}</dd>,
+            <dd key={`${record.level}-details`}>{record.schoolName} · {record.completionYear} · UNEB index {record.centreNumber}/{record.candidateNumber} · {record.academicResults.map((result) => `${result.subject === otherSubjectOption ? result.subjectOther : result.subject}: ${result.grade}`).join(', ')}</dd>,
           ])}<dt>Programme priorities</dt><dd>{draft.programmeChoices.filter(Boolean).map((id, index) => `${index + 1}. ${programmes.find((item) => item.id === id)?.name ?? id}`).join(' · ')}</dd><dt>Intake / mode</dt><dd>{draft.intake} · {draft.studyMode}</dd></dl></section>
           <section className="application-review-documents"><h4>Documents</h4>{draft.documents.map((document) => <p key={document.name}><FileText size={13} />{document.name}: {document.fileName || 'Not attached'}{document.required && !document.fileName && <em>Required</em>}</p>)}</section>
         </div>
