@@ -252,7 +252,7 @@ function Assignments({ assignments, canWrite, canGrade, onEdit, onSubmissions, o
         <td><TableRowActions actions={[
           ...(canWrite ? [
             { label: 'Edit assignment', icon: Pencil, onClick: () => onEdit(assignment) },
-            { label: assignment.published ? 'Unpublish assignment' : 'Publish assignment', icon: assignment.published ? EyeOff : Eye, tone: assignment.published ? 'warning' : 'info', disabled: assignment.published && assignment.submissionCount > 0, title: assignment.published && assignment.submissionCount > 0 ? 'Assignments with submissions cannot be unpublished.' : undefined, confirmMessage: `Are you sure you want to ${assignment.published ? 'unpublish' : 'publish'} "${assignment.title}"?`, onClick: () => void onTogglePublished(assignment) },
+            { label: assignment.published ? 'Unpublish assignment' : 'Publish assignment', icon: assignment.published ? EyeOff : Eye, tone: assignment.published ? 'warning' as const : 'info' as const, disabled: assignment.published && assignment.submissionCount > 0, title: assignment.published && assignment.submissionCount > 0 ? 'Assignments with submissions cannot be unpublished.' : undefined, confirmMessage: `Are you sure you want to ${assignment.published ? 'unpublish' : 'publish'} "${assignment.title}"?`, onClick: () => void onTogglePublished(assignment) },
           ] : []),
           ...(canGrade ? [{ label: 'Review submissions', icon: ClipboardList, onClick: () => onSubmissions(assignment) }] : []),
         ]} /></td>

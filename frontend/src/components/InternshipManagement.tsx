@@ -282,8 +282,8 @@ function PlacementTable({ placements, canManage, canReview, onAssign, onDecision
         <td><TableRowActions actions={[
           ...(canManage ? [{ label: 'Assign supervisor', icon: UserRound, onClick: () => onAssign(placement) }] : []),
           ...(canReview && ['REQUESTED', 'MATCHED'].includes(placement.status) ? [{ label: 'Review placement', icon: ShieldCheck, onClick: () => onDecision(placement) }] : []),
-          ...(canManage && placement.status === 'APPROVED' ? [{ label: 'Start placement', icon: Play, tone: 'success', confirmMessage: `Start the placement for ${placement.studentName}?`, onClick: () => onStatus(placement, 'ACTIVE') }] : []),
-          ...(canManage && placement.status === 'ACTIVE' ? [{ label: 'Complete placement', icon: Check, tone: 'success', confirmMessage: `Mark ${placement.studentName}'s placement as completed?`, onClick: () => onStatus(placement, 'COMPLETED') }] : []),
+          ...(canManage && placement.status === 'APPROVED' ? [{ label: 'Start placement', icon: Play, tone: 'success' as const, confirmMessage: `Start the placement for ${placement.studentName}?`, onClick: () => onStatus(placement, 'ACTIVE') }] : []),
+          ...(canManage && placement.status === 'ACTIVE' ? [{ label: 'Complete placement', icon: Check, tone: 'success' as const, confirmMessage: `Mark ${placement.studentName}'s placement as completed?`, onClick: () => onStatus(placement, 'COMPLETED') }] : []),
         ]} /></td>
       </tr>)}
     </tbody></table></div> : <EmptyState>No internship placement records match your access scope.</EmptyState>}
@@ -348,8 +348,8 @@ function ResearchQueue({ projects, canManage, canSupervise, canReview, canEthics
           ...(canReview && project.status === 'SUPERVISOR_REVIEW' ? [{ label: 'Review project', icon: ShieldCheck, onClick: () => onReview(project) }] : []),
           ...(canEthics && project.status === 'ETHICS_REVIEW' ? [{ label: 'Review ethics', icon: FlaskConical, onClick: () => onEthics(project) }] : []),
           ...((canManage || canSupervise || canEthics) && ['APPROVED', 'IN_PROGRESS'].includes(project.status) ? [{ label: 'Manage milestones', icon: ClipboardList, onClick: () => onMilestones(project) }] : []),
-          ...((canManage || canSupervise) && project.status === 'APPROVED' ? [{ label: 'Start project', icon: Play, tone: 'success', confirmMessage: `Start research project "${project.title}"?`, onClick: () => onStatus(project, 'IN_PROGRESS') }] : []),
-          ...((canManage || canSupervise) && project.status === 'IN_PROGRESS' ? [{ label: 'Complete project', icon: Check, tone: 'success', confirmMessage: `Mark research project "${project.title}" as completed?`, onClick: () => onStatus(project, 'COMPLETED') }] : []),
+          ...((canManage || canSupervise) && project.status === 'APPROVED' ? [{ label: 'Start project', icon: Play, tone: 'success' as const, confirmMessage: `Start research project "${project.title}"?`, onClick: () => onStatus(project, 'IN_PROGRESS') }] : []),
+          ...((canManage || canSupervise) && project.status === 'IN_PROGRESS' ? [{ label: 'Complete project', icon: Check, tone: 'success' as const, confirmMessage: `Mark research project "${project.title}" as completed?`, onClick: () => onStatus(project, 'COMPLETED') }] : []),
         ]} /></td>
       </tr>)}
     </tbody></table></div> : <EmptyState>No research projects match your access scope.</EmptyState>}

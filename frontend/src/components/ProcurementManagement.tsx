@@ -326,9 +326,9 @@ function SuppliersTable({ rows, canManage, onEdit, onStatus }: {
         <td>{row.complianceExpiresOn || 'Not recorded'}</td><td><StatusBadge status={row.status} /></td>
         {canManage && <td><TableRowActions actions={[
           { label: 'Edit supplier', icon: Pencil, onClick: () => onEdit(row) },
-          ...(row.status !== 'ACTIVE' ? [{ label: 'Activate supplier', icon: Power, tone: 'success', confirmMessage: `Activate supplier ${row.name}?`, onClick: () => onStatus(row, 'ACTIVE') }] : []),
-          ...(row.status === 'ACTIVE' ? [{ label: 'Suspend supplier', icon: ShieldCheck, tone: 'warning', confirmMessage: `Suspend supplier ${row.name}?`, onClick: () => onStatus(row, 'SUSPENDED') }] : []),
-        ]} />}</td>}</tr>)}
+          ...(row.status !== 'ACTIVE' ? [{ label: 'Activate supplier', icon: Power, tone: 'success' as const, confirmMessage: `Activate supplier ${row.name}?`, onClick: () => onStatus(row, 'ACTIVE') }] : []),
+          ...(row.status === 'ACTIVE' ? [{ label: 'Suspend supplier', icon: ShieldCheck, tone: 'warning' as const, confirmMessage: `Suspend supplier ${row.name}?`, onClick: () => onStatus(row, 'SUSPENDED') }] : []),
+        ]} /></td>}</tr>)}
       {!rows.length && <TableEmptyRow colSpan={canManage ? 5 : 4} message="No suppliers have been registered." />}
     </tbody></table></div>
   </SectionCard>
@@ -359,7 +359,7 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
                 { label: 'Submit requisition', icon: Send, onClick: () => onSubmit(row) },
               ] : []),
               ...(canApprove && row.status === 'SUBMITTED' ? [{ label: 'Review requisition', icon: ClipboardCheck, onClick: () => onDecision(row) }] : []),
-              ...(canManage && row.status === 'APPROVED' && hasActiveSupplier ? [{ label: 'Create purchase order', icon: PackageCheck, tone: 'info', onClick: () => onOrder(row) }] : []),
+              ...(canManage && row.status === 'APPROVED' && hasActiveSupplier ? [{ label: 'Create purchase order', icon: PackageCheck, tone: 'info' as const, onClick: () => onOrder(row) }] : []),
             ]} />{order && <span className="reference-code">{order.orderNumber}</span>}</div></td>
           </tr>
         })}
@@ -417,10 +417,10 @@ function AssetsTable({ rows, campuses, departments, staff, canManage, onEdit, on
         <td>{row.currency} {row.acquisitionCost.toLocaleString()}</td><td><StatusBadge status={row.status} /></td>
         {canManage && <td><TableRowActions actions={[
           ...(row.status !== 'DISPOSED' ? [{ label: 'Edit asset', icon: Pencil, onClick: () => onEdit(row) }] : []),
-          ...(row.status === 'IN_SERVICE' ? [{ label: 'Send asset to repair', icon: Wrench, tone: 'warning', confirmMessage: `Send asset ${row.assetTag} for repair?`, onClick: () => onStatus(row, 'UNDER_REPAIR') }] : []),
-          ...(row.status === 'UNDER_REPAIR' ? [{ label: 'Return asset to service', icon: PackageCheck, tone: 'success', confirmMessage: `Return asset ${row.assetTag} to service?`, onClick: () => onStatus(row, 'IN_SERVICE') }] : []),
-          ...(row.status !== 'DISPOSED' ? [{ label: 'Dispose asset', icon: Archive, tone: 'danger', confirmMessage: `Dispose asset ${row.assetTag}? Disposal is a permanent lifecycle status.`, onClick: () => onStatus(row, 'DISPOSED') }] : []),
-        ]} />}</td>}</tr>)}
+          ...(row.status === 'IN_SERVICE' ? [{ label: 'Send asset to repair', icon: Wrench, tone: 'warning' as const, confirmMessage: `Send asset ${row.assetTag} for repair?`, onClick: () => onStatus(row, 'UNDER_REPAIR') }] : []),
+          ...(row.status === 'UNDER_REPAIR' ? [{ label: 'Return asset to service', icon: PackageCheck, tone: 'success' as const, confirmMessage: `Return asset ${row.assetTag} to service?`, onClick: () => onStatus(row, 'IN_SERVICE') }] : []),
+          ...(row.status !== 'DISPOSED' ? [{ label: 'Dispose asset', icon: Archive, tone: 'danger' as const, confirmMessage: `Dispose asset ${row.assetTag}? Disposal is a permanent lifecycle status.`, onClick: () => onStatus(row, 'DISPOSED') }] : []),
+        ]} /></td>}</tr>)}
       {!rows.length && <TableEmptyRow colSpan={canManage ? 7 : 6} message="No institutional assets have been registered." />}
     </tbody></table></div>
   </SectionCard>

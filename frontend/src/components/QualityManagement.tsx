@@ -283,10 +283,10 @@ function SurveyTable({ title, rows, canManage, canPublish, onEdit, onResults, on
         <td><TableRowActions actions={[
           ...(canManage && row.status === 'DRAFT' ? [
             { label: 'Edit survey', icon: Pencil, onClick: () => onEdit(row) },
-            { label: 'Open survey', icon: Check, tone: 'success', disabled: !openNow, title: !openNow ? 'Survey can only be opened within its scheduled date window.' : undefined, confirmMessage: `Open survey "${row.title}"?`, onClick: () => onChange(row, 'open') },
+            { label: 'Open survey', icon: Check, tone: 'success' as const, disabled: !openNow, title: !openNow ? 'Survey can only be opened within its scheduled date window.' : undefined, confirmMessage: `Open survey "${row.title}"?`, onClick: () => onChange(row, 'open') },
           ] : []),
-          ...(canManage && row.status === 'OPEN' ? [{ label: 'Close survey', icon: X, tone: 'warning', confirmMessage: `Close survey "${row.title}"?`, onClick: () => onChange(row, 'close') }] : []),
-          ...(canPublish && row.status === 'CLOSED' ? [{ label: 'Publish results', icon: Send, tone: 'info', disabled: row.responseCount < 5, title: row.responseCount < 5 ? 'At least five responses are required to publish aggregate results.' : undefined, confirmMessage: `Publish aggregate results for "${row.title}"?`, onClick: () => onChange(row, 'publish') }] : []),
+          ...(canManage && row.status === 'OPEN' ? [{ label: 'Close survey', icon: X, tone: 'warning' as const, confirmMessage: `Close survey "${row.title}"?`, onClick: () => onChange(row, 'close') }] : []),
+          ...(canPublish && row.status === 'CLOSED' ? [{ label: 'Publish results', icon: Send, tone: 'info' as const, disabled: row.responseCount < 5, title: row.responseCount < 5 ? 'At least five responses are required to publish aggregate results.' : undefined, confirmMessage: `Publish aggregate results for "${row.title}"?`, onClick: () => onChange(row, 'publish') }] : []),
           ...(row.status === 'PUBLISHED' ? [{ label: 'View results', icon: Eye, onClick: () => onResults(row) }] : []),
         ]} /></td>
       </tr>
@@ -319,7 +319,7 @@ function ReviewTable({ rows, actions, canManage, canReview, onEdit, onEvidence, 
             { label: 'Submit review', icon: Send, disabled: row.evidenceCount === 0 || !row.selfStudySummary || !row.strengths || !row.areasForImprovement || !row.recommendations, title: 'Complete every self-study section and attach evidence before submission.', onClick: () => onSubmitReview(row) },
           ] : []),
           ...(canReview && row.status === 'SUBMITTED' ? [{ label: 'Decide review', icon: ShieldCheck, onClick: () => onDecision(row) }] : []),
-          ...(canManage && row.status === 'APPROVED' ? [{ label: 'Close review', icon: X, tone: 'warning', disabled: openActions, title: openActions ? 'Linked actions must be verified or cancelled before closing this review.' : undefined, confirmMessage: `Close programme review "${row.title}"?`, onClick: () => onCloseReview(row) }] : []),
+          ...(canManage && row.status === 'APPROVED' ? [{ label: 'Close review', icon: X, tone: 'warning' as const, disabled: openActions, title: openActions ? 'Linked actions must be verified or cancelled before closing this review.' : undefined, confirmMessage: `Close programme review "${row.title}"?`, onClick: () => onCloseReview(row) }] : []),
         ]} /></td>
       </tr>
     })}</tbody></table></div> : <EmptyState>No programme review cycles have been created.</EmptyState>}
@@ -346,10 +346,10 @@ function ActionTable({ rows, canManage, canReview, onEdit, onProgress, onVerify,
         ...(canManage && ['OPEN', 'IN_PROGRESS', 'NEEDS_REVISION'].includes(row.status) ? [
           { label: 'Edit improvement action', icon: Pencil, onClick: () => onEdit(row) },
           { label: 'Update action progress', icon: ClipboardList, onClick: () => onProgress(row, 'IN_PROGRESS') },
-          { label: 'Submit action for verification', icon: Send, tone: 'info', confirmMessage: `Submit "${row.title}" for verification?`, onClick: () => onProgress(row, 'COMPLETED') },
-          { label: 'Cancel improvement action', icon: X, tone: 'danger', confirmMessage: `Cancel improvement action "${row.title}"?`, onClick: () => onCancel(row) },
+          { label: 'Submit action for verification', icon: Send, tone: 'info' as const, confirmMessage: `Submit "${row.title}" for verification?`, onClick: () => onProgress(row, 'COMPLETED') },
+          { label: 'Cancel improvement action', icon: X, tone: 'danger' as const, confirmMessage: `Cancel improvement action "${row.title}"?`, onClick: () => onCancel(row) },
         ] : []),
-        ...(canReview && row.status === 'COMPLETED' ? [{ label: 'Verify improvement action', icon: ShieldCheck, tone: 'success', onClick: () => onVerify(row) }] : []),
+        ...(canReview && row.status === 'COMPLETED' ? [{ label: 'Verify improvement action', icon: ShieldCheck, tone: 'success' as const, onClick: () => onVerify(row) }] : []),
       ]} /></td>
     </tr>)}</tbody></table></div> : <EmptyState>No improvement actions have been registered.</EmptyState>}
   </Card>

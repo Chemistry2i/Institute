@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, LayoutDashboard, Plus, RefreshCw, UsersRound } from 'lucide-react'
+import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, LayoutDashboard, Plus, RefreshCw, ShieldCheck, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
