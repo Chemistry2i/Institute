@@ -305,10 +305,9 @@ function generateApplicationFormPdf(
         y = 18
         drawHeader()
       }
-      if (rowIndex % 2 === 1) {
-        doc.setFillColor(246, 249, 252)
-        doc.rect(marginX, y, contentWidth, rowHeight, 'F')
-      }
+      if (rowIndex % 2 === 0) doc.setFillColor(239, 246, 252)
+      else doc.setFillColor(250, 252, 254)
+      doc.rect(marginX, y, contentWidth, rowHeight, 'F')
       doc.setDrawColor(203, 213, 225)
       doc.rect(marginX, y, contentWidth, rowHeight)
       let x = marginX

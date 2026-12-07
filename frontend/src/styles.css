@@ -400,6 +400,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
   .application-results-table-wrap { overflow: visible !important; }
   .application-results-table { width: 100% !important; min-width: 0 !important; table-layout: fixed; }
   .application-results-table th, .application-results-table td { padding: 5px; font-size: 8pt; overflow-wrap: anywhere; }
+  .application-results-table th, .application-results-table tbody tr:nth-child(even) td, .application-results-table tbody tr:nth-child(odd) td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .application-results-table tr { break-inside: avoid; }
 }
 .mini-avatar { width: 25px; height: 25px; font-size: 8px; }
@@ -830,7 +831,9 @@ button.settings-role-row { cursor: pointer; }
 .application-results-table-wrap { overflow-x: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 7px; }
 .application-results-table { width: 100%; border-collapse: collapse; }
 .application-results-table th, .application-results-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); color: var(--ink); font-size: 8px; text-align: left; }
-.application-results-table th { background: var(--surface-muted); color: var(--muted); font-weight: 600; }
+.application-results-table th { background: var(--primary); color: #fff; font-weight: 600; }
+.application-results-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.application-results-table tbody tr:nth-child(odd) td { background: var(--surface); }
 .application-results-table tr:last-child td { border-bottom: 0; }
 .application-review-record { display: grid; gap: 5px; margin-top: 10px; }
 .application-review-record > strong { color: var(--ink); font-size: 8px; }
