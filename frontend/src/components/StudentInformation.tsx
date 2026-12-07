@@ -7,7 +7,7 @@ import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { readStudentProfiles, readStudentRecords, writeStudentRecords } from '../demo-store'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
@@ -270,7 +270,7 @@ export function StudentInformation() {
           <td className="student-primary-column"><div className="table-person"><span className="table-avatar table-avatar-photo">{student.name.split(' ').map((word) => word[0]).join('').slice(0, 2)}</span><div><button type="button" className="student-name-link" onClick={() => setSelectedStudent(student)}>{student.name}</button><small>{student.id}</small></div></div></td>
           <td>{student.programme}</td><td>{student.year}</td><td><StudentStatusBadge status={student.status} /></td>
           <td className={student.balance === 'UGX 0' ? 'balance-clear' : ''}>{student.balance}</td><td>{student.lastSeen}</td>
-          <td><div className="student-row-actions"><button type="button" className="student-action-button" onClick={() => setSelectedStudent(student)}><Eye size={12} />View</button><button type="button" className="student-action-button" onClick={() => setStatusActionStudent(student)}><ShieldCheck size={12} />Status</button><button type="button" className="student-action-button" onClick={() => exportSingleStudent(student)}><Download size={12} />Export</button></div></td>
+          <td><TableRowActions actions={[{ label: 'View student', icon: Eye, onClick: () => setSelectedStudent(student) }, { label: 'Change student status', icon: ShieldCheck, onClick: () => setStatusActionStudent(student) }, { label: 'Export student record', icon: Download, onClick: () => exportSingleStudent(student) }]} /></td>
         </tr>) : <TableEmptyRow colSpan={8} message="No student records found." actionLabel="Clear filters" onAction={clearFilters} />}</tbody>
       </table></div>
       {visibleRecords.length > 0 && <TablePagination page={currentPage} pageSize={pageSize} total={visibleRecords.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Student directory pages" />}

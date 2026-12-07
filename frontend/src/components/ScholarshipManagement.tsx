@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Award, ClipboardList, CreditCard, HandCoins, History, LayoutDashboard, RefreshCw, Plus } from 'lucide-react'
+import { Award, Check, ClipboardList, CreditCard, HandCoins, History, LayoutDashboard, Pencil, Power, RefreshCw, RotateCcw, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -10,7 +10,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'awards' | 'applications' | 'sponsors' | 'renewals'
@@ -211,7 +211,10 @@ function Awards({ programs, canManage, onEdit, onToggle }: {
     <div className="table-card-head"><div><h2>Awards & eligibility</h2><p>Manage funding programs, eligibility policies, and award limits.</p></div></div>
     {programs.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Program</th><th>Sponsor</th><th>Eligibility</th><th>Window</th><th>Maximum award</th><th>Status</th><th /></tr></thead><tbody>
       {programs.map((program) => <tr key={program.id}><td><strong>{program.name}</strong><small>{program.code}</small></td><td>{program.sponsorName}</td><td className="scholarship-criteria">{program.eligibilityCriteria}</td><td>{dateLabel(program.opensOn)} – {dateLabel(program.closesOn)}</td><td>{money(program.maximumAwardAmount, program.currency)}</td><td><Badge tone={program.active ? 'success' : 'neutral'}>{program.active ? 'active' : 'closed'}</Badge></td>
-        <td>{canManage && <div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => onEdit(program)}>Edit</Button><Button type="button" size="sm" variant="ghost" onClick={() => void onToggle(program)}>{program.active ? 'Close' : 'Reopen'}</Button></div>}</td>
+        <td>{canManage && <TableRowActions actions={[
+          { label: 'Edit program', icon: Pencil, onClick: () => onEdit(program) },
+          { label: program.active ? 'Close program' : 'Reopen program', icon: program.active ? Power : RotateCcw, tone: program.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${program.active ? 'close' : 'reopen'} ${program.name}?`, onClick: () => void onToggle(program) },
+        ]} />}</td>
       </tr>)}</tbody></table></div> : <EmptyState>No scholarship programs found.</EmptyState>}
   </Card>
 }
@@ -239,11 +242,11 @@ function Applications({ applications, programs, periods, canManage, canApprove, 
     <div className="table-card-head"><div><h2>Scholarship applications</h2><p>Applications are linked to active student and academic-period records.</p></div></div>
     {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Academic period</th><th>Requested</th><th>Decision</th><th /></tr></thead><tbody>
       {applications.map((application) => <tr key={application.id}><td className="reference-code">{application.reference}{application.renewalOfApplicationId && <small>Renewal</small>}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}<small>{application.sponsorName}</small></td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.replace(/_/g, ' ').toLowerCase()}</Badge>{application.approvedAmount !== null && <small>Awarded {money(application.approvedAmount, application.currency)}</small>}</td>
-        <td><div className="student-row-actions">
-          {canManage && application.status === 'PENDING' && <Button type="button" size="sm" variant="outline" onClick={() => onReview(application)}>Start review</Button>}
-          {canApprove && (application.status === 'PENDING' || application.status === 'UNDER_REVIEW') && <Button type="button" size="sm" onClick={() => onDecide(application)}>Decide</Button>}
-          {canManage && application.status === 'APPROVED' && programs.some((program) => program.id === application.programId && isApplicationWindowOpen(program)) && <Button type="button" size="sm" variant="ghost" onClick={() => onRenew(application)}>Renew</Button>}
-        </div></td>
+        <td><TableRowActions actions={[
+          ...(canManage && application.status === 'PENDING' ? [{ label: 'Start review', icon: ClipboardList, onClick: () => onReview(application) }] : []),
+          ...(canApprove && (application.status === 'PENDING' || application.status === 'UNDER_REVIEW') ? [{ label: 'Decide application', icon: Check, onClick: () => onDecide(application) }] : []),
+          ...(canManage && application.status === 'APPROVED' && programs.some((program) => program.id === application.programId && isApplicationWindowOpen(program)) ? [{ label: 'Renew scholarship', icon: RotateCcw, onClick: () => onRenew(application) }] : []),
+        ]} /></td>
       </tr>)}</tbody></table></div> : <EmptyState>No scholarship applications found.</EmptyState>}
     {applications.length > 0 && <p className="scholarship-application-note">Eligibility criteria are reviewed by scholarship staff; approval is limited by the program’s committed balance and maximum award.</p>}
   </Card>

@@ -733,6 +733,19 @@ button.settings-role-row { cursor: pointer; }
 .student-name-link:hover { color: var(--primary); text-decoration: underline; }
 .student-directory-hint { color: var(--muted); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
 .student-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.table-action-cell { display: flex; align-items: center; gap: 8px; }
+.table-row-icon-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; white-space: nowrap; }
+.table-row-icon-action.ui-button { width: 32px; min-width: 32px; height: 32px; padding: 0; border-radius: 7px; color: var(--muted); }
+.table-row-icon-action.ui-button:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: rgba(23,74,132,.05); }
+.table-row-icon-action-success.ui-button { color: var(--success); border-color: color-mix(in srgb, var(--success) 32%, var(--border)); background: color-mix(in srgb, var(--success) 7%, var(--surface)); }
+.table-row-icon-action-success.ui-button:hover:not(:disabled) { border-color: var(--success); background: color-mix(in srgb, var(--success) 13%, var(--surface)); }
+.table-row-icon-action-warning.ui-button { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 32%, var(--border)); background: color-mix(in srgb, var(--warning) 7%, var(--surface)); }
+.table-row-icon-action-warning.ui-button:hover:not(:disabled) { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 13%, var(--surface)); }
+.table-row-icon-action-danger.ui-button { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 32%, var(--border)); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+.table-row-icon-action-danger.ui-button:hover:not(:disabled) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, var(--surface)); }
+.table-row-icon-action-info.ui-button { color: var(--info); border-color: color-mix(in srgb, var(--info) 32%, var(--border)); background: color-mix(in srgb, var(--info) 7%, var(--surface)); }
+.table-row-icon-action-info.ui-button:hover:not(:disabled) { border-color: var(--info); background: color-mix(in srgb, var(--info) 13%, var(--surface)); }
+.table-row-icon-action.ui-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .student-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 23px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 8px; font-weight: 600; white-space: nowrap; }
 .student-action-button:hover { border-color: rgba(23,74,132,.3); color: var(--primary); background: rgba(23,74,132,.04); }
 .admissions-flow-card { margin-bottom: 18px; overflow: hidden; }

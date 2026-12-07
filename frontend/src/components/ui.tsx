@@ -184,6 +184,35 @@ export function TableEmptyRow({ colSpan, message, description, actionLabel, onAc
   </tr>
 }
 
+export type TableRowAction = {
+  label: string
+  title?: string
+  icon: LucideIcon
+  onClick: () => void
+  confirmMessage?: string
+  disabled?: boolean
+  tone?: 'success' | 'warning' | 'danger' | 'info'
+}
+
+export function TableRowActions({ actions, className }: { actions: TableRowAction[]; className?: string }) {
+  return <div className={cn('table-row-icon-actions', className)}>
+    {actions.map(({ label, title, icon: Icon, onClick, confirmMessage, disabled, tone }) => <Button
+      key={label}
+      type="button"
+      variant="outline"
+      size="sm"
+      className={cn('table-row-icon-action', tone && `table-row-icon-action-${tone}`)}
+      title={title ?? label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => {
+        if (confirmMessage && !window.confirm(confirmMessage)) return
+        onClick()
+      }}
+    ><Icon size={15} aria-hidden="true" /></Button>)}
+  </div>
+}
+
 export function ErrorState({ title, description, onRetry }: { title: string; description: string; onRetry?: () => void }) {
   return <Card className="error-state-panel" role="alert" aria-live="assertive">
     <div className="error-state-icon"><CircleAlert size={20} aria-hidden="true" /></div>

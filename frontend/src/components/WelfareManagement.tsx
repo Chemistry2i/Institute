@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRightLeft, CalendarDays, ClipboardList, HeartHandshake, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, ClipboardList, HeartHandshake, LayoutDashboard, Pencil, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -21,7 +21,7 @@ import {
   type ApiWelfareStudentCase,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type WelfareSection = 'overview'|'cases'|'appointments'|'referrals'|'follow-up'
@@ -263,15 +263,15 @@ function WelfareCasesTable({ cases, canManage, canAssigned, onEdit, onStatus, on
       <td className="welfare-case-summary"><strong>{row.title}</strong><small>{display(row.category)} · {row.studentDescription}</small></td>
       <td><StatusBadge status={row.priority} /></td><td>{row.assignedStaffName ?? 'Unassigned'}</td>
       <td><StatusBadge status={row.status} /></td><td>{new Date(row.updatedAt).toLocaleDateString()}</td>
-      <td><div className="student-row-actions">
-        {(canManage || canAssigned) && row.status !== 'CLOSED' && <Button type="button" size="sm" variant="outline" onClick={() => onStatus(row)}>Status</Button>}
-        {canManage && row.status !== 'CLOSED' && <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Edit</Button>}
-        {(canManage || canAssigned) && !['RESOLVED', 'CLOSED'].includes(row.status) && <>
-          <Button type="button" size="sm" variant="ghost" onClick={() => onAppointment(row)}>Appointment</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => onReferral(row)}>Referral</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => onFollowUp(row)}>Follow-up</Button>
-        </>}
-      </div></td>
+      <td><TableRowActions actions={[
+        ...((canManage || canAssigned) && row.status !== 'CLOSED' ? [{ label: 'Change case status', icon: ShieldCheck, onClick: () => onStatus(row) }] : []),
+        ...(canManage && row.status !== 'CLOSED' ? [{ label: 'Edit case', icon: Pencil, onClick: () => onEdit(row) }] : []),
+        ...((canManage || canAssigned) && !['RESOLVED', 'CLOSED'].includes(row.status) ? [
+          { label: 'Schedule appointment', icon: CalendarDays, onClick: () => onAppointment(row) },
+          { label: 'Create referral', icon: ArrowRightLeft, onClick: () => onReferral(row) },
+          { label: 'Add follow-up', icon: ClipboardList, onClick: () => onFollowUp(row) },
+        ] : []),
+      ]} /></td>
     </tr>)}</tbody></table></div> : <EmptyState>No cases match your assignments.</EmptyState>}
   </Card>
 }
@@ -290,7 +290,7 @@ function AppointmentsTable({ rows, canEdit, onCreate, onEdit }: {
       <td>{row.staffName ?? 'Awaiting assignment'}</td><td><StatusBadge status={row.status} /></td>
       <td className="welfare-case-summary">{row.studentNote || '—'}</td>
       <td>{canEdit && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(row.status) &&
-        <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Update</Button>}</td>
+        <TableRowActions actions={[{ label: 'Update appointment', icon: Pencil, onClick: () => onEdit(row) }]} />}</td>
     </tr>)}</tbody></table></div> : <EmptyState>No support appointments in your access scope.</EmptyState>}
   </Card>
 }
@@ -308,7 +308,7 @@ function ReferralsTable({ rows, canEdit, onCreate, onEdit }: {
       <td>{row.serviceName}</td><td className="welfare-case-summary">{row.reason}</td><td><StatusBadge status={row.status} /></td>
       <td className="welfare-case-summary">{row.resolutionNote || '—'}</td><td>{new Date(row.createdAt).toLocaleDateString()}</td>
       <td>{canEdit && !['COMPLETED', 'DECLINED', 'CANCELLED'].includes(row.status) &&
-        <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Update</Button>}</td>
+        <TableRowActions actions={[{ label: 'Update referral', icon: Pencil, onClick: () => onEdit(row) }]} />}</td>
     </tr>)}</tbody></table></div> : <EmptyState>No referrals have been created in your access scope.</EmptyState>}
   </Card>
 }
@@ -327,7 +327,7 @@ function FollowUpsTable({ rows, canEdit, onCreate, onEdit }: {
       <td className="welfare-case-summary"><strong>{row.title}</strong><small>{row.description}</small></td>
       <td>{row.dueOn ?? '—'}</td><td>{row.assignedStaffName}</td><td><StatusBadge status={row.status} /></td>
       <td className="welfare-case-summary">{row.completionNote || '—'}</td>
-      <td>{canEdit && row.status === 'OPEN' && <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Update</Button>}</td>
+      <td>{canEdit && row.status === 'OPEN' && <TableRowActions actions={[{ label: 'Update follow-up', icon: Pencil, onClick: () => onEdit(row) }]} />}</td>
     </tr>)}</tbody></table></div> : <EmptyState>No follow-up tasks are assigned in your access scope.</EmptyState>}
   </Card>
 }

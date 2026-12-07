@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Archive, Boxes, Building2, ClipboardList, FileText, LayoutDashboard, PackageCheck, Plus, RefreshCw, Truck } from 'lucide-react'
+import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -17,7 +17,7 @@ import {
   type ApiProcurementSupplier,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow } from './ui'
+import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { SupplierInvoiceWorkspace } from './SupplierInvoiceWorkspace'
 
@@ -172,8 +172,6 @@ export function ProcurementManagement() {
       `Supplier status changed to ${display(status)}.`)
 
   const changeAssetStatus = (row: ApiProcurementAsset, status: ApiProcurementAssetStatus) => {
-    if (status === 'DISPOSED' && !window.confirm(
-      `Dispose asset ${row.assetTag}? Disposal is a permanent lifecycle status.`)) return
     void perform(() => admissionsApi.changeProcurementAssetStatus(row.id, status),
       `Asset status changed to ${display(status)}.`)
   }
@@ -293,11 +291,11 @@ function SuppliersTable({ rows, canManage, onEdit, onStatus }: {
       {rows.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.registrationNumber || 'No registration number'}{row.taxNumber ? ` · Tax ${row.taxNumber}` : ''}</small></td>
         <td>{row.contactName}<small>{row.email} · {row.phone}</small></td>
         <td>{row.complianceExpiresOn || 'Not recorded'}</td><td><StatusBadge status={row.status} /></td>
-        {canManage && <td><div className="toolbar-actions">
-          <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row)}>Edit</Button>
-          {row.status !== 'ACTIVE' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'ACTIVE')}>Activate</Button>}
-          {row.status === 'ACTIVE' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'SUSPENDED')}>Suspend</Button>}
-        </div></td>}</tr>)}
+        {canManage && <td><TableRowActions actions={[
+          { label: 'Edit supplier', icon: Pencil, onClick: () => onEdit(row) },
+          ...(row.status !== 'ACTIVE' ? [{ label: 'Activate supplier', icon: Power, tone: 'success', confirmMessage: `Activate supplier ${row.name}?`, onClick: () => onStatus(row, 'ACTIVE') }] : []),
+          ...(row.status === 'ACTIVE' ? [{ label: 'Suspend supplier', icon: ShieldCheck, tone: 'warning', confirmMessage: `Suspend supplier ${row.name}?`, onClick: () => onStatus(row, 'SUSPENDED') }] : []),
+        ]} />}</td>}</tr>)}
       {!rows.length && <TableEmptyRow colSpan={canManage ? 5 : 4} message="No suppliers have been registered." />}
     </tbody></table></div>
   </SectionCard>
@@ -322,12 +320,14 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
           return <tr key={row.id}><td><strong className="reference-code">{row.requisitionNumber}</strong><small>{row.purpose}</small></td>
             <td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}</td><td>{row.neededBy}</td><td>{row.lines.length} · {row.lines.map((line) => `${line.itemDescription} (${line.quantity} ${line.unitOfMeasure})`).join('; ')}</td>
             <td><StatusBadge status={row.status} /></td><td>{row.decisionNote || '—'}</td>
-            <td><div className="toolbar-actions">
-              {canManage && row.status === 'DRAFT' && <><Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row)}>Edit</Button><Button type="button" variant="outline" size="sm" onClick={() => onSubmit(row)}>Submit</Button></>}
-              {canApprove && row.status === 'SUBMITTED' && <Button type="button" variant="outline" size="sm" onClick={() => onDecision(row)}>Review</Button>}
-              {canManage && row.status === 'APPROVED' && hasActiveSupplier && <Button type="button" variant="outline" size="sm" onClick={() => onOrder(row)}>Create order</Button>}
-              {order && <span className="reference-code">{order.orderNumber}</span>}
-            </div></td>
+            <td><div className="table-action-cell"><TableRowActions actions={[
+              ...(canManage && row.status === 'DRAFT' ? [
+                { label: 'Edit requisition', icon: Pencil, onClick: () => onEdit(row) },
+                { label: 'Submit requisition', icon: Send, onClick: () => onSubmit(row) },
+              ] : []),
+              ...(canApprove && row.status === 'SUBMITTED' ? [{ label: 'Review requisition', icon: ClipboardCheck, onClick: () => onDecision(row) }] : []),
+              ...(canManage && row.status === 'APPROVED' && hasActiveSupplier ? [{ label: 'Create purchase order', icon: PackageCheck, tone: 'info', onClick: () => onOrder(row) }] : []),
+            ]} />{order && <span className="reference-code">{order.orderNumber}</span>}</div></td>
           </tr>
         })}
         {!rows.length && <TableEmptyRow colSpan={7} message="No procurement requisitions have been created." />}
@@ -339,7 +339,7 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
           <td>{suppliers.find((supplier) => supplier.id === row.supplierId)?.name ?? 'Supplier record'}</td><td>{row.currency}</td><td>{row.expectedOn ?? 'Not scheduled'}</td>
           <td>{row.lines.filter((line) => line.receivedQuantity >= line.quantity).length} / {row.lines.length}</td><td><StatusBadge status={row.status} /></td>
           {canReceive && <td>{['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)
-            && <Button type="button" variant="outline" size="sm" onClick={() => onReceive(row)}>Record receipt</Button>}</td>}</tr>)}
+            && <TableRowActions actions={[{ label: 'Record order receipt', icon: PackageCheck, tone: 'success', onClick: () => onReceive(row) }]} />}</td>}</tr>)}
         {!orders.length && <TableEmptyRow colSpan={canReceive ? 7 : 6} message="No purchase orders have been issued." />}
       </tbody></table></div>
     </SectionCard>
@@ -357,10 +357,11 @@ function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onMov
       {rows.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.itemCode}</small></td>
         <td>{row.category}</td><td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.quantityOnHand} {row.unitOfMeasure}</td>
         <td>{row.reorderLevel} {row.unitOfMeasure}</td><td>{row.lowStock ? <Badge tone="warning">Reorder</Badge> : <StatusBadge status={row.active ? 'ACTIVE' : 'INACTIVE'} />}</td>
-        <td><div className="toolbar-actions"><Button type="button" variant="ghost" size="sm" onClick={() => onHistory(row)}>History</Button>
-          {canManage && <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row)}>Edit</Button>}
-          {canMoveStock && row.active && <Button type="button" variant="outline" size="sm" onClick={() => onMovement(row)}>Issue / adjust</Button>}
-        </div></td></tr>)}
+        <td><TableRowActions actions={[
+          { label: 'View stock history', icon: History, onClick: () => onHistory(row) },
+          ...(canManage ? [{ label: 'Edit inventory item', icon: Pencil, onClick: () => onEdit(row) }] : []),
+          ...(canMoveStock && row.active ? [{ label: 'Issue or adjust stock', icon: Boxes, onClick: () => onMovement(row) }] : []),
+        ]} /></td></tr>)}
       {!rows.length && <TableEmptyRow colSpan={7} message="No inventory items have been configured." />}
     </tbody></table></div>
   </SectionCard>
@@ -377,12 +378,12 @@ function AssetsTable({ rows, campuses, departments, staff, canManage, onEdit, on
         <td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}<small>{staff.find((person) => person.accountId === row.assignedTo)?.name ?? 'Unassigned'}</small></td>
         <td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.acquiredOn}</td>
         <td>{row.currency} {row.acquisitionCost.toLocaleString()}</td><td><StatusBadge status={row.status} /></td>
-        {canManage && <td><div className="toolbar-actions">
-          {row.status !== 'DISPOSED' && <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(row)}>Edit</Button>}
-          {row.status === 'IN_SERVICE' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'UNDER_REPAIR')}>Send to repair</Button>}
-          {row.status === 'UNDER_REPAIR' && <Button type="button" variant="outline" size="sm" onClick={() => onStatus(row, 'IN_SERVICE')}>Return to service</Button>}
-          {row.status !== 'DISPOSED' && <Button type="button" variant="danger" size="sm" onClick={() => onStatus(row, 'DISPOSED')}>Dispose</Button>}
-        </div></td>}</tr>)}
+        {canManage && <td><TableRowActions actions={[
+          ...(row.status !== 'DISPOSED' ? [{ label: 'Edit asset', icon: Pencil, onClick: () => onEdit(row) }] : []),
+          ...(row.status === 'IN_SERVICE' ? [{ label: 'Send asset to repair', icon: Wrench, tone: 'warning', confirmMessage: `Send asset ${row.assetTag} for repair?`, onClick: () => onStatus(row, 'UNDER_REPAIR') }] : []),
+          ...(row.status === 'UNDER_REPAIR' ? [{ label: 'Return asset to service', icon: PackageCheck, tone: 'success', confirmMessage: `Return asset ${row.assetTag} to service?`, onClick: () => onStatus(row, 'IN_SERVICE') }] : []),
+          ...(row.status !== 'DISPOSED' ? [{ label: 'Dispose asset', icon: Archive, tone: 'danger', confirmMessage: `Dispose asset ${row.assetTag}? Disposal is a permanent lifecycle status.`, onClick: () => onStatus(row, 'DISPOSED') }] : []),
+        ]} />}</td>}</tr>)}
       {!rows.length && <TableEmptyRow colSpan={canManage ? 7 : 6} message="No institutional assets have been registered." />}
     </tbody></table></div>
   </SectionCard>

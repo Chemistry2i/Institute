@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { BriefcaseBusiness, ClipboardList, FlaskConical, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { BriefcaseBusiness, Check, ClipboardCheck, ClipboardList, FlaskConical, LayoutDashboard, Pencil, Play, Plus, RefreshCw, ShieldCheck, UserRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -15,7 +15,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type Section = 'overview' | 'placements' | 'supervisors' | 'logbooks' | 'research'
@@ -262,12 +262,12 @@ function PlacementTable({ placements, canManage, canReview, onAssign, onDecision
         <td>{placement.facultySupervisorName ?? <span className="text-muted">Unassigned</span>}</td>
         <td>{placement.reviewedEntryCount}/{placement.logbookEntryCount} reviewed</td>
         <td><StatusBadge status={placement.status} /></td>
-        <td><div className="student-row-actions">
-          {canManage && <Button type="button" size="sm" variant="outline" onClick={() => onAssign(placement)}>Supervisor</Button>}
-          {canReview && ['REQUESTED', 'MATCHED'].includes(placement.status) && <Button type="button" size="sm" onClick={() => onDecision(placement)}>Review</Button>}
-          {canManage && placement.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => onStatus(placement, 'ACTIVE')}>Start</Button>}
-          {canManage && placement.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => onStatus(placement, 'COMPLETED')}>Complete</Button>}
-        </div></td>
+        <td><TableRowActions actions={[
+          ...(canManage ? [{ label: 'Assign supervisor', icon: UserRound, onClick: () => onAssign(placement) }] : []),
+          ...(canReview && ['REQUESTED', 'MATCHED'].includes(placement.status) ? [{ label: 'Review placement', icon: ShieldCheck, onClick: () => onDecision(placement) }] : []),
+          ...(canManage && placement.status === 'APPROVED' ? [{ label: 'Start placement', icon: Play, tone: 'success', confirmMessage: `Start the placement for ${placement.studentName}?`, onClick: () => onStatus(placement, 'ACTIVE') }] : []),
+          ...(canManage && placement.status === 'ACTIVE' ? [{ label: 'Complete placement', icon: Check, tone: 'success', confirmMessage: `Mark ${placement.studentName}'s placement as completed?`, onClick: () => onStatus(placement, 'COMPLETED') }] : []),
+        ]} /></td>
       </tr>)}
     </tbody></table></div> : <EmptyState>No internship placement records match your access scope.</EmptyState>}
   </Card>
@@ -280,7 +280,7 @@ function HostDirectory({ hosts, supervisors, canManage, onEdit }: {
   return <div className="internship-overview-grid">
     <Card className="module-table-card"><div className="table-card-head"><div><h2>Host organizations</h2><p>External placement sites and their verified contacts.</p></div></div>
       {hosts.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Organization</th><th>Location</th><th>Site contact</th><th>Status</th>{canManage && <th />}</tr></thead><tbody>
-        {hosts.map((host) => <tr key={host.id}><td><strong>{host.name}</strong><small>{host.code}</small></td><td>{host.address}</td><td>{host.contactName}<small>{host.contactEmail}{host.contactPhone ? ` · ${host.contactPhone}` : ''}</small></td><td><StatusBadge status={host.active ? 'ACTIVE' : 'CLOSED'} /></td>{canManage && <td><Button type="button" size="sm" variant="outline" onClick={() => onEdit(host)}>Edit</Button></td>}</tr>)}
+        {hosts.map((host) => <tr key={host.id}><td><strong>{host.name}</strong><small>{host.code}</small></td><td>{host.address}</td><td>{host.contactName}<small>{host.contactEmail}{host.contactPhone ? ` · ${host.contactPhone}` : ''}</small></td><td><StatusBadge status={host.active ? 'ACTIVE' : 'CLOSED'} /></td>{canManage && <td><TableRowActions actions={[{ label: 'Edit host organization', icon: Pencil, onClick: () => onEdit(host) }]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No host organizations are configured. Add a host before creating placements.</EmptyState>}
     </Card>
     <Card className="module-table-card"><div className="table-card-head"><div><h2>Available faculty supervisors</h2><p>Active staff profiles available for placement and research supervision.</p></div></div>
@@ -301,7 +301,7 @@ function LogbookQueue({ entries, canReview, onReview }: {
         <td>{new Date(`${entry.workDate}T00:00:00`).toLocaleDateString()}</td>
         <td className="internship-long-text"><strong>{entry.activitySummary}</strong><small>{entry.learningOutcomes}</small></td>
         <td>{entry.hours}</td><td>{new Date(entry.submittedAt).toLocaleString()}</td><td><StatusBadge status={entry.status} /></td>
-        <td>{entry.reviewNote ?? '—'}</td>{canReview && ['SUBMITTED', 'NEEDS_REVISION'].includes(entry.status) && <td><Button type="button" size="sm" variant="outline" onClick={() => onReview(entry)}>Review</Button></td>}
+        <td>{entry.reviewNote ?? '—'}</td>{canReview && ['SUBMITTED', 'NEEDS_REVISION'].includes(entry.status) && <td><TableRowActions actions={[{ label: 'Review logbook entry', icon: ClipboardCheck, onClick: () => onReview(entry) }]} /></td>}
       </tr>)}
     </tbody></table></div> : <EmptyState>No logbook entries are awaiting or have completed review in this scope.</EmptyState>}
   </Card>
@@ -322,14 +322,14 @@ function ResearchQueue({ projects, canManage, canSupervise, canReview, canEthics
         <td>{project.ethicsRequired ? <>{project.ethicsReference ?? 'Required'}<small>{project.ethicsDecisionNote ?? 'Awaiting ethics review'}</small></> : 'Not required'}</td>
         <td>{project.completedMilestoneCount}/{project.milestoneCount}</td>
         <td><StatusBadge status={project.status} /></td>
-        <td><div className="student-row-actions">
-          {canManage && !['COMPLETED', 'REJECTED'].includes(project.status) && <Button type="button" size="sm" variant="outline" onClick={() => onAssign(project)}>Supervisor</Button>}
-          {canReview && project.status === 'SUPERVISOR_REVIEW' && <Button type="button" size="sm" onClick={() => onReview(project)}>Review</Button>}
-          {canEthics && project.status === 'ETHICS_REVIEW' && <Button type="button" size="sm" onClick={() => onEthics(project)}>Ethics</Button>}
-          {(canManage || canSupervise || canEthics) && ['APPROVED', 'IN_PROGRESS'].includes(project.status) && <Button type="button" size="sm" variant="outline" onClick={() => onMilestones(project)}>Milestones</Button>}
-          {(canManage || canSupervise) && project.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => onStatus(project, 'IN_PROGRESS')}>Start</Button>}
-          {(canManage || canSupervise) && project.status === 'IN_PROGRESS' && <Button type="button" size="sm" onClick={() => onStatus(project, 'COMPLETED')}>Complete</Button>}
-        </div></td>
+        <td><TableRowActions actions={[
+          ...(canManage && !['COMPLETED', 'REJECTED'].includes(project.status) ? [{ label: 'Assign supervisor', icon: UserRound, onClick: () => onAssign(project) }] : []),
+          ...(canReview && project.status === 'SUPERVISOR_REVIEW' ? [{ label: 'Review project', icon: ShieldCheck, onClick: () => onReview(project) }] : []),
+          ...(canEthics && project.status === 'ETHICS_REVIEW' ? [{ label: 'Review ethics', icon: FlaskConical, onClick: () => onEthics(project) }] : []),
+          ...((canManage || canSupervise || canEthics) && ['APPROVED', 'IN_PROGRESS'].includes(project.status) ? [{ label: 'Manage milestones', icon: ClipboardList, onClick: () => onMilestones(project) }] : []),
+          ...((canManage || canSupervise) && project.status === 'APPROVED' ? [{ label: 'Start project', icon: Play, tone: 'success', confirmMessage: `Start research project "${project.title}"?`, onClick: () => onStatus(project, 'IN_PROGRESS') }] : []),
+          ...((canManage || canSupervise) && project.status === 'IN_PROGRESS' ? [{ label: 'Complete project', icon: Check, tone: 'success', confirmMessage: `Mark research project "${project.title}" as completed?`, onClick: () => onStatus(project, 'COMPLETED') }] : []),
+        ]} /></td>
       </tr>)}
     </tbody></table></div> : <EmptyState>No research projects match your access scope.</EmptyState>}
   </Card>

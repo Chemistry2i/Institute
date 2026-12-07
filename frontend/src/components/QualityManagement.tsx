@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, Check, ClipboardCheck, ClipboardList, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { BarChart3, Check, ClipboardCheck, ClipboardList, Eye, LayoutDashboard, Pencil, Plus, RefreshCw, Send, ShieldCheck, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -19,7 +19,7 @@ import {
   type ApiQualitySurveyType,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type QualitySection = 'overview'|'evaluations'|'reviews'|'actions'|'surveys'
@@ -280,18 +280,15 @@ function SurveyTable({ title, rows, canManage, canPublish, onEdit, onResults, on
           {` / ${row.eligibleParticipants}`}<small>{row.responseRatePercent}% eligible response rate</small>
         </>}</td>
         <td><StatusBadge status={row.status} /></td>
-        <td><div className="student-row-actions">
-          {canManage && row.status === 'DRAFT' && <>
-            <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Edit</Button>
-            <Button type="button" size="sm" disabled={!openNow} title={!openNow ? 'Survey can only be opened within its scheduled date window.' : undefined}
-              onClick={() => onChange(row, 'open')}>Open</Button>
-          </>}
-          {canManage && row.status === 'OPEN' && <Button type="button" size="sm" variant="outline" onClick={() => onChange(row, 'close')}>Close</Button>}
-          {canPublish && row.status === 'CLOSED' && <Button type="button" size="sm"
-            disabled={row.responseCount < 5} title={row.responseCount < 5 ? 'At least five responses are required to publish aggregate results.' : undefined}
-            onClick={() => onChange(row, 'publish')}>Publish results</Button>}
-          {row.status === 'PUBLISHED' && <Button type="button" size="sm" variant="outline" onClick={() => onResults(row)}>View results</Button>}
-        </div></td>
+        <td><TableRowActions actions={[
+          ...(canManage && row.status === 'DRAFT' ? [
+            { label: 'Edit survey', icon: Pencil, onClick: () => onEdit(row) },
+            { label: 'Open survey', icon: Check, tone: 'success', disabled: !openNow, title: !openNow ? 'Survey can only be opened within its scheduled date window.' : undefined, confirmMessage: `Open survey "${row.title}"?`, onClick: () => onChange(row, 'open') },
+          ] : []),
+          ...(canManage && row.status === 'OPEN' ? [{ label: 'Close survey', icon: X, tone: 'warning', confirmMessage: `Close survey "${row.title}"?`, onClick: () => onChange(row, 'close') }] : []),
+          ...(canPublish && row.status === 'CLOSED' ? [{ label: 'Publish results', icon: Send, tone: 'info', disabled: row.responseCount < 5, title: row.responseCount < 5 ? 'At least five responses are required to publish aggregate results.' : undefined, confirmMessage: `Publish aggregate results for "${row.title}"?`, onClick: () => onChange(row, 'publish') }] : []),
+          ...(row.status === 'PUBLISHED' ? [{ label: 'View results', icon: Eye, onClick: () => onResults(row) }] : []),
+        ]} /></td>
       </tr>
     })}</tbody></table></div> : <EmptyState>No surveys have been created in this section.</EmptyState>}
   </Card>
@@ -315,19 +312,15 @@ function ReviewTable({ rows, actions, canManage, canReview, onEdit, onEvidence, 
         <td>{row.leadStaffName}</td><td>{dateLabel(row.dueOn)}</td>
         <td>{row.evidenceCount} evidence · {row.actionCount} actions</td><td><StatusBadge status={row.status} />
           {row.decisionNote && <small>{row.decisionNote}</small>}</td>
-        <td><div className="student-row-actions">
-          <Button type="button" size="sm" variant="outline" onClick={() => onEvidence(row)}>Evidence</Button>
-          {canManage && ['DRAFT', 'IN_PROGRESS', 'NEEDS_REVISION'].includes(row.status) && <>
-            <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Self-study</Button>
-            <Button type="button" size="sm" disabled={row.evidenceCount === 0 || !row.selfStudySummary || !row.strengths || !row.areasForImprovement || !row.recommendations}
-              title="Complete every self-study section and attach evidence before submission."
-              onClick={() => onSubmitReview(row)}>Submit</Button>
-          </>}
-          {canReview && row.status === 'SUBMITTED' && <Button type="button" size="sm" onClick={() => onDecision(row)}>Decide</Button>}
-          {canManage && row.status === 'APPROVED' && <Button type="button" size="sm" disabled={openActions}
-            title={openActions ? 'Linked actions must be verified or cancelled before closing this review.' : undefined}
-            onClick={() => onCloseReview(row)}>Close</Button>}
-        </div></td>
+        <td><TableRowActions actions={[
+          { label: 'View review evidence', icon: Eye, onClick: () => onEvidence(row) },
+          ...(canManage && ['DRAFT', 'IN_PROGRESS', 'NEEDS_REVISION'].includes(row.status) ? [
+            { label: 'Edit self-study', icon: Pencil, onClick: () => onEdit(row) },
+            { label: 'Submit review', icon: Send, disabled: row.evidenceCount === 0 || !row.selfStudySummary || !row.strengths || !row.areasForImprovement || !row.recommendations, title: 'Complete every self-study section and attach evidence before submission.', onClick: () => onSubmitReview(row) },
+          ] : []),
+          ...(canReview && row.status === 'SUBMITTED' ? [{ label: 'Decide review', icon: ShieldCheck, onClick: () => onDecision(row) }] : []),
+          ...(canManage && row.status === 'APPROVED' ? [{ label: 'Close review', icon: X, tone: 'warning', disabled: openActions, title: openActions ? 'Linked actions must be verified or cancelled before closing this review.' : undefined, confirmMessage: `Close programme review "${row.title}"?`, onClick: () => onCloseReview(row) }] : []),
+        ]} /></td>
       </tr>
     })}</tbody></table></div> : <EmptyState>No programme review cycles have been created.</EmptyState>}
   </Card>
@@ -349,15 +342,15 @@ function ActionTable({ rows, canManage, canReview, onEdit, onProgress, onVerify,
       <td>{row.ownerName}<small>{row.ownerEmployeeNumber}</small></td>
       <td><StatusBadge status={row.priority} /></td><td>{dateLabel(row.dueOn)}</td><td><StatusBadge status={row.status} />
         {row.verificationNote && <small>{row.verificationNote}</small>}</td>
-      <td><div className="student-row-actions">
-        {canManage && ['OPEN', 'IN_PROGRESS', 'NEEDS_REVISION'].includes(row.status) && <>
-          <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Edit</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => onProgress(row, 'IN_PROGRESS')}>Update</Button>
-          <Button type="button" size="sm" onClick={() => onProgress(row, 'COMPLETED')}>Submit for verification</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => onCancel(row)}>Cancel</Button>
-        </>}
-        {canReview && row.status === 'COMPLETED' && <Button type="button" size="sm" onClick={() => onVerify(row)}>Verify</Button>}
-      </div></td>
+      <td><TableRowActions actions={[
+        ...(canManage && ['OPEN', 'IN_PROGRESS', 'NEEDS_REVISION'].includes(row.status) ? [
+          { label: 'Edit improvement action', icon: Pencil, onClick: () => onEdit(row) },
+          { label: 'Update action progress', icon: ClipboardList, onClick: () => onProgress(row, 'IN_PROGRESS') },
+          { label: 'Submit action for verification', icon: Send, tone: 'info', confirmMessage: `Submit "${row.title}" for verification?`, onClick: () => onProgress(row, 'COMPLETED') },
+          { label: 'Cancel improvement action', icon: X, tone: 'danger', confirmMessage: `Cancel improvement action "${row.title}"?`, onClick: () => onCancel(row) },
+        ] : []),
+        ...(canReview && row.status === 'COMPLETED' ? [{ label: 'Verify improvement action', icon: ShieldCheck, tone: 'success', onClick: () => onVerify(row) }] : []),
+      ]} /></td>
     </tr>)}</tbody></table></div> : <EmptyState>No improvement actions have been registered.</EmptyState>}
   </Card>
 }
