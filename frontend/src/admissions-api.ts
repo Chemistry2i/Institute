@@ -396,8 +396,17 @@ export type ApiApplication = {
   updatedAt: string
   programmeChoices: Array<{ id: string; programmeId: string; code: string; name: string; faculty: string; priority: number }>
   academicResults: Array<{ subject: string; grade: string; examinationBody: string }>
+  educationRecords: ApiEducationRecord[]
   documents: Array<{ id: string; name: string; status: string; required: boolean; fileName: string | null; fileSize: number | null }>
   history: Array<{ message: string; stage: string; actorType: string; actorUserId: string | null; occurredAt: string }>
+}
+export type ApiEducationRecord = {
+  level: 'UCE' | 'UACE'
+  schoolName: string
+  centreNumber: string
+  candidateNumber: string
+  completionYear: number
+  academicResults: Array<{ subject: string; grade: string; examinationBody: string }>
 }
 
 export type ApiPage<T> = { content: T[]; totalElements: number; totalPages: number; number: number; size: number }
@@ -1242,6 +1251,14 @@ async function responseError(response: Response, path: string) {
   return new Error(userFacingApiError(response.status, path, payload))
 }
 
+function normalizePageResponse(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const response = value as Record<string, unknown>
+  const page = response.page
+  if (!Array.isArray(response.content) || !page || typeof page !== 'object' || Array.isArray(page)) return value
+  return { ...response, ...(page as Record<string, unknown>) }
+}
+
 async function request<T>(path: string, init: RequestInit = {}, options: { applicantToken?: string; omitStaffToken?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('X-Institution-Code', institutionCode)
@@ -1252,7 +1269,7 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
   const response = await fetchApi(path, { ...init, headers })
   if (!response.ok) throw await responseError(response, path)
   if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
+  return normalizePageResponse(await response.json()) as T
 }
 
 async function requestBlob(path: string): Promise<Blob> {

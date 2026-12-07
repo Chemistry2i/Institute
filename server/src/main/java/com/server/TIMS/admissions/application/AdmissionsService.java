@@ -3,7 +3,9 @@ package com.server.TIMS.admissions.application;
 import com.server.TIMS.academic.domain.Programme;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.admissions.api.AdmissionsDtos;
+import com.server.TIMS.admissions.domain.AdmissionAcademicResult;
 import com.server.TIMS.admissions.domain.AdmissionApplication;
+import com.server.TIMS.admissions.domain.AdmissionEducationRecord;
 import com.server.TIMS.admissions.domain.AdmissionEligibilityCriteria;
 import com.server.TIMS.admissions.domain.AdmissionFeePayment;
 import com.server.TIMS.admissions.domain.AdmissionDocument;
@@ -24,6 +26,8 @@ import com.server.TIMS.documents.application.QrCodeRenderingService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.institution.domain.Institution;
+import com.server.TIMS.institution.repository.InstitutionRepository;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.PersonIdentity;
 import com.server.TIMS.student.repository.PersonIdentityRepository;
@@ -51,6 +55,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -81,6 +86,7 @@ public class AdmissionsService {
     private final DocumentGenerationService documentGeneration;
     private final NotificationService notifications;
     private final DocumentTemplateRepository documentTemplates;
+    private InstitutionRepository institutions;
     private PersonIdentityLinkService personIdentityLinks;
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
     private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
@@ -137,6 +143,11 @@ public class AdmissionsService {
         this.qrCodeRendering = qrCodeRendering;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setInstitutionRepository(InstitutionRepository institutions) {
+        this.institutions = institutions;
+    }
+
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.ProgrammeOption> publicProgrammes() {
         return programmes.findAllByInstitutionId(TenantContext.requireInstitutionId()).stream().filter(Programme::isActive)
@@ -146,16 +157,20 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.IntakeResponse> publicIntakes() {
-        LocalDate today = LocalDate.now();
+        UUID institutionId = TenantContext.requireInstitutionId();
+        LocalDate today = localToday(institutionId);
         return intakes.findByInstitutionIdAndActiveTrueAndOpensOnLessThanEqualAndClosesOnGreaterThanEqualOrderByOpensOnAsc(
-            TenantContext.requireInstitutionId(), today, today)
+            institutionId, today, today)
             .stream().map(this::toResponse).toList();
     }
 
     @Transactional
     public AdmissionsDtos.ApplicationCreatedResponse submit(AdmissionsDtos.ApplicationSubmissionRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        LocalDate today = LocalDate.now();
+        LocalDate today = localToday(institutionId);
+        if (!request.dateOfBirth().isBefore(today)) {
+            throw new IllegalArgumentException("Date of birth must be in the past");
+        }
         boolean intakeOpen = intakes.findByInstitutionIdAndActiveTrueAndOpensOnLessThanEqualAndClosesOnGreaterThanEqualOrderByOpensOnAsc(institutionId, today, today)
             .stream().anyMatch(intake -> intake.getName().equals(request.intake()));
         if (!intakeOpen) throw new IllegalArgumentException("The selected admissions intake is not open");
@@ -163,6 +178,20 @@ public class AdmissionsService {
             .orElseThrow(() -> new IllegalArgumentException("The selected admissions intake is not open"));
         if (request.programmeChoices().stream().distinct().count() != request.programmeChoices().size()) {
             throw new IllegalArgumentException("Programme choices must be unique");
+        }
+        List<AdmissionsDtos.EducationRecordRequest> educationRecords = request.educationRecords() == null
+            ? List.of() : request.educationRecords();
+        List<AdmissionsDtos.ResultRequest> legacyResults = request.academicResults() == null
+            ? List.of() : request.academicResults();
+        if (educationRecords.isEmpty() && legacyResults.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one examination result");
+        }
+        if (educationRecords.stream().map(AdmissionsDtos.EducationRecordRequest::level).distinct().count()
+                != educationRecords.size()) {
+            throw new IllegalArgumentException("Only one education record per examination level is allowed");
+        }
+        if (educationRecords.stream().anyMatch(record -> !List.of("UCE", "UACE").contains(record.level()))) {
+            throw new IllegalArgumentException("Education level must be UCE or UACE");
         }
         List<Programme> choices = request.programmeChoices().stream().map(id -> programmes.findByIdAndInstitutionId(id, institutionId)
             .filter(Programme::isActive).orElseThrow(() -> new IllegalArgumentException("A selected programme is not available"))).toList();
@@ -201,7 +230,14 @@ public class AdmissionsService {
         if (selectedIntake.getApplicationFeeAmount().signum() == 0) application.verifyApplicationFee();
         application.assignInstitutionId(institutionId);
         for (int index = 0; index < choices.size(); index++) application.addChoice(choices.get(index), index + 1);
-        request.academicResults().forEach(result -> application.addAcademicResult(
+        for (AdmissionsDtos.EducationRecordRequest recordRequest : educationRecords) {
+            AdmissionEducationRecord educationRecord = application.addEducationRecord(recordRequest.level(),
+                recordRequest.schoolName().trim(), recordRequest.centreNumber().trim(),
+                recordRequest.candidateNumber().trim(), recordRequest.completionYear());
+            recordRequest.academicResults().forEach(result -> educationRecord.addAcademicResult(
+                result.subject().trim(), result.grade().trim(), "UNEB"));
+        }
+        legacyResults.forEach(result -> application.addAcademicResult(
             result.subject().trim(), result.grade().trim(), result.examinationBody().trim()));
         evaluateEligibility(application, institutionId);
         REQUIRED_DOCUMENTS.forEach(name -> application.addDocument(name, true));
@@ -837,7 +873,7 @@ public class AdmissionsService {
                 institutionId, application.getIntake(), choice.getProgramme().getId()).orElse(null))
             .filter(java.util.Objects::nonNull).toList();
         if (configured.isEmpty()) {
-            java.math.BigDecimal score = application.getAcademicResults().stream().map(result -> gradePoints(result.getGrade()))
+            java.math.BigDecimal score = eligibilityAcademicResults(application).stream().map(result -> gradePoints(result.getGrade()))
                 .filter(java.util.Objects::nonNull).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
             application.setEligibility(score, "NOT_CONFIGURED");
             return;
@@ -846,7 +882,7 @@ public class AdmissionsService {
         boolean eligible = false;
         boolean borderline = false;
         for (AdmissionEligibilityCriteria criteria : configured) {
-            List<java.math.BigDecimal> weighted = application.getAcademicResults().stream()
+            List<java.math.BigDecimal> weighted = eligibilityAcademicResults(application).stream()
                 .map(result -> {
                     java.math.BigDecimal grade = gradePoints(result.getGrade());
                     if (grade == null) return null;
@@ -1060,9 +1096,15 @@ public class AdmissionsService {
         do {
             byte[] random = new byte[6];
             RANDOM.nextBytes(random);
-            reference = "APP-" + LocalDate.now().getYear() + "-" + HexFormat.of().formatHex(random).toUpperCase();
+            reference = "APP-" + localToday(TenantContext.requireInstitutionId()).getYear() + "-" + HexFormat.of().formatHex(random).toUpperCase();
         } while (applications.existsByInstitutionIdAndReference(TenantContext.requireInstitutionId(), reference));
         return reference;
+    }
+
+    private LocalDate localToday(UUID institutionId) {
+        Institution institution = institutions.findById(institutionId)
+            .orElseThrow(() -> new IllegalStateException("Current institution is missing"));
+        return LocalDate.now(ZoneId.of(institution.getTimezone()));
     }
 
     private UUID actorId(String email) {
@@ -1124,11 +1166,23 @@ public class AdmissionsService {
                     choice.getProgramme().getCode(), choice.getProgramme().getName(), choice.getProgramme().getFaculty(), choice.getPriority())).toList(),
             application.getAcademicResults().stream().map(result -> new AdmissionsDtos.AcademicResultResponse(
                 result.getSubject(), result.getGrade(), result.getExaminationBody())).toList(),
+            application.getEducationRecords().stream().map(record -> new AdmissionsDtos.EducationRecordResponse(
+                record.getLevel(), record.getSchoolName(), record.getCentreNumber(), record.getCandidateNumber(),
+                record.getCompletionYear(), record.getAcademicResults().stream().map(result ->
+                    new AdmissionsDtos.AcademicResultResponse(result.getSubject(), result.getGrade(),
+                        result.getExaminationBody())).toList())).toList(),
             application.getDocuments().stream().map(this::toDocumentResponse).toList(),
             application.getHistory().stream().sorted(java.util.Comparator.comparing(AdmissionHistoryEntry::getOccurredAt))
                 .map(event -> new AdmissionsDtos.HistoryResponse(event.getMessage(), AdmissionStage.valueOf(event.getStage()),
                     event.getActorType(), event.getActorUserId(), event.getOccurredAt())).toList()
         );
+    }
+
+    private List<AdmissionAcademicResult> eligibilityAcademicResults(AdmissionApplication application) {
+        return java.util.stream.Stream.concat(application.getAcademicResults().stream(),
+            application.getEducationRecords().stream().filter(record -> "UACE".equals(record.getLevel()))
+                .flatMap(record -> record.getAcademicResults().stream()))
+            .toList();
     }
 
     private AdmissionsDtos.DocumentResponse toDocumentResponse(AdmissionDocument document) {

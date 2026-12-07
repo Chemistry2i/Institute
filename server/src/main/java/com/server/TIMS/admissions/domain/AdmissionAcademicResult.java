@@ -15,6 +15,10 @@ public class AdmissionAcademicResult extends InstitutionScopedEntity {
     @JoinColumn(name = "application_id", nullable = false)
     private AdmissionApplication application;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "education_record_id")
+    private AdmissionEducationRecord educationRecord;
+
     @Column(nullable = false, length = 100)
     private String subject;
 
@@ -28,7 +32,13 @@ public class AdmissionAcademicResult extends InstitutionScopedEntity {
     }
 
     public AdmissionAcademicResult(AdmissionApplication application, String subject, String grade, String examinationBody) {
+        this(application, null, subject, grade, examinationBody);
+    }
+
+    public AdmissionAcademicResult(AdmissionApplication application, AdmissionEducationRecord educationRecord,
+                                   String subject, String grade, String examinationBody) {
         this.application = application;
+        this.educationRecord = educationRecord;
         this.subject = subject;
         this.grade = grade;
         this.examinationBody = examinationBody;

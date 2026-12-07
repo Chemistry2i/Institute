@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -25,13 +24,22 @@ public final class AdmissionsDtos {
                                 @NotBlank @Size(max = 30) String grade,
                                 @NotBlank @Size(max = 80) String examinationBody) {}
 
+    public record EducationRecordRequest(
+        @NotBlank @Size(max = 10) String level,
+        @NotBlank @Size(max = 180) String schoolName,
+        @NotBlank @Size(max = 40) String centreNumber,
+        @NotBlank @Size(max = 40) String candidateNumber,
+        @Positive int completionYear,
+        @NotNull @Size(min = 1, max = 30) List<@NotNull @Valid ResultRequest> academicResults
+    ) {}
+
     public record ApplicationSubmissionRequest(
         @NotBlank @Size(max = 80) String firstName,
         @Size(max = 80) String middleName,
         @NotBlank @Size(max = 80) String lastName,
         @NotBlank @Email @Size(max = 180) String email,
         @NotBlank @Size(max = 40) String phone,
-        @NotNull @Past LocalDate dateOfBirth,
+        @NotNull LocalDate dateOfBirth,
         @NotBlank @Size(max = 30) String gender,
         @NotBlank @Size(max = 80) String nationality,
         @Size(max = 100) String district,
@@ -48,9 +56,10 @@ public final class AdmissionsDtos {
         @NotBlank @Size(max = 80) String intake,
         @NotBlank @Size(max = 30) String studyMode,
         @NotEmpty @Size(max = 6) List<@NotNull UUID> programmeChoices,
-        @NotEmpty @Size(max = 30) List<@Valid ResultRequest> academicResults,
+        @Size(max = 30) List<@NotNull @Valid ResultRequest> academicResults,
         @Size(max = 80) String nationalId,
-        @Size(max = 80) String passportNumber
+        @Size(max = 80) String passportNumber,
+        @Size(max = 2) List<@NotNull @Valid EducationRecordRequest> educationRecords
     ) {
         public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
                 String phone, LocalDate dateOfBirth, String gender, String nationality, String district,
@@ -61,7 +70,7 @@ public final class AdmissionsDtos {
             this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
                 location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
                 previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
-                academicResults, null, null);
+                academicResults, null, null, null);
         }
     }
 
@@ -70,6 +79,9 @@ public final class AdmissionsDtos {
     public record IntakeOption(UUID id, String name, LocalDate opensOn, LocalDate closesOn) {}
     public record ProgrammeChoiceResponse(UUID id, UUID programmeId, String code, String name, String faculty, int priority) {}
     public record AcademicResultResponse(String subject, String grade, String examinationBody) {}
+    public record EducationRecordResponse(String level, String schoolName, String centreNumber,
+                                          String candidateNumber, int completionYear,
+                                          List<AcademicResultResponse> academicResults) {}
     public record DocumentResponse(UUID id, String name, AdmissionDocumentStatus status, boolean required,
                                    String fileName, Long fileSize) {}
     public record HistoryResponse(String message, AdmissionStage stage, String actorType, UUID actorUserId, Instant occurredAt) {}
@@ -114,6 +126,7 @@ public final class AdmissionsDtos {
         Instant updatedAt,
         List<ProgrammeChoiceResponse> programmeChoices,
         List<AcademicResultResponse> academicResults,
+        List<EducationRecordResponse> educationRecords,
         List<DocumentResponse> documents,
         List<HistoryResponse> history
     ) {}

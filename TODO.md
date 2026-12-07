@@ -39,7 +39,7 @@ This tracker follows the page-by-page audit. Mark work complete only after the r
 - [ ] Review each completed workflow against its route label, permissions, source of truth, loading/error/empty states, and responsive layout.
 - [ ] Run builds/tests only when explicitly requested.
 
-## Current work
+## Current workhaving an issue with an application saw logs with something like LOcal time etc.. double cehck the frontena nd backend for the application form as well okay
 
 - [x] P0.1 — Remove fabricated module overview analytics/KPIs and connect tenant-scoped generic operational summaries where available; show explicit unavailable states for unsupported modules.
 - [x] P0.2 — Ensure declared admissions, student, and academic routes use live dedicated components; redirect unmatched subroutes instead of showing browser-only generic preview records.

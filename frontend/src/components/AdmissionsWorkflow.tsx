@@ -6,7 +6,8 @@ import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
-import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiIntake, type ApiProgramme } from '../admissions-api'
+import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
+import { ugandanSecondarySchools, ugandanSchoolDirectorySource } from '../uganda-schools'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -16,7 +17,17 @@ type ApplicationStage = 'Submitted' | 'Screening' | 'Faculty review' | 'Approved
 type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
 type DocumentState = 'Missing' | 'Received' | 'Verified'
 type ApplicationDocument = { id?: string; name: string; status: DocumentState; fileName: string; required: boolean; fileSize?: number | null }
-type AcademicResult = { subject: string; grade: string; examinationBody: string }
+type AcademicResult = { subject: string; grade: string; examinationBody: string; level?: 'UCE' | 'UACE' }
+type ExaminationLevel = 'UCE' | 'UACE'
+type EducationRecordDraft = {
+  level: ExaminationLevel
+  schoolName: string
+  centreNumber: string
+  candidateNumber: string
+  completionYear: string
+  academicResults: AcademicResult[]
+}
+const educationYears = Array.from({ length: new Date().getFullYear() - 1980 + 1 }, (_, index) => new Date().getFullYear() - index)
 type Application = {
   id: string
   recordId?: string
@@ -45,6 +56,7 @@ type Application = {
   nextOfKin?: { firstName: string; middleName: string; lastName: string; relationship: string; phone: string; phoneCountry?: CountryCode; phoneNumber?: string; email: string }
   previousEducation?: Array<{ institution: string; qualification: string; completionYear: string }>
   academicResults?: AcademicResult[]
+  educationRecords?: ApiEducationRecord[]
   secondChoice?: string
   studyMode?: string
   programmeChoices?: Array<{ id: string; programmeId: string; name: string; code: string; priority: number }>
@@ -74,10 +86,7 @@ type ApplicationDraft = Pick<Application, 'email' | 'intake'> & {
     phoneCountry: CountryCode
     phoneNumber: string
   }
-  institution: string
-  qualification: string
-  completionYear: string
-  academicResults: AcademicResult[]
+  educationRecords: EducationRecordDraft[]
   programmeChoices: string[]
   studyMode: string
   documents: ApplicationDocument[]
@@ -153,8 +162,21 @@ function applicationFromApi(application: ApiApplication): Application {
       lastName: application.kinLastName, relationship: application.kinRelationship,
       phone: application.kinPhone, email: application.kinEmail ?? '',
     },
-    previousEducation: [{ institution: application.previousInstitution, qualification: application.qualification, completionYear: String(application.completionYear) }],
-    academicResults: application.academicResults,
+    previousEducation: application.educationRecords?.length
+      ? application.educationRecords.map((record) => ({
+        institution: record.schoolName,
+        qualification: record.level,
+        completionYear: String(record.completionYear),
+      }))
+      : [{ institution: application.previousInstitution, qualification: application.qualification, completionYear: String(application.completionYear) }],
+    educationRecords: application.educationRecords ?? [],
+    academicResults: application.educationRecords?.length
+      ? application.educationRecords.flatMap((record) => record.academicResults.map((result) => ({
+        ...result,
+        examinationBody: `${record.level} · ${result.examinationBody}`,
+        level: record.level,
+      })))
+      : application.academicResults,
     studyMode: application.studyMode,
     createdAt: application.createdAt,
     updatedAt: application.updatedAt,
@@ -309,19 +331,26 @@ function generateApplicationFormPdf(
   drawField('Email Address', application.nextOfKin?.email || '')
 
   drawSectionTitle('4. Previous Education & Academic Results')
-  if (application.previousEducation && application.previousEducation.length > 0) {
+  if (application.educationRecords && application.educationRecords.length > 0) {
+    for (const record of application.educationRecords) {
+      drawField(`${record.level} School`, record.schoolName)
+      drawField(`${record.level} Examination`, `${record.level} · ${record.completionYear}`)
+      drawField(`${record.level} Index Number`, `${record.centreNumber} / ${record.candidateNumber}`)
+      for (const result of record.academicResults) {
+        drawField(`${record.level} Subject (${result.subject})`, `Grade: ${result.grade}`)
+      }
+    }
+  } else if (application.previousEducation && application.previousEducation.length > 0) {
     for (const edu of application.previousEducation) {
       drawField('Previous Institution', `${edu.institution || 'Not provided'} · ${edu.qualification || 'Qualification'} (${edu.completionYear || '—'})`)
     }
-  } else {
-    drawField('Previous Education', 'None recorded')
-  }
-  if (application.academicResults && application.academicResults.length > 0) {
-    for (const res of application.academicResults) {
-      drawField(`Subject (${res.subject})`, `Grade: ${res.grade}${res.examinationBody ? ` · ${res.examinationBody}` : ''}`)
+    if (application.academicResults && application.academicResults.length > 0) {
+      for (const res of application.academicResults) {
+        drawField(`Subject (${res.subject})`, `Grade: ${res.grade}${res.examinationBody ? ` · ${res.examinationBody}` : ''}`)
+      }
     }
   } else {
-    drawField('Academic Results', 'None recorded')
+    drawField('Previous Education', 'None recorded')
   }
 
   drawSectionTitle('5. Supporting Documents Checklist')
@@ -1170,13 +1199,21 @@ export function OnlineApplicationPage() {
         kinRelationship: draft.nextOfKin.relationship,
         kinPhone: formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber),
         kinEmail: draft.nextOfKin.email.trim(),
-        previousInstitution: draft.institution.trim(),
-        qualification: draft.qualification,
-        completionYear: Number(draft.completionYear),
+        previousInstitution: draft.educationRecords.map((record) => record.schoolName.trim()).join(' / '),
+        qualification: 'UCE and UACE',
+        completionYear: Math.max(...draft.educationRecords.map((record) => Number(record.completionYear))),
         intake: draft.intake,
         studyMode: draft.studyMode,
         programmeChoices: draft.programmeChoices.filter(Boolean),
-        academicResults: draft.academicResults,
+        academicResults: [],
+        educationRecords: draft.educationRecords.map((record) => ({
+          level: record.level,
+          schoolName: record.schoolName.trim(),
+          centreNumber: record.centreNumber.trim(),
+          candidateNumber: record.candidateNumber.trim(),
+          completionYear: Number(record.completionYear),
+          academicResults: record.academicResults,
+        })),
       })
       sessionStorage.setItem(applicantTokenKey, submitted.applicantAccessToken)
       sessionStorage.setItem('tims-applicant-reference', submitted.reference)
@@ -1305,8 +1342,10 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
     firstName: '', middleName: '', lastName: '', email: '', phoneCountry: 'UG', phoneNumber: '', intake: '',
     dateOfBirth: '', gender: '', nationality: 'Uganda', district: '', location: '',
     nextOfKin: { firstName: '', middleName: '', lastName: '', relationship: '', phoneCountry: 'UG', phoneNumber: '', email: '' },
-    institution: '', qualification: '', completionYear: '',
-    academicResults: [{ subject: '', grade: '', examinationBody: 'UNEB' }],
+    educationRecords: [
+      { level: 'UCE', schoolName: '', centreNumber: '', candidateNumber: '', completionYear: '', academicResults: [{ subject: '', grade: '', examinationBody: 'UNEB' }] },
+      { level: 'UACE', schoolName: '', centreNumber: '', candidateNumber: '', completionYear: '', academicResults: [{ subject: '', grade: '', examinationBody: 'UNEB' }] },
+    ],
     programmeChoices: [''], studyMode: 'Day',
     documents: [...requiredDocuments.map((name) => ({ name, status: 'Missing' as const, fileName: '', required: true })), { name: 'Passport photo', status: 'Missing', fileName: '', required: false }],
   })
@@ -1316,7 +1355,17 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
   const update = <K extends keyof ApplicationDraft>(key: K, value: ApplicationDraft[K]) => setDraft((current) => ({ ...current, [key]: value }))
   const updateNextOfKin = <K extends keyof ApplicationDraft['nextOfKin']>(key: K, value: ApplicationDraft['nextOfKin'][K]) => setDraft((current) => ({ ...current, nextOfKin: { ...current.nextOfKin, [key]: value } }))
   const updateName = (key: 'firstName' | 'middleName' | 'lastName', value: string) => setDraft((current) => ({ ...current, [key]: value }))
-  const updateResult = (index: number, patch: Partial<AcademicResult>) => setDraft((current) => ({ ...current, academicResults: current.academicResults.map((result, currentIndex) => currentIndex === index ? { ...result, ...patch } : result) }))
+  const updateEducationRecord = (recordIndex: number, patch: Partial<EducationRecordDraft>) => setDraft((current) => ({
+    ...current,
+    educationRecords: current.educationRecords.map((record, index) => index === recordIndex ? { ...record, ...patch } : record),
+  }))
+  const updateResult = (recordIndex: number, resultIndex: number, patch: Partial<AcademicResult>) => setDraft((current) => ({
+    ...current,
+    educationRecords: current.educationRecords.map((record, index) => index !== recordIndex ? record : {
+      ...record,
+      academicResults: record.academicResults.map((result, currentIndex) => currentIndex === resultIndex ? { ...result, ...patch } : result),
+    }),
+  }))
   const updateDocument = (index: number, event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
@@ -1353,8 +1402,9 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
         return
       }
     }
-    if (step === 1 && !draft.academicResults.some((result) => result.subject.trim() && result.grade.trim())) {
-      toast.error('Add at least one subject and grade from your prior results.')
+    if (step === 1 && draft.educationRecords.some((record) =>
+      !record.academicResults.some((result) => result.subject.trim() && result.grade.trim()))) {
+      toast.error('Add at least one subject and grade for both UCE and UACE.')
       return
     }
     if (step === 3 && draft.documents.some((document) => document.required && !document.fileName)) {
@@ -1404,17 +1454,24 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
         <ApplicationField label="Email address" icon={Mail} optional><input type="email" value={draft.nextOfKin.email} onChange={(event) => updateNextOfKin('email', event.target.value)} /></ApplicationField>
       </section>}
       {step === 1 && <section className="application-step-content">
-        <div className="application-section-heading"><h3>Previous education and results</h3><p>Record the qualification you are applying with and your subject grades.</p></div>
-        <ApplicationField label="School or examination institution" icon={Building2} className="application-field-wide"><input value={draft.institution} onChange={(event) => update('institution', event.target.value)} required /></ApplicationField>
-        <ApplicationField label="Highest qualification" icon={GraduationCap}><select value={draft.qualification} onChange={(event) => update('qualification', event.target.value)} required><option value="">Select qualification</option><option>Uganda Advanced Certificate of Education (UACE)</option><option>Uganda Certificate of Education (UCE)</option><option>Diploma</option><option>Degree</option><option>Other equivalent qualification</option></select></ApplicationField>
-        <ApplicationField label="Year completed" icon={CalendarDays}><input type="number" min="1980" max={new Date().getFullYear()} value={draft.completionYear} onChange={(event) => update('completionYear', event.target.value)} required /></ApplicationField>
-        <div className="application-subsection-heading application-field-wide"><div><h4>Academic results</h4><p>Add the subjects and grades from your results slip.</p></div><Button type="button" variant="outline" size="sm" onClick={() => update('academicResults', [...draft.academicResults, { subject: '', grade: '', examinationBody: 'UNEB' }])}><Plus size={13} />Add subject</Button></div>
-        {draft.academicResults.map((result, index) => <div className="application-result-row application-field-wide" key={index}>
-          <ApplicationField label="Subject" icon={BookOpen}><input value={result.subject} onChange={(event) => updateResult(index, { subject: event.target.value })} required /></ApplicationField>
-          <ApplicationField label="Grade" icon={Award}><select value={result.grade} onChange={(event) => updateResult(index, { grade: event.target.value })} required><option value="">Select grade</option>{['A', 'B', 'C', 'D', 'E', 'O', 'F', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'Distinction', 'Credit', 'Pass'].map((grade) => <option key={grade}>{grade}</option>)}</select></ApplicationField>
-          <ApplicationField label="Exam body" icon={Building2}><select value={result.examinationBody} onChange={(event) => updateResult(index, { examinationBody: event.target.value })} required><option>UNEB</option><option>KNEC</option><option>NECTA</option><option>Cambridge</option><option>Other</option></select></ApplicationField>
-          <button type="button" className="application-remove-result" aria-label={`Remove result ${index + 1}`} disabled={draft.academicResults.length === 1} onClick={() => update('academicResults', draft.academicResults.filter((_, currentIndex) => currentIndex !== index))}><Trash2 size={14} /></button>
-        </div>)}
+        <div className="application-section-heading"><h3>O-Level and A-Level education</h3><p>Enter both UNEB examination records as printed on your results slips. Centre and candidate numbers together form your UNEB index number.</p></div>
+        {draft.educationRecords.map((record, recordIndex) => <section className="application-education-record application-field-wide" key={record.level}>
+          <div className="application-subsection-heading"><div><h4>{record.level === 'UCE' ? 'O-Level · Uganda Certificate of Education (UCE)' : 'A-Level · Uganda Advanced Certificate of Education (UACE)'}</h4><p>Use the school and index details from the results slip.</p></div></div>
+          <ApplicationField label="School (search or enter if not listed)" icon={Building2}>
+            <input list={`ugandan-schools-${record.level}`} value={record.schoolName} onChange={(event) => updateEducationRecord(recordIndex, { schoolName: event.target.value })} autoComplete="off" required />
+            <datalist id={`ugandan-schools-${record.level}`}>{ugandanSecondarySchools.map((school) => <option key={`${school.district}-${school.name}`} value={school.name}>{school.name} · {school.district}</option>)}</datalist>
+          </ApplicationField>
+          <ApplicationField label="UNEB centre number" icon={Building2}><input value={record.centreNumber} onChange={(event) => updateEducationRecord(recordIndex, { centreNumber: event.target.value })} required /></ApplicationField>
+          <ApplicationField label="Candidate number" icon={UserRound}><input value={record.candidateNumber} onChange={(event) => updateEducationRecord(recordIndex, { candidateNumber: event.target.value })} required /></ApplicationField>
+          <ApplicationField label="Examination year" icon={CalendarDays}><select value={record.completionYear} onChange={(event) => updateEducationRecord(recordIndex, { completionYear: event.target.value })} required><option value="">Select year</option>{educationYears.map((year) => <option key={year} value={year}>{year}</option>)}</select></ApplicationField>
+          <div className="application-subsection-heading application-field-wide"><div><h4>Subjects and grades</h4><p>Enter the subjects exactly as shown on your UNEB results slip.</p></div><Button type="button" variant="outline" size="sm" disabled={record.academicResults.length >= 30} onClick={() => updateEducationRecord(recordIndex, { academicResults: [...record.academicResults, { subject: '', grade: '', examinationBody: 'UNEB' }] })}><Plus size={13} />Add subject</Button></div>
+          {record.academicResults.map((result, resultIndex) => <div className="application-result-row application-field-wide" key={`${record.level}-${resultIndex}`}>
+            <ApplicationField label="Subject" icon={BookOpen}><input value={result.subject} onChange={(event) => updateResult(recordIndex, resultIndex, { subject: event.target.value })} required /></ApplicationField>
+            <ApplicationField label="Grade" icon={Award}><select value={result.grade} onChange={(event) => updateResult(recordIndex, resultIndex, { grade: event.target.value })} required><option value="">Select grade</option>{['A', 'B', 'C', 'D', 'E', 'O', 'F', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((grade) => <option key={grade}>{grade}</option>)}</select></ApplicationField>
+            <button type="button" className="application-remove-result" aria-label={`Remove ${record.level} subject ${resultIndex + 1}`} disabled={record.academicResults.length === 1} onClick={() => updateEducationRecord(recordIndex, { academicResults: record.academicResults.filter((_, currentIndex) => currentIndex !== resultIndex) })}><Trash2 size={14} /></button>
+          </div>)}
+        </section>)}
+        <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>The suggestions are a starter list from the <a href={ugandanSchoolDirectorySource} target="_blank" rel="noreferrer">Ministry of Education and Sports’ private-school register</a>, not a complete national or UNEB centre directory. If your school is missing, type its name. Enter the centre and candidate numbers exactly as shown on your UNEB result slip.</span></div>
       </section>}
       {step === 2 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Programme and intake selection</h3><p>Rank up to six available programmes. Admissions reviews your first choice before considering lower preferences.</p></div>
@@ -1450,7 +1507,10 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
         <div className="application-section-heading"><h3>Review your application</h3><p>Check your details before sending this application to admissions.</p></div>
         <div className="application-review-grid">
           <section><h4>Personal details</h4><dl><dt>First name</dt><dd>{draft.firstName}</dd><dt>Middle name</dt><dd>{draft.middleName || 'Not provided'}</dd><dt>Last name</dt><dd>{draft.lastName}</dd><dt>Email / phone</dt><dd>{draft.email} · {formatPhone(draft.phoneCountry, draft.phoneNumber)}</dd><dt>Date of birth</dt><dd>{draft.dateOfBirth}</dd><dt>Nationality</dt><dd>{draft.nationality}</dd><dt>District</dt><dd>{draft.district}</dd><dt>Location</dt><dd>{draft.location}</dd><dt>Next of kin</dt><dd>{[draft.nextOfKin.firstName, draft.nextOfKin.middleName, draft.nextOfKin.lastName].filter(Boolean).join(' ')} · {draft.nextOfKin.relationship} · {formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}</dd></dl></section>
-          <section><h4>Education and programme</h4><dl><dt>Prior qualification</dt><dd>{draft.qualification} · {draft.institution} · {draft.completionYear}</dd><dt>Results recorded</dt><dd>{draft.academicResults.map((result) => `${result.subject}: ${result.grade}`).join(' · ')}</dd><dt>Programme priorities</dt><dd>{draft.programmeChoices.filter(Boolean).map((id, index) => `${index + 1}. ${programmes.find((item) => item.id === id)?.name ?? id}`).join(' · ')}</dd><dt>Intake / mode</dt><dd>{draft.intake} · {draft.studyMode}</dd></dl></section>
+          <section><h4>Education and programme</h4><dl>{draft.educationRecords.flatMap((record) => [
+            <dt key={`${record.level}-label`}>{record.level}</dt>,
+            <dd key={`${record.level}-details`}>{record.schoolName} · {record.completionYear} · Index {record.centreNumber}/{record.candidateNumber} · {record.academicResults.map((result) => `${result.subject}: ${result.grade}`).join(', ')}</dd>,
+          ])}<dt>Programme priorities</dt><dd>{draft.programmeChoices.filter(Boolean).map((id, index) => `${index + 1}. ${programmes.find((item) => item.id === id)?.name ?? id}`).join(' · ')}</dd><dt>Intake / mode</dt><dd>{draft.intake} · {draft.studyMode}</dd></dl></section>
           <section className="application-review-documents"><h4>Documents</h4>{draft.documents.map((document) => <p key={document.name}><FileText size={13} />{document.name}: {document.fileName || 'Not attached'}{document.required && !document.fileName && <em>Required</em>}</p>)}</section>
         </div>
         <label className="application-declaration"><input type="checkbox" checked={declarationAccepted} onChange={(event) => setDeclarationAccepted(event.target.checked)} required /><span>I confirm that the information and results provided are accurate and authorize the institution to verify them.</span></label>
@@ -1541,8 +1601,15 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
         <ApplicationDetailField label="Name">{[application.nextOfKin?.firstName, application.nextOfKin?.middleName, application.nextOfKin?.lastName].filter(Boolean).join(' ') || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Relationship">{application.nextOfKin?.relationship || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.nextOfKin?.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.nextOfKin?.email || 'Not provided'}</ApplicationDetailField>
       </dl></section>
       <section id="application-education" className="application-details-section"><div className="student-section-heading"><BookOpen size={15} /><h3>Previous education & results</h3></div>
-        {previousEducation.length > 0 ? <div className="application-education-list">{previousEducation.map((education, index) => <div className="application-education-item" key={`${education.institution}-${index}`}><strong>{education.qualification || 'Qualification not specified'}</strong><span>{education.institution || 'Institution not specified'}</span><small>Completed {education.completionYear || 'year not provided'}</small></div>)}</div> : <EmptyNotice>No previous education details were included.</EmptyNotice>}
-        <div className="application-results-table-wrap" role="region" aria-label="Applicant academic results" tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">Applicant academic results</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{academicResults.length > 0 ? academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>) : <TableEmptyRow colSpan={3} message="No academic results recorded." />}</tbody></table></div>
+        {application.educationRecords && application.educationRecords.length > 0
+          ? application.educationRecords.map((record) => <div className="application-education-item" key={record.level}>
+            <strong>{record.level === 'UCE' ? 'O-Level · UCE' : 'A-Level · UACE'}</strong>
+            <span>{record.schoolName}</span>
+            <small>Completed {record.completionYear} · UNEB centre {record.centreNumber} · candidate {record.candidateNumber}</small>
+            <div className="application-results-table-wrap" role="region" aria-label={`${record.level} subjects and grades`} tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">{record.level} subjects and grades</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th></tr></thead><tbody>{record.academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.subject}</td><td>{result.grade}</td></tr>)}</tbody></table></div>
+          </div>)
+          : <>{previousEducation.length > 0 ? <div className="application-education-list">{previousEducation.map((education, index) => <div className="application-education-item" key={`${education.institution}-${index}`}><strong>{education.qualification || 'Qualification not specified'}</strong><span>{education.institution || 'Institution not specified'}</span><small>Completed {education.completionYear || 'year not provided'}</small></div>)}</div> : <EmptyNotice>No previous education details were included.</EmptyNotice>}
+            <div className="application-results-table-wrap" role="region" aria-label="Applicant academic results" tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">Applicant academic results</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{academicResults.length > 0 ? academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>) : <TableEmptyRow colSpan={3} message="No academic results recorded." />}</tbody></table></div></>}
       </section>
       <section id="application-documents" className="application-details-section"><div className="student-section-heading"><FileText size={15} /><h3>Supporting documents</h3><span className="application-details-section-count">{application.documents.length}</span></div><div className="application-details-document-list">
         {application.documents.length > 0 ? application.documents.map((document) => <div className="application-details-document" key={document.name}><span className="application-details-document-icon"><FileText size={15} /></span><span className="application-details-document-copy"><strong>{document.name}{document.required && <small>Required</small>}</strong><span>{document.fileName || 'No file attached'}</span></span><Badge tone={document.status === 'Verified' ? 'success' : document.status === 'Received' ? 'info' : 'warning'}>{document.status}</Badge></div>) : <EmptyNotice>No documents are recorded for this application.</EmptyNotice>}

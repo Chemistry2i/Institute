@@ -164,6 +164,9 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private List<AdmissionAcademicResult> academicResults = new ArrayList<>();
 
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<AdmissionEducationRecord> educationRecords = new ArrayList<>();
+
+    @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AdmissionDocument> documents = new ArrayList<>();
 
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -247,6 +250,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
 
     public void addAcademicResult(String subject, String grade, String examinationBody) {
         academicResults.add(new AdmissionAcademicResult(this, subject, grade, examinationBody));
+    }
+
+    public AdmissionEducationRecord addEducationRecord(String level, String schoolName, String centreNumber,
+                                                       String candidateNumber, int completionYear) {
+        AdmissionEducationRecord record = new AdmissionEducationRecord(this, level, schoolName, centreNumber,
+            candidateNumber, completionYear);
+        educationRecords.add(record);
+        return record;
     }
 
     public AdmissionDocument addDocument(String name, boolean required) {
@@ -352,6 +363,7 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public String getApplicantTokenHash() { return applicantTokenHash; }
     public List<AdmissionProgrammeChoice> getChoices() { return choices; }
     public List<AdmissionAcademicResult> getAcademicResults() { return academicResults; }
+    public List<AdmissionEducationRecord> getEducationRecords() { return educationRecords; }
     public List<AdmissionDocument> getDocuments() { return documents; }
     public List<AdmissionHistoryEntry> getHistory() { return history; }
 }
