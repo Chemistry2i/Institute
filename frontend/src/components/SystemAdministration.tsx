@@ -574,7 +574,7 @@ export function SystemDataOperationsWorkspace() {
       {canWrite && retryable(preview) && <Button type="button" disabled={busy} onClick={() => void commitBatch(preview)}>
         Retry {preview.failedRows} failed rows</Button>}
       <div className="system-admin-table-actions">
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void downloadRows(preview)}>Export row-level CSV</Button>
+        <Button type="button" variant="outline" exportFormat="csv" disabled={busy} onClick={() => void downloadRows(preview)}>Export row-level CSV</Button>
         {canWrite && <Button type="button" variant="ghost" disabled={busy} onClick={() => void reconcileBatch(preview)}>Reconcile counts</Button>}
       </div>
       {preview.items.some((item) => item.status === 'REJECTED' || item.status === 'FAILED') && <div className="system-import-errors" role="alert">
@@ -606,7 +606,7 @@ export function SystemDataOperationsWorkspace() {
               <td><Badge tone={batch.status === 'COMPLETED' ? 'success' : batch.status === 'FAILED' ? 'danger' : 'warning'}>{batch.status.replace(/_/g, ' ')}</Badge></td>
               <td><div className="system-admin-table-actions">
                 <Button type="button" size="sm" variant="outline" onClick={() => setPreview(batch)}>Review</Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => void downloadRows(batch)}>Export rows</Button>
+                <Button type="button" size="sm" variant="ghost" exportFormat="csv" onClick={() => void downloadRows(batch)}>Export rows</Button>
                 {canWrite && retryable(batch) && <Button type="button" size="sm" variant="ghost" disabled={busy}
                   onClick={() => void commitBatch(batch)}>Retry</Button>}
               </div></td>

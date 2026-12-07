@@ -491,7 +491,7 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
       <div className="reports-page-toolbar">
         <Badge tone="success">Tenant-locked · Live data</Badge>
         <div className="reports-heading-actions">
-          {activeSection.href === '/reports' && <Button type="button" variant="outline" disabled={loading || (!admissions && !operations)} onClick={exportSummary}><Download size={14} />Export overview CSV</Button>}
+          {activeSection.href === '/reports' && <Button type="button" variant="outline" exportFormat="csv" disabled={loading || (!admissions && !operations)} onClick={exportSummary}><Download size={14} />Export overview CSV</Button>}
           <Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
         </div>
       </div>
@@ -537,9 +537,9 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
           </label>
           <div className="toolbar-actions">
             <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={() => openDrilldown('')}><Search size={14} />Inspect records</Button>
-            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportCsv} title="Export filtered report as CSV"><Download size={14} />Filtered CSV</Button>
-            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportXlsx} title="Export filtered report as Excel"><FileSpreadsheet size={14} />Filtered XLSX</Button>
-            <Button type="button" variant="outline" disabled={!reportData || reportLoading} onClick={exportReportPdf} title="Export filtered report as PDF"><FileText size={14} />Filtered PDF</Button>
+            <Button type="button" variant="outline" exportFormat="csv" disabled={!reportData || reportLoading} onClick={exportReportCsv} title="Export filtered report as CSV"><Download size={14} />Filtered CSV</Button>
+            <Button type="button" variant="outline" exportFormat="excel" disabled={!reportData || reportLoading} onClick={exportReportXlsx} title="Export filtered report as Excel"><FileSpreadsheet size={14} />Filtered XLSX</Button>
+            <Button type="button" variant="outline" exportFormat="pdf" disabled={!reportData || reportLoading} onClick={exportReportPdf} title="Export filtered report as PDF"><FileText size={14} />Filtered PDF</Button>
             <Button type="button" variant="outline" disabled={reportLoading} onClick={() => setReportReload((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
           </div>
         </div>
@@ -626,7 +626,7 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
               </div>
               <div className="toolbar-actions">
                 {drilldownCategory && <Button type="button" size="sm" variant="ghost" onClick={() => { setDrilldownCategory(''); setDrilldownPage(0) }}>All categories</Button>}
-                <Button type="button" size="sm" variant="outline" disabled={!drilldownData?.content.length} onClick={exportDrilldownCsv}><Download size={13} />Export current page CSV ({drilldownData?.content.length ?? 0})</Button>
+                <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!drilldownData?.content.length} onClick={exportDrilldownCsv}><Download size={13} />Export current page CSV ({drilldownData?.content.length ?? 0})</Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setDrilldownOpen(false)}>Close</Button>
               </div>
             </div>

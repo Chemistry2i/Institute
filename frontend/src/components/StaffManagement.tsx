@@ -444,7 +444,7 @@ export function StaffManagement() {
     <div className="staff-directory-toolbar">
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
       <div className="staff-directory-actions">
-        <Button type="button" size="sm" variant="outline" onClick={() => void exportStaff()}><Download size={14} /> Export CSV ({total})</Button>
+        <Button type="button" size="sm" variant="outline" exportFormat="csv" onClick={() => void exportStaff()}><Download size={14} /> Export CSV ({total})</Button>
         {can('staff.manage') && <>
           <Button type="button" size="sm" variant="outline" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import CSV</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>{importHistoryOpen ? 'Hide import history' : 'Import history'}</Button>

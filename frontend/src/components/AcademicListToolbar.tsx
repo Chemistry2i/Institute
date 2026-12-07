@@ -221,9 +221,9 @@ export function AcademicListToolbar<T>({
     <div className="live-form-grid academic-list-filters">{filters}</div>
     <div className="academic-submodule-actions academic-data-actions">
       <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => setImportModalOpen(true)}>Import</Button>
-      <Button type="button" variant="outline" size="sm" disabled={!records.length} aria-label={`Export ${label} as CSV`} onClick={exportCsv}><Download size={14} /> CSV</Button>
-      <Button type="button" variant="outline" size="sm" disabled={!records.length} aria-label={`Export ${label} as JSON`} onClick={exportJson}><Download size={14} /> JSON</Button>
-      <Button type="button" variant="outline" size="sm" disabled={!records.length} aria-label={`Export ${label} as PDF`} onClick={exportPdf}><Download size={14} /> PDF</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={!records.length} aria-label={`Export ${label} as CSV`} onClick={exportCsv}><Download size={14} /> CSV</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={!records.length} aria-label={`Export ${label} as JSON`} onClick={exportJson}><Download size={14} /> JSON</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="pdf" disabled={!records.length} aria-label={`Export ${label} as PDF`} onClick={exportPdf}><Download size={14} /> PDF</Button>
       <Button type="button" variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
       {createAction}
     </div>

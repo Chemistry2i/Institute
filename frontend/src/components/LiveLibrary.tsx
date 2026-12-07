@@ -264,8 +264,8 @@ function CataloguePage() {
       <label className="live-search"><Search size={15} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search title, author, ISBN" /></label>
       <label className="live-field"><span className="visually-hidden">Availability</span><select value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)} aria-label="Filter by availability"><option value="ALL">All availability</option><option value="AVAILABLE">Available copies</option><option value="UNAVAILABLE">No available copies</option></select></label>
       <div className="live-toolbar-actions">
-        <Button variant="outline" size="sm" disabled={busy || !result?.totalElements} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> Matching CSV ({result?.totalElements ?? 0})</Button>
-        <Button variant="outline" size="sm" disabled={busy || !result?.totalElements} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Matching Excel</Button>
+        <Button variant="outline" size="sm" exportFormat="csv" disabled={busy || !result?.totalElements} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> Matching CSV ({result?.totalElements ?? 0})</Button>
+        <Button variant="outline" size="sm" exportFormat="excel" disabled={busy || !result?.totalElements} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Matching Excel</Button>
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setImportModalOpen(true)}><FilePlus2 size={14} /> Import CSV / Excel</Button>
         <Button size="sm" onClick={() => setShowForm((value) => !value)}><FilePlus2 size={14} /> Add title</Button>
         <Button variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
@@ -273,7 +273,7 @@ function CataloguePage() {
     </div>
     {selectedCatalogueIds.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
       <span>{selectedCatalogueIds.length} selected on this page</span>
-      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void exportRows('csv', true)}><ArrowDownToLine size={14} />Export selected ({selectedCatalogueIds.length})</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={busy} onClick={() => void exportRows('csv', true)}><ArrowDownToLine size={14} />Export selected ({selectedCatalogueIds.length})</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedCatalogueIds([])}>Clear</Button>
     </div>}
     {importModalOpen && <ModalShell title="Import library catalogue" description="Upload a CSV or Excel file with catalogue details and optional copy barcodes." onClose={() => { if (!busy) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>

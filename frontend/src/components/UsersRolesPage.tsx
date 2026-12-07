@@ -395,7 +395,7 @@ export function UsersRolesPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => openRoleEditor(null)}><Plus size={15} /> Create role</Button>
         {platformAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setPermissionEditor(null)}><ShieldCheck size={15} /> Add permission</Button>}
         <Button type="button" variant="outline" size="sm" onClick={() => setInviteOpen((open) => !open)}><UsersRound size={15} /> Invite user</Button>
-        <Button type="button" size="sm" onClick={exportMatrix} disabled={!selectedRole}><Download size={15} /> Export comparison</Button>
+        <Button type="button" size="sm" exportFormat="json" onClick={exportMatrix} disabled={!selectedRole}><Download size={15} /> Export comparison</Button>
       </div>
     </div>
 

@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleAlert, Inbox, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
 
-export function Button({ className, variant = 'primary', size = 'md', loading = false, loadingLabel = 'Loading', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' | 'soft' | 'danger'; size?: 'sm' | 'md'; loading?: boolean; loadingLabel?: string }) {
-  return <button className={cn('ui-button', `ui-button-${variant}`, `ui-button-${size}`, className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
+export function Button({ className, variant = 'primary', size = 'md', exportFormat, loading = false, loadingLabel = 'Loading', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' | 'soft' | 'danger'; size?: 'sm' | 'md'; exportFormat?: 'csv' | 'json' | 'pdf' | 'excel' | 'other'; loading?: boolean; loadingLabel?: string }) {
+  return <button className={cn('ui-button', `ui-button-${variant}`, `ui-button-${size}`, exportFormat && `ui-button-export-${exportFormat}`, className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
     {loading && <LoadingSpinner size="sm" label={loadingLabel} />}
     {children}
   </button>

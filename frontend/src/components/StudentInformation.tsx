@@ -240,12 +240,12 @@ export function StudentInformation() {
       <div className="toolbar-actions">
         <label className="student-status-filter"><Filter size={15} /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by student status"><option>All statuses</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label>
         <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import records</Button>
-        <Button variant="outline" size="sm" onClick={() => exportStudentsCsv(false)}><Download size={14} /> Export CSV</Button>
-        <Button variant="outline" size="sm" onClick={() => exportStudents(false)}><Download size={14} /> Export JSON</Button>
+        <Button variant="outline" size="sm" exportFormat="csv" onClick={() => exportStudentsCsv(false)}><Download size={14} /> Export CSV</Button>
+        <Button variant="outline" size="sm" exportFormat="json" onClick={() => exportStudents(false)}><Download size={14} /> Export JSON</Button>
         <Button size="sm" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add student</Button>
       </div>
     </div>
-    {selectedVisibleStudents.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedVisibleStudents.length} students selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as StudentRecord['status'] | '')}><option value="">Choose status</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label><Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={applyBulkStatus}><Check size={14} /> Apply</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudentsCsv(true)}><Download size={14} /> Export selected CSV</Button><Button type="button" variant="outline" size="sm" onClick={() => exportStudents(true)}><Download size={14} /> Export selected JSON</Button><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedStudentIds([])}><X size={14} /> Clear selection</Button></div>}
+    {selectedVisibleStudents.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite"><span>{selectedVisibleStudents.length} students selected</span><label className="bulk-status-action"><span>Set status</span><select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value as StudentRecord['status'] | '')}><option value="">Choose status</option><option>Active</option><option>On hold</option><option>Graduating</option></select></label><Button type="button" variant="outline" size="sm" disabled={!bulkStatus} onClick={applyBulkStatus}><Check size={14} /> Apply</Button><Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportStudentsCsv(true)}><Download size={14} /> Export selected CSV</Button><Button type="button" variant="outline" size="sm" exportFormat="json" onClick={() => exportStudents(true)}><Download size={14} /> Export selected JSON</Button><Button type="button" variant="ghost" size="sm" onClick={() => setSelectedStudentIds([])}><X size={14} /> Clear selection</Button></div>}
 
     {importModalOpen && <ModalShell title="Import preview student records" description="Download a JSON template and upload valid student records into this browser-local preview." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>
       <Button type="button" variant="ghost" disabled={importing} onClick={() => { setImportModalOpen(false); setImportFile(null); setImportProgress(null) }}>Cancel</Button>
@@ -577,13 +577,13 @@ export function StudentPlacementPage() {
     <div className="module-toolbar student-toolbar">
       <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student number or name" aria-label="Search placement records" /></label>
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => exportPlacements()} disabled={!students.length}><Download size={14} />Export this page</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportPlacements()} disabled={!students.length}><Download size={14} />Export this page</Button>
         <Button type="button" variant="outline" size="sm" onClick={() => setCatalogReloadKey((key) => key + 1)} disabled={catalogsLoading}>Refresh campus options</Button>
       </div>
     </div>
     {selectedPlacements.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
       <span>{selectedPlacements.length} selected on this page</span>
-      <Button type="button" variant="outline" size="sm" onClick={() => exportPlacements(true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportPlacements(true)}><Download size={14} />Export selected</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedPlacementIds([])}>Clear</Button>
     </div>}
 
@@ -832,12 +832,12 @@ export function StudentLifecyclePage() {
       <div className="toolbar-actions">
         {can('students.manage') && <Button type="button" size="sm" onClick={() => { setRequestType('DEFERMENT'); setRequestModalOpen(true) }}><Plus size={14} />New lifecycle request</Button>}
         <Button type="button" variant="outline" size="sm" onClick={() => { setProfileStudentNumber(''); setProfile(null); setHistory([]); setProfileModalOpen(true) }}><UserRound size={14} />Student contact profile</Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => exportCases()}><Download size={14} />Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportCases()}><Download size={14} />Export CSV</Button>
       </div>
     </div>
     {selectedCases.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
       <span>{selectedCases.length} selected</span>
-      <Button type="button" variant="outline" size="sm" onClick={() => exportCases(true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportCases(true)}><Download size={14} />Export selected</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedRequestIds([])}>Clear</Button>
     </div>}
 
@@ -1050,13 +1050,13 @@ export function StudentDocumentsPage() {
       <div className="toolbar-actions">
         <label className="student-status-filter"><span className="visually-hidden">Filter documents by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
         <Button type="button" variant="outline" size="sm" disabled={loading || documents.length === 0}
-          onClick={() => exportDocuments()}><Download size={14} />Export CSV</Button>
+          exportFormat="csv" onClick={() => exportDocuments()}><Download size={14} />Export CSV</Button>
         {can('students.manage') && <Button type="button" onClick={() => setUploadDialogOpen(true)}><Upload size={14} />Upload document</Button>}
       </div>
     </div>
     {selectedDocuments.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
       <span>{selectedDocuments.length} selected on this page</span>
-      <Button type="button" variant="outline" size="sm" onClick={() => exportDocuments(true)}><Download size={14} />Export selected</Button>
+      <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportDocuments(true)}><Download size={14} />Export selected</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedDocumentIds([])}>Clear</Button>
     </div>}
 

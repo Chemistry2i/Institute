@@ -929,8 +929,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
         {path === '/admissions/offers-decisions' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
-        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching CSV (${totalElements})`}</Button>
-        <Button type="button" variant="outline" size="sm" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching JSON (${totalElements})`}</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching CSV (${totalElements})`}</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching JSON (${totalElements})`}</Button>
         {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/admissions/online-application')}><Plus size={14} /> Open applicant portal</Button>}
       </div>
     </div>
@@ -941,9 +941,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       <div className="table-card-head"><div><div className="module-title"><div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div><div><h2>Applications</h2><p>Showing {filtered.length} on this page · {totalElements} total server matches</p></div></div></div><span className="student-directory-hint">Shared application records</span></div>
       {selectedApplications.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
         <span>{selectedApplications.length} selected on this page</span>
-        <Button type="button" variant="outline" size="sm" disabled={exporting}
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={exporting}
           onClick={() => void exportApplications('csv', true)}><Download size={14} />Export selected CSV ({selectedApplications.length})</Button>
-        <Button type="button" variant="outline" size="sm" disabled={exporting}
+        <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={exporting}
           onClick={() => void exportApplications('json', true)}><Download size={14} />Export selected JSON ({selectedApplications.length})</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedApplicationIds([])}>Clear</Button>
       </div>}
@@ -1150,8 +1150,8 @@ export function AdmissionsIntakePlanningPage() {
     <Card className="module-table-card">
       <div className="table-card-head admissions-intake-card-head"><div><h2>Intake capacity and demand</h2><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
         <Button type="button" size="sm" onClick={() => { reset(); setIntakeModalOpen(true) }}><Plus size={14} />Create intake</Button>
-        {selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
-        <Button type="button" variant="outline" size="sm" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
+        {selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
       </div></div>
       <div className="live-form-grid academic-list-filters admissions-intake-filters">
         <label className="live-field"><span>Search intake plans</span><input type="search" value={intakeQuery} onChange={(event) => { setIntakeQuery(event.target.value); setIntakePage(0) }} placeholder="Intake name or programme" /></label>
@@ -1246,7 +1246,7 @@ export function AdmissionsReportsPage() {
     URL.revokeObjectURL(url)
   }
   return <>
-    <div className="admissions-page-heading admissions-report-actions"><Button type="button" variant="outline" disabled={!summary} onClick={exportCsv}><Download size={14} />Export stage summary CSV</Button></div>
+    <div className="admissions-page-heading admissions-report-actions"><Button type="button" variant="outline" exportFormat="csv" disabled={!summary} onClick={exportCsv}><Download size={14} />Export stage summary CSV</Button></div>
     {error && <Card className="permission-empty" role="alert"><h2>Report unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
     {loading ? <div className="admissions-report-skeleton" role="status" aria-label="Loading admissions reports" aria-busy="true">
       <div className="stats-grid module-kpi-strip">{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</div>

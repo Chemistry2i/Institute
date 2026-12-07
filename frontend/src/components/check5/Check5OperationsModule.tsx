@@ -358,7 +358,7 @@ export function Check5OperationsModule({ staffDevelopmentOnly = false, canManage
     {staffDevelopmentOnly ? <div className="system-admin-actions-only">
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
-        <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
+        <Button variant="outline" exportFormat="csv" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
       </div>
     </div> : <div className="admissions-page-heading system-admin-heading">
       <div><div className="eyebrow">Administration · Data management</div>
@@ -366,7 +366,7 @@ export function Check5OperationsModule({ staffDevelopmentOnly = false, canManage
         <p>Review and maintain student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
-        <Button variant="outline" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
+        <Button variant="outline" exportFormat="csv" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
       </div>
     </div>}
     <Card className="system-admin-panel">
