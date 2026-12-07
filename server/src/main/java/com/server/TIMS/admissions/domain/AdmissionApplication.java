@@ -73,6 +73,12 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(nullable = false, length = 180)
     private String location;
 
+    @Column(name = "has_disability", nullable = false)
+    private boolean hasDisability;
+
+    @Column(name = "disability_details", length = 1000)
+    private String disabilityDetails;
+
     @Column(name = "kin_first_name", nullable = false, length = 80)
     private String kinFirstName;
 
@@ -214,6 +220,12 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         this.personId = personId;
     }
 
+    public void setDisabilityInformation(boolean hasDisability, String disabilityDetails) {
+        this.hasDisability = hasDisability;
+        this.disabilityDetails = hasDisability ? disabilityDetails : null;
+        this.updatedAt = Instant.now();
+    }
+
     public void verifyApplicationFee() {
         this.applicationFeeVerified = true;
         this.updatedAt = Instant.now();
@@ -333,6 +345,8 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public String getNationality() { return nationality; }
     public String getDistrict() { return district; }
     public String getLocation() { return location; }
+    public boolean hasDisability() { return hasDisability; }
+    public String getDisabilityDetails() { return disabilityDetails; }
     public String getKinFirstName() { return kinFirstName; }
     public String getKinMiddleName() { return kinMiddleName; }
     public String getKinLastName() { return kinLastName; }

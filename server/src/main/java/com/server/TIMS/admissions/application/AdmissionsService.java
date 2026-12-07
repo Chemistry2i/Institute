@@ -151,7 +151,8 @@ public class AdmissionsService {
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.ProgrammeOption> publicProgrammes() {
         return programmes.findAllByInstitutionId(TenantContext.requireInstitutionId()).stream().filter(Programme::isActive)
-            .map(programme -> new AdmissionsDtos.ProgrammeOption(programme.getId(), programme.getCode(), programme.getName(), programme.getFaculty()))
+            .map(programme -> new AdmissionsDtos.ProgrammeOption(programme.getId(), programme.getCode(),
+                programme.getName(), programme.getFaculty(), programme.getDurationYears()))
             .toList();
     }
 
@@ -168,6 +169,14 @@ public class AdmissionsService {
     public AdmissionsDtos.ApplicationCreatedResponse submit(AdmissionsDtos.ApplicationSubmissionRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         LocalDate today = localToday(institutionId);
+        boolean hasDisability = Boolean.TRUE.equals(request.hasDisability());
+        String disabilityDetails = trimToNull(request.disabilityDetails());
+        if (hasDisability && disabilityDetails == null) {
+            throw new IllegalArgumentException("Describe the disability or accessibility support you may need");
+        }
+        if (!hasDisability && disabilityDetails != null) {
+            throw new IllegalArgumentException("Disability details can only be provided when the answer is yes");
+        }
         if (!request.dateOfBirth().isBefore(today)) {
             throw new IllegalArgumentException("Date of birth must be in the past");
         }
@@ -225,6 +234,7 @@ public class AdmissionsService {
             request.previousInstitution().trim(), request.qualification().trim(), request.completionYear(),
             request.intake().trim(), request.studyMode().trim()
         );
+        application.setDisabilityInformation(hasDisability, disabilityDetails);
         application.setIdentity(nationalId, passportNumber, personId);
         if (selectedIntake.getApplicationFeeAmount().signum() == 0) application.verifyApplicationFee();
         application.assignInstitutionId(institutionId);
@@ -1173,7 +1183,8 @@ public class AdmissionsService {
             application.getOfferExpiresOn(), application.getCreatedAt(), application.getUpdatedAt(),
             application.getChoices().stream().sorted(java.util.Comparator.comparingInt(AdmissionProgrammeChoice::getPriority))
                 .map(choice -> new AdmissionsDtos.ProgrammeChoiceResponse(choice.getId(), choice.getProgramme().getId(),
-                    choice.getProgramme().getCode(), choice.getProgramme().getName(), choice.getProgramme().getFaculty(), choice.getPriority())).toList(),
+                    choice.getProgramme().getCode(), choice.getProgramme().getName(), choice.getProgramme().getFaculty(),
+                    choice.getProgramme().getDurationYears(), choice.getPriority())).toList(),
             application.getAcademicResults().stream().map(result -> new AdmissionsDtos.AcademicResultResponse(
                 result.getSubject(), result.getGrade(), result.getExaminationBody())).toList(),
             application.getEducationRecords().stream().map(record -> new AdmissionsDtos.EducationRecordResponse(
@@ -1184,7 +1195,8 @@ public class AdmissionsService {
             application.getDocuments().stream().map(this::toDocumentResponse).toList(),
             application.getHistory().stream().sorted(java.util.Comparator.comparing(AdmissionHistoryEntry::getOccurredAt))
                 .map(event -> new AdmissionsDtos.HistoryResponse(event.getMessage(), AdmissionStage.valueOf(event.getStage()),
-                    event.getActorType(), event.getActorUserId(), event.getOccurredAt())).toList()
+                    event.getActorType(), event.getActorUserId(), event.getOccurredAt())).toList(),
+            application.hasDisability(), application.getDisabilityDetails()
         );
     }
 

@@ -53,6 +53,8 @@ type Application = {
   history: string[]
   dateOfBirth?: string
   gender?: string
+  hasDisability?: boolean
+  disabilityDetails?: string
   nationality?: string
   address?: string
   district?: string
@@ -83,6 +85,8 @@ type ApplicationDraft = Pick<Application, 'email' | 'intake'> & {
   lastName: string
   dateOfBirth: string
   gender: string
+  hasDisability: boolean | null
+  disabilityDetails: string
   nationality: string
   district: string
   location: string
@@ -158,6 +162,8 @@ function applicationFromApi(application: ApiApplication): Application {
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
     dateOfBirth: application.dateOfBirth,
     gender: application.gender,
+    hasDisability: application.hasDisability,
+    disabilityDetails: application.disabilityDetails ?? '',
     nationality: application.nationality,
     district: application.district ?? '',
     location: application.location,
@@ -306,6 +312,8 @@ function generateApplicationFormPdf(
   drawField('Phone Number', application.phone)
   drawField('Date of Birth', application.dateOfBirth || '')
   drawField('Gender', application.gender || '')
+  drawField('Disability / Accessibility Support', application.hasDisability === true ? 'Yes' : application.hasDisability === false ? 'No' : 'Not provided')
+  if (application.hasDisability && application.disabilityDetails) drawField('Disability / Support Details', application.disabilityDetails)
   drawField('Nationality', application.nationality || '')
   drawField('District / Location', [application.district, application.location || application.address].filter(Boolean).join(' · '))
 
@@ -1232,6 +1240,8 @@ export function OnlineApplicationPage() {
         nationality: draft.nationality,
         district: draft.district,
         location: draft.location,
+        hasDisability: draft.hasDisability === true,
+        disabilityDetails: draft.hasDisability ? draft.disabilityDetails.trim() : null,
         kinFirstName: draft.nextOfKin.firstName.trim(),
         kinMiddleName: draft.nextOfKin.middleName.trim(),
         kinLastName: draft.nextOfKin.lastName.trim(),
@@ -1399,7 +1409,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
   const formRef = useRef<HTMLFormElement>(null)
   const [draft, setDraft] = useState<ApplicationDraft>({
     firstName: '', middleName: '', lastName: '', email: '', phoneCountry: 'UG', phoneNumber: '', intake: '',
-    dateOfBirth: '', gender: '', nationality: 'Uganda', district: '', location: '',
+    dateOfBirth: '', gender: '', hasDisability: null, disabilityDetails: '', nationality: 'Uganda', district: '', location: '',
     nextOfKin: { firstName: '', middleName: '', lastName: '', relationship: '', phoneCountry: 'UG', phoneNumber: '', email: '' },
     educationRecords: [
       { level: 'UCE', schoolName: '', centreNumber: '', candidateNumber: '', completionYear: '', academicResults: [{ subject: '', grade: '', examinationBody: 'UNEB' }] },
@@ -1501,6 +1511,23 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         <ApplicationField label="Phone number"><div className="application-phone-fields"><select aria-label="Phone country calling code" value={draft.phoneCountry} onChange={(event) => update('phoneCountry', event.target.value as CountryCode)} required>{phoneCountries.map((country) => <option key={country.code} value={country.code}>{country.code} +{country.callingCode} · {country.name}</option>)}</select><input type="tel" autoComplete="tel-national" inputMode="tel" placeholder="e.g. 700 123 456" aria-label="Phone number" value={draft.phoneNumber} onChange={(event) => update('phoneNumber', event.target.value)} required /></div></ApplicationField>
         <ApplicationField label="Date of birth" icon={CalendarDays}><input type="date" value={draft.dateOfBirth} onChange={(event) => update('dateOfBirth', event.target.value)} required /></ApplicationField>
         <ApplicationField label="Gender" icon={UserRound}><select value={draft.gender} onChange={(event) => update('gender', event.target.value)} required><option value="">Select gender</option><option>Female</option><option>Male</option></select></ApplicationField>
+        <ApplicationField label="Do you have a disability or need accessibility support?" icon={ShieldCheck}>
+          <select value={draft.hasDisability === null ? '' : draft.hasDisability ? 'yes' : 'no'} onChange={(event) => {
+            const hasDisability = event.target.value === 'yes'
+            update('hasDisability', event.target.value ? hasDisability : null)
+            if (!hasDisability) update('disabilityDetails', '')
+          }} required>
+            <option value="">Select yes or no</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </ApplicationField>
+        {draft.hasDisability && <>
+          <ApplicationField className="application-field-wide" label="Please describe your disability or accessibility support needs" icon={ShieldCheck}>
+            <textarea rows={3} maxLength={1000} value={draft.disabilityDetails} onChange={(event) => update('disabilityDetails', event.target.value)} placeholder="Share the support or accommodations you may need during your studies." required />
+          </ApplicationField>
+          <p className="application-accessibility-note application-field-wide">Share only information relevant to planning support. This response will be included in your application for the admissions team to review.</p>
+        </>}
         <ApplicationField label="Nationality" icon={Globe2}><select autoComplete="country-name" value={draft.nationality} onChange={(event) => update('nationality', event.target.value)} required><option value="">Select country</option>{phoneCountries.map((country) => <option key={country.code}>{country.name}</option>)}</select></ApplicationField>
         <ApplicationField label={draft.nationality === 'Uganda' ? 'District' : 'Region / state (optional)'} icon={Building2}>{draft.nationality === 'Uganda'
           ? <select autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} required><option value="">Select district</option>{ugandanDistricts.map((district) => <option key={district}>{district}</option>)}</select>
@@ -1586,11 +1613,21 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
       {step === 4 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Review your application</h3><p>Check your details before sending this application to admissions.</p></div>
         <div className="application-review-grid">
-          <section><h4>Personal details</h4><dl><dt>First name</dt><dd>{draft.firstName}</dd><dt>Middle name</dt><dd>{draft.middleName || 'Not provided'}</dd><dt>Last name</dt><dd>{draft.lastName}</dd><dt>Email / phone</dt><dd>{draft.email} · {formatPhone(draft.phoneCountry, draft.phoneNumber)}</dd><dt>Date of birth</dt><dd>{draft.dateOfBirth}</dd><dt>Nationality</dt><dd>{draft.nationality}</dd><dt>District</dt><dd>{draft.district}</dd><dt>Location</dt><dd>{draft.location}</dd><dt>Next of kin</dt><dd>{[draft.nextOfKin.firstName, draft.nextOfKin.middleName, draft.nextOfKin.lastName].filter(Boolean).join(' ')} · {draft.nextOfKin.relationship} · {formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}</dd></dl></section>
-          <section><h4>Education and programme</h4><dl>{draft.educationRecords.flatMap((record) => [
-            <dt key={`${record.level}-label`}>{record.level}</dt>,
-            <dd key={`${record.level}-details`}>{record.schoolName} · {record.completionYear} · UNEB index {record.centreNumber}/{record.candidateNumber} · {record.academicResults.map((result) => `${result.subject === otherSubjectOption ? result.subjectOther : result.subject}: ${result.grade}`).join(', ')}</dd>,
-          ])}<dt>Programme priorities</dt><dd>{draft.programmeChoices.filter(Boolean).map((id, index) => `${index + 1}. ${programmes.find((item) => item.id === id)?.name ?? id}`).join(' · ')}</dd><dt>Intake / mode</dt><dd>{draft.intake} · {draft.studyMode}</dd></dl></section>
+          <section><h4>Personal details</h4><dl><dt>First name</dt><dd>{draft.firstName}</dd><dt>Middle name</dt><dd>{draft.middleName || 'Not provided'}</dd><dt>Last name</dt><dd>{draft.lastName}</dd><dt>Email / phone</dt><dd>{draft.email} · {formatPhone(draft.phoneCountry, draft.phoneNumber)}</dd><dt>Date of birth</dt><dd>{draft.dateOfBirth}</dd><dt>Disability / support</dt><dd>{draft.hasDisability ? `Yes — ${draft.disabilityDetails}` : 'No'}</dd><dt>Nationality</dt><dd>{draft.nationality}</dd><dt>District</dt><dd>{draft.district}</dd><dt>Location</dt><dd>{draft.location}</dd><dt>Next of kin</dt><dd>{[draft.nextOfKin.firstName, draft.nextOfKin.middleName, draft.nextOfKin.lastName].filter(Boolean).join(' ')} · {draft.nextOfKin.relationship} · {formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}</dd></dl></section>
+          <section className="application-review-wide"><h4>Education and examination results</h4><div className="application-review-education-list">{draft.educationRecords.map((record) => <div className="application-education-item" key={record.level}>
+            <strong>{record.level === 'UCE' ? 'O-Level · Uganda Certificate of Education (UCE)' : 'A-Level · Uganda Advanced Certificate of Education (UACE)'}</strong>
+            <span>{record.schoolName}</span>
+            <small>Completed {record.completionYear} · UNEB index {record.centreNumber}/{record.candidateNumber}</small>
+            <div className="application-results-table-wrap" role="region" aria-label={`${record.level} subjects and grades`} tabIndex={0}>
+              <table className="application-results-table"><caption className="visually-hidden">{record.level} subjects and grades</caption><thead><tr><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{record.academicResults.map((result, index) => <tr key={`${record.level}-${index}`}><td>{result.subject === otherSubjectOption ? result.subjectOther : result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>)}</tbody></table>
+            </div>
+          </div>)}</div></section>
+          <section className="application-review-wide"><h4>Programme choices</h4><div className="application-results-table-wrap" role="region" aria-label="Programme choices and study details" tabIndex={0}>
+            <table className="application-results-table"><caption className="visually-hidden">Programme choices, faculty, duration and study mode</caption><thead><tr><th scope="col">Priority</th><th scope="col">Programme</th><th scope="col">Faculty</th><th scope="col">Duration</th><th scope="col">Study mode</th></tr></thead><tbody>{draft.programmeChoices.filter(Boolean).map((id, index) => {
+              const programme = programmes.find((item) => item.id === id)
+              return <tr key={id}><td>{index + 1}</td><td>{programme ? `${programme.name} · ${programme.code}` : id}</td><td>{programme?.faculty || 'Not provided'}</td><td>{programme?.durationYears ? `${programme.durationYears} ${programme.durationYears === 1 ? 'year' : 'years'}` : 'Not provided'}</td><td>{draft.studyMode}</td></tr>
+            })}</tbody></table>
+          </div><p className="application-review-intake">Intake: {draft.intake}</p></section>
           <section className="application-review-documents"><h4>Documents</h4>{draft.documents.map((document) => <p key={document.name}><FileText size={13} />{document.name}: {document.fileName || 'Not attached'}{document.fileName && <span className="application-upload-check" role="status"><Check size={12} aria-hidden="true" /><span className="visually-hidden">Ready to upload</span></span>}{document.required && !document.fileName && <em>Required</em>}</p>)}</section>
         </div>
         <label className="application-declaration"><input type="checkbox" checked={declarationAccepted} onChange={(event) => setDeclarationAccepted(event.target.checked)} required /><span>I confirm that the information and results provided are accurate and authorize the institution to verify them.</span></label>
@@ -1666,17 +1703,18 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       </section>
       <nav className="application-details-nav" aria-label="Application detail sections">{sectionLinks.map(([id, label]) => <button type="button" key={id} onClick={() => navigateToSection(id)}>{label}</button>)}</nav>
       <section id="application-personal" className="application-details-section"><div className="student-section-heading"><UserRound size={15} /><h3>Personal details</h3></div><dl className="application-details-grid">
-        <ApplicationDetailField label="First name">{application.firstName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Middle name">{application.middleName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Last name">{application.lastName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.email || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Date of birth">{application.dateOfBirth || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Gender">{application.gender || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Nationality">{application.nationality || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="District">{application.district || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Location">{application.location || application.address || 'Not provided'}</ApplicationDetailField>
+        <ApplicationDetailField label="First name">{application.firstName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Middle name">{application.middleName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Last name">{application.lastName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.email || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Date of birth">{application.dateOfBirth || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Gender">{application.gender || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Disability / accessibility support">{application.hasDisability === true ? `Yes${application.disabilityDetails ? ` — ${application.disabilityDetails}` : ''}` : application.hasDisability === false ? 'No' : 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Nationality">{application.nationality || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="District">{application.district || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Location">{application.location || application.address || 'Not provided'}</ApplicationDetailField>
       </dl></section>
-      <section id="application-programme" className="application-details-section"><div className="student-section-heading"><GraduationCap size={15} /><h3>Programme choice</h3></div><dl className="application-details-grid">
+      <section id="application-programme" className="application-details-section"><div className="student-section-heading"><GraduationCap size={15} /><h3>Programme choice</h3></div>
         {(application.programmeChoices ?? []).length > 0
-          ? application.programmeChoices?.map((choice) => <ApplicationDetailField key={choice.id} label={`Choice ${choice.priority}`}>{choice.name} · {choice.code}</ApplicationDetailField>)
-          : <ApplicationDetailField label="Programme">{application.programme || 'Not provided'}</ApplicationDetailField>}
+          ? <div className="application-results-table-wrap" role="region" aria-label="Programme choices and study details" tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">Programme choices, faculty, duration and study mode</caption><thead><tr><th scope="col">Priority</th><th scope="col">Programme</th><th scope="col">Faculty</th><th scope="col">Duration</th><th scope="col">Study mode</th></tr></thead><tbody>{application.programmeChoices?.map((choice) => <tr key={choice.id}><td>{choice.priority}</td><td>{choice.name} · {choice.code}</td><td>{choice.faculty || 'Not provided'}</td><td>{choice.durationYears ? `${choice.durationYears} ${choice.durationYears === 1 ? 'year' : 'years'}` : 'Not provided'}</td><td>{application.studyMode || 'Not provided'}</td></tr>)}</tbody></table></div>
+          : <dl className="application-details-grid"><ApplicationDetailField label="Programme">{application.programme || 'Not provided'}</ApplicationDetailField></dl>}
+        <dl className="application-details-grid">
         <ApplicationDetailField label="Intake">{application.intake}</ApplicationDetailField><ApplicationDetailField label="Study mode">{application.studyMode || 'Not provided'}</ApplicationDetailField>
         {application.offeredProgrammeChoiceId && <ApplicationDetailField label="Offered programme">{application.programmeChoices?.find((choice) => choice.id === application.offeredProgrammeChoiceId)?.name ?? 'Not provided'}</ApplicationDetailField>}
         {application.offerExpiresOn && <ApplicationDetailField label="Offer response deadline">{application.offerExpiresOn}</ApplicationDetailField>}
         <ApplicationDetailField label="Current stage"><Badge tone={stageTone(application.stage)}>{application.stage}</Badge></ApplicationDetailField>{application.studentId && <ApplicationDetailField label="Student ID">{application.studentId}</ApplicationDetailField>}
-      </dl></section>
+        </dl></section>
       <section id="application-kin" className="application-details-section"><div className="student-section-heading"><UsersRound size={15} /><h3>Next of kin / emergency contact</h3></div><dl className="application-details-grid">
         <ApplicationDetailField label="Name">{[application.nextOfKin?.firstName, application.nextOfKin?.middleName, application.nextOfKin?.lastName].filter(Boolean).join(' ') || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Relationship">{application.nextOfKin?.relationship || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.nextOfKin?.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.nextOfKin?.email || 'Not provided'}</ApplicationDetailField>
       </dl></section>

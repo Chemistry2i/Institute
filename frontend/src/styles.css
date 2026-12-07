@@ -896,6 +896,7 @@ button.settings-role-row { cursor: pointer; }
 .application-section-heading { grid-column: 1 / -1; margin-bottom: 2px; }
 .application-section-heading h3 { margin: 0; color: var(--ink); font-size: 14px; font-weight: 600; }
 .application-section-heading p, .application-subsection-heading p { margin: 4px 0 0; color: var(--muted); font-size: 9px; }
+.application-accessibility-note { grid-column: 1 / -1; margin: -4px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .application-field-wide { grid-column: 1 / -1; }
 .application-subsection-heading { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
 .application-subsection-heading h4 { margin: 0; color: var(--ink); font-size: 10px; font-weight: 600; }
@@ -924,11 +925,14 @@ button.settings-role-row { cursor: pointer; }
 .application-file-picker input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 .application-review-grid { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .application-review-grid > section { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.application-review-grid > .application-review-wide { grid-column: 1 / -1; }
 .application-review-grid h4 { margin: 0 0 9px; color: var(--ink); font-size: 9px; font-weight: 700; }
 .application-review-grid dl { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(0, 1.3fr); gap: 7px 10px; margin: 0; font-size: 8px; }
 .application-review-grid dt { color: var(--muted); }
 .application-review-grid dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
 .application-review-documents { grid-column: 1 / -1; }
+.application-review-education-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.application-review-intake { margin: 8px 0 0; color: var(--muted); font-size: 8px; }
 .application-review-documents p { display: flex; align-items: center; gap: 6px; margin: 6px 0; color: var(--ink); font-size: 8px; }
 .application-declaration { display: flex !important; grid-column: 1 / -1; align-items: flex-start; gap: 8px !important; padding: 10px; border-radius: 7px; background: var(--surface-muted); color: var(--ink) !important; line-height: 1.5; }
 .application-declaration input { width: 14px !important; min-height: 14px !important; margin: 0; accent-color: var(--primary); }

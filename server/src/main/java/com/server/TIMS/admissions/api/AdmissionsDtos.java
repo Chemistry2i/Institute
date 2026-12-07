@@ -59,7 +59,9 @@ public final class AdmissionsDtos {
         @Size(max = 30) List<@NotNull @Valid ResultRequest> academicResults,
         @Size(max = 80) String nationalId,
         @Size(max = 80) String passportNumber,
-        @Size(max = 2) List<@NotNull @Valid EducationRecordRequest> educationRecords
+        @Size(max = 2) List<@NotNull @Valid EducationRecordRequest> educationRecords,
+        Boolean hasDisability,
+        @Size(max = 1000) String disabilityDetails
     ) {
         public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
                 String phone, LocalDate dateOfBirth, String gender, String nationality, String district,
@@ -72,12 +74,26 @@ public final class AdmissionsDtos {
                 previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
                 academicResults, null, null, null);
         }
+
+        public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
+                String phone, LocalDate dateOfBirth, String gender, String nationality, String district,
+                String location, String kinFirstName, String kinMiddleName, String kinLastName,
+                String kinRelationship, String kinPhone, String kinEmail, String previousInstitution,
+                String qualification, int completionYear, String intake, String studyMode,
+                List<UUID> programmeChoices, List<ResultRequest> academicResults, String nationalId,
+                String passportNumber, List<EducationRecordRequest> educationRecords) {
+            this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
+                location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
+                previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
+                academicResults, nationalId, passportNumber, educationRecords, null, null);
+        }
     }
 
     public record ApplicationCreatedResponse(String reference, String applicantAccessToken) {}
-    public record ProgrammeOption(UUID id, String code, String name, String faculty) {}
+    public record ProgrammeOption(UUID id, String code, String name, String faculty, int durationYears) {}
     public record IntakeOption(UUID id, String name, LocalDate opensOn, LocalDate closesOn) {}
-    public record ProgrammeChoiceResponse(UUID id, UUID programmeId, String code, String name, String faculty, int priority) {}
+    public record ProgrammeChoiceResponse(UUID id, UUID programmeId, String code, String name, String faculty,
+                                          int durationYears, int priority) {}
     public record AcademicResultResponse(String subject, String grade, String examinationBody) {}
     public record EducationRecordResponse(String level, String schoolName, String centreNumber,
                                           String candidateNumber, int completionYear,
@@ -128,7 +144,9 @@ public final class AdmissionsDtos {
         List<AcademicResultResponse> academicResults,
         List<EducationRecordResponse> educationRecords,
         List<DocumentResponse> documents,
-        List<HistoryResponse> history
+        List<HistoryResponse> history,
+        boolean hasDisability,
+        String disabilityDetails
     ) {}
 
     public record ReviewRequest(@NotNull AdmissionStage stage, @Size(max = 500) String note) {}

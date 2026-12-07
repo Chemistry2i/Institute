@@ -32,7 +32,7 @@ export type ApiCheck5Page = {
   totalPages: number
 }
 
-export type ApiProgramme = { id: string; code: string; name: string; faculty: string }
+export type ApiProgramme = { id: string; code: string; name: string; faculty: string; durationYears?: number }
 export type ApiAcademicUnitType = 'FACULTY' | 'SCHOOL' | 'DEPARTMENT'
 export type ApiAcademicUnit = {
   id: string
@@ -382,6 +382,8 @@ export type ApiApplication = {
   phone: string
   dateOfBirth: string
   gender: string
+  hasDisability?: boolean
+  disabilityDetails?: string | null
   nationality: string
   district: string | null
   location: string
@@ -404,7 +406,7 @@ export type ApiApplication = {
   offerExpiresOn: string | null
   createdAt: string
   updatedAt: string
-  programmeChoices: Array<{ id: string; programmeId: string; code: string; name: string; faculty: string; priority: number }>
+  programmeChoices: Array<{ id: string; programmeId: string; code: string; name: string; faculty: string; durationYears: number; priority: number }>
   academicResults: Array<{ subject: string; grade: string; examinationBody: string }>
   educationRecords?: ApiEducationRecord[]
   documents: Array<{ id: string; name: string; status: string; required: boolean; fileName: string | null; fileSize: number | null }>
