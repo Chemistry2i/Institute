@@ -1533,8 +1533,8 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
           : <EmptyNotice>No active programmes are available. Please contact admissions before applying.</EmptyNotice>)}
         {programmes.length > 0 && availableProgrammes.length === 0 && !catalogLoading && <EmptyNotice>The selected intake has no programme capacity configured yet.</EmptyNotice>}
         <div className="application-programme-toolbar application-field-wide">
-          {draft.programmeChoices.length < 6 && <Button type="button" variant="outline" size="sm" onClick={addProgrammeChoice} disabled={availableProgrammes.length <= draft.programmeChoices.filter(Boolean).length}><Plus size={13} />Add programme choice ({draft.programmeChoices.length}/6)</Button>}
           <ApplicationField label="Intake" icon={CalendarDays}><select value={draft.intake} onChange={(event) => changeIntake(event.target.value)} required disabled={intakes.length === 0 || catalogLoading}><option value="">Select an open intake</option>{intakes.map((intake) => <option key={intake.id} value={intake.name}>{intake.name}</option>)}</select></ApplicationField>
+          {draft.programmeChoices.length < 6 && <Button type="button" size="sm" onClick={addProgrammeChoice} disabled={availableProgrammes.length <= draft.programmeChoices.filter(Boolean).length}><Plus size={13} />Add programme choice ({draft.programmeChoices.length}/6)</Button>}
         </div>
         {draft.programmeChoices.map((choice, index) => <div className="application-choice-row application-field-wide" key={`choice-${index}`}>
           <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional={index > 0}>
