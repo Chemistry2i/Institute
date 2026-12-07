@@ -874,6 +874,7 @@ button.settings-role-row { cursor: pointer; }
 .online-applicant-document > span { display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 5px; color: var(--ink); font-size: 8px; }
 .online-applicant-document > span svg { grid-row: span 2; color: var(--primary); }
 .online-applicant-document > span small { grid-column: 2; color: var(--muted); font-size: 7px; }
+.online-applicant-uploaded { display: inline-flex; flex: 0 0 auto; align-items: center; color: var(--success); }
 .online-demo-disclaimer { margin: 14px 0 0; color: var(--muted); font-size: 8px; }
 .online-offer-response { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border: 1px solid color-mix(in srgb, var(--success) 20%, var(--border)); border-radius: 7px; background: color-mix(in srgb, var(--success) 6%, var(--surface)); }
 .online-offer-response > strong { color: var(--ink); font-size: 9px; }
@@ -916,6 +917,7 @@ button.settings-role-row { cursor: pointer; }
 .application-upload-label { display: flex; min-width: 0; align-items: center; gap: 10px; color: var(--primary); }
 .application-upload-label > span { display: grid; min-width: 0; gap: 4px; }
 .application-upload-label strong { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: 9px; }
+.application-upload-check { display: inline-grid; width: 18px; height: 18px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); }
 .application-upload-label strong em, .application-review-documents em { padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb, var(--warning) 10%, var(--surface)); color: var(--warning); font-size: 7px; font-style: normal; }
 .application-upload-label small { overflow-wrap: anywhere; color: var(--muted); font-size: 8px; }
 .application-file-picker { position: relative; overflow: hidden; min-height: 30px; }
