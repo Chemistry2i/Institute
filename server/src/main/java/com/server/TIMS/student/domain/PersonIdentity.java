@@ -26,8 +26,7 @@ public class PersonIdentity extends InstitutionScopedEntity {
 
     protected PersonIdentity() {}
 
-    public PersonIdentity(UUID id, String firstName, String middleName, String lastName, String email) {
-        super(id);
+    public PersonIdentity(String firstName, String middleName, String lastName, String email) {
         this.firstName = firstName;
         this.middleName = middleName;
         this.lastName = lastName;

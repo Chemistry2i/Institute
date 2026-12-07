@@ -187,7 +187,7 @@ public class StaffService {
         if (personIdentities != null) {
             PersonIdentity person = personIdentities.findFirstByInstitutionIdAndEmailIgnoreCaseOrderByCreatedAtAsc(
                 institutionId, email).orElseGet(() -> {
-                    PersonIdentity created = new PersonIdentity(UUID.randomUUID(), request.firstName().trim(),
+                    PersonIdentity created = new PersonIdentity(request.firstName().trim(),
                         null, request.lastName().trim(), email);
                     created.assignInstitutionId(institutionId);
                     return personIdentities.save(created);

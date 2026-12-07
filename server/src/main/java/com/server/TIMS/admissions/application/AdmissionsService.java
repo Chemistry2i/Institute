@@ -212,11 +212,10 @@ public class AdmissionsService {
         }
 
         String accessToken = createToken();
-        UUID personId = UUID.randomUUID();
-        PersonIdentity person = new PersonIdentity(personId, request.firstName().trim(), trimToNull(request.middleName()),
+        PersonIdentity person = new PersonIdentity(request.firstName().trim(), trimToNull(request.middleName()),
             request.lastName().trim(), normalizedEmail);
         person.assignInstitutionId(institutionId);
-        people.save(person);
+        UUID personId = people.save(person).getPersonId();
         AdmissionApplication application = new AdmissionApplication(
             createReference(), hashToken(accessToken), request.firstName().trim(), trimToNull(request.middleName()),
             request.lastName().trim(), normalizedEmail, normalizedPhone, request.dateOfBirth(),

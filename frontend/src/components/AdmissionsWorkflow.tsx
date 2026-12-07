@@ -5,6 +5,7 @@ import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
+import Swal from 'sweetalert2'
 import { useAppContext } from '../app-context'
 import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
@@ -1187,6 +1188,8 @@ export function OnlineApplicationPage() {
   const [createdAccessToken, setCreatedAccessToken] = useState('')
   const [tracked, setTracked] = useState<Application | null>(null)
   const [mode, setMode] = useState<'apply' | 'track'>('apply')
+  const [submitting, setSubmitting] = useState(false)
+  const submissionInProgress = useRef(false)
   useEffect(() => {
     let active = true
     admissionsApi.catalog().then((result) => {
@@ -1213,6 +1216,10 @@ export function OnlineApplicationPage() {
       })
   }, [])
   const submitApplication = async (draft: ApplicationDraft, documentFiles: Map<string, File>) => {
+    if (submissionInProgress.current) return
+    submissionInProgress.current = true
+    setSubmitting(true)
+    const uploadFailures: string[] = []
     try {
       const submitted = await admissionsApi.submitApplication({
         firstName: draft.firstName.trim(),
@@ -1258,19 +1265,35 @@ export function OnlineApplicationPage() {
       let response = await admissionsApi.applicantApplication(submitted.reference, submitted.applicantAccessToken)
       for (const [name, file] of documentFiles) {
         const document = response.documents.find((item) => item.name === name)
-        if (!document) continue
+        if (!document) {
+          uploadFailures.push(name)
+          toast.error(`${name} could not be uploaded because it was not found on the submitted application.`)
+          continue
+        }
         try {
           await admissionsApi.uploadApplicantDocument(document.id, submitted.applicantAccessToken, file)
         } catch (error) {
+          uploadFailures.push(name)
           toast.error(`${name} could not be uploaded: ${error instanceof Error ? error.message : 'please retry from tracking.'}`)
         }
       }
       response = await admissionsApi.applicantApplication(submitted.reference, submitted.applicantAccessToken)
       setTracked(applicationFromApi(response))
       setMode('track')
-      toast.success('Application submitted to admissions.')
+      await Swal.fire({
+        title: uploadFailures.length ? 'Application submitted with documents pending' : 'Application submitted successfully',
+        text: uploadFailures.length
+          ? `Reference ${submitted.reference} was created, but these documents need to be uploaded from tracking: ${uploadFailures.join(', ')}.`
+          : `Your application reference is ${submitted.reference}.`,
+        icon: uploadFailures.length ? 'warning' : 'success',
+        confirmButtonText: 'Continue',
+        confirmButtonColor: '#174A84',
+      })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Application could not be submitted. Please retry.')
+    } finally {
+      submissionInProgress.current = false
+      setSubmitting(false)
     }
   }
   const track = async (event: FormEvent<HTMLFormElement>) => {
@@ -1350,9 +1373,9 @@ export function OnlineApplicationPage() {
   return <div className="online-application-wrap">
     <Card className="online-application-card">
       <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>Submit an application or securely track it with your reference and private access token.</p></div></div>
-      <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} onClick={() => { setMode('apply'); setTracked(null) }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>
+      <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null) }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
-      {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Private applicant access token<input type="password" autoComplete="current-password" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
+      {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Private applicant access token<input type="password" autoComplete="current-password" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {createdAccessToken && <div className="online-application-info"><ShieldCheck size={14} /><span>Save this private access token. It is shown only after submission and is required to track or update your application: <code>{createdAccessToken}</code></span></div>}
         {tracked.stage === 'Offer issued' && <div className="online-offer-response"><strong>Your admission offer is ready.</strong><div><Button type="button" onClick={() => respondToOffer(true)}><Check size={14} />Accept offer</Button><Button type="button" variant="outline" onClick={() => respondToOffer(false)}><X size={14} />Decline</Button></div></div>}
@@ -1363,10 +1386,11 @@ export function OnlineApplicationPage() {
   </div>
 }
 
-function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit }: {
+function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitting, onSubmit }: {
   programmes: ApiProgramme[]
   intakes: ApiIntake[]
   catalogLoading: boolean
+  submitting: boolean
   onSubmit: (draft: ApplicationDraft, documentFiles: Map<string, File>) => Promise<void>
 }) {
   const [step, setStep] = useState(0)
@@ -1451,6 +1475,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
   }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (submitting) return
     if (!formRef.current?.reportValidity()) return
     if (!declarationAccepted) {
       toast.error('Confirm the declaration before submitting your application.')
@@ -1463,10 +1488,10 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
   return <div className="application-wizard">
     <ol className="application-stepper" aria-label="Application steps">
       {steps.map((label, index) => <li className={`${index === step ? 'current' : ''} ${index < step ? 'complete' : ''}`} key={label}>
-        <button type="button" aria-current={index === step ? 'step' : undefined} disabled={index > step} onClick={() => setStep(index)}><span>{index < step ? <Check size={13} /> : index + 1}</span><small>{label}</small></button>
+        <button type="button" aria-current={index === step ? 'step' : undefined} disabled={index > step || submitting} onClick={() => setStep(index)}><span>{index < step ? <Check size={13} /> : index + 1}</span><small>{label}</small></button>
       </li>)}
     </ol>
-    <form id="online-application-form" ref={formRef} className="online-application-form application-step-form" onSubmit={submit}>
+    <form id="online-application-form" ref={formRef} className="online-application-form application-step-form" aria-busy={submitting} onSubmit={submit}>
       {step === 0 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Personal and contact details</h3><p>Enter your legal identity and a reliable contact address.</p></div>
         <ApplicationField label="First name" icon={UserRound}><input autoComplete="given-name" value={draft.firstName} onChange={(event) => updateName('firstName', event.target.value)} required /></ApplicationField>
@@ -1572,9 +1597,9 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
       </section>}
     </form>
     <div className="application-step-actions">
-      <Button type="button" variant="ghost" disabled={step === 0} onClick={() => setStep((current) => Math.max(current - 1, 0))}><ChevronLeft size={14} />Previous</Button>
+      <Button type="button" variant="ghost" disabled={step === 0 || submitting} onClick={() => setStep((current) => Math.max(current - 1, 0))}><ChevronLeft size={14} />Previous</Button>
       <span>Step {step + 1} of {steps.length}</span>
-      {step < 4 ? <Button type="button" onClick={continueStep}>Continue<ChevronRight size={14} /></Button> : <Button type="submit" form="online-application-form"><Check size={14} />Submit application</Button>}
+      {step < 4 ? <Button type="button" onClick={continueStep}>Continue<ChevronRight size={14} /></Button> : <Button type="submit" form="online-application-form" loading={submitting}>{submitting ? 'Submitting application...' : <><Check size={14} />Submit application</>}</Button>}
     </div>
   </div>
 }
