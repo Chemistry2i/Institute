@@ -7,7 +7,7 @@ import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonen
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
-import { ugandanSecondarySchools, ugandanSchoolDirectorySource } from '../uganda-schools'
+import { findUgandanSecondarySchool, ugandanSecondarySchools, ugandanSchoolDirectorySource } from '../uganda-schools'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -335,7 +335,7 @@ function generateApplicationFormPdf(
     for (const record of application.educationRecords) {
       drawField(`${record.level} School`, record.schoolName)
       drawField(`${record.level} Examination`, `${record.level} · ${record.completionYear}`)
-      drawField(`${record.level} Index Number`, `${record.centreNumber} / ${record.candidateNumber}`)
+      drawField(`${record.level} UNEB Index Number`, `${record.centreNumber}/${record.candidateNumber}`)
       for (const result of record.academicResults) {
         drawField(`${record.level} Subject (${result.subject})`, `Grade: ${result.grade}`)
       }
@@ -1457,13 +1457,23 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
         <div className="application-section-heading"><h3>O-Level and A-Level education</h3><p>Enter both UNEB examination records as printed on your results slips. Centre and candidate numbers together form your UNEB index number.</p></div>
         {draft.educationRecords.map((record, recordIndex) => <section className="application-education-record application-field-wide" key={record.level}>
           <div className="application-subsection-heading"><div><h4>{record.level === 'UCE' ? 'O-Level · Uganda Certificate of Education (UCE)' : 'A-Level · Uganda Advanced Certificate of Education (UACE)'}</h4><p>Use the school and index details from the results slip.</p></div></div>
-          <ApplicationField label="School (search or enter if not listed)" icon={Building2}>
-            <input list={`ugandan-schools-${record.level}`} value={record.schoolName} onChange={(event) => updateEducationRecord(recordIndex, { schoolName: event.target.value })} autoComplete="off" required />
-            <datalist id={`ugandan-schools-${record.level}`}>{ugandanSecondarySchools.map((school) => <option key={`${school.district}-${school.name}`} value={school.name}>{school.name} · {school.district}</option>)}</datalist>
+          <ApplicationField label="School (search suggestions or type the name)" icon={Building2}>
+            <input list={`ugandan-schools-${record.level}`} value={record.schoolName} onChange={(event) => {
+              const schoolName = event.target.value
+              const school = findUgandanSecondarySchool(schoolName)
+              updateEducationRecord(recordIndex, {
+                schoolName,
+                centreNumber: school?.unebCentreNumber ?? '',
+              })
+            }} autoComplete="off" required />
+            <datalist id={`ugandan-schools-${record.level}`}>{ugandanSecondarySchools.map((school) => <option key={`${school.district}-${school.name}`} value={school.name}>{school.name} · {school.district}{school.unebCentreNumber ? ` · ${school.unebCentreNumber}` : ''}</option>)}</datalist>
           </ApplicationField>
-          <ApplicationField label="UNEB centre number" icon={Building2}><input value={record.centreNumber} onChange={(event) => updateEducationRecord(recordIndex, { centreNumber: event.target.value })} required /></ApplicationField>
-          <ApplicationField label="Candidate number" icon={UserRound}><input value={record.candidateNumber} onChange={(event) => updateEducationRecord(recordIndex, { candidateNumber: event.target.value })} required /></ApplicationField>
+          <ApplicationField label={findUgandanSecondarySchool(record.schoolName)?.unebCentreNumber ? 'UNEB school centre number' : 'UNEB school centre number (check results slip)'} icon={Building2}>
+            <input value={record.centreNumber} onChange={(event) => updateEducationRecord(recordIndex, { centreNumber: event.target.value.toUpperCase() })} readOnly={Boolean(findUgandanSecondarySchool(record.schoolName)?.unebCentreNumber)} placeholder="e.g. U2444" required />
+          </ApplicationField>
+          <ApplicationField label="Your UNEB personal candidate number" icon={UserRound}><input inputMode="numeric" value={record.candidateNumber} onChange={(event) => updateEducationRecord(recordIndex, { candidateNumber: event.target.value.replace(/\D/g, '') })} placeholder="e.g. 005" required /></ApplicationField>
           <ApplicationField label="Examination year" icon={CalendarDays}><select value={record.completionYear} onChange={(event) => updateEducationRecord(recordIndex, { completionYear: event.target.value })} required><option value="">Select year</option>{educationYears.map((year) => <option key={year} value={year}>{year}</option>)}</select></ApplicationField>
+          {record.centreNumber && record.candidateNumber && <p className="application-index-preview application-field-wide">UNEB index number: <strong>{record.centreNumber}/{record.candidateNumber}</strong></p>}
           <div className="application-subsection-heading application-field-wide"><div><h4>Subjects and grades</h4><p>Enter the subjects exactly as shown on your UNEB results slip.</p></div><Button type="button" variant="outline" size="sm" disabled={record.academicResults.length >= 30} onClick={() => updateEducationRecord(recordIndex, { academicResults: [...record.academicResults, { subject: '', grade: '', examinationBody: 'UNEB' }] })}><Plus size={13} />Add subject</Button></div>
           {record.academicResults.map((result, resultIndex) => <div className="application-result-row application-field-wide" key={`${record.level}-${resultIndex}`}>
             <ApplicationField label="Subject" icon={BookOpen}><input value={result.subject} onChange={(event) => updateResult(recordIndex, resultIndex, { subject: event.target.value })} required /></ApplicationField>
@@ -1471,7 +1481,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
             <button type="button" className="application-remove-result" aria-label={`Remove ${record.level} subject ${resultIndex + 1}`} disabled={record.academicResults.length === 1} onClick={() => updateEducationRecord(recordIndex, { academicResults: record.academicResults.filter((_, currentIndex) => currentIndex !== resultIndex) })}><Trash2 size={14} /></button>
           </div>)}
         </section>)}
-        <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>The suggestions are a starter list from the <a href={ugandanSchoolDirectorySource} target="_blank" rel="noreferrer">Ministry of Education and Sports’ private-school register</a>, not a complete national or UNEB centre directory. If your school is missing, type its name. Enter the centre and candidate numbers exactly as shown on your UNEB result slip.</span></div>
+        <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>The suggestions are a starter list from the <a href={ugandanSchoolDirectorySource} target="_blank" rel="noreferrer">Ministry of Education and Sports’ private-school register</a>, not a complete UNEB centre directory. Where a verified UNEB centre number is available it is filled from the school selection; otherwise enter the centre number from your results slip. Then enter only your personal candidate number. The combined index is shown in the review.</span></div>
       </section>}
       {step === 2 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Programme and intake selection</h3><p>Rank up to six available programmes. Admissions reviews your first choice before considering lower preferences.</p></div>
@@ -1509,7 +1519,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, onSubmit
           <section><h4>Personal details</h4><dl><dt>First name</dt><dd>{draft.firstName}</dd><dt>Middle name</dt><dd>{draft.middleName || 'Not provided'}</dd><dt>Last name</dt><dd>{draft.lastName}</dd><dt>Email / phone</dt><dd>{draft.email} · {formatPhone(draft.phoneCountry, draft.phoneNumber)}</dd><dt>Date of birth</dt><dd>{draft.dateOfBirth}</dd><dt>Nationality</dt><dd>{draft.nationality}</dd><dt>District</dt><dd>{draft.district}</dd><dt>Location</dt><dd>{draft.location}</dd><dt>Next of kin</dt><dd>{[draft.nextOfKin.firstName, draft.nextOfKin.middleName, draft.nextOfKin.lastName].filter(Boolean).join(' ')} · {draft.nextOfKin.relationship} · {formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}</dd></dl></section>
           <section><h4>Education and programme</h4><dl>{draft.educationRecords.flatMap((record) => [
             <dt key={`${record.level}-label`}>{record.level}</dt>,
-            <dd key={`${record.level}-details`}>{record.schoolName} · {record.completionYear} · Index {record.centreNumber}/{record.candidateNumber} · {record.academicResults.map((result) => `${result.subject}: ${result.grade}`).join(', ')}</dd>,
+            <dd key={`${record.level}-details`}>{record.schoolName} · {record.completionYear} · UNEB index {record.centreNumber}/{record.candidateNumber} · {record.academicResults.map((result) => `${result.subject}: ${result.grade}`).join(', ')}</dd>,
           ])}<dt>Programme priorities</dt><dd>{draft.programmeChoices.filter(Boolean).map((id, index) => `${index + 1}. ${programmes.find((item) => item.id === id)?.name ?? id}`).join(' · ')}</dd><dt>Intake / mode</dt><dd>{draft.intake} · {draft.studyMode}</dd></dl></section>
           <section className="application-review-documents"><h4>Documents</h4>{draft.documents.map((document) => <p key={document.name}><FileText size={13} />{document.name}: {document.fileName || 'Not attached'}{document.required && !document.fileName && <em>Required</em>}</p>)}</section>
         </div>

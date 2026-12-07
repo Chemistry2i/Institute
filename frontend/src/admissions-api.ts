@@ -396,7 +396,7 @@ export type ApiApplication = {
   updatedAt: string
   programmeChoices: Array<{ id: string; programmeId: string; code: string; name: string; faculty: string; priority: number }>
   academicResults: Array<{ subject: string; grade: string; examinationBody: string }>
-  educationRecords: ApiEducationRecord[]
+  educationRecords?: ApiEducationRecord[]
   documents: Array<{ id: string; name: string; status: string; required: boolean; fileName: string | null; fileSize: number | null }>
   history: Array<{ message: string; stage: string; actorType: string; actorUserId: string | null; occurredAt: string }>
 }

@@ -1,4 +1,6 @@
-export const ugandanSecondarySchools = [
+export type UgandanSecondarySchool = { name: string; district: string; unebCentreNumber?: string }
+
+export const ugandanSecondarySchools: UgandanSecondarySchool[] = [
   { name: 'Nyakwae Secondary School', district: 'Abim' },
   { name: 'Comboni Comprehensive College', district: 'Adjumani' },
   { name: 'Arinyapi Secondary School', district: 'Adjumani' },
@@ -22,7 +24,12 @@ export const ugandanSecondarySchools = [
   { name: 'The Olive Branch High School Alebtong', district: 'Alebtong' },
   { name: 'Alebtong Comprehensive Secondary School', district: 'Alebtong' },
   { name: 'Ajuri S.S', district: 'Alebtong' },
-] as const
+]
+
+export function findUgandanSecondarySchool(name: string) {
+  const normalizedName = name.trim().toLocaleLowerCase()
+  return ugandanSecondarySchools.find((school) => school.name.toLocaleLowerCase() === normalizedName)
+}
 
 export const ugandanSchoolDirectorySource =
   'https://www.education.go.ug/wp-content/uploads/2026/06/private-Schools-as-of-may-2026.for-upload_compressed-1.pdf'
