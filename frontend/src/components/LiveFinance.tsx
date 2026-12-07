@@ -3,7 +3,7 @@ import Papa from 'papaparse'
 import toast from 'react-hot-toast'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
-import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
 import { financeItems } from '../data'
@@ -51,6 +51,7 @@ export function LiveFinance({ path }: { path: string }) {
   const [schedules,setSchedules]=useState<ApiFeeSchedule[]>([])
   const [invoices,setInvoices]=useState<ApiInvoice[]>([])
   const [dashboardSummary,setDashboardSummary]=useState<ApiFinanceDashboardSummary|null>(null)
+  const [paymentsReceivedTrend,setPaymentsReceivedTrend]=useState<ApiPaymentsReceivedTrend|null>(null)
   const [budgets,setBudgets]=useState<ApiInstitutionalBudget[]>([])
   const [refunds,setRefunds]=useState<ApiRefund[]>([])
   const [adjustments,setAdjustments]=useState<ApiAdjustment[]>([])
@@ -130,7 +131,7 @@ export function LiveFinance({ path }: { path: string }) {
     void (async()=>{
       try{
         if(path==='/finance'||path==='/finance/billing'){
-          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows,summary,budgetRows]=await Promise.all([
+          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows,summary,budgetRows,paymentTrend]=await Promise.all([
             admissionsApi.financeFeeSchedules(),
             admissionsApi.financeInvoices(),
             admissionsApi.pendingFinanceRefunds(),
@@ -140,8 +141,9 @@ export function LiveFinance({ path }: { path: string }) {
             path==='/finance/billing'?admissionsApi.financeCampuses():Promise.resolve([]),
             path==='/finance'?admissionsApi.financeDashboardSummary():Promise.resolve(null),
             path==='/finance'?admissionsApi.institutionalBudgets():Promise.resolve([]),
+            path==='/finance'?admissionsApi.financePaymentsReceivedTrend():Promise.resolve(null),
           ])
-          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active));setDashboardSummary(summary);setBudgets(budgetRows)}
+          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active));setDashboardSummary(summary);setBudgets(budgetRows);setPaymentsReceivedTrend(paymentTrend)}
         }else if(path==='/finance/budgets'){
           const [budgetRows,periodRows,unitRows]=await Promise.all([
             admissionsApi.institutionalBudgets(),
@@ -614,7 +616,7 @@ export function LiveFinance({ path }: { path: string }) {
           {sortedAdjustments.length>0&&<TablePagination page={adjPage} pageSize={adjPageSize} total={sortedAdjustments.length} pageSizeOptions={[10,25,50]} onPageChange={setAdjPage} onPageSizeChange={size=>{setAdjPageSize(size);setAdjPage(0)}} label="Adjustment request pages"/>}
         </Card>}
       </>:
-      <FinanceOverview invoices={invoices} refunds={refunds} summary={dashboardSummary} budgets={budgets}/>}
+      <FinanceOverview invoices={invoices} refunds={refunds} summary={dashboardSummary} budgets={budgets} paymentsReceivedTrend={paymentsReceivedTrend}/>}
   </section>
 }
 
@@ -662,7 +664,7 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
   </Card>
 }
 
-function FinanceOverview({invoices,refunds,summary,budgets}:{invoices:ApiInvoice[];refunds:ApiRefund[];summary:ApiFinanceDashboardSummary|null;budgets:ApiInstitutionalBudget[]}){
+function FinanceOverview({invoices,refunds,summary,budgets,paymentsReceivedTrend}:{invoices:ApiInvoice[];refunds:ApiRefund[];summary:ApiFinanceDashboardSummary|null;budgets:ApiInstitutionalBudget[];paymentsReceivedTrend:ApiPaymentsReceivedTrend|null}){
   const totals=new Map<string,{billed:number;outstanding:number}>()
   invoices.filter(row=>row.status==='POSTED').forEach(row=>{
     const total=totals.get(row.currency)??{billed:0,outstanding:0}
@@ -707,6 +709,30 @@ function FinanceOverview({invoices,refunds,summary,budgets}:{invoices:ApiInvoice
         {summary.ledgerBalances.map((balance) => <KpiCard key={balance.currency} label={`${balance.currency} ledger balance`} value={balance.balance.toLocaleString()} detail="Posted ledger balance" tone="teal" icon={CreditCard}/>)}
       </>}
     </div>
+    <Card className="live-table-card">
+      <div className="live-form-heading"><div><strong>Payments received · last 12 months</strong><small>Recorded receipts by month and currency; reversed receipts excluded.</small></div></div>
+      {paymentsReceivedTrend?.months.length ? [...new Set(paymentsReceivedTrend.months.map(row=>row.currency))].sort().map(currency=>{
+        const rows=paymentsReceivedTrend.months.filter(row=>row.currency===currency)
+        const maximum=Math.max(1,...rows.map(row=>row.amount))
+        return <section key={currency} className="finance-payment-trend">
+          <strong>{currency}</strong>
+          <div className="dashboard-trend-chart" role="img" aria-label={`${currency} payments received per month for the last 12 months`}>
+            {rows.map(row=><div className="dashboard-trend-month" key={row.month}>
+              <span className="dashboard-trend-bars" title={`${row.month}: ${row.amount.toLocaleString()} ${currency} from ${row.receiptCount} receipts`}>
+                <i className="dashboard-trend-students" style={{height:`${row.amount>0?Math.max(2,row.amount/maximum*100):0}%`}}/>
+              </span><span>{row.month.slice(5)}</span>
+            </div>)}
+          </div>
+          <details className="dashboard-chart-data"><summary>View {currency} monthly payments as a table</summary>
+            <div className="dashboard-data-table-wrap"><table className="dashboard-data-table">
+              <caption>{currency} payments received by month</caption>
+              <thead><tr><th>Month</th><th>Amount</th><th>Receipts</th></tr></thead>
+              <tbody>{rows.map(row=><tr key={row.month}><td>{row.month}</td><td>{row.amount.toLocaleString()} {currency}</td><td>{row.receiptCount.toLocaleString()}</td></tr>)}</tbody>
+            </table></div>
+          </details>
+        </section>
+      }) : <p className="system-admin-muted">No non-reversed payment receipts were recorded in the last 12 months.</p>}
+    </Card>
     <Card className="live-table-card">
       <div className="live-form-heading"><div><strong>Approved budget execution</strong><small>Spending against approved allocations; currencies are kept separate.</small></div><Link to="/finance/budgets">Manage budgets</Link></div>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Academic year</th><th>Unit / department</th><th>Category</th><th>Allocated</th><th>Spent</th><th>Utilization</th></tr></thead><tbody>

@@ -37,6 +37,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.Map;
+import java.util.TreeMap;
 
 @Service
 public class FinanceService {
@@ -306,6 +310,29 @@ public class FinanceService {
             reconciliationItems.countByInstitutionIdAndStatus(tenant,ReconciliationItemStatus.UNMATCHED),
             adjustments.countByInstitutionIdAndStatus(tenant,AdjustmentStatus.PENDING),
             refunds.countByInstitutionIdAndStatus(tenant,RefundStatus.PENDING));
+    }
+
+    @Transactional(readOnly=true)
+    public FinanceDtos.PaymentsReceivedTrend paymentsReceivedTrend(){
+        UUID tenant=TenantContext.requireInstitutionId();
+        YearMonth currentMonth=YearMonth.now();
+        LocalDateTime from=currentMonth.minusMonths(11).atDay(1).atStartOfDay();
+        LocalDateTime to=currentMonth.plusMonths(1).atDay(1).atStartOfDay();
+        Map<String, Map<String, FinanceDtos.PaymentTrendMonth>> totals=new TreeMap<>();
+        for(PaymentReceiptRepository.MonthlyPaymentTotal row:payments.monthlyPaymentsReceived(tenant,from,to)){
+            totals.computeIfAbsent(row.getCurrency(),ignored->new TreeMap<>())
+                .put(row.getMonth(),new FinanceDtos.PaymentTrendMonth(
+                    row.getMonth(),row.getCurrency(),row.getAmount(),row.getReceiptCount()));
+        }
+        List<FinanceDtos.PaymentTrendMonth> months=new java.util.ArrayList<>();
+        for(String currency:totals.keySet()){
+            for(int offset=0;offset<12;offset++){
+                String month=currentMonth.minusMonths(11-offset).toString();
+                months.add(totals.get(currency).getOrDefault(month,
+                    new FinanceDtos.PaymentTrendMonth(month,currency,BigDecimal.ZERO,0)));
+            }
+        }
+        return new FinanceDtos.PaymentsReceivedTrend(months);
     }
 
     @Transactional

@@ -20,6 +20,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -120,6 +122,34 @@ class FinanceServicePaymentAttributionTest {
 
         assertThat(service.sponsorPayments(studentId, sponsorId)).isEmpty();
         verify(payments).findAllByInstitutionIdAndStudentIdAndPayerAccountId(institutionId, studentId, sponsorId);
+    }
+
+    @Test
+    void paymentsReceivedTrendIsTenantScopedAndFillsMissingMonths() {
+        UUID institutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        YearMonth currentMonth = YearMonth.now();
+        PaymentReceiptRepository.MonthlyPaymentTotal currentTotal =
+            mock(PaymentReceiptRepository.MonthlyPaymentTotal.class);
+        when(currentTotal.getMonth()).thenReturn(currentMonth.toString());
+        when(currentTotal.getCurrency()).thenReturn("UGX");
+        when(currentTotal.getAmount()).thenReturn(new BigDecimal("125000"));
+        when(currentTotal.getReceiptCount()).thenReturn(2L);
+
+        PaymentReceiptRepository payments = mock(PaymentReceiptRepository.class);
+        when(payments.monthlyPaymentsReceived(eq(institutionId), any(LocalDateTime.class), any(LocalDateTime.class)))
+            .thenReturn(List.of(currentTotal));
+        FinanceService service = service(payments, mock(StudentRepository.class),
+            mock(UserAccountRepository.class), mock(StudentSponsorRelationshipRepository.class));
+
+        FinanceDtos.PaymentsReceivedTrend trend = service.paymentsReceivedTrend();
+
+        assertThat(trend.months()).hasSize(12);
+        assertThat(trend.months().get(0).month()).isEqualTo(currentMonth.minusMonths(11).toString());
+        assertThat(trend.months().get(0).amount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(trend.months().get(11).amount()).isEqualByComparingTo("125000");
+        assertThat(trend.months().get(11).receiptCount()).isEqualTo(2);
+        verify(payments).monthlyPaymentsReceived(eq(institutionId), any(LocalDateTime.class), any(LocalDateTime.class));
     }
 
     private FinanceService service(PaymentReceiptRepository payments, StudentRepository students,

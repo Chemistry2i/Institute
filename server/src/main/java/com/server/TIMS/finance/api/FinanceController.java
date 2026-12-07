@@ -27,6 +27,8 @@ public class FinanceController {
     public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){return service.feeSchedules();}
     @GetMapping("/dashboard-summary") @PreAuthorize("hasAuthority('finance:read')")
     public FinanceDtos.DashboardSummaryResponse dashboardSummary(){return service.dashboardSummary();}
+    @GetMapping("/payments-received-trend") @PreAuthorize("hasAuthority('finance:read')")
+    public FinanceDtos.PaymentsReceivedTrend paymentsReceivedTrend(){return service.paymentsReceivedTrend();}
     @GetMapping("/general-ledger/{reportType}") @PreAuthorize("hasAuthority('finance:read')")
     public FinanceDtos.GeneralLedgerReport generalLedgerReport(@PathVariable String reportType,
         @RequestParam(required=false) java.time.LocalDate from,

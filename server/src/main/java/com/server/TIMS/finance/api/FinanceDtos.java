@@ -102,4 +102,6 @@ public final class FinanceDtos {
                                            List<LedgerCurrencyBalance> ledgerBalances,long reconciliationBatches,
                                            long matchedItems,long unappliedItems,long unmatchedItems,
                                            long pendingAdjustments,long pendingRefunds){}
+    public record PaymentTrendMonth(String month,String currency,BigDecimal amount,long receiptCount){}
+    public record PaymentsReceivedTrend(List<PaymentTrendMonth> months){}
 }

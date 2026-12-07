@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Activity, ArrowRight, Database, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
-import { admissionsApi, type ApiAuditEvent, type ApiBackgroundJob, type ApiInstitutionReport, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
+import { admissionsApi, type ApiAuditEvent, type ApiBackgroundJob, type ApiInstitutionReport, type ApiIntegrationProbe, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, EmptyState, ErrorState, KpiCard, KpiSkeleton, TableEmptyRow, TableSkeleton } from './ui'
@@ -226,6 +226,8 @@ export function SystemJobsWorkspace() {
   const [report, setReport] = useState<Resource<ApiInstitutionReport>>(() => resource<ApiInstitutionReport>())
   const [schedules, setSchedules] = useState<Resource<ApiNotificationSchedule[]>>(() => resource<ApiNotificationSchedule[]>())
   const [integrations, setIntegrations] = useState<Resource<ApiSystemIntegration[]>>(() => resource<ApiSystemIntegration[]>())
+  const [integrationProbes, setIntegrationProbes] = useState<Record<string, ApiIntegrationProbe>>({})
+  const [probingIntegration, setProbingIntegration] = useState('')
   const [jobs, setJobs] = useState<Resource<ApiBackgroundJob[]>>(() => resource<ApiBackgroundJob[]>())
 
   useEffect(() => {
@@ -312,6 +314,19 @@ export function SystemJobsWorkspace() {
     }
   }
 
+  const probeIntegration = async (integration: ApiSystemIntegration) => {
+    setProbingIntegration(integration.id)
+    try {
+      const result = await admissionsApi.probeSystemIntegration(integration.id)
+      setIntegrationProbes((current) => ({ ...current, [integration.id]: result }))
+      toast.success(`${integration.name}: ${result.status.replace(/_/g, ' ').toLowerCase()}.`)
+    } catch (error) {
+      toast.error(errorMessage(error, `${integration.name} connection test failed.`))
+    } finally {
+      setProbingIntegration('')
+    }
+  }
+
   if (!canManage) return <AdminPermissionRequired />
 
   return <div className="system-admin-workspace">
@@ -349,15 +364,24 @@ export function SystemJobsWorkspace() {
             </div>)}</div> : <EmptyState title="No active schedules" description="There are no recurring or pending notification schedules." />}
       </Card>
       <Card className="system-admin-panel">
-        <div className="card-header"><div><h2>Delivery integrations</h2><p>Provider configuration status. No external connection test is performed.</p></div></div>
+        <div className="card-header"><div><h2>Delivery integrations</h2><p>Run bounded connection checks without sending notifications.</p></div></div>
         {integrations.loading ? <ContentSkeleton label="Loading integration configuration" />
           : integrations.error ? <p className="system-admin-error" role="alert">{integrations.error}</p>
-            : <div className="system-admin-import-list">{integrations.data?.length ? integrations.data.map((integration) => <div key={integration.id}>
-                <span><strong>{integration.name}</strong><small>{integration.channel} channel configuration</small></span>
-                <Badge tone={integration.configurationStatus === 'CONFIGURED' ? 'success' : 'neutral'}>
-                  {integration.configurationStatus.replace(/_/g, ' ')}
-                </Badge>
-              </div>) : <EmptyNotice>No delivery integrations are configured.</EmptyNotice>}</div>}
+            : <div className="system-admin-import-list">{integrations.data?.length ? integrations.data.map((integration) => {
+              const probe = integrationProbes[integration.id]
+              return <div key={integration.id}>
+                <span><strong>{integration.name}</strong><small>{integration.channel} channel · {integration.configurationStatus.replace(/_/g, ' ').toLowerCase()}</small>
+                  {probe && <small aria-live="polite">{probe.status.replace(/_/g, ' ')} · {probe.detail} · checked {new Date(probe.checkedAt).toLocaleString()} · {probe.durationMillis} ms</small>}
+                </span>
+                <div className="system-admin-table-actions">
+                  {probe && <Badge tone={healthTone(probe.status)}>{probe.status.replace(/_/g, ' ')}</Badge>}
+                  {integration.probeSupported
+                    ? <Button type="button" size="sm" variant="outline" disabled={probingIntegration === integration.id}
+                      onClick={() => void probeIntegration(integration)}>{probingIntegration === integration.id ? 'Testing…' : 'Test connection'}</Button>
+                    : <Badge tone="warning">Inbound only</Badge>}
+                </div>
+              </div>
+            }) : <EmptyNotice>No delivery integrations are configured.</EmptyNotice>}</div>}
       </Card>
       <Card className="system-admin-panel">
         <div className="card-header"><div><h2>Background jobs</h2><p>Durable execution history, retries, and cancellation state.</p></div></div>

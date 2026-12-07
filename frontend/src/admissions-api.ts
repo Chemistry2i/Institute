@@ -167,6 +167,9 @@ export type ApiFinanceDashboardSummary = {
   pendingAdjustments: number
   pendingRefunds: number
 }
+export type ApiPaymentsReceivedTrend = {
+  months: Array<{ month: string; currency: string; amount: number; receiptCount: number }>
+}
 export type ApiAttendance = { id: string; teachingSessionId: string; studentId: string; status: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE' }
 export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiAssessmentComponent = { id: string; offeringId: string; code: string; name: string; weight: number; maximumScore: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED' }
@@ -916,7 +919,10 @@ export type ApiSystemHealth = {
   checks:Array<{key:string;label:string;status:string;detail:string}>
 }
 export type ApiSystemIntegration = {
-  id:string;name:string;channel:string;configurationStatus:'CONFIGURED'|'NOT_CONFIGURED'
+  id:string;name:string;channel:string;configurationStatus:'CONFIGURED'|'NOT_CONFIGURED';probeSupported:boolean
+}
+export type ApiIntegrationProbe = {
+  id:string;status:'UP'|'DOWN'|'NOT_CONFIGURED'|'NOT_SUPPORTED';checkedAt:string;durationMillis:number;detail:string
 }
 export type ApiMaintenanceWindow = {
   id:string;title:string;message:string;startsAt:string;endsAt:string;published:boolean
@@ -1697,6 +1703,9 @@ export const admissionsApi = {
   },
   financeDashboardSummary() {
     return request<ApiFinanceDashboardSummary>('/finance/dashboard-summary')
+  },
+  financePaymentsReceivedTrend() {
+    return request<ApiPaymentsReceivedTrend>('/finance/payments-received-trend')
   },
   createFinanceInvoice(payload:{invoiceNumber:string;studentId:string;feeScheduleId:string;dueOn:string}) {
     return request<ApiInvoice>('/finance/invoices',{method:'POST',body:JSON.stringify(payload)})
@@ -3193,6 +3202,9 @@ export const admissionsApi = {
   },
   systemIntegrations() {
     return request<ApiSystemIntegration[]>('/administration/integrations')
+  },
+  probeSystemIntegration(id:string) {
+    return request<ApiIntegrationProbe>(`/administration/integrations/${encodeURIComponent(id)}/probe`, { method:'POST' })
   },
   backgroundJobs() {
     return request<ApiBackgroundJob[]>('/administration/jobs')
