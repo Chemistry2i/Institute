@@ -18,7 +18,12 @@ public final class ReportDtos {
 
     public record PeriodComparison(long currentPeriod, long previousPeriod) {}
     public record FacultyTotal(String faculty, long students) {}
-    public record TrendPoint(String month, long newStudents, long applications, long registrations) {}
+    public record TrendPoint(String month, long newStudents, long applications, long registrations,
+                             long enrolledApplications, long publishedResults, long passedResults,
+                             long attendanceRecords, long countedAttendanceRecords, long presentRecords,
+                             long workloadAssignments, BigDecimal workloadHours) {}
+    public record AcademicPeriodGpa(UUID academicPeriodId, String academicYear, String semester,
+                                   LocalDate periodStartsOn, BigDecimal averageGpa, long students) {}
     public record AcademicPeriodOption(UUID id, String label, boolean active) {}
     public record DashboardOptions(UUID institutionId, String institutionName, String institutionCode,
                                    String defaultCurrency, List<AcademicPeriodOption> academicPeriods,
@@ -30,7 +35,9 @@ public final class ReportDtos {
                           long publishedResults, Map<String, Long> admissionsByStage,
                           Map<String, PeriodComparison> changes, UUID academicPeriodId, String currency,
                           BigDecimal invoicedAmount, BigDecimal ledgerBalance,
-                          List<FacultyTotal> facultyTotals, List<TrendPoint> trends) {}
+                          List<FacultyTotal> facultyTotals, List<TrendPoint> trends,
+                          List<AcademicPeriodGpa> academicPeriodGpas,
+                          long progressionEligibleStudents, long progressionIneligibleStudents) {}
 
     public enum ReportType {
         FINANCE, ACADEMIC_OUTCOMES, REGISTRATION, ATTENDANCE, ADMISSIONS, STAFF_WORKLOAD, LIBRARY_CLEARANCE

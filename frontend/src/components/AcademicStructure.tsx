@@ -67,6 +67,7 @@ function AcademicStructureOverview() {
   const [units, setUnits] = useState<ApiAcademicUnit[]>([])
   const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
   const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
+  const [structureStatusFilter, setStructureStatusFilter] = useState<'ACTIVE' | 'INACTIVE' | 'ALL'>('ACTIVE')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -100,6 +101,15 @@ function AcademicStructureOverview() {
   const activeUnits = units.filter((unit) => unit.active)
   const activeProgrammes = programmes.filter((programme) => programme.active)
   const activeCourses = courses.filter((course) => course.active)
+  const matchesStructureStatus = (active: boolean) => structureStatusFilter === 'ALL'
+    || (structureStatusFilter === 'ACTIVE' ? active : !active)
+  const structureRows = [
+    { label: 'Faculties and schools', count: units.filter((unit) => unit.type !== 'DEPARTMENT' && matchesStructureStatus(unit.active)).length },
+    { label: 'Departments', count: units.filter((unit) => unit.type === 'DEPARTMENT' && matchesStructureStatus(unit.active)).length },
+    { label: 'Programmes', count: programmes.filter((programme) => matchesStructureStatus(programme.active)).length },
+    { label: 'Course units', count: courses.filter((course) => matchesStructureStatus(course.active)).length },
+  ]
+  const structureMaximum = Math.max(1, ...structureRows.map((row) => row.count))
 
   return <div className="academic-overview">
     <div className="module-toolbar">
@@ -112,6 +122,36 @@ function AcademicStructureOverview() {
       <KpiCard label="Active course units" value={`${activeCourses.length}`} detail={`${courses.length} course records`} tone="purple" icon={BookOpen} />
       <KpiCard label="Inactive academic records" value={`${units.length - activeUnits.length + programmes.length - activeProgrammes.length + courses.length - activeCourses.length}`} detail="Units, programmes, and courses" tone="amber" icon={CalendarDays} />
     </section>
+    <Card className="module-table-card">
+      <div className="table-card-head">
+        <div><h2>Academic structure by type</h2><p>Institutional units, programmes, and course units grouped by status.</p></div>
+        <label className="live-field">Record status
+          <select aria-label="Filter academic structure chart by record status" value={structureStatusFilter}
+            onChange={(event) => setStructureStatusFilter(
+              event.target.value === 'INACTIVE' ? 'INACTIVE' : event.target.value === 'ALL' ? 'ALL' : 'ACTIVE',
+            )}>
+            <option value="ACTIVE">Active records</option>
+            <option value="INACTIVE">Inactive records</option>
+            <option value="ALL">All records</option>
+          </select>
+        </label>
+      </div>
+      <div className="module-analytics-chart" role="img"
+        aria-label={`Academic structure ${structureStatusFilter.toLowerCase()} record counts: ${structureRows.map((row) => `${row.label}, ${row.count}`).join('; ')}`}>
+        {structureRows.map((row) => <div className="module-analytics-row" key={row.label}>
+          <span>{row.label}</span>
+          <span className="module-analytics-track"><span style={{ width: `${row.count / structureMaximum * 100}%` }} /></span>
+          <strong>{row.count.toLocaleString()}</strong>
+        </div>)}
+      </div>
+      <details className="dashboard-chart-data"><summary>View academic structure data table</summary>
+        <div className="table-responsive"><table className="data-table">
+          <caption>{structureStatusFilter === 'ALL' ? 'All' : structureStatusFilter === 'ACTIVE' ? 'Active' : 'Inactive'} academic structure records</caption>
+          <thead><tr><th>Record type</th><th>Count</th></tr></thead>
+          <tbody>{structureRows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.count.toLocaleString()}</td></tr>)}</tbody>
+        </table></div>
+      </details>
+    </Card>
     <section className="academic-quick-actions" aria-label="Academic structure shortcuts">
       <div><strong>Build the academic structure</strong><span>Set up campuses and academic units, then connect programmes, course units, curricula, and policies.</span></div>
       <div className="academic-quick-action-links">

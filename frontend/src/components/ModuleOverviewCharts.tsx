@@ -72,8 +72,9 @@ export function ModuleOverviewCharts({ path }: { path: string }) {
           : 'No live summary'
   const sourceTone = summary && !loading && !error ? 'success' : error ? 'danger' : 'neutral'
 
-  return <section className="module-overview-analytics" aria-label={`${path.slice(1)} overview analytics`}>
-    <Card className="module-overview-chart-card">
+  return <div className="module-overview-analytics">
+    <section aria-label={`${path.slice(1)} operational record summary`}>
+      <Card className="module-overview-chart-card">
       <div className="card-header">
         <div>
           <h2>Operational record summary</h2>
@@ -99,6 +100,7 @@ export function ModuleOverviewCharts({ path }: { path: string }) {
                   <KpiCard label="Needs attention" value={String(summary.needsAttention)} detail="Generic records flagged for follow-up" tone="amber" icon={CircleAlert} />
                   <KpiCard label="Approved or published" value={String(summary.approvedOrPublished)} detail="Generic records in completed states" tone="teal" icon={CircleCheck} />
                 </div>}
-    </Card>
-  </section>
+      </Card>
+    </section>
+  </div>
 }

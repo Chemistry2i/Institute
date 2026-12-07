@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Activity, AlertTriangle, BookOpen, CalendarDays, ClipboardList, DoorOpen, FileWarning, GraduationCap, UsersRound } from 'lucide-react'
 import { admissionsApi, type ApiAttendance, type ApiExaminationDashboardSummary, type ApiRegistrationDashboardSummary, type ApiTeachingSession } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 
 type Props = { path: string }
 
@@ -50,6 +51,7 @@ function RegistrationOverview() {
         ? <p>{summary.pendingAdds} course add(s) and {summary.pendingDrops} course drop(s) are awaiting review.</p>
         : <p>No course add or drop requests are awaiting review.</p>}
     </Card>
+    <ModuleAnalyticsPanel reportType="REGISTRATION" requiredPermission="registration.view" />
   </section>
 }
 
@@ -81,11 +83,17 @@ function ExaminationOverview() {
   const marksToReview = countStatus(summary.marks, 'SUBMITTED') + countStatus(summary.marks, 'REJECTED')
   const resultsToReview = ['SUBMITTED', 'MODERATED'].reduce((total, status) => total + countStatus(summary.results, status), 0)
   const corrections = countStatus(summary.corrections, 'PENDING')
+  const publishedTotal = summary.publishedPassedResults + summary.publishedFailedResults
+  const passRate = publishedTotal > 0
+    ? `${Math.round(summary.publishedPassedResults / publishedTotal * 100)}%`
+    : '—'
   return <section aria-label="Examination overview">
     <div className="stats-grid module-kpi-strip">
       <KpiCard label="Assessment components" value={`${components}`} detail={`${countStatus(summary.components, 'DRAFT')} drafts · ${countStatus(summary.components, 'PUBLISHED')} published`} tone="blue" icon={ClipboardList} />
       <KpiCard label="Marks needing attention" value={`${marksToReview}`} detail={`${countStatus(summary.marks, 'SUBMITTED')} submitted · ${countStatus(summary.marks, 'REJECTED')} returned`} tone="amber" icon={FileWarning} />
       <KpiCard label="Results in review" value={`${resultsToReview}`} detail={`${countStatus(summary.results, 'PUBLISHED')} published`} tone="teal" icon={GraduationCap} />
+      <KpiCard label="Published pass rate" value={passRate} detail={`${summary.publishedPassedResults} passed · ${summary.publishedFailedResults} failed`} tone={publishedTotal > 0 && summary.publishedFailedResults > 0 ? 'amber' : 'teal'} icon={GraduationCap} />
+      <KpiCard label="Progression eligible" value={`${summary.progressionEligibleStudents}`} detail={`${summary.progressionIneligibleStudents} not eligible · ${summary.progressionEligibleStudents + summary.progressionIneligibleStudents} students with published results · current all-results rule`} tone="blue" icon={GraduationCap} />
       <KpiCard label="Corrections awaiting decision" value={`${corrections}`} detail={`${totalStatuses(summary.corrections)} correction requests`} tone="purple" icon={AlertTriangle} />
     </div>
     <Card className="module-table-card">
@@ -97,6 +105,7 @@ function ExaminationOverview() {
         <StatusGroup label="Result corrections" statuses={summary.corrections} />
       </div>
     </Card>
+    <ModuleAnalyticsPanel reportType="ACADEMIC_OUTCOMES" requiredPermission="examinations.view" />
   </section>
 }
 
@@ -235,6 +244,8 @@ function AttendanceOverview() {
 
   const present = records.filter((record) => record.status === 'PRESENT').length
   const concerns = records.filter((record) => record.status === 'ABSENT' || record.status === 'LATE').length
+  const counted = records.filter((record) => record.status !== 'EXCUSED').length
+  const attendanceRate = counted > 0 ? `${Math.round(present / counted * 100)}%` : '—'
   if (loading) return <OverviewSkeleton label="Loading attendance overview" />
   if (error) return <ErrorState title="Attendance overview unavailable" description={error}
     onRetry={() => setReloadKey((key) => key + 1)} />
@@ -248,6 +259,7 @@ function AttendanceOverview() {
     <div className="stats-grid module-kpi-strip">
       <KpiCard label="Sessions today" value={`${sessions.length}`} detail="Teaching sessions on selected date" tone="blue" icon={CalendarDays} />
       <KpiCard label="Attendance records" value={`${records.length}`} detail={`${present} marked present`} tone="teal" icon={UsersRound} />
+      <KpiCard label="Attendance rate" value={attendanceRate} detail="Present ÷ non-excused records" tone="blue" icon={Activity} />
       <KpiCard label="Absences and late records" value={`${concerns}`} detail="Recorded for selected-date sessions" tone={concerns ? 'amber' : 'teal'} icon={Activity} />
       <KpiCard label="Pending corrections" value={`${pendingCorrections}`} detail="Institution-wide requests awaiting decision" tone="purple" icon={ClipboardList} />
     </div>
@@ -259,5 +271,6 @@ function AttendanceOverview() {
             <span>{records.filter((record) => record.status === status).length}</span></div>)}
       </div>
     </Card>
+    <ModuleAnalyticsPanel reportType="ATTENDANCE" requiredPermission="attendance.view" />
   </section>
 }

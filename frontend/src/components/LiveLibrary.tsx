@@ -10,6 +10,7 @@ import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
+import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 
 const defaultPageSize = 25
 const libraryTabs = [
@@ -100,6 +101,7 @@ function LibraryOverview({ summary, refreshKey }: { summary: ApiLibrarySummary |
         {policy.finePerDay > 0 ? ` Overdue fines accrue at ${formatMoney(policy.finePerDay, policy.currency)} per day after ${policy.fineGraceDays} grace day(s).` : ' Monetary fines are disabled.'}
         {' '}<Link to="/library/policy">Manage policy</Link>
       </p></div></Card>}
+    <ModuleAnalyticsPanel reportType="LIBRARY_CLEARANCE" requiredPermission="library.view" />
     <div className="live-library-shortcuts">{libraryTabs.slice(1).map(({ label, href, icon: Icon }) => <Link key={href} to={href}><Icon size={17} /><strong>{label}</strong><span>Open workflow →</span></Link>)}</div>
   </div>
 }

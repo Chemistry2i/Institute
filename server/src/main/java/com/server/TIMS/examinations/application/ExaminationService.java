@@ -87,6 +87,8 @@ public class ExaminationService {
  }
  @Transactional(readOnly=true) public ExaminationDtos.DashboardSummaryResponse dashboardSummary(){
   UUID institution=TenantContext.requireInstitutionId();
+  long progressionEligible=results.countProgressionEligibleStudents(institution);
+  long studentsWithPublishedResults=results.countStudentsWithPublishedResults(institution);
   return new ExaminationDtos.DashboardSummaryResponse(
    components.dashboardCounts(institution).stream()
     .map(row->new ExaminationDtos.ComponentStatusCount(row.getStatus(),row.getCount())).toList(),
@@ -95,7 +97,11 @@ public class ExaminationService {
    results.dashboardCounts(institution).stream()
     .map(row->new ExaminationDtos.ResultStatusCount(row.getStatus(),row.getCount())).toList(),
    corrections.dashboardCounts(institution).stream()
-    .map(row->new ExaminationDtos.CorrectionStatusCount(row.getStatus(),row.getCount())).toList());
+    .map(row->new ExaminationDtos.CorrectionStatusCount(row.getStatus(),row.getCount())).toList(),
+   results.countByInstitutionIdAndStatusAndPassStatus(institution,ResultStatus.PUBLISHED,true),
+   results.countByInstitutionIdAndStatusAndPassStatus(institution,ResultStatus.PUBLISHED,false),
+   progressionEligible,
+   Math.max(0,studentsWithPublishedResults-progressionEligible));
  }
  @Transactional(readOnly=true) public List<ExaminationDtos.ComponentResponse> components(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return components.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::component).toList();}
  @Transactional public ExaminationDtos.ComponentResponse createComponent(ExaminationDtos.ComponentRequest request){

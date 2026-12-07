@@ -149,6 +149,10 @@ export type ApiExaminationDashboardSummary = {
   marks: Array<ApiStatusCount<'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED'>>
   results: Array<ApiStatusCount<'DRAFT'|'MODERATED'|'APPROVED'|'PUBLISHED'>>
   corrections: Array<ApiStatusCount<'PENDING'|'APPROVED'|'REJECTED'>>
+  publishedPassedResults:number
+  publishedFailedResults:number
+  progressionEligibleStudents:number
+  progressionIneligibleStudents:number
 }
 export type ApiRegistrationDashboardSummary = {
   activePeriods: number
@@ -877,7 +881,17 @@ export type ApiInstitutionReport = {
   changes:Record<string, {currentPeriod:number;previousPeriod:number}>
   academicPeriodId:string|null; currency:string; invoicedAmount:number; ledgerBalance:number
   facultyTotals:Array<{faculty:string;students:number}>
-  trends:Array<{month:string;newStudents:number;applications:number;registrations:number}>
+  academicPeriodGpas:Array<{
+    academicPeriodId:string;academicYear:string;semester:string;periodStartsOn:string
+    averageGpa:number;students:number
+  }>
+  progressionEligibleStudents:number
+  progressionIneligibleStudents:number
+  trends:Array<{
+    month:string;newStudents:number;applications:number;registrations:number;enrolledApplications:number
+    publishedResults:number;passedResults:number;attendanceRecords:number;countedAttendanceRecords:number
+    presentRecords:number;workloadAssignments:number;workloadHours:number
+  }>
 }
 export type ApiReportDashboardOptions = {
   institutionId:string; institutionName:string; institutionCode:string; defaultCurrency:string

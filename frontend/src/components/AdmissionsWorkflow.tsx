@@ -11,6 +11,7 @@ import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoo
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 
 type ApplicationStage = 'Submitted' | 'Screening' | 'Faculty review' | 'Approved' | 'Documents pending' | 'Offer issued' | 'Accepted' | 'Waitlisted' | 'Declined' | 'Rejected' | 'Enrolled'
@@ -417,6 +418,9 @@ export function AdmissionsOverview() {
     onRetry={() => setReloadKey((key) => key + 1)} />
   const count = (...stages: string[]) => summary?.stages.filter((item) => stages.includes(item.stage)).reduce((total, item) => total + item.count, 0) ?? 0
   const active = summary ? summary.totalApplications - count('ENROLLED', 'DECLINED', 'REJECTED') : 0
+  const enrollmentConversion = summary && summary.totalApplications > 0
+    ? `${Math.round(count('ENROLLED') / summary.totalApplications * 100)}%`
+    : '—'
   const steps = [
     { title: 'Apply online', detail: 'Applicant submits programme and contact details.', href: '/admissions/online-application', icon: Plus },
     { title: 'Review & verify', detail: 'Screen applications and verify supporting documents.', href: '/admissions/applicant-review', icon: ClipboardCheck },
@@ -429,6 +433,7 @@ export function AdmissionsOverview() {
       <KpiCard label="In review" value={`${count('SUBMITTED', 'SCREENING', 'FACULTY_REVIEW', 'DOCUMENTS_PENDING')}`} detail="Screening, faculty, or documents" tone="amber" icon={ClipboardCheck} />
       <KpiCard label="Approved & offered" value={`${count('APPROVED', 'OFFER_ISSUED', 'ACCEPTED')}`} detail="Ready for offer or matriculation" tone="teal" icon={BadgeCheck} />
       <KpiCard label="Enrolled" value={`${count('ENROLLED')}`} detail="Converted to student records" tone="purple" icon={GraduationCap} />
+      <KpiCard label="Application-to-enrolment conversion" value={enrollmentConversion} detail="Enrolled applications ÷ all applications" tone="blue" icon={GraduationCap} />
     </section>
     <Card className="admissions-flow-card">
       <div className="table-card-head"><div><h2>Application-to-student workflow</h2><p>Each step updates the same application record through to the student directory.</p></div><Badge tone="success">Connected to admissions API</Badge></div>
@@ -443,6 +448,7 @@ export function AdmissionsOverview() {
           <tr key={intake.intake}><td>{intake.intake}</td><td>{intake.count}</td></tr>)}</tbody>
       </table></div> : <p>No intake application records are available.</p>}
     </Card>
+    <ModuleAnalyticsPanel reportType="ADMISSIONS" requiredPermission="admissions.view" />
     <section className="admissions-shortcuts">
       <div className="academic-area-heading"><h2>Admissions work areas</h2><span>{active} active applications</span></div>
       <div className="academic-area-grid">{[

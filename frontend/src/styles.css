@@ -589,8 +589,24 @@ button.settings-role-row { cursor: pointer; }
 .identity-fields select { width: 100%; min-height: 35px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; outline: 0; color: var(--ink); background: var(--surface); font: inherit; font-size: 10px; }
 @media (max-width: 640px) { .settings-info-grid { grid-template-columns: 1fr; }.settings-campus-row, .settings-holiday-row, .settings-template-row { grid-template-columns: 1fr; align-items: stretch; }.settings-role-toolbar { align-items: stretch; flex-direction: column; }.settings-role-toolbar > label { min-width: 0; }.settings-permission-row { grid-template-columns: minmax(0,1.5fr) minmax(65px,1fr) minmax(65px,1fr); }.settings-role-row { flex-wrap: wrap; }.settings-role-row .ui-badge { margin-left: 39px; } }
 .module-kpi-strip { margin-bottom: 14px; }
-.module-overview-analytics { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(300px,1fr); gap: 14px; margin: 0 0 16px; }
+.module-overview-analytics { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; margin: 0 0 16px; }
 .module-overview-chart-card { min-width: 0; padding: 18px; }
+.module-analytics-panel { margin: 14px 0; }
+.module-analytics-card { min-width: 0; padding: 18px; }
+.module-analytics-filters { margin: 14px 0; }
+.module-analytics-kpis { margin: 14px 0; }
+.module-analytics-chart { display: grid; gap: 10px; padding: 12px 0; }
+.module-analytics-row { display: grid; grid-template-columns: minmax(110px, .75fr) minmax(80px, 1.5fr) auto minmax(90px, auto); align-items: center; gap: 10px; min-width: 0; color: var(--ink); font-size: 11px; }
+.module-analytics-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
+.module-analytics-row > strong { text-align: right; }
+.module-analytics-row > small { color: var(--muted); text-align: right; }
+.module-analytics-track { display: block; height: 9px; overflow: hidden; border-radius: 999px; background: var(--surface-muted); }
+.module-analytics-track > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+@media (max-width: 640px) {
+  .module-analytics-card { padding: 14px; }
+  .module-analytics-row { grid-template-columns: minmax(75px, .7fr) minmax(60px, 1fr) auto; gap: 7px; }
+  .module-analytics-row > small { grid-column: 2 / -1; }
+}
 .module-overview-chart { height: 224px; margin-top: 12px; }
 .module-overview-status-chart { display: grid; grid-template-columns: 170px minmax(0,1fr); align-items: center; gap: 10px; min-height: 205px; }
 .module-overview-donut { position: relative; width: 170px; height: 170px; }
@@ -2141,6 +2157,11 @@ button.settings-role-row { cursor: pointer; }
 .dashboard-trend-students { background: var(--primary); }
 .dashboard-trend-applications { background: var(--secondary); }
 .dashboard-trend-registrations { background: var(--warning); }
+.dashboard-trend-admitted { background: var(--success); }
+.dashboard-trend-academic-pass { background: var(--success); }
+.dashboard-trend-academic-fail { background: var(--danger); }
+.dashboard-trend-attendance { background: var(--primary); }
+.dashboard-trend-workload { background: #7c3aed; }
 .dashboard-trend-legend { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 11px; color: var(--muted); font-size: 10px; }
 .dashboard-trend-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .dashboard-trend-legend i { width: 9px; height: 9px; border-radius: 2px; }

@@ -17,6 +17,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AdmissionApplicationRepository extends JpaRepository<AdmissionApplication, UUID>, JpaSpecificationExecutor<AdmissionApplication> {
+    interface MonthlyAdmissionCohort {
+        Integer getTrendYear();
+        Integer getTrendMonth();
+        Long getApplications();
+        Long getEnrolledApplications();
+    }
+
     Optional<AdmissionApplication> findByReferenceAndInstitutionId(String reference, UUID institutionId);
     Optional<AdmissionApplication> findByInstitutionIdAndAdmissionLetterVerificationCode(
         UUID institutionId, String admissionLetterVerificationCode);
@@ -96,6 +103,19 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     long countByInstitutionIdAndIntake(UUID institutionId, String intake);
     long countByInstitutionIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
         UUID institutionId, java.time.Instant start, java.time.Instant end);
+    @Query("""
+        select function('year', application.createdAt) as trendYear,
+               function('month', application.createdAt) as trendMonth,
+               count(application.id) as applications,
+               sum(case when application.stage = com.server.TIMS.admissions.domain.AdmissionStage.ENROLLED
+                   then 1 else 0 end) as enrolledApplications
+        from AdmissionApplication application
+        where application.institutionId = :institutionId
+          and application.createdAt >= :from and application.createdAt < :to
+        group by function('year', application.createdAt), function('month', application.createdAt)
+        """)
+    List<MonthlyAdmissionCohort> monthlyCohorts(@Param("institutionId") UUID institutionId,
+        @Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
     List<AdmissionApplication> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
 
     @Query("select count(distinct application.id) from AdmissionApplication application join application.choices choice where application.institutionId = :institutionId and application.intake = :intake and choice.programme.id = :programmeId")

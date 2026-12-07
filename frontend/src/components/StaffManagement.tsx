@@ -28,6 +28,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton,
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
+import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 
 type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training'
 type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
@@ -90,12 +91,14 @@ function errorMessage(error: unknown, fallback: string) {
 function StaffOverview() {
   const { can } = useAppContext()
   const canManage = can('staff.manage')
+  const canReadStaff = can('staff.view') || canManage
   const canViewPayroll = canManage || can('finance.view')
   const [total, setTotal] = useState<number | null>(null)
   const [active, setActive] = useState<number | null>(null)
   const [pendingLeave, setPendingLeave] = useState<number | null>(null)
   const [contractAlerts, setContractAlerts] = useState<number | null>(null)
   const [latestPayroll, setLatestPayroll] = useState<ApiPayrollRun | null>(null)
+  const [activeWorkload, setActiveWorkload] = useState<{ assignments: number; hours: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -110,18 +113,27 @@ function StaffOverview() {
       canManage ? admissionsApi.pendingStaffLeaveRequests() : Promise.resolve(null),
       admissionsApi.staffContractAlerts(),
       canViewPayroll ? admissionsApi.payrollRuns() : Promise.resolve(null),
-    ]).then(([staffPage, activePage, leaveRequests, alerts, payrollRuns]) => {
+      canReadStaff
+        ? admissionsApi.reportData('STAFF_WORKLOAD', {
+          academicPeriodId: null, programmeId: null, currency: null, intake: null, from: null, to: null,
+        })
+        : Promise.resolve(null),
+    ]).then(([staffPage, activePage, leaveRequests, alerts, payrollRuns, workloadReport]) => {
       if (!activeRequest) return
       setTotal(staffPage.totalElements)
       setActive(activePage.totalElements)
       setPendingLeave(leaveRequests?.length ?? null)
       setContractAlerts(alerts.length)
       setLatestPayroll(payrollRuns?.slice().sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0] ?? null)
+      const activeAssignments = workloadReport?.rows.find((row) => row.label === 'ACTIVE_ASSIGNMENT')
+      setActiveWorkload(workloadReport
+        ? { assignments: activeAssignments?.count ?? 0, hours: activeAssignments?.amount ?? 0 }
+        : null)
     }).catch((reason: unknown) => {
       if (activeRequest) setError(errorMessage(reason, 'Staff overview could not be loaded.'))
     }).finally(() => { if (activeRequest) setLoading(false) })
     return () => { activeRequest = false }
-  }, [canManage, canViewPayroll, reloadKey])
+  }, [canReadStaff, canManage, canViewPayroll, reloadKey])
 
   return <section className="module-workspace">
     <div className="module-toolbar">
@@ -135,9 +147,12 @@ function StaffOverview() {
           <KpiCard label="Active staff" value={`${active ?? 0}`} detail="Currently active employment records" tone="teal" icon={BriefcaseBusiness} />
           {pendingLeave !== null && <KpiCard label="Leave requests pending" value={`${pendingLeave}`} detail="Awaiting HR review" tone="amber" icon={CalendarDays} />}
           <KpiCard label="Contract reminders issued" value={`${contractAlerts ?? 0}`} detail="Expiry or probation alerts logged" tone={contractAlerts ? 'amber' : 'teal'} icon={CalendarDays} />
+          {activeWorkload && <KpiCard label="Active workload assignments" value={`${activeWorkload.assignments}`}
+            detail={`${activeWorkload.hours.toLocaleString()} planned hours · all periods`} tone="purple" icon={ListTree} />}
           {latestPayroll && <KpiCard label="Latest payroll run" value={latestPayroll.periodLabel}
             detail={`${latestPayroll.status} · ${latestPayroll.totalNet.toLocaleString()} ${latestPayroll.currency} net`} tone="purple" icon={CreditCard} />}
         </div>}
+    <ModuleAnalyticsPanel reportType="STAFF_WORKLOAD" requiredPermission="staff.view" />
     <div className="academic-area-group">
       <div className="academic-area-heading"><h2>HR work areas</h2><span>{staffNavigation.length} areas</span></div>
       <div className="academic-area-grid">{staffNavigation.map(({ label, href, icon: Icon }) =>

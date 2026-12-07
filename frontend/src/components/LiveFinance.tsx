@@ -12,6 +12,7 @@ import { EntitySearchSelect, StudentSearchSelect as BaseStudentSearchSelect, typ
 import { ModalShell } from './ModuleWorkspace'
 import { Mt940ImportWorkspace } from './check4/Mt940ImportWorkspace'
 import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
+import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 
 const currencyInput = (form: FormData, key: string) => String(form.get(key)).trim().toUpperCase()
 type ReconciliationImportRow = {
@@ -743,6 +744,7 @@ function FinanceOverview({invoices,refunds,summary,budgets,paymentsReceivedTrend
       <div className="live-form-heading"><strong>Finance workflows</strong><small>Choose a workspace to continue</small></div>
       <div className="finance-destination-grid">{destinations.map(({label,description,href,icon:Icon})=><Link className="finance-destination" to={href} key={href}><span className="finance-destination-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">→</span></Link>)}</div>
     </Card>
+    <ModuleAnalyticsPanel reportType="FINANCE" requiredPermission="finance.view" />
   </>
 }
 

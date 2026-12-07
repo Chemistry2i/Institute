@@ -895,9 +895,20 @@ export function Dashboard() {
   const admissionStages = Object.entries(currentReport?.admissionsByStage ?? {})
     .sort((left, right) => right[1] - left[1])
   const facultyMaximum = Math.max(1, ...(currentReport?.facultyTotals.map((item) => item.students) ?? []))
-  const trendMaximum = Math.max(1, ...(currentReport?.trends.flatMap((item) => [
-    item.newStudents, item.applications, item.registrations,
-  ]) ?? []))
+  const trends = currentReport?.trends ?? []
+  const sumTrend = (read: (point: ApiInstitutionReport['trends'][number]) => number) =>
+    trends.reduce((total, point) => total + read(point), 0)
+  const publishedOutcomes = sumTrend((point) => point.publishedResults)
+  const passedOutcomes = sumTrend((point) => point.passedResults)
+  const countedAttendance = sumTrend((point) => point.countedAttendanceRecords)
+  const presentAttendance = sumTrend((point) => point.presentRecords)
+  const cohortApplications = sumTrend((point) => point.applications)
+  const enrolledCohortApplications = sumTrend((point) => point.enrolledApplications)
+  const passRate = publishedOutcomes > 0 ? Math.round(passedOutcomes / publishedOutcomes * 100) : null
+  const attendanceRate = countedAttendance > 0 ? Math.round(presentAttendance / countedAttendance * 100) : null
+  const cohortConversion = cohortApplications > 0
+    ? Math.round(enrolledCohortApplications / cohortApplications * 100) : null
+  const workloadHours = sumTrend((point) => point.workloadHours)
   const quickLinks = [
     { label: 'Student records', href: '/students', permission: 'students.view' as const, icon: UsersRound },
     { label: 'Application pipeline', href: '/admissions/application-pipeline', permission: 'admissions.view' as const, icon: ClipboardList },
@@ -946,7 +957,7 @@ export function Dashboard() {
     {reportOptionsError && <div className="dashboard-empty-state" role="alert">Report filters could not be loaded: {reportOptionsError}</div>}
     {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
     {institutionReportLoading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
-      {Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}
+      {Array.from({ length: 8 }, (_, index) => <KpiSkeleton key={index} />)}
     </section> : <section className="stats-grid">
       <KpiCard label="Total students" value={currentReport ? `${currentReport.students.toLocaleString()}` : '—'} detail={`${currentReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound}
         change={studentChange?.value} changeDirection={studentChange?.direction} changeContext="new student records vs previous 30 days" />
@@ -956,6 +967,16 @@ export function Dashboard() {
         change={applicationChange?.value} changeDirection={applicationChange?.direction} changeContext="applications vs previous 30 days" />
       <KpiCard label="Registered students" value={currentReport ? `${currentReport.registeredStudents.toLocaleString()}` : '—'} detail={reportScope === 'academic-period' ? 'With active registrations in the selected period' : 'With active course registrations in any period'} tone="amber" icon={GraduationCap}
         change={registrationChange?.value} changeDirection={registrationChange?.direction} changeContext="institution-wide course registration actions vs previous 30 days" />
+      <KpiCard label="Application cohort conversion" value={cohortConversion === null ? '—' : `${cohortConversion}%`}
+        detail={`${enrolledCohortApplications.toLocaleString()} of ${cohortApplications.toLocaleString()} last-12-month applications enrolled`} tone="purple" icon={ClipboardList} />
+      <KpiCard label="Published pass rate" value={passRate === null ? '—' : `${passRate}%`}
+        detail={`${passedOutcomes.toLocaleString()} of ${publishedOutcomes.toLocaleString()} published results · 12 months`} tone="teal" icon={GraduationCap} />
+      <KpiCard label="Attendance rate" value={attendanceRate === null ? '—' : `${attendanceRate}%`}
+        detail={`${presentAttendance.toLocaleString()} present of ${countedAttendance.toLocaleString()} non-excused records · 12 months`} tone="blue" icon={CalendarDaysIcon} />
+      <KpiCard label="Workload hours assigned" value={workloadHours.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+        detail={`${sumTrend((point) => point.workloadAssignments).toLocaleString()} assignments started · 12 months`} tone="amber" icon={BookOpenIcon} />
+      <KpiCard label="Progression eligible" value={currentReport ? `${currentReport.progressionEligibleStudents.toLocaleString()}` : '—'}
+        detail={`${currentReport?.progressionIneligibleStudents.toLocaleString() ?? '—'} not eligible · ${((currentReport?.progressionEligibleStudents ?? 0) + (currentReport?.progressionIneligibleStudents ?? 0)).toLocaleString()} students with published results · current all-results rule`} tone="blue" icon={GraduationCap} />
     </section>}
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card dashboard-snapshot-card">
@@ -1002,38 +1023,46 @@ export function Dashboard() {
       </Card>
     </section>
     <section className="dashboard-grid dashboard-grid-main dashboard-trend-section">
-      <Card className="chart-card dashboard-trend-card">
-        <div className="card-header"><div><h2>Institution activity trend</h2><p>Monthly records from live student, admissions, and audit data over the last 12 months</p></div><CalendarDaysIcon size={18} className="header-icon" /></div>
-        {institutionReportLoading ? <div className="dashboard-trend-skeleton" role="status" aria-label="Loading institution activity trend" aria-busy="true">
-          {Array.from({ length: 12 }, (_, index) => <Skeleton className="dashboard-trend-bar-skeleton" key={index} />)}
-        </div> : currentReport ? <>
-          <div className="dashboard-trend-chart" role="img" aria-label={`Monthly activity trends over the last 12 months. New student records, applications, and registration actions. Maximum series value ${trendMaximum}.`}>
-            {currentReport.trends.map((item) => <div className="dashboard-trend-month" key={item.month}>
-              <span className="dashboard-trend-bars" aria-hidden="true">
-                <i className="dashboard-trend-students" style={{ height: `${(item.newStudents / trendMaximum) * 100}%` }} />
-                <i className="dashboard-trend-applications" style={{ height: `${(item.applications / trendMaximum) * 100}%` }} />
-                <i className="dashboard-trend-registrations" style={{ height: `${(item.registrations / trendMaximum) * 100}%` }} />
-              </span><span>{item.month}</span>
-            </div>)}
-          </div>
-          <div className="dashboard-trend-legend" aria-hidden="true">
-            <span><i className="dashboard-trend-students" />New students</span>
-            <span><i className="dashboard-trend-applications" />Applications</span>
-            <span><i className="dashboard-trend-registrations" />Registration actions</span>
-          </div>
-          <details className="dashboard-chart-data"><summary>View monthly trend as a table</summary>
-            <DashboardDataTable caption="Monthly institution activity" headers={['Month', 'New students', 'Applications', 'Registration actions']}
-              rows={currentReport.trends.map((item) => [item.month, item.newStudents.toLocaleString(), item.applications.toLocaleString(), item.registrations.toLocaleString()])} />
-          </details>
-        </> : <EmptyNotice className="dashboard-empty-notice">{institutionReportLoading ? 'Loading live trend data.' : 'Trend data is unavailable for the selected filters.'}</EmptyNotice>}
-      </Card>
+      {institutionReportLoading ? <Card className="chart-card dashboard-trend-card"><div className="dashboard-trend-skeleton" role="status" aria-label="Loading institutional trends" aria-busy="true">
+        {Array.from({ length: 12 }, (_, index) => <Skeleton className="dashboard-trend-bar-skeleton" key={index} />)}
+      </div></Card> : currentReport ? <>
+        <MonthlyTrendCard title="Institution activity" description="New student records and course-registration actions by month."
+          trends={trends} series={[
+            { label: 'New students', colorClass: 'dashboard-trend-students', value: (point) => point.newStudents },
+            { label: 'Applications', colorClass: 'dashboard-trend-applications', value: (point) => point.applications },
+            { label: 'Registration actions', colorClass: 'dashboard-trend-registrations', value: (point) => point.registrations },
+          ]} />
+        <MonthlyTrendCard title="Admissions cohort conversion" description="Applications grouped by submission month; enrolled counts reflect their current stage."
+          trends={trends} series={[
+            { label: 'Enrolled from cohort', colorClass: 'dashboard-trend-admitted', value: (point) => point.enrolledApplications },
+            { label: 'Not yet enrolled', colorClass: 'dashboard-trend-applications', value: (point) => Math.max(0, point.applications - point.enrolledApplications) },
+          ]} />
+        <MonthlyTrendCard title="Academic outcomes" description="Published course results by publication month; corrected results use their current recorded outcome."
+          trends={trends} series={[
+            { label: 'Passed', colorClass: 'dashboard-trend-academic-pass', value: (point) => point.passedResults },
+            { label: 'Not passed', colorClass: 'dashboard-trend-academic-fail', value: (point) => Math.max(0, point.publishedResults - point.passedResults) },
+          ]} />
+        <MonthlyTrendCard title="Attendance rate" description="Present ÷ non-excused attendance records, grouped by teaching-session date."
+          trends={trends} maxValue={100} series={[
+            { label: 'Attendance rate', colorClass: 'dashboard-trend-attendance', value: (point) => point.countedAttendanceRecords
+              ? point.presentRecords / point.countedAttendanceRecords * 100 : 0, format: (value) => `${Math.round(value)}%` },
+          ]} />
+        <MonthlyTrendCard title="Staff workload assigned" description="Planned workload hours on assignments starting in each month; not hours actually worked."
+          trends={trends} series={[
+            { label: 'Planned hours', colorClass: 'dashboard-trend-workload', value: (point) => point.workloadHours },
+          ]} />
+        <AcademicPeriodGpaCard periods={currentReport.academicPeriodGpas} />
+      </> : <Card className="chart-card dashboard-trend-card"><EmptyNotice className="dashboard-empty-notice">{institutionReportError || 'Trend data is unavailable for the selected filters.'}</EmptyNotice></Card>}
       <Card className="dashboard-report-scope-note-card">
         <div className="card-header"><div><h2>Report scope</h2><p>How the selected filters are applied</p></div><ShieldCheck size={18} className="header-icon" /></div>
         <ul className="dashboard-scope-list">
           <li>Institution is fixed to your authenticated tenant; cross-institution reporting is not available here.</li>
           <li>Academic-period selection filters faculty enrollment, course registration counts, published results, and invoices.</li>
           <li>Currency filters invoices and ledger balances. Financial totals are never combined across currencies.</li>
+          <li>GPA history always shows the latest 12 configured academic periods, independent of the selected period filter.</li>
           <li>Admission and student creation trends remain institution-wide because they are not tied to an academic period.</li>
+          <li>Outcome, attendance, and workload charts use their recorded publication, session, and assignment-start dates.</li>
+          <li>Progression counts apply the transcript's current all-published-results rule; historical eligibility snapshots are not stored.</li>
         </ul>
       </Card>
     </section>
@@ -1088,6 +1117,76 @@ export function Dashboard() {
       </Card>
     </section>
   </>
+}
+
+function AcademicPeriodGpaCard({ periods }: { periods: ApiInstitutionReport['academicPeriodGpas'] }) {
+  const maximumGpa = Math.max(0, ...periods.map((period) => period.averageGpa))
+  const title = 'Average GPA by academic period'
+  const description = "Average of student credit-weighted GPA, using each student's latest published result per course within the period. Latest 12 periods."
+  return <Card className="chart-card dashboard-trend-card">
+    <div className="card-header"><div><h2>{title}</h2><p>{description}</p></div><GraduationCap size={18} className="header-icon" /></div>
+    {periods.length ? <>
+      <div className="dashboard-faculty-chart" role="img" aria-label={`${title}: ${periods.map((period) => `${period.academicYear} ${period.semester.replace(/_/g, ' ')}, average GPA ${period.averageGpa.toFixed(2)} across ${period.students} students`).join('; ')}`}>
+        {periods.map((period) => <div className="dashboard-faculty-row" key={period.academicPeriodId}>
+          <span>{period.academicYear} · {period.semester.replace(/_/g, ' ')}</span>
+          <span className="dashboard-faculty-track"><span style={{ width: `${maximumGpa > 0 ? period.averageGpa / maximumGpa * 100 : 0}%` }} /></span>
+          <strong>{period.averageGpa.toFixed(2)} · {period.students} students</strong>
+        </div>)}
+      </div>
+      <details className="dashboard-chart-data"><summary>View academic-period GPA data table</summary>
+        <DashboardDataTable caption={title} headers={['Academic year', 'Period', 'Average GPA', 'Students']}
+          rows={periods.map((period) => [period.academicYear, period.semester.replace(/_/g, ' '), period.averageGpa.toFixed(3), period.students.toLocaleString()])} />
+      </details>
+    </> : <EmptyNotice className="dashboard-empty-notice">No published results are available for the latest 12 academic periods.</EmptyNotice>}
+  </Card>
+}
+
+type MonthlyTrendPoint = ApiInstitutionReport['trends'][number]
+type MonthlyTrendSeries = {
+  label: string
+  colorClass: string
+  value: (point: MonthlyTrendPoint) => number
+  format?: (value: number) => string
+}
+
+function MonthlyTrendCard({ title, description, trends, series, maxValue }: {
+  title: string
+  description: string
+  trends: MonthlyTrendPoint[]
+  series: MonthlyTrendSeries[]
+  maxValue?: number
+}) {
+  const maximum = Math.max(1, maxValue ?? 0, ...trends.flatMap((point) => series.map((item) => item.value(point))))
+  const format = (item: MonthlyTrendSeries, point: MonthlyTrendPoint) => {
+    const value = item.value(point)
+    return item.format ? item.format(value) : value.toLocaleString()
+  }
+  const accessibleSummary = trends.map((point) =>
+    `${point.month}: ${series.map((item) => `${item.label} ${format(item, point)}`).join(', ')}`,
+  ).join('; ')
+
+  return <Card className="chart-card dashboard-trend-card">
+    <div className="card-header"><div><h2>{title}</h2><p>{description}</p></div><CalendarDaysIcon size={18} className="header-icon" /></div>
+    <div className="dashboard-trend-chart" role="img" aria-label={`${title}, last 12 months. ${accessibleSummary}`}>
+      {trends.map((point) => <div className="dashboard-trend-month" key={point.month}>
+        <span className="dashboard-trend-bars" aria-hidden="true">
+          {series.map((item) => {
+            const value = item.value(point)
+            return value > 0 ? <i key={item.label} className={item.colorClass}
+              style={{ height: `${Math.min(value / maximum * 100, 100)}%` }}
+              title={`${point.month}: ${item.label} ${format(item, point)}`} /> : null
+          })}
+        </span><span>{point.month}</span>
+      </div>)}
+    </div>
+    <div className="dashboard-trend-legend" aria-hidden="true">
+      {series.map((item) => <span key={item.label}><i className={item.colorClass} />{item.label}</span>)}
+    </div>
+    <details className="dashboard-chart-data"><summary>View {title.toLowerCase()} data table</summary>
+      <DashboardDataTable caption={`${title} by month`} headers={['Month', ...series.map((item) => item.label)]}
+        rows={trends.map((point) => [point.month, ...series.map((item) => format(item, point))])} />
+    </details>
+  </Card>
 }
 
 function buildRoleWorkspace(role: RoleName, can: (permission: Permission) => boolean): RoleWorkspaceConfig {

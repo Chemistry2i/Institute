@@ -73,7 +73,9 @@ public final class ExaminationDtos {
     public record ResultStatusCount(ResultStatus status,long count){}
     public record CorrectionStatusCount(CorrectionStatus status,long count){}
     public record DashboardSummaryResponse(List<ComponentStatusCount> components,List<MarkStatusCount> marks,
-                                           List<ResultStatusCount> results,List<CorrectionStatusCount> corrections){}
+                                           List<ResultStatusCount> results,List<CorrectionStatusCount> corrections,
+                                           long publishedPassedResults,long publishedFailedResults,
+                                           long progressionEligibleStudents,long progressionIneligibleStudents){}
     public record LecturerDashboardSummaryResponse(long assignedOfferings,List<ComponentStatusCount> components,
                                                    List<MarkStatusCount> marks,List<ResultStatusCount> results){}
 }
