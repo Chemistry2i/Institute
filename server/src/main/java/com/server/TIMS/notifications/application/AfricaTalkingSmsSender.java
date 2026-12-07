@@ -11,6 +11,9 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+
+import java.time.Duration;
 
 @Component
 public class AfricaTalkingSmsSender implements NotificationProvider {
@@ -25,10 +28,31 @@ public class AfricaTalkingSmsSender implements NotificationProvider {
                                   @Value("${app.notifications.africastalking.username:}") String username,
                                   @Value("${app.notifications.africastalking.api-key:}") String apiKey,
                                   @Value("${app.notifications.africastalking.sender-id:}") String senderId) {
-        this.restClient = RestClient.create(baseUrl);
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(5));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
         this.username = username;
         this.apiKey = apiKey;
         this.senderId = senderId;
+    }
+
+    public void testConnection() {
+        if (!isConfigured()) {
+            throw new NotificationDeliveryException("Africa's Talking SMS is not configured", false);
+        }
+        try {
+            restClient.get()
+                .uri(uriBuilder -> uriBuilder.path("/version1/user").queryParam("username", username).build())
+                .header("apiKey", apiKey)
+                .retrieve()
+                .toBodilessEntity();
+        } catch (RestClientResponseException exception) {
+            throw new NotificationDeliveryException(
+                "Africa's Talking returned HTTP " + exception.getStatusCode().value(), true, exception);
+        } catch (RestClientException exception) {
+            throw new NotificationDeliveryException("Africa's Talking connection failed", true, exception);
+        }
     }
 
     public String send(String recipient, String message) {

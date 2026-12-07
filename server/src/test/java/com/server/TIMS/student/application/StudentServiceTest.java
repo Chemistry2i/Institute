@@ -10,12 +10,14 @@ import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.api.StudentDtos;
+import com.server.TIMS.student.domain.StudentDocumentStatus;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentLifecycleRequest;
 import com.server.TIMS.student.domain.StudentLifecycleStatus;
 import com.server.TIMS.student.domain.StudentLifecycleType;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.repository.StudentLifecycleRequestRepository;
+import com.server.TIMS.student.repository.StudentDocumentRepository;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -59,6 +61,28 @@ class StudentServiceTest {
         service.search(" alex ", StudentStatus.ACTIVE, programmeId, campusId, 2025, pageable);
 
         verify(students).searchFiltered(institutionId, "alex", StudentStatus.ACTIVE, programmeId, campusId, 2025, pageable);
+    }
+
+    @Test
+    void overviewIncludesAccountDocumentAndLifecycleBacklogs() {
+        UUID institutionId = UUID.randomUUID();
+        setActor(institutionId, UUID.randomUUID());
+        StudentRepository students = mock(StudentRepository.class);
+        StudentLifecycleRequestRepository lifecycleRequests = mock(StudentLifecycleRequestRepository.class);
+        StudentDocumentRepository documents = mock(StudentDocumentRepository.class);
+        when(students.countStatusesByInstitutionId(institutionId)).thenReturn(List.of());
+        when(students.countByInstitutionIdAndAccountIdIsNull(institutionId)).thenReturn(3L);
+        when(documents.countByInstitutionIdAndStatus(institutionId, StudentDocumentStatus.RECEIVED)).thenReturn(5L);
+        when(lifecycleRequests.countByInstitutionIdAndStatus(institutionId, StudentLifecycleStatus.PENDING)).thenReturn(2L);
+
+        StudentDtos.OverviewResponse overview = service(students, lifecycleRequests,
+            mock(AcademicPeriodRepository.class), mock(UserAccountRepository.class),
+            mock(AuditService.class), documents).overview();
+
+        assertThat(overview.totalStudents()).isZero();
+        assertThat(overview.unlinkedAccounts()).isEqualTo(3L);
+        assertThat(overview.pendingDocumentReviews()).isEqualTo(5L);
+        assertThat(overview.pendingLifecycleRequests()).isEqualTo(2L);
     }
 
     @Test
@@ -228,9 +252,16 @@ class StudentServiceTest {
     private StudentService service(StudentRepository students, StudentLifecycleRequestRepository requests,
                                    AcademicPeriodRepository periods, UserAccountRepository accounts,
                                    AuditService audit) {
+        return service(students, requests, periods, accounts, audit, mock(StudentDocumentRepository.class));
+    }
+
+    private StudentService service(StudentRepository students, StudentLifecycleRequestRepository requests,
+                                   AcademicPeriodRepository periods, UserAccountRepository accounts,
+                                   AuditService audit, StudentDocumentRepository documents) {
         return new StudentService(students, mock(ProgrammeRepository.class), periods,
             mock(CourseRegistrationRepository.class), requests, mock(StudentStatusHistoryRepository.class),
-            audit, accounts, mock(GraduationService.class), mock(com.server.TIMS.institution.repository.CampusRepository.class));
+            audit, accounts, mock(GraduationService.class),
+            mock(com.server.TIMS.institution.repository.CampusRepository.class), documents);
     }
 
     private void setActor(UUID institutionId, UUID userId) {

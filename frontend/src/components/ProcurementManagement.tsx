@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
+import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, CreditCard, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -240,6 +240,16 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
   onNavigate: (path: string) => void
 }) {
   if (!overview) return null
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const overdueOrders = orders.filter((row) =>
+    ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status) && row.expectedOn !== null && row.expectedOn < today)
+  const commitmentTotals = new Map<string, number>()
+  orders.filter((row) => ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)).forEach((order) => {
+    const remaining = order.lines.reduce((total, line) =>
+      total + Math.max(0, line.quantity - line.receivedQuantity) * line.unitCost, 0)
+    commitmentTotals.set(order.currency, (commitmentTotals.get(order.currency) ?? 0) + remaining)
+  })
   const metrics = [
     { label: 'Open requisitions', value: overview.openRequisitions, detail: `${overview.approvedRequisitions} approved and awaiting order`, icon: ClipboardList, tone: 'blue' as const },
     { label: 'Purchase orders', value: overview.openPurchaseOrders, detail: 'Awaiting or partially received', icon: Truck, tone: 'purple' as const },
@@ -255,6 +265,9 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
       <KpiCard label="Inventory catalogue" value={`${overview.inventoryItems}`} detail={`${inventory.filter((item) => item.active).length} active stock items`} tone="teal" icon={Boxes} />
       <KpiCard label="Requisitions in progress" value={`${requisitions.filter((row) => ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(row.status)).length}`} detail="Drafts, approvals, and sourcing" tone="purple" icon={ClipboardList} />
       <KpiCard label="Deliveries outstanding" value={`${orders.filter((row) => ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)).length}`} detail="Purchase orders awaiting receipt" tone="amber" icon={PackageCheck} />
+      <KpiCard label="Overdue deliveries" value={`${overdueOrders.length}`} detail="Open orders past their expected receipt date" tone={overdueOrders.length ? 'amber' : 'teal'} icon={PackageCheck} />
+      {[...commitmentTotals].map(([currency, amount]) => <KpiCard key={currency} label={`${currency} open commitments`}
+        value={amount.toLocaleString()} detail="Value of goods still awaiting receipt" tone="purple" icon={CreditCard} />)}
     </div>
     <div className="procurement-overview-grid">
       <SectionCard title="Action queue">
@@ -276,6 +289,19 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
               <td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.quantityOnHand} {row.unitOfMeasure}</td>
               <td>{row.reorderLevel} {row.unitOfMeasure}</td><td><Badge tone="warning">Reorder</Badge></td></tr>)}
           {!inventory.some((row) => row.lowStock) && <TableEmptyRow colSpan={5} message="No active items are below their reorder level." />}
+        </tbody></table></div>
+      </SectionCard>
+      <SectionCard title="Overdue deliveries">
+        <div className="table-responsive"><table className="data-table"><thead><tr><th>Purchase order</th><th>Expected</th><th>Supplier</th><th>Days overdue</th><th>Status</th></tr></thead><tbody>
+          {overdueOrders.slice(0, 6).map((row) => {
+            const expectedDate = new Date(`${row.expectedOn}T00:00:00Z`)
+            const todayDate = new Date(`${today}T00:00:00Z`)
+            const daysOverdue = Math.max(1, Math.floor((todayDate.getTime() - expectedDate.getTime()) / 86400000))
+            return <tr key={row.id}><td className="reference-code">{row.orderNumber}</td><td>{row.expectedOn}</td>
+              <td>{suppliers.find((supplier) => supplier.id === row.supplierId)?.name ?? 'Supplier'}</td>
+              <td>{daysOverdue}</td><td><StatusBadge status={row.status} /></td></tr>
+          })}
+          {!overdueOrders.length && <TableEmptyRow colSpan={5} message="No open purchase orders are past their expected receipt date." />}
         </tbody></table></div>
       </SectionCard>
     </div>

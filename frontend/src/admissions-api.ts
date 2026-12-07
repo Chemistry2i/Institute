@@ -461,6 +461,9 @@ export type ApiFinanceStudentLookup = Pick<ApiStudent, 'id' | 'studentNumber' | 
 export type ApiStudentOverview = {
   totalStudents: number
   statusCounts: Array<{ status: ApiStudentStatus; total: number }>
+  unlinkedAccounts: number
+  pendingDocumentReviews: number
+  pendingLifecycleRequests: number
 }
 export type ApiStudentAccountCandidate = { id:string; email:string; firstName:string; lastName:string }
 export type ApiStudentProfile = {

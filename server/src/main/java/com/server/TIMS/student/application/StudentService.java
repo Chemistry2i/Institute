@@ -13,12 +13,14 @@ import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.api.StudentDtos;
+import com.server.TIMS.student.domain.StudentDocumentStatus;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentLifecycleRequest;
 import com.server.TIMS.student.domain.StudentLifecycleStatus;
 import com.server.TIMS.student.domain.StudentLifecycleType;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.domain.StudentStatusHistory;
+import com.server.TIMS.student.repository.StudentDocumentRepository;
 import com.server.TIMS.student.repository.StudentLifecycleRequestRepository;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
@@ -45,6 +47,7 @@ public class StudentService {
     private final UserAccountRepository userAccounts;
     private final GraduationService graduationService;
     private final CampusRepository campuses;
+    private final StudentDocumentRepository studentDocuments;
     private com.server.TIMS.studentworkflows.application.StudentWorkflowService studentWorkflowService;
 
     public StudentService(StudentRepository students, ProgrammeRepository programmes,
@@ -52,7 +55,7 @@ public class StudentService {
                           StudentLifecycleRequestRepository lifecycleRequests,
                           StudentStatusHistoryRepository statusHistory, AuditService auditService,
                           UserAccountRepository userAccounts, GraduationService graduationService,
-                          CampusRepository campuses) {
+                          CampusRepository campuses, StudentDocumentRepository studentDocuments) {
         this.students = students;
         this.programmes = programmes;
         this.periods = periods;
@@ -63,6 +66,7 @@ public class StudentService {
         this.userAccounts = userAccounts;
         this.graduationService = graduationService;
         this.campuses = campuses;
+        this.studentDocuments = studentDocuments;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -133,7 +137,13 @@ public class StudentService {
             .map(count -> new StudentDtos.StatusCount(count.getStatus(), count.getTotal()))
             .toList();
         long totalStudents = statusCounts.stream().mapToLong(StudentDtos.StatusCount::total).sum();
-        return new StudentDtos.OverviewResponse(totalStudents, statusCounts);
+        long unlinkedAccounts = students.countByInstitutionIdAndAccountIdIsNull(institutionId);
+        long pendingDocumentReviews = studentDocuments.countByInstitutionIdAndStatus(
+            institutionId, StudentDocumentStatus.RECEIVED);
+        long pendingLifecycleRequests = lifecycleRequests.countByInstitutionIdAndStatus(
+            institutionId, StudentLifecycleStatus.PENDING);
+        return new StudentDtos.OverviewResponse(totalStudents, statusCounts, unlinkedAccounts,
+            pendingDocumentReviews, pendingLifecycleRequests);
     }
 
     @Transactional

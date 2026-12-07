@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface StudentLifecycleRequestRepository extends JpaRepository<StudentLifecycleRequest, UUID> {
+    long countByInstitutionIdAndStatus(UUID institutionId, StudentLifecycleStatus status);
+
     Optional<StudentLifecycleRequest> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<StudentLifecycleRequest> findByInstitutionIdAndIdempotencyKey(UUID institutionId, String idempotencyKey);
     Optional<StudentLifecycleRequest> findTopByInstitutionIdAndStudentIdAndRequestTypeOrderByRequestedAtDesc(

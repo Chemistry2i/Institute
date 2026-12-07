@@ -151,7 +151,7 @@ export function GraduationManagement() {
     {loading ? section === 'overview' ? <OverviewSkeleton label="Loading graduation overview" /> : <Card><ContentSkeleton label="Loading graduation and alumni records" /></Card> :
       error ? <ErrorState title="Graduation records unavailable" description={error} onRetry={refresh} /> :
       section === 'overview' ? <GraduationOverview overview={overview} candidates={candidates}
-        ceremonies={ceremonies} onNavigate={navigate} /> :
+        ceremonies={ceremonies} alumni={alumni} onNavigate={navigate} /> :
       section === 'eligibility' ? <CandidateTable rows={candidates} canManage={canManage}
         ceremonies={ceremonies} onClearance={(row) => setDialog({ kind: 'clearance', row })}
         onAssign={(row) => setDialog({ kind: 'assignment', row })}
@@ -200,10 +200,12 @@ export function GraduationManagement() {
   </div>
 }
 
-function GraduationOverview({ overview, candidates, ceremonies, onNavigate }: {
+function GraduationOverview({ overview, candidates, ceremonies, alumni, onNavigate }: {
   overview: ApiGraduationOverview | null; candidates: ApiGraduationCandidate[]
-  ceremonies: ApiGraduationCeremony[]; onNavigate: (path: string) => void
+  ceremonies: ApiGraduationCeremony[]; alumni: ApiGraduationAlumni[]; onNavigate: (path: string) => void
 }) {
+  const consentedAlumni = alumni.filter((row) => row.contactConsent).length
+  const consentRate = alumni.length ? Math.round(consentedAlumni / alumni.length * 100) : 0
   const metrics = [
     { label: 'Graduation candidates', value: overview?.candidates ?? 0, detail: 'Registered for graduation', icon: GraduationCap, tone: 'blue' as const },
     { label: 'Ready to graduate', value: overview?.readyToGraduate ?? 0, detail: 'All clearance checks passed', icon: Check, tone: 'teal' as const },
@@ -211,6 +213,7 @@ function GraduationOverview({ overview, candidates, ceremonies, onNavigate }: {
     { label: 'Library holds', value: overview?.libraryBlocked ?? 0, detail: 'Unreturned library items', icon: ClipboardList, tone: 'purple' as const },
     { label: 'Upcoming ceremonies', value: overview?.upcomingCeremonies ?? 0, detail: 'Planned and confirmed', icon: CalendarDays, tone: 'blue' as const },
     { label: 'Alumni profiles', value: overview?.alumni ?? 0, detail: 'Registered graduates', icon: UsersRound, tone: 'teal' as const },
+    { label: 'Alumni contact consent', value: `${consentRate}%`, detail: `${consentedAlumni} of ${alumni.length} profiles opted in`, icon: ShieldCheck, tone: 'purple' as const },
   ]
   const upcoming = ceremonies.filter((row) => row.status === 'PLANNING' || row.status === 'CONFIRMED')
     .slice(0, 5)

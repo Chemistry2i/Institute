@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BedDouble, Building2, Check, ClipboardList, Pencil, Power, RefreshCw, UsersRound, Wrench, X } from 'lucide-react'
+import { BedDouble, Building2, CalendarDays, Check, ClipboardList, Pencil, Power, RefreshCw, UsersRound, Wrench, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -199,10 +199,16 @@ function Overview({ overview, residences, applications, allocations, maintenance
   const occupancyPercent = overview && overview.totalBeds > 0
     ? Math.round((overview.occupiedBeds / overview.totalBeds) * 100)
     : 0
+  const pendingApplications = applications.filter((application) => application.status === 'PENDING')
+    .slice().sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  const oldestPendingAge = pendingApplications.length
+    ? Math.max(0, Math.floor((Date.now() - Date.parse(pendingApplications[0].createdAt)) / 86400000))
+    : 0
   const metrics = [
     { label: 'Active residences', value: overview?.residenceCount ?? 0, detail: `${residences.length} configured`, icon: Building2, tone: 'blue' as const },
     { label: 'Bed capacity', value: overview?.totalBeds ?? 0, detail: `${occupancyPercent}% occupied · ${overview?.availableBeds ?? 0} available`, icon: BedDouble, tone: 'teal' as const },
     { label: 'Pending applications', value: overview?.pendingApplications ?? 0, detail: `${applications.length} applications`, icon: ClipboardList, tone: 'amber' as const },
+    { label: 'Oldest pending request', value: `${oldestPendingAge} days`, detail: pendingApplications[0]?.reference ?? 'No pending requests', icon: CalendarDays, tone: oldestPendingAge > 0 ? 'amber' as const : 'teal' as const },
     { label: 'Residents checked in', value: overview?.checkedInResidents ?? 0, detail: `${allocations.length} allocations`, icon: UsersRound, tone: 'purple' as const },
     { label: 'Open maintenance', value: overview?.openMaintenanceRequests ?? 0, detail: `${maintenance.length} requests total`, icon: Wrench, tone: 'blue' as const },
   ]
@@ -215,10 +221,10 @@ function Overview({ overview, residences, applications, allocations, maintenance
           {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td></tr>)}
         </tbody></table></div> : <EmptyState>No residences are configured yet.</EmptyState>}
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Latest housing requests</h2><p>Current application queue, ordered by submission.</p></div></div>
-        {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Period</th><th>Status</th></tr></thead><tbody>
-          {applications.slice(0, 6).map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td><StatusBadge status={application.status} /></td></tr>)}
-        </tbody></table></div> : <EmptyState>No housing applications have been submitted.</EmptyState>}
+      <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending housing requests</h2><p>Oldest submissions first, with elapsed waiting time.</p></div></div>
+        {pendingApplications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Period</th><th>Submitted</th><th>Waiting</th></tr></thead><tbody>
+          {pendingApplications.slice(0, 6).map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td>{dateLabel(application.createdAt)}</td><td>{Math.max(0, Math.floor((Date.now() - Date.parse(application.createdAt)) / 86400000))} days</td></tr>)}
+        </tbody></table></div> : <EmptyState>No housing applications are awaiting review.</EmptyState>}
       </Card>
     </div>
   </>

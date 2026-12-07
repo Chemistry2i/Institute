@@ -34,7 +34,9 @@ public final class StudentDtos {
                            UUID programmeId, UUID campusId, int admissionYear, StudentStatus status,
                            boolean accountLinked) {}
     public record StatusCount(StudentStatus status, long total) {}
-    public record OverviewResponse(long totalStudents, List<StatusCount> statusCounts) {}
+    public record OverviewResponse(long totalStudents, List<StatusCount> statusCounts,
+                                   long unlinkedAccounts, long pendingDocumentReviews,
+                                   long pendingLifecycleRequests) {}
     public record ProfileRequest(@Size(max = 40) String phone, @Past LocalDate dateOfBirth,
                                  @Size(max = 40) String gender, @Size(max = 300) String address,
                                  @Size(max = 250) String nextOfKinName,

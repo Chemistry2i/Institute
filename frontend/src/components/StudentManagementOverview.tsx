@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, GraduationCap, PauseCircle, RefreshCw, ShieldCheck, UsersRound } from 'lucide-react'
+import { ArrowRight, ClipboardList, FileText, GraduationCap, PauseCircle, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiStudentOverview, type ApiStudentStatus } from '../admissions-api'
@@ -61,6 +61,12 @@ export function StudentManagementOverview() {
           detail="Require follow-up" tone="amber" icon={PauseCircle} />
         <KpiCard label="Graduating" value={countFor('GRADUATING').toLocaleString()}
           detail={`${countFor('GRADUATED').toLocaleString()} already graduated`} tone="purple" icon={GraduationCap} />
+        <KpiCard label="Unlinked student accounts" value={overview.unlinkedAccounts.toLocaleString()}
+          detail="Student records without a login account" tone={overview.unlinkedAccounts ? 'amber' : 'teal'} icon={UserRound} />
+        <KpiCard label="Documents awaiting review" value={overview.pendingDocumentReviews.toLocaleString()}
+          detail="Uploaded student documents awaiting verification" tone={overview.pendingDocumentReviews ? 'amber' : 'teal'} icon={FileText} />
+        <KpiCard label="Lifecycle requests pending" value={overview.pendingLifecycleRequests.toLocaleString()}
+          detail="Deferment, withdrawal, transfer, and related requests" tone={overview.pendingLifecycleRequests ? 'amber' : 'teal'} icon={ClipboardList} />
       </section>
 
       <div className="student-overview-panels">

@@ -47,6 +47,7 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(
         UUID institutionId, java.util.Collection<UUID> ids, UUID programmeId);
     long countByInstitutionId(UUID institutionId);
+    long countByInstitutionIdAndAccountIdIsNull(UUID institutionId);
     List<Student> findAllByInstitutionId(UUID institutionId);
     @Query("""
         select programme.faculty as faculty, count(distinct student.id) as students

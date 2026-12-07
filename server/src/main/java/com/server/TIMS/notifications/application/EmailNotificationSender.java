@@ -6,7 +6,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Component;
+
+import jakarta.mail.MessagingException;
+import java.util.Properties;
 
 @Component
 public class EmailNotificationSender implements NotificationProvider {
@@ -42,6 +46,37 @@ public class EmailNotificationSender implements NotificationProvider {
 
     public boolean isConfigured() {
         return !host.isBlank() && mailSenders.getIfAvailable() != null;
+    }
+
+    public void testConnection() {
+        JavaMailSender configuredSender = mailSenders.getIfAvailable();
+        if (!isConfigured()) {
+            throw new NotificationDeliveryException("SMTP is not configured", false);
+        }
+        if (!(configuredSender instanceof JavaMailSenderImpl configured)) {
+            throw new NotificationDeliveryException("The configured mail sender does not support a safe connection probe", false);
+        }
+
+        JavaMailSenderImpl probe = new JavaMailSenderImpl();
+        probe.setHost(configured.getHost());
+        probe.setPort(configured.getPort());
+        probe.setUsername(configured.getUsername());
+        probe.setPassword(configured.getPassword());
+        probe.setProtocol(configured.getProtocol());
+        Properties properties = new Properties();
+        properties.putAll(configured.getJavaMailProperties());
+        String protocol = configured.getProtocol() == null ? "smtp" : configured.getProtocol();
+        String timeoutPrefix = "mail." + protocol + ".";
+        properties.setProperty(timeoutPrefix + "connectiontimeout", "5000");
+        properties.setProperty(timeoutPrefix + "timeout", "5000");
+        properties.setProperty(timeoutPrefix + "writetimeout", "5000");
+        probe.setJavaMailProperties(properties);
+
+        try {
+            probe.testConnection();
+        } catch (MessagingException | MailException exception) {
+            throw new NotificationDeliveryException("SMTP connection or authentication failed", true, exception);
+        }
     }
 
     @Override
