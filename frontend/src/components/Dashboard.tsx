@@ -975,8 +975,8 @@ export function Dashboard() {
         detail={`${presentAttendance.toLocaleString()} present of ${countedAttendance.toLocaleString()} non-excused records · 12 months`} tone="blue" icon={CalendarDaysIcon} />
       <KpiCard label="Workload hours assigned" value={workloadHours.toLocaleString(undefined, { maximumFractionDigits: 1 })}
         detail={`${sumTrend((point) => point.workloadAssignments).toLocaleString()} assignments started · 12 months`} tone="amber" icon={BookOpenIcon} />
-      <KpiCard label="Progression eligible" value={currentReport ? `${currentReport.progressionEligibleStudents.toLocaleString()}` : '—'}
-        detail={`${currentReport?.progressionIneligibleStudents.toLocaleString() ?? '—'} not eligible · ${((currentReport?.progressionEligibleStudents ?? 0) + (currentReport?.progressionIneligibleStudents ?? 0)).toLocaleString()} students with published results · current all-results rule`} tone="blue" icon={GraduationCap} />
+      {/* <KpiCard label="Progression eligible" value={currentReport ? `${currentReport.progressionEligibleStudents.toLocaleString()}` : '—'}
+        detail={`${currentReport?.progressionIneligibleStudents.toLocaleString() ?? '—'} not eligible · ${((currentReport?.progressionEligibleStudents ?? 0) + (currentReport?.progressionIneligibleStudents ?? 0)).toLocaleString()} students with published results · current all-results rule`} tone="blue" icon={GraduationCap} /> */}
     </section>}
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card dashboard-snapshot-card">
