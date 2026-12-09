@@ -1099,7 +1099,7 @@ export function Dashboard() {
         {can('administration.manage') && <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>}
       </Card>
     </section>
-    <section className="dashboard-grid dashboard-grid-bottom">
+    {/* <section className="dashboard-grid dashboard-grid-bottom">
       <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Latest authorized audit events</p></div>{(can('audit.read') || can('administration.manage')) && <Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View audit log <ExternalLink size={14} /></Link>}</div>
         <div className="dashboard-sr-only" role="status" aria-live="polite">
           {recentActivityLoading ? 'Loading recent audit activity.' : recentActivityError ? `Recent activity failed to load: ${recentActivityError}` : `${recentActivity.length} recent audit events loaded.`}
@@ -1115,7 +1115,7 @@ export function Dashboard() {
         {quickLinks.length ? <div className="quick-actions">{quickLinks.map((item) => <QuickAction key={item.href} label={item.label} href={item.href} icon={item.icon} />)}</div>
           : <EmptyNotice className="dashboard-empty-notice">No quick links are available for this role.</EmptyNotice>}
       </Card>
-    </section>
+    </section> */}
   </>
 }
 
