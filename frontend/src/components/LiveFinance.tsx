@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Papa from 'papaparse'
 import toast from 'react-hot-toast'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Download, CreditCard, FileText, Plus, RotateCcw } from 'lucide-react'
+import { Download, CreditCard, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
@@ -82,6 +82,8 @@ export function LiveFinance({ path }: { path: string }) {
   const [refundDecisionNote,setRefundDecisionNote]=useState('')
   const [adjustmentDecisionNote,setAdjustmentDecisionNote]=useState('')
   const [dialog,setDialog]=useState<'schedule'|'invoice'|'payment'|'allocate'|'import'|'statement'|'refund'|'adjustment'|null>(null)
+  const [feeItemRows,setFeeItemRows]=useState<number[]>([0])
+  const [nextFeeItemRow,setNextFeeItemRow]=useState(1)
   const [scheduleQuery,setScheduleQuery]=useState('')
   const [scheduleCurrency,setScheduleCurrency]=useState('')
   const [schedulePage,setSchedulePage]=useState(0)
@@ -189,10 +191,10 @@ export function LiveFinance({ path }: { path: string }) {
   const refresh=()=>setRefreshKey(value=>value+1)
   const createSchedule=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
-    const items=String(form.get('items')).split('\n').map(line=>line.trim()).filter(Boolean).map(line=>{
-      const [code,description,amount]=line.split('|').map(value=>value.trim())
-      return {code,description,amount:Number(amount)}
-    })
+    const codes=form.getAll('itemCode').map(value=>String(value).trim())
+    const descriptions=form.getAll('itemDescription').map(value=>String(value).trim())
+    const amounts=form.getAll('itemAmount').map(value=>Number(value))
+    const items=codes.map((code,index)=>({code,description:descriptions[index],amount:amounts[index]}))
     try{
       await admissionsApi.createFinanceFeeSchedule({
         code:String(form.get('code')).trim(),
@@ -209,7 +211,7 @@ export function LiveFinance({ path }: { path: string }) {
         currency:currencyInput(form,'currency'),
         items,
       })
-      toast.success('Fee schedule created');setDialog(null);refresh()
+      toast.success('Fee schedule created');setDialog(null);setFeeItemRows([0]);setNextFeeItemRow(1);refresh()
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Fee schedule could not be created')}
   }
   const createInvoice=async(event:FormEvent<HTMLFormElement>)=>{
@@ -439,10 +441,10 @@ export function LiveFinance({ path }: { path: string }) {
           {label:'Invoices',value:'invoices',to:`${path}?billingTab=invoices`},
         ]}/>
         <div className="live-module-action-row">
-          {billingTab==='schedules'&&<Button onClick={()=>setDialog('schedule')}><Plus size={14}/>Create fee schedule</Button>}
+          {billingTab==='schedules'&&<Button onClick={()=>{setFeeItemRows([0]);setNextFeeItemRow(1);setDialog('schedule')}}><Plus size={14}/>Create fee schedule</Button>}
           {billingTab==='invoices'&&<Button onClick={()=>setDialog('invoice')} disabled={!schedules.length}><Plus size={14}/>Create invoice</Button>}
         </div>
-        {billingTab==='schedules'&&dialog==='schedule'&&<ModalShell title="Create fee schedule" description="Define charges for an academic period. Each fee item must be entered as code, description, and amount." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-fee-schedule">Save schedule</Button></>}>
+        {billingTab==='schedules'&&dialog==='schedule'&&<ModalShell title="Create fee schedule" description="Define charges for an academic period, then add each fee as a separate item." icon={<CreditCard size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-fee-schedule">Save schedule</Button></>}>
           <form id="create-fee-schedule" onSubmit={createSchedule}><div className="live-form-grid">
             <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>
             <EntitySearchSelect label="Academic period" name="academicPeriodId" options={periods.map(row=>({value:row.id,label:`${row.academicYear} · ${row.semester.replace('_',' ')}`,detail:`${row.startsOn} – ${row.endsOn}`}))} required emptyMessage="No academic periods are available."/>
@@ -455,8 +457,16 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Campus (optional)</span><select name="campusId" defaultValue=""><option value="">Any</option>{campuses.map(campus=><option key={campus.id} value={campus.id}>{campus.code} · {campus.name}</option>)}</select></label>
             <label className="live-field"><span>Admission category</span><select name="admissionCategory" defaultValue=""><option value="">Any</option><option>DIRECT</option><option>MATURE</option><option>DIPLOMA</option><option>CERTIFICATE</option><option>TRANSFER</option></select></label>
             <label className="live-field"><span>Currency</span><input name="currency" defaultValue="UGX" pattern="[A-Za-z]{3}" required/></label>
-            <label className="live-field"><span>Fee items</span><textarea name="items" rows={4} required placeholder={'TUITION | Tuition fees | 1200000\\nREG | Registration fee | 50000'}/></label>
-          </div><p className="live-form-hint">One item per line: code | description | amount. Amounts use decimal precision.</p></form>
+            <section className="live-field live-field-full fee-item-editor" aria-label="Fee items">
+              <div className="fee-item-editor-heading"><span><strong>Fee items</strong><small>Add one row for each charge. Amounts must be greater than zero.</small></span><Button type="button" size="sm" variant="outline" onClick={()=>{setFeeItemRows(current=>[...current,nextFeeItemRow]);setNextFeeItemRow(current=>current+1)}}><Plus size={13}/>Add item</Button></div>
+              <div className="fee-item-list">{feeItemRows.map((row,index)=><div className="fee-item-row" key={row}>
+                <label className="live-field"><span>Item code</span><input name="itemCode" required maxLength={30} placeholder="e.g. TUITION"/></label>
+                <label className="live-field"><span>Description</span><input name="itemDescription" required maxLength={180} placeholder="e.g. Tuition fees"/></label>
+                <label className="live-field"><span>Amount</span><input name="itemAmount" type="number" min="0.0001" step="0.01" required placeholder="e.g. 1200000"/></label>
+                <Button type="button" variant="ghost" size="sm" aria-label={`Remove fee item ${index+1}`} disabled={feeItemRows.length===1} onClick={()=>setFeeItemRows(current=>current.filter(item=>item!==row))}><Trash2 size={14}/></Button>
+              </div>)}</div>
+            </section>
+          </div></form>
         </ModalShell>}
         {billingTab==='invoices'&&dialog==='invoice'&&<ModalShell title="Create student invoice" description="Create a draft invoice for a student using an existing fee schedule." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-student-invoice">Create draft invoice</Button></>}>
           <form id="create-student-invoice" onSubmit={createInvoice}><div className="live-form-grid">

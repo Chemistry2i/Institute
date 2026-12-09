@@ -491,6 +491,7 @@ function generateApplicationFormPdf(
 export function AdmissionsOverview() {
   const { can } = useAppContext()
   const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState<'overview' | 'analytics'>('overview')
   const [summary, setSummary] = useState<ApiAdmissionsSummary | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -524,6 +525,11 @@ export function AdmissionsOverview() {
     { title: 'Matriculate', detail: 'Complete clearance and create the student record.', href: '/admissions/matriculation', icon: GraduationCap },
   ]
   return <>
+    <div className="student-learning-tabs admissions-overview-tabs" role="tablist" aria-label="Admissions overview sections">
+      <button type="button" role="tab" id="admissions-overview-tab" aria-controls="admissions-overview-panel" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? 'active' : ''} onClick={() => setActiveTab('overview')}><UsersRound size={15} />Overview</button>
+      <button type="button" role="tab" id="admissions-analytics-tab" aria-controls="admissions-analytics-panel" aria-selected={activeTab === 'analytics'} className={activeTab === 'analytics' ? 'active' : ''} onClick={() => setActiveTab('analytics')}><Filter size={15} />Admissions analytics</button>
+    </div>
+    {activeTab === 'overview' ? <div id="admissions-overview-panel" role="tabpanel" aria-labelledby="admissions-overview-tab" className="admissions-overview-panel">
     <section className="stats-grid module-kpi-strip" aria-label="Admissions pipeline summary">
       <KpiCard label="Applications" value={summary ? `${summary.totalApplications}` : '—'} detail="Live admissions records" tone="blue" icon={UsersRound} />
       <KpiCard label="In review" value={`${count('SUBMITTED', 'SCREENING', 'FACULTY_REVIEW', 'DOCUMENTS_PENDING')}`} detail="Screening, faculty, or documents" tone="amber" icon={ClipboardCheck} />
@@ -544,7 +550,6 @@ export function AdmissionsOverview() {
           <tr key={intake.intake}><td>{intake.intake}</td><td>{intake.count}</td></tr>)}</tbody>
       </table></div> : <p>No intake application records are available.</p>}
     </Card>
-    <ModuleAnalyticsPanel reportType="ADMISSIONS" requiredPermission="admissions.view" />
     <section className="admissions-shortcuts">
       <div className="academic-area-heading"><h2>Admissions work areas</h2><span>{active} active applications</span></div>
       <div className="academic-area-grid">{[
@@ -561,6 +566,9 @@ export function AdmissionsOverview() {
         return <button type="button" className="academic-area-link admissions-shortcut" key={href as string} onClick={() => navigate(href as string)}><span className="academic-area-icon"><AreaIcon size={17} /></span><span className="academic-area-copy"><strong>{label as string}</strong><small>Open this workflow</small></span></button>
       })}</div>
     </section>
+    </div> : <section id="admissions-analytics-panel" role="tabpanel" aria-labelledby="admissions-analytics-tab" className="admissions-analytics-panel">
+      <ModuleAnalyticsPanel reportType="ADMISSIONS" requiredPermission="admissions.view" />
+    </section>}
   </>
 }
 

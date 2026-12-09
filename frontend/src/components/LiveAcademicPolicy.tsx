@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Building2, ListTree, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Building2, ListTree, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -22,6 +22,12 @@ const tabs = [
   { label: 'Curricula', href: '/academics/curricula', icon: ListTree },
   { label: 'Grading', href: '/academics/grading', icon: ShieldCheck },
 ]
+type GradeBandDraft = { id: number; grade: string; minimumScore: string; maximumScore: string; gradePoints: string; passGrade: boolean }
+const scoreOptions = [...new Set([
+  ...Array.from({ length: 101 }, (_, score) => String(score)),
+  ...Array.from({ length: 51 }, (_, index) => (index / 10).toFixed(1)),
+])].sort((left, right) => Number(left) - Number(right))
+const gradingBandGrades = ['A', 'B', 'C', 'D', 'E', 'F', 'O', 'P', 'Pass', 'Fail', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 export function LiveAcademicPolicy({ path }: { path: string }) {
   const { can } = useAppContext()
@@ -303,16 +309,27 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [createOpen, setCreateOpen] = useState(false)
+  const [bands, setBands] = useState<GradeBandDraft[]>([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }])
+  const [nextBandId, setNextBandId] = useState(1)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
     const form = new FormData(formElement)
-    const lines = String(form.get('bands')).split('\n').map((line) => line.trim()).filter(Boolean)
-    const bands = lines.map((line) => {
-      const [grade, minimum, maximum, points, pass] = line.split('|').map((value) => value.trim())
-      return { grade, minimumScore: Number(minimum), maximumScore: Number(maximum), gradePoints: points ? Number(points) : null, passGrade: (pass ?? 'true').toLowerCase() !== 'false' }
-    })
-    if (!bands.length) { setError('Add at least one grade band.'); return }
+    if (!bands.length || bands.some((band) => !band.grade || band.minimumScore === '' || band.maximumScore === '')) {
+      setError('Complete the grade, minimum, and maximum for every grade band.')
+      return
+    }
+    if (bands.some((band) => Number(band.minimumScore) > Number(band.maximumScore))) {
+      setError('Each grade band minimum must be less than or equal to its maximum.')
+      return
+    }
+    const gradeBands = bands.map((band) => ({
+      grade: band.grade,
+      minimumScore: Number(band.minimumScore),
+      maximumScore: Number(band.maximumScore),
+      gradePoints: band.gradePoints ? Number(band.gradePoints) : null,
+      passGrade: band.passGrade,
+    }))
     setBusy(true); setError('')
     try {
       await admissionsApi.createGradingScale({
@@ -324,9 +341,11 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
         maximumScore: Number(form.get('maximumScore')),
         passMark: Number(form.get('passMark')),
         effectiveFrom: String(form.get('effectiveFrom')),
-        bands,
+        bands: gradeBands,
       })
       formElement.reset()
+      setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }])
+      setNextBandId(1)
       toast.success('Grading scale created.')
       setCreateOpen(false)
       onChanged()
@@ -392,7 +411,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
         <label className="live-field"><span>Search grading scales</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, award level, or scale type" /></label>
         <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
-      createAction={<Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>}
+      createAction={<Button onClick={() => { setError(''); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>}
       onImport={importGradingScales}
       onImported={onChanged}
     />
@@ -406,7 +425,17 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       <label className="live-field"><span>Maximum</span><input name="maximumScore" type="number" min="0" step="0.001" required /></label>
       <label className="live-field"><span>Pass mark</span><input name="passMark" type="number" min="0" step="0.001" required /></label>
       <label className="live-field"><span>Effective from</span><input name="effectiveFrom" type="date" required /></label>
-      <label className="live-field"><span>Grade bands</span><textarea name="bands" required rows={5} placeholder="A | 80 | 100 | 5 | true&#10;F | 0 | 49 | 0 | false" /></label>
+      <section className="live-field live-field-full grading-band-editor" aria-label="Grade bands">
+        <div className="grading-band-heading"><span><strong>Grade bands</strong><small>Add the score range and grade awarded for each band.</small></span><Button type="button" size="sm" variant="outline" onClick={() => { setBands((current) => [...current, { id: nextBandId, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId((id) => id + 1) }}><Plus size={13} />Add grade</Button></div>
+        <div className="grading-band-list">{bands.map((band, index) => <div className="grading-band-row" key={band.id}>
+          <label className="live-field"><span>Grade</span><select value={band.grade} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, grade: event.target.value } : item))} required><option value="">Select grade</option>{gradingBandGrades.map((grade) => <option value={grade} key={grade}>{grade}</option>)}</select></label>
+          <label className="live-field"><span>Minimum score</span><select value={band.minimumScore} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, minimumScore: event.target.value } : item))} required><option value="">Select minimum</option>{scoreOptions.map((score) => <option value={score} key={score}>{score}</option>)}</select></label>
+          <label className="live-field"><span>Maximum score</span><select value={band.maximumScore} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, maximumScore: event.target.value } : item))} required><option value="">Select maximum</option>{scoreOptions.map((score) => <option value={score} key={score}>{score}</option>)}</select></label>
+          <label className="live-field"><span>Grade points (optional)</span><input type="number" min="0" step="0.001" value={band.gradePoints} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, gradePoints: event.target.value } : item))} /></label>
+          <label className="grading-band-pass"><input type="checkbox" checked={band.passGrade} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, passGrade: event.target.checked } : item))} />Passing grade</label>
+          <Button type="button" variant="ghost" size="sm" aria-label={`Remove grade band ${index + 1}`} disabled={bands.length === 1} onClick={() => setBands((current) => current.filter((item) => item.id !== band.id))}><Trash2 size={14} /></Button>
+        </div>)}</div>
+      </section>
     </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading grading scales" /> : <Card className="live-table-card">

@@ -323,10 +323,23 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .reconciliation-import-row > button { justify-self: start; }
 @media (max-width: 640px) {
   .reconciliation-import-row { grid-template-columns: 1fr; }
+  .grading-band-row, .fee-item-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grading-band-pass { grid-column: 1; }
+  .grading-band-row > .ui-button, .fee-item-row > .ui-button { justify-self: end; }
   .entity-search-options { max-height: 180px; }
 }
 .live-checkbox { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: 10px; }
 .live-form-hint { color: var(--muted); font-size: 10px; }
+.grading-band-editor, .fee-item-editor { gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-muted); }
+.grading-band-heading, .fee-item-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.grading-band-heading > span, .fee-item-editor-heading > span { display: grid; gap: 3px; }
+.grading-band-heading strong, .fee-item-editor-heading strong { color: var(--ink); font-size: 10px; }
+.grading-band-heading small, .fee-item-editor-heading small { color: var(--muted); font-size: 8px; }
+.grading-band-list, .fee-item-list { display: grid; gap: 8px; }
+.grading-band-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; align-items: end; gap: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.fee-item-row { display: grid; grid-template-columns: minmax(100px, .7fr) minmax(150px, 1.5fr) minmax(120px, .8fr) auto; align-items: end; gap: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.grading-band-pass { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--ink); white-space: nowrap; }
+.grading-band-pass input { accent-color: var(--primary); }
 .academic-assignment-control { display: flex; align-items: center; gap: 6px; min-width: 220px; }
 .academic-assignment-control select { min-width: 0; min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 9px; }
 .live-form-error { color: var(--danger); font-size: 10px; }
