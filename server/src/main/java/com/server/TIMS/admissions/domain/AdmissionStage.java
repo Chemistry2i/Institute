@@ -1,6 +1,7 @@
 package com.server.TIMS.admissions.domain;
 
 public enum AdmissionStage {
+    PENDING_PAYMENT,
     SUBMITTED,
     SCREENING,
     FACULTY_REVIEW,

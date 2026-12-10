@@ -9,6 +9,7 @@ import com.server.TIMS.notifications.domain.NotificationCategory;
 import com.server.TIMS.notifications.domain.NotificationChannel;
 import com.server.TIMS.notifications.domain.NotificationTemplate;
 import com.server.TIMS.notifications.domain.Notification;
+import com.server.TIMS.notifications.domain.NotificationDelivery;
 import com.server.TIMS.notifications.repository.NotificationCategoryPreferenceRepository;
 import com.server.TIMS.notifications.repository.NotificationDeliveryRepository;
 import com.server.TIMS.notifications.repository.NotificationPreferenceRepository;
@@ -84,6 +85,28 @@ class NotificationServicePreferenceTest {
             .hasMessage("Recipient has disabled EMAIL notifications for GENERAL");
 
         verify(notifications, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void admissionSubmissionAcknowledgementQueuesBothChannelsForAnExternalApplicant() {
+        UUID institutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        when(notifications.save(org.mockito.ArgumentMatchers.any(Notification.class))).thenAnswer(invocation -> {
+            Notification notification = invocation.getArgument(0);
+            ReflectionTestUtils.setField(notification, "id", UUID.randomUUID());
+            return notification;
+        });
+
+        service.queueAdmissionSubmissionAcknowledgement(institutionId, " Applicant@example.test ",
+            "+256 700 123 456", "Application received", "Your application was received.");
+
+        var deliveryCaptor = org.mockito.ArgumentCaptor.forClass(NotificationDelivery.class);
+        verify(deliveries, org.mockito.Mockito.times(2)).save(deliveryCaptor.capture());
+        org.assertj.core.api.Assertions.assertThat(deliveryCaptor.getAllValues())
+            .extracting(NotificationDelivery::getChannel)
+            .containsExactlyInAnyOrder(NotificationChannel.EMAIL, NotificationChannel.SMS);
+        verify(accounts, never()).findByEmailIgnoreCaseAndInstitutionId(
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

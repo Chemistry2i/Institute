@@ -1,5 +1,7 @@
 package com.server.TIMS.admissions.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.server.TIMS.admissions.application.AdmissionPaymentService;
 import com.server.TIMS.admissions.application.AdmissionsService;
 import com.server.TIMS.admissions.domain.AdmissionStage;
 import jakarta.validation.Valid;
@@ -32,9 +34,11 @@ import java.util.UUID;
 @RequestMapping("/admissions")
 public class AdmissionsController {
     private final AdmissionsService admissionsService;
+    private final AdmissionPaymentService paymentService;
 
-    public AdmissionsController(AdmissionsService admissionsService) {
+    public AdmissionsController(AdmissionsService admissionsService, AdmissionPaymentService paymentService) {
         this.admissionsService = admissionsService;
+        this.paymentService = paymentService;
     }
 
     @GetMapping("/catalog/programmes")
@@ -64,6 +68,27 @@ public class AdmissionsController {
     public AdmissionsDtos.ApplicationResponse applicantApplication(
         @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
         return admissionsService.applicantApplication(reference, token);
+    }
+
+    @PostMapping("/portal/application/payment/checkout")
+    public AdmissionsDtos.ApplicantCheckoutResponse startApplicantPayment(
+        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
+        return paymentService.startApplicantCheckout(reference, token);
+    }
+
+    @PostMapping("/portal/application/payment/verify")
+    public AdmissionsDtos.ApplicationResponse verifyApplicantPayment(
+        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token,
+        @Valid @RequestBody AdmissionsDtos.ApplicantPaymentVerificationRequest request) {
+        return paymentService.verifyApplicantPayment(reference, token, request);
+    }
+
+    @PostMapping("/payment-webhooks/flutterwave")
+    public ResponseEntity<Void> flutterwaveWebhook(
+        @RequestHeader(name = "verif-hash", required = false) String secretHash,
+        @RequestBody JsonNode payload) {
+        paymentService.processWebhook(secretHash, payload);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/portal/documents/{documentId}/file")

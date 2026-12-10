@@ -384,6 +384,7 @@ export type ApiIntake = {
   opensOn: string
   closesOn: string
   active: boolean
+  applicationFeeAmount: number
   programmeCapacities: Array<{ programmeId: string; programmeCode: string; programmeName: string; seatCapacity: number; applications: number }>
 }
 export type ApiApplication = {
@@ -415,6 +416,9 @@ export type ApiApplication = {
   stage: string
   identityVerified: boolean
   feesCleared: boolean
+  applicationFeeVerified: boolean
+  applicationFeeAmount: number
+  applicationFeeCurrency: string
   studentId: string | null
   offeredProgrammeChoiceId: string | null
   offerExpiresOn: string | null
@@ -2286,6 +2290,24 @@ export const admissionsApi = {
   },
   applicantApplication(reference: string, token: string) {
     return request<ApiApplication>(`/admissions/portal/application?reference=${encodeURIComponent(reference)}`, {}, { applicantToken: token, omitStaffToken: true })
+  },
+  startApplicantPayment(reference: string, token: string) {
+    return request<{
+      checkoutUrl: string | null
+      paymentReference: string | null
+      amount: number
+      currency: string
+      expiresAt: string | null
+      alreadyPaid: boolean
+    }>(`/admissions/portal/application/payment/checkout?reference=${encodeURIComponent(reference)}`, {
+      method: 'POST',
+    }, { applicantToken: token, omitStaffToken: true })
+  },
+  verifyApplicantPayment(reference: string, token: string, paymentReference: string, transactionId: string) {
+    return request<ApiApplication>(`/admissions/portal/application/payment/verify?reference=${encodeURIComponent(reference)}`, {
+      method: 'POST',
+      body: JSON.stringify({ paymentReference, transactionId }),
+    }, { applicantToken: token, omitStaffToken: true })
   },
   recordApplicantFormDownload(reference: string, token: string) {
     return request<ApiApplication>(`/admissions/portal/application/form-download?reference=${encodeURIComponent(reference)}`, {

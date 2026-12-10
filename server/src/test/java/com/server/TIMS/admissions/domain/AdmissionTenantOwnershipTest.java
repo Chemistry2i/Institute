@@ -3,12 +3,46 @@ package com.server.TIMS.admissions.domain;
 import com.server.TIMS.academic.domain.Programme;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AdmissionTenantOwnershipTest {
+    @Test
+    void applicationRemainsPendingUntilItsApplicationFeeIsVerified() {
+        AdmissionApplication application = new AdmissionApplication(
+            "APP-2026-002", "token-hash", "Alex", null, "Doe", "alex@example.org", "+256700000000",
+            LocalDate.of(2000, 1, 1), "OTHER", "Ugandan", null, "Kampala", "Pat", null, "Doe",
+            "Parent", "+256700000001", null, "Previous School", "A-Level", 2024, "August 2026", "DAY");
+        application.setApplicationFee(new BigDecimal("25000.00"), "UGX");
+
+        assertThat(application.getStage()).isEqualTo(AdmissionStage.PENDING_PAYMENT);
+        assertThat(application.isApplicationFeeVerified()).isFalse();
+
+        application.verifyApplicationFee();
+
+        assertThat(application.isApplicationFeeVerified()).isTrue();
+        assertThat(application.getStage()).isEqualTo(AdmissionStage.SUBMITTED);
+        assertThat(application.getApplicationFeeAmount()).isEqualByComparingTo("25000.00");
+        assertThat(application.getApplicationFeeCurrency()).isEqualTo("UGX");
+    }
+
+    @Test
+    void feeFreeApplicationsCanBeSubmittedImmediately() {
+        AdmissionApplication application = new AdmissionApplication(
+            "APP-2026-003", "token-hash", "Alex", null, "Doe", "alex@example.org", "+256700000000",
+            LocalDate.of(2000, 1, 1), "OTHER", "Ugandan", null, "Kampala", "Pat", null, "Doe",
+            "Parent", "+256700000001", null, "Previous School", "A-Level", 2024, "August 2026", "DAY");
+        application.setApplicationFee(BigDecimal.ZERO, "UGX");
+
+        application.verifyApplicationFee();
+
+        assertThat(application.isApplicationFeeVerified()).isTrue();
+        assertThat(application.getStage()).isEqualTo(AdmissionStage.SUBMITTED);
+    }
+
     @Test
     void admissionChildrenInheritTheParentInstitution() {
         UUID institutionId = UUID.randomUUID();

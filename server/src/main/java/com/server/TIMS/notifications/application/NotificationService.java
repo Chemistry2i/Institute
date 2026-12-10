@@ -262,6 +262,33 @@ public class NotificationService {
         createDelivery(notification, institutionId, NotificationChannel.EMAIL, email, now);
     }
 
+    @Transactional
+    public void queueAdmissionSubmissionAcknowledgement(UUID institutionId, String email, String phone,
+                                                        String subject, String body) {
+        String normalizedEmail = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        String normalizedPhone = normalizePhone(phone);
+        if (normalizedEmail == null || normalizedEmail.isBlank()) {
+            throw new IllegalArgumentException("An email recipient is required for admission confirmation");
+        }
+        if (normalizedPhone == null || !normalizedPhone.matches("^\\+[1-9][0-9]{7,14}$")) {
+            throw new IllegalArgumentException("Admission confirmation phone numbers must use international E.164 format");
+        }
+        validateRenderedContent(subject, body);
+
+        Instant now = Instant.now();
+        Notification notification = new Notification(null, normalizedEmail, normalizedPhone, subject, body,
+            NotificationCategory.GENERAL, null, null, null);
+        notification.setScheduledAt(now);
+        notification.assignInstitutionId(institutionId);
+        notifications.save(notification);
+        createDelivery(notification, institutionId, NotificationChannel.EMAIL, normalizedEmail, now);
+        createDelivery(notification, institutionId, NotificationChannel.SMS, normalizedPhone, now);
+        notification.updateDeliveryState(deliveries.findAllByInstitutionIdAndNotificationId(
+            institutionId, notification.getId()));
+        audit.record(null, "QUEUE", "NOTIFICATION", notification.getId().toString(),
+            "Admission confirmation queued with EMAIL and SMS");
+    }
+
     public void validateCampaignContent(String subjectTemplate, String bodyTemplate, List<String> allowedVariables,
                                         Map<String, String> variables) {
         validateTemplate(subjectTemplate, bodyTemplate, allowedVariables);

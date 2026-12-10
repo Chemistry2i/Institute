@@ -236,6 +236,7 @@ public class AdmissionsService {
         );
         application.setDisabilityInformation(hasDisability, disabilityDetails);
         application.setIdentity(nationalId, passportNumber, personId);
+        application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
         if (selectedIntake.getApplicationFeeAmount().signum() == 0) application.verifyApplicationFee();
         application.assignInstitutionId(institutionId);
         for (int index = 0; index < choices.size(); index++) application.addChoice(choices.get(index), index + 1);
@@ -251,9 +252,20 @@ public class AdmissionsService {
         evaluateEligibility(application, institutionId);
         REQUIRED_DOCUMENTS.forEach(name -> application.addDocument(name, true));
         application.addDocument("Passport photo", false);
-        application.record("Application submitted", "APPLICANT", null);
+        application.record(application.isApplicationFeeVerified()
+            ? "Application submitted (no application fee due)"
+            : "Application saved; awaiting application fee payment", "APPLICANT", null);
         applications.save(application);
         auditService.record(null, "SUBMIT", "ADMISSION_APPLICATION", application.getId().toString(), "Applicant submitted an application");
+        String confirmationSubject = application.isApplicationFeeVerified()
+            ? "Application received" : "Application fee payment required";
+        String confirmationBody = "Hello " + request.firstName().trim() + ", we received your application. "
+            + "Your application reference is " + application.getReference() + ". "
+            + (application.isApplicationFeeVerified() ? "Your application is submitted."
+                : "Please sign in to the applicant portal to pay the " + application.getApplicationFeeCurrency()
+                    + " " + application.getApplicationFeeAmount() + " application fee.");
+        notifications.queueAdmissionSubmissionAcknowledgement(institutionId, normalizedEmail, normalizedPhone,
+            confirmationSubject, confirmationBody);
         return new AdmissionsDtos.ApplicationCreatedResponse(application.getReference(), accessToken);
     }
 
@@ -262,6 +274,25 @@ public class AdmissionsService {
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
+        return toResponse(application);
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationResponse lockApplicantApplicationForPayment(String reference, String token) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        AdmissionApplication locked = applications.findForUpdateByIdAndInstitutionId(application.getId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        return toResponse(locked);
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationResponse lockApplicationForPayment(UUID applicationId) {
+        AdmissionApplication application = applications.findForUpdateByIdAndInstitutionId(
+            applicationId, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
         return toResponse(application);
     }
 
@@ -281,7 +312,7 @@ public class AdmissionsService {
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
         AdmissionApplication application = documentApplication(document);
         verifyApplicantToken(application, token);
-        if (!List.of(AdmissionStage.SUBMITTED, AdmissionStage.SCREENING, AdmissionStage.FACULTY_REVIEW,
+        if (!List.of(AdmissionStage.PENDING_PAYMENT, AdmissionStage.SUBMITTED, AdmissionStage.SCREENING, AdmissionStage.FACULTY_REVIEW,
             AdmissionStage.DOCUMENTS_PENDING, AdmissionStage.APPROVED).contains(application.getStage())) {
             throw new IllegalArgumentException("Documents cannot be uploaded at this application stage");
         }
@@ -292,7 +323,10 @@ public class AdmissionsService {
         document.attach(stored.fileName(), stored.key(), stored.secureUrl(), stored.publicId(),
             stored.resourceType(), stored.format(), stored.version(), stored.contentType(), stored.size());
         if (previousKey != null) documentStorage.delete(previousKey, previousPublicId, previousResourceType);
-        if (application.getStage() != AdmissionStage.DOCUMENTS_PENDING) application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
+        if (application.getStage() != AdmissionStage.PENDING_PAYMENT
+            && application.getStage() != AdmissionStage.DOCUMENTS_PENDING) {
+            application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
+        }
         application.addDocumentEvent("Applicant uploaded " + document.getName(), "APPLICANT", null);
         applications.save(application);
         return toDocumentResponse(document);
@@ -311,7 +345,8 @@ public class AdmissionsService {
         document.attach(stored.fileName(), stored.key(), stored.secureUrl(), stored.publicId(),
             stored.resourceType(), stored.format(), stored.version(), stored.contentType(), stored.size());
         if (previousKey != null) documentStorage.delete(previousKey, previousPublicId, previousResourceType);
-        if (document.isRequired() && application.getStage() != AdmissionStage.DOCUMENTS_PENDING) {
+        if (document.isRequired() && application.getStage() != AdmissionStage.PENDING_PAYMENT
+            && application.getStage() != AdmissionStage.DOCUMENTS_PENDING) {
             application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
         }
         application.addDocumentEvent("Admissions staff uploaded " + document.getName(), "STAFF", actorId(actorEmail));
@@ -489,6 +524,7 @@ public class AdmissionsService {
             && application.isApplicationFeeVerified() && !application.isDuplicateFlagged()) {
             application.changeStage(AdmissionStage.SCREENING);
         } else if (request.status() != AdmissionDocumentStatus.VERIFIED && document.isRequired()
+            && application.getStage() != AdmissionStage.PENDING_PAYMENT
             && application.getStage() != AdmissionStage.DOCUMENTS_PENDING) {
             application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
         }
@@ -516,7 +552,8 @@ public class AdmissionsService {
     public AdmissionsDtos.ApplicationResponse verifyApplicationFee(UUID id,
             AdmissionsDtos.FeeVerificationRequest request, String actorEmail) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        AdmissionApplication application = findApplication(id);
+        AdmissionApplication application = applications.findForUpdateByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
         if (feePayments.existsByInstitutionIdAndApplicationId(institutionId, id)) {
             throw new IllegalArgumentException("The application fee has already been verified");
         }
@@ -524,10 +561,9 @@ public class AdmissionsService {
         if (feePayments.existsByInstitutionIdAndPaymentReference(institutionId, reference)) {
             throw new IllegalArgumentException("That payment reference has already been recorded");
         }
-        AdmissionIntake intake = intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, application.getIntake())
-            .orElseThrow(() -> new IllegalStateException("Application intake no longer exists"));
-        if (intake.getApplicationFeeAmount().signum() > 0
-            && request.amount().compareTo(intake.getApplicationFeeAmount()) != 0) {
+        if (application.getApplicationFeeAmount().signum() <= 0
+            || request.amount().compareTo(application.getApplicationFeeAmount()) != 0
+            || !request.currency().trim().equalsIgnoreCase(application.getApplicationFeeCurrency())) {
             throw new IllegalArgumentException("Verified payment amount does not match the configured application fee");
         }
         AdmissionFeePayment payment = new AdmissionFeePayment(id, reference, request.amount(),
@@ -552,7 +588,8 @@ public class AdmissionsService {
             || !currency.trim().matches("[A-Za-z]{3}")) {
             throw new IllegalArgumentException("Provider application-fee amount and currency are invalid");
         }
-        AdmissionApplication application = findApplication(applicationId);
+        AdmissionApplication application = applications.findForUpdateByIdAndInstitutionId(applicationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
         if (feePayments.existsByInstitutionIdAndApplicationId(institutionId, applicationId)) {
             throw new IllegalArgumentException("The application fee has already been verified");
         }
@@ -560,14 +597,14 @@ public class AdmissionsService {
         if (feePayments.existsByInstitutionIdAndPaymentReference(institutionId, normalizedReference)) {
             throw new IllegalArgumentException("That payment reference has already been recorded");
         }
-        AdmissionIntake intake = intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, application.getIntake())
-            .orElseThrow(() -> new IllegalStateException("Application intake no longer exists"));
-        if (intake.getApplicationFeeAmount().signum() <= 0
-            || amount.compareTo(intake.getApplicationFeeAmount()) != 0) {
-            throw new IllegalArgumentException("Provider payment does not match the configured application fee");
+        String normalizedCurrency = currency.trim().toUpperCase(java.util.Locale.ROOT);
+        if (application.getApplicationFeeAmount().signum() <= 0
+            || amount.compareTo(application.getApplicationFeeAmount()) != 0
+            || !normalizedCurrency.equals(application.getApplicationFeeCurrency())) {
+            throw new IllegalArgumentException("Provider payment does not match the application fee snapshot");
         }
         AdmissionFeePayment payment = new AdmissionFeePayment(applicationId, normalizedReference, amount,
-            currency.trim().toUpperCase(java.util.Locale.ROOT), null);
+            normalizedCurrency, null);
         payment.assignInstitutionId(institutionId);
         feePayments.save(payment);
         application.verifyApplicationFee();
@@ -1196,7 +1233,8 @@ public class AdmissionsService {
             application.getHistory().stream().sorted(java.util.Comparator.comparing(AdmissionHistoryEntry::getOccurredAt))
                 .map(event -> new AdmissionsDtos.HistoryResponse(event.getMessage(), AdmissionStage.valueOf(event.getStage()),
                     event.getActorType(), event.getActorUserId(), event.getOccurredAt())).toList(),
-            application.hasDisability(), application.getDisabilityDetails()
+            application.hasDisability(), application.getDisabilityDetails(),
+            application.getApplicationFeeAmount(), application.getApplicationFeeCurrency()
         );
     }
 

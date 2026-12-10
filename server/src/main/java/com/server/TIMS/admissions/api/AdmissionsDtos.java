@@ -146,7 +146,18 @@ public final class AdmissionsDtos {
         List<DocumentResponse> documents,
         List<HistoryResponse> history,
         boolean hasDisability,
-        String disabilityDetails
+        String disabilityDetails,
+        java.math.BigDecimal applicationFeeAmount,
+        String applicationFeeCurrency
+    ) {}
+
+    public record ApplicantCheckoutResponse(String checkoutUrl, String paymentReference,
+                                             java.math.BigDecimal amount, String currency,
+                                             Instant expiresAt, boolean alreadyPaid) {}
+
+    public record ApplicantPaymentVerificationRequest(
+        @NotBlank @Size(max = 80) String paymentReference,
+        @NotBlank @Size(max = 30) String transactionId
     ) {}
 
     public record ReviewRequest(@NotNull AdmissionStage stage, @Size(max = 500) String note) {}

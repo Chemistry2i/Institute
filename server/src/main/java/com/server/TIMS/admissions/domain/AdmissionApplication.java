@@ -114,7 +114,13 @@ public class AdmissionApplication extends InstitutionScopedEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private AdmissionStage stage = AdmissionStage.SUBMITTED;
+    private AdmissionStage stage = AdmissionStage.PENDING_PAYMENT;
+
+    @Column(name = "application_fee_amount", nullable = false, precision = 14, scale = 2)
+    private java.math.BigDecimal applicationFeeAmount = java.math.BigDecimal.ZERO;
+
+    @Column(name = "application_fee_currency", nullable = false, length = 3)
+    private String applicationFeeCurrency = "UGX";
 
     @Column(name = "identity_verified", nullable = false)
     private boolean identityVerified;
@@ -228,6 +234,18 @@ public class AdmissionApplication extends InstitutionScopedEntity {
 
     public void verifyApplicationFee() {
         this.applicationFeeVerified = true;
+        if (stage == AdmissionStage.PENDING_PAYMENT) {
+            this.stage = AdmissionStage.SUBMITTED;
+        }
+        this.updatedAt = Instant.now();
+    }
+
+    public void setApplicationFee(java.math.BigDecimal amount, String currency) {
+        if (amount == null || amount.signum() < 0 || currency == null || !currency.matches("[A-Za-z]{3}")) {
+            throw new IllegalArgumentException("Application fee amount and currency are invalid");
+        }
+        this.applicationFeeAmount = amount;
+        this.applicationFeeCurrency = currency.toUpperCase(java.util.Locale.ROOT);
         this.updatedAt = Instant.now();
     }
 
@@ -362,6 +380,8 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public boolean isIdentityVerified() { return identityVerified; }
     public boolean isFeesCleared() { return feesCleared; }
     public boolean isApplicationFeeVerified() { return applicationFeeVerified; }
+    public java.math.BigDecimal getApplicationFeeAmount() { return applicationFeeAmount; }
+    public String getApplicationFeeCurrency() { return applicationFeeCurrency; }
     public boolean isDuplicateFlagged() { return duplicateFlagged; }
     public java.math.BigDecimal getEligibilityScore() { return eligibilityScore; }
     public String getEligibilityStatus() { return eligibilityStatus; }

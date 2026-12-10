@@ -48,6 +48,7 @@ public class SecurityConfig {
                         "/students/id-cards/verify/**", "/documents/verify/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/learning/lti/jwks").permitAll()
                     .requestMatchers("/examinations/external/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/admissions/payment-webhooks/flutterwave").permitAll()
                     .requestMatchers(HttpMethod.POST, "/notifications/providers/africastalking/delivery-report").permitAll()
                     .requestMatchers(HttpMethod.POST, "/finance/payment-provider-webhooks/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/learning/webhooks/plagiarism/**").permitAll()

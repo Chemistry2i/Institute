@@ -16,7 +16,7 @@ import { ModalShell } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 
-type ApplicationStage = 'Submitted' | 'Screening' | 'Faculty review' | 'Approved' | 'Documents pending' | 'Offer issued' | 'Accepted' | 'Waitlisted' | 'Declined' | 'Rejected' | 'Enrolled'
+type ApplicationStage = 'Pending payment' | 'Submitted' | 'Screening' | 'Faculty review' | 'Approved' | 'Documents pending' | 'Offer issued' | 'Accepted' | 'Waitlisted' | 'Declined' | 'Rejected' | 'Enrolled'
 type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
 type DocumentState = 'Missing' | 'Received' | 'Verified'
 type ApplicationDocument = { id?: string; name: string; status: DocumentState; fileName: string; required: boolean; fileSize?: number | null }
@@ -46,6 +46,9 @@ type Application = {
   programme: string
   intake: string
   stage: ApplicationStage
+  applicationFeeAmount: number
+  applicationFeeCurrency: string
+  applicationFeeVerified: boolean
   documents: ApplicationDocument[]
   identityVerified: boolean
   feesCleared: boolean
@@ -123,10 +126,13 @@ const ugandanDistricts = [
 ]
 const formatPhone = (country: CountryCode, number: string) => `+${getCountryCallingCode(country)} ${number.trim()}`
 const requiredDocuments = ['Identity document', 'Academic certificate', 'Academic transcript']
+const formatApplicationFee = (amount: number, currency: string) =>
+  `${currency} ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 2 }).format(amount)}`
 const hasOutstandingDocuments = (application: Application) => application.documents.some(
   (document) => document.status !== 'Verified' && (document.required || Boolean(document.fileName)),
 )
 const stageFromApi: Record<string, ApplicationStage> = {
+  PENDING_PAYMENT: 'Pending payment',
   SUBMITTED: 'Submitted', SCREENING: 'Screening', FACULTY_REVIEW: 'Faculty review', APPROVED: 'Approved',
   DOCUMENTS_PENDING: 'Documents pending', OFFER_ISSUED: 'Offer issued', ACCEPTED: 'Accepted',
   WAITLISTED: 'Waitlisted', DECLINED: 'Declined', REJECTED: 'Rejected', ENROLLED: 'Enrolled',
@@ -149,7 +155,10 @@ function applicationFromApi(application: ApiApplication): Application {
     secondChoice: choices[1]?.name ?? '',
     programmeChoices: choices.map((choice) => ({ id: choice.id, programmeId: choice.programmeId, name: choice.name, code: choice.code, faculty: choice.faculty, durationYears: choice.durationYears, priority: choice.priority })),
     intake: application.intake,
-    stage: stageFromApi[application.stage] ?? 'Submitted',
+    stage: stageFromApi[application.stage] ?? 'Pending payment',
+    applicationFeeAmount: application.applicationFeeAmount,
+    applicationFeeCurrency: application.applicationFeeCurrency,
+    applicationFeeVerified: application.applicationFeeVerified,
     documents: application.documents.map((document) => ({
       id: document.id, name: document.name, status: documentStatusFromApi[document.status] ?? 'Missing',
       fileName: document.fileName ?? '', required: document.required, fileSize: document.fileSize,
@@ -196,7 +205,7 @@ function applicationFromApi(application: ApiApplication): Application {
 function stageTone(stage: ApplicationStage): 'neutral' | 'success' | 'warning' | 'info' | 'danger' {
   if (stage === 'Enrolled' || stage === 'Accepted' || stage === 'Approved') return 'success'
   if (stage === 'Rejected' || stage === 'Declined') return 'danger'
-  if (stage === 'Documents pending' || stage === 'Waitlisted') return 'warning'
+  if (stage === 'Pending payment' || stage === 'Documents pending' || stage === 'Waitlisted') return 'warning'
   if (stage === 'Faculty review' || stage === 'Offer issued' || stage === 'Screening') return 'info'
   return 'neutral'
 }
@@ -1290,7 +1299,10 @@ export function OnlineApplicationPage() {
   const [tracked, setTracked] = useState<Application | null>(null)
   const [mode, setMode] = useState<'apply' | 'track'>('apply')
   const [submitting, setSubmitting] = useState(false)
+  const [paymentState, setPaymentState] = useState<'idle' | 'starting' | 'verifying' | 'paid' | 'pending' | 'failed'>('idle')
+  const [paymentMessage, setPaymentMessage] = useState('')
   const submissionInProgress = useRef(false)
+  const paymentCallbackHandled = useRef(false)
   useEffect(() => {
     let active = true
     admissionsApi.catalog().then((result) => {
@@ -1303,6 +1315,7 @@ export function OnlineApplicationPage() {
     return () => { active = false }
   }, [])
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('transaction_id')) return
     const savedReference = sessionStorage.getItem('tims-applicant-reference') ?? ''
     const savedToken = sessionStorage.getItem(applicantTokenKey) ?? ''
     if (!savedReference || !savedToken) return
@@ -1316,6 +1329,94 @@ export function OnlineApplicationPage() {
         sessionStorage.removeItem(applicantTokenKey)
       })
   }, [])
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const transactionId = params.get('transaction_id')
+    const paymentReference = params.get('tx_ref')
+    const callbackStatus = params.get('status')
+    if (!callbackStatus && !transactionId && !paymentReference) return
+    if (paymentCallbackHandled.current) return
+    paymentCallbackHandled.current = true
+    window.history.replaceState({}, '', window.location.pathname)
+    setMode('track')
+
+    const savedReference = sessionStorage.getItem('tims-applicant-reference') ?? ''
+    const savedToken = sessionStorage.getItem(applicantTokenKey) ?? ''
+    if (!transactionId || !paymentReference) {
+      setPaymentState('pending')
+      setPaymentMessage('The payment provider did not return a verifiable transaction. Your application is still safe; check its status and retry payment if needed.')
+      return
+    }
+    if (!savedReference || !savedToken) {
+      setPaymentState('failed')
+      setPaymentMessage('We could not verify this payment because the saved applicant session is missing. Track the application with its reference and access token.')
+      return
+    }
+    setReference(savedReference)
+    setAccessToken(savedToken)
+    setPaymentState('verifying')
+    setPaymentMessage('Verifying your payment securely with Flutterwave…')
+    admissionsApi.verifyApplicantPayment(savedReference, savedToken, paymentReference, transactionId)
+      .then((application) => {
+        const latest = applicationFromApi(application)
+        setTracked(latest)
+        if (latest.applicationFeeVerified) {
+          setPaymentState('paid')
+          setPaymentMessage('Payment confirmed. Your application has been submitted.')
+          toast.success('Application fee verified; your application is submitted.')
+        } else {
+          setPaymentState('pending')
+          setPaymentMessage('Payment has not been confirmed yet. Mobile Money can take a short time to complete; refresh shortly or retry if it failed.')
+        }
+      })
+      .catch((error: unknown) => {
+        setPaymentState('failed')
+        setPaymentMessage(error instanceof Error
+          ? `We could not confirm the payment: ${error.message}`
+          : 'We could not confirm the payment. Your application remains pending until payment is verified.')
+      })
+  }, [])
+  const startApplicantPayment = async (targetReference = reference, targetToken = accessToken) => {
+    if (!targetReference || !targetToken) {
+      setPaymentState('failed')
+      setPaymentMessage('Enter your application reference and private access token before paying.')
+      return
+    }
+    setPaymentState('starting')
+    setPaymentMessage('Preparing secure Flutterwave checkout…')
+    try {
+      const checkout = await admissionsApi.startApplicantPayment(targetReference, targetToken)
+      if (checkout.alreadyPaid) {
+        const application = await admissionsApi.applicantApplication(targetReference, targetToken)
+        const latest = applicationFromApi(application)
+        setTracked(latest)
+        setPaymentState('paid')
+        setPaymentMessage('Payment is already verified. Your application is submitted.')
+        return
+      }
+      if (!checkout.checkoutUrl) throw new Error('Flutterwave did not provide a checkout link. Please try again.')
+      window.location.assign(checkout.checkoutUrl)
+    } catch (error) {
+      setPaymentState('failed')
+      setPaymentMessage(error instanceof Error ? error.message : 'Secure payment could not be started.')
+      toast.error(error instanceof Error ? error.message : 'Secure payment could not be started.')
+    }
+  }
+  const refreshApplicantPaymentStatus = async () => {
+    if (!reference || !accessToken) return
+    try {
+      const application = await admissionsApi.applicantApplication(reference, accessToken)
+      const latest = applicationFromApi(application)
+      setTracked(latest)
+      setPaymentState(latest.applicationFeeVerified ? 'paid' : 'pending')
+      setPaymentMessage(latest.applicationFeeVerified
+        ? 'Payment confirmed. Your application has been submitted.'
+        : 'Payment is not confirmed yet. If your Mobile Money request was declined or expired, retry payment.')
+    } catch (error) {
+      setPaymentState('failed')
+      setPaymentMessage(error instanceof Error ? error.message : 'Payment status could not be refreshed.')
+    }
+  }
   const submitApplication = async (draft: ApplicationDraft, documentFiles: Map<string, File>) => {
     if (submissionInProgress.current) return
     submissionInProgress.current = true
@@ -1383,15 +1484,31 @@ export function OnlineApplicationPage() {
       response = await admissionsApi.applicantApplication(submitted.reference, submitted.applicantAccessToken)
       setTracked(applicationFromApi(response))
       setMode('track')
-      await Swal.fire({
-        title: uploadFailures.length ? 'Application submitted with documents pending' : 'Application submitted successfully',
-        text: uploadFailures.length
-          ? `Reference ${submitted.reference} was created, but these documents need to be uploaded from tracking: ${uploadFailures.join(', ')}.`
-          : `Your application reference is ${submitted.reference}.`,
-        icon: uploadFailures.length ? 'warning' : 'success',
-        confirmButtonText: 'Continue',
+      const feeDue = !response.applicationFeeVerified && response.applicationFeeAmount > 0
+      if (feeDue) {
+        setPaymentState('pending')
+        setPaymentMessage(`Application fee due: ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)}.`)
+      }
+      const alertResult = await Swal.fire({
+        title: feeDue ? 'Application saved — payment pending'
+          : uploadFailures.length ? 'Application submitted with documents pending' : 'Application submitted successfully',
+        text: [
+          feeDue
+            ? `Reference ${submitted.reference} is saved. Pay ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)} to submit it for admissions review.`
+            : `Your application reference is ${submitted.reference}.`,
+          uploadFailures.length
+            ? `These documents need to be uploaded from tracking: ${uploadFailures.join(', ')}.`
+            : '',
+        ].filter(Boolean).join(' '),
+        icon: feeDue ? 'info' : uploadFailures.length ? 'warning' : 'success',
+        showCancelButton: feeDue,
+        confirmButtonText: feeDue ? 'Pay application fee' : 'Continue',
+        cancelButtonText: 'Pay later',
         confirmButtonColor: '#174A84',
       })
+      if (feeDue && alertResult.isConfirmed) {
+        await startApplicantPayment(submitted.reference, submitted.applicantAccessToken)
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Application could not be submitted. Please retry.')
     } finally {
@@ -1405,7 +1522,10 @@ export function OnlineApplicationPage() {
       const application = await admissionsApi.applicantApplication(reference.trim(), accessToken.trim())
       sessionStorage.setItem('tims-applicant-reference', reference.trim())
       sessionStorage.setItem(applicantTokenKey, accessToken.trim())
-      setTracked(applicationFromApi(application))
+      const latest = applicationFromApi(application)
+      setTracked(latest)
+      setPaymentState(latest.applicationFeeVerified ? 'paid' : latest.stage === 'Pending payment' ? 'pending' : 'idle')
+      setPaymentMessage('')
       toast.success('Application details loaded securely.')
     } catch (error) {
       setTracked(null)
@@ -1476,10 +1596,16 @@ export function OnlineApplicationPage() {
   return <div className="online-application-wrap">
     <Card className="online-application-card">
       <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>Submit an application or securely track it with your reference and private access token.</p></div></div>
-      <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null) }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>
+      <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null); setPaymentMessage(''); setPaymentState('idle') }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
       {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Private applicant access token<input type="password" autoComplete="current-password" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
+      {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
       {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
+        {tracked.applicationFeeAmount > 0 && <div className={`online-payment-status${tracked.applicationFeeVerified ? ' is-paid' : ''}`}><div><strong>{tracked.applicationFeeVerified ? 'Application fee paid' : 'Application fee pending'}</strong><p>{tracked.applicationFeeVerified
+          ? `Verified: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}`
+          : `Due: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}. Flutterwave checkout supports MTN Mobile Money and Airtel Money in Uganda.`}</p></div>
+          {!tracked.applicationFeeVerified && tracked.stage === 'Pending payment' && <div className="online-payment-actions"><Button type="button" disabled={paymentState === 'starting' || paymentState === 'verifying'} onClick={() => void startApplicantPayment()}>{paymentState === 'starting' ? 'Preparing checkout…' : 'Pay application fee'}</Button><Button type="button" variant="outline" disabled={paymentState === 'starting' || paymentState === 'verifying'} onClick={() => void refreshApplicantPaymentStatus()}>Refresh status</Button></div>}
+        </div>}
         {createdAccessToken && <div className="online-application-info"><ShieldCheck size={14} /><span>Save this private access token. It is shown only after submission and is required to track or update your application: <code>{createdAccessToken}</code></span></div>}
         {tracked.stage === 'Offer issued' && <div className="online-offer-response"><strong>Your admission offer is ready.</strong><div><Button type="button" onClick={() => respondToOffer(true)}><Check size={14} />Accept offer</Button><Button type="button" variant="outline" onClick={() => respondToOffer(false)}><X size={14} />Decline</Button></div></div>}
         {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>Documents are stored privately by the admissions service.</small></div>}
@@ -1678,9 +1804,12 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           : <EmptyNotice>No active programmes are available. Please contact admissions before applying.</EmptyNotice>)}
         {programmes.length > 0 && availableProgrammes.length === 0 && !catalogLoading && <EmptyNotice>The selected intake has no programme capacity configured yet.</EmptyNotice>}
         <div className="application-programme-toolbar application-field-wide">
-          <ApplicationField label="Intake" icon={CalendarDays}><select value={draft.intake} onChange={(event) => changeIntake(event.target.value)} required disabled={intakes.length === 0 || catalogLoading}><option value="">Select an open intake</option>{intakes.map((intake) => <option key={intake.id} value={intake.name}>{intake.name}</option>)}</select></ApplicationField>
+          <ApplicationField label="Intake" icon={CalendarDays}><select value={draft.intake} onChange={(event) => changeIntake(event.target.value)} required disabled={intakes.length === 0 || catalogLoading}><option value="">Select an open intake</option>{intakes.map((intake) => <option key={intake.id} value={intake.name}>{intake.name} · {intake.applicationFeeAmount > 0 ? formatApplicationFee(intake.applicationFeeAmount, 'UGX') : 'No application fee'}</option>)}</select></ApplicationField>
           {draft.programmeChoices.length < 6 && <Button type="button" size="sm" onClick={addProgrammeChoice} disabled={availableProgrammes.length <= draft.programmeChoices.filter(Boolean).length}><Plus size={13} />Add programme choice ({draft.programmeChoices.length}/6)</Button>}
         </div>
+        {selectedIntake && <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>{selectedIntake.applicationFeeAmount > 0
+          ? `Application fee: ${formatApplicationFee(selectedIntake.applicationFeeAmount, 'UGX')}. Choose MTN Mobile Money or Airtel Money in Flutterwave checkout. The application is submitted for review only after payment is verified.`
+          : 'There is no application fee for this intake; your application will be submitted immediately after you complete the form.'}</span></div>}
         {draft.programmeChoices.map((choice, index) => <div className="application-choice-row application-field-wide" key={`choice-${index}`}>
           <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional={index > 0}>
             <select value={choice} onChange={(event) => updateProgrammeChoice(index, event.target.value)} required={index === 0} disabled={availableProgrammes.length === 0}>
