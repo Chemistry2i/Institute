@@ -60,6 +60,11 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     Optional<AdmissionApplication> findForUpdateByIdAndInstitutionId(@Param("id") UUID id,
                                                                       @Param("institutionId") UUID institutionId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select application from AdmissionApplication application where application.reference = :reference and application.institutionId = :institutionId")
+    Optional<AdmissionApplication> findForUpdateByReferenceAndInstitutionId(
+        @Param("reference") String reference, @Param("institutionId") UUID institutionId);
+
     @Query("""
         select distinct application from AdmissionApplication application
         left join application.choices choice

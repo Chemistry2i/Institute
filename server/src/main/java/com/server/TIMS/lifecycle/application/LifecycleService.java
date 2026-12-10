@@ -7,12 +7,19 @@ import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.admissions.domain.AdmissionApplication;
+import com.server.TIMS.admissions.domain.AdmissionDocument;
+import com.server.TIMS.admissions.domain.AdmissionDocumentStatus;
+import com.server.TIMS.admissions.domain.AdmissionStage;
+import com.server.TIMS.admissions.repository.AdmissionApplicationRepository;
 import com.server.TIMS.finance.domain.Invoice;
 import com.server.TIMS.finance.domain.InvoiceStatus;
 import com.server.TIMS.finance.application.FinanceService;
 import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.finance.domain.PaymentReceipt;
+import com.server.TIMS.finance.domain.PaymentAllocation;
 import com.server.TIMS.finance.repository.InvoiceRepository;
+import com.server.TIMS.finance.repository.PaymentAllocationRepository;
 import com.server.TIMS.finance.repository.PaymentReceiptRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
@@ -53,7 +60,9 @@ import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.student.application.CurrentStudentProvider;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.StudentStatus;
+import com.server.TIMS.student.domain.StudentStatusHistory;
 import com.server.TIMS.student.repository.StudentRepository;
+import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -107,6 +116,9 @@ public class LifecycleService {
     private com.server.TIMS.lifecycle.repository.ExaminationScheduleRepository examSchedules;
     private com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses;
     private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
+    private AdmissionApplicationRepository admissionApplications;
+    private StudentStatusHistoryRepository studentStatusHistory;
+    private PaymentAllocationRepository paymentAllocations;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExtendedDependencies(
@@ -134,6 +146,15 @@ public class LifecycleService {
         this.examSchedules = examSchedules;
         this.permitCourses = permitCourses;
         this.institutionalRules = institutionalRules;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setCentralRegistrationDependencies(AdmissionApplicationRepository admissionApplications,
+                                                   StudentStatusHistoryRepository studentStatusHistory,
+                                                   PaymentAllocationRepository paymentAllocations) {
+        this.admissionApplications = admissionApplications;
+        this.studentStatusHistory = studentStatusHistory;
+        this.paymentAllocations = paymentAllocations;
     }
 
     public LifecycleService(
@@ -782,9 +803,8 @@ public class LifecycleService {
                 created.assignInstitutionId(institutionId);
                 return created;
             });
-        verif.updateChecklist(request.offerAccepted(), request.identityVerified(), request.documentsVerified(),
-            request.studentNumberAssigned(), request.enrolmentApproved(), request.initialFinanceCleared(),
-            actorId(institutionId), request.notes());
+        verif.updateRegistryChecks(request.identityVerified(), request.documentsVerified(),
+            request.offerConditionsSatisfied(), request.notes());
         return toEnrolmentVerificationResponse(enrolmentVerifications.save(verif), institutionId);
     }
 
@@ -973,11 +993,35 @@ public class LifecycleService {
 
     private LifecycleDtos.EnrolmentVerificationResponse toEnrolmentVerificationResponse(
             EnrolmentVerification v, UUID institutionId) {
+        AdmissionApplication application = centralApplication(v, institutionId).orElse(null);
+        String applicantName = application == null ? null
+            : String.join(" ", application.getFirstName(),
+                application.getMiddleName() == null ? "" : application.getMiddleName(),
+                application.getLastName()).replaceAll("\\s+", " ").trim();
         return new LifecycleDtos.EnrolmentVerificationResponse(
             v.getId(), v.getStudentId(), studentLabel(institutionId, v.getStudentId()),
             v.isOfferAccepted(), v.isIdentityVerified(), v.isDocumentsVerified(),
             v.isStudentNumberAssigned(), v.isEnrolmentApproved(), v.isInitialFinanceCleared(),
-            v.getStatus(), v.getVerifiedAt(), v.getNotes());
+            v.getStatus(), v.getVerifiedAt(), v.getNotes(), v.getAdmissionApplicationId(),
+            v.getAcademicPeriodId(), v.isProfileConfirmed(), v.areOfferConditionsSatisfied(),
+            application == null ? null : application.getReference(), applicantName,
+            application == null || application.getOfferedChoice() == null
+                ? null : application.getOfferedChoice().getProgramme().getName(),
+            application == null ? null : application.getIntake(),
+            application != null && application.isOfferConditional(),
+            application == null ? null : application.getOfferConditions(),
+            application == null ? List.of() : application.getDocuments().stream()
+                .map(document -> new LifecycleDtos.EnrolmentDocumentResponse(document.getId(),
+                    document.getName(), document.getStatus().name(), document.isRequired(),
+                    document.getFileName())).toList());
+    }
+
+    private java.util.Optional<AdmissionApplication> centralApplication(EnrolmentVerification verification,
+                                                                        UUID institutionId) {
+        if (verification.getAdmissionApplicationId() == null || admissionApplications == null) {
+            return java.util.Optional.empty();
+        }
+        return admissionApplications.findByIdAndInstitutionId(verification.getAdmissionApplicationId(), institutionId);
     }
 
     private LifecycleDtos.ProofOfEnrolmentResponse toProofOfEnrolmentResponse(
@@ -1141,11 +1185,7 @@ public class LifecycleService {
         enrolmentVerifications.save(ev);
         audit.record(currentActorId(), "SELF_SUBMIT_ENROLMENT", "ENROLMENT_VERIFICATION",
             ev.getId().toString(), student.getStudentNumber());
-        return new LifecycleDtos.EnrolmentVerificationResponse(
-            ev.getId(), ev.getStudentId(), studentLabel(institutionId, ev.getStudentId()),
-            ev.isOfferAccepted(), ev.isIdentityVerified(), ev.isDocumentsVerified(),
-            ev.isStudentNumberAssigned(), ev.isEnrolmentApproved(), ev.isInitialFinanceCleared(),
-            ev.getStatus(), ev.getVerifiedAt(), ev.getNotes());
+        return toEnrolmentVerificationResponse(ev, institutionId);
     }
 
     @Transactional
@@ -1154,15 +1194,110 @@ public class LifecycleService {
         EnrolmentVerification ev = enrolmentVerifications.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Enrolment verification record not found"));
         UUID actor = currentActorId();
-        ev.approve(actor, notes);
+        Student student = students.findByIdAndInstitutionId(ev.getStudentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        if (ev.getAdmissionApplicationId() != null) {
+            approveCentralRegistration(ev, student, institutionId, actor, notes);
+        } else {
+            if (!ev.isOfferAccepted() || !ev.isIdentityVerified() || !ev.isDocumentsVerified()
+                || !ev.isStudentNumberAssigned() || !ev.isInitialFinanceCleared()) {
+                throw new IllegalArgumentException("Every legacy enrolment checklist item must be verified before approval");
+            }
+            ev.markApproved(actor, notes);
+        }
         enrolmentVerifications.save(ev);
         audit.record(actor, "APPROVE_ENROLMENT", "ENROLMENT_VERIFICATION", ev.getId().toString(),
             studentLabel(institutionId, ev.getStudentId()));
-        return new LifecycleDtos.EnrolmentVerificationResponse(
-            ev.getId(), ev.getStudentId(), studentLabel(institutionId, ev.getStudentId()),
-            ev.isOfferAccepted(), ev.isIdentityVerified(), ev.isDocumentsVerified(),
-            ev.isStudentNumberAssigned(), ev.isEnrolmentApproved(), ev.isInitialFinanceCleared(),
-            ev.getStatus(), ev.getVerifiedAt(), ev.getNotes());
+        return toEnrolmentVerificationResponse(ev, institutionId);
+    }
+
+    private void approveCentralRegistration(EnrolmentVerification ev, Student student, UUID institutionId,
+                                             UUID actor, String notes) {
+        if (admissionApplications == null || studentStatusHistory == null) {
+            throw new IllegalStateException("Central registration dependencies are unavailable");
+        }
+        AdmissionApplication application = admissionApplications
+            .findByIdAndInstitutionId(ev.getAdmissionApplicationId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Linked admission application not found"));
+        if (student.getStatus() != StudentStatus.PENDING_REGISTRATION
+            || application.getStage() != AdmissionStage.ACCEPTED
+            || !ev.isProfileConfirmed()
+            || application.getApplicantProfileConfirmedAt() == null
+            || !ev.areOfferConditionsSatisfied()
+            || application.isDuplicateFlagged()
+            || application.getStudentId() == null
+            || !application.getStudentId().equals(student.getId())
+            || application.getOfferedChoice() == null
+            || student.getStudentNumber() == null || student.getStudentNumber().isBlank()
+            || !ev.isStudentNumberAssigned()) {
+            throw new IllegalArgumentException("The student record, accepted offer, applicant confirmation, or offer conditions are not ready for Registry approval");
+        }
+        if (application.isOfferConditional() && !ev.areOfferConditionsSatisfied()) {
+            throw new IllegalArgumentException("The conditions on the admission offer have not been verified");
+        }
+        boolean requiredDocumentsPresent = application.getDocuments().stream().anyMatch(AdmissionDocument::isRequired);
+        boolean requiredDocumentsVerified = requiredDocumentsPresent && application.getDocuments().stream()
+            .filter(AdmissionDocument::isRequired)
+            .allMatch(document -> document.getStatus() == AdmissionDocumentStatus.VERIFIED);
+        if (!ev.isIdentityVerified() || !ev.isDocumentsVerified() || !requiredDocumentsVerified) {
+            throw new IllegalArgumentException("Registry must verify the applicant identity and every required admission document");
+        }
+        if (ev.getAcademicPeriodId() == null) {
+            throw new IllegalStateException("Central registration is missing its entry academic period");
+        }
+        List<Invoice> entryInvoices = invoices.findAllByInstitutionIdAndStudentIdAndAcademicPeriodId(
+            institutionId, student.getId(), ev.getAcademicPeriodId()).stream()
+            .filter(invoice -> invoice.getStatus() != InvoiceStatus.VOID && invoice.getStatus() != InvoiceStatus.DRAFT)
+            .filter(invoice -> invoice.getTotalAmount().signum() > 0)
+            .toList();
+        if (entryInvoices.isEmpty()) {
+            throw new IllegalArgumentException("No positive fee invoice is recorded for the entry academic period");
+        }
+        if (paymentAllocations == null) {
+            throw new IllegalStateException("Payment-allocation service is unavailable");
+        }
+        InstitutionClearancePolicy admissionPolicy = policies
+            .findByInstitutionIdAndActivityTypeIgnoreCase(institutionId, "ENROLMENT")
+            .filter(InstitutionClearancePolicy::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Configure an active ENROLMENT financial-clearance policy before approving central registration"));
+        BigDecimal assessed = entryInvoices.stream().map(Invoice::getTotalAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal paid = entryInvoices.stream()
+            .flatMap(invoice -> paymentAllocations.findAllByInstitutionIdAndInvoiceId(institutionId, invoice.getId()).stream())
+            .filter(allocation -> receipts.findByIdAndInstitutionId(allocation.getPaymentId(), institutionId)
+                .filter(receipt -> !receipt.isReversed()).isPresent())
+            .map(PaymentAllocation::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal outstanding = assessed.subtract(paid).max(BigDecimal.ZERO);
+        boolean hasActivePlan = !paymentPlans
+            .findAllByInstitutionIdAndStudentIdAndAcademicPeriodIdAndStatus(
+                institutionId, student.getId(), ev.getAcademicPeriodId(), "ACTIVE")
+            .isEmpty();
+        BigDecimal paidPercent = assessed.signum() == 0 ? BigDecimal.ZERO
+            : paid.multiply(new BigDecimal("100")).divide(assessed, 2, RoundingMode.HALF_UP);
+        boolean hasHold = !holds.findAllByInstitutionIdAndStudentIdAndActiveTrue(
+            institutionId, student.getId()).isEmpty();
+        boolean holdBlocksClearance = hasHold && admissionPolicy.isRequireNoFinancialHold();
+        boolean paymentThresholdMet = paidPercent.compareTo(admissionPolicy.getMinPaymentPercent()) >= 0;
+        boolean planCoversClearance = admissionPolicy.isAllowApprovedPaymentPlan() && hasActivePlan;
+        if (holdBlocksClearance || (outstanding.signum() > 0 && !paymentThresholdMet && !planCoversClearance)
+            || (paid.signum() <= 0 && !planCoversClearance)) {
+            throw new IllegalArgumentException("Financial clearance is not satisfied for the entry academic period "
+                + "(assessed " + assessed + ", allocated payments " + paid + ", outstanding " + outstanding
+                + ", policy threshold " + admissionPolicy.getMinPaymentPercent() + "%)");
+        }
+
+        ev.markFinanciallyCleared();
+        ev.markApproved(actor, notes);
+        student.changeStatus(StudentStatus.ACTIVE);
+        StudentStatusHistory activated = new StudentStatusHistory(student.getId(),
+            StudentStatus.PENDING_REGISTRATION, StudentStatus.ACTIVE,
+            "Central registration approved by Registry", null, actor);
+        activated.assignInstitutionId(institutionId);
+        studentStatusHistory.save(activated);
+        application.changeStage(AdmissionStage.ENROLLED);
+        application.record("Central registration completed as " + student.getStudentNumber(), "STAFF", actor);
+        admissionApplications.save(application);
     }
 
     @Transactional
@@ -1173,11 +1308,7 @@ public class LifecycleService {
         ev.reject(reason);
         enrolmentVerifications.save(ev);
         audit.record(currentActorId(), "REJECT_ENROLMENT", "ENROLMENT_VERIFICATION", ev.getId().toString(), reason);
-        return new LifecycleDtos.EnrolmentVerificationResponse(
-            ev.getId(), ev.getStudentId(), studentLabel(institutionId, ev.getStudentId()),
-            ev.isOfferAccepted(), ev.isIdentityVerified(), ev.isDocumentsVerified(),
-            ev.isStudentNumberAssigned(), ev.isEnrolmentApproved(), ev.isInitialFinanceCleared(),
-            ev.getStatus(), ev.getVerifiedAt(), ev.getNotes());
+        return toEnrolmentVerificationResponse(ev, institutionId);
     }
 
     @Transactional

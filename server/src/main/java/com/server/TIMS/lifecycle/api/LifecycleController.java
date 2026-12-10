@@ -181,13 +181,13 @@ public class LifecycleController {
     }
 
     @GetMapping("/enrolment-verifications")
-    @PreAuthorize("hasAnyAuthority('registration:confirm', 'student:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'registration:read', 'admissions:read', 'admissions:central-registration', 'student:read', 'administration:manage')")
     public List<LifecycleDtos.EnrolmentVerificationResponse> enrolmentVerifications() {
         return service.listEnrolmentVerifications();
     }
 
     @PostMapping("/enrolment-verifications")
-    @PreAuthorize("hasAnyAuthority('registration:confirm', 'student:write', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'admissions:central-registration', 'student:write', 'administration:manage')")
     public LifecycleDtos.EnrolmentVerificationResponse saveEnrolmentVerification(
             @Valid @RequestBody LifecycleDtos.EnrolmentVerificationRequest request) {
         return service.saveEnrolmentVerification(request);
@@ -207,7 +207,7 @@ public class LifecycleController {
     }
 
     @PostMapping("/proof-of-enrolment/{id}/revoke")
-    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'admissions:central-registration', 'administration:manage')")
     public LifecycleDtos.ProofOfEnrolmentResponse revokeProofOfEnrolment(
             @PathVariable UUID id, @Valid @RequestBody LifecycleDtos.RevokePermitRequest request) {
         return service.revokeProofOfEnrolment(id, request.reason());
@@ -271,14 +271,14 @@ public class LifecycleController {
     }
 
     @PostMapping("/enrolment-verifications/{id}/approve")
-    @PreAuthorize("hasAnyAuthority('admissions:matriculate', 'registration:confirm', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('admissions:matriculate', 'admissions:central-registration', 'registration:confirm', 'administration:manage')")
     public LifecycleDtos.EnrolmentVerificationResponse approveEnrolmentVerification(
             @PathVariable UUID id, @Valid @RequestBody(required = false) LifecycleDtos.StudentEnrolmentSelfVerifyRequest request) {
         return service.approveEnrolmentVerification(id, request == null ? null : request.notes());
     }
 
     @PostMapping("/enrolment-verifications/{id}/reject")
-    @PreAuthorize("hasAnyAuthority('admissions:matriculate', 'registration:confirm', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('admissions:matriculate', 'admissions:central-registration', 'registration:confirm', 'administration:manage')")
     public LifecycleDtos.EnrolmentVerificationResponse rejectEnrolmentVerification(
             @PathVariable UUID id, @Valid @RequestBody LifecycleDtos.RevokePermitRequest request) {
         return service.rejectEnrolmentVerification(id, request.reason());

@@ -10,6 +10,7 @@ import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
+  { value: 'PENDING_REGISTRATION', label: 'Pending registration' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'ON_HOLD', label: 'On hold' },
   { value: 'GRADUATING', label: 'Graduating' },

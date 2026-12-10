@@ -163,6 +163,9 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID studentId;
 
+    @Column(name = "applicant_profile_confirmed_at")
+    private Instant applicantProfileConfirmedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -345,6 +348,30 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         this.updatedAt = Instant.now();
     }
 
+    public void confirmRegistrationProfile(String firstName, String middleName, String lastName,
+                                           String phone, LocalDate dateOfBirth, String gender,
+                                           String nationality, String district, String location,
+                                           String kinFirstName, String kinMiddleName, String kinLastName,
+                                           String kinRelationship, String kinPhone, String kinEmail) {
+        this.firstName = firstName;
+        this.middleName = middleName;
+        this.lastName = lastName;
+        this.phone = phone;
+        this.dateOfBirth = dateOfBirth;
+        this.gender = gender;
+        this.nationality = nationality;
+        this.district = district;
+        this.location = location;
+        this.kinFirstName = kinFirstName;
+        this.kinMiddleName = kinMiddleName;
+        this.kinLastName = kinLastName;
+        this.kinRelationship = kinRelationship;
+        this.kinPhone = kinPhone;
+        this.kinEmail = kinEmail;
+        this.applicantProfileConfirmedAt = Instant.now();
+        this.updatedAt = this.applicantProfileConfirmedAt;
+    }
+
     public boolean matchesApplicantToken(String tokenHash) {
         return applicantTokenHash.equals(tokenHash);
     }
@@ -392,6 +419,7 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public LocalDate getLastOfferReminderOn() { return lastOfferReminderOn; }
     public String getAdmissionLetterVerificationCode() { return admissionLetterVerificationCode; }
     public UUID getStudentId() { return studentId; }
+    public Instant getApplicantProfileConfirmedAt() { return applicantProfileConfirmedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public String getApplicantTokenHash() { return applicantTokenHash; }

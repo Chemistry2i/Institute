@@ -7,7 +7,7 @@ import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonen
 import toast from 'react-hot-toast'
 import Swal from 'sweetalert2'
 import { useAppContext } from '../app-context'
-import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
+import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
@@ -71,6 +71,8 @@ type Application = {
   programmeChoices?: Array<{ id: string; programmeId: string; name: string; code: string; faculty?: string; durationYears?: number; priority: number }>
   offeredProgrammeChoiceId?: string | null
   offerExpiresOn?: string | null
+  applicantProfileConfirmedAt?: string | null
+  duplicateFlagged?: boolean
   createdAt?: string
   updatedAt?: string
 }
@@ -168,6 +170,8 @@ function applicationFromApi(application: ApiApplication): Application {
     studentId: application.studentId ?? '',
     offeredProgrammeChoiceId: application.offeredProgrammeChoiceId,
     offerExpiresOn: application.offerExpiresOn,
+    applicantProfileConfirmedAt: application.applicantProfileConfirmedAt,
+    duplicateFlagged: application.duplicateFlagged,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
     dateOfBirth: application.dateOfBirth,
     gender: application.gender,
@@ -700,9 +704,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const matchesPipelineSearch = (app: Application) => `${app.id} ${app.name} ${app.email} ${app.programme} ${app.programmeChoices?.map((choice) => choice.name).join(' ') ?? ''} ${app.stage}`.toLowerCase().includes(searchTerm.toLowerCase())
   const matchesClearance = (app: Application) => {
     if (path !== '/admissions/matriculation' || clearanceFilter === 'All') return true
-    if (clearanceFilter === 'ENROLLED') return app.stage === 'Enrolled'
-    const ready = app.stage === 'Accepted' && app.identityVerified && app.feesCleared
-      && app.documents.filter((doc) => doc.required).every((doc) => doc.status === 'Verified')
+    if (clearanceFilter === 'ENROLLED') return app.stage === 'Enrolled' || Boolean(app.studentId)
+    const ready = app.stage === 'Accepted' && Boolean(app.applicantProfileConfirmedAt) && !app.studentId && !app.duplicateFlagged
     return clearanceFilter === 'READY' ? ready : app.stage === 'Accepted' && !ready
   }
   const filtered = applications.filter((app) => {
@@ -742,11 +745,11 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
     if (path === '/admissions/document-verification') return hasOutstandingDocuments(app)
     if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Waitlisted'].includes(app.stage)
-    if (path === '/admissions/matriculation') return app.stage === 'Accepted'
+    if (path === '/admissions/matriculation') return app.stage === 'Accepted' && !app.studentId && Boolean(app.applicantProfileConfirmedAt) && !app.duplicateFlagged
     return ['Submitted', 'Screening', 'Faculty review', 'Approved', 'Documents pending', 'Offer issued', 'Accepted', 'Waitlisted'].includes(app.stage)
   }).length
   const nextActionApplication = path === '/admissions/matriculation'
-    ? filtered.find((app) => app.stage === 'Accepted')
+    ? filtered.find((app) => app.stage === 'Accepted' && !app.studentId && Boolean(app.applicantProfileConfirmedAt) && !app.duplicateFlagged)
     : path === '/admissions/offers-decisions'
       ? filtered.find((app) => ['Faculty review', 'Offer issued', 'Waitlisted'].includes(app.stage))
       : filtered[0]
@@ -825,7 +828,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     try {
       const response = await admissionsApi.matriculate(app.recordId)
       acceptServerApplication(response)
-      toast.success(`Applicant matriculated as ${response.studentId ?? 'student'}.`)
+      toast.success(`Central registration started for ${response.studentId ?? 'student'}. Registry approval is still required.`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The applicant could not be matriculated.')
     }
@@ -984,7 +987,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       {totalElements > 0 && <TablePagination page={page} pageSize={pageSize} total={totalElements} pageCountOverride={totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
     </Card>}
     <AnimatePresence>
-    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onClearanceChange={(patch) => updateApplication(selected.id, patch, 'Matriculation clearance updated', false)} onMatriculate={() => matriculate(selected)} />}
+    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} />}
     {documentsOpen && <ApplicationDocumentsDialog key={`documents-${documentsOpen.id}`} application={documentsOpen} onClose={() => setDocumentsOpen(null)} onSave={(documents) => {
       updateApplication(documentsOpen.id, { documents }, 'Document verification updated')
     }} onRequestMissing={(documents) => {
@@ -1034,6 +1037,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
 export function AdmissionsIntakePlanningPage() {
   const { can } = useAppContext()
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
+  const [academicPeriods, setAcademicPeriods] = useState<ApiAcademicPeriod[]>([])
   const [intakes, setIntakes] = useState<ApiIntake[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -1045,6 +1049,7 @@ export function AdmissionsIntakePlanningPage() {
   const [opensOn, setOpensOn] = useState('')
   const [closesOn, setClosesOn] = useState('')
   const [active, setActive] = useState(true)
+  const [academicPeriodId, setAcademicPeriodId] = useState('')
   const [capacities, setCapacities] = useState<Array<{ programmeId: string; seatCapacity: string }>>([{ programmeId: '', seatCapacity: '50' }])
   const [intakeQuery, setIntakeQuery] = useState('')
   const [intakeStatusFilter, setIntakeStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
@@ -1058,9 +1063,12 @@ export function AdmissionsIntakePlanningPage() {
     setLoading(true)
     setError('')
     try {
-      const [catalog, allIntakes] = await Promise.all([admissionsApi.catalog(), admissionsApi.intakes()])
+      const [catalog, allIntakes, periods] = await Promise.all([
+        admissionsApi.catalog(), admissionsApi.intakes(), admissionsApi.academicPeriods(),
+      ])
       setProgrammes(catalog.programmes)
       setIntakes(allIntakes)
+      setAcademicPeriods(periods)
       setSelectedIntakeIds((selected) => selected.filter((id) => allIntakes.some((intake) => intake.id === id)))
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Intake planning data could not be loaded.')
@@ -1078,6 +1086,7 @@ export function AdmissionsIntakePlanningPage() {
     setOpensOn('')
     setClosesOn('')
     setActive(true)
+    setAcademicPeriodId('')
     setCapacities([{ programmeId: '', seatCapacity: '50' }])
   }
   const edit = (intake: ApiIntake) => {
@@ -1086,6 +1095,7 @@ export function AdmissionsIntakePlanningPage() {
     setOpensOn(intake.opensOn)
     setClosesOn(intake.closesOn)
     setActive(intake.active)
+    setAcademicPeriodId(intake.academicPeriodId ?? '')
     setCapacities(intake.programmeCapacities.map((capacity) => ({
       programmeId: capacity.programmeId, seatCapacity: String(capacity.seatCapacity),
     })))
@@ -1115,7 +1125,7 @@ export function AdmissionsIntakePlanningPage() {
       return
     }
     const payload = {
-      name: name.trim(), opensOn, closesOn, active,
+      name: name.trim(), opensOn, closesOn, active, academicPeriodId,
       programmeCapacities: validCapacities.map((capacity) => ({
         programmeId: capacity.programmeId, seatCapacity: Number(capacity.seatCapacity),
       })),
@@ -1218,6 +1228,9 @@ export function AdmissionsIntakePlanningPage() {
           <label>Intake name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. August 2027" required maxLength={80} /></label>
           <label>Applications open<input type="date" value={opensOn} onChange={(event) => setOpensOn(event.target.value)} required /></label>
           <label>Applications close<input type="date" value={closesOn} onChange={(event) => setClosesOn(event.target.value)} min={opensOn || undefined} required /></label>
+          <label>Entry academic period<select value={academicPeriodId} onChange={(event) => setAcademicPeriodId(event.target.value)} required>
+            <option value="">Select academic period</option>{academicPeriods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')} ({period.startsOn} — {period.endsOn})</option>)}
+          </select></label>
           <label className="admissions-intake-active"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Intake active</label>
           <div className="admissions-capacity-editor">
             <div className="admissions-capacity-heading"><div><strong>Programme seat targets</strong><small>Plan seat numbers for each programme in this intake.</small></div><Button type="button" variant="outline" size="sm" disabled={capacities.length >= programmes.length} onClick={() => setCapacities((current) => [...current, { programmeId: '', seatCapacity: '50' }])}><Plus size={13} />Add programme</Button></div>
@@ -1297,10 +1310,12 @@ export function OnlineApplicationPage() {
   const [accessToken, setAccessToken] = useState(() => sessionStorage.getItem(applicantTokenKey) ?? '')
   const [createdAccessToken, setCreatedAccessToken] = useState('')
   const [tracked, setTracked] = useState<Application | null>(null)
+  const [centralRegistrationStatus, setCentralRegistrationStatus] = useState<ApiApplicantCentralRegistrationStatus | null>(null)
   const [mode, setMode] = useState<'apply' | 'track'>('apply')
   const [submitting, setSubmitting] = useState(false)
   const [paymentState, setPaymentState] = useState<'idle' | 'starting' | 'verifying' | 'paid' | 'pending' | 'failed'>('idle')
   const [paymentMessage, setPaymentMessage] = useState('')
+  const [profileSubmitting, setProfileSubmitting] = useState(false)
   const submissionInProgress = useRef(false)
   const paymentCallbackHandled = useRef(false)
   useEffect(() => {
@@ -1329,6 +1344,17 @@ export function OnlineApplicationPage() {
         sessionStorage.removeItem(applicantTokenKey)
       })
   }, [])
+  useEffect(() => {
+    let active = true
+    setCentralRegistrationStatus(null)
+    if (!tracked || tracked.stage !== 'Accepted' || !tracked.studentId || !accessToken) return
+    admissionsApi.applicantCentralRegistrationStatus(tracked.id, accessToken)
+      .then((status) => { if (active) setCentralRegistrationStatus(status) })
+      .catch((error: unknown) => {
+        if (active) toast.error(error instanceof Error ? error.message : 'Central registration status could not be loaded.')
+      })
+    return () => { active = false }
+  }, [accessToken, tracked])
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const transactionId = params.get('transaction_id')
@@ -1572,6 +1598,38 @@ export function OnlineApplicationPage() {
       toast.error(error instanceof Error ? error.message : 'Your offer response could not be saved.')
     }
   }
+  const confirmRegistrationProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!tracked || !accessToken) return
+    const form = new FormData(event.currentTarget)
+    const payload = {
+      firstName: String(form.get('firstName')).trim(),
+      middleName: String(form.get('middleName')).trim(),
+      lastName: String(form.get('lastName')).trim(),
+      phone: String(form.get('phone')).trim(),
+      dateOfBirth: String(form.get('dateOfBirth')),
+      gender: String(form.get('gender')).trim(),
+      nationality: String(form.get('nationality')).trim(),
+      district: String(form.get('district')).trim(),
+      location: String(form.get('location')).trim(),
+      kinFirstName: String(form.get('kinFirstName')).trim(),
+      kinMiddleName: String(form.get('kinMiddleName')).trim(),
+      kinLastName: String(form.get('kinLastName')).trim(),
+      kinRelationship: String(form.get('kinRelationship')).trim(),
+      kinPhone: String(form.get('kinPhone')).trim(),
+      kinEmail: String(form.get('kinEmail')).trim(),
+      confirm: form.get('confirm') === 'on',
+    }
+    setProfileSubmitting(true)
+    try {
+      const response = await admissionsApi.confirmApplicantRegistrationProfile(tracked.id, accessToken, payload)
+      updateTracked(response, 'Registration details confirmed. Registry can now begin central registration.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Registration details could not be confirmed.')
+    } finally {
+      setProfileSubmitting(false)
+    }
+  }
   const downloadApplicantApplicationPdf = async () => {
     if (!tracked) return
     let latest = tracked
@@ -1608,6 +1666,33 @@ export function OnlineApplicationPage() {
         </div>}
         {createdAccessToken && <div className="online-application-info"><ShieldCheck size={14} /><span>Save this private access token. It is shown only after submission and is required to track or update your application: <code>{createdAccessToken}</code></span></div>}
         {tracked.stage === 'Offer issued' && <div className="online-offer-response"><strong>Your admission offer is ready.</strong><div><Button type="button" onClick={() => respondToOffer(true)}><Check size={14} />Accept offer</Button><Button type="button" variant="outline" onClick={() => respondToOffer(false)}><X size={14} />Decline</Button></div></div>}
+        {tracked.stage === 'Accepted' && (tracked.applicantProfileConfirmedAt
+          ? <div className="online-application-info" role="status"><ShieldCheck size={14} /><span>{tracked.studentId
+            ? centralRegistrationStatus?.status === 'REJECTED'
+              ? `Registry returned your registration for follow-up: ${centralRegistrationStatus.followUpReason ?? 'Please contact Admissions for next steps.'}`
+              : `Registration details confirmed. Provisional student record ${tracked.studentId} is ${centralRegistrationStatus?.status === 'VERIFIED' ? 'verified' : 'awaiting Registry verification'}; it is not active until approval.`
+            : 'Your central-registration details were confirmed. Contact Admissions if you need to correct them.'}</span></div>
+          : <form key={`${tracked.id}-registration-profile`} className="online-application-form" onSubmit={(event) => void confirmRegistrationProfile(event)}>
+            <div className="application-section-heading"><h3>Confirm your registration details</h3><p>Review and correct these details before Registry prepares your official student record. For identity or qualification document corrections, contact Admissions.</p></div>
+            <label>First name<input name="firstName" defaultValue={tracked.firstName} maxLength={80} required /></label>
+            <label>Middle name<input name="middleName" defaultValue={tracked.middleName} maxLength={80} /></label>
+            <label>Last name<input name="lastName" defaultValue={tracked.lastName} maxLength={80} required /></label>
+            <label>Phone<input name="phone" defaultValue={tracked.phone} maxLength={40} required /></label>
+            <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={tracked.dateOfBirth} required /></label>
+            <label>Gender<input name="gender" defaultValue={tracked.gender} maxLength={30} required /></label>
+            <label>Nationality<input name="nationality" defaultValue={tracked.nationality} maxLength={80} required /></label>
+            <label>District<input name="district" defaultValue={tracked.district} maxLength={100} /></label>
+            <label className="application-field-wide">Location / address<input name="location" defaultValue={tracked.location} maxLength={180} required /></label>
+            <div className="application-subsection-heading"><h4>Emergency contact</h4></div>
+            <label>First name<input name="kinFirstName" defaultValue={tracked.nextOfKin?.firstName} maxLength={80} required /></label>
+            <label>Middle name<input name="kinMiddleName" defaultValue={tracked.nextOfKin?.middleName} maxLength={80} /></label>
+            <label>Last name<input name="kinLastName" defaultValue={tracked.nextOfKin?.lastName} maxLength={80} required /></label>
+            <label>Relationship<input name="kinRelationship" defaultValue={tracked.nextOfKin?.relationship} maxLength={40} required /></label>
+            <label>Phone<input name="kinPhone" defaultValue={tracked.nextOfKin?.phone} maxLength={40} required /></label>
+            <label>Email<input name="kinEmail" type="email" defaultValue={tracked.nextOfKin?.email} maxLength={180} /></label>
+            <label className="application-declaration application-field-wide"><input name="confirm" type="checkbox" required /> I have reviewed these details and confirm they are accurate to the best of my knowledge.</label>
+            <div className="application-field-wide"><Button type="submit" disabled={profileSubmitting} loading={profileSubmitting}><Check size={14} />Confirm details</Button></div>
+          </form>)}
         {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>Documents are stored privately by the admissions service.</small></div>}
         <ol>{tracked.history.slice(0, 5).map((entry, index) => <li key={`${entry}-${index}`}>{entry}</li>)}</ol><p className="online-track-contact"><Mail size={13} /> Updates to {tracked.email}</p></div>}
       {mode === 'apply' && <p className="online-demo-disclaimer">Your application data and uploaded files are sent to the institution's admissions service. Keep your private applicant token confidential.</p>}
@@ -1868,13 +1953,12 @@ function ApplicationField({ label, icon: Icon, children, className = '', optiona
   </label>
 }
 
-function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf, onStageChange, onClearanceChange, onMatriculate }: {
+function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf, onStageChange, onMatriculate }: {
   application: Application
   path: string
   onClose: () => void
   onDownloadFormPdf: () => void
   onStageChange: (stage: ApplicationStage, history: string, choiceId?: string, expiresOn?: string) => void
-  onClearanceChange: (patch: Partial<Application>) => void
   onMatriculate: () => void
 }) {
   const isReview = path === '/admissions/applicant-review'
@@ -1903,7 +1987,8 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const requiredDocumentsForApplication = application.documents.filter((document) => document.required)
   const documentsVerified = requiredDocumentsForApplication.filter((document) => document.status === 'Verified').length
   const documentsRequired = requiredDocumentsForApplication.length
-  const canEnroll = application.identityVerified && application.feesCleared && documentsRequired > 0 && documentsVerified === documentsRequired
+  const canStartCentralRegistration = application.stage === 'Accepted'
+    && Boolean(application.applicantProfileConfirmedAt) && !application.studentId && !application.duplicateFlagged
   const initials = application.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const sectionLinks = [
     ['application-personal', 'Personal'],
@@ -1914,7 +1999,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
     ['application-history', 'History'],
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  return <ModalShell className="application-details-modal" title={isMatriculation ? 'Matriculation clearance' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} />Download Form PDF</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && application.stage !== 'Enrolled' && <Button type="button" disabled={!canEnroll} title={canEnroll ? 'Create the student record' : 'Complete identity, fee, and required-document clearance first'} onClick={onMatriculate}><GraduationCap size={14} />Enroll student</Button>}</>}>
+  return <ModalShell className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} />Download Form PDF</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
     <div className="application-details">
       <section className="application-details-hero">
         <span className="application-details-avatar">{initials || <UserRound size={20} />}</span>
@@ -1950,7 +2035,9 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       <section id="application-documents" className="application-details-section"><div className="student-section-heading"><FileText size={15} /><h3>Supporting documents</h3><span className="application-details-section-count">{application.documents.length}</span></div><div className="application-details-document-list">
         {application.documents.length > 0 ? application.documents.map((document) => <div className="application-details-document" key={document.name}><span className="application-details-document-icon"><FileText size={15} /></span><span className="application-details-document-copy"><strong>{document.name}{document.required && <small>Required</small>}</strong><span>{document.fileName || 'No file attached'}</span></span><Badge tone={document.status === 'Verified' ? 'success' : document.status === 'Received' ? 'info' : 'warning'}>{document.status}</Badge></div>) : <EmptyNotice>No documents are recorded for this application.</EmptyNotice>}
       </div></section>
-      {isMatriculation && <section id="application-clearance" className="student-profile-section"><div className="student-section-heading"><ShieldCheck size={15} /><h3>Pre-enrollment clearance</h3></div><div className="admissions-clearance-list"><label><input type="checkbox" checked={application.identityVerified} onChange={(event) => onClearanceChange({ identityVerified: event.target.checked })} /> Identity verified</label><label><input type="checkbox" checked={application.feesCleared} onChange={(event) => onClearanceChange({ feesCleared: event.target.checked })} /> Initial fees confirmed</label><span>{application.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{documentsRequired} required documents verified</span></div><p className="modal-info"><GraduationCap size={14} />Enrollment is enabled only after identity, fees, and all required documents are cleared.</p></section>}
+      {isMatriculation && <section id="application-clearance" className="student-profile-section"><div className="student-section-heading"><ShieldCheck size={15} /><h3>Central registration status</h3></div>{application.studentId
+        ? <p className="modal-info"><GraduationCap size={14} />Pending Registry review · provisional student record {application.studentId}. Final activation and the ENROLLED admissions stage follow Registry and finance approval.</p>
+        : <><div className="admissions-clearance-list"><span>Applicant profile: {application.applicantProfileConfirmedAt ? 'Confirmed' : 'Not yet confirmed'}</span><span>{documentsVerified}/{documentsRequired} required documents currently verified</span>{application.duplicateFlagged && <span>Potential duplicate: resolve the duplicate review before starting.</span>}</div><p className="modal-info"><GraduationCap size={14} />Starting registration creates a pending student record. Registry verifies the source documents and finance policy before activation.</p></>}</section>}
       <section id="application-history" className="application-details-section"><div className="student-section-heading"><CalendarDays size={15} /><h3>Application history</h3></div>{application.history.length > 0 ? <ol className="admissions-history">{application.history.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ol> : <EmptyNotice>No history entries are recorded.</EmptyNotice>}</section>
     </div>
   </ModalShell>

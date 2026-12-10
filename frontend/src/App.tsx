@@ -69,6 +69,7 @@ import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
+import { CentralRegistrationPage } from './components/CentralRegistrationPage'
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
 import { AcademicGovernance } from './components/AcademicGovernance'
@@ -653,6 +654,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/notifications/preferences" element={<AccountNotificationsRoute />} />
     <Route path="/communications/*" element={<NotificationsWorkspace />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
+    <Route path="/central-registration" element={hasStaffToken() ? <CentralRegistrationPage /> : <Navigate to="/login" replace />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
     <Route path="/reports/*" element={<LiveReportsOverview path={pathname} />} />

@@ -165,12 +165,9 @@ public final class LifecycleDtos {
 
     public record EnrolmentVerificationRequest(
         @NotNull UUID studentId,
-        boolean offerAccepted,
         boolean identityVerified,
         boolean documentsVerified,
-        boolean studentNumberAssigned,
-        boolean enrolmentApproved,
-        boolean initialFinanceCleared,
+        boolean offerConditionsSatisfied,
         @Size(max = 500) String notes
     ) {}
 
@@ -178,8 +175,25 @@ public final class LifecycleDtos {
         UUID id, UUID studentId, String studentLabel,
         boolean offerAccepted, boolean identityVerified, boolean documentsVerified,
         boolean studentNumberAssigned, boolean enrolmentApproved, boolean initialFinanceCleared,
-        String status, Instant verifiedAt, String notes
-    ) {}
+        String status, Instant verifiedAt, String notes,
+        UUID admissionApplicationId, UUID academicPeriodId,
+        boolean profileConfirmed, boolean offerConditionsSatisfied,
+        String applicationReference, String applicantName, String programmeLabel,
+        String intakeLabel, boolean offerConditional, String offerConditions,
+        List<EnrolmentDocumentResponse> documents
+    ) {
+        public EnrolmentVerificationResponse(UUID id, UUID studentId, String studentLabel,
+                boolean offerAccepted, boolean identityVerified, boolean documentsVerified,
+                boolean studentNumberAssigned, boolean enrolmentApproved, boolean initialFinanceCleared,
+                String status, Instant verifiedAt, String notes) {
+            this(id, studentId, studentLabel, offerAccepted, identityVerified, documentsVerified,
+                studentNumberAssigned, enrolmentApproved, initialFinanceCleared, status, verifiedAt, notes,
+                null, null, false, true, null, null, null, null, false, null, List.of());
+        }
+    }
+
+    public record EnrolmentDocumentResponse(UUID id, String name, String status,
+                                            boolean required, String fileName) {}
 
     public record ProofOfEnrolmentRequest(@NotNull UUID studentId) {}
 

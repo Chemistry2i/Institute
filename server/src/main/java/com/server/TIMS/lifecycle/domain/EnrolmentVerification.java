@@ -17,6 +17,20 @@ public class EnrolmentVerification extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID studentId;
 
+    @Column(name = "admission_application_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID admissionApplicationId;
+
+    @Column(name = "academic_period_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID academicPeriodId;
+
+    @Column(name = "profile_confirmed", nullable = false)
+    private boolean profileConfirmed;
+
+    @Column(name = "offer_conditions_satisfied", nullable = false)
+    private boolean offerConditionsSatisfied = true;
+
     @Column(name = "offer_accepted", nullable = false)
     private boolean offerAccepted = true;
 
@@ -54,7 +68,44 @@ public class EnrolmentVerification extends InstitutionScopedEntity {
         this.studentId = studentId;
     }
 
+    public void beginCentralRegistration(UUID admissionApplicationId, UUID academicPeriodId,
+                                         boolean profileConfirmed, boolean offerConditionsSatisfied,
+                                         boolean identityVerified, boolean documentsVerified) {
+        this.admissionApplicationId = java.util.Objects.requireNonNull(admissionApplicationId, "admissionApplicationId");
+        this.academicPeriodId = java.util.Objects.requireNonNull(academicPeriodId, "academicPeriodId");
+        this.profileConfirmed = profileConfirmed;
+        this.offerConditionsSatisfied = offerConditionsSatisfied;
+        this.offerAccepted = true;
+        this.identityVerified = identityVerified;
+        this.documentsVerified = documentsVerified;
+        this.studentNumberAssigned = true;
+        this.enrolmentApproved = false;
+        this.initialFinanceCleared = false;
+        this.status = "IN_PROGRESS";
+    }
+
+    public void updateOfferConditions(boolean satisfied, String notes) {
+        this.offerConditionsSatisfied = satisfied;
+        this.notes = notes;
+    }
+
+    public void markFinanciallyCleared() {
+        this.initialFinanceCleared = true;
+    }
+
+    public void markApproved(UUID actorId, String notes) {
+        this.enrolmentApproved = true;
+        this.status = "VERIFIED";
+        this.verifiedBy = actorId;
+        this.verifiedAt = Instant.now();
+        if (notes != null && !notes.isBlank()) this.notes = notes;
+    }
+
     public UUID getStudentId() { return studentId; }
+    public UUID getAdmissionApplicationId() { return admissionApplicationId; }
+    public UUID getAcademicPeriodId() { return academicPeriodId; }
+    public boolean isProfileConfirmed() { return profileConfirmed; }
+    public boolean areOfferConditionsSatisfied() { return offerConditionsSatisfied; }
     public boolean isOfferAccepted() { return offerAccepted; }
     public boolean isIdentityVerified() { return identityVerified; }
     public boolean isDocumentsVerified() { return documentsVerified; }
@@ -66,40 +117,21 @@ public class EnrolmentVerification extends InstitutionScopedEntity {
     public Instant getVerifiedAt() { return verifiedAt; }
     public String getNotes() { return notes; }
 
-    public void updateChecklist(boolean offerAccepted, boolean identityVerified, boolean documentsVerified,
-                                boolean studentNumberAssigned, boolean enrolmentApproved,
-                                boolean initialFinanceCleared, UUID actorId, String notes) {
-        this.offerAccepted = offerAccepted;
+    public void updateRegistryChecks(boolean identityVerified, boolean documentsVerified,
+                                     boolean offerConditionsSatisfied, String notes) {
         this.identityVerified = identityVerified;
         this.documentsVerified = documentsVerified;
-        this.studentNumberAssigned = studentNumberAssigned;
-        this.enrolmentApproved = enrolmentApproved;
-        this.initialFinanceCleared = initialFinanceCleared;
+        this.offerConditionsSatisfied = offerConditionsSatisfied;
         this.notes = notes;
-        boolean complete = offerAccepted && identityVerified && documentsVerified
-            && studentNumberAssigned && enrolmentApproved && initialFinanceCleared;
-        this.status = complete ? "VERIFIED" : "IN_PROGRESS";
-        this.verifiedBy = complete ? actorId : null;
-        this.verifiedAt = complete ? Instant.now() : null;
+        this.enrolmentApproved = false;
+        this.initialFinanceCleared = false;
+        this.status = "IN_PROGRESS";
+        this.verifiedBy = null;
+        this.verifiedAt = null;
     }
 
     public void submitForReview(String notes) {
         this.status = "PENDING_APPROVAL";
-        if (notes != null && !notes.isBlank()) {
-            this.notes = notes;
-        }
-    }
-
-    public void approve(UUID actorId, String notes) {
-        this.offerAccepted = true;
-        this.identityVerified = true;
-        this.documentsVerified = true;
-        this.studentNumberAssigned = true;
-        this.enrolmentApproved = true;
-        this.initialFinanceCleared = true;
-        this.status = "VERIFIED";
-        this.verifiedBy = actorId;
-        this.verifiedAt = Instant.now();
         if (notes != null && !notes.isBlank()) {
             this.notes = notes;
         }

@@ -70,6 +70,19 @@ public class AdmissionsController {
         return admissionsService.applicantApplication(reference, token);
     }
 
+    @GetMapping("/portal/application/central-registration-status")
+    public AdmissionsDtos.ApplicantCentralRegistrationStatusResponse applicantCentralRegistrationStatus(
+        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
+        return admissionsService.applicantCentralRegistrationStatus(reference, token);
+    }
+
+    @PutMapping("/portal/application/registration-profile")
+    public AdmissionsDtos.ApplicationResponse confirmRegistrationProfile(
+        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token,
+        @Valid @RequestBody AdmissionsDtos.ApplicantRegistrationProfileRequest request) {
+        return admissionsService.confirmApplicantRegistrationProfile(reference, token, request);
+    }
+
     @PostMapping("/portal/application/payment/checkout")
     public AdmissionsDtos.ApplicantCheckoutResponse startApplicantPayment(
         @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
@@ -227,7 +240,7 @@ public class AdmissionsController {
     }
 
     @GetMapping("/applications/{id}/documents/{documentId}/file")
-    @PreAuthorize("hasAuthority('admissions:documents:verify')")
+    @PreAuthorize("hasAnyAuthority('admissions:documents:verify', 'admissions:central-registration', 'registration:confirm', 'administration:manage')")
     public ResponseEntity<Resource> documentFile(@PathVariable UUID id, @PathVariable UUID documentId) {
         var file = admissionsService.documentFile(id, documentId);
         return ResponseEntity.ok()

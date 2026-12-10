@@ -1,6 +1,8 @@
 package com.server.TIMS.admissions.application;
 
 import com.server.TIMS.academic.domain.Programme;
+import com.server.TIMS.academic.domain.AcademicPeriod;
+import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.admissions.api.AdmissionsDtos;
 import com.server.TIMS.admissions.domain.AdmissionAcademicResult;
@@ -36,6 +38,8 @@ import com.server.TIMS.student.application.PersonIdentityLinkService;
 import com.server.TIMS.student.domain.StudentStatus;
 import com.server.TIMS.student.domain.StudentStatusHistory;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
+import com.server.TIMS.lifecycle.domain.EnrolmentVerification;
+import com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -63,10 +67,19 @@ import java.util.UUID;
 @Service
 public class AdmissionsService {
     private com.server.TIMS.finance.application.FinanceService financeService;
+    private AcademicPeriodRepository academicPeriods;
+    private EnrolmentVerificationRepository enrolmentVerifications;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFinanceService(com.server.TIMS.finance.application.FinanceService financeService) {
         this.financeService = financeService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setCentralRegistrationDependencies(AcademicPeriodRepository academicPeriods,
+                                                   EnrolmentVerificationRepository enrolmentVerifications) {
+        this.academicPeriods = academicPeriods;
+        this.enrolmentVerifications = enrolmentVerifications;
     }
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -274,6 +287,51 @@ public class AdmissionsService {
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
+        return toResponse(application);
+    }
+
+    @Transactional(readOnly = true)
+    public AdmissionsDtos.ApplicantCentralRegistrationStatusResponse applicantCentralRegistrationStatus(
+            String reference, String token) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (application.getStudentId() == null) {
+            return new AdmissionsDtos.ApplicantCentralRegistrationStatusResponse("NOT_STARTED", null);
+        }
+        if (enrolmentVerifications == null) {
+            throw new IllegalStateException("Central registration status is unavailable");
+        }
+        EnrolmentVerification verification = enrolmentVerifications
+            .findByInstitutionIdAndStudentId(institutionId, application.getStudentId())
+            .filter(verification -> application.getId().equals(verification.getAdmissionApplicationId()))
+            .orElseThrow(() -> new IllegalStateException("Central registration status could not be found"));
+        return new AdmissionsDtos.ApplicantCentralRegistrationStatusResponse(
+            verification.getStatus(),
+            "REJECTED".equals(verification.getStatus()) ? verification.getNotes() : null);
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationResponse confirmApplicantRegistrationProfile(
+            String reference, String token, AdmissionsDtos.ApplicantRegistrationProfileRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findForUpdateByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (application.getStage() != AdmissionStage.ACCEPTED) {
+            throw new IllegalArgumentException("Registration details can only be confirmed after accepting an offer");
+        }
+        application.confirmRegistrationProfile(
+            request.firstName().trim(), trimToNull(request.middleName()), request.lastName().trim(),
+            request.phone().trim(), request.dateOfBirth(), request.gender().trim(), request.nationality().trim(),
+            trimToNull(request.district()), request.location().trim(), request.kinFirstName().trim(),
+            trimToNull(request.kinMiddleName()), request.kinLastName().trim(),
+            request.kinRelationship().trim(), request.kinPhone().trim(), trimToNull(request.kinEmail()));
+        application.record("Applicant reviewed and confirmed central-registration details", "APPLICANT", null);
+        applications.save(application);
+        auditService.record(null, "CONFIRM_REGISTRATION_PROFILE", "ADMISSION_APPLICATION",
+            application.getId().toString(), "Applicant confirmed central-registration details");
         return toResponse(application);
     }
 
@@ -793,25 +851,39 @@ public class AdmissionsService {
 
     @Transactional
     public AdmissionsDtos.ApplicationResponse matriculate(UUID id, String actorEmail) {
-        AdmissionApplication application = applications.findForUpdateByIdAndInstitutionId(id, TenantContext.requireInstitutionId())
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findForUpdateByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Admission application not found"));
-        if (application.getStage() == AdmissionStage.ENROLLED && application.getStudentId() != null) {
+        if (application.getStudentId() != null) {
             return toResponse(application);
         }
-        boolean requiredDocumentsVerified = application.getDocuments().stream()
-            .filter(AdmissionDocument::isRequired).allMatch(document -> document.getStatus() == AdmissionDocumentStatus.VERIFIED);
         if (application.getStage() != AdmissionStage.ACCEPTED || application.isDuplicateFlagged()
-            || !application.isIdentityVerified()
-            || !application.isFeesCleared() || !requiredDocumentsVerified || application.getOfferedChoice() == null) {
-            throw new IllegalArgumentException("Identity, fees, offer acceptance, and every required document must be cleared before enrollment");
+            || application.getApplicantProfileConfirmedAt() == null || application.getOfferedChoice() == null) {
+            throw new IllegalArgumentException("The applicant must accept the offer, confirm their registration profile, and pass duplicate checks before central registration");
         }
-        UUID institutionId = TenantContext.requireInstitutionId();
+        if (academicPeriods == null || enrolmentVerifications == null || financeService == null) {
+            throw new IllegalStateException("Central registration dependencies are unavailable");
+        }
         if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, application.getEmail())) {
             throw new IllegalArgumentException("A student record already exists for this applicant email");
         }
-        String studentNumber = "STU-" + LocalDate.now().getYear() + "-" + application.getReference().substring(application.getReference().length() - 12);
+        AdmissionIntake intake = intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, application.getIntake())
+            .orElseThrow(() -> new IllegalArgumentException("The applicant's admissions intake is no longer available"));
+        if (intake.getAcademicPeriodId() == null) {
+            throw new IllegalArgumentException("Map this admissions intake to its entry academic period before starting central registration");
+        }
+        AcademicPeriod academicPeriod = academicPeriods.findByIdAndInstitutionId(intake.getAcademicPeriodId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("The intake's entry academic period is not available"));
+        if (!academicPeriod.getAcademicYear().matches("^\\d{4}.*")) {
+            throw new IllegalStateException("The entry academic period must start with a four-digit academic year");
+        }
+        int admissionYear = Integer.parseInt(academicPeriod.getAcademicYear().substring(0, 4));
+        String studentNumber = "STU-" + admissionYear + "-" + application.getReference().substring(application.getReference().length() - 12);
         Student student = new Student(studentNumber, application.getFirstName(), application.getLastName(),
-            application.getEmail(), application.getOfferedChoice().getProgramme().getId(), LocalDate.now().getYear());
+            application.getEmail(), application.getOfferedChoice().getProgramme().getId(), admissionYear);
+        student.updateAdmissionProfile(application.getMiddleName(), application.getNationality(),
+            application.getDistrict(), application.getStudyMode());
+        student.changeStatus(StudentStatus.PENDING_REGISTRATION);
         if (application.getPersonId() != null) student.linkPerson(application.getPersonId());
         String kinName = String.join(" ", application.getKinFirstName(),
             application.getKinMiddleName() == null ? "" : application.getKinMiddleName(),
@@ -827,20 +899,26 @@ public class AdmissionsService {
             personIdentityLinks.link(institutionId, application.getPersonId(),
                 application.getId(), student.getId(), null, null);
         }
-        if (financeService != null) {
-            financeService.billAdmissionAcceptance(student.getId());
-        }
         UUID actorUserId = actorId(actorEmail);
         if (actorUserId == null) throw new IllegalStateException("Authenticated matriculation actor could not be resolved");
-        StudentStatusHistory initialStatus = new StudentStatusHistory(student.getId(), null, StudentStatus.ACTIVE,
-            "Student matriculated from an accepted admission application", null, actorUserId);
+        StudentStatusHistory initialStatus = new StudentStatusHistory(student.getId(), null, StudentStatus.PENDING_REGISTRATION,
+            "Provisional student record created for central registration", null, actorUserId);
         initialStatus.assignInstitutionId(institutionId);
         studentStatusHistory.save(initialStatus);
         application.setStudentId(student.getId());
-        application.changeStage(AdmissionStage.ENROLLED);
-        application.record("Matriculated as " + studentNumber, "STAFF", actorId(actorEmail));
+        EnrolmentVerification verification = new EnrolmentVerification(student.getId());
+        verification.assignInstitutionId(institutionId);
+        verification.beginCentralRegistration(application.getId(), academicPeriod.getId(),
+            application.getApplicantProfileConfirmedAt() != null, !application.isOfferConditional(), false, false);
+        enrolmentVerifications.save(verification);
+        if (financeService.billSemesterRegistration(student.getId(), academicPeriod.getId()).isEmpty()) {
+            throw new IllegalStateException("No applicable fee schedule was found for this programme and entry academic period; configure the fees before starting central registration");
+        }
+        application.record("Central registration started; pending Registry verification as " + studentNumber,
+            "STAFF", actorId(actorEmail));
         applications.save(application);
-        auditService.record(actorId(actorEmail), "MATRICULATE", "ADMISSION_APPLICATION", id.toString(), studentNumber);
+        auditService.record(actorId(actorEmail), "START_CENTRAL_REGISTRATION", "ADMISSION_APPLICATION",
+            id.toString(), studentNumber);
         return toResponse(application);
     }
 
@@ -850,6 +928,7 @@ public class AdmissionsService {
         if (intakes.existsByInstitutionIdAndNameIgnoreCase(institutionId, request.name().trim())) throw new IllegalArgumentException("An intake with that name already exists");
         AdmissionIntake intake = new AdmissionIntake(request.name().trim(), request.opensOn(), request.closesOn(),
             request.active(), request.applicationFeeAmount() == null ? java.math.BigDecimal.ZERO : request.applicationFeeAmount());
+        intake.assignAcademicPeriod(requireAcademicPeriod(request.academicPeriodId(), institutionId).getId());
         intake.assignInstitutionId(institutionId);
         addIntakeCapacities(intake, request.programmeCapacities());
         intakes.save(intake);
@@ -867,6 +946,7 @@ public class AdmissionsService {
         }
         intake.update(normalizedName, request.opensOn(), request.closesOn(), request.active(),
             request.applicationFeeAmount() == null ? intake.getApplicationFeeAmount() : request.applicationFeeAmount());
+        intake.assignAcademicPeriod(requireAcademicPeriod(request.academicPeriodId(), institutionId).getId());
         addIntakeCapacities(intake, request.programmeCapacities());
         auditService.record(actorId(actorEmail), "UPDATE", "ADMISSION_INTAKE", id.toString(), intake.getName());
         return toResponse(intake);
@@ -1234,7 +1314,9 @@ public class AdmissionsService {
                 .map(event -> new AdmissionsDtos.HistoryResponse(event.getMessage(), AdmissionStage.valueOf(event.getStage()),
                     event.getActorType(), event.getActorUserId(), event.getOccurredAt())).toList(),
             application.hasDisability(), application.getDisabilityDetails(),
-            application.getApplicationFeeAmount(), application.getApplicationFeeCurrency()
+            application.getApplicationFeeAmount(), application.getApplicationFeeCurrency(),
+            application.getApplicantProfileConfirmedAt(), application.isOfferConditional(),
+            application.getOfferConditions()
         );
     }
 
@@ -1253,10 +1335,17 @@ public class AdmissionsService {
     private AdmissionsDtos.IntakeResponse toResponse(AdmissionIntake intake) {
         return new AdmissionsDtos.IntakeResponse(intake.getId(), intake.getName(), intake.getOpensOn(),
             intake.getClosesOn(), intake.isActive(), intake.getApplicationFeeAmount(),
+            intake.getAcademicPeriodId(),
             intake.getProgrammeCapacities().stream()
                 .map(capacity -> new AdmissionsDtos.IntakeCapacityResponse(capacity.getProgramme().getId(),
                     capacity.getProgramme().getCode(), capacity.getProgramme().getName(), capacity.getSeatCapacity(),
                         applications.countByIntakeAndProgramme(TenantContext.requireInstitutionId(), intake.getName(), capacity.getProgramme().getId())))
                 .toList());
+    }
+
+    private AcademicPeriod requireAcademicPeriod(UUID academicPeriodId, UUID institutionId) {
+        if (academicPeriods == null) throw new IllegalStateException("Academic-period service is unavailable");
+        return academicPeriods.findByIdAndInstitutionId(academicPeriodId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
     }
 }

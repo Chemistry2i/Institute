@@ -401,35 +401,13 @@ export function LifecycleClearancePage() {
     </>}
 
     {!loading && !error && tab === 'enrolment' && <>
+      <Card className="live-table-card">
+        <div className="table-card-head">
+          <div><h3>Central registration is managed separately</h3><p>Accepted applicants, identity and document review, conditional-offer checks, finance validation, and student activation are handled by Registry.</p></div>
+          <Link className="ui-button ui-button-primary" to="/central-registration"><ShieldCheck size={14} />Open central registration</Link>
+        </div>
+      </Card>
       <div className="reports-schedule-grid">
-        <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Enrolment verification checklist</h3><p>Verify all prerequisites before generating Proof of Enrolment.</p></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => {
-            e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            void admissionsApi.saveEnrolmentVerification({
-              studentId: String(form.get('studentId')),
-              offerAccepted: form.get('offerAccepted') === 'on',
-              identityVerified: form.get('identityVerified') === 'on',
-              documentsVerified: form.get('documentsVerified') === 'on',
-              studentNumberAssigned: form.get('studentNumberAssigned') === 'on',
-              enrolmentApproved: form.get('enrolmentApproved') === 'on',
-              initialFinanceCleared: form.get('initialFinanceCleared') === 'on',
-              notes: String(form.get('notes')).trim() || undefined,
-            }).then((v) => { toast.success(`Checklist status: ${v.status}`); refresh() })
-              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save checklist.'))
-          }}>
-            <StudentSearchSelect label="Student" name="studentId" required />
-            <label className="settings-inline-toggle"><input name="offerAccepted" type="checkbox" defaultChecked /> Offer accepted</label>
-            <label className="settings-inline-toggle"><input name="identityVerified" type="checkbox" defaultChecked /> Identity verified</label>
-            <label className="settings-inline-toggle"><input name="documentsVerified" type="checkbox" defaultChecked /> Documents verified</label>
-            <label className="settings-inline-toggle"><input name="studentNumberAssigned" type="checkbox" defaultChecked /> Student number assigned</label>
-            <label className="settings-inline-toggle"><input name="enrolmentApproved" type="checkbox" defaultChecked /> Enrolment approved</label>
-            <label className="settings-inline-toggle"><input name="initialFinanceCleared" type="checkbox" defaultChecked /> Initial finance cleared</label>
-            <label className="modal-form-wide">Notes<input name="notes" maxLength={500} /></label>
-            <div className="modal-form-wide"><Button type="submit">Save verification checklist</Button></div>
-          </form>
-        </Card>
         <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Generate Proof of Enrolment</h3><p>Requires a VERIFIED enrolment checklist.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
@@ -447,21 +425,14 @@ export function LifecycleClearancePage() {
 
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h3>Enrolment verification checklists ({verifications.length})</h3><p>Review student self-verification submissions and approve or reject enrolment.</p></div>
-          <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.bulkGenerateDocuments({ documentType: 'PROOF_OF_ENROLMENT' }).then((r) => { toast.success(`Bulk Proof of Enrolment: ${r.generatedCount} generated, ${r.skippedCount} skipped.`); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Bulk generation failed.'))}>Bulk issue Proof of Enrolment</Button>
+          <div><h3>Verified enrolment records ({verifications.filter((v) => v.status === 'VERIFIED').length})</h3><p>Central registration is finalized by the Registry workspace before Proof of Enrolment is issued.</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Checks</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead>
-          <tbody>{verifications.length ? verifications.map((v) => <tr key={v.id}>
-            <td><strong>{v.studentLabel}</strong></td>
-            <td>{[v.offerAccepted && 'Offer', v.identityVerified && 'ID', v.documentsVerified && 'Docs', v.studentNumberAssigned && 'No.', v.enrolmentApproved && 'Approved', v.initialFinanceCleared && 'Finance'].filter(Boolean).join(' · ') || 'Pending'}</td>
-            <td><Badge tone={v.status === 'VERIFIED' ? 'success' : v.status === 'REJECTED' ? 'danger' : 'warning'}>{v.status}</Badge></td>
-            <td>{v.notes || '—'}</td>
-            <td><div className="student-row-actions">
-              {v.status !== 'VERIFIED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveEnrolmentVerification(v.id).then(() => { toast.success('Enrolment verified.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not approve.'))}>Approve</Button>}
-              {v.status !== 'REJECTED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.rejectEnrolmentVerification(v.id, 'Rejected by Registry').then(() => { toast.success('Verification rejected.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not reject.'))}>Reject</Button>}
-            </div></td>
-          </tr>) : <TableEmptyRow colSpan={5} message="No enrolment verification checklists recorded yet." />}</tbody>
+          <thead><tr><th>Student</th><th>Application</th><th>Entry period</th><th>Verified at</th></tr></thead>
+          <tbody>{verifications.filter((v) => v.status === 'VERIFIED').length ? verifications.filter((v) => v.status === 'VERIFIED').map((v) => <tr key={v.id}>
+            <td><strong>{v.studentLabel}</strong></td><td>{v.applicationReference ?? 'Legacy enrolment'}</td>
+            <td>{v.academicPeriodId ?? '—'}</td><td>{v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—'}</td>
+          </tr>) : <TableEmptyRow colSpan={4} message="No verified enrolment records yet." />}</tbody>
         </table></div>
       </Card>
 

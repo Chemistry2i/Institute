@@ -90,6 +90,7 @@ public final class AdmissionsDtos {
     }
 
     public record ApplicationCreatedResponse(String reference, String applicantAccessToken) {}
+    public record ApplicantCentralRegistrationStatusResponse(String status, String followUpReason) {}
     public record ProgrammeOption(UUID id, String code, String name, String faculty, int durationYears) {}
     public record IntakeOption(UUID id, String name, LocalDate opensOn, LocalDate closesOn) {}
     public record ProgrammeChoiceResponse(UUID id, UUID programmeId, String code, String name, String faculty,
@@ -148,7 +149,8 @@ public final class AdmissionsDtos {
         boolean hasDisability,
         String disabilityDetails,
         java.math.BigDecimal applicationFeeAmount,
-        String applicationFeeCurrency
+        String applicationFeeCurrency,
+        Instant applicantProfileConfirmedAt
     ) {}
 
     public record ApplicantCheckoutResponse(String checkoutUrl, String paymentReference,
@@ -158,6 +160,25 @@ public final class AdmissionsDtos {
     public record ApplicantPaymentVerificationRequest(
         @NotBlank @Size(max = 80) String paymentReference,
         @NotBlank @Size(max = 30) String transactionId
+    ) {}
+
+    public record ApplicantRegistrationProfileRequest(
+        @NotBlank @Size(max = 80) String firstName,
+        @Size(max = 80) String middleName,
+        @NotBlank @Size(max = 80) String lastName,
+        @NotBlank @Size(max = 40) String phone,
+        @NotNull LocalDate dateOfBirth,
+        @NotBlank @Size(max = 30) String gender,
+        @NotBlank @Size(max = 80) String nationality,
+        @Size(max = 100) String district,
+        @NotBlank @Size(max = 180) String location,
+        @NotBlank @Size(max = 80) String kinFirstName,
+        @Size(max = 80) String kinMiddleName,
+        @NotBlank @Size(max = 80) String kinLastName,
+        @NotBlank @Size(max = 40) String kinRelationship,
+        @NotBlank @Size(max = 40) String kinPhone,
+        @Email @Size(max = 180) String kinEmail,
+        @jakarta.validation.constraints.AssertTrue boolean confirm
     ) {}
 
     public record ReviewRequest(@NotNull AdmissionStage stage, @Size(max = 500) String note) {}
@@ -176,10 +197,16 @@ public final class AdmissionsDtos {
     public record IntakeRequest(@NotBlank @Size(max = 80) String name, @NotNull LocalDate opensOn,
                                 @NotNull LocalDate closesOn, boolean active,
                                 @jakarta.validation.constraints.DecimalMin("0.00") java.math.BigDecimal applicationFeeAmount,
+                                @NotNull UUID academicPeriodId,
                                 @NotEmpty @Size(max = 100) List<@Valid IntakeCapacityRequest> programmeCapacities) {
         public IntakeRequest(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
                              List<IntakeCapacityRequest> programmeCapacities) {
-            this(name, opensOn, closesOn, active, null, programmeCapacities);
+            this(name, opensOn, closesOn, active, null, null, programmeCapacities);
+        }
+
+        public IntakeRequest(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
+                             BigDecimal applicationFeeAmount, List<IntakeCapacityRequest> programmeCapacities) {
+            this(name, opensOn, closesOn, active, applicationFeeAmount, null, programmeCapacities);
         }
     }
     public record IntakeStatusRequest(boolean active) {}
@@ -187,6 +214,7 @@ public final class AdmissionsDtos {
                                          int seatCapacity, long applications) {}
     public record IntakeResponse(UUID id, String name, LocalDate opensOn, LocalDate closesOn, boolean active,
                                  BigDecimal applicationFeeAmount,
+                                 UUID academicPeriodId,
                                  List<IntakeCapacityResponse> programmeCapacities) {}
     public record EligibilityCriteriaRequest(@NotBlank @Size(max = 80) String intake,
         @NotNull UUID programmeId, @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal minimumScore,

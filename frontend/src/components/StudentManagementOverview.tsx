@@ -7,6 +7,7 @@ import { studentManagementItems } from '../data'
 import { Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
+  { value: 'PENDING_REGISTRATION', label: 'Pending registration' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'ON_HOLD', label: 'On hold' },
   { value: 'GRADUATING', label: 'Graduating' },

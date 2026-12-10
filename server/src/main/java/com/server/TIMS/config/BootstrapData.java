@@ -71,6 +71,7 @@ public class BootstrapData {
             Map.entry("attendance:write", "Record and review institution-wide attendance"),
             Map.entry("registration:read", "Read course registrations"),
             Map.entry("registration:write", "Manage course registrations"),
+            Map.entry("registration:confirm", "Review and approve central and semester registrations"),
             Map.entry("examinations:write", "Manage examination assessment, marks, and results"),
             Map.entry("finance:read", "Read invoices, payments, and student accounts"),
             Map.entry("finance:self:read", "Read the authenticated student's own finance statement"),
@@ -117,6 +118,7 @@ public class BootstrapData {
             Map.entry("admissions:documents:verify", "Verify admissions documents"),
             Map.entry("admissions:offer", "Issue and manage admission offers"),
             Map.entry("admissions:matriculate", "Clear and matriculate accepted applicants"),
+            Map.entry("admissions:central-registration", "Review and approve central registration"),
             Map.entry("admissions:intake:manage", "Manage admissions intakes"),
             Map.entry("admissions:report", "Read admissions reports"),
             Map.entry("library:read", "Read library catalogue and circulation"),
@@ -284,10 +286,10 @@ public class BootstrapData {
         roles.save(lifecycleApprover);
 
         Role studentRegistrar = roles.findById("STUDENT_REGISTRAR")
-            .orElseGet(() -> roles.save(new Role("STUDENT_REGISTRAR", "Student records and lifecycle requests")));
+            .orElseGet(() -> roles.save(new Role("STUDENT_REGISTRAR", "Student records, central registration, and lifecycle requests")));
         studentRegistrar.getPermissions().addAll(permissions.findAllById(
             java.util.List.of("student:read", "student:write", "student:account:link",
-                "student:sponsor:manage", "academic:read")));
+                "student:sponsor:manage", "academic:read", "admissions:central-registration")));
         roles.save(studentRegistrar);
 
         Role studentDocumentVerifier = roles.findById("STUDENT_DOCUMENT_VERIFIER")

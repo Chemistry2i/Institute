@@ -11,6 +11,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "admission_intakes", uniqueConstraints = @UniqueConstraint(
@@ -27,6 +28,10 @@ public class AdmissionIntake extends InstitutionScopedEntity {
 
     @Column(nullable = false)
     private boolean active;
+
+    @Column(name = "academic_period_id", length = 36)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
+    private UUID academicPeriodId;
 
     @Column(name = "application_fee_amount", nullable = false, precision = 14, scale = 2)
     private java.math.BigDecimal applicationFeeAmount = java.math.BigDecimal.ZERO;
@@ -60,6 +65,7 @@ public class AdmissionIntake extends InstitutionScopedEntity {
     public LocalDate getOpensOn() { return opensOn; }
     public LocalDate getClosesOn() { return closesOn; }
     public boolean isActive() { return active; }
+    public UUID getAcademicPeriodId() { return academicPeriodId; }
     public java.math.BigDecimal getApplicationFeeAmount() { return applicationFeeAmount; }
     public List<AdmissionIntakeCapacity> getProgrammeCapacities() { return programmeCapacities; }
 
@@ -81,6 +87,10 @@ public class AdmissionIntake extends InstitutionScopedEntity {
         this.active = active;
         this.applicationFeeAmount = applicationFeeAmount;
         programmeCapacities.clear();
+    }
+
+    public void assignAcademicPeriod(UUID academicPeriodId) {
+        this.academicPeriodId = java.util.Objects.requireNonNull(academicPeriodId, "academicPeriodId");
     }
 
     public void changeStatus(boolean active) {

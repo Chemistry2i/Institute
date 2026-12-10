@@ -385,6 +385,7 @@ export type ApiIntake = {
   closesOn: string
   active: boolean
   applicationFeeAmount: number
+  academicPeriodId: string | null
   programmeCapacities: Array<{ programmeId: string; programmeCode: string; programmeName: string; seatCapacity: number; applications: number }>
 }
 export type ApiApplication = {
@@ -419,6 +420,10 @@ export type ApiApplication = {
   applicationFeeVerified: boolean
   applicationFeeAmount: number
   applicationFeeCurrency: string
+  duplicateFlagged: boolean
+  applicantProfileConfirmedAt: string | null
+  offerConditional: boolean
+  offerConditions: string | null
   studentId: string | null
   offeredProgrammeChoiceId: string | null
   offerExpiresOn: string | null
@@ -429,6 +434,10 @@ export type ApiApplication = {
   educationRecords?: ApiEducationRecord[]
   documents: Array<{ id: string; name: string; status: string; required: boolean; fileName: string | null; fileSize: number | null }>
   history: Array<{ message: string; stage: string; actorType: string; actorUserId: string | null; occurredAt: string }>
+}
+export type ApiApplicantCentralRegistrationStatus = {
+  status: string
+  followUpReason: string | null
 }
 export type ApiEducationRecord = {
   level: 'UCE' | 'UACE'
@@ -469,7 +478,7 @@ export type ApiCurrentUser = {
   institutionId: string | null
 }
 export type ApiAccountPreferences = { themeMode: 'light' | 'dark' | null }
-export type ApiStudentStatus = 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
+export type ApiStudentStatus = 'PENDING_REGISTRATION' | 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
 export type ApiStudentDocumentStatus = 'RECEIVED' | 'VERIFIED' | 'REJECTED'
 export type ApiStudentLifecycleType = 'DEFERMENT'|'LEAVE_OF_ABSENCE'|'PROGRAMME_TRANSFER'|'WITHDRAWAL'|'REINSTATEMENT'|'COMPLETION'|'GRADUATION'
 export type ApiStudent = {
@@ -2291,6 +2300,12 @@ export const admissionsApi = {
   applicantApplication(reference: string, token: string) {
     return request<ApiApplication>(`/admissions/portal/application?reference=${encodeURIComponent(reference)}`, {}, { applicantToken: token, omitStaffToken: true })
   },
+  applicantCentralRegistrationStatus(reference: string, token: string) {
+    return request<ApiApplicantCentralRegistrationStatus>(
+      `/admissions/portal/application/central-registration-status?reference=${encodeURIComponent(reference)}`,
+      {}, { applicantToken: token, omitStaffToken: true },
+    )
+  },
   startApplicantPayment(reference: string, token: string) {
     return request<{
       checkoutUrl: string | null
@@ -2326,6 +2341,17 @@ export const admissionsApi = {
     return request<ApiApplication>('/admissions/portal/offer-response', {
       method: 'POST',
       body: JSON.stringify({ reference, accepted }),
+    }, { applicantToken: token, omitStaffToken: true })
+  },
+  confirmApplicantRegistrationProfile(reference: string, token: string, payload: {
+    firstName: string; middleName?: string; lastName: string; phone: string
+    dateOfBirth: string; gender: string; nationality: string; district?: string; location: string
+    kinFirstName: string; kinMiddleName?: string; kinLastName: string; kinRelationship: string
+    kinPhone: string; kinEmail?: string; confirm: boolean
+  }) {
+    return request<ApiApplication>(`/admissions/portal/application/registration-profile?reference=${encodeURIComponent(reference)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }, { applicantToken: token, omitStaffToken: true })
   },
   searchApplications(query = '', page = 0, size = 50, filters: {
@@ -3972,10 +3998,13 @@ export const admissionsApi = {
     return request<ApiEnrolmentVerification[]>('/lifecycle/enrolment-verifications')
   },
   saveEnrolmentVerification(payload: {
-    studentId: string; offerAccepted: boolean; identityVerified: boolean; documentsVerified: boolean
-    studentNumberAssigned: boolean; enrolmentApproved: boolean; initialFinanceCleared: boolean; notes?: string
+    studentId: string; identityVerified: boolean; documentsVerified: boolean
+    offerConditionsSatisfied: boolean; notes?: string
   }) {
     return request<ApiEnrolmentVerification>('/lifecycle/enrolment-verifications', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  application(id: string) {
+    return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}`)
   },
   proofOfEnrolments() {
     return request<ApiProofOfEnrolment[]>('/lifecycle/proof-of-enrolment')
@@ -4496,6 +4525,12 @@ export type ApiEnrolmentVerification = {
   offerAccepted: boolean; identityVerified: boolean; documentsVerified: boolean
   studentNumberAssigned: boolean; enrolmentApproved: boolean; initialFinanceCleared: boolean
   status: string; verifiedAt: string | null; notes: string | null
+  admissionApplicationId: string | null; academicPeriodId: string | null
+  profileConfirmed: boolean; offerConditionsSatisfied: boolean
+  applicationReference: string | null; applicantName: string | null
+  programmeLabel: string | null; intakeLabel: string | null
+  offerConditional: boolean; offerConditions: string | null
+  documents: Array<{ id: string; name: string; status: string; required: boolean; fileName: string | null }>
 }
 export type ApiProofOfEnrolment = {
   id: string; studentId: string; studentLabel: string; enrolmentVerificationId: string

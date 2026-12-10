@@ -28,6 +28,9 @@ public class Student extends InstitutionScopedEntity {
     @Column(name = "last_name", nullable = false, length = 80)
     private String lastName;
 
+    @Column(name = "middle_name", length = 80)
+    private String middleName;
+
     @Column(nullable = false, length = 180)
     private String email;
 
@@ -62,6 +65,15 @@ public class Student extends InstitutionScopedEntity {
     @Column(length = 40)
     private String gender;
 
+    @Column(length = 80)
+    private String nationality;
+
+    @Column(length = 100)
+    private String district;
+
+    @Column(name = "study_mode", length = 30)
+    private String studyMode;
+
     @Column(name = "postal_address", length = 300)
     private String address;
 
@@ -92,6 +104,7 @@ public class Student extends InstitutionScopedEntity {
     public String getStudentNumber() { return studentNumber; }
     public String getFirstName() { return firstName; }
     public String getLastName() { return lastName; }
+    public String getMiddleName() { return middleName; }
     public String getEmail() { return email; }
     public UUID getProgrammeId() { return programmeId; }
     public UUID getCampusId() { return campusId; }
@@ -102,6 +115,9 @@ public class Student extends InstitutionScopedEntity {
     public String getPhone() { return phone; }
     public LocalDate getDateOfBirth() { return dateOfBirth; }
     public String getGender() { return gender; }
+    public String getNationality() { return nationality; }
+    public String getDistrict() { return district; }
+    public String getStudyMode() { return studyMode; }
     public String getAddress() { return address; }
     public String getNextOfKinName() { return nextOfKinName; }
     public String getNextOfKinRelationship() { return nextOfKinRelationship; }
@@ -145,6 +161,13 @@ public class Student extends InstitutionScopedEntity {
         this.nextOfKinRelationship = nextOfKinRelationship;
         this.nextOfKinPhone = nextOfKinPhone;
         this.nextOfKinEmail = nextOfKinEmail;
+    }
+
+    public void updateAdmissionProfile(String middleName, String nationality, String district, String studyMode) {
+        this.middleName = middleName;
+        this.nationality = nationality;
+        this.district = district;
+        this.studyMode = studyMode;
     }
 
     public void applyProfileChange(String fieldName, String value) {

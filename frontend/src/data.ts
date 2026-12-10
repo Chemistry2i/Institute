@@ -52,6 +52,7 @@ export type Permission =
   | 'documents:approve'
   | 'academics.view'
   | 'registration.view'
+  | 'registration.manage'
   | 'timetabling.view'
   | 'attendance.view'
   | 'examinations.view'
@@ -243,6 +244,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
   { label: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
   { label: 'Admissions', href: '/admissions', icon: ClipboardList, permission: 'admissions.view', badge: '24' },
+  { label: 'Central registration', href: '/central-registration', icon: ShieldCheck, permission: 'registration.view' },
   { label: 'Student management', href: '/students', icon: UsersRound, permission: 'students.view' },
   { label: 'Academic structure', href: '/academics', icon: BookOpen, permission: 'academics.view' },
   { label: 'Registration', href: '/registration', icon: GraduationCap, permission: 'registration.view', badge: '8' },
@@ -631,9 +633,9 @@ export const roles: RoleTemplate[] = [
   {
     name: 'Student Registrar',
     shortName: 'SR',
-    description: 'Manage student contact records and submit lifecycle requests.',
+    description: 'Manage student records, central registration, and lifecycle requests.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'students.view', 'students.manage', 'student:account:link', 'academics.view', 'reports.view'],
+    permissions: ['dashboard.view', 'students.view', 'students.manage', 'student:account:link', 'academics.view', 'registration.view', 'registration.manage', 'reports.view'],
   },
   {
     name: 'Student Lifecycle Approver',
@@ -870,6 +872,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/admissions/document-verification': { eyebrow: 'Admissions office', title: 'Document verification', description: 'Monitor required documents, missing files, and verification completion.' },
   '/admissions/offers-decisions': { eyebrow: 'Admissions office', title: 'Offers & decisions', description: 'Manage offers, acceptances, waitlists, and programme allocation decisions.' },
   '/admissions/matriculation': { eyebrow: 'Enrollment services', title: 'Enrollment & matriculation', description: 'Move accepted applicants through confirmation, document clearance, student ID creation, and first registration.' },
+  '/central-registration': { eyebrow: 'Registry services', title: 'Central registration', description: 'Verify accepted applicants, resolve offer conditions, confirm fees, and activate official student records.' },
   '/admissions/intake-planning': { eyebrow: 'Admissions office', title: 'Intake planning', description: 'Plan capacity, intakes, and applicant volume for each programme and campus.' },
   '/admissions/reports': { eyebrow: 'Admissions office', title: 'Reports & trends', description: 'Measure conversion rates and track admissions performance over time.' },
   '/students': { eyebrow: 'Student management', title: 'Student overview', description: 'Monitor student records, status distribution, and pending lifecycle work.' },
