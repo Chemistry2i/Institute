@@ -152,7 +152,7 @@ public class BootstrapData {
         Role examinationOfficer = roles.findById("EXAMINATION_OFFICER")
             .orElseGet(() -> roles.save(new Role("EXAMINATION_OFFICER", "Examination assessment, marking, and publication")));
         examinationOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
-            "examinations:read", "examinations:write", "examinations:permits", "student:read")));
+            "academic:read", "examinations:read", "examinations:write", "examinations:permits", "student:read")));
         roles.save(examinationOfficer);
 
         Role lecturer = roles.findById("LECTURER")

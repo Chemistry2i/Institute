@@ -19,7 +19,6 @@ import {
   pageMeta,
   registrationItems,
   sponsorSelfServiceItems,
-  staffItems,
   studentSelfServiceItems,
   studentManagementItems,
   timetablingItems,
@@ -65,7 +64,9 @@ const groupedNavigationPaths = new Set([
 function isNavigationGroupActive(groupPath: string, pathname: string) {
   return pathname.startsWith(groupPath)
     || check4Items.some((item) => item.parentPath === groupPath && pathname.startsWith(item.href))
-    || (groupPath === '/staff' && staffItems.some((item) => pathname === item.href))
+    || genericOperationalGroups.some((group) => group.basePath === groupPath && group.items.some((item) => item.href === pathname))
+    || (groupPath === '/finance' && pathname === '/enterprise/finance')
+    || (groupPath === '/examinations' && pathname === '/enterprise/exam-scripts')
 }
 
 export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {

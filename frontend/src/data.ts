@@ -353,7 +353,8 @@ export const examinationItems = [
   { label: 'Marks entry', href: '/examinations/marks-entry', icon: FileText, description: 'Monitor marks submission and resolve missing result records.' },
   { label: 'Moderation & approvals', href: '/examinations/moderation', icon: ShieldCheck, description: 'Review moderated results and approval readiness.' },
   { label: 'Results publication', href: '/examinations/publication', icon: CalendarDays, description: 'Control approved result release and publication status.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+  { label: 'Anonymous scripts', href: '/enterprise/exam-scripts', icon: FileCheck2, description: 'Issue anonymous examination scripts and record marks.', permission: 'examinations.view' },
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const check4Items = [
   { label: 'Timetable optimization', href: '/check4/timetable', parentPath: '/timetabling', icon: CalendarDays, description: 'Build teaching schedules while checking room and lecturer conflicts.', permission: 'administration.manage' },
@@ -369,6 +370,7 @@ export const financeItems: Array<{ label: string; href: string; icon: LucideIcon
   { label: 'Fees & billing', href: '/finance/billing', icon: CreditCard, description: 'Review fee schedules, invoices, and billing batches.' },
   { label: 'Payments & reconciliation', href: '/finance/reconciliation', icon: ArrowRightLeft, description: 'Match received payments and resolve unmatched transactions.' },
   { label: 'Student accounts', href: '/finance/accounts', icon: UsersRound, description: 'Review balances, statements, and account holds.' },
+  { label: 'Accounting reference data', href: '/enterprise/finance', icon: Landmark, description: 'Maintain general-ledger accounts and foreign-exchange rates.', permission: 'finance.view' },
   { label: 'Payroll', href: '/staff/payroll', icon: CreditCard, description: 'Manage payroll runs, payslip items, and settlement status.', permission: 'staff.view' },
   { label: 'Budgets', href: '/finance/budgets', icon: ChartNoAxesCombined, description: 'Plan and review institutional budget allocations.' },
   { label: 'Refunds & adjustments', href: '/finance/refunds', icon: FileText, description: 'Process adjustment requests and controlled refund approvals.' },
@@ -459,6 +461,7 @@ export const graduationItems = [
   { label: 'Candidate eligibility', href: '/graduation/eligibility', icon: GraduationCap, description: 'Verify academic completion and identify graduation candidates.' },
   { label: 'Clearance', href: '/graduation/clearances', icon: ShieldCheck, description: 'Track academic, finance, and library clearance requirements.' },
   { label: 'Ceremony planning', href: '/graduation/ceremony', icon: CalendarDays, description: 'Coordinate ceremony schedules, awards, and candidate logistics.' },
+  { label: 'Convocation operations', href: '/enterprise/convocations', icon: CalendarDays, description: 'Manage attendee tickets, gown circulation, and ceremony-day check-in.', permission: 'graduation.view' },
   { label: 'Alumni records', href: '/graduation/alumni', icon: UsersRound, description: 'Maintain graduate profiles and alumni engagement records.' },
   ...check4Items.filter((item) => item.parentPath === '/graduation'),
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
@@ -696,7 +699,7 @@ roles.push(
   { name: 'Faculty Registrar', shortName: 'FR', description: 'Faculty-level records, applications, registrations, and reports.', color: '#8B5CF6', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'registration.view', 'examinations.view', 'reports.view'] },
   { name: 'Admissions Officer', shortName: 'AO', description: 'Application review, missing documents, decisions, and offers.', color: '#0E7490', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'reports.view'] },
   { name: 'Programme Coordinator', shortName: 'PC', description: 'Programme curriculum, course delivery, and student progression.', color: '#0891B2', permissions: ['dashboard.view', 'students.view', 'academics.view', 'registration.view', 'timetabling.view', 'examinations.view', 'reports.view'] },
-  { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'examinations.view', 'examinations.manage', 'reports.view'] },
+  { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view', 'examinations.manage', 'reports.view'] },
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
   { name: 'Scholarship Officer', shortName: 'SO', description: 'Scholarship applications, awards, sponsor balances, and allocations.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve', 'reports.view'] },
   { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'staff.manage', 'reports.view', 'users.manage'] },
