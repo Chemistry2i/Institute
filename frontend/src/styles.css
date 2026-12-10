@@ -930,6 +930,13 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-verified { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--success) 20%, var(--border)); border-radius: 999px; background: color-mix(in srgb, var(--success) 8%, var(--surface)); color: var(--success); font-size: 8px; font-weight: 600; }
 .applicant-account-applications h3, .applicant-account-claim h3 { margin: 0; font-size: 13px; }
 .applicant-account-applications { display: grid; gap: 8px; margin: 20px 0; }
+.applicant-account-application-skeleton-list { display: grid; gap: 8px; }
+.applicant-account-application-skeleton { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; }
+.applicant-account-application-skeleton-copy { display: grid; flex: 1; gap: 7px; }
+.applicant-account-skeleton-reference { width: 25%; height: 12px; }
+.applicant-account-skeleton-line { width: 64%; height: 9px; }
+.applicant-account-skeleton-line-short { width: 44%; }
+.applicant-account-skeleton-badge { width: 86px; height: 22px; border-radius: 999px; }
 .applicant-account-application { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
 .applicant-account-application > span:first-child { display: grid; gap: 4px; }
 .applicant-account-application small { color: var(--muted); font-size: 9px; }
@@ -1066,7 +1073,7 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) { .online-payment-status { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 640px) { .applicant-account-form, .applicant-account-claim { grid-template-columns: 1fr; }.applicant-account-wide, .applicant-account-claim > div { grid-column: 1; }.applicant-account-application { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 900px) { .applicant-portal-layout { grid-template-columns: 1fr; }.applicant-portal-sidebar { position: static; min-height: 0; }.applicant-portal-sidebar-account { margin-left: auto; }.applicant-portal-sidebar-nav { display: flex; flex-wrap: wrap; }.applicant-portal-sidebar-footer { margin-top: 10px; padding-top: 10px; }.applicant-portal-sidebar-footer button { width: auto; } }
-@media (max-width: 640px) { .applicant-portal-sidebar-account { max-width: 52%; }.applicant-portal-sidebar-nav button { flex: 1 1 145px; }.applicant-account-welcome { align-items: flex-start; flex-direction: column; }.applicant-account-verified { margin-left: 54px; }.applicant-account-welcome-copy { align-items: flex-start; }.applicant-portal-sidebar-footer button { width: 100%; } }
+@media (max-width: 640px) { .applicant-portal-sidebar-account { max-width: 52%; }.applicant-portal-sidebar-nav button { flex: 1 1 145px; }.applicant-account-welcome { align-items: flex-start; flex-direction: column; }.applicant-account-verified { margin-left: 54px; }.applicant-account-welcome-copy { align-items: flex-start; }.applicant-account-application-skeleton { align-items: flex-start; flex-direction: column; }.applicant-account-application-skeleton-copy { width: 100%; }.applicant-portal-sidebar-footer button { width: 100%; } }
 @media (max-width: 640px) { .application-choice-row, .application-education-record { grid-column: 1 / -1; }.application-education-record { grid-template-columns: 1fr; }.application-education-record .application-result-row { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 28px; }.application-education-record .application-result-row label:first-child { grid-column: auto; }.application-education-record .application-result-row label:nth-child(2) { grid-column: auto; } }
 @media (max-width: 640px) { .application-pipeline-filters { width: 100%; flex-wrap: wrap; }.application-pipeline-filters > label { min-width: 100%; }.application-pipeline-filters > .ui-button { margin-left: auto; }.admissions-workflow-toolbar .toolbar-actions { width: 100%; }.application-pipeline-row-stage { max-width: 145px; }.application-details-hero { align-items: flex-start; flex-wrap: wrap; }.application-details-doc-summary { margin-left: 57px; justify-items: start; }.application-details-doc-summary span { max-width: none; text-align: left; }.application-details-grid { grid-template-columns: 1fr; gap: 9px; } }
 .student-empty-cell { height: 90px; color: var(--muted) !important; text-align: center; }

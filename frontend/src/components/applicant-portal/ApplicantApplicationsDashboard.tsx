@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, Search, ShieldCheck } from 'lucide-react'
 import type { ApiApplication } from '../../admissions-api'
-import { Badge, Button, EmptyNotice } from '../ui'
+import { Badge, Button, Card, EmptyNotice, Skeleton } from '../ui'
 
 const formatApplicationFee = (amount: number, currency: string) =>
   `${currency} ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 2 }).format(amount)}`
@@ -48,7 +48,16 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
       <Button type="button" variant="outline" onClick={onLegacyTracking}><Search size={14} />Track an older application</Button>
     </div>
     <section className="applicant-account-applications"><h3>Your applications</h3>
-      {loading ? <p role="status">Loading your applications…</p> : applications.length === 0
+      {loading ? <div className="applicant-account-application-skeleton-list" role="status" aria-label="Loading your applications" aria-busy="true">
+        {Array.from({ length: 2 }, (_, index) => <Card className="applicant-account-application-skeleton" key={index} aria-hidden="true">
+          <div className="applicant-account-application-skeleton-copy">
+            <Skeleton className="applicant-account-skeleton-reference" />
+            <Skeleton className="applicant-account-skeleton-line" />
+            <Skeleton className="applicant-account-skeleton-line applicant-account-skeleton-line-short" />
+          </div>
+          <Skeleton className="applicant-account-skeleton-badge" />
+        </Card>)}
+      </div> : applications.length === 0
         ? <EmptyNotice>No applications are linked to this account yet.</EmptyNotice>
         : applications.map((application) => (
           <button type="button" className="applicant-account-application" key={application.id} onClick={() => onOpen(application.reference)}>
