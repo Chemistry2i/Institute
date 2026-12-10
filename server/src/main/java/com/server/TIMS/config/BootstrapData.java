@@ -71,6 +71,7 @@ public class BootstrapData {
             Map.entry("attendance:write", "Record and review institution-wide attendance"),
             Map.entry("registration:read", "Read course registrations"),
             Map.entry("registration:write", "Manage course registrations"),
+            Map.entry("examinations:write", "Manage examination assessment, marks, and results"),
             Map.entry("finance:read", "Read invoices, payments, and student accounts"),
             Map.entry("finance:self:read", "Read the authenticated student's own finance statement"),
             Map.entry("finance:write", "Manage billing, payment allocation, refunds, and reconciliation"),
@@ -110,6 +111,7 @@ public class BootstrapData {
             Map.entry("operations:read", "Read operational module records"),
             Map.entry("operations:write", "Manage operational module records"),
             Map.entry("reports:read", "Read institutional reports"),
+            Map.entry("reports:write", "Create and manage regulatory export records"),
             Map.entry("admissions:read", "Read admissions applications"),
             Map.entry("admissions:review", "Review and screen admissions applications"),
             Map.entry("admissions:documents:verify", "Verify admissions documents"),
@@ -146,6 +148,12 @@ public class BootstrapData {
             "learning:read", "learning:write", "learning:grade", "learning:manage",
             "graduation:read", "graduation:manage")));
         roles.save(academicRegistrar);
+
+        Role examinationOfficer = roles.findById("EXAMINATION_OFFICER")
+            .orElseGet(() -> roles.save(new Role("EXAMINATION_OFFICER", "Examination assessment, marking, and publication")));
+        examinationOfficer.getPermissions().addAll(permissions.findAllById(java.util.List.of(
+            "examinations:read", "examinations:write", "examinations:permits", "student:read")));
+        roles.save(examinationOfficer);
 
         Role lecturer = roles.findById("LECTURER")
             .orElseGet(() -> roles.save(new Role("LECTURER", "Assigned teaching and course sessions")));

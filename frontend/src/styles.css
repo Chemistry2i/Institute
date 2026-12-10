@@ -289,6 +289,9 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .enterprise-operations { display: grid; gap: 16px; }
 .enterprise-inline-form { display: flex; min-width: 190px; align-items: center; gap: 7px; }
 .enterprise-inline-form input { width: 90px; min-height: 34px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; }
+.enterprise-applicant-review { display: grid; min-width: 250px; gap: 8px; }
+.enterprise-applicant-review label { display: grid; gap: 4px; color: var(--muted); font-size: 9px; }
+.enterprise-applicant-review input, .enterprise-applicant-review select, .enterprise-applicant-review textarea { width: 100%; min-height: 32px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 10px; }
 .live-field, .document-body-label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
 .library-policy-note { margin: 4px 0 14px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .live-field input, .live-field select, .library-inline-form input, .library-checkout-form input, .document-form textarea, .document-select-label select, .document-issue-card input, .document-issue-card select { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; outline: none; background: var(--surface); color: var(--ink); font: inherit; font-size: 10px; }

@@ -19,6 +19,7 @@ import {
   pageMeta,
   registrationItems,
   sponsorSelfServiceItems,
+  staffItems,
   studentSelfServiceItems,
   studentManagementItems,
   timetablingItems,
@@ -50,6 +51,7 @@ const groupedNavigationPaths = new Set([
   '/admissions',
   '/academics',
   '/students',
+  '/staff',
   '/notifications',
   '/registration',
   '/examinations',
@@ -63,6 +65,7 @@ const groupedNavigationPaths = new Set([
 function isNavigationGroupActive(groupPath: string, pathname: string) {
   return pathname.startsWith(groupPath)
     || check4Items.some((item) => item.parentPath === groupPath && pathname.startsWith(item.href))
+    || (groupPath === '/staff' && staffItems.some((item) => pathname === item.href))
 }
 
 export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {

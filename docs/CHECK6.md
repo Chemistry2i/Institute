@@ -23,19 +23,29 @@ The actionable CHECK6 gaps have now been wired to the existing backend contracts
   all supported pack types, period/programme/currency/intake/date filters, CSV
   download, and export history. Successful generated exports are persisted by the
   backend download endpoint; manually imported export metadata can also be recorded.
+- Extended panel recruitment is available at `/enterprise/recruitment`, including
+  enterprise job postings, applicant tracking, interview and panel scoring, panel
+  notes, hiring decisions, and conversion of a hired applicant into a staff account.
 - These workspaces are routed and linked from the Enterprise operations navigation.
-  Their pages and actions are gated by frontend role permissions and the backend
-  continues to enforce its own endpoint authorities.
+  Recruitment is also linked from Staff & HR for staff managers who do not have
+  access to Reports. Pages and actions are gated by frontend role permissions and
+  the backend continues to enforce its own endpoint authorities. Backend authorities
+  and bootstrap role grants were aligned for alumni creation, examination scripts,
+  and regulatory export records.
 
-For overlapping domains, the already-integrated feature APIs remain canonical:
-`/staff-hiring` for recruiting and hire lifecycle, `/learning` for LMS assignments
-and submissions, and `/graduation` for alumni management and engagement. The
-parallel Enterprise endpoints for these same concepts are not wired into a second
-competing UI or data lifecycle.
+For overlapping domains, the established APIs remain canonical for their main
+workflows: `/staff-hiring` for vacancies, candidate applications, offers, and
+acceptance; `/learning` for course-aligned assignments, submissions, and grading;
+and `/graduation` for alumni profiles and engagement. The additional Enterprise
+recruitment workspace is limited to the distinct panel-scoring and direct
+hire-to-staff conversion contract; it does not replace the staff-hiring lifecycle.
+The reduced Enterprise LMS and alumni APIs remain unused because the canonical
+workspaces provide complete, richer workflows, and duplicating their records would
+create competing sources of truth.
 
 The local-storage student and generic-module preview implementations remain
 unmounted legacy code; they were not replaced or represented as live workflows.
-No backend behavior was changed. Builds and tests were intentionally not run.
+Builds and tests were intentionally not run.
 
 The comparison deliberately distinguishes:
 
@@ -69,10 +79,10 @@ not define wrappers for these paths.
 | Backend capability | Frontend comparison | Finding / follow-up |
 |---|---|---|
 | General-ledger accounts and FX rates (`/enterprise/gl-accounts`, `/enterprise/fx-rates`) | Finance screens and APIs exist under the finance feature area. | The Enterprise contracts are unwired. Confirm whether the established finance API already owns these workflows; integrate one canonical contract or retire the duplicate. |
-| Job postings, applicants, applicant status, and hire-to-staff conversion (`/enterprise/jobs`) | The public Careers screen uses `/staff-hiring` APIs; the staff hiring workspace also uses its dedicated feature. | Hiring exists through a different API. Compare lifecycle and conversion behavior before treating Enterprise hiring as a missing user feature. |
-| LMS assignments, submissions, and grading (`/enterprise/lms`) | Learning screens use the dedicated `/learning` API family. | No direct Enterprise integration. Reconcile which API is authoritative and whether any submission/grading workflow is unique to Enterprise. |
+| Job postings, applicants, applicant status, and hire-to-staff conversion (`/enterprise/jobs`) | The public Careers screen and staff hiring workspace use `/staff-hiring`; `/enterprise/recruitment` now surfaces Enterprise panel evaluation and direct hire conversion. | **Implemented where distinct.** The richer offer/acceptance lifecycle remains on `/staff-hiring`; Enterprise recruitment covers panel scores, panel members/notes, and direct conversion without replacing that lifecycle. |
+| LMS assignments, submissions, and grading (`/enterprise/lms`) | Learning screens use the dedicated `/learning` API family. | **Covered by canonical workflow.** The `/learning` workspace supports course-aligned assignments, retrieves submissions, and grades them. The reduced Enterprise API lacks a submission-list endpoint, so it cannot independently provide a complete staff grading workflow. |
 | Convocations, attendees, gown issue/return, and ceremony-day check-in (`/enterprise/convocations`) | Graduation screens use `/graduation`; they already support ceremony planning and candidate ceremony/seat assignment. | Ceremony planning overlaps, but no direct Enterprise calls were found for attendee records, gown status, or ticket check-in. Confirm whether these are required additions or duplicate domain models. |
-| Alumni records (`/enterprise/alumni`) | The graduation module has alumni records and engagement features using its own API. | Likely overlapping domain capability; compare the Enterprise alumni model and data ownership before building another screen. |
+| Alumni records (`/enterprise/alumni`) | The graduation module has alumni records and engagement features using its own API. | **Covered by canonical workflow.** `/graduation/alumni` provides profile management and engagement; keep this as the single alumni source of truth rather than duplicating Enterprise alumni records. |
 | Exam-script issue and marking (`/enterprise/exam-scripts`) | The examination screen supports assessment components, marks, results, and transcripts through the examination APIs. | No direct script-management integration was found. Determine whether script custody/anonymous marking is a distinct workflow that needs a screen and client methods. |
 | Regulatory export records and downloadable export packs (`/enterprise/regulatory-exports`) | The reports module supports filtered reports and file exports through the reports APIs. | General reporting is present, but no dedicated regulatory-pack selection, registry, or download integration was found. Confirm the regulatory formats and audit requirements. |
 
@@ -112,20 +122,23 @@ frontend coverage or as a current user-facing persistence gap.
 ## Follow-up status
 
 1. **Canonical API ownership — resolved.** Staff hiring, LMS, and alumni continue to
-   use their existing dedicated APIs and routed workspaces. Enterprise-specific
-   workflows use the `/enterprise` endpoints where there was no equivalent live UI.
+   use their existing dedicated APIs and routed workspaces. The distinct Enterprise
+   panel scoring and direct hire conversion operations are available in the Enterprise
+   recruitment workspace.
 2. **Distinct workflow implementation — completed in source.** Accounting
    references, convocation operations, anonymous script management, and regulatory
    export generation/history now have route-accessible UI, typed API methods,
    loading/error states, and role gating.
-3. **Duplicate data ownership — resolved for the frontend.** No second Enterprise UI
-   was created for hiring, assignments/submissions, or alumni profiles.
+3. **Duplicate data ownership — resolved for the frontend.** The Enterprise
+   recruitment page is scoped to panel evaluation and direct conversion. The full
+   staff hiring, LMS submission/grade, and alumni engagement lifecycles continue to
+   use their canonical feature APIs and records.
 4. **Legacy previews — classified.** The local-storage implementations remain
    unreachable from application routes and are identified as legacy previews here;
    they were not deleted because shared UI helpers and active pages live alongside
    them.
 5. **Runtime validation — deferred by request.** Builds, tests, and application runs
-   remain for the later validation phase. The code changes have only had static
+   remain for the later validation phase. Current changes have only had static
    source and whitespace review.
 
 ## Audit limitations

@@ -155,7 +155,7 @@ public class EnterpriseController {
 
     @PostMapping("/alumni")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('graduation:write')")
+    @PreAuthorize("hasAnyAuthority('graduation:manage', 'graduation:alumni:manage')")
     public EnterpriseDtos.AlumniResponse createAlumni(@Valid @RequestBody EnterpriseDtos.AlumniRequest request) {
         return service.createAlumni(request);
     }
@@ -172,7 +172,7 @@ public class EnterpriseController {
     }
 
     @PatchMapping("/exam-scripts/{id}/mark")
-    @PreAuthorize("hasAuthority('examinations:marks:write')")
+    @PreAuthorize("hasAuthority('examinations:write')")
     public EnterpriseDtos.ExamScriptResponse markExamScript(@PathVariable UUID id,
                                                             @Valid @RequestBody EnterpriseDtos.ExamScriptMarkRequest request) {
         return service.markExamScript(id, request);

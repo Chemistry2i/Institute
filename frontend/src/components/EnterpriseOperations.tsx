@@ -15,6 +15,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { enterpriseItems } from '../data'
+import { EnterpriseRecruitment } from './EnterpriseRecruitment'
 import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, TableEmptyRow } from './ui'
 
@@ -53,13 +54,14 @@ export function EnterpriseOperations({ path }: { path: string }) {
   const [selectedStudent, setSelectedStudent] = useState<StudentSearchOption | null>(null)
 
   const section = path === '/enterprise/finance' ? 'finance'
+    : path === '/enterprise/recruitment' ? 'recruitment'
     : path === '/enterprise/convocations' ? 'convocations'
       : path === '/enterprise/exam-scripts' ? 'scripts'
         : path === '/enterprise/regulatory-exports' ? 'exports' : 'overview'
   const canWriteFinance = can('finance.manage') || can('administration.manage')
   const canManageConvocation = can('graduation.manage') || can('administration.manage')
   const canManageScripts = can('examinations.manage') || can('administration.manage')
-  const canMarkScripts = can('examinations.marks.write') || can('administration.manage')
+  const canMarkScripts = can('examinations.manage') || can('administration.manage')
   const canManageExportRecords = can('reports.manage') || can('administration.manage')
 
   useEffect(() => {
@@ -146,6 +148,7 @@ export function EnterpriseOperations({ path }: { path: string }) {
     </nav>
 
     {section === 'overview' ? <Overview /> :
+      section === 'recruitment' ? <EnterpriseRecruitment /> :
       section === 'finance' ? !can('finance.view')
         ? <PermissionMessage /> : loading
           ? <Card><ContentSkeleton label="Loading accounting reference data" /></Card>

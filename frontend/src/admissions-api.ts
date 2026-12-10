@@ -285,6 +285,18 @@ export type ApiStaffRoleHistory = {
   id:string; previousRoles:string[]; newRoles:string[]; reason:string; actorUserId:string; changedAt:string
 }
 export type ApiStaffAccessRole = { name:string; displayName:string }
+export type ApiEnterpriseJobPosting = {
+  id:string;code:string;title:string;department:string;employmentType:string
+  closesOn:string;status:string;createdAt:string
+}
+export type ApiEnterpriseJobApplicant = {
+  id:string;jobPostingId:string;fullName:string;email:string;phone:string|null;qualification:string
+  interviewScore:number|null;panelScore:number|null;panelNotes:string|null;panelMembersJson:string|null
+  shortlistingNotes:string|null;status:string;createdAt:string;convertedStaffAccountId:string|null;convertedAt:string|null
+}
+export type ApiEnterpriseHireConversion = {
+  applicant:ApiEnterpriseJobApplicant;staffAccountId:string;alreadyConverted:boolean
+}
 export type ApiStaffLeadershipPosition = 'DEAN_OF_FACULTY'|'HEAD_OF_DEPARTMENT'|'DEAN_OF_STUDENTS'
 export type ApiStaffLeadershipAppointment = {
   id:string; position:ApiStaffLeadershipPosition
@@ -1873,6 +1885,35 @@ export const admissionsApi = {
   },
   staffAvailableRoles() {
     return request<ApiStaffAccessRole[]>('/staff/available-roles')
+  },
+  enterpriseJobPostings() {
+    return request<ApiEnterpriseJobPosting[]>('/enterprise/jobs')
+  },
+  createEnterpriseJobPosting(payload:{
+    code:string;title:string;department:string;employmentType:string;closesOn:string
+  }) {
+    return request<ApiEnterpriseJobPosting>('/enterprise/jobs',{method:'POST',body:JSON.stringify(payload)})
+  },
+  enterpriseJobApplicants(postingId:string) {
+    return request<ApiEnterpriseJobApplicant[]>(`/enterprise/jobs/${encodeURIComponent(postingId)}/applicants`)
+  },
+  createEnterpriseJobApplicant(payload:{
+    jobPostingId:string;fullName:string;email:string;phone?:string;qualification:string
+  }) {
+    return request<ApiEnterpriseJobApplicant>('/enterprise/jobs/applicants',{method:'POST',body:JSON.stringify(payload)})
+  },
+  updateEnterpriseJobApplicant(id:string,payload:{
+    status:'APPLIED'|'SHORTLISTED'|'INTERVIEW'|'OFFERED'|'HIRED'|'REJECTED'|'WITHDRAWN'
+    interviewScore?:number;panelScore?:number;panelNotes?:string;panelMembersJson?:string;shortlistingNotes?:string
+  }) {
+    return request<ApiEnterpriseJobApplicant>(`/enterprise/jobs/applicants/${encodeURIComponent(id)}`,
+      {method:'PATCH',body:JSON.stringify(payload)})
+  },
+  convertEnterpriseJobApplicantToStaff(id:string,payload:{
+    employeeNumber:string;startDate:string;roleNames:string[];primaryAcademicUnitId?:string
+  }) {
+    return request<ApiEnterpriseHireConversion>(`/enterprise/jobs/applicants/${encodeURIComponent(id)}/convert-to-staff`,
+      {method:'POST',body:JSON.stringify(payload)})
   },
   staffHiringVacancies() {
     return request<ApiStaffHiringVacancy[]>('/staff-hiring/vacancies')
