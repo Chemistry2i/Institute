@@ -6,6 +6,7 @@ import {
   ChartNoAxesCombined,
   ClipboardList,
   CreditCard,
+  FileCheck2,
   GraduationCap,
   HeartHandshake,
   Inbox,
@@ -54,11 +55,14 @@ export type Permission =
   | 'timetabling.view'
   | 'attendance.view'
   | 'examinations.view'
+  | 'examinations.manage'
+  | 'examinations.marks.write'
   | 'teaching:lecturer:self:read'
   | 'teaching:lecturer:self:write'
   | 'teaching:tutor:self:read'
   | 'teaching:tutor:self:write'
   | 'finance.view'
+  | 'finance.manage'
   | 'finance.approve'
   | 'scholarships.view'
   | 'scholarships.manage'
@@ -108,6 +112,7 @@ export type Permission =
   | 'administration.read'
   | 'audit.read'
   | 'reports.view'
+  | 'reports.manage'
   | 'users.manage'
   | 'settings.manage'
   | 'operations:read'
@@ -261,7 +266,16 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Student workflows', href: '/academic/student-workflows', icon: ClipboardList, permission: 'registration.view' },
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
+  { label: 'Enterprise operations', href: '/enterprise', icon: Landmark, permission: 'reports.view' },
 ]
+
+export const enterpriseItems = [
+  { label: 'Overview', href: '/enterprise', icon: LayoutDashboard, description: 'Open backend-backed enterprise workflows.' },
+  { label: 'Accounting reference data', href: '/enterprise/finance', icon: Landmark, description: 'Maintain general-ledger accounts and foreign-exchange rates.', permission: 'finance.view' },
+  { label: 'Convocation operations', href: '/enterprise/convocations', icon: GraduationCap, description: 'Manage attendee allocations, gown circulation, and ceremony check-in.', permission: 'graduation.view' },
+  { label: 'Examination scripts', href: '/enterprise/exam-scripts', icon: FileCheck2, description: 'Issue anonymous scripts and record marks.', permission: 'examinations.view' },
+  { label: 'Regulatory exports', href: '/enterprise/regulatory-exports', icon: ChartNoAxesCombined, description: 'Generate regulator data packs and review export history.', permission: 'reports.view' },
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const studentSelfServiceItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
@@ -526,6 +540,7 @@ export const roles: RoleTemplate[] = [
     permissions: [...navigationItems, ...adminNavigationItems].map((item) => item.permission)
       .concat('finance.approve', 'scholarships.manage', 'scholarships.approve', 'learning.manage', 'learning.grade',
         'students.manage', 'student:account:link', 'students.lifecycle.approve', 'students.documents.verify', 'staff.manage',
+        'finance.manage', 'examinations.manage', 'examinations.marks.write', 'reports.manage',
         'documents:read', 'documents:write', 'documents:approve',
         'communications.read', 'communications.write', 'communications.approve', 'administration.read', 'accommodation.write', 'accommodation.manage',
         'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets',
@@ -635,14 +650,14 @@ export const roles: RoleTemplate[] = [
     shortName: 'FO',
     description: 'Fee structures, student accounts, reconciliations, and finance reporting.',
     color: '#15803D',
-    permissions: ['dashboard.view', 'students.view', 'finance.view', 'reports.view'],
+    permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.manage', 'reports.view'],
   },
   {
     name: 'Finance Controller',
     shortName: 'FC',
     description: 'Independent oversight and approval of financial adjustments, refunds, and reversals.',
     color: '#166534',
-    permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.approve', 'reports.view'],
+    permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.manage', 'finance.approve', 'reports.view'],
   },
   {
     name: 'Learning Coordinator',
@@ -680,7 +695,7 @@ roles.push(
   { name: 'Faculty Registrar', shortName: 'FR', description: 'Faculty-level records, applications, registrations, and reports.', color: '#8B5CF6', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'registration.view', 'examinations.view', 'reports.view'] },
   { name: 'Admissions Officer', shortName: 'AO', description: 'Application review, missing documents, decisions, and offers.', color: '#0E7490', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'reports.view'] },
   { name: 'Programme Coordinator', shortName: 'PC', description: 'Programme curriculum, course delivery, and student progression.', color: '#0891B2', permissions: ['dashboard.view', 'students.view', 'academics.view', 'registration.view', 'timetabling.view', 'examinations.view', 'reports.view'] },
-  { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'examinations.view', 'reports.view'] },
+  { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'examinations.view', 'examinations.manage', 'examinations.marks.write', 'reports.view'] },
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
   { name: 'Scholarship Officer', shortName: 'SO', description: 'Scholarship applications, awards, sponsor balances, and allocations.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve', 'reports.view'] },
   { name: 'Human Resources Officer', shortName: 'HR', description: 'Staff profiles, contracts, qualifications, leave, and HR reports.', color: '#A16207', permissions: ['dashboard.view', 'staff.view', 'staff.manage', 'reports.view', 'users.manage'] },
@@ -939,6 +954,11 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/administration/imports': { eyebrow: 'Platform governance', title: 'Data imports', description: 'Review import batches, validation results, and processing status.' },
   '/administration/document-templates': { eyebrow: 'Institution administration', title: 'Official document templates', description: 'Design branded, versioned templates and issue traceable student documents.' },
   '/reports': { eyebrow: 'Institutional intelligence', title: 'Reports & analytics', description: 'Build a clear view of institutional performance and operational health.' },
+  '/enterprise': { eyebrow: 'Enterprise services', title: 'Enterprise operations', description: 'Access backend-backed accounting, convocation, examination, and regulator workflows.' },
+  '/enterprise/finance': { eyebrow: 'Enterprise services', title: 'Accounting reference data', description: 'Maintain general-ledger account references and dated foreign-exchange rates.' },
+  '/enterprise/convocations': { eyebrow: 'Enterprise services', title: 'Convocation operations', description: 'Manage attendee tickets, gown circulation, and ceremony-day check-in.' },
+  '/enterprise/exam-scripts': { eyebrow: 'Enterprise services', title: 'Anonymous examination scripts', description: 'Issue examination scripts and record marks using anonymous script codes.' },
+  '/enterprise/regulatory-exports': { eyebrow: 'Enterprise services', title: 'Regulatory exports', description: 'Generate filtered regulator data packs and review recorded exports.' },
   '/reports/institutional': { eyebrow: 'Institutional intelligence', title: 'Institution-wide indicators', description: 'Review enrolment, registrations, admissions, and published results across the institution.' },
   '/reports/academic-performance': { eyebrow: 'Academic intelligence', title: 'Academic analysis', description: 'Compare published results, progression, registration, and attendance outcomes.' },
   '/reports/finance-analytics': { eyebrow: 'Finance intelligence', title: 'Financial overview', description: 'Analyze billing totals, balances, and finance records for the selected filters.' },
@@ -1328,6 +1348,11 @@ export const moduleIcons: Record<string, LucideIcon> = {
   '/finance/refunds': FileText,
   '/scholarships': GraduationCap,
   '/reports': ChartNoAxesCombined,
+  '/enterprise': Landmark,
+  '/enterprise/finance': Landmark,
+  '/enterprise/convocations': GraduationCap,
+  '/enterprise/exam-scripts': FileCheck2,
+  '/enterprise/regulatory-exports': ChartNoAxesCombined,
   '/learning': BookOpen,
   '/library': Library,
   '/staff': UserRound,

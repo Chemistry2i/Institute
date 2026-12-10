@@ -7,6 +7,36 @@ state reviewed for CHECK6. It focuses on API routes exposed by backend controlle
 frontend API-client references, and whether relevant screens are mounted from the
 application router. It does not claim exhaustive parity for every entity or workflow.
 
+## Implementation update — 2026-12-10
+
+The actionable CHECK6 gaps have now been wired to the existing backend contracts:
+
+- Accounting reference data is available at `/enterprise/finance`, including
+  general-ledger account listing/creation and dated FX-rate listing/creation.
+- Convocation planning and operations are available at `/enterprise/convocations`,
+  including candidate allocation, guest tickets, seat assignment, gown issue/return,
+  ticket lookup/check-in, and attendee status.
+- Anonymous examination script issue and marking are available at
+  `/enterprise/exam-scripts`. The register intentionally does not display candidate
+  identity beside script codes.
+- Regulatory exports are available at `/enterprise/regulatory-exports`, including
+  all supported pack types, period/programme/currency/intake/date filters, CSV
+  download, and export history. Successful generated exports are persisted by the
+  backend download endpoint; manually imported export metadata can also be recorded.
+- These workspaces are routed and linked from the Enterprise operations navigation.
+  Their pages and actions are gated by frontend role permissions and the backend
+  continues to enforce its own endpoint authorities.
+
+For overlapping domains, the already-integrated feature APIs remain canonical:
+`/staff-hiring` for recruiting and hire lifecycle, `/learning` for LMS assignments
+and submissions, and `/graduation` for alumni management and engagement. The
+parallel Enterprise endpoints for these same concepts are not wired into a second
+competing UI or data lifecycle.
+
+The local-storage student and generic-module preview implementations remain
+unmounted legacy code; they were not replaced or represented as live workflows.
+No backend behavior was changed. Builds and tests were intentionally not run.
+
 The comparison deliberately distinguishes:
 
 - a backend endpoint family with no direct frontend integration;
@@ -18,11 +48,11 @@ that a complete business workflow is implemented or enabled in a deployment.
 
 ## Summary
 
-The clearest integration gap is the backend's `/enterprise` API family: no matching
-`/enterprise` client calls or UI references were found under `frontend/src`. Several
-of its areas have adjacent, live feature modules using separate APIs, so these should
-not automatically be treated as wholly missing features. The unique portions need
-contract and ownership decisions.
+At the time of the original audit, no `/enterprise` client calls or UI references
+were found under `frontend/src`. The unique finance reference, convocation attendee,
+exam-script, and regulatory export workflows are now integrated as detailed above.
+Several other Enterprise endpoints overlap with established feature APIs; those
+canonical ownership decisions are recorded in the implementation update.
 
 The reverse-direction review found legacy browser-local student and generic-module
 workspace implementations, but neither is mounted as the live general student
@@ -30,7 +60,7 @@ directory or generic operational module. The live student directory and the rout
 placement, lifecycle, and document pages are separate implementations. This audit
 did not confirm an active, routed frontend workflow that has no backend counterpart.
 
-## Backend capabilities without direct frontend integration
+## Original backend integration findings (pre-implementation)
 
 `EnterpriseController` exposes the following endpoint groups. A search of
 `frontend/src` found no `/enterprise` references, and the frontend API client does
@@ -79,24 +109,24 @@ frontend coverage or as a current user-facing persistence gap.
 [ModuleWorkspace.tsx](../frontend/src/components/ModuleWorkspace.tsx), and
 [demo-store.ts](../frontend/src/demo-store.ts).
 
-## Prioritized follow-up
+## Follow-up status
 
-1. **Choose canonical APIs for overlapping domains.** Compare Enterprise with the
-   dedicated finance, staff-hiring, learning, graduation, examinations, and reports
-   APIs. Record whether each Enterprise route is canonical, additive, or deprecated.
-2. **Implement distinct workflows where they are required.** In particular, validate
-   needs for exam-script handling, convocation attendee/gown/check-in operations, and
-   regulatory export packs. If needed, add frontend API types, route-accessible UI,
-   authorization handling, and error/loading states against the selected contract.
-3. **Resolve duplicate data ownership.** Avoid separate competing sources for
-   alumni, job applicants, finance reference data, or ceremonies. Define migration
-   and compatibility needs before removing or replacing existing routes.
-4. **Label or remove unreachable previews separately.** Keep demo/local-storage code
-   clearly distinguished from live modules, and avoid using it in feature-completion
-   claims.
-5. **Validate behavior after implementation.** Exercise the selected API contracts,
-   permission boundaries, persistence, and user workflows when the project is ready
-   for test/build execution.
+1. **Canonical API ownership — resolved.** Staff hiring, LMS, and alumni continue to
+   use their existing dedicated APIs and routed workspaces. Enterprise-specific
+   workflows use the `/enterprise` endpoints where there was no equivalent live UI.
+2. **Distinct workflow implementation — completed in source.** Accounting
+   references, convocation operations, anonymous script management, and regulatory
+   export generation/history now have route-accessible UI, typed API methods,
+   loading/error states, and role gating.
+3. **Duplicate data ownership — resolved for the frontend.** No second Enterprise UI
+   was created for hiring, assignments/submissions, or alumni profiles.
+4. **Legacy previews — classified.** The local-storage implementations remain
+   unreachable from application routes and are identified as legacy previews here;
+   they were not deleted because shared UI helpers and active pages live alongside
+   them.
+5. **Runtime validation — deferred by request.** Builds, tests, and application runs
+   remain for the later validation phase. The code changes have only had static
+   source and whitespace review.
 
 ## Audit limitations
 

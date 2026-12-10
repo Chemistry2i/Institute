@@ -284,6 +284,11 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .live-form-card { padding: 17px; }
 .live-form-heading { margin-bottom: 13px; color: var(--ink); font-size: 12px; }
 .live-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.live-form-actions { display: flex; grid-column: 1 / -1; align-items: center; justify-content: flex-end; gap: 8px; }
+.live-form-wide { grid-column: 1 / -1; }
+.enterprise-operations { display: grid; gap: 16px; }
+.enterprise-inline-form { display: flex; min-width: 190px; align-items: center; gap: 7px; }
+.enterprise-inline-form input { width: 90px; min-height: 34px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; }
 .live-field, .document-body-label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
 .library-policy-note { margin: 4px 0 14px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .live-field input, .live-field select, .library-inline-form input, .library-checkout-form input, .document-form textarea, .document-select-label select, .document-issue-card input, .document-issue-card select { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; outline: none; background: var(--surface); color: var(--ink); font: inherit; font-size: 10px; }
@@ -2027,7 +2032,7 @@ button.settings-role-row { cursor: pointer; }
   scrollbar-width: thin;
 }
 .notification-tab, .live-module-tab, .staff-workspace-nav a, .staff-profile-tabs button,
-.student-learning-tabs button, .student-profile-tabs button {
+.student-learning-tabs button, .student-learning-tabs a, .student-profile-tabs button {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -2050,6 +2055,7 @@ button.settings-role-row { cursor: pointer; }
 .staff-workspace-nav a:hover, .staff-workspace-nav a.active,
 .staff-profile-tabs button:hover, .staff-profile-tabs button.active,
 .student-learning-tabs button:hover, .student-learning-tabs button.active,
+.student-learning-tabs a:hover, .student-learning-tabs a.active,
 .student-profile-tabs button:hover, .student-profile-tabs button.active {
   border-bottom-color: var(--primary);
   border-radius: 0;
@@ -2057,7 +2063,7 @@ button.settings-role-row { cursor: pointer; }
   background: transparent;
 }
 .notification-tab svg, .live-module-tab svg, .staff-workspace-nav a svg,
-.staff-profile-tabs button svg, .student-learning-tabs button svg, .student-profile-tabs button svg {
+.staff-profile-tabs button svg, .student-learning-tabs button svg, .student-learning-tabs a svg, .student-profile-tabs button svg {
   flex: 0 0 auto;
 }
 .staff-profile-tabs, .student-learning-tabs, .student-profile-tabs { padding: 0; }
@@ -2069,7 +2075,7 @@ button.settings-role-row { cursor: pointer; }
   .notification-tabs, .live-module-tabs, .staff-workspace-nav, .staff-profile-tabs,
   .student-learning-tabs, .student-profile-tabs { max-width: 100%; }
   .notification-tab, .live-module-tab, .staff-workspace-nav a, .staff-profile-tabs button,
-  .student-learning-tabs button, .student-profile-tabs button { padding-inline: 10px; }
+  .student-learning-tabs button, .student-learning-tabs a, .student-profile-tabs button { padding-inline: 10px; }
 }
 .role-editor-permissions h3 { margin: 0; color: var(--ink); font-size: 11px; }
 .role-editor-permissions label { display: flex; align-items: center; gap: 8px; padding: 7px; background: var(--surface-muted); border-radius: 6px; cursor: pointer; }

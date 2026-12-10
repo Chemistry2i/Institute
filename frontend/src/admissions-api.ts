@@ -929,6 +929,32 @@ export type ApiReportDrilldownRecord = {
   id:string; category:string; reference:string; title:string
   secondary:string; amount:number|null; occurredAt:string
 }
+export type ApiEnterpriseGlAccount = {
+  id:string; accountCode:string; accountName:string; accountType:string
+  currency:string; balance:number; active:boolean; createdAt:string
+}
+export type ApiEnterpriseFxRate = {
+  id:string; baseCurrency:string; quoteCurrency:string; rate:number
+  effectiveDate:string; active:boolean; createdAt:string
+}
+export type ApiEnterpriseConvocation = {
+  id:string; title:string; ceremonyDate:string; venue:string; gownFee:number; status:string; createdAt:string
+}
+export type ApiEnterpriseConvocationAttendee = {
+  id:string; eventId:string; candidateId:string; studentNumber:string; graduateName:string
+  guestTickets:number; gownSize:string|null; gownStatus:string; seatNumber:string
+  awardClassification:string; ticketCode:string; checkedInAt:string|null; createdAt:string
+}
+export type ApiEnterpriseExamScript = {
+  id:string; academicPeriodId:string; courseUnitId:string; studentId:string
+  scriptCode:string; anonymousMark:number|null; status:string; createdAt:string
+}
+export type ApiEnterpriseRegulatoryExport = {
+  id:string; exportType:string; academicYear:string; recordCount:number; summary:string; createdAt:string
+}
+export type ApiEnterpriseRegulatoryExportPack =
+  | 'NCHE_ENROLMENT' | 'NCHE_EXAM_OUTCOMES' | 'EMIS_ADMISSIONS'
+  | 'TAX_FINANCE' | 'ATTENDANCE_SUMMARY' | 'LIBRARY_CLEARANCE'
 export type ApiSystemHealth = {
   status:string
   checkedAt:string
@@ -3028,6 +3054,70 @@ export const admissionsApi = {
   }) {
     return request<ApiAlumniEngagement>(`/graduation/alumni/${encodeURIComponent(id)}/engagements`,
       {method:'POST',body:JSON.stringify(payload)})
+  },
+  enterpriseGlAccounts() {
+    return request<ApiEnterpriseGlAccount[]>('/enterprise/gl-accounts')
+  },
+  createEnterpriseGlAccount(payload:{
+    accountCode:string;accountName:string;accountType:string;currency?:string;balance?:number
+  }) {
+    return request<ApiEnterpriseGlAccount>('/enterprise/gl-accounts',{method:'POST',body:JSON.stringify(payload)})
+  },
+  enterpriseFxRates() {
+    return request<ApiEnterpriseFxRate[]>('/enterprise/fx-rates')
+  },
+  createEnterpriseFxRate(payload:{baseCurrency:string;quoteCurrency:string;rate:number;effectiveDate:string}) {
+    return request<ApiEnterpriseFxRate>('/enterprise/fx-rates',{method:'POST',body:JSON.stringify(payload)})
+  },
+  enterpriseConvocations() {
+    return request<ApiEnterpriseConvocation[]>('/enterprise/convocations')
+  },
+  createEnterpriseConvocation(payload:{title:string;ceremonyDate:string;venue:string;gownFee:number}) {
+    return request<ApiEnterpriseConvocation>('/enterprise/convocations',{method:'POST',body:JSON.stringify(payload)})
+  },
+  enterpriseConvocationAttendees(eventId:string) {
+    return request<ApiEnterpriseConvocationAttendee[]>(`/enterprise/convocations/${encodeURIComponent(eventId)}/attendees`)
+  },
+  allocateEnterpriseConvocationAttendee(eventId:string,payload:{
+    candidateId:string;guestTickets:number;gownSize?:string;seatNumber:string;awardClassification:string
+  }) {
+    return request<ApiEnterpriseConvocationAttendee>(`/enterprise/convocations/${encodeURIComponent(eventId)}/attendees`,
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  updateEnterpriseConvocationGown(attendeeId:string,status:'ISSUED'|'RETURNED') {
+    return request<ApiEnterpriseConvocationAttendee>(`/enterprise/convocations/attendees/${encodeURIComponent(attendeeId)}/gown`,
+      {method:'PUT',body:JSON.stringify({status})})
+  },
+  checkInEnterpriseConvocationAttendee(eventId:string,ticketCode:string) {
+    return request<ApiEnterpriseConvocationAttendee>(`/enterprise/convocations/${encodeURIComponent(eventId)}/check-in`,
+      {method:'POST',body:JSON.stringify({ticketCode})})
+  },
+  enterpriseExamScripts() {
+    return request<ApiEnterpriseExamScript[]>('/enterprise/exam-scripts')
+  },
+  issueEnterpriseExamScript(payload:{academicPeriodId:string;courseUnitId:string;studentId:string}) {
+    return request<ApiEnterpriseExamScript>('/enterprise/exam-scripts',{method:'POST',body:JSON.stringify(payload)})
+  },
+  markEnterpriseExamScript(id:string,mark:number) {
+    return request<ApiEnterpriseExamScript>(`/enterprise/exam-scripts/${encodeURIComponent(id)}/mark`,
+      {method:'PATCH',body:JSON.stringify({mark})})
+  },
+  enterpriseRegulatoryExports() {
+    return request<ApiEnterpriseRegulatoryExport[]>('/enterprise/regulatory-exports')
+  },
+  createEnterpriseRegulatoryExport(payload:{
+    exportType:string;academicYear:string;recordCount:number;summary:string
+  }) {
+    return request<ApiEnterpriseRegulatoryExport>('/enterprise/regulatory-exports',
+      {method:'POST',body:JSON.stringify(payload)})
+  },
+  downloadEnterpriseRegulatoryExport(pack:ApiEnterpriseRegulatoryExportPack,filters:{
+    academicYear?:string;academicPeriodId?:string;programmeId?:string;currency?:string
+    intake?:string;from?:string;to?:string
+  }) {
+    const params=new URLSearchParams({pack})
+    for(const [key,value] of Object.entries(filters)) if(value) params.set(key,value)
+    return requestBlob(`/enterprise/regulatory-exports/download?${params}`)
   },
   createOperationalRecord(path: string, payload: {
     reference:string

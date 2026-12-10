@@ -93,6 +93,7 @@ import { InternshipManagement, StudentInternshipPage } from './components/Intern
 import { StudentWelfarePage, WelfareManagement } from './components/WelfareManagement'
 import { GraduationManagement } from './components/GraduationManagement'
 import { ProcurementManagement } from './components/ProcurementManagement'
+import { EnterpriseOperations } from './components/EnterpriseOperations'
 import { QualityManagement, StudentQualitySurveysPage } from './components/QualityManagement'
 import { LiveExaminations } from './components/LiveExaminations'
 import { LiveFinance } from './components/LiveFinance'
@@ -666,6 +667,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
         ? <LiveExaminations path={pathname} />
         : <Navigate to="/examinations" replace />} />
     <Route path="/finance/*" element={<LiveFinance path={pathname} />} />
+    <Route path="/enterprise/*" element={<EnterpriseOperations path={pathname} />} />
     <Route path="/timetabling/*" element={pathname === '/timetabling'
       ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} />
       : ['/timetabling/schedules', '/timetabling/venues', '/timetabling/lecturer-allocation', '/timetabling/conflicts'].includes(pathname)
