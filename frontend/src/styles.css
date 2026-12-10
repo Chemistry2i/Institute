@@ -893,6 +893,7 @@ button.settings-role-row { cursor: pointer; }
 .online-application-wrap { display: grid; width: 100%; min-width: 0; }
 .online-application-card { width: 100%; min-width: 0; padding: 24px; }
 .applicant-account-card { max-width: 860px; margin: 0 auto; }
+.applicant-account-portal-label { display: inline-flex; margin-bottom: 5px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); border-radius: 999px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); color: var(--primary); font-size: 8px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .applicant-portal-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 18px; max-width: 1200px; margin: 0 auto; }
 .applicant-portal-main { min-width: 0; }
 .applicant-portal-sidebar { position: sticky; top: 88px; display: flex; min-height: min(660px, calc(100vh - 110px)); flex-direction: column; padding: 16px 12px; border: 1px solid color-mix(in srgb, #fff 12%, transparent); border-radius: 13px; background: var(--sidebar); color: #fff; box-shadow: 0 12px 30px rgba(15, 42, 69, .12); }

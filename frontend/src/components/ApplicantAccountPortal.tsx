@@ -129,7 +129,13 @@ export function ApplicantAccountPortal() {
             onBack={returnToDashboard} />
           : <div className="online-application-wrap">
             <Card className="online-application-card applicant-account-card">
-              <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Applicant account portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>{sessionToken ? 'Manage your application journey, application fees, supporting documents and admission decisions.' : 'Create a secure account to manage applications, payments, supporting documents and admission decisions.'}</p></div></div>
+            <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div>
+              <span className="applicant-account-portal-label">{sessionToken ? 'Applicant dashboard' : 'Online admissions application portal'}</span>
+              <h2>{sessionToken ? 'Manage your applications' : 'Apply for admission to Peculiar Metropolitan Institute'}</h2>
+              <p>{sessionToken
+                ? 'Review your application progress, application fees, supporting documents and admission decisions.'
+                : 'This is the external application portal for prospective students. Create an applicant account to submit an application, pay any required application fee, upload supporting documents and track admission updates.'}</p>
+            </div></div>
               {!sessionToken
                 ? <>
                   {accountError && <p className="modal-info" role="alert">{accountError}</p>}
