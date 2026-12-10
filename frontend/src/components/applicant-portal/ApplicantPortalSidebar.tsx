@@ -1,0 +1,45 @@
+import { GraduationCap, LayoutDashboard, LogOut, Plus, Search } from 'lucide-react'
+
+type ApplicantSidebarAccount = { firstName: string; lastName: string; email: string }
+
+export function ApplicantPortalSidebar({ account, activeView, working, onDashboard, onNewApplication,
+  onLegacyTracking, onSignOut }: {
+  account: ApplicantSidebarAccount | null
+  activeView: string
+  working: boolean
+  onDashboard: () => void
+  onNewApplication: () => void
+  onLegacyTracking: () => void
+  onSignOut: () => void
+}) {
+  return <aside className="applicant-portal-sidebar" aria-label="Applicant portal navigation">
+    <div className="applicant-portal-sidebar-brand">
+      <span><GraduationCap size={19} /></span>
+      <div><strong>PMI</strong><small>Applicant portal</small></div>
+    </div>
+    {account
+      ? <div className="applicant-portal-sidebar-account">
+        <span className="applicant-portal-sidebar-avatar" aria-hidden="true">
+          {account.firstName.charAt(0)}{account.lastName.charAt(0)}
+        </span>
+        <span><strong>{account.firstName} {account.lastName}</strong><small>{account.email}</small></span>
+      </div>
+      : <p className="applicant-portal-sidebar-prompt">Sign in or create an account to manage your applications.</p>}
+    <nav className="applicant-portal-sidebar-nav">
+      {account && <>
+        <button type="button" className={activeView === 'dashboard' ? 'active' : ''} aria-current={activeView === 'dashboard' ? 'page' : undefined} onClick={onDashboard}>
+          <LayoutDashboard size={16} />My applications
+        </button>
+        <button type="button" className={activeView === 'new-application' ? 'active' : ''} aria-current={activeView === 'new-application' ? 'page' : undefined} onClick={onNewApplication}>
+          <Plus size={16} />New application
+        </button>
+      </>}
+      <button type="button" className={activeView === 'legacy-tracking' ? 'active' : ''} aria-current={activeView === 'legacy-tracking' ? 'page' : undefined} onClick={onLegacyTracking}>
+        <Search size={16} />Track older application
+      </button>
+    </nav>
+    {account && <div className="applicant-portal-sidebar-footer">
+      <button type="button" onClick={onSignOut} disabled={working}><LogOut size={16} />Sign out</button>
+    </div>}
+  </aside>
+}

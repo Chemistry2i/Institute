@@ -358,6 +358,15 @@ function Shell() {
       toast.error(error instanceof Error ? error.message : 'Obsolete browser-stored data could not be cleared.')
     }
   }, [])
+  useEffect(() => {
+    if (!isPublicApplicantRoute) return
+    try {
+      const savedMode = localStorage.getItem('tims-applicant-theme-mode')
+      if (savedMode === 'light' || savedMode === 'dark') setMode(savedMode)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Applicant theme preference could not be loaded.')
+    }
+  }, [isPublicApplicantRoute, setMode])
   const currentMeta = location.pathname === '/'
     ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' }
     : isSponsorAcademicSummary
@@ -393,7 +402,7 @@ function Shell() {
   }, [navigate, setRole])
 
   useEffect(() => {
-    if (!currentUser) return
+    if (!currentUser || isPublicApplicantRoute) return
     let active = true
     void Promise.allSettled([admissionsApi.institutionAppearance(), admissionsApi.accountPreferences()])
       .then(([appearanceResult, preferencesResult]) => {
@@ -420,7 +429,7 @@ function Shell() {
         }
       })
     return () => { active = false }
-  }, [currentUser?.id, setColors, setMode])
+  }, [currentUser?.id, isPublicApplicantRoute, setColors, setMode])
 
   if (!hasStaffToken() && !isPublicApplicantRoute) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />
@@ -447,6 +456,15 @@ function Shell() {
   const toggleThemeMode = async () => {
     if (themeSaving) return
     const nextMode = mode === 'light' ? 'dark' : 'light'
+    if (isPublicApplicantRoute) {
+      setMode(nextMode)
+      try {
+        localStorage.setItem('tims-applicant-theme-mode', nextMode)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Applicant theme preference could not be saved.')
+      }
+      return
+    }
     setThemeSaving(true)
     try {
       await admissionsApi.updateAccountPreferences({ themeMode: nextMode })
@@ -458,34 +476,36 @@ function Shell() {
     }
   }
 
-  return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}`}>
+  return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}${isPublicApplicantRoute ? ' shell-public-applicant' : ''}`}>
     <a className="skip-link" href="#main-content">Skip to content</a>
-    <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />
+    {!isPublicApplicantRoute && <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />}
     <main className="main-panel" id="main-content" tabIndex={-1}>
       <header className="topbar">
-        <div className="topbar-left"><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
-          {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
-          {breadcrumbRoot && breadcrumbRoot.href !== location.pathname
-            ? <><NavLink to={breadcrumbRoot.href}>{breadcrumbRoot.label}</NavLink><span aria-hidden="true">/</span></>
-            : !breadcrumbRoot && location.pathname !== '/' && <><span>{currentMeta.eyebrow}</span><span aria-hidden="true">/</span></>}
-          <strong aria-current="page">{currentMeta.title}</strong>
-        </nav></div>
+        <div className="topbar-left">{isPublicApplicantRoute
+          ? <div className="applicant-topbar-brand"><strong>PMI</strong><span>Applicant portal</span></div>
+          : <><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
+            {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
+            {breadcrumbRoot && breadcrumbRoot.href !== location.pathname
+              ? <><NavLink to={breadcrumbRoot.href}>{breadcrumbRoot.label}</NavLink><span aria-hidden="true">/</span></>
+              : !breadcrumbRoot && location.pathname !== '/' && <><span>{currentMeta.eyebrow}</span><span aria-hidden="true">/</span></>}
+            <strong aria-current="page">{currentMeta.title}</strong>
+          </nav></>}</div>
         <div className="topbar-actions">
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
-          <HelpPopover />
-          <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>
-          <button type="button" className="theme-toggle" aria-label="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+          {!isPublicApplicantRoute && <HelpPopover />}
+          {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>}
+          <button type="button" className="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={!isPublicApplicantRoute && themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
         </div>
       </header>
       <div className="content-wrap">
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
-        <AnimatePresence mode="wait" initial={false}>
+        {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
           <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
             <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className={`live-chip${location.pathname === '/' ? '' : ' live-chip-neutral'}`}>{location.pathname === '/' && <i aria-hidden="true" />}<span>{location.pathname === '/' ? 'Live dashboard data' : 'Institution workspace'}</span></span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
           </motion.div>
-        </AnimatePresence>
-        <RouteTransitionLoader />
+        </AnimatePresence>}
+        {!isPublicApplicantRoute && <RouteTransitionLoader />}
         <RoutesOutlet currentUser={currentUser} profileError={profileError} />
         <BrandFooter />
       </div>

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { admissionsApi, applicantTokenKey, type ApiApplication } from '../admissions-api'
 import { ApplicantAccountAuth } from './applicant-portal/ApplicantAccountAuth'
 import { ApplicantApplicationsDashboard } from './applicant-portal/ApplicantApplicationsDashboard'
+import { ApplicantPortalSidebar } from './applicant-portal/ApplicantPortalSidebar'
 import { OnlineApplicationPage } from './AdmissionsWorkflow'
 import { Card } from './ui'
 
@@ -111,34 +112,42 @@ export function ApplicantAccountPortal() {
     })
   }
 
-  if (legacyTracking) {
-    return <OnlineApplicationPage legacyTrackingOnly onBack={() => setLegacyTracking(false)} />
-  }
-  if (sessionToken && workspace) {
-    return <OnlineApplicationPage accountToken={sessionToken}
-      initialReference={workspace.kind === 'application' ? workspace.reference : undefined}
-      onBack={returnToDashboard} />
-  }
+  const activeView = legacyTracking ? 'legacy-tracking' : workspace?.kind ?? 'dashboard'
 
-  return <div className="online-application-wrap">
-    <Card className="online-application-card applicant-account-card">
-      <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Applicant account portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>Create a secure account to manage applications, payments, supporting documents and admission decisions.</p></div></div>
-      {!sessionToken
-        ? <>
-          {accountError && <p className="modal-info" role="alert">{accountError}</p>}
-          <ApplicantAccountAuth onAuthenticated={handleAuthenticated} onLegacyTracking={() => setLegacyTracking(true)} />
-        </>
-        : <ApplicantApplicationsDashboard account={account} applications={applications} loading={loading}
-          working={working} error={accountError} stageLabels={{
-            PENDING_PAYMENT: 'Pending payment', SUBMITTED: 'Submitted', SCREENING: 'Screening',
-            FACULTY_REVIEW: 'Faculty review', APPROVED: 'Approved', DOCUMENTS_PENDING: 'Documents pending',
-            OFFER_ISSUED: 'Offer issued', ACCEPTED: 'Accepted', WAITLISTED: 'Waitlisted',
-            DECLINED: 'Declined', REJECTED: 'Rejected', ENROLLED: 'Enrolled',
-          }}
-          onOpen={(reference) => setWorkspace({ kind: 'application', reference })}
-          onNewApplication={() => setWorkspace({ kind: 'new-application' })}
-          onLegacyTracking={() => setLegacyTracking(true)} onSignOut={() => void handleSignOut()}
-          onClaim={handleClaim} />}
-    </Card>
+  return <div className="applicant-portal-layout">
+    <ApplicantPortalSidebar account={account} activeView={activeView} working={working}
+      onDashboard={returnToDashboard}
+      onNewApplication={() => { setLegacyTracking(false); setWorkspace({ kind: 'new-application' }) }}
+      onLegacyTracking={() => { setWorkspace(null); setLegacyTracking(true) }}
+      onSignOut={() => void handleSignOut()} />
+    <main className="applicant-portal-main">
+      {legacyTracking
+        ? <OnlineApplicationPage legacyTrackingOnly onBack={() => setLegacyTracking(false)} />
+        : sessionToken && workspace
+          ? <OnlineApplicationPage accountToken={sessionToken}
+            initialReference={workspace.kind === 'application' ? workspace.reference : undefined}
+            onBack={returnToDashboard} />
+          : <div className="online-application-wrap">
+            <Card className="online-application-card applicant-account-card">
+              <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Applicant account portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>{sessionToken ? 'Manage your application journey, application fees, supporting documents and admission decisions.' : 'Create a secure account to manage applications, payments, supporting documents and admission decisions.'}</p></div></div>
+              {!sessionToken
+                ? <>
+                  {accountError && <p className="modal-info" role="alert">{accountError}</p>}
+                  <ApplicantAccountAuth onAuthenticated={handleAuthenticated}
+                    onLegacyTracking={() => setLegacyTracking(true)} />
+                </>
+                : <ApplicantApplicationsDashboard account={account} applications={applications} loading={loading}
+                  working={working} error={accountError} stageLabels={{
+                    PENDING_PAYMENT: 'Pending payment', SUBMITTED: 'Submitted', SCREENING: 'Screening',
+                    FACULTY_REVIEW: 'Faculty review', APPROVED: 'Approved', DOCUMENTS_PENDING: 'Documents pending',
+                    OFFER_ISSUED: 'Offer issued', ACCEPTED: 'Accepted', WAITLISTED: 'Waitlisted',
+                    DECLINED: 'Declined', REJECTED: 'Rejected', ENROLLED: 'Enrolled',
+                  }}
+                  onOpen={(reference) => setWorkspace({ kind: 'application', reference })}
+                  onNewApplication={() => setWorkspace({ kind: 'new-application' })}
+                  onLegacyTracking={() => setLegacyTracking(true)} onClaim={handleClaim} />}
+            </Card>
+          </div>}
+    </main>
   </div>
 }

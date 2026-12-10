@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, ShieldCheck } from 'lucide-react'
 import type { ApiApplication } from '../../admissions-api'
 import { Badge, Button, EmptyNotice } from '../ui'
 
@@ -7,7 +7,7 @@ const formatApplicationFee = (amount: number, currency: string) =>
   `${currency} ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 2 }).format(amount)}`
 
 export function ApplicantApplicationsDashboard({ account, applications, loading, working, error, stageLabels,
-  onOpen, onNewApplication, onLegacyTracking, onSignOut, onClaim }: {
+  onOpen, onNewApplication, onLegacyTracking, onClaim }: {
   account: { firstName: string; email: string } | null
   applications: ApiApplication[]
   loading: boolean
@@ -17,7 +17,6 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
   onOpen: (reference: string) => void
   onNewApplication: () => void
   onLegacyTracking: () => void
-  onSignOut: () => void
   onClaim: (reference: string, token: string) => Promise<boolean>
 }) {
   const [reference, setReference] = useState('')
@@ -33,10 +32,16 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
   }
 
   return <>
-    <div className="applicant-account-dashboard-head">
-      <div><h3>Welcome, {account?.firstName ?? 'applicant'}</h3><p>{account?.email}</p></div>
-      <Button type="button" variant="outline" disabled={working} onClick={onSignOut}>Sign out</Button>
-    </div>
+    <section className="applicant-account-welcome" aria-labelledby="applicant-account-welcome-title">
+      <div className="applicant-account-welcome-copy">
+        <span className="applicant-account-welcome-avatar" aria-hidden="true">{account?.firstName.charAt(0) ?? 'A'}</span>
+        <div><div className="eyebrow">Applicant dashboard</div><h3 id="applicant-account-welcome-title">Welcome back, {account?.firstName ?? 'applicant'}</h3>
+          <p>Track your application progress, fee payments, documents and admission updates here.</p>
+          <small>{account?.email}</small>
+        </div>
+      </div>
+      <span className="applicant-account-verified"><ShieldCheck size={15} />Verified account</span>
+    </section>
     {error && <p className="modal-info" role="alert">{error}</p>}
     <div className="applicant-account-dashboard-actions">
       <Button type="button" onClick={onNewApplication}><Plus size={14} />Start a new application</Button>
