@@ -6,13 +6,19 @@ import com.server.TIMS.academic.domain.AcademicUnitType;
 import com.server.TIMS.academic.repository.AcademicUnitRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.identity.domain.StaffLeadershipAppointment;
+import com.server.TIMS.identity.domain.StaffLeadershipPosition;
+import com.server.TIMS.identity.repository.StaffLeadershipAppointmentRepository;
+import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.time.LocalDate;
 import java.util.stream.Collectors;
 
 @Service
@@ -20,11 +26,17 @@ public class AcademicUnitService {
     private final AcademicUnitRepository units;
     private final ProgrammeRepository programmes;
     private final AuditService auditService;
+    private final StaffLeadershipAppointmentRepository leadershipAppointments;
+    private final UserAccountRepository userAccounts;
 
-    public AcademicUnitService(AcademicUnitRepository units, ProgrammeRepository programmes, AuditService auditService) {
+    public AcademicUnitService(AcademicUnitRepository units, ProgrammeRepository programmes, AuditService auditService,
+                              StaffLeadershipAppointmentRepository leadershipAppointments,
+                              UserAccountRepository userAccounts) {
         this.units = units;
         this.programmes = programmes;
         this.auditService = auditService;
+        this.leadershipAppointments = leadershipAppointments;
+        this.userAccounts = userAccounts;
     }
 
     @Transactional(readOnly = true)
@@ -33,9 +45,33 @@ public class AcademicUnitService {
         List<AcademicUnit> allUnits = units.findAllByInstitutionIdOrderByTypeAscCodeAsc(institutionId);
         Map<UUID, String> namesById = allUnits.stream()
             .collect(Collectors.toMap(AcademicUnit::getId, AcademicUnit::getName));
+        LocalDate today = LocalDate.now();
+        Map<UUID, StaffLeadershipAppointment> deanAppointments = new LinkedHashMap<>();
+        Map<UUID, StaffLeadershipAppointment> hodAppointments = new LinkedHashMap<>();
+        if (!allUnits.isEmpty()) {
+            leadershipAppointments.findAllByInstitutionIdAndAcademicUnitIdInOrderByStartsOnDesc(
+                    institutionId, allUnits.stream().map(AcademicUnit::getId).toList())
+                .stream()
+                .filter(appointment -> appointment.isActiveOn(today))
+                .forEach(appointment -> {
+                    if (appointment.getPosition() == StaffLeadershipPosition.DEAN_OF_FACULTY) {
+                        deanAppointments.putIfAbsent(appointment.getAcademicUnitId(), appointment);
+                    } else if (appointment.getPosition() == StaffLeadershipPosition.HEAD_OF_DEPARTMENT) {
+                        hodAppointments.putIfAbsent(appointment.getAcademicUnitId(), appointment);
+                    }
+                });
+        }
+        List<UUID> leaderIds = java.util.stream.Stream.concat(
+                deanAppointments.values().stream(), hodAppointments.values().stream())
+            .map(StaffLeadershipAppointment::getAccountId).distinct().toList();
+        Map<UUID, String> leaderNames = userAccounts.findAllByInstitutionIdAndIdIn(institutionId, leaderIds).stream()
+            .collect(Collectors.toMap(account -> account.getId(),
+                account -> account.getFirstName() + " " + account.getLastName()));
         return allUnits.stream()
             .filter(unit -> type == null || unit.getType() == type)
-            .map(unit -> toResponse(unit, namesById.get(unit.getParentUnitId())))
+            .map(unit -> toResponse(unit, namesById.get(unit.getParentUnitId()),
+                leaderName(deanAppointments, leaderNames, unit.getId()),
+                leaderName(hodAppointments, leaderNames, unit.getId())))
             .toList();
     }
 
@@ -118,7 +154,18 @@ public class AcademicUnitService {
     }
 
     private AcademicDtos.AcademicUnitResponse toResponse(AcademicUnit unit, String parentName) {
+        return toResponse(unit, parentName, null, null);
+    }
+
+    private AcademicDtos.AcademicUnitResponse toResponse(AcademicUnit unit, String parentName,
+                                                          String deanName, String hodName) {
         return new AcademicDtos.AcademicUnitResponse(unit.getId(), unit.getType(), unit.getCode(),
-            unit.getName(), unit.getParentUnitId(), parentName, unit.isActive());
+            unit.getName(), unit.getParentUnitId(), parentName, deanName, hodName, unit.isActive());
+    }
+
+    private String leaderName(Map<UUID, StaffLeadershipAppointment> appointments,
+                              Map<UUID, String> leaderNames, UUID unitId) {
+        StaffLeadershipAppointment appointment = appointments.get(unitId);
+        return appointment == null ? null : leaderNames.get(appointment.getAccountId());
     }
 }

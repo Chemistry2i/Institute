@@ -40,7 +40,8 @@ public final class AcademicDtos {
     public record AcademicUnitUpdateRequest(@NotBlank @Size(max = 120) String name, UUID parentUnitId) {}
     public record AcademicUnitStatusRequest(boolean active) {}
     public record AcademicUnitResponse(UUID id, AcademicUnitType type, String code, String name,
-                                       UUID parentUnitId, String parentName, boolean active) {}
+                                       UUID parentUnitId, String parentName, String deanName,
+                                       String hodName, boolean active) {}
     public record CurriculumItemRequest(@NotNull UUID courseUnitId, @Positive int yearLevel,
                                         @NotNull Semester semester,
                                         @NotNull CurriculumRequirementType requirementType) {}

@@ -462,7 +462,7 @@ export function LiveFinance({ path }: { path: string }) {
               <div className="fee-item-list">{feeItemRows.map((row,index)=><div className="fee-item-row" key={row}>
                 <label className="live-field"><span>Item code</span><input name="itemCode" required maxLength={30} placeholder="e.g. TUITION"/></label>
                 <label className="live-field"><span>Description</span><input name="itemDescription" required maxLength={180} placeholder="e.g. Tuition fees"/></label>
-                <label className="live-field"><span>Amount</span><input name="itemAmount" type="number" min="0.0001" step="0.01" required placeholder="e.g. 1200000"/></label>
+                <label className="live-field"><span>Amount</span><input name="itemAmount" type="number" min="1" step="1" inputMode="numeric" required/></label>
                 <Button type="button" variant="ghost" size="sm" aria-label={`Remove fee item ${index+1}`} disabled={feeItemRows.length===1} onClick={()=>setFeeItemRows(current=>current.filter(item=>item!==row))}><Trash2 size={14}/></Button>
               </div>)}</div>
             </section>

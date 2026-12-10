@@ -65,8 +65,8 @@ export function StudentManagementOverview() {
           detail="Student records without a login account" tone={overview.unlinkedAccounts ? 'amber' : 'teal'} icon={UserRound} />
         <KpiCard label="Documents awaiting review" value={overview.pendingDocumentReviews.toLocaleString()}
           detail="Uploaded student documents awaiting verification" tone={overview.pendingDocumentReviews ? 'amber' : 'teal'} icon={FileText} />
-        <KpiCard label="Lifecycle requests pending" value={overview.pendingLifecycleRequests.toLocaleString()}
-          detail="Deferment, withdrawal, transfer, and related requests" tone={overview.pendingLifecycleRequests ? 'amber' : 'teal'} icon={ClipboardList} />
+        {/* <KpiCard label="Lifecycle requests pending" value={overview.pendingLifecycleRequests.toLocaleString()}
+          detail="Deferment, withdrawal, transfer, and related requests" tone={overview.pendingLifecycleRequests ? 'amber' : 'teal'} icon={ClipboardList} /> */}
       </section>
 
       <div className="student-overview-panels">

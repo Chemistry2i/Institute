@@ -41,6 +41,8 @@ export type ApiAcademicUnit = {
   name: string
   parentUnitId: string | null
   parentName: string | null
+  deanName: string | null
+  hodName: string | null
   active: boolean
 }
 export type ApiAcademicProgramme = ApiProgramme & {

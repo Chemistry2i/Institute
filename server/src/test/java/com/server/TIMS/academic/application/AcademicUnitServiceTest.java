@@ -1,22 +1,33 @@
 package com.server.TIMS.academic.application;
 
 import com.server.TIMS.academic.api.AcademicDtos;
+import com.server.TIMS.academic.domain.AcademicUnit;
 import com.server.TIMS.academic.domain.AcademicUnitType;
 import com.server.TIMS.academic.repository.AcademicUnitRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.identity.domain.StaffLeadershipAppointment;
+import com.server.TIMS.identity.domain.StaffLeadershipPosition;
+import com.server.TIMS.identity.domain.UserAccount;
+import com.server.TIMS.identity.repository.StaffLeadershipAppointmentRepository;
+import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class AcademicUnitServiceTest {
     private final AcademicUnitService service = new AcademicUnitService(
-        mock(AcademicUnitRepository.class), mock(ProgrammeRepository.class), mock(AuditService.class));
+        mock(AcademicUnitRepository.class), mock(ProgrammeRepository.class), mock(AuditService.class),
+        mock(StaffLeadershipAppointmentRepository.class), mock(UserAccountRepository.class));
 
     @AfterEach
     void clearTenant() {
@@ -44,4 +55,68 @@ class AcademicUnitServiceTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("A faculty cannot have a parent academic unit");
     }
+
+    @Test
+    void listIncludesCurrentDeanAndHeadOfDepartmentNames() {
+        UUID institutionId = UUID.randomUUID();
+        UUID facultyId = UUID.randomUUID();
+        UUID departmentId = UUID.randomUUID();
+        UUID deanId = UUID.randomUUID();
+        UUID hodId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+
+        AcademicUnit faculty = mock(AcademicUnit.class);
+        when(faculty.getId()).thenReturn(facultyId);
+        when(faculty.getType()).thenReturn(AcademicUnitType.FACULTY);
+        when(faculty.getCode()).thenReturn("SCI");
+        when(faculty.getName()).thenReturn("Science");
+        when(faculty.isActive()).thenReturn(true);
+        AcademicUnit department = mock(AcademicUnit.class);
+        when(department.getId()).thenReturn(departmentId);
+        when(department.getType()).thenReturn(AcademicUnitType.DEPARTMENT);
+        when(department.getCode()).thenReturn("BIO");
+        when(department.getName()).thenReturn("Biology");
+        when(department.getParentUnitId()).thenReturn(facultyId);
+        when(department.isActive()).thenReturn(true);
+
+        StaffLeadershipAppointment deanAppointment = mock(StaffLeadershipAppointment.class);
+        when(deanAppointment.getAccountId()).thenReturn(deanId);
+        when(deanAppointment.getAcademicUnitId()).thenReturn(facultyId);
+        when(deanAppointment.getPosition()).thenReturn(StaffLeadershipPosition.DEAN_OF_FACULTY);
+        when(deanAppointment.isActiveOn(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        StaffLeadershipAppointment hodAppointment = mock(StaffLeadershipAppointment.class);
+        when(hodAppointment.getAccountId()).thenReturn(hodId);
+        when(hodAppointment.getAcademicUnitId()).thenReturn(departmentId);
+        when(hodAppointment.getPosition()).thenReturn(StaffLeadershipPosition.HEAD_OF_DEPARTMENT);
+        when(hodAppointment.isActiveOn(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        UserAccount dean = mock(UserAccount.class);
+        when(dean.getId()).thenReturn(deanId);
+        when(dean.getFirstName()).thenReturn("Ada");
+        when(dean.getLastName()).thenReturn("Dean");
+        UserAccount hod = mock(UserAccount.class);
+        when(hod.getId()).thenReturn(hodId);
+        when(hod.getFirstName()).thenReturn("Sam");
+        when(hod.getLastName()).thenReturn("Head");
+
+        AcademicUnitRepository unitRepository = mock(AcademicUnitRepository.class);
+        StaffLeadershipAppointmentRepository appointmentRepository = mock(StaffLeadershipAppointmentRepository.class);
+        UserAccountRepository userRepository = mock(UserAccountRepository.class);
+        when(unitRepository.findAllByInstitutionIdOrderByTypeAscCodeAsc(institutionId))
+            .thenReturn(java.util.List.of(faculty, department));
+        when(appointmentRepository.findAllByInstitutionIdAndAcademicUnitIdInOrderByStartsOnDesc(
+            eq(institutionId), anyCollection())).thenReturn(java.util.List.of(deanAppointment, hodAppointment));
+        when(userRepository.findAllByInstitutionIdAndIdIn(eq(institutionId), anyCollection()))
+            .thenReturn(java.util.List.of(dean, hod));
+
+        AcademicUnitService listService = new AcademicUnitService(unitRepository, mock(ProgrammeRepository.class),
+            mock(AuditService.class), appointmentRepository, userRepository);
+
+        var units = listService.list(null);
+
+        assertThat(units).extracting(AcademicDtos.AcademicUnitResponse::deanName)
+            .containsExactly("Ada Dean", null);
+        assertThat(units).extracting(AcademicDtos.AcademicUnitResponse::hodName)
+            .containsExactly(null, "Sam Head");
+    }
+
 }

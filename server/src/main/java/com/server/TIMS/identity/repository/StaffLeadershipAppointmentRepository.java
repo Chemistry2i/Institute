@@ -15,6 +15,9 @@ public interface StaffLeadershipAppointmentRepository extends JpaRepository<Staf
     List<StaffLeadershipAppointment> findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(
         UUID institutionId, UUID accountId);
 
+    List<StaffLeadershipAppointment> findAllByInstitutionIdAndAcademicUnitIdInOrderByStartsOnDesc(
+        UUID institutionId, java.util.Collection<UUID> academicUnitIds);
+
     Optional<StaffLeadershipAppointment> findByIdAndInstitutionIdAndAccountId(
         UUID id, UUID institutionId, UUID accountId);
 

@@ -971,10 +971,10 @@ export function Dashboard() {
         detail={`${enrolledCohortApplications.toLocaleString()} of ${cohortApplications.toLocaleString()} last-12-month applications enrolled`} tone="purple" icon={ClipboardList} />
       <KpiCard label="Published pass rate" value={passRate === null ? '—' : `${passRate}%`}
         detail={`${passedOutcomes.toLocaleString()} of ${publishedOutcomes.toLocaleString()} published results · 12 months`} tone="teal" icon={GraduationCap} />
-      <KpiCard label="Attendance rate" value={attendanceRate === null ? '—' : `${attendanceRate}%`}
+      {/* <KpiCard label="Attendance rate" value={attendanceRate === null ? '—' : `${attendanceRate}%`}
         detail={`${presentAttendance.toLocaleString()} present of ${countedAttendance.toLocaleString()} non-excused records · 12 months`} tone="blue" icon={CalendarDaysIcon} />
       <KpiCard label="Workload hours assigned" value={workloadHours.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-        detail={`${sumTrend((point) => point.workloadAssignments).toLocaleString()} assignments started · 12 months`} tone="amber" icon={BookOpenIcon} />
+        detail={`${sumTrend((point) => point.workloadAssignments).toLocaleString()} assignments started · 12 months`} tone="amber" icon={BookOpenIcon} /> */}
       {/* <KpiCard label="Progression eligible" value={currentReport ? `${currentReport.progressionEligibleStudents.toLocaleString()}` : '—'}
         detail={`${currentReport?.progressionIneligibleStudents.toLocaleString() ?? '—'} not eligible · ${((currentReport?.progressionEligibleStudents ?? 0) + (currentReport?.progressionIneligibleStudents ?? 0)).toLocaleString()} students with published results · current all-results rule`} tone="blue" icon={GraduationCap} /> */}
     </section>}

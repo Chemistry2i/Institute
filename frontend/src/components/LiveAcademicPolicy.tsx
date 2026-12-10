@@ -154,7 +154,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
     </ModalShell>}
     {loading ? <TableSkeleton rows={4} columns={4} label="Loading campuses" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Campuses</strong><small>{filtered.length} matching · {campuses.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Campus</th><th>Location</th><th>Status</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={3} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={3} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td><strong>{campus.name}</strong><small>{campus.code}</small></td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Campus</th><th>Location</th><th>Status</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={4} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={4} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td>{campus.code}</td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
       <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
   </>
@@ -258,7 +258,8 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
       columns={[
         { header: 'Code', value: (curriculum) => curriculum.code },
         { header: 'Name', value: (curriculum) => curriculum.name },
-        { header: 'Programme ID', value: (curriculum) => curriculum.programmeId },
+        { header: 'Programme code', value: (curriculum) => curriculum.programmeCode },
+        { header: 'Programme', value: (curriculum) => curriculum.programmeName },
         { header: 'Academic year', value: (curriculum) => curriculum.academicYear },
         { header: 'Status', value: (curriculum) => curriculum.status },
         { header: 'Course items', value: (curriculum) => curriculum.items },
@@ -293,9 +294,9 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
       </div>
     </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
-    {loading ? <TableSkeleton rows={5} columns={6} label="Loading curricula" /> : <Card className="live-table-card">
+    {loading ? <TableSkeleton rows={5} columns={8} label="Loading curricula" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Curricula</strong><small>{filteredCurricula.length} matching · {curricula.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Curriculum</th><th>Programme</th><th>Year</th><th>Credits</th><th>Status</th><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={6} message="No curricula have been created." /> : visibleCurricula.length === 0 ? <TableEmptyRow colSpan={6} message="No curricula match these filters." /> : visibleCurricula.map((curriculum) => <tr key={curriculum.id}><td><strong>{curriculum.name}</strong><small>{curriculum.code}</small></td><td>{curriculum.programmeCode}</td><td>{curriculum.academicYear}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td>{curriculum.status === 'DRAFT' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void publish(curriculum.id)}>Publish</Button>}</td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Curriculum</th><th>Programme code</th><th>Programme</th><th>Academic year</th><th>Credits</th><th>Status</th><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={8} message="No curricula have been created." /> : visibleCurricula.length === 0 ? <TableEmptyRow colSpan={8} message="No curricula match these filters." /> : visibleCurricula.map((curriculum) => <tr key={curriculum.id}><td>{curriculum.code}</td><td>{curriculum.name}</td><td>{curriculum.programmeCode}</td><td>{curriculum.programmeName}</td><td>{curriculum.academicYear}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td>{curriculum.status === 'DRAFT' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void publish(curriculum.id)}>Publish</Button>}</td></tr>)}</tbody></table></div>
       <ListNavigation count={filteredCurricula.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
   </>
@@ -438,9 +439,9 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       </section>
     </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
-    {loading ? <TableSkeleton rows={5} columns={5} label="Loading grading scales" /> : <Card className="live-table-card">
+    {loading ? <TableSkeleton rows={5} columns={6} label="Loading grading scales" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Grading scales</strong><small>{filtered.length} matching · {scales.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Scale</th><th>Award level</th><th>Range</th><th>Effective</th><th>Status</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={5} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={5} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><strong>{scale.name}</strong><small>{scale.code}</small></td><td>{scale.awardLevel}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Range</th><th>Effective</th><th>Status</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={6} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={6} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td>{scale.code}</td><td>{scale.name}</td><td>{scale.awardLevel}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
       <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
   </>
