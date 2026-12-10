@@ -130,7 +130,7 @@ export function ApplicantAccountPortal() {
           : <div className="online-application-wrap">
             <Card className="online-application-card applicant-account-card">
             <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div>
-              <span className="applicant-account-portal-label">{sessionToken ? 'Applicant dashboard' : 'Online admissions application portal'}</span>
+              <span className="applicant-account-portal-label">{sessionToken ? 'Applicant dashboard' : 'Online Application Portal'}</span>
               <h2>{sessionToken ? 'Manage your applications' : 'Apply for admission to Peculiar Metropolitan Institute'}</h2>
               <p>{sessionToken
                 ? 'Review your application progress, application fees, supporting documents and admission decisions.'
