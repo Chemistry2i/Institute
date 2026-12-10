@@ -5,6 +5,7 @@ import com.server.TIMS.academic.domain.AcademicPeriod;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.admissions.api.AdmissionsDtos;
+import com.server.TIMS.admissions.applicant.application.ApplicantAccountService;
 import com.server.TIMS.admissions.domain.AdmissionAcademicResult;
 import com.server.TIMS.admissions.domain.AdmissionApplication;
 import com.server.TIMS.admissions.domain.AdmissionEducationRecord;
@@ -104,6 +105,7 @@ public class AdmissionsService {
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
     private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
     private QrCodeRenderingService qrCodeRendering;
+    private ApplicantAccountService applicantAccountService;
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdmissionsService(AdmissionApplicationRepository applications, AdmissionDocumentRepository documents,
@@ -161,6 +163,11 @@ public class AdmissionsService {
         this.institutions = institutions;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setApplicantAccountService(ApplicantAccountService applicantAccountService) {
+        this.applicantAccountService = applicantAccountService;
+    }
+
     @Transactional(readOnly = true)
     public List<AdmissionsDtos.ProgrammeOption> publicProgrammes() {
         return programmes.findAllByInstitutionId(TenantContext.requireInstitutionId()).stream().filter(Programme::isActive)
@@ -180,6 +187,12 @@ public class AdmissionsService {
 
     @Transactional
     public AdmissionsDtos.ApplicationCreatedResponse submit(AdmissionsDtos.ApplicationSubmissionRequest request) {
+        return submit(request, null);
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationCreatedResponse submit(
+            AdmissionsDtos.ApplicationSubmissionRequest request, UUID applicantAccountId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         LocalDate today = localToday(institutionId);
         boolean hasDisability = Boolean.TRUE.equals(request.hasDisability());
@@ -249,6 +262,7 @@ public class AdmissionsService {
         );
         application.setDisabilityInformation(hasDisability, disabilityDetails);
         application.setIdentity(nationalId, passportNumber, personId);
+        if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
         if (selectedIntake.getApplicationFeeAmount().signum() == 0) application.verifyApplicationFee();
         application.assignInstitutionId(institutionId);
@@ -280,6 +294,31 @@ public class AdmissionsService {
         notifications.queueAdmissionSubmissionAcknowledgement(institutionId, normalizedEmail, normalizedPhone,
             confirmationSubject, confirmationBody);
         return new AdmissionsDtos.ApplicationCreatedResponse(application.getReference(), accessToken);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationResponse> applicantApplications(UUID applicantAccountId) {
+        return applications.findAllByInstitutionIdAndApplicantAccountIdOrderByCreatedAtDesc(
+                TenantContext.requireInstitutionId(), applicantAccountId).stream().map(this::toResponse).toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationResponse claimApplicantApplication(
+            String reference, String legacyToken, UUID applicantAccountId, String verifiedEmail, String verifiedPhone) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findForUpdateByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyLegacyApplicantToken(application, legacyToken);
+        if (!application.getEmail().equalsIgnoreCase(verifiedEmail)
+            || !normalizePhone(application.getPhone()).equals(normalizePhone(verifiedPhone))) {
+            throw new IllegalArgumentException("The verified account email and phone must match the application");
+        }
+        application.assignApplicantAccountId(applicantAccountId);
+        application.record("Legacy application linked to verified applicant account", "APPLICANT", null);
+        applications.save(application);
+        auditService.record(null, "CLAIM", "ADMISSION_APPLICATION", application.getId().toString(),
+            "Legacy application linked to applicant account");
+        return toResponse(application);
     }
 
     @Transactional(readOnly = true)
@@ -1208,8 +1247,14 @@ public class AdmissionsService {
 
     private void verifyApplicantToken(AdmissionApplication application, String token) {
         if (token == null || token.isBlank()) throw new AccessDeniedException("Applicant access token is required");
-        if (!MessageDigest.isEqual(application.getApplicantTokenHash().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
-            hashToken(token).getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
+        if (applicantAccountService != null && applicantAccountService.ownsApplication(application, token)) return;
+        verifyLegacyApplicantToken(application, token);
+    }
+
+    private void verifyLegacyApplicantToken(AdmissionApplication application, String token) {
+        if (token == null || token.isBlank()
+            || !MessageDigest.isEqual(application.getApplicantTokenHash().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                hashToken(token).getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
             throw new AccessDeniedException("Application reference or access token is invalid");
         }
     }

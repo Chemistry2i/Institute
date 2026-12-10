@@ -2297,6 +2297,73 @@ export const admissionsApi = {
       body: JSON.stringify(payload),
     }, { omitStaffToken: true })
   },
+  registerApplicantAccount(payload: {
+    firstName: string; lastName: string; email: string; phone: string; password: string
+  }) {
+    return request<void>('/admissions/portal/account/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, { omitStaffToken: true })
+  },
+  loginApplicantAccount(email: string, password: string) {
+    return request<{
+      sessionToken: string
+      expiresAt: string
+      account: { id: string; firstName: string; lastName: string; email: string; phone: string; emailVerified: boolean; phoneVerified: boolean }
+    }>('/admissions/portal/account/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }, { omitStaffToken: true })
+  },
+  verifyApplicantAccount(email: string, purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION', code: string) {
+    return request<{ emailVerified: boolean; phoneVerified: boolean; message: string }>('/admissions/portal/account/verify', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose, code }),
+    }, { omitStaffToken: true })
+  },
+  resendApplicantAccountCode(email: string, purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION') {
+    return request<void>('/admissions/portal/account/verification/resend', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose }),
+    }, { omitStaffToken: true })
+  },
+  requestApplicantPasswordReset(email: string) {
+    return request<void>('/admissions/portal/account/password-reset/request', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }, { omitStaffToken: true })
+  },
+  resetApplicantPassword(email: string, code: string, newPassword: string) {
+    return request<void>('/admissions/portal/account/password-reset', {
+      method: 'POST',
+      body: JSON.stringify({ email, code, newPassword }),
+    }, { omitStaffToken: true })
+  },
+  getApplicantAccount(token: string) {
+    return request<{
+      id: string; firstName: string; lastName: string; email: string; phone: string; emailVerified: boolean; phoneVerified: boolean
+    }>('/admissions/portal/account/me', {}, { applicantToken: token, omitStaffToken: true })
+  },
+  logoutApplicantAccount(token: string) {
+    return request<void>('/admissions/portal/account/logout', {
+      method: 'POST',
+    }, { applicantToken: token, omitStaffToken: true })
+  },
+  applicantAccountApplications(token: string) {
+    return request<ApiApplication[]>('/admissions/portal/account/applications', {}, { applicantToken: token, omitStaffToken: true })
+  },
+  submitApplicantAccountApplication(token: string, payload: Record<string, unknown>) {
+    return request<{ reference: string }>('/admissions/portal/account/applications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, { applicantToken: token, omitStaffToken: true })
+  },
+  claimApplicantAccountApplication(token: string, reference: string, legacyAccessToken: string) {
+    return request<ApiApplication>('/admissions/portal/account/applications/claim', {
+      method: 'POST',
+      body: JSON.stringify({ reference, legacyAccessToken }),
+    }, { applicantToken: token, omitStaffToken: true })
+  },
   applicantApplication(reference: string, token: string) {
     return request<ApiApplication>(`/admissions/portal/application?reference=${encodeURIComponent(reference)}`, {}, { applicantToken: token, omitStaffToken: true })
   },

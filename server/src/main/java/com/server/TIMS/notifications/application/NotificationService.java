@@ -263,6 +263,26 @@ public class NotificationService {
     }
 
     @Transactional
+    public void queueSystemSms(UUID institutionId, String phone, String body) {
+        String normalizedPhone = normalizePhone(phone);
+        if (normalizedPhone == null || !normalizedPhone.matches("^\\+[1-9][0-9]{7,14}$")) {
+            throw new IllegalArgumentException("SMS phone numbers must use international E.164 format");
+        }
+        validateRenderedContent("Applicant portal verification", body);
+        Instant now = Instant.now();
+        Notification notification = new Notification(null, null, normalizedPhone,
+            "Applicant portal verification", body, NotificationCategory.GENERAL, null, null, null);
+        notification.setScheduledAt(now);
+        notification.assignInstitutionId(institutionId);
+        notifications.save(notification);
+        createDelivery(notification, institutionId, NotificationChannel.SMS, normalizedPhone, now);
+        notification.updateDeliveryState(deliveries.findAllByInstitutionIdAndNotificationId(
+            institutionId, notification.getId()));
+        audit.record(null, "QUEUE", "NOTIFICATION", notification.getId().toString(),
+            "Applicant verification SMS queued");
+    }
+
+    @Transactional
     public void queueAdmissionSubmissionAcknowledgement(UUID institutionId, String email, String phone,
                                                         String subject, String body) {
         String normalizedEmail = email == null ? null : email.trim().toLowerCase(Locale.ROOT);

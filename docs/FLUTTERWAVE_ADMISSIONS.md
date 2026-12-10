@@ -63,13 +63,17 @@ The webhook endpoint is public by design, but it does not trust the payload as p
 
 ### Applicant steps
 
-1. Select an open intake and review the fee shown beside its name before submitting.
-2. Save the application reference and private applicant access token shown after submission.
-3. Choose **Pay application fee** to open Flutterwave checkout, then choose an available Uganda Mobile Money network.
-4. After returning to the applicant portal, wait for the backend verification result. If Mobile Money is still processing, use **Refresh status** after a short wait.
-5. If the payment failed or expired, use **Pay application fee** again from the tracking page. Do not share the private applicant access token with support staff.
+Before opening registration publicly, configure reliable transactional email and SMS delivery and allow the public portal origin in the backend CORS configuration. Both channels are required for new account verification.
 
-The reference and access token are kept in the current browser session for the checkout return. Applicants should save the token securely before leaving the application page.
+1. Register for an applicant portal account with an email address, an E.164 phone number, and a password of at least 12 characters.
+2. Verify the email and phone using the separate codes sent to each contact channel, then sign in.
+3. Start an application, select an open intake, and review the fee shown before submitting.
+4. Choose **Pay application fee** to open Flutterwave checkout, then choose an available Uganda Mobile Money network.
+5. After returning to the applicant portal, wait for backend verification. If Mobile Money is still processing, use **Refresh status** after a short wait.
+6. If the payment failed or expired, use **Pay application fee** again from the account dashboard. The applicant session is private; never share credentials or session data with support staff.
+
+Older applications created before account registration remain accessible with their existing reference and applicant access token. Applicants can link an older application from the dashboard after verifying account contacts that match the application. Linking does not invalidate the original token.
+Applicant account sessions expire after 12 hours; password recovery revokes active sessions.
 
 ### Admissions and finance staff
 

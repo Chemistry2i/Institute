@@ -33,6 +33,10 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(name = "applicant_token_hash", nullable = false, length = 64)
     private String applicantTokenHash;
 
+    @Column(name = "applicant_account_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID applicantAccountId;
+
     @Column(name = "first_name", nullable = false, length = 80)
     private String firstName;
 
@@ -229,6 +233,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         this.personId = personId;
     }
 
+    public void assignApplicantAccountId(UUID applicantAccountId) {
+        if (this.applicantAccountId != null && !this.applicantAccountId.equals(applicantAccountId)) {
+            throw new IllegalStateException("An application cannot be linked to another applicant account");
+        }
+        this.applicantAccountId = java.util.Objects.requireNonNull(applicantAccountId);
+        this.updatedAt = Instant.now();
+    }
+
     public void setDisabilityInformation(boolean hasDisability, String disabilityDetails) {
         this.hasDisability = hasDisability;
         this.disabilityDetails = hasDisability ? disabilityDetails : null;
@@ -377,6 +389,7 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     }
 
     public String getReference() { return reference; }
+    public UUID getApplicantAccountId() { return applicantAccountId; }
     public String getFirstName() { return firstName; }
     public String getMiddleName() { return middleName; }
     public String getLastName() { return lastName; }

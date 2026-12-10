@@ -122,6 +122,8 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     List<MonthlyAdmissionCohort> monthlyCohorts(@Param("institutionId") UUID institutionId,
         @Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
     List<AdmissionApplication> findAllByInstitutionIdOrderByCreatedAtDesc(UUID institutionId);
+    List<AdmissionApplication> findAllByInstitutionIdAndApplicantAccountIdOrderByCreatedAtDesc(
+        UUID institutionId, UUID applicantAccountId);
 
     @Query("select count(distinct application.id) from AdmissionApplication application join application.choices choice where application.institutionId = :institutionId and application.intake = :intake and choice.programme.id = :programmeId")
     long countByIntakeAndProgramme(@Param("institutionId") UUID institutionId, @Param("intake") String intake, @Param("programmeId") UUID programmeId);

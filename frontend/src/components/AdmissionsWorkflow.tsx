@@ -1302,16 +1302,22 @@ export function AdmissionsReportsPage() {
   </>
 }
 
-export function OnlineApplicationPage() {
+export function OnlineApplicationPage({ accountToken, initialReference, legacyTrackingOnly, onBack }: {
+  accountToken?: string
+  initialReference?: string
+  legacyTrackingOnly?: boolean
+  onBack?: () => void
+} = {}) {
   const [catalog, setCatalog] = useState<{ programmes: ApiProgramme[]; intakes: ApiIntake[] }>({ programmes: [], intakes: [] })
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
-  const [reference, setReference] = useState('')
-  const [accessToken, setAccessToken] = useState(() => sessionStorage.getItem(applicantTokenKey) ?? '')
+  const [reference, setReference] = useState(initialReference ?? '')
+  const [accessToken, setAccessToken] = useState(() => accountToken
+    ?? (legacyTrackingOnly ? '' : sessionStorage.getItem(applicantTokenKey) ?? ''))
   const [createdAccessToken, setCreatedAccessToken] = useState('')
   const [tracked, setTracked] = useState<Application | null>(null)
   const [centralRegistrationStatus, setCentralRegistrationStatus] = useState<ApiApplicantCentralRegistrationStatus | null>(null)
-  const [mode, setMode] = useState<'apply' | 'track'>('apply')
+  const [mode, setMode] = useState<'apply' | 'track'>(initialReference || legacyTrackingOnly ? 'track' : 'apply')
   const [submitting, setSubmitting] = useState(false)
   const [paymentState, setPaymentState] = useState<'idle' | 'starting' | 'verifying' | 'paid' | 'pending' | 'failed'>('idle')
   const [paymentMessage, setPaymentMessage] = useState('')
@@ -1330,6 +1336,20 @@ export function OnlineApplicationPage() {
     return () => { active = false }
   }, [])
   useEffect(() => {
+    if (accountToken) {
+      sessionStorage.setItem(applicantTokenKey, accountToken)
+      setAccessToken(accountToken)
+      if (initialReference) {
+        sessionStorage.setItem('tims-applicant-reference', initialReference)
+        setReference(initialReference)
+        setMode('track')
+        admissionsApi.applicantApplication(initialReference, accountToken)
+          .then((application) => setTracked(applicationFromApi(application)))
+          .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Application details could not be loaded.'))
+      }
+      return
+    }
+    if (legacyTrackingOnly) return
     if (new URLSearchParams(window.location.search).has('transaction_id')) return
     const savedReference = sessionStorage.getItem('tims-applicant-reference') ?? ''
     const savedToken = sessionStorage.getItem(applicantTokenKey) ?? ''
@@ -1343,7 +1363,7 @@ export function OnlineApplicationPage() {
         sessionStorage.removeItem('tims-applicant-reference')
         sessionStorage.removeItem(applicantTokenKey)
       })
-  }, [])
+  }, [accountToken, initialReference, legacyTrackingOnly])
   useEffect(() => {
     let active = true
     setCentralRegistrationStatus(null)
@@ -1449,7 +1469,7 @@ export function OnlineApplicationPage() {
     setSubmitting(true)
     const uploadFailures: string[] = []
     try {
-      const submitted = await admissionsApi.submitApplication({
+      const applicationPayload = {
         firstName: draft.firstName.trim(),
         middleName: draft.middleName.trim(),
         lastName: draft.lastName.trim(),
@@ -1486,13 +1506,24 @@ export function OnlineApplicationPage() {
             subject: subject === otherSubjectOption ? subjectOther?.trim() ?? '' : subject,
           })),
         })),
-      })
-      sessionStorage.setItem(applicantTokenKey, submitted.applicantAccessToken)
-      sessionStorage.setItem('tims-applicant-reference', submitted.reference)
-      setReference(submitted.reference)
-      setAccessToken(submitted.applicantAccessToken)
-      setCreatedAccessToken(submitted.applicantAccessToken)
-      let response = await admissionsApi.applicantApplication(submitted.reference, submitted.applicantAccessToken)
+      }
+      let submittedReference: string
+      let submittedToken: string
+      if (accountToken) {
+        const submitted = await admissionsApi.submitApplicantAccountApplication(accountToken, applicationPayload)
+        submittedReference = submitted.reference
+        submittedToken = accountToken
+      } else {
+        const submitted = await admissionsApi.submitApplication(applicationPayload)
+        submittedReference = submitted.reference
+        submittedToken = submitted.applicantAccessToken
+      }
+      sessionStorage.setItem(applicantTokenKey, submittedToken)
+      sessionStorage.setItem('tims-applicant-reference', submittedReference)
+      setReference(submittedReference)
+      setAccessToken(submittedToken)
+      setCreatedAccessToken(accountToken ? '' : submittedToken)
+      let response = await admissionsApi.applicantApplication(submittedReference, submittedToken)
       for (const [name, file] of documentFiles) {
         const document = response.documents.find((item) => item.name === name)
         if (!document) {
@@ -1501,13 +1532,13 @@ export function OnlineApplicationPage() {
           continue
         }
         try {
-          await admissionsApi.uploadApplicantDocument(document.id, submitted.applicantAccessToken, file)
+          await admissionsApi.uploadApplicantDocument(document.id, submittedToken, file)
         } catch (error) {
           uploadFailures.push(name)
           toast.error(`${name} could not be uploaded: ${error instanceof Error ? error.message : 'please retry from tracking.'}`)
         }
       }
-      response = await admissionsApi.applicantApplication(submitted.reference, submitted.applicantAccessToken)
+      response = await admissionsApi.applicantApplication(submittedReference, submittedToken)
       setTracked(applicationFromApi(response))
       setMode('track')
       const feeDue = !response.applicationFeeVerified && response.applicationFeeAmount > 0
@@ -1520,8 +1551,8 @@ export function OnlineApplicationPage() {
           : uploadFailures.length ? 'Application submitted with documents pending' : 'Application submitted successfully',
         text: [
           feeDue
-            ? `Reference ${submitted.reference} is saved. Pay ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)} to submit it for admissions review.`
-            : `Your application reference is ${submitted.reference}.`,
+            ? `Reference ${submittedReference} is saved. Pay ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)} to submit it for admissions review.`
+            : `Your application reference is ${submittedReference}.`,
           uploadFailures.length
             ? `These documents need to be uploaded from tracking: ${uploadFailures.join(', ')}.`
             : '',
@@ -1533,7 +1564,7 @@ export function OnlineApplicationPage() {
         confirmButtonColor: '#174A84',
       })
       if (feeDue && alertResult.isConfirmed) {
-        await startApplicantPayment(submitted.reference, submitted.applicantAccessToken)
+        await startApplicantPayment(submittedReference, submittedToken)
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Application could not be submitted. Please retry.')
@@ -1653,8 +1684,9 @@ export function OnlineApplicationPage() {
   }
   return <div className="online-application-wrap">
     <Card className="online-application-card">
-      <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>Submit an application or securely track it with your reference and private access token.</p></div></div>
-      <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null); setPaymentMessage(''); setPaymentState('idle') }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>
+      {onBack && <Button type="button" variant="outline" size="sm" onClick={onBack}>Back to applicant dashboard</Button>}
+      <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>{accountToken ? 'Your account securely manages your applications and applicant updates.' : 'Track an existing application with its reference and private access token.'}</p></div></div>
+      {!legacyTrackingOnly && <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null); setPaymentMessage(''); setPaymentState('idle') }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>}
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
       {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Private applicant access token<input type="password" autoComplete="current-password" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
@@ -1695,7 +1727,7 @@ export function OnlineApplicationPage() {
           </form>)}
         {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>Documents are stored privately by the admissions service.</small></div>}
         <ol>{tracked.history.slice(0, 5).map((entry, index) => <li key={`${entry}-${index}`}>{entry}</li>)}</ol><p className="online-track-contact"><Mail size={13} /> Updates to {tracked.email}</p></div>}
-      {mode === 'apply' && <p className="online-demo-disclaimer">Your application data and uploaded files are sent to the institution's admissions service. Keep your private applicant token confidential.</p>}
+      {mode === 'apply' && !accountToken && <p className="online-demo-disclaimer">Your application data and uploaded files are sent to the institution's admissions service. Keep your private applicant token confidential.</p>}
     </Card>
   </div>
 }

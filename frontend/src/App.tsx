@@ -68,7 +68,8 @@ import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
-import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
+import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage } from './components/AdmissionsWorkflow'
+import { ApplicantAccountPortal } from './components/ApplicantAccountPortal'
 import { CentralRegistrationPage } from './components/CentralRegistrationPage'
 import { UsersRolesPage } from './components/UsersRolesPage'
 import { LiveReportsOverview } from './components/LiveReportsOverview'
@@ -587,7 +588,7 @@ function getGreeting() {
 function AdmissionsRoute() {
   const { pathname } = useLocation()
 
-  if (pathname === '/admissions/online-application') return <OnlineApplicationPage />
+  if (pathname === '/admissions/online-application') return <ApplicantAccountPortal />
   if (!hasStaffToken()) return <Navigate to="/login" state={{ from: pathname }} replace />
   if (pathname === '/admissions') return <AdmissionsOverview />
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
