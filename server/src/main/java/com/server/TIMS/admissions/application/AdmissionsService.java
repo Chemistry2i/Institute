@@ -344,7 +344,7 @@ public class AdmissionsService {
         }
         EnrolmentVerification verification = enrolmentVerifications
             .findByInstitutionIdAndStudentId(institutionId, application.getStudentId())
-            .filter(verification -> application.getId().equals(verification.getAdmissionApplicationId()))
+            .filter(candidate -> application.getId().equals(candidate.getAdmissionApplicationId()))
             .orElseThrow(() -> new IllegalStateException("Central registration status could not be found"));
         return new AdmissionsDtos.ApplicantCentralRegistrationStatusResponse(
             verification.getStatus(),
@@ -1360,8 +1360,7 @@ public class AdmissionsService {
                     event.getActorType(), event.getActorUserId(), event.getOccurredAt())).toList(),
             application.hasDisability(), application.getDisabilityDetails(),
             application.getApplicationFeeAmount(), application.getApplicationFeeCurrency(),
-            application.getApplicantProfileConfirmedAt(), application.isOfferConditional(),
-            application.getOfferConditions()
+            application.getApplicantProfileConfirmedAt()
         );
     }
 
