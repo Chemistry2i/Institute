@@ -696,7 +696,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
         : <Navigate to="/registration" replace />} />
     <Route path="/examinations/*" element={pathname === '/examinations'
       ? <OperationalModuleRoute basePath="/examinations" items={examinationItems} />
-      : ['/examinations/assessment-setup', '/examinations/marks-entry', '/examinations/moderation', '/examinations/publication'].includes(pathname)
+      : ['/examinations/assessment-setup', '/examinations/exam-papers', '/examinations/exam-timetable', '/examinations/marks-entry', '/examinations/moderation', '/examinations/publication'].includes(pathname)
         ? <LiveExaminations path={pathname} />
         : <Navigate to="/examinations" replace />} />
     <Route path="/finance/*" element={<LiveFinance path={pathname} />} />

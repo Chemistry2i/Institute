@@ -242,6 +242,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .live-academic-page .live-table-card { padding: 18px; }
 .live-academic-page .live-table-card .live-form-heading { margin-bottom: 16px; }
 .live-academic-page .live-table-card .table-footer { padding-inline: 0; }
+.live-academic-page .live-module-action-row { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .live-finance-page .live-table-card { padding: 18px; }
 .live-finance-page .live-table-card .live-form-heading { margin-bottom: 16px; }
 .live-finance-page .live-table-card .table-footer { padding-inline: 0; }

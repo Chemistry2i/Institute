@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, ClipboardCheck, FileCheck2, GraduationCap, RefreshCw, ShieldAlert } from 'lucide-react'
+import { BookOpen, FileCheck2, GraduationCap, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -11,7 +11,6 @@ import {
   type ApiDefermentRequest,
   type ApiDegreeAudit,
   type ApiDisciplinaryCase,
-  type ApiExamPaper,
   type ApiExamTimetable,
   type ApiMyStudentWorkflowsSummary,
   type ApiProbationRecord,
@@ -39,6 +38,31 @@ function adminTab(pathname: string): 'academic' | 'exams' | 'welfare' {
   return 'academic'
 }
 
+const studentWorkflowCategories = [
+  { id: 'academic', label: 'Academic', icon: BookOpen },
+  { id: 'exams', label: 'Exams', icon: FileCheck2 },
+  { id: 'support', label: 'Student support', icon: ShieldAlert },
+] as const
+
+const studentWorkflowOptions = {
+  academic: [
+    { id: 'programme-change', label: 'Programme change', description: 'Request a change to your programme.' },
+    { id: 'course-add-drop', label: 'Course add / drop', description: 'Request a course registration change.' },
+    { id: 'credit-transfer', label: 'Credit transfer', description: 'Request recognition of previous study.' },
+  ],
+  exams: [
+    { id: 'exam-request', label: 'Appeal or special exam', description: 'Ask for a remark or special examination.' },
+    { id: 'retake', label: 'Retake / supplementary', description: 'Register for another examination attempt.' },
+  ],
+  support: [
+    { id: 'student-support', label: 'Deferment, return, or complaint', description: 'Request a study break, return, or raise a concern.' },
+    { id: 'profile-update', label: 'Profile update', description: 'Request a correction to your student details.' },
+  ],
+} as const
+
+type StudentWorkflowCategory = typeof studentWorkflowCategories[number]['id']
+type StudentWorkflowAction = typeof studentWorkflowOptions[keyof typeof studentWorkflowOptions][number]['id']
+
 export function StudentWorkflowsAdminPage() {
   const { pathname } = useLocation()
   const tab = adminTab(pathname)
@@ -51,8 +75,6 @@ export function StudentWorkflowsAdminPage() {
   const [retakes, setRetakes] = useState<ApiRetakeRegistration[]>([])
   const [specialExams, setSpecialExams] = useState<ApiSpecialExamRequest[]>([])
   const [appeals, setAppeals] = useState<ApiResultsAppeal[]>([])
-  const [papers, setPapers] = useState<ApiExamPaper[]>([])
-  const [timetables, setTimetables] = useState<ApiExamTimetable[]>([])
   const [deferments, setDeferments] = useState<ApiDefermentRequest[]>([])
   const [disciplinary, setDisciplinary] = useState<ApiDisciplinaryCase[]>([])
   const [complaints, setComplaints] = useState<ApiStudentComplaint[]>([])
@@ -79,15 +101,13 @@ export function StudentWorkflowsAdminPage() {
       admissionsApi.retakes().catch(() => [] as ApiRetakeRegistration[]),
       admissionsApi.specialExams().catch(() => [] as ApiSpecialExamRequest[]),
       admissionsApi.resultsAppeals().catch(() => [] as ApiResultsAppeal[]),
-      admissionsApi.examPapers().catch(() => [] as ApiExamPaper[]),
-      admissionsApi.examTimetables().catch(() => [] as ApiExamTimetable[]),
       admissionsApi.deferments().catch(() => [] as ApiDefermentRequest[]),
       admissionsApi.disciplinaryCases().catch(() => [] as ApiDisciplinaryCase[]),
       admissionsApi.studentComplaints().catch(() => [] as ApiStudentComplaint[]),
       admissionsApi.probationRecords().catch(() => [] as ApiProbationRecord[]),
       admissionsApi.profileChanges().catch(() => [] as ApiProfileChangeRequest[]),
     ])
-      .then(([p, prog, cu, pc, ad, ct, rt, se, ap, ep, tt, df, dc, cmp, prob, prof]) => {
+      .then(([p, prog, cu, pc, ad, ct, rt, se, ap, df, dc, cmp, prob, prof]) => {
         if (!active) return
         setPeriods(p)
         setProgrammes(prog)
@@ -98,8 +118,6 @@ export function StudentWorkflowsAdminPage() {
         setRetakes(rt)
         setSpecialExams(se)
         setAppeals(ap)
-        setPapers(ep)
-        setTimetables(tt)
         setDeferments(df)
         setDisciplinary(dc)
         setComplaints(cmp)
@@ -131,14 +149,13 @@ export function StudentWorkflowsAdminPage() {
 
     <section className="stats-grid module-kpi-strip" aria-label="Student workflows metrics">
       <KpiCard label="Pending academic requests" value={String(pendingAcademic)} detail="Programme changes, add/drop, transfers" tone="amber" icon={BookOpen} />
-      <KpiCard label="Pending exam requests" value={String(pendingExams)} detail={`${retakes.length} retakes · ${papers.length} papers`} tone="blue" icon={FileCheck2} />
-      <KpiCard label="Exam timetable slots" value={String(timetables.length)} detail="Scheduled examinations" tone="teal" icon={ClipboardCheck} />
+      <KpiCard label="Pending exam requests" value={String(pendingExams)} detail={`${retakes.length} retakes recorded`} tone="blue" icon={FileCheck2} />
       <KpiCard label="Open welfare & deferments" value={String(openWelfare)} detail={`${disciplinary.length} disciplinary · ${complaints.length} complaints`} tone="purple" icon={ShieldAlert} />
     </section>
 
     <div className="staff-workspace-nav" role="tablist" aria-label="Student workflow sections">
       <Link className={tab === 'academic' ? 'active' : ''} to="/academic/student-workflows"><BookOpen size={15} />Academic requests</Link>
-      <Link className={tab === 'exams' ? 'active' : ''} to="/academic/student-workflows/exams"><FileCheck2 size={15} />Exams, appeals & timetables</Link>
+      <Link className={tab === 'exams' ? 'active' : ''} to="/academic/student-workflows/exams"><FileCheck2 size={15} />Appeals & retake requests</Link>
       <Link className={tab === 'welfare' ? 'active' : ''} to="/academic/student-workflows/welfare"><ShieldAlert size={15} />Deferments, discipline & complaints</Link>
     </div>
 
@@ -249,58 +266,6 @@ export function StudentWorkflowsAdminPage() {
     </>}
 
     {!loading && !error && tab === 'exams' && <>
-      <div className="reports-schedule-grid">
-        <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Submit exam paper for moderation</h3></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => {
-            e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            void admissionsApi.createExamPaper({
-              academicPeriodId: String(form.get('academicPeriodId')),
-              courseUnitId: String(form.get('courseUnitId')),
-              title: String(form.get('title')).trim(),
-              versionNumber: Number(form.get('versionNumber')),
-              moderationNotes: String(form.get('moderationNotes')).trim() || undefined,
-            }).then(() => { toast.success('Exam paper recorded.'); refresh() })
-              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save exam paper.'))
-          }}>
-            <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
-            <label>Course unit<select name="courseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
-            <label>Paper title<input name="title" required placeholder="e.g. Final Written Examination" /></label>
-            <label>Version<input name="versionNumber" type="number" min="1" defaultValue="1" required /></label>
-            <label className="modal-form-wide">Moderation notes<input name="moderationNotes" maxLength={600} /></label>
-            <div className="modal-form-wide"><Button type="submit">Submit paper</Button></div>
-          </form>
-        </Card>
-
-        <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Schedule examination timetable</h3></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => {
-            e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            void admissionsApi.createExamTimetable({
-              academicPeriodId: String(form.get('academicPeriodId')),
-              courseUnitId: String(form.get('courseUnitId')),
-              examDate: String(form.get('examDate')),
-              startTime: String(form.get('startTime')),
-              endTime: String(form.get('endTime')),
-              venue: String(form.get('venue')).trim(),
-              invigilatorName: String(form.get('invigilatorName')).trim() || undefined,
-            }).then(() => { toast.success('Exam slot scheduled.'); refresh() })
-              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not schedule exam slot.'))
-          }}>
-            <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
-            <label>Course unit<select name="courseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
-            <label>Date<input name="examDate" type="date" required /></label>
-            <label>Start<input name="startTime" defaultValue="09:00" required /></label>
-            <label>End<input name="endTime" defaultValue="12:00" required /></label>
-            <label>Venue<input name="venue" required placeholder="Main Hall A" /></label>
-            <label className="modal-form-wide">Invigilator<input name="invigilatorName" placeholder="Lead Invigilator" /></label>
-            <div className="modal-form-wide"><Button type="submit">Schedule exam</Button></div>
-          </form>
-        </Card>
-      </div>
-
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Register student for retake / supplementary</h3></div></div>
         <form className="modal-form-grid" onSubmit={(e) => {
@@ -360,25 +325,6 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
 
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Exam papers ({papers.length}) & timetables ({timetables.length})</h3></div></div>
-        <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Course</th><th>Period</th><th>Paper / Schedule</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            {papers.map((p) => <tr key={`ep-${p.id}`}>
-              <td><strong>{p.courseLabel}</strong></td><td>{p.periodLabel}</td>
-              <td>{p.title} (v{p.versionNumber})</td><td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
-              <td>{p.status !== 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.moderateExamPaper(p.id, { status: 'APPROVED', moderationNotes: 'Moderated & approved' }).then(() => { toast.success('Paper approved.'); refresh() })}>Approve paper</Button>}</td>
-            </tr>)}
-            {timetables.map((t) => <tr key={`tt-${t.id}`}>
-              <td><strong>{t.courseLabel}</strong></td><td>{t.periodLabel}</td>
-              <td>{t.examDate} · {t.startTime}-{t.endTime} · {t.venue}</td>
-              <td><Badge tone={statusTone(t.status)}>{t.status}</Badge></td><td>{t.invigilatorName || '—'}</td>
-            </tr>)}
-            {papers.length === 0 && timetables.length === 0 && <TableEmptyRow colSpan={5} message="No examination papers or timetables yet." />}
-          </tbody>
-        </table></div>
-      </Card>
     </>}
 
     {!loading && !error && tab === 'welfare' && <>
@@ -474,8 +420,16 @@ export function StudentSelfWorkflowsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [creditTransferSource, setCreditTransferSource] = useState<'internal' | 'external'>('external')
   const [previousProgrammeId, setPreviousProgrammeId] = useState('')
+  const [activeView, setActiveView] = useState<'new' | 'activity'>('new')
+  const [workflowCategory, setWorkflowCategory] = useState<StudentWorkflowCategory>('academic')
+  const [workflowAction, setWorkflowAction] = useState<StudentWorkflowAction>('programme-change')
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const workflowOptions = studentWorkflowOptions[workflowCategory]
+  const activeWorkflow = workflowOptions.find((option) => option.id === workflowAction) ?? workflowOptions[0]
+  const submittedRequestCount = summary
+    ? Object.values(summary).reduce((count, requests) => count + requests.length, 0)
+    : 0
 
   useEffect(() => {
     let active = true
@@ -526,8 +480,64 @@ export function StudentSelfWorkflowsPage() {
           <Badge tone={degreeAudit.graduationEligible ? 'success' : 'info'}>{degreeAudit.graduationEligible ? 'GRADUATION CREDITS MET' : 'IN PROGRESS'}</Badge>
         </div>
       </Card>}
-      <div className="reports-schedule-grid">
-        <Card className="live-table-card">
+      <div className="student-workflow-view-tabs" role="tablist" aria-label="Student workflow views">
+        <button type="button" role="tab" aria-selected={activeView === 'new'} className={activeView === 'new' ? 'active' : ''} onClick={() => setActiveView('new')}>
+          <ClipboardCheck size={16} /> New request
+        </button>
+        <button type="button" role="tab" aria-selected={activeView === 'activity'} className={activeView === 'activity' ? 'active' : ''} onClick={() => setActiveView('activity')}>
+          <FileCheck2 size={16} /> My activity <span className="student-workflow-count">{submittedRequestCount}</span>
+        </button>
+      </div>
+
+      {activeView === 'new' && <>
+        <section className="student-workflow-builder" aria-labelledby="student-workflow-builder-title">
+          <div className="student-workflow-builder-heading">
+            <div>
+              <span className="eyebrow">REQUEST CENTER</span>
+              <h2 id="student-workflow-builder-title">What do you need help with?</h2>
+              <p>Choose a category, then select a request to open its form.</p>
+            </div>
+          </div>
+          <div className="student-workflow-category-tabs" role="tablist" aria-label="Request categories">
+            {studentWorkflowCategories.map(({ id, label, icon: Icon }) => (
+              <button
+                type="button"
+                role="tab"
+                id={`student-workflow-category-${id}`}
+                aria-selected={workflowCategory === id}
+                aria-controls="student-workflow-options"
+                className={workflowCategory === id ? 'active' : ''}
+                key={id}
+                onClick={() => {
+                  setWorkflowCategory(id)
+                  setWorkflowAction(studentWorkflowOptions[id][0].id)
+                }}
+              >
+                <Icon size={15} /> {label}
+              </button>
+            ))}
+          </div>
+          <div className="student-workflow-options" id="student-workflow-options" role="tablist" aria-label={`${activeWorkflow.label} request options`}>
+            {workflowOptions.map((option) => (
+              <button
+                type="button"
+                role="tab"
+                id={`student-workflow-action-${option.id}`}
+                aria-selected={workflowAction === option.id}
+                aria-controls="student-workflow-form"
+                className={workflowAction === option.id ? 'active' : ''}
+                key={option.id}
+                onClick={() => setWorkflowAction(option.id)}
+              >
+                <strong>{option.label}</strong>
+                <small>{option.description}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+      <div className="student-workflow-form-grid" id="student-workflow-form" role="tabpanel" aria-labelledby={`student-workflow-action-${activeWorkflow.id}`}>
+        {activeWorkflow.id === 'programme-change' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Programme change request</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -542,9 +552,9 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Reason<input name="reason" required maxLength={1000} /></label>
             <div className="modal-form-wide"><Button type="submit">Submit programme change</Button></div>
           </form>
-        </Card>
+        </Card>}
 
-        <Card className="live-table-card">
+        {activeWorkflow.id === 'course-add-drop' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Course add / drop request</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -563,9 +573,9 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Reason<input name="reason" required maxLength={600} /></label>
             <div className="modal-form-wide"><Button type="submit">Submit add/drop</Button></div>
           </form>
-        </Card>
+        </Card>}
 
-        <Card className="live-table-card">
+        {activeWorkflow.id === 'exam-request' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Results appeal / special exam</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -589,9 +599,9 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Reason<input name="reason" required maxLength={800} /></label>
             <div className="modal-form-wide"><Button type="submit">Submit exam request</Button></div>
           </form>
-        </Card>
+        </Card>}
 
-        <Card className="live-table-card">
+        {activeWorkflow.id === 'student-support' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Deferment, return, or complaint</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -617,8 +627,8 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Reason / details<input name="reason" required maxLength={800} /></label>
             <div className="modal-form-wide"><Button type="submit">Submit</Button></div>
           </form>
-        </Card>
-        <Card className="live-table-card">
+        </Card>}
+        {activeWorkflow.id === 'profile-update' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Profile update request</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -635,9 +645,9 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Reason<input name="reason" required maxLength={600} /></label>
             <div className="modal-form-wide"><Button type="submit">Submit profile update</Button></div>
           </form>
-        </Card>
+        </Card>}
 
-        <Card className="live-table-card">
+        {activeWorkflow.id === 'credit-transfer' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Credit transfer / course exemption</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -695,9 +705,9 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Target equivalent course<select name="targetCourseUnitId" required><option value="">Select course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
             <div className="modal-form-wide"><Button type="submit">Submit credit transfer</Button></div>
           </form>
-        </Card>
+        </Card>}
 
-        <Card className="live-table-card">
+        {activeWorkflow.id === 'retake' && <Card className="live-table-card">
           <div className="table-card-head"><div><h3>Retake / supplementary registration</h3></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
@@ -718,9 +728,10 @@ export function StudentSelfWorkflowsPage() {
             <label className="modal-form-wide">Notes<input name="notes" maxLength={500} /></label>
             <div className="modal-form-wide"><Button type="submit">Register retake / supplementary</Button></div>
           </form>
-        </Card>
+        </Card>}
       </div>
-
+      </>}
+      {activeView === 'activity' && <>
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Published examination timetable ({timetables.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
@@ -748,10 +759,11 @@ export function StudentSelfWorkflowsPage() {
             {summary.creditTransfers.map((r) => <tr key={`ct-${r.id}`}><td>Credit transfer ({r.exemptionReference || 'Pending'})</td><td>{r.previousCourseCode} → {r.targetCourseLabel}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.retakes.map((r) => <tr key={`rt-${r.id}`}><td>{r.examType} #{r.attemptNumber}</td><td>{r.courseLabel} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
             {summary.probationRecords.map((r) => <tr key={`pb-${r.id}`}><td>Academic standing</td><td>{r.standing} · GPA {r.gpa} ({r.periodLabel})</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{new Date(r.createdAt).toLocaleString()}</td></tr>)}
-            {summary.programmeChanges.length === 0 && summary.courseAddDrops.length === 0 && summary.resultsAppeals.length === 0 && summary.specialExams.length === 0 && summary.deferments.length === 0 && summary.complaints.length === 0 && <TableEmptyRow colSpan={4} message="You have not submitted any workflow requests yet." />}
+            {submittedRequestCount === 0 && <TableEmptyRow colSpan={4} message="You have not submitted any workflow requests yet." />}
           </tbody>
         </table></div>
       </Card>
+      </>}
     </>}
   </>
 }

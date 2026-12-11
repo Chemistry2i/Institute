@@ -1,14 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { ClipboardList, FileText, Plus } from 'lucide-react'
-import { admissionsApi, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiCourseResult, type ApiGradingScale, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
+import { CalendarDays, ClipboardList, FileText, Plus } from 'lucide-react'
+import { admissionsApi, type ApiAcademicPeriod, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiCourseResult, type ApiCourseUnit, type ApiExamPaper, type ApiExamTimetable, type ApiGradingScale, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
 import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
+function examStatusTone(status:string): 'neutral'|'success'|'warning'|'danger'|'info' {
+  if(['APPROVED','SCHEDULED','PUBLISHED'].includes(status))return 'success'
+  if(['REJECTED','CANCELLED'].includes(status))return 'danger'
+  if(['SUBMITTED','UNDER_REVIEW','MODERATED'].includes(status))return 'warning'
+  return 'info'
+}
+
 export function LiveExaminations({ path }: { path:string }) {
   const page=path.split('/').pop()
   const isSetup=page==='assessment-setup'
+  const isExamPapers=page==='exam-papers'
+  const isExamTimetable=page==='exam-timetable'
+  const isExamSchedule=isExamPapers||isExamTimetable
   const isMarksEntry=page==='marks-entry'
   const isModeration=page==='moderation'
   const isPublication=page==='publication'
@@ -16,6 +26,10 @@ export function LiveExaminations({ path }: { path:string }) {
   const [error,setError]=useState('')
   const [offerings,setOfferings]=useState<ApiOffering[]>([])
   const [courses,setCourses]=useState<Awaited<ReturnType<typeof admissionsApi.academicCourses>>>([])
+  const [periods,setPeriods]=useState<ApiAcademicPeriod[]>([])
+  const [courseUnits,setCourseUnits]=useState<ApiCourseUnit[]>([])
+  const [examPapers,setExamPapers]=useState<ApiExamPaper[]>([])
+  const [examTimetables,setExamTimetables]=useState<ApiExamTimetable[]>([])
   const [gradingScales,setGradingScales]=useState<ApiGradingScale[]>([])
   const [offeringId,setOfferingId]=useState('')
   const [components,setComponents]=useState<ApiAssessmentComponent[]>([])
@@ -30,7 +44,7 @@ export function LiveExaminations({ path }: { path:string }) {
   const [moderationNote,setModerationNote]=useState('')
   const [approvalNote,setApprovalNote]=useState('')
   const [correctionDecisionNote,setCorrectionDecisionNote]=useState('')
-  const [dialog,setDialog]=useState<'component'|'mark'|'calculate'|'correction'|'transcript'|null>(null)
+  const [dialog,setDialog]=useState<'component'|'mark'|'calculate'|'correction'|'transcript'|'exam-paper'|'exam-timetable'|null>(null)
   const [listQuery,setListQuery]=useState('')
   const [statusFilter,setStatusFilter]=useState('ALL')
   const [passFilter,setPassFilter]=useState<'ALL'|'PASS'|'FAIL'>('ALL')
@@ -56,18 +70,26 @@ export function LiveExaminations({ path }: { path:string }) {
     setLoading(true);setError('')
     void (async()=>{
       try{
-        const [periods,courseRows,scaleRows]=await Promise.all([
+        const [periodRows,courseRows,scaleRows,paperRows,timetableRows,unitRows]=await Promise.all([
           admissionsApi.academicPeriods(),
           admissionsApi.academicCourses(),
           isModeration ? admissionsApi.gradingScales() : Promise.resolve([]),
+          isExamSchedule ? admissionsApi.examPapers() : Promise.resolve([] as ApiExamPaper[]),
+          isExamSchedule ? admissionsApi.examTimetables() : Promise.resolve([] as ApiExamTimetable[]),
+          isExamSchedule ? admissionsApi.courseUnits() : Promise.resolve([] as ApiCourseUnit[]),
         ])
-        const selectedPeriod=periods.find(row=>row.active)?.id ?? periods[0]?.id ?? ''
+        if(!active)return
+        setPeriods(periodRows)
+        setExamPapers(paperRows)
+        setExamTimetables(timetableRows)
+        setCourseUnits(unitRows)
+        const selectedPeriod=periodRows.find(row=>row.active)?.id ?? periodRows[0]?.id ?? ''
         const correctionRows=isPublication?await admissionsApi.resultCorrections():[]
         if(!active)return
         setCorrections(correctionRows)
         setCourses(courseRows)
         setGradingScales(scaleRows)
-        if(selectedPeriod){
+        if(selectedPeriod&&!isExamSchedule){
           const offeringRows=await admissionsApi.teachingOfferings(selectedPeriod)
           if(!active)return
           setOfferings(offeringRows)
@@ -89,7 +111,7 @@ export function LiveExaminations({ path }: { path:string }) {
       finally{if(active)setLoading(false)}
     })()
     return()=>{active=false}
-  },[offeringId,componentId,isMarksEntry,isModeration,isPublication,refreshKey])
+  },[offeringId,componentId,isMarksEntry,isModeration,isPublication,isExamSchedule,refreshKey])
 
   const offeringOptions=offerings.map(row=>{
     const course=courses.find(item=>item.id===row.courseUnitId)
@@ -144,6 +166,40 @@ export function LiveExaminations({ path }: { path:string }) {
   }
   const requestCorrection=async(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);try{await admissionsApi.requestResultCorrection(String(form.get('courseResultId')),String(form.get('reason')).trim(),Number(form.get('newTotal')));toast.success('Correction request submitted');setDialog(null);setRefreshKey(v=>v+1)}catch(reason){toast.error(reason instanceof Error?reason.message:'Correction request failed')}}
   const loadTranscript=async(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);try{setTranscript(await admissionsApi.studentTranscript(String(form.get('studentId'))));setDialog(null)}catch(reason){toast.error(reason instanceof Error?reason.message:'Transcript could not be loaded')}}
+  const createExamPaper=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault()
+    const form=new FormData(event.currentTarget)
+    try{
+      await admissionsApi.createExamPaper({
+        academicPeriodId:String(form.get('academicPeriodId')),
+        courseUnitId:String(form.get('courseUnitId')),
+        title:String(form.get('title')).trim(),
+        versionNumber:Number(form.get('versionNumber')),
+        moderationNotes:String(form.get('moderationNotes')).trim()||undefined,
+      })
+      toast.success('Exam paper submitted for moderation')
+      setDialog(null)
+      setRefreshKey(value=>value+1)
+    }catch(reason){toast.error(reason instanceof Error?reason.message:'Exam paper could not be created')}
+  }
+  const createExamTimetable=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault()
+    const form=new FormData(event.currentTarget)
+    try{
+      await admissionsApi.createExamTimetable({
+        academicPeriodId:String(form.get('academicPeriodId')),
+        courseUnitId:String(form.get('courseUnitId')),
+        examDate:String(form.get('examDate')),
+        startTime:String(form.get('startTime')),
+        endTime:String(form.get('endTime')),
+        venue:String(form.get('venue')).trim(),
+        invigilatorName:String(form.get('invigilatorName')).trim()||undefined,
+      })
+      toast.success('Examination session scheduled')
+      setDialog(null)
+      setRefreshKey(value=>value+1)
+    }catch(reason){toast.error(reason instanceof Error?reason.message:'Examination session could not be scheduled')}
+  }
   const toggleSort=(key:string)=>{
     if(sortKey===key)setSortDirection(current=>current==='ascending'?'descending':'ascending')
     else{setSortKey(key);setSortDirection('ascending')}
@@ -180,7 +236,7 @@ export function LiveExaminations({ path }: { path:string }) {
 
   if(error)return <ErrorState title="Examination data unavailable" description={error} onRetry={()=>setRefreshKey(v=>v+1)} />
   return <section className="live-academic-page">
-    <Card className="live-form-card"><div className="live-form-grid"><EntitySearchSelect label="Course offering" name="offeringSelection" value={offeringId} options={offeringOptions} onChange={value=>{setOfferingId(value);setComponentId('');setCorrectionStudent(null);setCorrectionResultId('')}} required /></div></Card>
+    {!isExamSchedule&&<Card className="live-form-card"><div className="live-form-grid"><EntitySearchSelect label="Course offering" name="offeringSelection" value={offeringId} options={offeringOptions} onChange={value=>{setOfferingId(value);setComponentId('');setCorrectionStudent(null);setCorrectionResultId('')}} required /></div></Card>}
     {loading?<TableSkeleton rows={6} columns={5} label="Loading examination records"/>:<>
       {isSetup&&<>
         <Button onClick={()=>setDialog('component')}><Plus size={14}/>Add assessment component</Button>
@@ -198,6 +254,51 @@ export function LiveExaminations({ path }: { path:string }) {
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Component" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><SortableTableHeader label="Weight" sortKey="weight" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Maximum</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort}/><th>Action</th></tr></thead><tbody>{components.length===0?<TableEmptyRow colSpan={5} message="No assessment components configured."/>:visibleComponents.length===0?<TableEmptyRow colSpan={5} message="No components match these filters." actionLabel="Clear filters" onAction={()=>{setListQuery('');setStatusFilter('ALL');setPageNumber(0)}}/>:visibleComponents.map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{row.weight}%</td><td>{row.maximumScore}</td><td><Badge tone={row.status==='SUBMITTED'||row.status==='APPROVED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" variant="outline" onClick={()=>void admissionsApi.submitAssessmentComponent(row.id).then(()=>setRefreshKey(v=>v+1)).catch(reason=>toast.error(reason instanceof Error?reason.message:'Submission failed'))}>Submit</Button>}</td></tr>)}</tbody></table></div>
         {sortedComponents.length>0&&<TablePagination page={pageNumber} pageSize={pageSize} total={sortedComponents.length} pageSizeOptions={[10,25,50]} onPageChange={setPageNumber} onPageSizeChange={size=>{setPageSize(size);setPageNumber(0)}} label="Assessment components pages"/>}
       </Card>}
+      {isExamSchedule&&<>
+        <div className="live-module-action-row">
+          {isExamPapers&&<Button onClick={()=>setDialog('exam-paper')}><Plus size={14}/>Add exam paper</Button>}
+          {isExamTimetable&&<Button onClick={()=>setDialog('exam-timetable')}><Plus size={14}/>Schedule examination</Button>}
+        </div>
+        {dialog==='exam-paper'&&<ModalShell title="Add exam paper" description="Record an exam paper and send it for moderation." icon={<FileText size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-exam-paper">Save exam paper</Button></>}>
+          <form id="create-exam-paper" onSubmit={createExamPaper}><div className="live-form-grid">
+            <label className="live-field"><span>Academic period</span><select name="academicPeriodId" required><option value="">Select period</option>{periods.map(row=><option key={row.id} value={row.id}>{row.academicYear} · {row.semester.replace(/_/g,' ')}</option>)}</select></label>
+            <label className="live-field"><span>Course unit</span><select name="courseUnitId" required><option value="">Select course</option>{courseUnits.map(row=><option key={row.id} value={row.id}>{row.code} · {row.title}</option>)}</select></label>
+            <label className="live-field"><span>Paper title</span><input name="title" required maxLength={200} placeholder="e.g. Final written examination"/></label>
+            <label className="live-field"><span>Version</span><input name="versionNumber" type="number" min="1" defaultValue="1" required/></label>
+            <label className="live-field live-form-wide"><span>Moderation notes</span><textarea name="moderationNotes" maxLength={600}/></label>
+          </div></form>
+        </ModalShell>}
+        {dialog==='exam-timetable'&&<ModalShell title="Schedule examination" description="Set the course, date, time, and venue for an exam session." icon={<CalendarDays size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="create-exam-timetable">Schedule examination</Button></>}>
+          <form id="create-exam-timetable" onSubmit={createExamTimetable}><div className="live-form-grid">
+            <label className="live-field"><span>Academic period</span><select name="academicPeriodId" required><option value="">Select period</option>{periods.map(row=><option key={row.id} value={row.id}>{row.academicYear} · {row.semester.replace(/_/g,' ')}</option>)}</select></label>
+            <label className="live-field"><span>Course unit</span><select name="courseUnitId" required><option value="">Select course</option>{courseUnits.map(row=><option key={row.id} value={row.id}>{row.code} · {row.title}</option>)}</select></label>
+            <label className="live-field"><span>Date</span><input name="examDate" type="date" required/></label>
+            <label className="live-field"><span>Venue</span><input name="venue" required maxLength={180} placeholder="Main Hall"/></label>
+            <label className="live-field"><span>Start time</span><input name="startTime" type="time" required defaultValue="09:00"/></label>
+            <label className="live-field"><span>End time</span><input name="endTime" type="time" required defaultValue="12:00"/></label>
+            <label className="live-field live-form-wide"><span>Invigilator</span><input name="invigilatorName" maxLength={180} placeholder="Optional"/></label>
+          </div></form>
+        </ModalShell>}
+        {isExamPapers&&<Card className="live-table-card">
+          <div className="live-form-heading"><strong>Exam papers</strong><small>{examPapers.length} total</small></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Course</th><th>Period</th><th>Paper</th><th>Version</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            {examPapers.length===0?<TableEmptyRow colSpan={6} message="No exam papers have been added for moderation."/>:examPapers.map(row=><tr key={row.id}>
+              <td><strong>{row.courseLabel}</strong></td><td>{row.periodLabel}</td><td>{row.title}</td><td>{row.versionNumber}</td>
+              <td><Badge tone={examStatusTone(row.status)}>{row.status}</Badge></td>
+              <td>{row.status!=='APPROVED'&&<Button size="sm" onClick={()=>void admissionsApi.moderateExamPaper(row.id,{status:'APPROVED',moderationNotes:'Moderated and approved'}).then(()=>{toast.success('Exam paper approved');setRefreshKey(value=>value+1)}).catch(reason=>toast.error(reason instanceof Error?reason.message:'Exam paper approval failed'))}>Approve</Button>}</td>
+            </tr>)}
+          </tbody></table></div>
+        </Card>}
+        {isExamTimetable&&<Card className="live-table-card">
+          <div className="live-form-heading"><strong>Examination timetable</strong><small>{examTimetables.length} scheduled</small></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Course</th><th>Period</th><th>Date & time</th><th>Venue</th><th>Invigilator</th><th>Status</th></tr></thead><tbody>
+            {examTimetables.length===0?<TableEmptyRow colSpan={6} message="No examination sessions have been scheduled."/>:examTimetables.map(row=><tr key={row.id}>
+              <td><strong>{row.courseLabel}</strong></td><td>{row.periodLabel}</td><td>{row.examDate} · {row.startTime}–{row.endTime}</td>
+              <td>{row.venue}</td><td>{row.invigilatorName||'—'}</td><td><Badge tone={examStatusTone(row.status)}>{row.status}</Badge></td>
+            </tr>)}
+          </tbody></table></div>
+        </Card>}
+      </>}
       {isMarksEntry&&<>
       <Button onClick={()=>setDialog('mark')} disabled={!components.length}><Plus size={14}/>Record mark</Button>
       {dialog==='mark'&&<ModalShell title="Record assessment mark" description="Enter a student's score for an assessment component. The mark starts as a draft until submitted." icon={<ClipboardList size={20}/>} onClose={()=>setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={()=>setDialog(null)}>Cancel</Button><Button type="submit" form="record-assessment-mark">Save mark</Button></>}>
