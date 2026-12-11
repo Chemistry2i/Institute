@@ -13,7 +13,7 @@ type ApplicantSession = Awaited<ReturnType<typeof admissionsApi.loginApplicantAc
 const authCopy: Record<AuthMode, { title: string; description: string }> = {
   login: { title: 'Sign in to your applicant account', description: 'Continue an application or check your admission progress.' },
   register: { title: 'Create your applicant account', description: 'Use your own email and phone number to get started.' },
-  verify: { title: 'Verify your contact details', description: 'Verify both your email address and phone number to activate sign-in.' },
+  verify: { title: 'Verify a contact detail', description: 'Verify either your email address or phone number to activate sign-in.' },
   reset: { title: 'Reset your password', description: 'We will send a one-time reset code to your registered email address.' },
 }
 
@@ -61,14 +61,14 @@ export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking, sessio
     setLoginIdentifier(details.email)
     setVerificationStatus({ emailVerified: false, phoneVerified: false })
     changeMode('verify')
-    toast.success('If the account can be registered, email and phone verification codes have been sent.')
+    toast.success('If the account can be registered, verification codes have been sent. Verify either email or phone to sign in.')
   })
 
   const verify = (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION', code: string) => execute(async () => {
     const status = await admissionsApi.verifyApplicantAccount(email.trim(), purpose, code)
     setVerificationStatus(status)
     toast.success(status.message)
-    if (status.emailVerified && status.phoneVerified) changeMode('login')
+    if (status.emailVerified || status.phoneVerified) changeMode('login')
   })
 
   const resend = (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION') => execute(async () => {
@@ -113,7 +113,7 @@ export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking, sessio
           onReset={(value, code, password) => execute(() => resetPassword(value, code, password))}
           onBack={() => changeMode('login')} />}
         {(mode === 'login' || mode === 'register') && <p className="login-demo-note applicant-account-auth-note">
-          <ShieldCheck size={15} /><span>Your applicant account is separate from staff sign-in. Email and phone verification are required before you can sign in.</span>
+          <ShieldCheck size={15} /><span>Your applicant account is separate from staff sign-in. Verify either your email address or phone number before signing in.</span>
         </p>}
       </section>
     </div>

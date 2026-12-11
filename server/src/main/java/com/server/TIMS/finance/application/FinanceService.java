@@ -398,6 +398,49 @@ public class FinanceService {
         return payment(receipt,tenant);
     }
 
+    @Transactional
+    public FinanceDtos.PaymentResponse processProviderInvoicePayment(String paymentReference, String idempotencyKey,
+                                                                      UUID studentId, UUID invoiceId, String currency,
+                                                                      BigDecimal amount, String paymentMethod) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionIdForUpdate(studentId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        Invoice invoice = invoices.findByIdAndInstitutionIdForUpdate(invoiceId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+        if (!invoice.getStudentId().equals(studentId) || !invoice.getCurrency().equals(currency)) {
+            throw new IllegalArgumentException("Payment and invoice student/currency must match");
+        }
+
+        FinanceDtos.PaymentResponse receipt = processProviderPayment(paymentReference, idempotencyKey,
+            studentId, currency, amount, paymentMethod);
+        List<PaymentAllocation> existingAllocations = allocations.findAllByInstitutionIdAndPaymentId(
+            tenant, receipt.id());
+        BigDecimal alreadyAppliedToInvoice = existingAllocations.stream()
+            .filter(allocation -> allocation.getInvoiceId().equals(invoiceId))
+            .map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (alreadyAppliedToInvoice.compareTo(BigDecimal.ZERO) > 0) {
+            return payments.findByIdAndInstitutionIdForUpdate(receipt.id(), tenant)
+                .map(payment -> payment(payment, tenant))
+                .orElseThrow(() -> new IllegalStateException("Provider payment receipt was not persisted"));
+        }
+
+        if (invoice.getStatus() == InvoiceStatus.POSTED) {
+            BigDecimal due = outstanding(invoice, tenant);
+            BigDecimal amountToApply = receipt.unappliedAmount().min(due);
+            if (amountToApply.signum() > 0) {
+                PaymentAllocation allocation = new PaymentAllocation(receipt.id(), invoiceId, money(amountToApply));
+                allocation.assignInstitutionId(tenant);
+                allocations.save(allocation);
+                audit.recordForInstitution(tenant, null, "ALLOCATE", "PAYMENT", receipt.id().toString(),
+                    "Flutterwave payment allocated to invoice " + invoice.getInvoiceNumber());
+            }
+        }
+
+        return payments.findByIdAndInstitutionIdForUpdate(receipt.id(), tenant)
+            .map(payment -> payment(payment, tenant))
+            .orElseThrow(() -> new IllegalStateException("Provider payment receipt was not persisted"));
+    }
+
     @Transactional(readOnly=true)
     public List<FinanceDtos.PaymentResponse> payments(){
         UUID tenant=TenantContext.requireInstitutionId();

@@ -34,12 +34,20 @@ public class FlutterwaveClient {
 
     public String createCheckout(AdmissionPaymentAttempt attempt, String customerEmail,
                                  String customerName, String customerPhone, String redirectUrl) {
+        return createCheckout(attempt.getPaymentReference(), attempt.getAmount(), attempt.getCurrency(),
+            customerEmail, customerName, customerPhone, redirectUrl,
+            "Application fee", "Application fee payment");
+    }
+
+    public String createCheckout(String paymentReference, BigDecimal amount, String currency,
+                                 String customerEmail, String customerName, String customerPhone,
+                                 String redirectUrl, String title, String description) {
         requireConfigured();
         Map<String, Object> checkoutRequest = Map.of(
-            "tx_ref", attempt.getPaymentReference(),
-            "amount", attempt.getAmount().toPlainString(),
-            "currency", attempt.getCurrency(),
-            "payment_options", "mobilemoneyuganda",
+            "tx_ref", paymentReference,
+            "amount", amount.toPlainString(),
+            "currency", currency,
+            "payment_options", "card,mobilemoneyuganda",
             "redirect_url", redirectUrl,
             "customer", Map.of(
                 "email", customerEmail,
@@ -47,8 +55,8 @@ public class FlutterwaveClient {
                 "phonenumber", customerPhone
             ),
             "customizations", Map.of(
-                "title", "Application fee",
-                "description", "Application fee payment"
+                "title", title,
+                "description", description
             )
         );
 

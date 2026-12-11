@@ -1802,6 +1802,30 @@ export const admissionsApi = {
   myFinanceReceipts() {
     return request<ApiPayment[]>('/students/me/finance-receipts')
   },
+  myFinanceInvoices() {
+    return request<ApiInvoice[]>('/students/me/finance-invoices')
+  },
+  startMyFinanceInvoiceCheckout(invoiceId:string) {
+    return request<{
+      checkoutUrl:string
+      paymentReference:string
+      amount:number
+      currency:string
+      expiresAt:string
+    }>(`/students/me/finance-invoices/${encodeURIComponent(invoiceId)}/checkout`,{method:'POST'})
+  },
+  verifyMyFinanceInvoicePayment(paymentReference:string,transactionId:string) {
+    return request<{
+      paymentReference:string
+      status:string
+      invoiceNumber:string
+      currency:string
+      amount:number
+    }>('/students/me/finance-payments/verify',{
+      method:'POST',
+      body:JSON.stringify({paymentReference,transactionId}),
+    })
+  },
   createFinanceAdjustment(payload:{studentId:string;currency:string;amount:number;type:'CREDIT'|'DEBIT';reason:string;idempotencyKey:string}) {
     return request<ApiAdjustment>('/finance/adjustments',{method:'POST',body:JSON.stringify(payload)})
   },

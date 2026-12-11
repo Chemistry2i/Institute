@@ -6,6 +6,7 @@ import com.server.TIMS.admissions.domain.AdmissionPaymentAttempt;
 import com.server.TIMS.admissions.domain.AdmissionPaymentAttemptStatus;
 import com.server.TIMS.admissions.domain.AdmissionStage;
 import com.server.TIMS.admissions.repository.AdmissionPaymentAttemptRepository;
+import com.server.TIMS.finance.application.StudentInvoicePaymentService;
 import com.server.TIMS.security.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -25,17 +26,20 @@ public class AdmissionPaymentService {
     private final AdmissionsService admissions;
     private final FlutterwaveClient flutterwave;
     private final AdmissionPaymentCompletionService completion;
+    private final StudentInvoicePaymentService studentInvoicePayments;
     private final String frontendBaseUrl;
     private final String webhookSecretHash;
 
     public AdmissionPaymentService(AdmissionPaymentAttemptRepository attempts, AdmissionsService admissions,
                                    FlutterwaveClient flutterwave, AdmissionPaymentCompletionService completion,
+                                   StudentInvoicePaymentService studentInvoicePayments,
                                    @Value("${app.auth.frontend-base-url:http://localhost:3000}") String frontendBaseUrl,
                                    @Value("${app.admissions.flutterwave.webhook-secret-hash:}") String webhookSecretHash) {
         this.attempts = attempts;
         this.admissions = admissions;
         this.flutterwave = flutterwave;
         this.completion = completion;
+        this.studentInvoicePayments = studentInvoicePayments;
         this.frontendBaseUrl = frontendBaseUrl;
         this.webhookSecretHash = webhookSecretHash == null ? "" : webhookSecretHash.trim();
     }
@@ -105,7 +109,10 @@ public class AdmissionPaymentService {
                 "Flutterwave webhook is missing its transaction reference");
         }
         AdmissionPaymentAttempt attempt = attempts.findByPaymentReference(paymentReference).orElse(null);
-        if (attempt == null) return;
+        if (attempt == null) {
+            studentInvoicePayments.processWebhook(paymentReference, transactionId);
+            return;
+        }
 
         FlutterwaveClient.VerifiedTransaction transaction = flutterwave.verifyTransaction(transactionId);
         if (!paymentReference.equals(transaction.paymentReference())) {

@@ -51,6 +51,16 @@
   --sidebar-muted: #8fa7c1;
 }
 
+@media (max-width: 600px) {
+  body .swal2-container { padding: .75rem; }
+  body .swal2-popup { width: min(100%, 22rem); padding: 1rem; border-radius: 14px; font-size: .82rem; }
+  body .swal2-title { padding: 0; font-size: 1.05rem; }
+  body .swal2-html-container { margin: .55em 0 0; font-size: .8rem; line-height: 1.45; }
+  body .swal2-icon { width: 3rem; height: 3rem; margin: .6rem auto .3rem; }
+  body .swal2-actions { width: 100%; gap: .45rem; margin: .9rem auto 0; }
+  body .swal2-actions .swal2-styled { flex: 1 1 auto; margin: 0; padding: .55rem .65rem; font-size: .78rem; }
+}
+
 * { box-sizing: border-box; }
 html, body, #root { font-family: 'Poppins', sans-serif; }
 body { margin: 0; min-width: 320px; background: #f5f7fa; }
@@ -921,6 +931,12 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-verification-status { margin: 0; color: var(--muted); font-size: 9px; }
 .applicant-account-wide { grid-column: 1 / -1; }
 .applicant-account-actions, .applicant-account-dashboard-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.applicant-account-registration-actions { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
+.applicant-account-registration-actions .ui-button { width: 100%; justify-content: center; }
+.applicant-account-registration-actions .applicant-account-link { justify-self: center; text-align: center; }
+.applicant-account-verification-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.applicant-account-verification-actions .ui-button { width: 100%; min-width: 0; justify-content: center; }
+.applicant-account-verification-actions .applicant-account-link { grid-column: 1 / -1; justify-self: center; }
 .applicant-account-auth { width: 100%; min-width: 0; }
 .applicant-account-auth-layout { width: min(100%, 440px); margin: 0 auto; }
 .applicant-account-auth-card .login-card-heading { align-items: flex-start; margin-bottom: 18px; text-align: left; }

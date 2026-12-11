@@ -19,6 +19,8 @@ class AdmissionApplicationTenantRepositoryTest {
     @Autowired
     private AdmissionApplicationRepository applications;
     @Autowired
+    private AdmissionDocumentRepository documents;
+    @Autowired
     private ProgrammeRepository programmes;
 
     @Test
@@ -40,6 +42,21 @@ class AdmissionApplicationTenantRepositoryTest {
             AdmissionDocumentStatus.VERIFIED, PageRequest.of(0, 10)).getContent())
             .extracting(AdmissionApplication::getId)
             .containsExactly(firstApplication.getId());
+    }
+
+    @Test
+    void documentLookupMatchesItsApplicationRelationship() {
+        UUID institutionId = UUID.randomUUID();
+        AdmissionApplication application = application("APP-2026-003", "Jordan", institutionId);
+        AdmissionApplication otherApplication = application("APP-2026-004", "Taylor", institutionId);
+        AdmissionDocument document = application.addDocument("Transcript", true);
+        applications.saveAndFlush(application);
+        applications.saveAndFlush(otherApplication);
+
+        assertThat(documents.findByIdAndApplicationId(document.getId(), application.getId()))
+            .contains(document);
+        assertThat(documents.findByIdAndApplicationId(document.getId(), otherApplication.getId()))
+            .isEmpty();
     }
 
     private AdmissionApplication application(String reference, String firstName, UUID institutionId) {

@@ -63,7 +63,7 @@ export function ApplicantAccountRegistrationForm({ email, onEmailChange, disable
       </span>
     </label>
     {passwordError && <p className="applicant-account-field-error applicant-account-wide" role="alert">{passwordError}</p>}
-    <div className="applicant-account-actions applicant-account-wide">
+    <div className="applicant-account-actions applicant-account-registration-actions applicant-account-wide">
       <Button type="submit" disabled={disabled}>{disabled ? 'Creating account…' : 'Create account'}</Button>
       <button type="button" className="applicant-account-link" onClick={onBack} disabled={disabled}>Already have an account? Sign in</button>
     </div>

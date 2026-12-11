@@ -2,6 +2,7 @@ package com.server.TIMS.student.application;
 
 import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.finance.application.FinanceService;
+import com.server.TIMS.finance.application.StudentInvoicePaymentService;
 import com.server.TIMS.student.domain.Student;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,9 @@ import static org.mockito.Mockito.when;
 class StudentFinanceSelfServiceTest {
     private final CurrentStudentProvider currentStudent = mock(CurrentStudentProvider.class);
     private final FinanceService finance = mock(FinanceService.class);
-    private final StudentFinanceSelfService selfService = new StudentFinanceSelfService(currentStudent, finance);
+    private final StudentInvoicePaymentService invoicePayments = mock(StudentInvoicePaymentService.class);
+    private final StudentFinanceSelfService selfService =
+        new StudentFinanceSelfService(currentStudent, finance, invoicePayments);
 
     @Test
     void readsStatementForTheLinkedStudentAndRequestedCurrency() {

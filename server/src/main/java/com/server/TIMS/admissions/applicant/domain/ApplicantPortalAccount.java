@@ -66,7 +66,7 @@ public class ApplicantPortalAccount extends InstitutionScopedEntity {
     public Instant getLockedUntil() { return lockedUntil; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
-    public boolean isVerified() { return emailVerifiedAt != null && phoneVerifiedAt != null; }
+    public boolean isVerified() { return emailVerifiedAt != null || phoneVerifiedAt != null; }
 
     public void verifyEmail(Instant now) {
         emailVerifiedAt = now;

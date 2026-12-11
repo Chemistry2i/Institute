@@ -128,7 +128,7 @@ public class ApplicantAccountService {
             throw new IllegalArgumentException("Email, phone number, or password is invalid");
         }
         if (!account.isVerified()) {
-            throw new IllegalArgumentException("Verify both your email address and phone number before signing in");
+            throw new IllegalArgumentException("Verify your email address or phone number before signing in");
         }
         account.recordSuccessfulLogin(now);
         String token = createToken();

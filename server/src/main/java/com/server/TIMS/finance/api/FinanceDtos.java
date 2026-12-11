@@ -42,6 +42,13 @@ public final class FinanceDtos {
         }
     }
     public record PaymentResponse(UUID id,String paymentReference,UUID studentId,String currency,BigDecimal amount,String paymentMethod,BigDecimal unappliedAmount,boolean reversed,LocalDateTime receivedAt){}
+    public record StudentInvoiceCheckoutResponse(String checkoutUrl,String paymentReference,BigDecimal amount,
+                                                 String currency,Instant expiresAt){}
+    public record StudentInvoicePaymentVerificationRequest(
+        @NotBlank @Size(max=60) String paymentReference,
+        @NotBlank @Size(max=30) String transactionId){}
+    public record StudentInvoicePaymentVerificationResponse(String paymentReference,String status,
+        String invoiceNumber,String currency,BigDecimal amount){}
     public record PaymentAllocationResponse(UUID id,UUID paymentId,UUID invoiceId,BigDecimal amount,LocalDateTime allocatedAt){}
     public record AllocationRequest(@NotNull UUID invoiceId,@NotNull @DecimalMin("0.0001") BigDecimal amount){}
     public record PaymentReversalRequest(@NotBlank @Size(max=500) String reason,@NotBlank @Size(max=100) String idempotencyKey){}

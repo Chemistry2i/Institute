@@ -2,6 +2,8 @@ package com.server.TIMS.documents.application;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,6 +26,7 @@ import java.util.UUID;
 @Service
 public class DocumentStorageService {
     private static final long MAX_FILE_SIZE = 10_000_000L;
+    private static final Logger LOGGER = LoggerFactory.getLogger(DocumentStorageService.class);
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
         .build();
@@ -234,10 +237,22 @@ public class DocumentStorageService {
             return new StoredDocument(UUID.randomUUID() + extension, fileName, contentType, content.length,
                 secureUrl, publicId, uploadedResourceType, format, version);
         } catch (IOException exception) {
+            logCloudinaryUploadFailure(exception);
             throw new IllegalStateException("The document could not be stored in Cloudinary", exception);
         } catch (RuntimeException exception) {
+            logCloudinaryUploadFailure(exception);
             throw new IllegalStateException("The document could not be stored in Cloudinary", exception);
         }
+    }
+
+    private void logCloudinaryUploadFailure(Exception exception) {
+        String detail = exception.getMessage() == null ? "" : exception.getMessage();
+        if (!apiKey.isBlank()) detail = detail.replace(apiKey, "[redacted]");
+        if (!apiSecret.isBlank()) detail = detail.replace(apiSecret, "[redacted]");
+        detail = detail.replaceAll("[\\r\\n\\t]+", " ").trim();
+        if (detail.length() > 500) detail = detail.substring(0, 500);
+        LOGGER.error("Cloudinary document upload failed ({}): {}",
+            exception.getClass().getSimpleName(), detail);
     }
 
     private String deliveryType(String resourceType) {

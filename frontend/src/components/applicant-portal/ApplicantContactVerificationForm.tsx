@@ -32,8 +32,8 @@ export function ApplicantContactVerificationForm({ email, onEmailChange, disable
       </span>
     </label>
     {status && <div className="applicant-account-verification-status applicant-account-wide" role="status" aria-live="polite">
-      <span>Email <Badge tone={status.emailVerified ? 'success' : 'warning'}>{status.emailVerified ? 'Verified' : 'Needs verification'}</Badge></span>
-      <span>Phone <Badge tone={status.phoneVerified ? 'success' : 'warning'}>{status.phoneVerified ? 'Verified' : 'Needs verification'}</Badge></span>
+      <span>Email <Badge tone={status.emailVerified ? 'success' : 'warning'}>{status.emailVerified ? 'Verified' : 'Not verified'}</Badge></span>
+      <span>Phone <Badge tone={status.phoneVerified ? 'success' : 'warning'}>{status.phoneVerified ? 'Verified' : 'Not verified'}</Badge></span>
     </div>}
     <div className="applicant-account-wide">
       <span className="applicant-account-field-label">Choose a contact to verify</span>
@@ -57,11 +57,11 @@ export function ApplicantContactVerificationForm({ email, onEmailChange, disable
           onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required minLength={6} maxLength={6} disabled={disabled} />
       </span>
     </label>
-    <div className="applicant-account-actions applicant-account-wide">
+    <div className="applicant-account-actions applicant-account-verification-actions applicant-account-wide">
       <Button type="submit" disabled={disabled || verified}>{verified ? 'Already verified' : 'Verify contact'}</Button>
       <Button type="button" variant="outline" disabled={disabled || verified} onClick={() => void onResend(purpose)}>Resend code</Button>
       <button type="button" className="applicant-account-link" onClick={onBack} disabled={disabled}>Back to sign in</button>
     </div>
-    <p className="applicant-account-field-help applicant-account-wide">Codes expire after 10 minutes. Both email and phone must be verified before sign-in.</p>
+    <p className="applicant-account-field-help applicant-account-wide">Codes expire after 10 minutes. Verify either email or phone to enable sign-in; verifying both is optional.</p>
   </form>
 }

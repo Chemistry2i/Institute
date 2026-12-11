@@ -5,7 +5,6 @@ import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
-import Swal from 'sweetalert2'
 import { useAppContext } from '../app-context'
 import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
@@ -1049,6 +1048,7 @@ export function AdmissionsIntakePlanningPage() {
   const [opensOn, setOpensOn] = useState('')
   const [closesOn, setClosesOn] = useState('')
   const [active, setActive] = useState(true)
+  const [applicationFeeAmount, setApplicationFeeAmount] = useState('')
   const [academicPeriodId, setAcademicPeriodId] = useState('')
   const [capacities, setCapacities] = useState<Array<{ programmeId: string; seatCapacity: string }>>([{ programmeId: '', seatCapacity: '50' }])
   const [intakeQuery, setIntakeQuery] = useState('')
@@ -1086,6 +1086,7 @@ export function AdmissionsIntakePlanningPage() {
     setOpensOn('')
     setClosesOn('')
     setActive(true)
+    setApplicationFeeAmount('')
     setAcademicPeriodId('')
     setCapacities([{ programmeId: '', seatCapacity: '50' }])
   }
@@ -1095,6 +1096,7 @@ export function AdmissionsIntakePlanningPage() {
     setOpensOn(intake.opensOn)
     setClosesOn(intake.closesOn)
     setActive(intake.active)
+    setApplicationFeeAmount(String(intake.applicationFeeAmount ?? 0))
     setAcademicPeriodId(intake.academicPeriodId ?? '')
     setCapacities(intake.programmeCapacities.map((capacity) => ({
       programmeId: capacity.programmeId, seatCapacity: String(capacity.seatCapacity),
@@ -1124,8 +1126,13 @@ export function AdmissionsIntakePlanningPage() {
       toast.error('Add at least one programme capacity and choose each programme only once.')
       return
     }
+    const feeAmount = Number(applicationFeeAmount)
+    if (applicationFeeAmount.trim() === '' || !Number.isFinite(feeAmount) || feeAmount < 0) {
+      toast.error('Enter a valid application fee amount, or enter 0 for no fee.')
+      return
+    }
     const payload = {
-      name: name.trim(), opensOn, closesOn, active, academicPeriodId,
+      name: name.trim(), opensOn, closesOn, active, applicationFeeAmount: feeAmount, academicPeriodId,
       programmeCapacities: validCapacities.map((capacity) => ({
         programmeId: capacity.programmeId, seatCapacity: Number(capacity.seatCapacity),
       })),
@@ -1163,11 +1170,11 @@ export function AdmissionsIntakePlanningPage() {
     const rows = exportIntakes.flatMap((intake) => intake.programmeCapacities.length
       ? intake.programmeCapacities.map((capacity) => [
         intake.name, intake.opensOn, intake.closesOn, intake.active ? 'Active' : 'Inactive',
-        capacity.programmeName, capacity.seatCapacity, capacity.applications,
+        intake.applicationFeeAmount, capacity.programmeName, capacity.seatCapacity, capacity.applications,
       ])
-      : [[intake.name, intake.opensOn, intake.closesOn, intake.active ? 'Active' : 'Inactive', '', '', '']])
+      : [[intake.name, intake.opensOn, intake.closesOn, intake.active ? 'Active' : 'Inactive', intake.applicationFeeAmount, '', '', '']])
     downloadCsv(selectedOnly ? 'selected-admissions-intake-capacity.csv' : 'filtered-admissions-intake-capacity.csv',
-      ['Intake', 'Applications open', 'Applications close', 'Status', 'Programme', 'Planned seats', 'Applications'], rows)
+      ['Intake', 'Applications open', 'Applications close', 'Status', 'Application fee (UGX)', 'Programme', 'Planned seats', 'Applications'], rows)
     toast.success(`${exportIntakes.length} ${selectedOnly ? 'selected ' : 'matching '}intake plans exported as CSV.`)
   }
   const allIntakesSelected = visibleIntakes.length > 0 && visibleIntakes.every((intake) => selectedIntakeIds.includes(intake.id))
@@ -1185,15 +1192,15 @@ export function AdmissionsIntakePlanningPage() {
         <label className="live-field"><span>Status</span><select value={intakeStatusFilter} onChange={(event) => { setIntakeStatusFilter(event.target.value as typeof intakeStatusFilter); setIntakePage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
         {(intakeQuery || intakeStatusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }}><X size={13} />Clear filters</Button>}
       </div>
-      {loading ? <TableSkeleton rows={3} columns={9} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
+      {loading ? <TableSkeleton rows={3} columns={10} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
         <table className="data-table admissions-intake-table">
           <caption className="visually-hidden">Admissions intake capacity and demand</caption>
-          <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allIntakesSelected} onChange={(event) => setSelectedIntakeIds((current) => { const pageIds = visibleIntakes.map((intake) => intake.id); return event.target.checked ? [...new Set([...current, ...pageIds])] : current.filter((id) => !pageIds.includes(id)) })} aria-label="Select visible intake plans" /></th><SortableTableHeader label="Intake" sortKey="name" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Application window" sortKey="opensOn" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
+          <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allIntakesSelected} onChange={(event) => setSelectedIntakeIds((current) => { const pageIds = visibleIntakes.map((intake) => intake.id); return event.target.checked ? [...new Set([...current, ...pageIds])] : current.filter((id) => !pageIds.includes(id)) })} aria-label="Select visible intake plans" /></th><SortableTableHeader label="Intake" sortKey="name" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Application window" sortKey="opensOn" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><SortableTableHeader label="Status" sortKey="active" activeSortKey={intakeSortKey} direction={intakeSortDir} onSort={toggleIntakeSort} /><th scope="col">Application fee</th><th scope="col">Programme</th><th scope="col">Planned seats</th><th scope="col">Applications</th><th scope="col">Demand</th><th scope="col">Actions</th></tr></thead>
           <tbody>{intakes.length === 0
-            ? <TableEmptyRow colSpan={9} message="No intake plans yet."
+            ? <TableEmptyRow colSpan={10} message="No intake plans yet."
               description="Use Create intake to set an application window and programme seat targets." />
             : visibleIntakes.length === 0
-              ? <TableEmptyRow colSpan={9} message="No intake plans match these filters." actionLabel="Clear filters" onAction={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }} />
+              ? <TableEmptyRow colSpan={10} message="No intake plans match these filters." actionLabel="Clear filters" onAction={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }} />
             : visibleIntakes.flatMap((intake) => {
               const capacities = intake.programmeCapacities.length > 0 ? intake.programmeCapacities : [null]
               return capacities.map((capacity, capacityIndex) => {
@@ -1203,6 +1210,7 @@ export function AdmissionsIntakePlanningPage() {
                   <td>{intake.name}</td>
                   <td>{intake.opensOn} — {intake.closesOn}</td>
                   <td><Badge tone={intake.active ? 'success' : 'neutral'}>{intake.active ? 'Active' : 'Inactive'}</Badge></td>
+                  {capacityIndex === 0 && <td rowSpan={capacities.length}>{intake.applicationFeeAmount > 0 ? formatApplicationFee(intake.applicationFeeAmount, 'UGX') : 'No fee'}</td>}
                   <td>{capacity?.programmeName ?? 'No programme capacity'}</td>
                   <td>{capacity?.seatCapacity ?? '—'}</td>
                   <td>{capacity?.applications ?? '—'}</td>
@@ -1231,6 +1239,7 @@ export function AdmissionsIntakePlanningPage() {
           <label>Entry academic period<select value={academicPeriodId} onChange={(event) => setAcademicPeriodId(event.target.value)} required>
             <option value="">Select academic period</option>{academicPeriods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')} ({period.startsOn} — {period.endsOn})</option>)}
           </select></label>
+          <label>Application fee (UGX)<input type="number" min="0" step="0.01" inputMode="decimal" value={applicationFeeAmount} onChange={(event) => setApplicationFeeAmount(event.target.value)} placeholder="0 for no fee" required /><small>Set the fee applicants must pay for this intake. Enter 0 if applications are free.</small></label>
           <label className="admissions-intake-active"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Intake active</label>
           <div className="admissions-capacity-editor">
             <div className="admissions-capacity-heading"><div><strong>Programme seat targets</strong><small>Plan seat numbers for each programme in this intake.</small></div><Button type="button" variant="outline" size="sm" disabled={capacities.length >= programmes.length} onClick={() => setCapacities((current) => [...current, { programmeId: '', seatCapacity: '50' }])}><Plus size={13} />Add programme</Button></div>
@@ -1544,27 +1553,17 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       const feeDue = !response.applicationFeeVerified && response.applicationFeeAmount > 0
       if (feeDue) {
         setPaymentState('pending')
-        setPaymentMessage(`Application fee due: ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)}.`)
+        setPaymentMessage(`Application fee due: ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)}. Pay below to submit your application for admissions review.`)
       }
-      const alertResult = await Swal.fire({
-        title: feeDue ? 'Application saved — payment pending'
-          : uploadFailures.length ? 'Application submitted with documents pending' : 'Application submitted successfully',
-        text: [
-          feeDue
-            ? `Reference ${submittedReference} is saved. Pay ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)} to submit it for admissions review.`
-            : `Your application reference is ${submittedReference}.`,
-          uploadFailures.length
-            ? `These documents need to be uploaded from tracking: ${uploadFailures.join(', ')}.`
-            : '',
-        ].filter(Boolean).join(' '),
-        icon: feeDue ? 'info' : uploadFailures.length ? 'warning' : 'success',
-        showCancelButton: feeDue,
-        confirmButtonText: feeDue ? 'Pay application fee' : 'Continue',
-        cancelButtonText: 'Pay later',
-        confirmButtonColor: '#174A84',
-      })
-      if (feeDue && alertResult.isConfirmed) {
-        await startApplicantPayment(submittedReference, submittedToken)
+      const completionMessage = feeDue
+        ? `Application saved. Reference ${submittedReference}. Pay ${formatApplicationFee(response.applicationFeeAmount, response.applicationFeeCurrency)} below to submit it for review.${uploadFailures.length ? ` ${uploadFailures.length} document(s) still need uploading.` : ''}`
+        : uploadFailures.length
+          ? `Application submitted. Reference ${submittedReference}. ${uploadFailures.length} document(s) still need uploading; see the tracking card.`
+          : `Application submitted successfully. Reference ${submittedReference}.`
+      if (feeDue || uploadFailures.length) {
+        toast(completionMessage, { duration: 6000 })
+      } else {
+        toast.success(completionMessage, { duration: 6000 })
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Application could not be submitted. Please retry.')
@@ -1693,7 +1692,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {tracked.applicationFeeAmount > 0 && <div className={`online-payment-status${tracked.applicationFeeVerified ? ' is-paid' : ''}`}><div><strong>{tracked.applicationFeeVerified ? 'Application fee paid' : 'Application fee pending'}</strong><p>{tracked.applicationFeeVerified
           ? `Verified: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}`
-          : `Due: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}. Flutterwave checkout supports MTN Mobile Money and Airtel Money in Uganda.`}</p></div>
+          : `Due: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}. Choose card or MTN/Airtel Mobile Money in Flutterwave checkout.`}</p></div>
           {!tracked.applicationFeeVerified && tracked.stage === 'Pending payment' && <div className="online-payment-actions"><Button type="button" disabled={paymentState === 'starting' || paymentState === 'verifying'} onClick={() => void startApplicantPayment()}>{paymentState === 'starting' ? 'Preparing checkout…' : 'Pay application fee'}</Button><Button type="button" variant="outline" disabled={paymentState === 'starting' || paymentState === 'verifying'} onClick={() => void refreshApplicantPaymentStatus()}>Refresh status</Button></div>}
         </div>}
         {createdAccessToken && <div className="online-application-info"><ShieldCheck size={14} /><span>Save this private access token. It is shown only after submission and is required to track or update your application: <code>{createdAccessToken}</code></span></div>}
@@ -1925,7 +1924,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           {draft.programmeChoices.length < 6 && <Button type="button" size="sm" onClick={addProgrammeChoice} disabled={availableProgrammes.length <= draft.programmeChoices.filter(Boolean).length}><Plus size={13} />Add programme choice ({draft.programmeChoices.length}/6)</Button>}
         </div>
         {selectedIntake && <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>{selectedIntake.applicationFeeAmount > 0
-          ? `Application fee: ${formatApplicationFee(selectedIntake.applicationFeeAmount, 'UGX')}. Choose MTN Mobile Money or Airtel Money in Flutterwave checkout. The application is submitted for review only after payment is verified.`
+          ? `Application fee: ${formatApplicationFee(selectedIntake.applicationFeeAmount, 'UGX')}. Choose card or MTN/Airtel Mobile Money in Flutterwave checkout. The application is submitted for review only after payment is verified.`
           : 'There is no application fee for this intake; your application will be submitted immediately after you complete the form.'}</span></div>}
         {draft.programmeChoices.map((choice, index) => <div className="application-choice-row application-field-wide" key={`choice-${index}`}>
           <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional={index > 0}>

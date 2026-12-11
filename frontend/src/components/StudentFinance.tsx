@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CreditCard, ReceiptText } from 'lucide-react'
-import { admissionsApi, type ApiAccountStatement, type ApiPayment } from '../admissions-api'
+import toast from 'react-hot-toast'
+import { admissionsApi, type ApiAccountStatement, type ApiInvoice, type ApiPayment } from '../admissions-api'
 import { Badge, Button, Card, EmptyState, KpiCard, Skeleton } from './ui'
 
 export function StudentFinancePage() {
@@ -8,9 +9,12 @@ export function StudentFinancePage() {
   const [currencyInput, setCurrencyInput] = useState('UGX')
   const [statement, setStatement] = useState<ApiAccountStatement | null>(null)
   const [receipts, setReceipts] = useState<ApiPayment[]>([])
+  const [invoices, setInvoices] = useState<ApiInvoice[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [payingInvoiceId, setPayingInvoiceId] = useState('')
+  const paymentCallbackHandled = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -19,11 +23,13 @@ export function StudentFinancePage() {
     void Promise.all([
       admissionsApi.myFinanceStatement(currency),
       admissionsApi.myFinanceReceipts(),
+      admissionsApi.myFinanceInvoices(),
     ])
-      .then(([account, paymentReceipts]) => {
+      .then(([account, paymentReceipts, outstandingInvoices]) => {
         if (!active) return
         setStatement(account)
         setReceipts(paymentReceipts)
+        setInvoices(outstandingInvoices)
       })
       .catch((failure: unknown) => {
         if (active) setError(failure instanceof Error ? failure.message : 'Your finance records could not be loaded.')
@@ -32,10 +38,53 @@ export function StudentFinancePage() {
     return () => { active = false }
   }, [currency, reloadKey])
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const transactionId = params.get('transaction_id')
+    const paymentReference = params.get('tx_ref')
+    const callbackStatus = params.get('status')
+    if (!transactionId && !paymentReference && !callbackStatus) return
+    if (paymentCallbackHandled.current) return
+    paymentCallbackHandled.current = true
+    window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`)
+
+    if (!transactionId || !paymentReference) {
+      toast.error('Flutterwave did not return a verifiable transaction. Check your account and retry payment if needed.')
+      return
+    }
+
+    const toastId = toast.loading('Verifying your Flutterwave payment…')
+    void admissionsApi.verifyMyFinanceInvoicePayment(paymentReference, transactionId)
+      .then((result) => {
+        if (result.status === 'PAID') {
+          toast.success(`Payment for invoice ${result.invoiceNumber} confirmed. A receipt was emailed to your student email address.`, { id: toastId })
+          setReloadKey((key) => key + 1)
+        } else if (result.status === 'PENDING') {
+          toast('Payment is still processing. Refresh your finance records shortly.', { id: toastId })
+        } else {
+          toast.error('Flutterwave did not confirm the payment. Your invoice has not been marked paid.', { id: toastId })
+        }
+      })
+      .catch((failure: unknown) => {
+        toast.error(failure instanceof Error ? failure.message : 'Payment verification could not be completed.', { id: toastId })
+      })
+  }, [])
+
   const loadStatement = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setCurrency(currencyInput.trim().toUpperCase())
     setReloadKey((key) => key + 1)
+  }
+
+  const payInvoice = async (invoiceId: string) => {
+    setPayingInvoiceId(invoiceId)
+    try {
+      const checkout = await admissionsApi.startMyFinanceInvoiceCheckout(invoiceId)
+      window.location.assign(checkout.checkoutUrl)
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : 'Invoice checkout could not be started.')
+      setPayingInvoiceId('')
+    }
   }
 
   if (loading) {
@@ -87,6 +136,27 @@ export function StudentFinancePage() {
         detail="Recorded payments linked to your account"
         tone="teal" icon={ReceiptText} />
     </section>
+    <Card className="module-table-card">
+      <div className="table-card-head">
+        <div><h2>Outstanding invoices</h2>
+          <p>Pay a posted invoice securely with card or MTN/Airtel Mobile Money. Confirmed payments are allocated to the selected invoice.</p>
+        </div>
+      </div>
+      {invoices.length ? <div className="table-responsive">
+        <table className="data-table" aria-label="Your outstanding invoices">
+          <thead><tr><th>Invoice</th><th>Due date</th><th>Total</th><th>Balance due</th><th>Payment</th></tr></thead>
+          <tbody>{invoices.map((invoice) => <tr key={invoice.id}>
+            <td><strong>{invoice.invoiceNumber}</strong></td>
+            <td><time dateTime={invoice.dueOn}>{new Date(`${invoice.dueOn}T00:00:00`).toLocaleDateString()}</time></td>
+            <td>{invoice.totalAmount.toLocaleString()} {invoice.currency}</td>
+            <td><strong>{invoice.outstanding.toLocaleString()} {invoice.currency}</strong></td>
+            <td><Button type="button" size="sm" disabled={payingInvoiceId !== ''}
+              loading={payingInvoiceId === invoice.id} onClick={() => void payInvoice(invoice.id)}>Pay balance</Button></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <EmptyState title="No outstanding invoices"
+        description="Posted invoices with a balance due will appear here." />}
+    </Card>
     <Card className="module-table-card">
       <div className="table-card-head">
         <div><h2>Account activity</h2><p>Posted entries in {statement.currency}.</p></div>
