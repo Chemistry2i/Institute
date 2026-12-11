@@ -48,6 +48,30 @@ class UserAccountDetailsServiceTest {
             .containsExactly("ROLE_LECTURER");
     }
 
+    @Test
+    void loadsLinkedStudentAccountByStudentNumberWithinInstitution() {
+        UUID institutionId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        PermissionRepository permissions = mock(PermissionRepository.class);
+        UserAccount account = new UserAccount(
+            "student@example.com", "password-hash", "Test", "Student", institutionId);
+        account.getRoles().add(new Role("STUDENT", "Student role"));
+        when(users.findByStudentNumberIgnoreCaseAndInstitutionId("stu-2026-001", institutionId))
+            .thenReturn(Optional.of(account));
+        UserAccountDetailsService service = new UserAccountDetailsService(users, permissions);
+
+        try {
+            var details = service.loadUserByUsername("stu-2026-001");
+
+            assertThat(details.getUsername()).isEqualTo("student@example.com");
+            assertThat(authorityNames(details.getAuthorities())).contains("ROLE_STUDENT");
+            verify(users).findByStudentNumberIgnoreCaseAndInstitutionId("stu-2026-001", institutionId);
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
     private static UserAccount accountWithRole(String roleName) {
         UserAccount account = new UserAccount(
             "user@example.com", "password-hash", "Test", "User", UUID.randomUUID());

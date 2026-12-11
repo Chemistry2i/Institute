@@ -59,7 +59,8 @@ public class ApplicantAccountService {
         String phone = normalizePhone(request.phone());
         validatePhone(phone);
         validatePassword(request.password());
-        if (accounts.existsByInstitutionIdAndEmailIgnoreCase(institutionId, email)) {
+        if (accounts.existsByInstitutionIdAndEmailIgnoreCase(institutionId, email)
+            || accounts.existsByInstitutionIdAndPhone(institutionId, phone)) {
             return;
         }
 
@@ -104,11 +105,19 @@ public class ApplicantAccountService {
     @Transactional(noRollbackFor = IllegalArgumentException.class)
     public ApplicantAccountDtos.AccountSessionResponse login(ApplicantAccountDtos.LoginRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        ApplicantPortalAccount account = accounts.findForUpdateByInstitutionIdAndEmail(
-            institutionId, normalizeEmail(request.email())).orElse(null);
+        String identifier = request.identifier().trim();
+        ApplicantPortalAccount account;
+        if (identifier.contains("@")) {
+            account = accounts.findForUpdateByInstitutionIdAndEmail(
+                institutionId, normalizeEmail(identifier)).orElse(null);
+        } else {
+            var matches = accounts.findForUpdateByInstitutionIdAndPhone(
+                institutionId, normalizePhone(identifier));
+            account = matches.size() == 1 ? matches.get(0) : null;
+        }
         if (account == null) {
             passwordEncoder.matches(request.password(), unknownAccountPasswordHash);
-            throw new IllegalArgumentException("Email or password is invalid");
+            throw new IllegalArgumentException("Email, phone number, or password is invalid");
         }
         Instant now = Instant.now();
         if (account.getLockedUntil() != null && account.getLockedUntil().isAfter(now)) {
@@ -116,7 +125,7 @@ public class ApplicantAccountService {
         }
         if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
             account.recordFailedLogin(now);
-            throw new IllegalArgumentException("Email or password is invalid");
+            throw new IllegalArgumentException("Email, phone number, or password is invalid");
         }
         if (!account.isVerified()) {
             throw new IllegalArgumentException("Verify both your email address and phone number before signing in");

@@ -44,17 +44,18 @@ public class AuthService {
     }
     @Transactional
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
+        String identifier = request.identifier().trim();
         try {
-            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.email(), request.password()));
+            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(identifier, request.password()));
         } catch (AuthenticationException exception) {
-            auditFailedLoginAttempt(request.email());
+            auditFailedLoginAttempt(identifier);
             throw exception;
         }
-        UserAccount user = users.findByEmailIgnoreCase(request.email()).orElseThrow();
+        UserAccount user = accountForIdentifier(identifier);
         try {
             requireSelectedInstitution(user);
         } catch (AuthenticationException exception) {
-            auditFailedLoginAttempt(request.email());
+            auditFailedLoginAttempt(identifier);
             throw exception;
         }
         if (user.isMfaEnabled()) {
@@ -84,9 +85,21 @@ public class AuthService {
         }
     }
 
-    private void auditFailedLoginAttempt(String email) {
+    private UserAccount accountForIdentifier(String identifier) {
+        if (identifier.contains("@")) {
+            return users.findByEmailIgnoreCase(identifier)
+                .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+        }
+        return users.findByStudentNumberIgnoreCaseAndInstitutionId(identifier, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+    }
+
+    private void auditFailedLoginAttempt(String identifier) {
         TenantContext.currentInstitutionId().ifPresent(institutionId -> {
-            String accountId = users.findByEmailIgnoreCaseAndInstitutionId(email, institutionId)
+            var account = identifier.contains("@")
+                ? users.findByEmailIgnoreCaseAndInstitutionId(identifier, institutionId)
+                : users.findByStudentNumberIgnoreCaseAndInstitutionId(identifier, institutionId);
+            String accountId = account
                 .map(user -> user.getId().toString()).orElse(null);
             auditService.recordForInstitution(institutionId, null, "LOGIN_FAILED", "AUTHENTICATION",
                 accountId, "Invalid credentials");

@@ -68,7 +68,7 @@ import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
-import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage } from './components/AdmissionsWorkflow'
+import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { ApplicantAccountPortal } from './components/ApplicantAccountPortal'
 import { CentralRegistrationPage } from './components/CentralRegistrationPage'
 import { UsersRolesPage } from './components/UsersRolesPage'
@@ -187,7 +187,7 @@ function LoginPage() {
     const form = new FormData(event.currentTarget)
     setBusy(true)
     try {
-      const response = await admissionsApi.login(String(form.get('email')), String(form.get('password')))
+      const response = await admissionsApi.login(String(form.get('identifier')), String(form.get('password')))
       if (response.mfaRequired && response.challengeToken) {
         setChallengeToken(response.challengeToken)
         setAvailableMethods(response.availableMethods)
@@ -247,7 +247,7 @@ function LoginPage() {
         <motion.div key={challengeToken ? 'mfa-step' : 'credentials-step'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
         {!challengeToken ? <>
           <div className="login-card-heading"><div><h2>Sign in to TIMS</h2><p>Use your institutional account to continue.</p></div></div>
-          <form onSubmit={submit} className="login-form"><label>Institutional email<div className="login-input"><Mail size={16} /><input name="email" type="email" autoComplete="username" placeholder="name@institution.ac.ug" required /></div></label><label>Password<div className="login-input"><LockKeyhole size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="login-options"><label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Remember this device</span></label><button type="button" className="login-link" onClick={() => navigate('/forgot-password')}>Forgot password?</button></div><Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}</Button></form>
+          <form onSubmit={submit} className="login-form"><label>Institutional email or student number<div className="login-input"><UserRound size={16} /><input name="identifier" type="text" autoComplete="username" placeholder="name@institution.ac.ug or STU-2026-001" required /></div></label><label>Password<div className="login-input"><LockKeyhole size={16} /><input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="login-options"><label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Remember this device</span></label><button type="button" className="login-link" onClick={() => navigate('/forgot-password')}>Forgot password?</button></div><Button className="login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}</Button></form>
           <div className="login-demo-note"><CircleHelp size={15} /><span>Sign-in is verified by the TIMS backend. An administrator must invite you to activate your account.</span></div>
         </> : <>
           <div className="login-card-heading"><div className="login-icon"><ShieldCheck size={19} /></div><div><h2>Verify it’s you</h2><p>Complete your second sign-in step.</p></div></div>
@@ -326,7 +326,8 @@ function Shell() {
   const { role, setRole, mode, setMode, setColors, can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
-  const isPublicApplicantRoute = location.pathname === '/admissions/online-application'
+  const isPublicApplicantRoute = location.pathname === '/applicant-portal'
+    || (location.pathname === '/admissions/online-application' && !hasStaffToken())
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
   const isSponsorFinanceSummary = /^\/sponsor\/students\/[^/]+\/finance-summary$/.test(location.pathname)
   const isSponsorContributionLedger = /^\/sponsor\/students\/[^/]+\/sponsorship-ledger$/.test(location.pathname)
@@ -481,15 +482,15 @@ function Shell() {
     {!isPublicApplicantRoute && <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />}
     <main className="main-panel" id="main-content" tabIndex={-1}>
       <header className="topbar">
-        <div className="topbar-left">{isPublicApplicantRoute
-          ? <div className="applicant-topbar-brand"><strong>PMI</strong><span>Applicant portal</span></div>
-          : <><button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
+        <div className="topbar-left">{!isPublicApplicantRoute && <>
+          <button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
             {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
             {breadcrumbRoot && breadcrumbRoot.href !== location.pathname
               ? <><NavLink to={breadcrumbRoot.href}>{breadcrumbRoot.label}</NavLink><span aria-hidden="true">/</span></>
               : !breadcrumbRoot && location.pathname !== '/' && <><span>{currentMeta.eyebrow}</span><span aria-hidden="true">/</span></>}
             <strong aria-current="page">{currentMeta.title}</strong>
-          </nav></>}</div>
+          </nav>
+        </>}</div>
         <div className="topbar-actions">
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           {!isPublicApplicantRoute && <HelpPopover />}
@@ -608,7 +609,9 @@ function getGreeting() {
 function AdmissionsRoute() {
   const { pathname } = useLocation()
 
-  if (pathname === '/admissions/online-application') return <ApplicantAccountPortal />
+  if (pathname === '/admissions/online-application') {
+    return hasStaffToken() ? <OnlineApplicationPage /> : <ApplicantAccountPortal />
+  }
   if (!hasStaffToken()) return <Navigate to="/login" state={{ from: pathname }} replace />
   if (pathname === '/admissions') return <AdmissionsOverview />
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
@@ -674,6 +677,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/notifications/inbox" element={<AccountNotificationsRoute />} />
     <Route path="/notifications/preferences" element={<AccountNotificationsRoute />} />
     <Route path="/communications/*" element={<NotificationsWorkspace />} />
+    <Route path="/applicant-portal" element={<ApplicantAccountPortal />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
     <Route path="/central-registration" element={hasStaffToken() ? <CentralRegistrationPage /> : <Navigate to="/login" replace />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />

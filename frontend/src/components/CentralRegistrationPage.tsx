@@ -107,18 +107,6 @@ export function CentralRegistrationPage() {
     <div className="admissions-page-actions-only">
       <Button type="button" variant="outline" onClick={() => void refresh()}><RefreshCw size={14} />Refresh</Button>
     </div>
-    <Card className="live-table-card">
-      <div className="table-card-head">
-        <div><h2>Central registration</h2><p>Review accepted applicants, verify the official record, then activate students after finance clearance.</p></div>
-      </div>
-      <ol className="admissions-history">
-        <li>Applicant accepts an offer and confirms their registration profile in the secure applicant portal.</li>
-        <li>Admissions starts registration, creates a pending student record, and bills the intake entry period.</li>
-        <li>Registry reviews identity, required documents, and any conditional-offer requirements.</li>
-        <li>Approval checks period-specific posted invoices, allocated non-reversed payments, holds, and the active ENROLMENT finance policy before activating the student.</li>
-      </ol>
-    </Card>
-
     {error && <ErrorState title="Central registration unavailable" description={error} onRetry={() => void refresh()} />}
     {loading && <TableSkeleton rows={5} columns={6} label="Loading central registration queue" />}
     {!loading && !error && <Card className="live-table-card">

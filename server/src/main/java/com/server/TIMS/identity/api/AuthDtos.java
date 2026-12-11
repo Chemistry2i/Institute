@@ -1,5 +1,6 @@
 package com.server.TIMS.identity.api;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -11,7 +12,8 @@ import java.util.UUID;
 public final class AuthDtos {
     private AuthDtos() {}
 
-    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
+    public record LoginRequest(@NotBlank @Size(max = 180) @JsonAlias("email") String identifier,
+                               @NotBlank String password) {}
     public record LoginResponse(String accessToken, String tokenType, long expiresInSeconds,
                                 boolean mfaRequired, String challengeToken, Set<String> availableMethods) {
         public LoginResponse(String accessToken, String tokenType, long expiresInSeconds) {

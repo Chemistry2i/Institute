@@ -27,8 +27,11 @@ public class UserAccountDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        UserAccount account = users.findByEmailIgnoreCase(username)
-            .orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
+        String identifier = username == null ? "" : username.trim();
+        UserAccount account = identifier.contains("@")
+            ? users.findByEmailIgnoreCase(identifier).orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"))
+            : users.findByStudentNumberIgnoreCaseAndInstitutionId(
+                identifier, TenantContext.requireInstitutionId()).orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
         Set<GrantedAuthority> authorities = new LinkedHashSet<>();
         boolean superAdministrator = account.getRoles().stream()
             .anyMatch(role -> SUPER_ADMINISTRATOR.equals(role.getName()));

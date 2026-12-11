@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi } from '../../admissions-api'
 import { ApplicantAccountLoginForm } from './ApplicantAccountLoginForm'
@@ -9,19 +10,36 @@ import { ApplicantPasswordResetForm } from './ApplicantPasswordResetForm'
 type AuthMode = 'login' | 'register' | 'verify' | 'reset'
 type ApplicantSession = Awaited<ReturnType<typeof admissionsApi.loginApplicantAccount>>
 
-export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking }: {
+const authCopy: Record<AuthMode, { title: string; description: string }> = {
+  login: { title: 'Sign in to your applicant account', description: 'Continue an application or check your admission progress.' },
+  register: { title: 'Create your applicant account', description: 'Use your own email and phone number to get started.' },
+  verify: { title: 'Verify your contact details', description: 'Verify both your email address and phone number to activate sign-in.' },
+  reset: { title: 'Reset your password', description: 'We will send a one-time reset code to your registered email address.' },
+}
+
+export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking, sessionError = '', onClearSessionError }: {
   onAuthenticated: (session: ApplicantSession) => void
   onLegacyTracking: () => void
+  sessionError?: string
+  onClearSessionError: () => void
 }) {
   const [mode, setMode] = useState<AuthMode>('login')
   const [email, setEmail] = useState('')
+  const [loginIdentifier, setLoginIdentifier] = useState('')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [verificationStatus, setVerificationStatus] = useState<{ emailVerified: boolean; phoneVerified: boolean } | null>(null)
 
-  const execute = async (action: () => Promise<void>): Promise<boolean> => {
+  const changeMode = (nextMode: AuthMode) => {
+    setMode(nextMode)
+    setError('')
+    onClearSessionError()
+  }
+
+  const execute = async (action: () => Promise<unknown>): Promise<boolean> => {
     setWorking(true)
     setError('')
+    onClearSessionError()
     try {
       await action()
       return true
@@ -33,26 +51,27 @@ export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking }: {
     }
   }
 
-  const login = (normalizedEmail: string, password: string) => void execute(async () => {
-    onAuthenticated(await admissionsApi.loginApplicantAccount(normalizedEmail, password))
+  const login = (identifier: string, password: string) => void execute(async () => {
+    onAuthenticated(await admissionsApi.loginApplicantAccount(identifier, password))
   })
 
   const register = (details: { firstName: string; lastName: string; email: string; phone: string; password: string }) => void execute(async () => {
     await admissionsApi.registerApplicantAccount(details)
     setEmail(details.email)
-    setMode('verify')
+    setLoginIdentifier(details.email)
     setVerificationStatus({ emailVerified: false, phoneVerified: false })
+    changeMode('verify')
     toast.success('If the account can be registered, email and phone verification codes have been sent.')
   })
 
-  const verify = (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION', code: string) => void execute(async () => {
+  const verify = (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION', code: string) => execute(async () => {
     const status = await admissionsApi.verifyApplicantAccount(email.trim(), purpose, code)
     setVerificationStatus(status)
     toast.success(status.message)
-    if (status.emailVerified && status.phoneVerified) setMode('login')
+    if (status.emailVerified && status.phoneVerified) changeMode('login')
   })
 
-  const resend = (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION') => void execute(async () => {
+  const resend = (purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION') => execute(async () => {
     await admissionsApi.resendApplicantAccountCode(email.trim(), purpose)
     toast.success('If this account needs verification, a code will be sent when the resend limit allows.')
   })
@@ -60,33 +79,43 @@ export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking }: {
   const requestReset = async (normalizedEmail: string) => {
     await admissionsApi.requestApplicantPasswordReset(normalizedEmail)
     toast.success('If an applicant account exists for this email, a reset code has been sent.')
+    return true
   }
 
   const resetPassword = async (normalizedEmail: string, code: string, password: string) => {
     await admissionsApi.resetApplicantPassword(normalizedEmail, code, password)
-    setMode('login')
+    changeMode('login')
     toast.success('Password updated. Sign in with your new password.')
   }
 
   return <div className="applicant-account-auth">
-    <div className="student-profile-tabs" role="group" aria-label="Applicant account actions">
-      <button type="button" aria-pressed={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError('') }}>Sign in</button>
-      <button type="button" aria-pressed={mode === 'register'} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError('') }}>Create account</button>
-      {mode !== 'verify' && <button type="button" onClick={() => { setMode('verify'); setError('') }}>Verify contacts</button>}
+    <div className="applicant-account-auth-layout">
+      <section className="login-card applicant-account-auth-card">
+        <div className="login-card-heading">
+          <div><h2>{authCopy[mode].title}</h2><p>{authCopy[mode].description}</p></div>
+        </div>
+        {(mode === 'login' || mode === 'register') && <div className="student-profile-tabs applicant-account-auth-tabs" role="group" aria-label="Applicant account actions">
+          <button type="button" aria-pressed={mode === 'login'} className={mode === 'login' ? 'active' : ''} disabled={working} onClick={() => changeMode('login')}>Sign in</button>
+          <button type="button" aria-pressed={mode === 'register'} className={mode === 'register' ? 'active' : ''} disabled={working} onClick={() => changeMode('register')}>Create account</button>
+        </div>}
+        {(error || sessionError) && <p className="auth-flow-error applicant-account-auth-error" role="alert">{error || sessionError}</p>}
+        {mode === 'login' && <ApplicantAccountLoginForm identifier={loginIdentifier} onIdentifierChange={setLoginIdentifier} disabled={working}
+          onSubmit={login} onCreateAccount={() => changeMode('register')} onVerify={() => changeMode('verify')}
+          onReset={() => changeMode('reset')} onLegacyTracking={onLegacyTracking} />}
+        {mode === 'register' && <ApplicantAccountRegistrationForm email={email} onEmailChange={setEmail} disabled={working}
+          onSubmit={register} onBack={() => changeMode('login')} />}
+        {mode === 'verify' && <ApplicantContactVerificationForm email={email}
+          onEmailChange={(value) => { setEmail(value); setVerificationStatus(null) }}
+          disabled={working} status={verificationStatus} onVerify={verify} onResend={resend}
+          onBack={() => changeMode('login')} />}
+        {mode === 'reset' && <ApplicantPasswordResetForm email={email} onEmailChange={setEmail}
+          disabled={working} onRequest={(value) => execute(() => requestReset(value))}
+          onReset={(value, code, password) => execute(() => resetPassword(value, code, password))}
+          onBack={() => changeMode('login')} />}
+        {(mode === 'login' || mode === 'register') && <p className="login-demo-note applicant-account-auth-note">
+          <ShieldCheck size={15} /><span>Your applicant account is separate from staff sign-in. Email and phone verification are required before you can sign in.</span>
+        </p>}
+      </section>
     </div>
-    {error && <p className="modal-info" role="alert">{error}</p>}
-    {mode === 'login' && <ApplicantAccountLoginForm email={email} onEmailChange={setEmail} disabled={working}
-      onSubmit={login} onCreateAccount={() => setMode('register')} onVerify={() => setMode('verify')}
-      onReset={() => setMode('reset')} onLegacyTracking={onLegacyTracking} />}
-    {mode === 'register' && <ApplicantAccountRegistrationForm email={email} onEmailChange={setEmail} disabled={working}
-      onSubmit={register} onBack={() => setMode('login')} />}
-    {mode === 'verify' && <ApplicantContactVerificationForm email={email} onEmailChange={setEmail}
-      disabled={working} status={verificationStatus} onVerify={verify} onResend={resend}
-      onBack={() => setMode('login')} />}
-    {mode === 'reset' && <ApplicantPasswordResetForm email={email} onEmailChange={setEmail}
-      disabled={working} onRequest={(value) => execute(() => requestReset(value))}
-      onReset={(value, code, password) => execute(() => resetPassword(value, code, password))}
-      onBack={() => setMode('login')} />}
-    <p className="online-demo-disclaimer">Email and phone must both be verified before an account can sign in. Existing reference/token applications can be linked after verification.</p>
   </div>
 }

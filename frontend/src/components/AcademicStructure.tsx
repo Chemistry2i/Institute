@@ -112,8 +112,7 @@ function AcademicStructureOverview() {
   const structureMaximum = Math.max(1, ...structureRows.map((row) => row.count))
 
   return <div className="academic-overview">
-    <div className="module-toolbar">
-      <div><h2>Academic structure overview</h2><p>Live totals for active institutional units, programmes, and course units.</p></div>
+    <div className="module-toolbar academic-overview-toolbar">
       <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>
     <section className="stats-grid module-kpi-strip" aria-label="Academic structure totals">
@@ -136,7 +135,7 @@ function AcademicStructureOverview() {
           </select>
         </label>
       </div>
-      <div className="module-analytics-chart" role="img"
+      <div className="module-analytics-chart academic-structure-by-type-chart" role="img"
         aria-label={`Academic structure ${structureStatusFilter.toLowerCase()} record counts: ${structureRows.map((row) => `${row.label}, ${row.count}`).join('; ')}`}>
         {structureRows.map((row) => <div className="module-analytics-row" key={row.label}>
           <span>{row.label}</span>

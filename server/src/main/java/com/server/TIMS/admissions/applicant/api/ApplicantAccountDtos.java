@@ -1,5 +1,6 @@
 package com.server.TIMS.admissions.applicant.api;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.server.TIMS.admissions.applicant.domain.ApplicantAccountChallengePurpose;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -20,7 +21,7 @@ public final class ApplicantAccountDtos {
     ) {}
 
     public record LoginRequest(
-        @NotBlank @Email @Size(max = 180) String email,
+        @NotBlank @Size(max = 180) @JsonAlias("email") String identifier,
         @NotBlank @Size(max = 128) String password
     ) {}
 

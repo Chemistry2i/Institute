@@ -1242,7 +1242,7 @@ function userFacingApiError(status: number, path: string, payload: ApiErrorPaylo
   const isBadCredentials = /^(?:invalid|bad) credentials\.?$/i.test(message)
 
   if (endpoint === '/auth/login' && (status === 401 || isBadCredentials || code === 'BAD_CREDENTIALS')) {
-    return 'Email or password is incorrect. Check your details and try again.'
+    return 'Your email, student number, or password is incorrect. Check your details and try again.'
   }
   if (endpoint === '/auth/login/verify-mfa' && (status === 401 || /invalid.*(?:code|credential)|(?:code|challenge).*expired/i.test(message))) {
     return 'The verification code is incorrect or expired. Check it and try again.'
@@ -1363,10 +1363,10 @@ async function requestBlob(path: string): Promise<Blob> {
 }
 
 export const admissionsApi = {
-  login(email: string, password: string) {
+  login(identifier: string, password: string) {
     return request<LoginResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     }, { omitStaffToken: true })
   },
   verifyMfa(challengeToken: string, method: 'EMAIL' | 'TOTP', code: string) {
@@ -2305,14 +2305,14 @@ export const admissionsApi = {
       body: JSON.stringify(payload),
     }, { omitStaffToken: true })
   },
-  loginApplicantAccount(email: string, password: string) {
+  loginApplicantAccount(identifier: string, password: string) {
     return request<{
       sessionToken: string
       expiresAt: string
       account: { id: string; firstName: string; lastName: string; email: string; phone: string; emailVerified: boolean; phoneVerified: boolean }
     }>('/admissions/portal/account/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     }, { omitStaffToken: true })
   },
   verifyApplicantAccount(email: string, purpose: 'EMAIL_VERIFICATION' | 'PHONE_VERIFICATION', code: string) {
