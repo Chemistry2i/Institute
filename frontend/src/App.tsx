@@ -326,6 +326,7 @@ function Shell() {
   const { role, setRole, mode, setMode, setColors, can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
+  const isApplicantPortalRoute = location.pathname === '/applicant-portal'
   const isPublicApplicantRoute = location.pathname === '/applicant-portal'
     || (location.pathname === '/admissions/online-application' && !hasStaffToken())
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
@@ -482,7 +483,12 @@ function Shell() {
     {!isPublicApplicantRoute && <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />}
     <main className="main-panel" id="main-content" tabIndex={-1}>
       <header className="topbar">
-        <div className="topbar-left">{!isPublicApplicantRoute && <>
+        <div className="topbar-left">{isApplicantPortalRoute
+          ? <div className="applicant-topbar-brand">
+            <span><GraduationCap size={19} /></span>
+            <div><strong>Online Application Portal</strong><small>Applicant workspace</small></div>
+          </div>
+          : !isPublicApplicantRoute && <>
           <button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
             {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
             {breadcrumbRoot && breadcrumbRoot.href !== location.pathname

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { GraduationCap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, applicantTokenKey, type ApiApplication } from '../admissions-api'
 import { ApplicantAccountAuth } from './applicant-portal/ApplicantAccountAuth'
 import { ApplicantApplicationsDashboard } from './applicant-portal/ApplicantApplicationsDashboard'
 import { ApplicantPortalSidebar } from './applicant-portal/ApplicantPortalSidebar'
 import { OnlineApplicationPage } from './AdmissionsWorkflow'
-import { Card } from './ui'
 
 export const applicantAccountTokenKey = 'tims-applicant-account-token'
 
@@ -131,25 +129,16 @@ export function ApplicantAccountPortal() {
             ? <ApplicantAccountAuth onAuthenticated={handleAuthenticated}
               onLegacyTracking={() => setLegacyTracking(true)}
               sessionError={accountError} onClearSessionError={() => setAccountError('')} />
-            : <div className="online-application-wrap">
-            <Card className="online-application-card applicant-account-card">
-            <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div>
-              <span className="applicant-account-portal-label">{sessionToken ? 'Applicant dashboard' : 'Online Application Portal'}</span>
-              <h2>{sessionToken ? 'Manage your applications' : 'Apply for admission to Peculiar Metropolitan Institute'}</h2>
-              <p>Review your application progress, application fees, supporting documents and admission decisions.</p>
-            </div></div>
-              <ApplicantApplicationsDashboard account={account} applications={applications} loading={loading}
-                working={working} error={accountError} stageLabels={{
-                  PENDING_PAYMENT: 'Pending payment', SUBMITTED: 'Submitted', SCREENING: 'Screening',
-                  FACULTY_REVIEW: 'Faculty review', APPROVED: 'Approved', DOCUMENTS_PENDING: 'Documents pending',
-                  OFFER_ISSUED: 'Offer issued', ACCEPTED: 'Accepted', WAITLISTED: 'Waitlisted',
-                  DECLINED: 'Declined', REJECTED: 'Rejected', ENROLLED: 'Enrolled',
-                }}
-                onOpen={(reference) => setWorkspace({ kind: 'application', reference })}
-                onNewApplication={() => setWorkspace({ kind: 'new-application' })}
-                onLegacyTracking={() => setLegacyTracking(true)} onClaim={handleClaim} />
-            </Card>
-          </div>}
+            : <ApplicantApplicationsDashboard account={account} applications={applications} loading={loading}
+              working={working} error={accountError} stageLabels={{
+                PENDING_PAYMENT: 'Pending payment', SUBMITTED: 'Submitted', SCREENING: 'Screening',
+                FACULTY_REVIEW: 'Faculty review', APPROVED: 'Approved', DOCUMENTS_PENDING: 'Documents pending',
+                OFFER_ISSUED: 'Offer issued', ACCEPTED: 'Accepted', WAITLISTED: 'Waitlisted',
+                DECLINED: 'Declined', REJECTED: 'Rejected', ENROLLED: 'Enrolled',
+              }}
+              onOpen={(reference) => setWorkspace({ kind: 'application', reference })}
+              onNewApplication={() => setWorkspace({ kind: 'new-application' })}
+              onLegacyTracking={() => setLegacyTracking(true)} onClaim={handleClaim} />}
     </main>
   </div>
 }

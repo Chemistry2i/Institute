@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Plus, Search, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, Clock3, ClipboardList, CreditCard, ExternalLink, Plus, Search, ShieldCheck } from 'lucide-react'
 import type { ApiApplication } from '../../admissions-api'
-import { Badge, Button, Card, EmptyNotice, Skeleton } from '../ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, Skeleton } from '../ui'
 
 const formatApplicationFee = (amount: number, currency: string) =>
   `${currency} ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 2 }).format(amount)}`
@@ -31,23 +31,45 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
     })
   }
 
+  const pendingPaymentCount = applications.filter((application) =>
+    application.applicationFeeAmount > 0 && !application.applicationFeeVerified,
+  ).length
+  const inReviewCount = applications.filter((application) =>
+    ['SUBMITTED', 'SCREENING', 'FACULTY_REVIEW', 'DOCUMENTS_PENDING'].includes(application.stage),
+  ).length
+  const decisionCount = applications.filter((application) =>
+    ['APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED', 'REJECTED', 'ENROLLED'].includes(application.stage),
+  ).length
+
   return <>
-    <section className="applicant-account-welcome" aria-labelledby="applicant-account-welcome-title">
+    <section className="page-intro page-intro-dashboard applicant-account-welcome" aria-labelledby="applicant-account-welcome-title">
       <div className="applicant-account-welcome-copy">
-        <span className="applicant-account-welcome-avatar" aria-hidden="true">{account?.firstName.charAt(0) ?? 'A'}</span>
-        <div><div className="eyebrow">Applicant dashboard</div><h3 id="applicant-account-welcome-title">Welcome back, {account?.firstName ?? 'applicant'}</h3>
+        <div><div className="eyebrow">Applicant dashboard</div><h1 id="applicant-account-welcome-title">Welcome back, {account?.firstName ?? 'applicant'}</h1>
           <p>Track your application progress, fee payments, documents and admission updates here.</p>
           <small>{account?.email}</small>
         </div>
       </div>
-      <span className="applicant-account-verified"><ShieldCheck size={15} />Verified account</span>
+      <div className="applicant-account-welcome-actions">
+        <span className="applicant-account-verified"><ShieldCheck size={15} />Verified account</span>
+        <div className="applicant-account-dashboard-actions">
+          <Button type="button" onClick={onNewApplication}><Plus size={14} />New application</Button>
+          <Button type="button" variant="outline" onClick={onLegacyTracking}><Search size={14} />Track older application</Button>
+        </div>
+      </div>
     </section>
     {error && <p className="modal-info" role="alert">{error}</p>}
-    <div className="applicant-account-dashboard-actions">
-      <Button type="button" onClick={onNewApplication}><Plus size={14} />Start a new application</Button>
-      <Button type="button" variant="outline" onClick={onLegacyTracking}><Search size={14} />Track an older application</Button>
-    </div>
-    <section className="applicant-account-applications"><h3>Your applications</h3>
+    <section className="stats-grid applicant-account-stats" aria-label="Application summary">
+      <KpiCard label="Total applications" value={String(applications.length)}
+        detail="Applications linked to your account" tone="blue" icon={ClipboardList} />
+      <KpiCard label="Payment pending" value={String(pendingPaymentCount)}
+        detail="Applications awaiting fee confirmation" tone="amber" icon={CreditCard} />
+      <KpiCard label="In review" value={String(inReviewCount)}
+        detail="Applications being assessed by Admissions" tone="purple" icon={Clock3} />
+      <KpiCard label="Offers and decisions" value={String(decisionCount)}
+        detail="Applications with a decision or offer" tone="teal" icon={CheckCircle2} />
+    </section>
+    <section className="applicant-account-applications ui-card">
+      <div className="applicant-account-section-heading"><div><h2>Your applications</h2><p>Select an application to view its status, documents, and payment details.</p></div></div>
       {loading ? <div className="applicant-account-application-skeleton-list" role="status" aria-label="Loading your applications" aria-busy="true">
         {Array.from({ length: 2 }, (_, index) => <Card className="applicant-account-application-skeleton" key={index} aria-hidden="true">
           <div className="applicant-account-application-skeleton-copy">
@@ -61,7 +83,7 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
         ? <EmptyNotice>No applications are linked to this account yet.</EmptyNotice>
         : applications.map((application) => (
           <button type="button" className="applicant-account-application" key={application.id} onClick={() => onOpen(application.reference)}>
-            <span>
+            <span className="applicant-account-application-copy">
               <strong>{application.reference}</strong>
               <small>{application.programmeChoices[0]?.name ?? 'Programme not selected'} · {application.intake}</small>
               <small>{application.applicationFeeAmount > 0
@@ -71,12 +93,15 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
                 Required documents: {application.documents.filter((document) => document.required && document.fileName).length}/{application.documents.filter((document) => document.required).length} uploaded
               </small>}
             </span>
-            <Badge>{stageLabels[application.stage] ?? application.stage}</Badge>
+            <span className="applicant-account-application-action">
+              <Badge>{stageLabels[application.stage] ?? application.stage}</Badge>
+              <ExternalLink size={16} aria-hidden="true" />
+            </span>
           </button>
         ))}
     </section>
-    <form className="applicant-account-claim" onSubmit={submitClaim}>
-      <div><h3>Link an existing application</h3><p>Use the reference and private token already issued for your older application. The verified email and phone must match.</p></div>
+    <form className="applicant-account-claim ui-card" onSubmit={submitClaim}>
+      <div><div className="applicant-account-section-heading"><div><h2>Link an existing application</h2><p>Use the reference and private token already issued for an older application. Your verified contact details must match.</p></div></div></div>
       <label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} required /></label>
       <label>Existing private access token<input type="password" autoComplete="off" value={legacyToken} onChange={(event) => setLegacyToken(event.target.value)} required /></label>
       <Button type="submit" disabled={working}>Link application</Button>

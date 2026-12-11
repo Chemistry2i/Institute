@@ -15,7 +15,7 @@ export function ApplicantPortalSidebar({ account, activeView, working, onDashboa
   return <aside className="applicant-portal-sidebar" aria-label="Applicant portal navigation">
     <div className="applicant-portal-sidebar-brand">
       <span><GraduationCap size={19} /></span>
-      <div><strong>PMI</strong><small>Applicant portal</small></div>
+      <div><strong>TIMS</strong><small>Applicant workspace</small></div>
     </div>
     {account
       ? <div className="applicant-portal-sidebar-account">
