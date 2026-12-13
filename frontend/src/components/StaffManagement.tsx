@@ -23,6 +23,7 @@ import {
   type ApiStaffMovementRequest,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
+import defaultAvatar from '../assets/avatar.jpeg'
 import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
@@ -465,9 +466,10 @@ export function StaffManagement() {
       <div className="table-card-head">
         <div><h2>Staff records</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
-      {loading ? <TableSkeleton rows={5} columns={8} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
+      {loading ? <TableSkeleton rows={5} columns={9} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
+        <div className="table-responsive"><table className="data-table"><thead><tr><th>Avatar</th><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
           <tbody>{rows.length ? rows.map((staff) => <tr key={staff.id}>
+            <td><img className="table-user-avatar" src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} /></td>
             <td className="reference-code">{staff.employeeNumber}</td>
             <td><strong>{staff.firstName} {staff.lastName}</strong><small>{staff.email}</small></td>
             <td>{staff.jobTitle}</td>
@@ -478,7 +480,7 @@ export function StaffManagement() {
             </Badge></td>
             <td>{staff.roles.join(', ') || '—'}</td>
             <td><Button type="button" size="sm" variant="outline" onClick={() => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`)}>Open profile</Button></td>
-          </tr>) : <TableEmptyRow colSpan={8} message="No staff records found."
+          </tr>) : <TableEmptyRow colSpan={9} message="No staff records found."
             description="Try another search or filter, or add a staff profile." />}</tbody>
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}

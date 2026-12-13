@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
+import defaultAvatar from '../assets/avatar.jpeg'
 import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Button, Card, ContentSkeleton, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
@@ -408,12 +409,13 @@ export function LiveStudentDirectory() {
     </div>}
 
     {loadError && <Card className="permission-empty" role="alert"><h2>Student records unavailable</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
-    {loading && <TableSkeleton rows={6} columns={can('student:account:link') ? 8 : 7} label="Loading live student records" />}
+    {loading && <TableSkeleton rows={6} columns={can('student:account:link') ? 9 : 8} label="Loading live student records" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{total} matching server records</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
       <div className="table-responsive" role="region" aria-label="Live student directory" tabIndex={0}><table className="data-table student-table">
         <caption className="visually-hidden">Live student directory</caption>
         <thead><tr>
+          <th scope="col">Avatar</th>
           <th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allSelected} onChange={togglePage} aria-label="Select all students on this page" /></th>
           <SortableTableHeader label="Student number" sortKey="studentNumber" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
           <SortableTableHeader label="Student" sortKey="firstName" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
@@ -423,6 +425,7 @@ export function LiveStudentDirectory() {
           {can('student:account:link') && <th scope="col">Account access</th>}
         </tr></thead>
         <tbody>{students.length ? students.map((student) => <tr key={student.id}>
+          <td><img className="table-user-avatar" src={defaultAvatar} alt={studentName(student)} /></td>
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedIds.includes(student.id)} onChange={() => toggleStudent(student.id)} aria-label={`Select ${studentName(student)}`} /></td>
           <td className="reference-code">{student.studentNumber}</td>
           <td><strong>{studentName(student)}</strong></td>
@@ -433,7 +436,7 @@ export function LiveStudentDirectory() {
           {can('student:account:link') && <td>{student.accountLinked
             ? <Button type="button" size="sm" variant="outline" onClick={() => void unlinkStudentAccount(student)}>Unlink account</Button>
             : <Button type="button" size="sm" variant="outline" onClick={() => void openAccountLink(student)}>Link account</Button>}</td>}
-        </tr>) : <TableEmptyRow colSpan={can('student:account:link') ? 8 : 7}
+        </tr>) : <TableEmptyRow colSpan={can('student:account:link') ? 9 : 8}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={(nextPage) => { setPage(nextPage); setSelectedIds([]) }} onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }} label="Student directory pages" />}
