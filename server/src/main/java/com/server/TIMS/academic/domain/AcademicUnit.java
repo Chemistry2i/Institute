@@ -49,6 +49,11 @@ public class AcademicUnit extends InstitutionScopedEntity {
     public String getCode() { return code; }
     public String getName() { return name; }
     public UUID getParentUnitId() { return parentUnitId; }
+    @Column(name = "campus_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID campusId;
+    public UUID getCampusId() { return campusId; }
+    public void assignCampus(UUID campusId) { this.campusId = campusId; }
     public boolean isActive() { return active; }
 
     public void update(String name, UUID parentUnitId) {

@@ -432,6 +432,11 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public LocalDate getLastOfferReminderOn() { return lastOfferReminderOn; }
     public String getAdmissionLetterVerificationCode() { return admissionLetterVerificationCode; }
     public UUID getStudentId() { return studentId; }
+    @Column(name = "campus_id", length = 36)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
+    private UUID campusId;
+    public UUID getCampusId() { return campusId; }
+    public void assignCampus(UUID campusId) { this.campusId = campusId; }
     public Instant getApplicantProfileConfirmedAt() { return applicantProfileConfirmedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

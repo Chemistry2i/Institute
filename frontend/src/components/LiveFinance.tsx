@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Papa from 'papaparse'
 import toast from 'react-hot-toast'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Download, CreditCard, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Download, CreditCard, Eye, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { useAppContext } from '../app-context'
@@ -645,6 +645,7 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
   const [sortDir,setSortDir]=useState<TableSortDirection>('descending')
   const [page,setPage]=useState(0)
   const [pageSize,setPageSize]=useState(10)
+  const [selectedInvoice,setSelectedInvoice]=useState<ApiInvoice|null>(null)
   const currencies=[...new Set(invoices.map(row=>row.currency))].sort()
   const filtered=invoices.filter(row=>{
     if(query.trim()&&!`${row.invoiceNumber} ${row.studentId} ${row.currency} ${row.status}`.toLowerCase().includes(query.trim().toLowerCase()))return false
@@ -670,7 +671,8 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
       <label className="live-field"><span>Due from</span><input type="date" value={dueFrom} onChange={event=>{setDueFrom(event.target.value);setPage(0)}}/></label>
       <label className="live-field"><span>Due to</span><input type="date" value={dueTo} onChange={event=>{setDueTo(event.target.value);setPage(0)}}/></label>
     </div>
-    <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Invoice" sortKey="invoiceNumber" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><th>Student</th><SortableTableHeader label="Total" sortKey="totalAmount" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Outstanding" sortKey="outstanding" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><th>Action</th></tr></thead><tbody>{invoices.length===0?<TableEmptyRow colSpan={7} message="No invoices created."/>:visible.length===0?<TableEmptyRow colSpan={7} message="No invoices match these filters." actionLabel="Clear filters" onAction={()=>{setQuery('');setStatus('ALL');setCurrency('');setDueFrom('');setDueTo('');setPage(0)}}/>:visible.map(row=><tr key={row.id}><td>{row.invoiceNumber}</td><td>{row.studentId}</td><td>{row.totalAmount.toLocaleString()} {row.currency}</td><td>{row.outstanding.toLocaleString()} {row.currency}</td><td>{row.dueOn}</td><td><Badge tone={row.status==='POSTED'?'success':'neutral'}>{row.status}</Badge></td><td>{row.status==='DRAFT'&&<Button size="sm" onClick={()=>onPost(row.id)}>Post</Button>}</td></tr>)}</tbody></table></div>
+    <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Invoice" sortKey="invoiceNumber" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><th>Student</th><SortableTableHeader label="Total" sortKey="totalAmount" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Outstanding" sortKey="outstanding" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDir} onSort={toggleSort}/><th>Action</th></tr></thead><tbody>{invoices.length===0?<TableEmptyRow colSpan={7} message="No invoices created."/>:visible.length===0?<TableEmptyRow colSpan={7} message="No invoices match these filters." actionLabel="Clear filters" onAction={()=>{setQuery('');setStatus('ALL');setCurrency('');setDueFrom('');setDueTo('');setPage(0)}}/>:visible.map(row=><tr key={row.id}><td>{row.invoiceNumber}</td><td>{row.studentId}</td><td>{row.totalAmount.toLocaleString()} {row.currency}</td><td>{row.outstanding.toLocaleString()} {row.currency}</td><td>{row.dueOn}</td><td><Badge tone={row.status==='POSTED'?'success':'neutral'}>{row.status}</Badge></td><td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={()=>setSelectedInvoice(row)}><Eye size={13}/> View</Button>{row.status==='DRAFT'&&<Button size="sm" onClick={()=>onPost(row.id)}>Post</Button>}</div></td></tr>)}</tbody></table></div>
+    {selectedInvoice&&<ModalShell title={`Invoice ${selectedInvoice.invoiceNumber}`} description={`Student ID: ${selectedInvoice.studentId}`} icon={<FileText size={20}/>} onClose={()=>setSelectedInvoice(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedInvoice(null)}>Close</Button>}><div className="detail-grid"><div className="detail-item"><span>Invoice number</span><strong>{selectedInvoice.invoiceNumber}</strong></div><div className="detail-item"><span>Student ID</span><strong>{selectedInvoice.studentId}</strong></div><div className="detail-item"><span>Total</span><strong>{selectedInvoice.totalAmount.toLocaleString()} {selectedInvoice.currency}</strong></div><div className="detail-item"><span>Outstanding</span><strong>{selectedInvoice.outstanding.toLocaleString()} {selectedInvoice.currency}</strong></div><div className="detail-item"><span>Due date</span><strong>{selectedInvoice.dueOn}</strong></div><div className="detail-item"><span>Status</span><strong>{selectedInvoice.status}</strong></div></div></ModalShell>}
     {sorted.length>0&&<TablePagination page={page} pageSize={pageSize} total={sorted.length} pageSizeOptions={[10,25,50,100]} onPageChange={setPage} onPageSizeChange={size=>{setPageSize(size);setPage(0)}} label="Invoices pages"/>}
   </Card>
 }
@@ -760,6 +762,7 @@ function FinanceOverview({invoices,refunds,summary,budgets,paymentsReceivedTrend
 
 function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutionalBudget[];units:ApiAcademicUnit[];periods:Awaited<ReturnType<typeof admissionsApi.financeAcademicPeriods>>;onRefresh:()=>void}){
   const [createOpen,setCreateOpen]=useState(false)
+  const [selectedBudget,setSelectedBudget]=useState<ApiInstitutionalBudget|null>(null)
   const createBudget=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault()
     const formElement=event.currentTarget
@@ -811,8 +814,9 @@ function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutio
         <td>{budget.academicYear}</td><td><strong>{budget.unitOrDepartment}</strong></td><td>{budget.category}</td>
         <td>{budget.allocatedAmount.toLocaleString()} {budget.currency}</td><td>{budget.spentAmount.toLocaleString()} {budget.currency}</td>
         <td><Badge tone={budget.status==='APPROVED'?'success':budget.status==='CLOSED'?'neutral':'warning'}>{budget.status}</Badge></td>
-        <td>{budget.status==='DRAFT'&&<Button type="button" size="sm" onClick={()=>void approveBudget(budget.id)}>Approve</Button>}</td>
+        <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={()=>setSelectedBudget(budget)}><Eye size={13}/> View</Button>{budget.status==='DRAFT'&&<Button type="button" size="sm" onClick={()=>void approveBudget(budget.id)}>Approve</Button>}</div></td>
       </tr>):<TableEmptyRow colSpan={7} message="No institutional budgets created yet."/>}</tbody>
     </table></div>
+    {selectedBudget&&<ModalShell title={`Budget · ${selectedBudget.unitOrDepartment}`} description={`${selectedBudget.academicYear} · ${selectedBudget.category}`} onClose={()=>setSelectedBudget(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedBudget(null)}>Close</Button>}><div className="detail-grid"><div className="detail-item"><span>Academic year</span><strong>{selectedBudget.academicYear}</strong></div><div className="detail-item"><span>Unit / Department</span><strong>{selectedBudget.unitOrDepartment}</strong></div><div className="detail-item"><span>Category</span><strong>{selectedBudget.category}</strong></div><div className="detail-item"><span>Allocated</span><strong>{selectedBudget.allocatedAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Spent</span><strong>{selectedBudget.spentAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Status</span><strong>{selectedBudget.status}</strong></div><div className="detail-item"><span>Notes</span><strong>{selectedBudget.notes??'—'}</strong></div></div></ModalShell>}
   </Card>
 }

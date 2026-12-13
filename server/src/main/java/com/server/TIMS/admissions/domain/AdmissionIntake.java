@@ -66,6 +66,11 @@ public class AdmissionIntake extends InstitutionScopedEntity {
     public LocalDate getClosesOn() { return closesOn; }
     public boolean isActive() { return active; }
     public UUID getAcademicPeriodId() { return academicPeriodId; }
+    @Column(name = "campus_id", length = 36)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
+    private UUID campusId;
+    public UUID getCampusId() { return campusId; }
+    public void assignCampus(UUID campusId) { this.campusId = campusId; }
     public java.math.BigDecimal getApplicationFeeAmount() { return applicationFeeAmount; }
     public List<AdmissionIntakeCapacity> getProgrammeCapacities() { return programmeCapacities; }
 

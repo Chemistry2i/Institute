@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, CalendarDays, CreditCard, Download, FileText, GraduationCap, History, ListTree, Plus, ShieldCheck, Upload, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, CalendarDays, CreditCard, Download, Eye, FileText, GraduationCap, History, ListTree, Plus, ShieldCheck, Upload, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -1334,6 +1334,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
   const [appraisalOpen, setAppraisalOpen] = useState(false)
   const [movementOpen, setMovementOpen] = useState(false)
   const [movementType, setMovementType] = useState<'PROMOTION' | 'TRANSFER'>('PROMOTION')
+  const [detailRecord, setDetailRecord] = useState<{ title: string; subtitle: string; rows: Array<[string, string]> } | null>(null)
 
   const refresh = () => setReloadKey((k) => k + 1)
   const activeUnits = units.filter((unit) => unit.active)
@@ -1461,6 +1462,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td>{r.totalNet.toLocaleString()} {r.currency}</td>
             <td><Badge tone={r.status === 'PAID' ? 'success' : r.status === 'APPROVED' ? 'info' : 'warning'}>{r.status}</Badge></td>
             <td><div className="student-row-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Payroll run', subtitle: r.periodLabel, rows: [['Period', r.periodLabel], ['Pay date', r.payDate], ['Net total', `${r.totalNet.toLocaleString()} ${r.currency}`], ['Status', r.status]] })}><Eye size={13} /> View</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRunId(r.id)}>Items</Button>
               {canManage && r.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() })}>Approve</Button>}
               {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
@@ -1518,7 +1520,10 @@ function StaffHrOperationsView({ canManage, section, units }: {
           <tbody>{appraisals.length ? appraisals.map((a) => <tr key={a.id}>
             <td><strong>{a.staffName}</strong> ({a.staffNumber})</td><td>{a.reviewPeriod}</td>
             <td>{a.score}/100 · {a.rating}</td><td><Badge tone={a.status === 'APPROVED' ? 'success' : 'warning'}>{a.status}</Badge></td>
-            <td>{canManage && a.status !== 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveStaffAppraisal(a.id).then(() => { toast.success('Appraisal approved.'); refresh() })}>Approve</Button>}</td>
+            <td><div className="student-row-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Staff appraisal', subtitle: `${a.staffName} (${a.staffNumber})`, rows: [['Staff', `${a.staffName} (${a.staffNumber})`], ['Review period', a.reviewPeriod], ['Score', `${a.score}/100`], ['Rating', a.rating], ['Status', a.status]] })}><Eye size={13} /> View</Button>
+              {canManage && a.status !== 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveStaffAppraisal(a.id).then(() => { toast.success('Appraisal approved.'); refresh() })}>Approve</Button>}
+            </div></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No appraisals recorded yet." />}</tbody>
         </table></div>
       </Card>
@@ -1531,10 +1536,13 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td><strong>{m.staffName}</strong> ({m.staffNumber})</td><td>{m.requestType}</td>
             <td>{m.currentRoleOrUnit} → {m.targetRoleOrUnit}</td>
             <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
-            <td>{canManage && m.status === 'SUBMITTED' && <div className="student-row-actions">
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'APPROVED', decisionNotes: 'Approved by HR' }).then(() => { toast.success('Approved.'); refresh() })}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Rejected.'); refresh() })}>Reject</Button>
-            </div>}</td>
+            <td><div className="student-row-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: `Staff ${m.requestType.toLowerCase()}`, subtitle: `${m.staffName} (${m.staffNumber})`, rows: [['Staff', `${m.staffName} (${m.staffNumber})`], ['Type', m.requestType], ['From', m.currentRoleOrUnit], ['To', m.targetRoleOrUnit], ['Status', m.status]] })}><Eye size={13} /> View</Button>
+              {canManage && m.status === 'SUBMITTED' && <>
+                <Button type="button" size="sm" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'APPROVED', decisionNotes: 'Approved by HR' }).then(() => { toast.success('Approved.'); refresh() })}>Approve</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Rejected.'); refresh() })}>Reject</Button>
+              </>}
+            </div></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No promotion or transfer requests yet." />}</tbody>
         </table></div>
       </Card>
@@ -1563,5 +1571,22 @@ function StaffHrOperationsView({ canManage, section, units }: {
       </form>
     </Modal>}
     </>}
+    {detailRecord && (
+      <Modal
+        title={detailRecord.title}
+        description={detailRecord.subtitle}
+        onClose={() => setDetailRecord(null)}
+        footer={<Button type="button" variant="outline" onClick={() => setDetailRecord(null)}>Close</Button>}
+      >
+        <div className="detail-grid">
+          {detailRecord.rows.map(([label, value]) => (
+            <div key={label} className="detail-item">
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+      </Modal>
+    )}
   </div>
 }

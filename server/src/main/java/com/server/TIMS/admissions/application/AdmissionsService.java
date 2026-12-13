@@ -70,10 +70,16 @@ public class AdmissionsService {
     private com.server.TIMS.finance.application.FinanceService financeService;
     private AcademicPeriodRepository academicPeriods;
     private EnrolmentVerificationRepository enrolmentVerifications;
+    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFinanceService(com.server.TIMS.finance.application.FinanceService financeService) {
         this.financeService = financeService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
+        this.scopeService = scopeService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -321,44 +327,12 @@ public class AdmissionsService {
         return toResponse(application);
     }
 
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
     @Transactional(readOnly = true)
     public AdmissionsDtos.ApplicationResponse applicantApplication(String reference, String token) {
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional(readOnly = true)
@@ -407,22 +381,6 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
-    @Transactional
     public AdmissionsDtos.ApplicationResponse lockApplicantApplicationForPayment(String reference, String token) {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
@@ -442,22 +400,6 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
-    @Transactional
     public AdmissionsDtos.ApplicationResponse recordApplicantFormDownload(String reference, String token) {
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
@@ -465,22 +407,6 @@ public class AdmissionsService {
         application.record("Application form PDF generated", "APPLICANT", null);
         applications.save(application);
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -533,22 +459,6 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
-    @Transactional
     public AdmissionsDtos.ApplicationResponse applicantOfferResponse(AdmissionsDtos.OfferResponseRequest request, String token) {
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(request.reference(), TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
@@ -567,27 +477,33 @@ public class AdmissionsService {
         return toResponse(application);
     }
 
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
     @Transactional(readOnly = true)
     public Page<AdmissionsDtos.ApplicationResponse> search(String query, AdmissionStage stage, String intake,
                                                             UUID programmeId, String queue, Pageable pageable) {
-        return applications.search(TenantContext.requireInstitutionId(), blankToNull(query), stage, blankToNull(intake), programmeId,
-            blankToNull(queue), AdmissionDocumentStatus.VERIFIED, pageable).map(this::toResponse);
+        Page<AdmissionApplication> page = applications.search(TenantContext.requireInstitutionId(), blankToNull(query), stage, blankToNull(intake), programmeId,
+            blankToNull(queue), AdmissionDocumentStatus.VERIFIED, pageable);
+        java.util.Optional<java.util.Set<UUID>> restrictedUnitIds = scopeService == null
+            ? java.util.Optional.empty()
+            : scopeService.scopedUnitIdsIfRestricted();
+        if (restrictedUnitIds.isPresent()) {
+            java.util.Set<UUID> allowedUnits = restrictedUnitIds.get();
+            List<AdmissionsDtos.ApplicationResponse> filtered = page.getContent().stream()
+                .filter(app -> {
+                    if (app.getOfferedChoice() != null && app.getOfferedChoice().getProgramme() != null) {
+                        UUID deptId = app.getOfferedChoice().getProgramme().getDepartmentId();
+                        if (deptId != null && allowedUnits.contains(deptId)) {
+                            return true;
+                        }
+                    }
+                    return app.getChoices().stream()
+                        .map(AdmissionProgrammeChoice::getProgramme)
+                        .anyMatch(p -> p != null && p.getDepartmentId() != null && allowedUnits.contains(p.getDepartmentId()));
+                })
+                .map(this::toResponse)
+                .toList();
+            return new org.springframework.data.domain.PageImpl<>(filtered, pageable, filtered.size());
+        }
+        return page.map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -603,22 +519,6 @@ public class AdmissionsService {
         applications.save(application);
         auditService.record(actor, "DOWNLOAD_FORM", "ADMISSION_APPLICATION", id.toString(), application.getReference());
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -662,16 +562,16 @@ public class AdmissionsService {
     public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
         int updated = 0;
         List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
+        AdmissionsDtos.ReviewRequest single = new AdmissionsDtos.ReviewRequest(request.stage(), request.note());
+        for (UUID applicationId : request.applicationIds()) {
             try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
+                review(applicationId, single, actorEmail);
                 updated++;
             } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
+                errors.add(applicationId + ": " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage()));
             }
         }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
+        return new AdmissionsDtos.BulkReviewResponse(request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -684,22 +584,6 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
-    @Transactional
     public AdmissionsDtos.ApplicationResponse resolveDuplicateFlag(UUID id, String note, String actorEmail) {
         AdmissionApplication application = findApplication(id);
         application.clearDuplicateFlag();
@@ -708,22 +592,6 @@ public class AdmissionsService {
         auditService.record(actorId(actorEmail), "CLEAR_DUPLICATE_FLAG", "ADMISSION_APPLICATION",
             id.toString(), noteOrDefault(note, "Duplicate flag cleared"));
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -784,22 +652,6 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
-    @Transactional
     public AdmissionsDtos.ApplicationResponse updateDocument(UUID applicationId, UUID documentId,
                                                               AdmissionsDtos.DocumentStatusRequest request, String actorEmail) {
         AdmissionApplication application = findApplication(applicationId);
@@ -827,22 +679,6 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
-    @Transactional
     public AdmissionsDtos.ApplicationResponse updateClearance(UUID id, AdmissionsDtos.ClearanceRequest request, String actorEmail) {
         AdmissionApplication application = findApplication(id);
         if (application.getStage() != AdmissionStage.ACCEPTED) throw new IllegalArgumentException("Clearance is only available after offer acceptance");
@@ -851,22 +687,6 @@ public class AdmissionsService {
         applications.save(application);
         auditService.record(actorId(actorEmail), "CLEARANCE_UPDATE", "ADMISSION_APPLICATION", id.toString(), "Pre-enrollment clearance updated");
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -896,22 +716,6 @@ public class AdmissionsService {
         auditService.record(actorId(actorEmail), "VERIFY_APPLICATION_FEE", "ADMISSION_APPLICATION",
             id.toString(), reference);
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -982,22 +786,6 @@ public class AdmissionsService {
         return toResponse(application);
     }
 
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
-    }
-
     @Transactional(readOnly = true)
     public AdmissionsDtos.AdmissionLetterVerificationResponse verifyAdmissionLetter(String verificationCode) {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -1027,22 +815,6 @@ public class AdmissionsService {
         auditService.record(actorId(actorEmail), "CONVERT_OFFER", "ADMISSION_APPLICATION", id.toString(),
             evidenceNote.trim());
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional
@@ -1205,6 +977,10 @@ public class AdmissionsService {
         student.updateProfile(application.getPhone(), application.getDateOfBirth(), application.getGender(),
             address, kinName, application.getKinRelationship(), application.getKinPhone(), application.getKinEmail());
         student.assignInstitutionId(institutionId);
+        UUID inheritedCampusId = application.getCampusId() != null ? application.getCampusId() : intake.getCampusId();
+        if (inheritedCampusId != null) {
+            student.assignCampus(inheritedCampusId);
+        }
         students.save(student);
         if (personIdentityLinks != null && application.getPersonId() != null) {
             personIdentityLinks.link(institutionId, application.getPersonId(),
@@ -1231,22 +1007,6 @@ public class AdmissionsService {
         auditService.record(actorId(actorEmail), "START_CENTRAL_REGISTRATION", "ADMISSION_APPLICATION",
             id.toString(), studentNumber);
         return toResponse(application);
-    }
-
-    @Transactional
-    public AdmissionsDtos.BulkReviewResponse bulkReview(AdmissionsDtos.BulkReviewRequest request, String actorEmail) {
-        int updated = 0;
-        List<String> errors = new java.util.ArrayList<>();
-        for (UUID appId : request.applicationIds()) {
-            try {
-                review(appId, new AdmissionsDtos.ReviewRequest(request.stage(), request.note()), actorEmail);
-                updated++;
-            } catch (RuntimeException ex) {
-                errors.add(appId + ": " + ex.getMessage());
-            }
-        }
-        return new AdmissionsDtos.BulkReviewResponse(
-            request.applicationIds().size(), updated, errors.size(), errors);
     }
 
     @Transactional

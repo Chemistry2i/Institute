@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   CreditCard,
+  Eye,
   FileCheck2,
   GraduationCap,
   Lock,
@@ -35,6 +36,7 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
+import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
 
 type LifecycleTab = 'policies' | 'assessments' | 'enrolment' | 'registration' | 'permits'
@@ -75,6 +77,7 @@ export function LifecycleClearancePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [detailRecord, setDetailRecord] = useState<{ title: string; subtitle: string; rows: Array<[string, string]> } | null>(null)
 
   const refresh = () => setReloadKey((k) => k + 1)
   const recordInstalmentPayment = async (instalment: ApiPaymentPlanInstalment) => {
@@ -325,12 +328,13 @@ export function LifecycleClearancePage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Evaluated clearances ({clearances.length}) · Active holds ({holds.filter((h) => h.active).length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Activity</th><th>Assessed</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Notes</th></tr></thead>
+          <thead><tr><th>Student</th><th>Activity</th><th>Assessed</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Notes</th><th>Action</th></tr></thead>
           <tbody>{clearances.length ? clearances.map((c) => <tr key={c.id}>
             <td><strong>{c.studentLabel}</strong></td><td>{c.activityType}</td>
             <td>{c.totalAssessed.toLocaleString()}</td><td>{c.totalPaid.toLocaleString()}</td><td>{c.outstandingBalance.toLocaleString()}</td>
             <td><Badge tone={c.eligible ? 'success' : 'danger'}>{c.status}</Badge></td><td>{c.notes ?? '—'}</td>
-          </tr>) : <TableEmptyRow colSpan={7} message="No clearance evaluations recorded yet." />}</tbody>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Clearance evaluation', subtitle: c.studentLabel, rows: [['Student', c.studentLabel], ['Activity', c.activityType], ['Total assessed', c.totalAssessed.toLocaleString()], ['Total paid', c.totalPaid.toLocaleString()], ['Outstanding', c.outstandingBalance.toLocaleString()], ['Status', c.status], ['Eligible', c.eligible ? 'Yes' : 'No'], ['Notes', c.notes ?? '—']] })}><Eye size={13} /> View</Button></td>
+          </tr>) : <TableEmptyRow colSpan={8} message="No clearance evaluations recorded yet." />}</tbody>
         </table></div>
         {holds.filter((h) => h.active).length > 0 && <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student on hold</th><th>Reason</th><th>Placed</th><th>Action</th></tr></thead>
@@ -389,13 +393,14 @@ export function LifecycleClearancePage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Student fee assessments ({feeAssessments.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Period</th><th>Programme</th><th>Tuition</th><th>Compulsory</th><th>Prev bal</th><th>Scholarship</th><th>Total assessed</th></tr></thead>
+          <thead><tr><th>Student</th><th>Period</th><th>Programme</th><th>Tuition</th><th>Compulsory</th><th>Prev bal</th><th>Scholarship</th><th>Total assessed</th><th>Action</th></tr></thead>
           <tbody>{feeAssessments.length ? feeAssessments.map((a) => <tr key={a.id}>
             <td><strong>{a.studentLabel}</strong></td><td>{a.periodLabel}</td><td>{a.programmeLabel}</td>
             <td>{a.currency} {a.tuitionAmount.toLocaleString()}</td><td>{a.compulsoryAmount.toLocaleString()}</td>
             <td>{a.previousBalance.toLocaleString()}</td><td>-{a.discountOrScholarship.toLocaleString()}</td>
             <td><strong>{a.currency} {a.totalAssessed.toLocaleString()}</strong></td>
-          </tr>) : <TableEmptyRow colSpan={8} message="No student fee assessments generated yet." />}</tbody>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Fee assessment', subtitle: `${a.studentLabel} · ${a.periodLabel}`, rows: [['Student', a.studentLabel], ['Academic period', a.periodLabel], ['Programme', a.programmeLabel], ['Currency', a.currency], ['Tuition', a.tuitionAmount.toLocaleString()], ['Compulsory fees', a.compulsoryAmount.toLocaleString()], ['Previous balance', a.previousBalance.toLocaleString()], ['Discount / scholarship', a.discountOrScholarship.toLocaleString()], ['Total assessed', a.totalAssessed.toLocaleString()]] })}><Eye size={13} /> View</Button></td>
+          </tr>) : <TableEmptyRow colSpan={9} message="No student fee assessments generated yet." />}</tbody>
         </table></div>
       </Card>
     </>}
@@ -428,11 +433,12 @@ export function LifecycleClearancePage() {
           <div><h3>Verified enrolment records ({verifications.filter((v) => v.status === 'VERIFIED').length})</h3><p>Central registration is finalized by the Registry workspace before Proof of Enrolment is issued.</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Application</th><th>Entry period</th><th>Verified at</th></tr></thead>
+          <thead><tr><th>Student</th><th>Application</th><th>Entry period</th><th>Verified at</th><th>Action</th></tr></thead>
           <tbody>{verifications.filter((v) => v.status === 'VERIFIED').length ? verifications.filter((v) => v.status === 'VERIFIED').map((v) => <tr key={v.id}>
             <td><strong>{v.studentLabel}</strong></td><td>{v.applicationReference ?? 'Legacy enrolment'}</td>
             <td>{v.academicPeriodId ?? '—'}</td><td>{v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—'}</td>
-          </tr>) : <TableEmptyRow colSpan={4} message="No verified enrolment records yet." />}</tbody>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Enrolment verification', subtitle: v.studentLabel, rows: [['Student', v.studentLabel], ['Application reference', v.applicationReference ?? 'Legacy enrolment'], ['Academic period ID', v.academicPeriodId ?? '—'], ['Status', v.status], ['Verified at', v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—']] })}><Eye size={13} /> View</Button></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No verified enrolment records yet." />}</tbody>
         </table></div>
       </Card>
 
@@ -445,7 +451,10 @@ export function LifecycleClearancePage() {
             <td><strong>{p.studentLabel}</strong></td><td>v{p.versionNumber}</td>
             <td><Badge tone={p.status === 'REVOKED' ? 'danger' : 'success'}>{p.status}</Badge></td>
             <td>{new Date(p.issuedAt).toLocaleString()}</td>
-            <td>{p.status !== 'REVOKED' && <Button type="button" size="sm" variant="outline" onClick={() => { if (window.confirm(`Revoke Proof of Enrolment ${p.documentNumber}?`)) void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() }) }}>Revoke</Button>}</td>
+            <td><div className="student-row-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Proof of Enrolment', subtitle: p.documentNumber, rows: [['Document #', p.documentNumber], ['Verification code', p.verificationCode], ['Student', p.studentLabel], ['Version', `v${p.versionNumber}`], ['Status', p.status], ['Issued at', new Date(p.issuedAt).toLocaleString()]] })}><Eye size={13} /> View</Button>
+              {p.status !== 'REVOKED' && <Button type="button" size="sm" variant="outline" onClick={() => { if (window.confirm(`Revoke Proof of Enrolment ${p.documentNumber}?`)) void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() }) }}>Revoke</Button>}
+            </div></td>
           </tr>) : <TableEmptyRow colSpan={7} message="No Proofs of Enrolment issued yet." />}</tbody>
         </table></div>
       </Card>
@@ -531,6 +540,7 @@ export function LifecycleClearancePage() {
               <td>{rp.opensOn} → {rp.closesOn}{rp.lateClosesOn ? ` (Late: ${rp.lateClosesOn})` : ''}</td>
               <td><Badge tone={rp.active ? 'success' : 'neutral'}>{rp.active ? 'ACTIVE' : 'CLOSED'}</Badge></td>
               <td><div className="student-row-actions">
+                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Registration period', subtitle: rp.periodLabel, rows: [['Period', rp.periodLabel], ['Opens on', rp.opensOn], ['Closes on', rp.closesOn], ['Late closes on', rp.lateClosesOn ?? '—'], ['Status', rp.active ? 'ACTIVE' : 'CLOSED']] })}><Eye size={13} /> View</Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.toggleRegistrationPeriod(rp.id).then(() => { toast.success('Window toggled.'); refresh() })}>{rp.active ? 'Close' : 'Open'}</Button>
                 <Button type="button" size="sm" onClick={() => void admissionsApi.bulkGenerateDocuments({ documentType: 'REGISTRATION_CONFIRMATION', academicPeriodId: rp.academicPeriodId }).then((r) => { toast.success(`Bulk registrations: ${r.generatedCount} confirmed, ${r.skippedCount} skipped.`); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Bulk registration failed.'))}>Bulk Confirm</Button>
               </div></td>
@@ -554,12 +564,13 @@ export function LifecycleClearancePage() {
       <Card className="live-table-card">
         <div className="table-card-head"><div><h3>Semester registrations ({semRegs.length})</h3></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Confirmation #</th><th>Student</th><th>Period</th><th>Programme</th><th>Year</th><th>Financial status</th><th>Status</th></tr></thead>
+          <thead><tr><th>Confirmation #</th><th>Student</th><th>Period</th><th>Programme</th><th>Year</th><th>Financial status</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{semRegs.length ? semRegs.map((r) => <tr key={r.id}>
             <td className="reference-code">{r.confirmationReference}</td><td><strong>{r.studentLabel}</strong></td>
             <td>{r.periodLabel}</td><td>{r.programmeLabel}</td><td>Year {r.yearOfStudy}</td>
             <td><Badge tone="success">{r.financialStatus}</Badge></td><td><Badge tone="info">{r.status}</Badge></td>
-          </tr>) : <TableEmptyRow colSpan={7} message="No semester registrations confirmed yet." />}</tbody>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Semester registration', subtitle: r.confirmationReference, rows: [['Confirmation #', r.confirmationReference], ['Student', r.studentLabel], ['Period', r.periodLabel], ['Programme', r.programmeLabel], ['Year of study', `Year ${r.yearOfStudy}`], ['Financial status', r.financialStatus], ['Status', r.status]] })}><Eye size={13} /> View</Button></td>
+          </tr>) : <TableEmptyRow colSpan={8} message="No semester registrations confirmed yet." />}</tbody>
         </table></div>
       </Card>
     </>}
@@ -638,10 +649,30 @@ export function LifecycleClearancePage() {
             <td><strong>{p.studentLabel}</strong></td><td>{p.sessionTitle}</td>
             <td>{p.academicStatus}</td><td>{p.financialStatus}</td>
             <td><Badge tone={p.eligibilityStatus === 'PERMIT_GENERATED' ? 'success' : p.eligibilityStatus === 'PERMIT_REVOKED' ? 'danger' : 'warning'}>{p.eligibilityStatus}</Badge>{p.reason && <small>{p.reason}</small>}</td>
-            <td>{p.eligibilityStatus === 'PERMIT_GENERATED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.revokeExamPermit(p.id, 'Revoked by Examination Office').then(() => { toast.success('Permit revoked.'); refresh() })}>Revoke</Button>}</td>
+            <td><div className="student-row-actions">
+              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Examination permit', subtitle: p.permitNumber, rows: [['Permit #', p.permitNumber], ['Verification code', p.verificationCode], ['Student', p.studentLabel], ['Session', p.sessionTitle], ['Academic status', p.academicStatus], ['Financial status', p.financialStatus], ['Status', p.eligibilityStatus], ['Reason', p.reason ?? '—']] })}><Eye size={13} /> View</Button>
+              {p.eligibilityStatus === 'PERMIT_GENERATED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.revokeExamPermit(p.id, 'Revoked by Examination Office').then(() => { toast.success('Permit revoked.'); refresh() })}>Revoke</Button>}
+            </div></td>
           </tr>) : <TableEmptyRow colSpan={8} message="No examination permits generated yet." />}</tbody>
         </table></div>
       </Card>
     </>}
+    {detailRecord && (
+      <ModalShell
+        title={detailRecord.title}
+        description={detailRecord.subtitle}
+        onClose={() => setDetailRecord(null)}
+        footer={<Button type="button" variant="outline" onClick={() => setDetailRecord(null)}>Close</Button>}
+      >
+        <div className="detail-grid">
+          {detailRecord.rows.map(([label, value]) => (
+            <div key={label} className="detail-item">
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+      </ModalShell>
+    )}
   </>
 }
