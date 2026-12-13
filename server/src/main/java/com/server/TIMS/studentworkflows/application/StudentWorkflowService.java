@@ -309,8 +309,27 @@ public class StudentWorkflowService {
         if ("APPROVED".equals(status)) {
             Student student = students.findByIdAndInstitutionId(entity.getStudentId(), inst)
                 .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+            if (courseRegistrations != null) {
+                for (AcademicPeriod p : periods.findAllByInstitutionIdAndActiveTrue(inst)) {
+                    boolean hasActive = courseRegistrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                            inst, student.getId(), p.getId()).stream()
+                        .anyMatch(r -> r.getStatus() != com.server.TIMS.registration.domain.RegistrationStatus.DROPPED);
+                    if (hasActive) {
+                        throw new IllegalArgumentException("Drop active course registrations before approving a programme change");
+                    }
+                }
+            }
+            UUID oldProgrammeId = student.getProgrammeId();
             student.changeProgramme(entity.getToProgrammeId());
             students.save(student);
+            if (studentStatusHistory != null && actor != null) {
+                var hist = new com.server.TIMS.student.domain.StudentStatusHistory(
+                    student.getId(), student.getStatus(), student.getStatus(),
+                    "Programme changed from " + programmeLabel(inst, oldProgrammeId) + " to " + programmeLabel(inst, entity.getToProgrammeId()),
+                    null, actor);
+                hist.assignInstitutionId(inst);
+                studentStatusHistory.save(hist);
+            }
         }
         programmeChanges.save(entity);
         audit.record(actor, "DECIDE_PROGRAMME_CHANGE", "PROGRAMME_CHANGE_REQUEST", id.toString(), status);

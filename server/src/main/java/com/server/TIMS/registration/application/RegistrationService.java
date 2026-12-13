@@ -106,6 +106,7 @@ public class RegistrationService {
     private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
     private com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository enrolmentVerifications;
     private com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository registrationRequirements;
+    private com.server.TIMS.lifecycle.repository.StudentSemesterRegistrationRepository semesterRegistrations;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setLifecycleService(com.server.TIMS.lifecycle.application.LifecycleService lifecycleService) {
@@ -116,10 +117,12 @@ public class RegistrationService {
     public void setWorkflowRules(
             com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules,
             com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository enrolmentVerifications,
-            com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository registrationRequirements) {
+            com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository registrationRequirements,
+            com.server.TIMS.lifecycle.repository.StudentSemesterRegistrationRepository semesterRegistrations) {
         this.institutionalRules = institutionalRules;
         this.enrolmentVerifications = enrolmentVerifications;
         this.registrationRequirements = registrationRequirements;
+        this.semesterRegistrations = semesterRegistrations;
     }
 
     @Transactional
@@ -172,6 +175,15 @@ public class RegistrationService {
                     .map(v -> "VERIFIED".equals(v.getStatus())).orElse(false);
                 if (!verified) {
                     throw new IllegalArgumentException("Enrolment verification must be completed before registering courses");
+                }
+            }
+            if (semesterRegistrations != null && registrationRequirements
+                    .findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId()).isPresent()) {
+                boolean hasSemesterReg = semesterRegistrations
+                    .findByInstitutionIdAndStudentIdAndAcademicPeriodId(institutionId, student.getId(), request.academicPeriodId())
+                    .isPresent();
+                if (!hasSemesterReg) {
+                    throw new IllegalArgumentException("Semester registration must be completed before registering courses for this period");
                 }
             }
         }

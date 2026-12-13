@@ -240,6 +240,9 @@ public class ExaminationService {
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);row.publish();audit.record(null,"PUBLISH","COURSE_RESULT",id.toString(),"Course result published");return result(row);
  }
  @Transactional(readOnly=true) public List<ExaminationDtos.ResultResponse> offeringResults(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return results.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::result).toList();}
+ private com.server.TIMS.studentworkflows.repository.AcademicProbationRecordRepository probationRecords;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setProbationRecords(com.server.TIMS.studentworkflows.repository.AcademicProbationRecordRepository probationRecords){this.probationRecords=probationRecords;}
  @Transactional(readOnly=true) public ExaminationDtos.TranscriptResponse transcript(UUID studentId){
   UUID institution=TenantContext.requireInstitutionId();students.findByIdAndInstitutionId(studentId,institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
   List<ExaminationDtos.ResultResponse> published=results.findAllByInstitutionIdAndStudentIdAndStatus(institution,studentId,ResultStatus.PUBLISHED).stream().map(this::result).toList();
@@ -257,7 +260,14 @@ public class ExaminationService {
    passedByCourse.merge(courseUnitId,row.passStatus(),Boolean::logicalOr);
   }
   boolean pass=!passedByCourse.isEmpty()&&passedByCourse.values().stream().allMatch(Boolean::booleanValue);
-  return new ExaminationDtos.TranscriptResponse(studentId,semesterGpa,cumulative,pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE",published);
+  String progression=pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE";
+  if(probationRecords!=null){
+   var activeProbation=probationRecords.findByInstitutionIdAndStudentIdOrderByCreatedAtDesc(institution,studentId).stream()
+       .filter(p->"ACTIVE".equals(p.getStatus()))
+       .findFirst().orElse(null);
+   if(activeProbation!=null){progression=activeProbation.getStanding();}
+  }
+  return new ExaminationDtos.TranscriptResponse(studentId,semesterGpa,cumulative,progression,published);
  }
 
  @Transactional(readOnly=true)
