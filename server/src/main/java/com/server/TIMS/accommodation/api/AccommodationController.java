@@ -63,6 +63,13 @@ public class AccommodationController {
         return service.createRoom(request);
     }
 
+    @PostMapping("/rooms/bulk")
+    @PreAuthorize("hasAuthority('accommodation:write')")
+    public AccommodationDtos.BulkRoomResponse createRoomsBulk(
+        @Valid @RequestBody AccommodationDtos.BulkRoomRequest request) {
+        return service.createRoomsBulk(request);
+    }
+
     @PutMapping("/rooms/{roomId}")
     @PreAuthorize("hasAuthority('accommodation:write')")
     public AccommodationDtos.RoomResponse updateRoom(@PathVariable UUID roomId,

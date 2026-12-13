@@ -201,15 +201,22 @@ public final class AdmissionsDtos {
                                 @NotNull LocalDate closesOn, boolean active,
                                 @jakarta.validation.constraints.DecimalMin("0.00") java.math.BigDecimal applicationFeeAmount,
                                 @NotNull UUID academicPeriodId,
-                                @NotEmpty @Size(max = 100) List<@Valid IntakeCapacityRequest> programmeCapacities) {
+                                @NotEmpty @Size(max = 100) List<@Valid IntakeCapacityRequest> programmeCapacities,
+                                UUID campusId) {
         public IntakeRequest(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
                              List<IntakeCapacityRequest> programmeCapacities) {
-            this(name, opensOn, closesOn, active, null, null, programmeCapacities);
+            this(name, opensOn, closesOn, active, null, null, programmeCapacities, null);
         }
 
         public IntakeRequest(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
                              BigDecimal applicationFeeAmount, List<IntakeCapacityRequest> programmeCapacities) {
-            this(name, opensOn, closesOn, active, applicationFeeAmount, null, programmeCapacities);
+            this(name, opensOn, closesOn, active, applicationFeeAmount, null, programmeCapacities, null);
+        }
+
+        public IntakeRequest(String name, LocalDate opensOn, LocalDate closesOn, boolean active,
+                             BigDecimal applicationFeeAmount, UUID academicPeriodId,
+                             List<IntakeCapacityRequest> programmeCapacities) {
+            this(name, opensOn, closesOn, active, applicationFeeAmount, academicPeriodId, programmeCapacities, null);
         }
     }
     public record IntakeStatusRequest(boolean active) {}
@@ -218,7 +225,8 @@ public final class AdmissionsDtos {
     public record IntakeResponse(UUID id, String name, LocalDate opensOn, LocalDate closesOn, boolean active,
                                  BigDecimal applicationFeeAmount,
                                  UUID academicPeriodId,
-                                 List<IntakeCapacityResponse> programmeCapacities) {}
+                                 List<IntakeCapacityResponse> programmeCapacities,
+                                 UUID campusId) {}
     public record EligibilityCriteriaRequest(@NotBlank @Size(max = 80) String intake,
         @NotNull UUID programmeId, @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal minimumScore,
         @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal borderlineScore,

@@ -235,7 +235,7 @@ public class TeachingAssignmentService {
 
     private TeachingDtos.OfferingResponse offering(CourseOffering row) {
         return new TeachingDtos.OfferingResponse(row.getId(), row.getCourseUnitId(), row.getAcademicPeriodId(),
-            row.getProgrammeId(), row.getCohort(), row.getCapacity(), row.getAssignedStaffId(), row.isActive());
+            row.getProgrammeId(), row.getCohort(), row.getCapacity(), row.getAssignedStaffId(), row.isActive(), row.getCampusId());
     }
 
     private TeachingAssignmentDtos.LecturerSessionResponse session(TeachingSession row) {

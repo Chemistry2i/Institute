@@ -84,6 +84,7 @@ public class AcademicUnitService {
         }
         validateParent(institutionId, request.type(), request.parentUnitId(), null);
         AcademicUnit unit = new AcademicUnit(request.type(), code, request.name().trim(), request.parentUnitId());
+        unit.assignCampus(request.campusId());
         unit.assignInstitutionId(institutionId);
         units.save(unit);
         auditService.record(null, "CREATE", "ACADEMIC_UNIT", unit.getId().toString(),
@@ -98,6 +99,7 @@ public class AcademicUnitService {
             .orElseThrow(() -> new IllegalArgumentException("Academic unit not found"));
         validateParent(institutionId, unit.getType(), request.parentUnitId(), id);
         unit.update(request.name().trim(), request.parentUnitId());
+        unit.assignCampus(request.campusId());
         auditService.record(null, "UPDATE", "ACADEMIC_UNIT", id.toString(), "Academic unit updated");
         return toResponse(unit);
     }
@@ -160,7 +162,7 @@ public class AcademicUnitService {
     private AcademicDtos.AcademicUnitResponse toResponse(AcademicUnit unit, String parentName,
                                                           String deanName, String hodName) {
         return new AcademicDtos.AcademicUnitResponse(unit.getId(), unit.getType(), unit.getCode(),
-            unit.getName(), unit.getParentUnitId(), parentName, deanName, hodName, unit.isActive());
+            unit.getName(), unit.getParentUnitId(), parentName, deanName, hodName, unit.isActive(), unit.getCampusId());
     }
 
     private String leaderName(Map<UUID, StaffLeadershipAppointment> appointments,

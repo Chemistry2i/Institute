@@ -22,6 +22,7 @@ type Section = 'overview' | 'residences' | 'applications' | 'allocations' | 'mai
 type Dialog =
   | { kind: 'residence'; residence?: ApiAccommodationResidence }
   | { kind: 'room'; room?: ApiAccommodationRoom }
+  | { kind: 'bulk-rooms' }
   | { kind: 'application' }
   | { kind: 'allocation'; application: ApiAccommodationApplication }
   | { kind: 'reject'; application: ApiAccommodationApplication }
@@ -145,6 +146,7 @@ export function AccommodationManagement() {
         {canWrite && section === 'residences' && <>
           <Button type="button" size="sm" onClick={() => setDialog({ kind: 'residence' })}><Building2 size={14} /> Add residence</Button>
           <Button type="button" size="sm" onClick={() => setDialog({ kind: 'room' })}><BedDouble size={14} /> Add room</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setDialog({ kind: 'bulk-rooms' })}><BedDouble size={14} /> Bulk generate rooms</Button>
         </>}
         {canWrite && section === 'applications' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'application' })}><ClipboardList size={14} /> New application</Button>}
         {canWrite && section === 'maintenance' && <Button type="button" size="sm" onClick={() => setDialog({ kind: 'maintenance' })}><Wrench size={14} /> Report maintenance</Button>}
@@ -175,6 +177,8 @@ export function AccommodationManagement() {
       onClose={() => setDialog(null)} onSaved={saveResidence} />}
     {dialog?.kind === 'room' && <RoomDialog room={dialog.room} residences={residences}
       onClose={() => setDialog(null)} onSaved={saveRoom} />}
+    {dialog?.kind === 'bulk-rooms' && <BulkRoomsDialog residences={residences}
+      onClose={() => setDialog(null)} onGenerated={() => { setDialog(null); refresh() }} />}
     {dialog?.kind === 'application' && <ApplicationDialog residences={residences}
       onClose={() => setDialog(null)} onSaved={(row) => { setApplications((current) => [row, ...current]); setDialog(null) }} />}
     {dialog?.kind === 'allocation' && <AllocationDialog application={dialog.application} rooms={rooms}
@@ -380,6 +384,85 @@ function RoomDialog({ room, residences, onClose, onSaved }: {
       <label>Fee per period<input name="feePerPeriod" type="number" min="0" step="0.01" required defaultValue={room?.feePerPeriod ?? 0} /></label>
       <label>Currency<input name="currency" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue={room?.currency ?? 'UGX'} /></label>
       <label className="modal-form-checkbox"><input type="checkbox" name="active" defaultChecked={room?.active ?? true} /> Active for new allocations</label>
+    </form>
+  </ModalShell>
+}
+
+function BulkRoomsDialog({ residences, onClose, onGenerated }: {
+  residences: ApiAccommodationResidence[]; onClose: () => void; onGenerated: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [wingPrefix, setWingPrefix] = useState('')
+  const [separator, setSeparator] = useState('')
+  const [startNumber, setStartNumber] = useState(1)
+  const [endNumber, setEndNumber] = useState(50)
+  const [zeroPad, setZeroPad] = useState(0)
+
+  const formatRoom = (n: number) => {
+    const num = zeroPad > 0 ? String(n).padStart(zeroPad, '0') : String(n)
+    const p = wingPrefix.trim()
+    return p ? `${p}${separator}${num}` : num
+  }
+  const count = endNumber >= startNumber ? endNumber - startNumber + 1 : 0
+  const preview = count > 0
+    ? [formatRoom(startNumber), count > 1 ? formatRoom(startNumber + 1) : null, count > 2 ? formatRoom(startNumber + 2) : null, count > 3 ? `… ${formatRoom(endNumber)}` : null]
+        .filter(Boolean).join(', ')
+    : 'Invalid range'
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true); setError('')
+    try {
+      const res = await admissionsApi.bulkCreateAccommodationRooms({
+        residenceId: String(form.get('residenceId')),
+        wingPrefix: wingPrefix.trim(),
+        separator,
+        startNumber,
+        endNumber,
+        zeroPad,
+        roomType: String(form.get('roomType')).trim(),
+        capacity: Number(form.get('capacity')),
+        feePerPeriod: Number(form.get('feePerPeriod')),
+        currency: String(form.get('currency')).trim().toUpperCase(),
+        active: form.get('active') === 'on',
+      })
+      toast.success(`Created ${res.createdCount} room(s)${res.skippedCount > 0 ? ` (${res.skippedCount} existing skipped)` : ''}.`)
+      onGenerated()
+    } catch (caught) { setError(errorText(caught, 'Bulk room generation failed.')) }
+    finally { setBusy(false) }
+  }
+
+  const activeResidence = residences.some((residence) => residence.active)
+  return <ModalShell title="Bulk generate rooms" description="Generate a numbered range of rooms (e.g. 1–1000 or Wing A1–A100) in one batch. Existing room numbers are skipped automatically."
+    onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="bulk-accommodation-rooms-form" disabled={!activeResidence || count < 1 || count > 2000} loading={busy}>Generate {count > 0 ? `${count} room(s)` : ''}</Button></>}>
+    {error && <FormError>{error}</FormError>}
+    {!activeResidence && <FormError>Create or activate a residence before generating rooms.</FormError>}
+    <form className="modal-form-grid" id="bulk-accommodation-rooms-form" onSubmit={(event) => void submit(event)}>
+      <label className="modal-form-wide">Residence<select name="residenceId" required defaultValue="">
+        <option value="" disabled>Select a residence</option>{residences.map((residence) => <option key={residence.id} value={residence.id} disabled={!residence.active}>{residence.name} · {residence.code}</option>)}
+      </select></label>
+      <label>Wing / Prefix <small>(optional)</small><input value={wingPrefix} onChange={(e) => setWingPrefix(e.target.value)} maxLength={20} placeholder="e.g. A, B, Wing A (or blank)" /></label>
+      <label>Separator<select value={separator} onChange={(e) => setSeparator(e.target.value)}>
+        <option value="">None (A1)</option>
+        <option value="-">Hyphen (A-1)</option>
+        <option value=" ">Space (A 1)</option>
+      </select></label>
+      <label>Start number<input type="number" min={0} max={100000} required value={startNumber} onChange={(e) => setStartNumber(Number(e.target.value))} /></label>
+      <label>End number<input type="number" min={0} max={100000} required value={endNumber} onChange={(e) => setEndNumber(Number(e.target.value))} /></label>
+      <label>Zero-padding<select value={zeroPad} onChange={(e) => setZeroPad(Number(e.target.value))}>
+        <option value={0}>None (1, 2, 10)</option>
+        <option value={2}>2 digits (01, 02)</option>
+        <option value={3}>3 digits (001, 002)</option>
+        <option value={4}>4 digits (0001, 0002)</option>
+      </select></label>
+      <label>Room type<input name="roomType" required maxLength={40} defaultValue="Shared" placeholder="Single, Shared…" /></label>
+      <label>Bed capacity<input name="capacity" type="number" min="1" step="1" required defaultValue={2} /></label>
+      <label>Fee per period<input name="feePerPeriod" type="number" min="0" step="0.01" required defaultValue={0} /></label>
+      <label>Currency<input name="currency" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue="UGX" /></label>
+      <label className="modal-form-checkbox"><input type="checkbox" name="active" defaultChecked /> Active for new allocations</label>
+      <div className="modal-form-wide"><small>Preview ({count} rooms, max 2,000 per batch): <strong>{preview}</strong></small></div>
     </form>
   </ModalShell>
 }

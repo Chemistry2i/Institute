@@ -1016,6 +1016,7 @@ public class AdmissionsService {
         AdmissionIntake intake = new AdmissionIntake(request.name().trim(), request.opensOn(), request.closesOn(),
             request.active(), request.applicationFeeAmount() == null ? java.math.BigDecimal.ZERO : request.applicationFeeAmount());
         intake.assignAcademicPeriod(requireAcademicPeriod(request.academicPeriodId(), institutionId).getId());
+        intake.assignCampus(request.campusId());
         intake.assignInstitutionId(institutionId);
         addIntakeCapacities(intake, request.programmeCapacities());
         intakes.save(intake);
@@ -1033,6 +1034,7 @@ public class AdmissionsService {
         }
         intake.update(normalizedName, request.opensOn(), request.closesOn(), request.active(),
             request.applicationFeeAmount() == null ? intake.getApplicationFeeAmount() : request.applicationFeeAmount());
+        intake.assignCampus(request.campusId());
         intake.assignAcademicPeriod(requireAcademicPeriod(request.academicPeriodId(), institutionId).getId());
         addIntakeCapacities(intake, request.programmeCapacities());
         auditService.record(actorId(actorEmail), "UPDATE", "ADMISSION_INTAKE", id.toString(), intake.getName());
@@ -1446,7 +1448,8 @@ public class AdmissionsService {
                 .map(capacity -> new AdmissionsDtos.IntakeCapacityResponse(capacity.getProgramme().getId(),
                     capacity.getProgramme().getCode(), capacity.getProgramme().getName(), capacity.getSeatCapacity(),
                         applications.countByIntakeAndProgramme(TenantContext.requireInstitutionId(), intake.getName(), capacity.getProgramme().getId())))
-                .toList());
+                .toList(),
+            intake.getCampusId());
     }
 
     private AcademicPeriod requireAcademicPeriod(UUID academicPeriodId, UUID institutionId) {

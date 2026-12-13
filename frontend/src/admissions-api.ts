@@ -44,6 +44,7 @@ export type ApiAcademicUnit = {
   deanName: string | null
   hodName: string | null
   active: boolean
+  campusId?: string | null
 }
 export type ApiAcademicProgramme = ApiProgramme & {
   departmentId: string | null
@@ -132,7 +133,7 @@ export type ApiGradingScale = {
   bands: ApiGradeBand[]
 }
 export type ApiRoom = { id: string; code: string; name: string; location: string | null; capacity: number; active: boolean }
-export type ApiOffering = { id: string; courseUnitId: string; academicPeriodId: string; programmeId: string; cohort: string | null; capacity: number; assignedStaffId: string | null; active: boolean }
+export type ApiOffering = { id: string; courseUnitId: string; academicPeriodId: string; programmeId: string; cohort: string | null; capacity: number; assignedStaffId: string | null; active: boolean; campusId?: string | null }
 export type ApiCourseOffering = ApiOffering
 export type ApiTeachingSession = { id: string; offeringId: string; roomId: string; lecturerId: string | null; sessionDate: string; startsAt: string; endsAt: string; sessionType: 'LECTURE'|'TUTORIAL'|'LAB'|'SEMINAR'; status: 'SCHEDULED'|'CANCELLED'|'COMPLETED' }
 export type ApiTutorAssignment = { id: string; groupCode: string; groupName: string; tutorAccountId: string; tutorName: string; studentId: string; studentNumber: string; studentName: string; active: boolean; assignedAt: string; revokedAt: string | null }
@@ -386,6 +387,7 @@ export type ApiIntake = {
   active: boolean
   applicationFeeAmount: number
   academicPeriodId: string | null
+  campusId?: string | null
   programmeCapacities: Array<{ programmeId: string; programmeCode: string; programmeName: string; seatCapacity: number; applications: number }>
 }
 export type ApiApplication = {
@@ -1452,10 +1454,10 @@ export const admissionsApi = {
     const query = params.toString()
     return request<ApiAcademicUnit[]>(`/academics/academic-units${query ? `?${query}` : ''}`)
   },
-  createAcademicUnit(payload: { type: ApiAcademicUnitType; code: string; name: string; parentUnitId?: string }) {
+  createAcademicUnit(payload: { type: ApiAcademicUnitType; code: string; name: string; parentUnitId?: string; campusId?: string }) {
     return request<ApiAcademicUnit>('/academics/academic-units', { method: 'POST', body: JSON.stringify(payload) })
   },
-  updateAcademicUnit(id: string, payload: { name: string; parentUnitId?: string }) {
+  updateAcademicUnit(id: string, payload: { name: string; parentUnitId?: string; campusId?: string }) {
     return request<ApiAcademicUnit>(`/academics/academic-units/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
   changeAcademicUnitStatus(id: string, active: boolean) {
@@ -1583,6 +1585,13 @@ export const admissionsApi = {
   createTeachingRoom(payload: { code: string; name: string; location?: string; capacity: number; active: boolean }) {
     return request<ApiRoom>('/teaching/rooms', { method: 'POST', body: JSON.stringify(payload) })
   },
+  bulkCreateTeachingRooms(payload: {
+    wingPrefix?: string; separator?: string; startNumber: number; endNumber: number; zeroPad: number;
+    namePrefix?: string; location?: string; capacity: number; active: boolean
+  }) {
+    return request<{ requestedCount: number; createdCount: number; skippedCount: number; sampleCodes: string[] }>(
+      '/teaching/rooms/bulk', { method: 'POST', body: JSON.stringify(payload) })
+  },
   teachingOfferings(academicPeriodId: string) {
     return request<ApiOffering[]>(`/teaching/offerings?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
   },
@@ -1633,7 +1642,7 @@ export const admissionsApi = {
   tutorAttendance() {
     return request<ApiTutorAttendance[]>('/teaching/me/tutor-followups/attendance')
   },
-  createTeachingOffering(payload: { courseUnitId: string; academicPeriodId: string; programmeId: string; cohort?: string; capacity: number; assignedStaffId?: string }) {
+  createTeachingOffering(payload: { courseUnitId: string; academicPeriodId: string; programmeId: string; cohort?: string; capacity: number; assignedStaffId?: string; campusId?: string }) {
     return request<ApiOffering>('/teaching/offerings', { method: 'POST', body: JSON.stringify(payload) })
   },
   teachingSessions(date: string) {
@@ -2654,6 +2663,13 @@ export const admissionsApi = {
     residenceId:string;roomNumber:string;roomType:string;capacity:number;feePerPeriod:number;currency:string;active:boolean
   }) {
     return request<ApiAccommodationRoom>('/accommodation/rooms',{method:'POST',body:JSON.stringify(payload)})
+  },
+  bulkCreateAccommodationRooms(payload:{
+    residenceId:string;wingPrefix?:string;separator?:string;startNumber:number;endNumber:number;zeroPad:number;
+    roomType:string;capacity:number;feePerPeriod:number;currency:string;active:boolean
+  }) {
+    return request<{requestedCount:number;createdCount:number;skippedCount:number;sampleNumbers:string[]}>(
+      '/accommodation/rooms/bulk',{method:'POST',body:JSON.stringify(payload)})
   },
   updateAccommodationRoom(id:string,payload:{
     residenceId:string;roomNumber:string;roomType:string;capacity:number;feePerPeriod:number;currency:string;active:boolean

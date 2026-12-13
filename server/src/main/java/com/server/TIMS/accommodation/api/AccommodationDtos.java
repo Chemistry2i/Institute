@@ -6,6 +6,7 @@ import com.server.TIMS.accommodation.domain.MaintenanceStatus;
 import com.server.TIMS.accommodation.domain.RoomAllocationStatus;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -30,6 +31,20 @@ public final class AccommodationDtos {
                               BigDecimal feePerPeriod,
                               @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency,
                               boolean active) {}
+    public record BulkRoomRequest(@NotNull UUID residenceId,
+                                  @Size(max = 20) String wingPrefix,
+                                  @Size(max = 4) String separator,
+                                  @Min(0) @Max(100000) int startNumber,
+                                  @Min(0) @Max(100000) int endNumber,
+                                  @Min(0) @Max(6) int zeroPad,
+                                  @NotBlank @Size(max = 40) String roomType,
+                                  @Min(1) int capacity,
+                                  @NotNull @DecimalMin(value = "0.00") @Digits(integer = 17, fraction = 2)
+                                  BigDecimal feePerPeriod,
+                                  @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency,
+                                  boolean active) {}
+    public record BulkRoomResponse(int requestedCount, int createdCount, int skippedCount,
+                                   java.util.List<String> sampleNumbers) {}
     public record ApplicationRequest(@NotNull UUID studentId, @NotNull UUID academicPeriodId,
                                     UUID preferredResidenceId,
                                     @NotBlank @Size(max = 2000) String requestNote) {}

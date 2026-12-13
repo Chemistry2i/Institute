@@ -6,7 +6,7 @@ import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
-import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme } from '../admissions-api'
+import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme, type ApiStaffLeadershipCampus } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
@@ -1131,6 +1131,8 @@ export function AdmissionsIntakePlanningPage() {
   const [active, setActive] = useState(true)
   const [applicationFeeAmount, setApplicationFeeAmount] = useState('')
   const [academicPeriodId, setAcademicPeriodId] = useState('')
+  const [campusId, setCampusId] = useState('')
+  const [campuses, setCampuses] = useState<ApiStaffLeadershipCampus[]>([])
   const [capacities, setCapacities] = useState<Array<{ programmeId: string; seatCapacity: string }>>([{ programmeId: '', seatCapacity: '50' }])
   const [intakeQuery, setIntakeQuery] = useState('')
   const [intakeStatusFilter, setIntakeStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
@@ -1144,12 +1146,14 @@ export function AdmissionsIntakePlanningPage() {
     setLoading(true)
     setError('')
     try {
-      const [catalog, allIntakes, periods] = await Promise.all([
+      const [catalog, allIntakes, periods, campusRows] = await Promise.all([
         admissionsApi.catalog(), admissionsApi.intakes(), admissionsApi.academicPeriods(),
+        admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]),
       ])
       setProgrammes(catalog.programmes)
       setIntakes(allIntakes)
       setAcademicPeriods(periods)
+      setCampuses(campusRows)
       setSelectedIntakeIds((selected) => selected.filter((id) => allIntakes.some((intake) => intake.id === id)))
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Intake planning data could not be loaded.')
@@ -1169,6 +1173,7 @@ export function AdmissionsIntakePlanningPage() {
     setActive(true)
     setApplicationFeeAmount('')
     setAcademicPeriodId('')
+    setCampusId('')
     setCapacities([{ programmeId: '', seatCapacity: '50' }])
   }
   const edit = (intake: ApiIntake) => {
@@ -1179,6 +1184,7 @@ export function AdmissionsIntakePlanningPage() {
     setActive(intake.active)
     setApplicationFeeAmount(String(intake.applicationFeeAmount ?? 0))
     setAcademicPeriodId(intake.academicPeriodId ?? '')
+    setCampusId(intake.campusId ?? '')
     setCapacities(intake.programmeCapacities.map((capacity) => ({
       programmeId: capacity.programmeId, seatCapacity: String(capacity.seatCapacity),
     })))
@@ -1214,6 +1220,7 @@ export function AdmissionsIntakePlanningPage() {
     }
     const payload = {
       name: name.trim(), opensOn, closesOn, active, applicationFeeAmount: feeAmount, academicPeriodId,
+      ...(campusId ? { campusId } : {}),
       programmeCapacities: validCapacities.map((capacity) => ({
         programmeId: capacity.programmeId, seatCapacity: Number(capacity.seatCapacity),
       })),
@@ -1344,6 +1351,9 @@ export function AdmissionsIntakePlanningPage() {
           <label>Applications close<input type="date" value={closesOn} onChange={(event) => setClosesOn(event.target.value)} min={opensOn || undefined} required /></label>
           <label>Entry academic period<select value={academicPeriodId} onChange={(event) => setAcademicPeriodId(event.target.value)} required>
             <option value="">Select academic period</option>{academicPeriods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')} ({period.startsOn} — {period.endsOn})</option>)}
+          </select></label>
+          <label>Campus (optional)<select value={campusId} onChange={(event) => setCampusId(event.target.value)}>
+            <option value="">All / Main campus</option>{campuses.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
           </select></label>
           <label>Application fee (UGX)<input type="number" min="0" step="0.01" inputMode="decimal" value={applicationFeeAmount} onChange={(event) => setApplicationFeeAmount(event.target.value)} placeholder="0 for no fee" required /><small>Set the fee applicants must pay for this intake. Enter 0 if applications are free.</small></label>
           <label className="admissions-intake-active"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Intake active</label>

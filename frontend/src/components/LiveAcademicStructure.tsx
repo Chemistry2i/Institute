@@ -10,6 +10,7 @@ import {
   type ApiAcademicProgramme,
   type ApiAcademicUnit,
   type ApiAcademicUnitType,
+  type ApiStaffLeadershipCampus,
 } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -32,6 +33,7 @@ export function LiveAcademicStructure({ path }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [campuses, setCampuses] = useState<ApiStaffLeadershipCampus[]>([])
   const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
   const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
@@ -42,8 +44,11 @@ export function LiveAcademicStructure({ path }: Props) {
     const load = async () => {
       try {
         if (path === '/academics/faculties' || path === '/academics/departments') {
-          const result = await admissionsApi.academicUnits()
-          if (active) setUnits(result)
+          const [unitRows, campusRows] = await Promise.all([
+            admissionsApi.academicUnits(),
+            admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]),
+          ])
+          if (active) { setUnits(unitRows); setCampuses(campusRows) }
         } else if (path === '/academics/programmes') {
           const [unitRows, programmeRows] = await Promise.all([admissionsApi.academicUnits(), admissionsApi.academicProgrammes()])
           if (active) { setUnits(unitRows); setProgrammes(programmeRows) }
@@ -79,17 +84,18 @@ export function LiveAcademicStructure({ path }: Props) {
       {academicTabs.map(({ label, href, icon: Icon }) => <Link key={href} to={href} className={path === href ? 'live-module-tab active' : 'live-module-tab'}><Icon size={15} />{label}</Link>)}
     </nav>
     {error ? <ErrorState title="Academic data could not be loaded" description={error} onRetry={refresh} /> :
-      path === '/academics/faculties' ? <UnitPage kind="faculty" units={units} loading={loading} onChanged={refresh} /> :
-        path === '/academics/departments' ? <UnitPage kind="department" units={units} loading={loading} onChanged={refresh} /> :
+      path === '/academics/faculties' ? <UnitPage kind="faculty" units={units} campuses={campuses} loading={loading} onChanged={refresh} /> :
+        path === '/academics/departments' ? <UnitPage kind="department" units={units} campuses={campuses} loading={loading} onChanged={refresh} /> :
           path === '/academics/programmes' ? <ProgrammePage units={units} programmes={programmes} loading={loading} onChanged={refresh} /> :
             path === '/academics/courses' ? <CoursePage units={units} programmes={programmes} courses={courses} loading={loading} onChanged={refresh} /> :
               path === '/academics/calendar' ? <PeriodPage periods={periods} loading={loading} onChanged={refresh} /> : null}
   </section>
 }
 
-function UnitPage({ kind, units, loading, onChanged }: {
+function UnitPage({ kind, units, campuses, loading, onChanged }: {
   kind: 'faculty' | 'department'
   units: ApiAcademicUnit[]
+  campuses: ApiStaffLeadershipCampus[]
   loading: boolean
   onChanged: () => void
 }) {
@@ -142,6 +148,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
     const form = new FormData(formElement)
     const type = editingUnit?.type ?? (kind === 'department' ? 'DEPARTMENT' : String(form.get('type')) as 'FACULTY' | 'SCHOOL')
     const parentUnitId = type === 'FACULTY' ? undefined : String(form.get('parentUnitId') || '')
+    const campusId = String(form.get('campusId') || '').trim() || undefined
     setBusy(true)
     setError('')
     try {
@@ -149,6 +156,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
         await admissionsApi.updateAcademicUnit(editingUnit.id, {
           name: String(form.get('name')).trim(),
           ...(parentUnitId ? { parentUnitId } : {}),
+          ...(campusId ? { campusId } : {}),
         })
       } else {
         await admissionsApi.createAcademicUnit({
@@ -156,6 +164,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
           code: String(form.get('code')).trim(),
           name: String(form.get('name')).trim(),
           ...(parentUnitId ? { parentUnitId } : {}),
+          ...(campusId ? { campusId } : {}),
         })
       }
       formElement.reset()
@@ -222,6 +231,7 @@ function UnitPage({ kind, units, loading, onChanged }: {
           <label className="live-field"><span>Name</span><input name="name" required maxLength={120} defaultValue={editingUnit?.name ?? ''} /></label>
           {(kind === 'department' || editingUnit?.type === 'SCHOOL') && <label className="live-field"><span>{editingUnit?.type === 'SCHOOL' ? 'Parent faculty' : 'Faculty or school'}</span><select name="parentUnitId" required defaultValue={editingUnit?.parentUnitId ?? ''}><option value="" disabled>Select a parent unit</option>{parentOptions.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
           {!editingUnit && kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
+          <label className="live-field"><span>Campus <small>(optional)</small></span><select name="campusId" defaultValue={editingUnit?.campusId ?? ''}><option value="">All / Main campus</option>{campuses.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</select></label>
         </div>
         {kind === 'department' && parents.length === 0 && <p className="live-form-hint">Create an active faculty or school before adding a department.</p>}
         {error && <p className="live-form-error" role="alert">{error}</p>}
@@ -232,10 +242,10 @@ function UnitPage({ kind, units, loading, onChanged }: {
       <Card className="live-table-card">
         <div className="live-form-heading"><strong>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</strong><small>{filteredRows.length} matching · {rows.length} total</small></div>
         <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} />{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
-        <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={7} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
-          visibleRows.length === 0 ? <TableEmptyRow colSpan={7} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleRows.map((unit) => <tr key={unit.id}><td>{unit.code}</td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'Edit unit', icon: Pencil, onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate unit' : 'Activate unit', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
+        <thead><tr><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
+        <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={8} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
+          visibleRows.length === 0 ? <TableEmptyRow colSpan={8} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
+          visibleRows.map((unit) => <tr key={unit.id}><td>{unit.code}</td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'Edit unit', icon: Pencil, onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate unit' : 'Activate unit', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
       </Card>}

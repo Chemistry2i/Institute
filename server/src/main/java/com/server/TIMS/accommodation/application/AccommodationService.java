@@ -187,6 +187,61 @@ public class AccommodationService {
     }
 
     @Transactional
+    public AccommodationDtos.BulkRoomResponse createRoomsBulk(AccommodationDtos.BulkRoomRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        Residence residence = residences.findByIdAndInstitutionId(request.residenceId(), institutionId)
+            .filter(Residence::isActive)
+            .orElseThrow(() -> new IllegalArgumentException("Residence not found"));
+        if (request.endNumber() < request.startNumber()) {
+            throw new IllegalArgumentException("End number must be greater than or equal to start number");
+        }
+        int requested = request.endNumber() - request.startNumber() + 1;
+        if (requested > 2000) {
+            throw new IllegalArgumentException("Generate at most 2,000 rooms per batch");
+        }
+        String prefix = request.wingPrefix() == null ? "" : request.wingPrefix().trim();
+        String sep = request.separator() == null ? "" : request.separator();
+        int pad = Math.max(0, Math.min(6, request.zeroPad()));
+        String roomType = request.roomType().trim();
+        String currency = request.currency().trim().toUpperCase();
+        Set<String> existing = rooms.findAllByInstitutionIdAndResidenceIdInOrderByRoomNumberAsc(
+                institutionId, List.of(residence.getId())).stream()
+            .map(r -> r.getRoomNumber().toUpperCase())
+            .collect(Collectors.toCollection(java.util.HashSet::new));
+        List<ResidenceRoom> toSave = new ArrayList<>();
+        List<String> samples = new ArrayList<>();
+        int created = 0;
+        int skipped = 0;
+        for (int n = request.startNumber(); n <= request.endNumber(); n++) {
+            String num = pad > 0 ? String.format("%0" + pad + "d", n) : String.valueOf(n);
+            String roomNumber = (prefix.isEmpty() ? num : prefix + sep + num).trim();
+            if (roomNumber.length() > 30) {
+                throw new IllegalArgumentException("Generated room number exceeds 30 characters: " + roomNumber);
+            }
+            if (samples.size() < 8) {
+                samples.add(roomNumber);
+            }
+            if (!existing.add(roomNumber.toUpperCase())) {
+                skipped++;
+                continue;
+            }
+            ResidenceRoom room = new ResidenceRoom(residence.getId(), roomNumber, roomType,
+                request.capacity(), request.feePerPeriod(), currency);
+            room.update(roomNumber, roomType, request.capacity(), request.feePerPeriod(), currency, request.active());
+            room.assignInstitutionId(institutionId);
+            toSave.add(room);
+            created++;
+        }
+        if (!toSave.isEmpty()) {
+            rooms.saveAll(toSave);
+        }
+        audit.record(actorId, "BULK_CREATE", "RESIDENCE_ROOM", residence.getId().toString(),
+            "Bulk created " + created + " rooms in " + residence.getName() + " (skipped " + skipped + ")");
+        return new AccommodationDtos.BulkRoomResponse(requested, created, skipped, samples);
+    }
+
+    @Transactional
     public AccommodationDtos.RoomResponse updateRoom(UUID roomId, AccommodationDtos.RoomRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();

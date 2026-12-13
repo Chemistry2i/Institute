@@ -23,7 +23,12 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [refreshKey, setRefreshKey] = useState(0)
   const [staff, setStaff] = useState<Awaited<ReturnType<typeof admissionsApi.staff>>['content']>([])
-  const [dialog, setDialog] = useState<'room' | 'session' | 'lecturer' | null>(null)
+  const [dialog, setDialog] = useState<'room' | 'bulk-rooms' | 'session' | 'lecturer' | null>(null)
+  const [bulkWingPrefix, setBulkWingPrefix] = useState('')
+  const [bulkSeparator, setBulkSeparator] = useState('')
+  const [bulkStart, setBulkStart] = useState(1)
+  const [bulkEnd, setBulkEnd] = useState(50)
+  const [bulkZeroPad, setBulkZeroPad] = useState(0)
   const [listQuery, setListQuery] = useState('')
   const [roomStatusFilter, setRoomStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [sessionTypeFilter, setSessionTypeFilter] = useState<'ALL' | ApiTeachingSession['sessionType']>('ALL')
@@ -120,6 +125,27 @@ export function LiveTimetabling({ path }: { path: string }) {
     } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Room could not be created') }
   }
 
+  const bulkCreateRooms = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      const res = await admissionsApi.bulkCreateTeachingRooms({
+        wingPrefix: bulkWingPrefix.trim(),
+        separator: bulkSeparator,
+        startNumber: bulkStart,
+        endNumber: bulkEnd,
+        zeroPad: bulkZeroPad,
+        namePrefix: String(form.get('namePrefix') || '').trim() || undefined,
+        location: String(form.get('location') || '').trim() || undefined,
+        capacity: Number(form.get('capacity')),
+        active: true,
+      })
+      toast.success(`Created ${res.createdCount} room(s)${res.skippedCount > 0 ? ` (${res.skippedCount} existing skipped)` : ''}.`)
+      setDialog(null)
+      setRefreshKey((value) => value + 1)
+    } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Bulk room generation failed') }
+  }
+
   const createSession = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -197,7 +223,10 @@ export function LiveTimetabling({ path }: { path: string }) {
   if (error) return <ErrorState title="Timetabling unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
     {isVenues && <>
-      <Button onClick={() => setDialog('room')}><MapPin size={14} /> Add room</Button>
+      <div className="student-row-actions">
+        <Button onClick={() => setDialog('room')}><MapPin size={14} /> Add room</Button>
+        <Button variant="outline" onClick={() => setDialog('bulk-rooms')}><MapPin size={14} /> Bulk generate rooms</Button>
+      </div>
       {dialog === 'room' && <ModalShell title="Add teaching room" description="Add a venue with a code, location, and seating capacity." icon={<MapPin size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-room-form">Create room</Button></>}>
         <form id="create-room-form" onSubmit={createRoom}><div className="live-form-grid">
           <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
@@ -206,6 +235,30 @@ export function LiveTimetabling({ path }: { path: string }) {
           <label className="live-field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
         </div></form>
       </ModalShell>}
+      {dialog === 'bulk-rooms' && (() => {
+        const formatCode = (n: number) => {
+          const num = bulkZeroPad > 0 ? String(n).padStart(bulkZeroPad, '0') : String(n)
+          const p = bulkWingPrefix.trim()
+          return p ? `${p}${bulkSeparator}${num}` : num
+        }
+        const count = bulkEnd >= bulkStart ? bulkEnd - bulkStart + 1 : 0
+        const preview = count > 0
+          ? [formatCode(bulkStart), count > 1 ? formatCode(bulkStart + 1) : null, count > 2 ? formatCode(bulkStart + 2) : null, count > 3 ? `… ${formatCode(bulkEnd)}` : null].filter(Boolean).join(', ')
+          : 'Invalid range'
+        return <ModalShell title="Bulk generate teaching rooms" description="Generate a numbered range of rooms (e.g. 1–1000 or Wing A1–A100) in one batch. Existing room codes are skipped automatically." icon={<MapPin size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="bulk-create-rooms-form" disabled={count < 1 || count > 2000}>Generate {count > 0 ? `${count} room(s)` : ''}</Button></>}>
+          <form id="bulk-create-rooms-form" onSubmit={bulkCreateRooms}><div className="live-form-grid">
+            <label className="live-field"><span>Wing / Prefix <small>(optional)</small></span><input value={bulkWingPrefix} onChange={(e) => setBulkWingPrefix(e.target.value)} maxLength={20} placeholder="e.g. A, B, LT (or blank)" /></label>
+            <label className="live-field"><span>Separator</span><select value={bulkSeparator} onChange={(e) => setBulkSeparator(e.target.value)}><option value="">None (A1)</option><option value="-">Hyphen (A-1)</option><option value=" ">Space (A 1)</option></select></label>
+            <label className="live-field"><span>Start number</span><input type="number" min={0} max={100000} required value={bulkStart} onChange={(e) => setBulkStart(Number(e.target.value))} /></label>
+            <label className="live-field"><span>End number</span><input type="number" min={0} max={100000} required value={bulkEnd} onChange={(e) => setBulkEnd(Number(e.target.value))} /></label>
+            <label className="live-field"><span>Zero-padding</span><select value={bulkZeroPad} onChange={(e) => setBulkZeroPad(Number(e.target.value))}><option value={0}>None (1, 2, 10)</option><option value={2}>2 digits (01, 02)</option><option value={3}>3 digits (001, 002)</option><option value={4}>4 digits (0001, 0002)</option></select></label>
+            <label className="live-field"><span>Name prefix <small>(optional)</small></span><input name="namePrefix" maxLength={80} defaultValue="Room" placeholder="e.g. Room, Lab, Hall" /></label>
+            <label className="live-field"><span>Location <small>(optional)</small></span><input name="location" maxLength={200} placeholder="e.g. Main Campus · Wing A" /></label>
+            <label className="live-field"><span>Capacity</span><input name="capacity" type="number" min="1" required defaultValue={60} /></label>
+            <div className="modal-form-wide"><small>Preview ({count} rooms, max 2,000 per batch): <strong>{preview}</strong></small></div>
+          </div></form>
+        </ModalShell>
+      })()}
     </>
     }
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading teaching operations" /> : <>

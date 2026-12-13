@@ -36,12 +36,26 @@ public final class AcademicDtos {
     public record PeriodResponse(UUID id, String academicYear, Semester semester, LocalDate startsOn, LocalDate endsOn,
                                  boolean active, LocalDate registrationOpensOn, LocalDate registrationClosesOn) {}
     public record AcademicUnitRequest(@NotNull AcademicUnitType type, @NotBlank @Size(max = 24) String code,
-                                      @NotBlank @Size(max = 120) String name, UUID parentUnitId) {}
-    public record AcademicUnitUpdateRequest(@NotBlank @Size(max = 120) String name, UUID parentUnitId) {}
+                                      @NotBlank @Size(max = 120) String name, UUID parentUnitId, UUID campusId) {
+        public AcademicUnitRequest(AcademicUnitType type, String code, String name, UUID parentUnitId) {
+            this(type, code, name, parentUnitId, null);
+        }
+    }
+    public record AcademicUnitUpdateRequest(@NotBlank @Size(max = 120) String name, UUID parentUnitId, UUID campusId) {
+        public AcademicUnitUpdateRequest(String name, UUID parentUnitId) {
+            this(name, parentUnitId, null);
+        }
+    }
     public record AcademicUnitStatusRequest(boolean active) {}
     public record AcademicUnitResponse(UUID id, AcademicUnitType type, String code, String name,
                                        UUID parentUnitId, String parentName, String deanName,
-                                       String hodName, boolean active) {}
+                                       String hodName, boolean active, UUID campusId) {
+        public AcademicUnitResponse(UUID id, AcademicUnitType type, String code, String name,
+                                    UUID parentUnitId, String parentName, String deanName,
+                                    String hodName, boolean active) {
+            this(id, type, code, name, parentUnitId, parentName, deanName, hodName, active, null);
+        }
+    }
     public record CurriculumItemRequest(@NotNull UUID courseUnitId, @Positive int yearLevel,
                                         @NotNull Semester semester,
                                         @NotNull CurriculumRequirementType requirementType) {}

@@ -27,6 +27,7 @@ public class TeachingController {
     public TeachingDtos.AttendanceResponse recordMyAttendance(@PathVariable UUID id,@Valid @RequestBody TeachingDtos.AttendanceRequest request){return assignments.recordMyAttendance(id,request);}
     @GetMapping("/rooms") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.RoomResponse> rooms(){return service.rooms();}
     @PostMapping("/rooms") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.RoomResponse createRoom(@Valid @RequestBody TeachingDtos.RoomRequest request){return service.createRoom(request);}
+    @PostMapping("/rooms/bulk") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.BulkRoomResponse createRoomsBulk(@Valid @RequestBody TeachingDtos.BulkRoomRequest request){return service.createRoomsBulk(request);}
     @GetMapping("/offerings") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.OfferingResponse> offerings(@RequestParam UUID academicPeriodId){return service.offerings(academicPeriodId);}
     @PostMapping("/offerings") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.OfferingResponse createOffering(@Valid @RequestBody TeachingDtos.OfferingRequest request){return service.createOffering(request);}
     @GetMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.SessionResponse> sessions(@RequestParam LocalDate date){return service.sessions(date);}

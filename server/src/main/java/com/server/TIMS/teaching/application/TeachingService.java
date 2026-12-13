@@ -58,6 +58,39 @@ public class TeachingService {
         Room room=new Room(request.code().trim(),request.name().trim(),request.location(),request.capacity());room.assignInstitutionId(institution);rooms.save(room);
         audit.record(null,"CREATE","ROOM",room.getId().toString(),"Teaching room created");return room(room);
     }
+    @Transactional
+    public TeachingDtos.BulkRoomResponse createRoomsBulk(TeachingDtos.BulkRoomRequest request){
+        UUID institution=TenantContext.requireInstitutionId();
+        if(request.endNumber()<request.startNumber())throw new IllegalArgumentException("End number must be greater than or equal to start number");
+        int requested=request.endNumber()-request.startNumber()+1;
+        if(requested>2000)throw new IllegalArgumentException("Generate at most 2,000 rooms per batch");
+        String prefix=request.wingPrefix()==null?"":request.wingPrefix().trim();
+        String sep=request.separator()==null?"":request.separator();
+        String namePrefix=request.namePrefix()==null||request.namePrefix().isBlank()?"Room ":request.namePrefix().trim()+" ";
+        String location=request.location()==null?"":request.location().trim();
+        int pad=Math.max(0,Math.min(6,request.zeroPad()));
+        int created=0,skipped=0;
+        java.util.List<String> samples=new java.util.ArrayList<>();
+        java.util.List<Room> toSave=new java.util.ArrayList<>();
+        java.util.Set<String> existing=new java.util.HashSet<>();
+        rooms.findAllByInstitutionId(institution).forEach(r->existing.add(r.getCode().toUpperCase()));
+        for(int n=request.startNumber();n<=request.endNumber();n++){
+            String num=pad>0?String.format("%0"+pad+"d",n):String.valueOf(n);
+            String code=(prefix.isEmpty()?num:prefix+sep+num).trim();
+            if(code.length()>24)throw new IllegalArgumentException("Generated room code exceeds 24 characters: "+code);
+            if(samples.size()<8)samples.add(code);
+            if(!existing.add(code.toUpperCase())){skipped++;continue;}
+            String name=namePrefix+code;
+            if(name.length()>150)name=name.substring(0,150);
+            Room room=new Room(code,name,location.isEmpty()?null:location,request.capacity());
+            room.assignInstitutionId(institution);
+            toSave.add(room);
+            created++;
+        }
+        if(!toSave.isEmpty())rooms.saveAll(toSave);
+        audit.record(null,"BULK_CREATE","ROOM",institution.toString(),"Bulk created "+created+" rooms (skipped "+skipped+")");
+        return new TeachingDtos.BulkRoomResponse(requested,created,skipped,samples);
+    }
     @Transactional(readOnly=true)
     public List<TeachingDtos.OfferingResponse> offerings(UUID periodId){UUID institution=TenantContext.requireInstitutionId();return offerings.findAllByInstitutionIdAndAcademicPeriodId(institution,periodId).stream().map(this::offering).toList();}
     @Transactional
@@ -69,6 +102,7 @@ public class TeachingService {
         if(request.assignedStaffId()!=null)staffAuthorization.requireActiveStaffRole(request.assignedStaffId(),institution,"LECTURER");
         if(offerings.existsByInstitutionIdAndCourseUnitIdAndAcademicPeriodIdAndCohort(institution,request.courseUnitId(),request.academicPeriodId(),request.cohort()))throw new IllegalArgumentException("An offering already exists for this course, period, and cohort");
         CourseOffering row=new CourseOffering(request.courseUnitId(),request.academicPeriodId(),request.programmeId(),request.cohort(),request.capacity(),request.assignedStaffId());
+        row.assignCampus(request.campusId());
         row.assignInstitutionId(institution);offerings.save(row);audit.record(null,"CREATE","COURSE_OFFERING",row.getId().toString(),"Course offering created");return offering(row);
     }
     @Transactional(readOnly=true)
@@ -308,7 +342,7 @@ public class TeachingService {
         audit.record(reviewer,decision.approved()?"APPROVE_CORRECTION":"REJECT_CORRECTION","ATTENDANCE_CORRECTION",id.toString(),"Attendance correction reviewed: "+decision.note().trim());return correction(row);
     }
     private TeachingDtos.RoomResponse room(Room r){return new TeachingDtos.RoomResponse(r.getId(),r.getCode(),r.getName(),r.getLocation(),r.getCapacity(),r.isActive());}
-    private TeachingDtos.OfferingResponse offering(CourseOffering r){return new TeachingDtos.OfferingResponse(r.getId(),r.getCourseUnitId(),r.getAcademicPeriodId(),r.getProgrammeId(),r.getCohort(),r.getCapacity(),r.getAssignedStaffId(),r.isActive());}
+    private TeachingDtos.OfferingResponse offering(CourseOffering r){return new TeachingDtos.OfferingResponse(r.getId(),r.getCourseUnitId(),r.getAcademicPeriodId(),r.getProgrammeId(),r.getCohort(),r.getCapacity(),r.getAssignedStaffId(),r.isActive(),r.getCampusId());}
     private TeachingDtos.SessionResponse session(TeachingSession r){return new TeachingDtos.SessionResponse(r.getId(),r.getOfferingId(),r.getRoomId(),r.getLecturerId(),r.getSessionDate(),r.getStartsAt(),r.getEndsAt(),r.getSessionType(),r.getStatus());}
     private TeachingDtos.AttendanceResponse attendance(AttendanceRecord r){return new TeachingDtos.AttendanceResponse(r.getId(),r.getTeachingSessionId(),r.getStudentId(),r.getStatus());}
     private TeachingDtos.CorrectionResponse correction(AttendanceCorrection r){return new TeachingDtos.CorrectionResponse(r.getId(),r.getAttendanceRecordId(),r.getRequestedStatus(),r.getReason(),r.getStatus(),r.getReviewedBy(),r.getReviewedAt(),r.getReviewNote());}
