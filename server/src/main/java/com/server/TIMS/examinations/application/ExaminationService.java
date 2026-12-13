@@ -249,7 +249,14 @@ public class ExaminationService {
           offering.getAcademicPeriodId(),institution).map(com.server.TIMS.academic.domain.AcademicPeriod::getStartsOn)
           .orElse(java.time.LocalDate.MIN))).map(com.server.TIMS.teaching.domain.CourseOffering::getAcademicPeriodId).orElse(null);
   BigDecimal semesterGpa=weightedAverage(institution,published,latestPeriodId);
-  boolean pass=published.isEmpty()?false:published.stream().allMatch(ExaminationDtos.ResultResponse::passStatus);
+  Map<UUID,Boolean> passedByCourse=new HashMap<>();
+  for(ExaminationDtos.ResultResponse row:published){
+   UUID courseUnitId=offerings.findByIdAndInstitutionId(row.offeringId(),institution)
+       .map(com.server.TIMS.teaching.domain.CourseOffering::getCourseUnitId)
+       .orElse(row.offeringId());
+   passedByCourse.merge(courseUnitId,row.passStatus(),Boolean::logicalOr);
+  }
+  boolean pass=!passedByCourse.isEmpty()&&passedByCourse.values().stream().allMatch(Boolean::booleanValue);
   return new ExaminationDtos.TranscriptResponse(studentId,semesterGpa,cumulative,pass?"ELIGIBLE_FOR_PROGRESSION":"NOT_ELIGIBLE",published);
  }
 

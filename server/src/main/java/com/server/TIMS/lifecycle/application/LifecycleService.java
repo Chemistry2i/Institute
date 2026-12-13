@@ -113,6 +113,16 @@ public class LifecycleService {
     private RegistrationRequirementRepository registrationRequirements;
     private RegistrationPeriodRepository registrationPeriods;
     private ExaminationAttendanceRecordRepository examAttendanceRecords;
+    private com.server.TIMS.identity.repository.RoleRepository roles;
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setIdentityProvisioning(
+            com.server.TIMS.identity.repository.RoleRepository roles,
+            org.springframework.security.crypto.password.PasswordEncoder passwordEncoder) {
+        this.roles = roles;
+        this.passwordEncoder = passwordEncoder;
+    }
     private com.server.TIMS.lifecycle.repository.ExaminationScheduleRepository examSchedules;
     private com.server.TIMS.lifecycle.repository.ExaminationPermitCourseRepository permitCourses;
     private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
@@ -1290,6 +1300,34 @@ public class LifecycleService {
         ev.markFinanciallyCleared();
         ev.markApproved(actor, notes);
         student.changeStatus(StudentStatus.ACTIVE);
+        if (student.getAccountId() == null) {
+            UserAccount existingAccount = users.findByEmailIgnoreCaseAndInstitutionId(student.getEmail(), institutionId)
+                .orElse(null);
+            if (existingAccount == null && roles != null && passwordEncoder != null) {
+                UserAccount created = new UserAccount(
+                    student.getEmail(),
+                    passwordEncoder.encode(UUID.randomUUID().toString()),
+                    student.getFirstName(),
+                    student.getLastName(),
+                    institutionId);
+                created.invite();
+                roles.findById("STUDENT").ifPresent(role -> created.getRoles().add(role));
+                existingAccount = users.save(created);
+            }
+            if (existingAccount != null) {
+                student.linkAccount(existingAccount.getId());
+            }
+        }
+        students.save(student);
+        if (semesterRegistrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                institutionId, student.getId(), ev.getAcademicPeriodId()).isEmpty()) {
+            String regRef = "REG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            StudentSemesterRegistration entryReg = new StudentSemesterRegistration(
+                student.getId(), ev.getAcademicPeriodId(), student.getProgrammeId(),
+                1, true, "FINANCIALLY_CLEARED", "REGISTERED", regRef);
+            entryReg.assignInstitutionId(institutionId);
+            semesterRegistrations.save(entryReg);
+        }
         StudentStatusHistory activated = new StudentStatusHistory(student.getId(),
             StudentStatus.PENDING_REGISTRATION, StudentStatus.ACTIVE,
             "Central registration approved by Registry", null, actor);

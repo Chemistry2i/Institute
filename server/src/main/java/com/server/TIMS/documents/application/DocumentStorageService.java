@@ -133,18 +133,21 @@ public class DocumentStorageService {
             }
         }
         requireCloudinaryConfiguration();
-        if (resourceType == null || format == null || version == null) {
+        boolean raw = "raw".equals(resourceType);
+        if (resourceType == null || (!raw && (format == null || format.isBlank())) || version == null) {
             throw new IllegalStateException("Cloudinary document metadata is incomplete");
         }
         String signedUrl;
         try {
-            signedUrl = cloudinary.url()
+            var url = cloudinary.url()
                 .resourceType(resourceType)
                 .type(deliveryType(resourceType))
                 .version(Long.toString(version))
-                .format(format)
-                .signed(true)
-                .generate(publicId);
+                .signed(true);
+            if (!raw && format != null && !format.isBlank()) {
+                url.format(format);
+            }
+            signedUrl = url.generate(publicId);
         } catch (RuntimeException exception) {
             throw new IllegalStateException("A secure Cloudinary document URL could not be generated", exception);
         }
@@ -217,12 +220,14 @@ public class DocumentStorageService {
     private StoredDocument storeCloudinary(byte[] content, String fileName, String contentType, String extension) {
         requireCloudinaryConfiguration();
         String resourceType = extension.equals(".pdf") ? "raw" : "image";
+        String uploadedPublicId = UUID.randomUUID().toString();
+        if ("raw".equals(resourceType)) uploadedPublicId += extension;
         try {
             Map result = cloudinary.uploader().upload(content, ObjectUtils.asMap(
                 "resource_type", resourceType,
                 "type", deliveryType(resourceType),
                 "folder", folder,
-                "public_id", UUID.randomUUID().toString(),
+                "public_id", uploadedPublicId,
                 "filename", fileName,
                 "headers", "X-Robots-Tag: noindex",
                 "overwrite", false,
@@ -232,7 +237,9 @@ public class DocumentStorageService {
             String secureUrl = requiredString(result, "secure_url");
             String publicId = requiredString(result, "public_id");
             String uploadedResourceType = requiredString(result, "resource_type");
-            String format = requiredString(result, "format");
+            String format = "raw".equals(uploadedResourceType)
+                ? extension.substring(1).toLowerCase(java.util.Locale.ROOT)
+                : requiredString(result, "format");
             long version = requiredLong(result, "version");
             return new StoredDocument(UUID.randomUUID() + extension, fileName, contentType, content.length,
                 secureUrl, publicId, uploadedResourceType, format, version);

@@ -109,6 +109,20 @@ public class StudentWorkflowService {
             entityManager, approvalEngine, null, null);
     }
 
+    private com.server.TIMS.student.application.CurrentStudentProvider currentStudentProvider;
+    private com.server.TIMS.academic.repository.GradeBandRepository gradeBands;
+    private com.server.TIMS.student.repository.StudentStatusHistoryRepository studentStatusHistory;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkflowLifecycleHelpers(
+            com.server.TIMS.student.application.CurrentStudentProvider currentStudentProvider,
+            com.server.TIMS.academic.repository.GradeBandRepository gradeBands,
+            com.server.TIMS.student.repository.StudentStatusHistoryRepository studentStatusHistory) {
+        this.currentStudentProvider = currentStudentProvider;
+        this.gradeBands = gradeBands;
+        this.studentStatusHistory = studentStatusHistory;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRegistrationService(
             com.server.TIMS.registration.application.RegistrationService registrationService) {
@@ -207,6 +221,9 @@ public class StudentWorkflowService {
     }
 
     private Student requireCurrentStudent(UUID institutionId) {
+        if (currentStudentProvider != null) {
+            return currentStudentProvider.currentStudent();
+        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || auth.getName() == null) {
             throw new IllegalArgumentException("Authentication required");
@@ -503,9 +520,14 @@ public class StudentWorkflowService {
         entity.assignInstitutionId(inst);
         retakes.save(entity);
         if (fee != null && fee.compareTo(java.math.BigDecimal.ZERO) > 0 && invoices != null && invoiceLines != null) {
+            String currency = invoices.findAllByInstitutionIdAndStudentIdOrderByDueOnAsc(inst, student.getId()).stream()
+                .map(com.server.TIMS.finance.domain.Invoice::getCurrency)
+                .filter(c -> c != null && !c.isBlank())
+                .findFirst()
+                .orElse("UGX");
             String invNo = "INV-RTK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
             var inv = new com.server.TIMS.finance.domain.Invoice(
-                invNo, student.getId(), req.academicPeriodId(), "UGX", fee, java.time.LocalDate.now().plusDays(14));
+                invNo, student.getId(), req.academicPeriodId(), currency, fee, java.time.LocalDate.now().plusDays(14));
             inv.assignInstitutionId(inst);
             inv.post();
             invoices.save(inv);
@@ -614,7 +636,20 @@ public class StudentWorkflowService {
                 .getResultList();
             for (var r : matches) {
                 if (r.getStatus() == com.server.TIMS.examinations.domain.ResultStatus.PUBLISHED) {
-                    r.applyCorrection(r.getTotalScore(), req.amendedGrade().trim(), r.getGradePoints(), r.isPassStatus());
+                    String nextGrade = req.amendedGrade().trim();
+                    java.math.BigDecimal nextPoints = r.getGradePoints();
+                    boolean nextPass = r.isPassStatus();
+                    if (gradeBands != null) {
+                        var matchedBand = gradeBands.findAllByInstitutionIdAndGradingScaleId(inst, r.getGradingScaleId()).stream()
+                            .filter(b -> b.getGrade().equalsIgnoreCase(nextGrade))
+                            .findFirst()
+                            .orElse(null);
+                        if (matchedBand != null) {
+                            nextPoints = matchedBand.getGradePoints();
+                            nextPass = matchedBand.isPassGrade();
+                        }
+                    }
+                    r.applyCorrection(r.getTotalScore(), nextGrade, nextPoints, nextPass);
                 }
             }
         }
@@ -671,12 +706,30 @@ public class StudentWorkflowService {
         if ("APPROVED".equals(status)) {
             Student student = students.findByIdAndInstitutionId(entity.getStudentId(), inst)
                 .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+            StudentStatus previousStatus = student.getStatus();
             if ("DEFERMENT".equals(entity.getRequestType())) {
+                if (courseRegistrations != null) {
+                    for (AcademicPeriod p : periods.findAllByInstitutionIdAndActiveTrue(inst)) {
+                        boolean hasActive = courseRegistrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                                inst, student.getId(), p.getId()).stream()
+                            .anyMatch(r -> r.getStatus() != com.server.TIMS.registration.domain.RegistrationStatus.DROPPED);
+                        if (hasActive) {
+                            throw new IllegalArgumentException("Drop active course registrations before approving deferment");
+                        }
+                    }
+                }
                 student.changeStatus(StudentStatus.ON_HOLD);
             } else if ("RETURN_TO_STUDY".equals(entity.getRequestType())) {
                 student.changeStatus(StudentStatus.ACTIVE);
             }
             students.save(student);
+            if (studentStatusHistory != null && previousStatus != student.getStatus() && actor != null) {
+                var hist = new com.server.TIMS.student.domain.StudentStatusHistory(
+                    student.getId(), previousStatus, student.getStatus(),
+                    entity.getRequestType() + ": " + entity.getReason(), null, actor);
+                hist.assignInstitutionId(inst);
+                studentStatusHistory.save(hist);
+            }
         }
         deferments.save(entity);
         audit.record(actor, "DECIDE_DEFERMENT", "DEFERMENT_REQUEST", id.toString(), status);

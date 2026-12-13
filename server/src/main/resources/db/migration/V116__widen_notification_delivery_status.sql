@@ -1,0 +1,2 @@
+ALTER TABLE notification_deliveries
+    MODIFY COLUMN status VARCHAR(24) NOT NULL DEFAULT 'QUEUE';

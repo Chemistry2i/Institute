@@ -1,6 +1,7 @@
 package com.server.TIMS.admissions.repository;
 
 import com.server.TIMS.admissions.domain.AdmissionApplication;
+import com.server.TIMS.admissions.domain.AdmissionDocument;
 import com.server.TIMS.admissions.domain.AdmissionDocumentStatus;
 import com.server.TIMS.academic.domain.Programme;
 import com.server.TIMS.academic.repository.ProgrammeRepository;

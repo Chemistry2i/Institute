@@ -22,7 +22,6 @@ import {
   Eye,
   EyeOff,
   Filter,
-  GraduationCap,
   LogOut,
   Menu,
   LockKeyhole,
@@ -327,8 +326,8 @@ function Shell() {
   const location = useLocation()
   const navigate = useNavigate()
   const isApplicantPortalRoute = location.pathname === '/applicant-portal'
-  const isPublicApplicantRoute = location.pathname === '/applicant-portal'
     || (location.pathname === '/admissions/online-application' && !hasStaffToken())
+  const isPublicApplicantRoute = isApplicantPortalRoute
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
   const isSponsorFinanceSummary = /^\/sponsor\/students\/[^/]+\/finance-summary$/.test(location.pathname)
   const isSponsorContributionLedger = /^\/sponsor\/students\/[^/]+\/sponsorship-ledger$/.test(location.pathname)
@@ -478,16 +477,13 @@ function Shell() {
     }
   }
 
-  return <div className={`shell ${collapsed ? 'shell-collapsed' : ''}${isPublicApplicantRoute ? ' shell-public-applicant' : ''}`}>
+  return <div className={`shell ${collapsed && !isApplicantPortalRoute ? 'shell-collapsed' : ''}${isPublicApplicantRoute ? ' shell-public-applicant' : ''}${isApplicantPortalRoute ? ' shell-applicant-portal' : ''}`}>
     <a className="skip-link" href="#main-content">Skip to content</a>
     {!isPublicApplicantRoute && <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} role={role} currentUser={currentUser} onCollapsedChange={setCollapsed} onMobileClose={() => setMobileOpen(false)} />}
     <main className="main-panel" id="main-content" tabIndex={-1}>
       <header className="topbar">
         <div className="topbar-left">{isApplicantPortalRoute
-          ? <div className="applicant-topbar-brand">
-            <span><GraduationCap size={19} /></span>
-            <div><strong>Online Application Portal</strong><small>Applicant workspace</small></div>
-          </div>
+          ? <nav className="breadcrumb" aria-label="Breadcrumb"><NavLink to="/applicant-portal">Applicant portal</NavLink><span aria-hidden="true">/</span><strong aria-current="page">{location.pathname === '/applicant-portal' ? 'My workspace' : currentMeta.title}</strong></nav>
           : !isPublicApplicantRoute && <>
           <button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
             {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
@@ -501,6 +497,7 @@ function Shell() {
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           {!isPublicApplicantRoute && <HelpPopover />}
           {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>}
+          {isApplicantPortalRoute && <div id="applicant-header-actions" className="applicant-header-actions-slot" />}
           <button type="button" className="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={!isPublicApplicantRoute && themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
         </div>

@@ -75,13 +75,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .theme-dark .table-avatar, .theme-dark .permission-note { background: #20394e; }
 
 .shell { display: flex; min-height: 100vh; }
-.shell-public-applicant .main-panel { width: 100%; margin-left: 0; }
+.shell-public-applicant:not(.shell-applicant-portal) .main-panel { width: 100%; margin-left: 0; }
+.shell-applicant-portal:has(.applicant-portal-layout-auth) .main-panel { width: 100%; margin-left: 0; }
 .shell-public-applicant .content-wrap { max-width: 1640px; margin: 0 auto; }
-.applicant-topbar-brand { display: flex; align-items: center; gap: 10px; }
-.applicant-topbar-brand > span { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); }
-.applicant-topbar-brand > div { display: grid; gap: 2px; }
-.applicant-topbar-brand strong { color: var(--ink); font-size: 13px; font-weight: 700; }
-.applicant-topbar-brand small { color: var(--muted); font-size: 10px; }
 .sidebar { width: 286px; background: var(--sidebar); color: #fff; padding: 22px 14px 14px; display: flex; flex-direction: column; flex-shrink: 0; position: fixed; inset: 0 auto 0 0; height: 100vh; overflow: hidden; transition: width .2s ease; z-index: 20; }
 .sidebar-collapsed { width: 92px; }
 .sidebar-brand { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 8px 22px; }
@@ -162,6 +158,10 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .breadcrumb strong { color: var(--ink); font-weight: 600; }
 .mobile-menu-button { display: none; background: transparent; color: var(--ink); margin-right: 13px; }
 .topbar-actions { gap: 14px; }
+.applicant-header-actions-slot { display: contents; }
+.applicant-header-sign-out { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; }
+.applicant-header-sign-out:hover { background: var(--surface-muted); color: var(--ink); }
+.applicant-header-sign-out:disabled { cursor: wait; opacity: .6; }
 .global-search-shell { position: relative; }
 .topbar-search { display: flex; align-items: center; gap: 8px; height: 36px; width: 300px; padding: 0 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 7px; background: var(--surface-muted); }
 .topbar-search input { border: 0; outline: 0; background: transparent; color: var(--ink); min-width: 0; width: 100%; font-size: 12px; }
@@ -907,26 +907,27 @@ button.settings-role-row { cursor: pointer; }
 .admissions-upload-button input, .online-applicant-document input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 .online-application-wrap { display: grid; width: 100%; min-width: 0; }
 .online-application-card { width: 100%; min-width: 0; padding: 24px; }
-.applicant-portal-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; gap: 24px; width: 100%; max-width: none; margin: 0 auto; }
-.applicant-portal-layout-auth { grid-template-columns: minmax(0, 1fr); }
+.applicant-portal-layout { display: block; width: 100%; max-width: none; margin: 0 auto; }
 .applicant-portal-main { min-width: 0; }
-.applicant-portal-sidebar { position: sticky; top: 88px; display: flex; height: min(720px, calc(100vh - 112px)); min-height: 500px; flex-direction: column; padding: 20px 14px 14px; border: 1px solid color-mix(in srgb, #fff 12%, transparent); border-radius: 14px; background: var(--sidebar); color: #fff; box-shadow: 0 12px 30px rgba(15, 42, 69, .12); }
-.applicant-portal-sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 3px 6px 17px; border-bottom: 1px solid rgba(255,255,255,.12); }
-.applicant-portal-sidebar-brand > span { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: var(--primary); color: #fff; box-shadow: 0 8px 18px rgba(9, 31, 57, .24); }
+.applicant-portal-sidebar { position: fixed; z-index: 20; inset: 0 auto 0 0; display: flex; width: 286px; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; padding: 22px 14px 14px; background: var(--sidebar); color: #fff; }
+.applicant-portal-sidebar-brand { position: relative; display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 0 8px 22px; }
+.applicant-portal-sidebar-brand > span { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: var(--primary); color: #fff; box-shadow: 0 8px 18px rgba(9, 31, 57, .24); }
 .applicant-portal-sidebar-brand > div, .applicant-portal-sidebar-account > span:last-child { display: grid; min-width: 0; gap: 3px; }
-.applicant-portal-sidebar-brand strong { font-size: 14px; }
-.applicant-portal-sidebar-brand small, .applicant-portal-sidebar-account small { overflow: hidden; color: #b6c8da; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.applicant-portal-sidebar-account { display: flex; align-items: center; gap: 10px; margin: 15px 0; padding: 11px 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(255,255,255,.06); }
-.applicant-portal-sidebar-account strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.applicant-portal-sidebar-brand strong { font-size: 16px; letter-spacing: -.5px; }
+.applicant-portal-sidebar-brand small { margin-top: 1px; color: #8fa7c1; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+.applicant-portal-sidebar-account { display: flex; align-items: center; gap: 9px; margin: 0 0 25px; padding: 10px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(255,255,255,.06); }
+.applicant-portal-sidebar-account strong { overflow: hidden; font-size: 10px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.applicant-portal-sidebar-account small { overflow: hidden; color: #91abc4; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .applicant-portal-sidebar-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: rgba(255,255,255,.16); color: #fff; font-size: 11px; font-weight: 700; }
-.applicant-portal-sidebar-prompt { margin: 15px 4px; color: #c3d2e0; font-size: 10px; line-height: 1.6; }
-.applicant-portal-sidebar-nav { display: grid; gap: 5px; }
-.applicant-portal-sidebar-nav button, .applicant-portal-sidebar-footer button { display: flex; width: 100%; min-height: 42px; align-items: center; gap: 10px; padding: 0 11px; border-radius: 8px; background: transparent; color: #c3d2e0; font-size: 11px; text-align: left; cursor: pointer; }
+.applicant-portal-sidebar-prompt { margin: 0 0 25px; padding: 0 11px; color: #91abc4; font-size: 10px; line-height: 1.6; }
+.applicant-portal-sidebar-nav { display: grid; min-height: 0; gap: 3px; overflow-y: auto; overflow-x: hidden; scrollbar-color: rgba(143,167,193,.25) transparent; scrollbar-width: thin; }
+.applicant-portal-sidebar-nav button, .applicant-portal-sidebar-footer button { display: flex; width: 100%; height: 41px; flex: 0 0 auto; align-items: center; gap: 12px; padding: 0 12px; border-radius: 2px 8px 8px 2px; background: transparent; color: var(--sidebar-muted); font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; }
 .applicant-portal-sidebar-nav button:hover, .applicant-portal-sidebar-footer button:hover { background: rgba(255,255,255,.09); color: #fff; }
 .applicant-portal-sidebar-nav button.active { background: color-mix(in srgb, var(--primary) 76%, #102f55); box-shadow: inset 3px 0 0 var(--secondary); color: #fff; }
-.applicant-portal-sidebar-footer { margin-top: auto; padding-top: 15px; border-top: 1px solid rgba(255,255,255,.12); }
+.applicant-portal-sidebar-footer { flex: 0 0 auto; margin-top: auto; padding-top: 15px; border-top: 1px solid rgba(255,255,255,.1); }
 .applicant-portal-sidebar-footer button { color: #ffd2d2; }
 .applicant-portal-sidebar-footer button:disabled { cursor: wait; opacity: .6; }
+.applicant-portal-sidebar-close, .applicant-portal-mobile-toggle, .applicant-portal-mobile-backdrop { display: none; }
 .applicant-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 18px; padding-top: 18px; }
 .applicant-account-form > label, .applicant-account-claim > label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
 .applicant-account-form input, .applicant-account-form select, .applicant-account-claim input { width: 100%; min-height: 38px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; outline: 0; background: var(--surface); color: var(--ink); font: inherit; font-size: 10px; }
@@ -1021,7 +1022,7 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-claim > div { grid-column: 1 / -1; }
 .applicant-account-claim p { margin: 5px 0 0; }
 .online-application-brand { display: flex; align-items: flex-start; gap: 13px; padding-bottom: 18px; }
-.online-application-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; border-radius: 11px; background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); }
+.online-application-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; color: var(--muted); }
 .online-application-brand h2 { margin: 0; color: var(--ink); font-size: 16px; }
 .online-application-brand p { margin: 5px 0 0; color: var(--muted); font-size: 9px; }
 .online-application-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 18px; padding-top: 18px; }
@@ -1030,7 +1031,7 @@ button.settings-role-row { cursor: pointer; }
 .online-application-form textarea { resize: vertical; }
 .online-application-form input:focus, .online-application-form select:focus, .online-application-form textarea:focus, .online-track-form input:focus, .application-result-row input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 10%, transparent); }
 .online-application-info { display: flex; grid-column: 1 / -1; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 7px; background: var(--surface-muted); color: var(--muted); font-size: 8px; line-height: 1.5; }
-.online-application-info svg { flex: 0 0 auto; color: var(--primary); }
+.online-application-info svg { flex: 0 0 auto; color: var(--muted); }
 .online-track-form { display: flex; align-items: flex-end; gap: 10px; padding-top: 18px; }
 .online-track-form > label { flex: 1; }
 .online-track-result { display: grid; gap: 9px; margin-top: 18px; padding: 14px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-muted); }
@@ -1046,7 +1047,7 @@ button.settings-role-row { cursor: pointer; }
 .online-applicant-documents > small { color: var(--muted); font-size: 8px; }
 .online-applicant-document { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .online-applicant-document > span { display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 5px; color: var(--ink); font-size: 8px; }
-.online-applicant-document > span svg { grid-row: span 2; color: var(--primary); }
+.online-applicant-document > span svg { grid-row: span 2; color: var(--muted); }
 .online-applicant-document > span small { grid-column: 2; color: var(--muted); font-size: 7px; }
 .online-applicant-uploaded { display: inline-flex; flex: 0 0 auto; align-items: center; color: var(--success); }
 .online-demo-disclaimer { margin: 14px 0 0; color: var(--muted); font-size: 8px; }
@@ -1084,6 +1085,9 @@ button.settings-role-row { cursor: pointer; }
 .application-choice-row { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 32px; align-items: end; gap: 8px; }
 .application-choice-row > .application-field-wide { grid-column: auto; }
 .application-choice-row .application-remove-result { width: 32px; height: 38px; }
+.application-programme-mode-row { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr); align-items: end; gap: 12px; }
+.application-programme-mode-row > .application-choice-row { grid-column: auto; min-width: 0; }
+.application-programme-mode-row > .application-field { min-width: 0; }
 .application-programme-toolbar { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .application-programme-toolbar > .ui-button { min-height: 38px; }
 .application-education-record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -1124,7 +1128,7 @@ button.settings-role-row { cursor: pointer; }
 .application-field-label small { color: var(--muted); font-size: 9px; font-weight: 400; }
 .application-input-control { display: flex; width: 100%; min-width: 0; min-height: 44px; align-items: center; gap: 9px; padding: 0 10px 0 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); }
 .application-input-control:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 10%, transparent); }
-.application-input-icon { display: grid; width: 31px; height: 31px; flex: 0 0 auto; place-items: center; border-radius: 6px; background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); }
+.application-input-icon { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; color: var(--muted); }
 .application-input-control > input, .application-input-control > select, .application-input-control > textarea { flex: 1; width: 100%; min-width: 0; min-height: 40px; padding: 8px 0; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12px; }
 .application-input-control select { cursor: pointer; }
 .application-input-control textarea { min-height: 58px; resize: vertical; }
@@ -1145,11 +1149,37 @@ button.settings-role-row { cursor: pointer; }
 .student-admission-results small { grid-column: 1 / -1; color: var(--muted); font-size: 7px; }
 @media (max-width: 900px) { .admissions-flow-grid { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 641px) { .application-input-control .application-phone-fields select { flex-basis: 36%; width: 36%; } }
-@media (max-width: 640px) { .admissions-flow-grid { grid-template-columns: 1fr; padding-inline: 12px; }.admissions-flow-note { margin-inline: 12px; }.online-application-card { padding: 14px; }.online-application-form { grid-template-columns: 1fr; gap: 12px; }.online-application-info, .application-step-content > *, .application-stepper { grid-column: auto; }.application-step-content { grid-template-columns: 1fr; gap: 12px; }.application-field-wide, .application-section-heading, .application-subsection-heading, .application-result-row, .application-upload-row, .application-review-grid, .application-declaration { grid-column: 1; }.application-stepper { grid-column: 1 / -1; gap: 2px; padding: 13px 0; }.application-stepper button > small { max-width: 58px; font-size: 7px; white-space: normal; line-height: 1.2; }.application-stepper li:not(:last-child)::after { top: 13px; left: calc(50% + 14px); right: calc(-50% + 14px); }.application-result-row { grid-template-columns: 1fr 1fr 28px; }.application-result-row label:first-child { grid-column: 1 / -1; }.application-result-row label:nth-child(3) { grid-column: 1 / 3; }.application-review-grid { grid-template-columns: 1fr; }.application-review-documents { grid-column: 1; }.application-upload-row { align-items: flex-start; }.application-programme-toolbar { grid-column: 1; grid-template-columns: 1fr; gap: 10px; }.application-programme-toolbar > .ui-button { justify-self: end; }.online-application-info { grid-column: auto; }.online-track-form { align-items: stretch; flex-direction: column; }.online-offer-response { align-items: flex-start; flex-direction: column; }.admissions-document-row { align-items: flex-start; flex-wrap: wrap; }.admissions-document-row select { margin-left: auto; } }
+@media (max-width: 640px) { .admissions-flow-grid { grid-template-columns: 1fr; padding-inline: 12px; }.admissions-flow-note { margin-inline: 12px; }.online-application-card { padding: 14px; }.online-application-form { grid-template-columns: 1fr; gap: 12px; }.online-application-info, .application-step-content > *, .application-stepper { grid-column: auto; }.application-step-content { grid-template-columns: 1fr; gap: 12px; }.application-field-wide, .application-section-heading, .application-subsection-heading, .application-result-row, .application-upload-row, .application-review-grid, .application-declaration { grid-column: 1; }.application-programme-mode-row { grid-template-columns: 1fr; }.application-stepper { grid-column: 1 / -1; gap: 2px; padding: 13px 0; }.application-stepper button > small { max-width: 58px; font-size: 7px; white-space: normal; line-height: 1.2; }.application-stepper li:not(:last-child)::after { top: 13px; left: calc(50% + 14px); right: calc(-50% + 14px); }.application-result-row { grid-template-columns: 1fr 1fr 28px; }.application-result-row label:first-child { grid-column: 1 / -1; }.application-result-row label:nth-child(3) { grid-column: 1 / 3; }.application-review-grid { grid-template-columns: 1fr; }.application-review-documents { grid-column: 1; }.application-upload-row { align-items: flex-start; }.application-programme-toolbar { grid-column: 1; grid-template-columns: 1fr; gap: 10px; }.application-programme-toolbar > .ui-button { justify-self: end; }.online-application-info { grid-column: auto; }.online-track-form { align-items: stretch; flex-direction: column; }.online-offer-response { align-items: flex-start; flex-direction: column; }.admissions-document-row { align-items: flex-start; flex-wrap: wrap; }.admissions-document-row select { margin-left: auto; } }
 @media (max-width: 640px) { .online-payment-status { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 640px) { .applicant-account-form, .applicant-account-claim { grid-template-columns: 1fr; }.applicant-account-wide, .applicant-account-claim > div { grid-column: 1; }.applicant-account-application { align-items: flex-start; flex-direction: column; } }
-@media (max-width: 900px) { .applicant-portal-layout { grid-template-columns: 1fr; gap: 18px; }.applicant-portal-sidebar { position: static; height: auto; min-height: 0; }.applicant-portal-sidebar-account { margin-left: auto; }.applicant-portal-sidebar-nav { display: flex; flex-wrap: wrap; }.applicant-portal-sidebar-footer { margin-top: 10px; padding-top: 10px; }.applicant-portal-sidebar-footer button { width: auto; }.applicant-account-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .applicant-topbar-brand strong { font-size: 11px; }.applicant-topbar-brand small { font-size: 9px; }.applicant-portal-sidebar-account { max-width: 100%; margin-left: 0; }.applicant-portal-sidebar-nav button { flex: 1 1 145px; }.applicant-account-welcome { align-items: flex-start; flex-direction: column; padding: 21px; }.applicant-account-welcome-actions { justify-items: start; width: 100%; }.applicant-account-dashboard-actions { justify-content: flex-start; }.applicant-account-verified { margin-left: 0; }.applicant-account-welcome-copy { align-items: flex-start; }.applicant-account-application-skeleton { align-items: flex-start; flex-direction: column; }.applicant-account-application-skeleton-copy { width: 100%; }.applicant-account-applications, .applicant-account-claim { padding: 15px; }.applicant-account-application { align-items: flex-start; flex-direction: column; }.applicant-account-application-action { width: 100%; justify-content: space-between; }.applicant-portal-sidebar-footer button { width: 100%; }.applicant-account-auth-card { padding: 22px; }.applicant-portal-main .online-application-card { padding: 16px; }.applicant-portal-main .application-stepper button > small { font-size: 8px; } }
+@media (max-width: 900px) {
+  .shell-applicant-portal .main-panel { width: 100%; margin-left: 0; }
+  .applicant-portal-sidebar { z-index: 62; transform: translateX(-100%); transition: transform .2s ease; }
+  .applicant-portal-sidebar-open { transform: translateX(0); box-shadow: 12px 0 35px rgba(7, 27, 48, .22); }
+  .applicant-portal-sidebar-close { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; margin-left: auto; border-radius: 7px; color: #aac0d6; background: transparent; }
+  .applicant-portal-mobile-toggle { position: fixed; z-index: 61; top: 13px; left: 12px; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 7px; color: var(--ink); background: transparent; }
+  .applicant-portal-mobile-backdrop { position: fixed; z-index: 60; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: rgba(8,24,40,.42); }
+  .shell-applicant-portal .topbar { padding-left: 54px; }
+  .applicant-account-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .applicant-portal-sidebar { width: min(286px, calc(100vw - 46px)); }
+  .applicant-portal-sidebar-account { max-width: 100%; margin-left: 0; }
+  .applicant-account-welcome { align-items: flex-start; flex-direction: column; padding: 21px; }
+  .applicant-account-welcome-actions { justify-items: start; width: 100%; }
+  .applicant-account-dashboard-actions { justify-content: flex-start; }
+  .applicant-account-verified { margin-left: 0; }
+  .applicant-account-welcome-copy { align-items: flex-start; }
+  .applicant-account-application-skeleton { align-items: flex-start; flex-direction: column; }
+  .applicant-account-application-skeleton-copy { width: 100%; }
+  .applicant-account-applications, .applicant-account-claim { padding: 15px; }
+  .applicant-account-application { align-items: flex-start; flex-direction: column; }
+  .applicant-account-application-action { width: 100%; justify-content: space-between; }
+  .applicant-account-auth-card { padding: 22px; }
+  .applicant-portal-main .online-application-card { padding: 16px; }
+  .applicant-portal-main .application-stepper button > small { font-size: 8px; }
+  .applicant-account-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 640px) { .application-choice-row, .application-education-record { grid-column: 1 / -1; }.application-education-record { grid-template-columns: 1fr; }.application-education-record .application-result-row { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 28px; }.application-education-record .application-result-row label:first-child { grid-column: auto; }.application-education-record .application-result-row label:nth-child(2) { grid-column: auto; } }
 @media (max-width: 640px) { .application-pipeline-filters { width: 100%; flex-wrap: wrap; }.application-pipeline-filters > label { min-width: 100%; }.application-pipeline-filters > .ui-button { margin-left: auto; }.admissions-workflow-toolbar .toolbar-actions { width: 100%; }.application-pipeline-row-stage { max-width: 145px; }.application-details-hero { align-items: flex-start; flex-wrap: wrap; }.application-details-doc-summary { margin-left: 57px; justify-items: start; }.application-details-doc-summary span { max-width: none; text-align: left; }.application-details-grid { grid-template-columns: 1fr; gap: 9px; } }
 .student-empty-cell { height: 90px; color: var(--muted) !important; text-align: center; }

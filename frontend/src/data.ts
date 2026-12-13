@@ -845,6 +845,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
   '/student/permits': { eyebrow: 'My clearance', title: 'Clearance, registration & exam permits', description: 'Review your financial clearance status, semester registration confirmations, and examination permits.' },
   '/student/requests': { eyebrow: 'Student requests', title: 'Academic & welfare requests', description: 'Submit and track programme changes, course add/drop, appeals, deferments, and complaints.' },
+  '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Online application', description: 'Create or manage your application and track admission progress.' },
   '/academic/student-workflows': { eyebrow: 'Student administration', title: 'Student academic requests', description: 'Review programme changes, course add/drop, credit transfers, and other academic requests.' },
   '/academic/student-workflows/exams': { eyebrow: 'Student administration', title: 'Appeals & retake requests', description: 'Review student requests for special examinations, results appeals, and retakes.' },
   '/academic/student-workflows/welfare': { eyebrow: 'Student administration', title: 'Deferments, discipline & complaints', description: 'Review deferments, disciplinary cases, and student complaints.' },

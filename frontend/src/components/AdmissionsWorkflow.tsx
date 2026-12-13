@@ -1681,6 +1681,8 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
     } : null)
     toast.success('Application form PDF downloaded.')
   }
+  const requiredTrackedDocuments = tracked?.documents.filter((document) => document.required) ?? []
+  const uploadedRequiredDocuments = requiredTrackedDocuments.filter((document) => document.status === 'Received' || document.status === 'Verified').length
   return <div className="online-application-wrap">
     <Card className="online-application-card">
       {onBack && <Button type="button" variant="outline" size="sm" onClick={onBack}>Back to applicant dashboard</Button>}
@@ -1724,7 +1726,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             <label className="application-declaration application-field-wide"><input name="confirm" type="checkbox" required /> I have reviewed these details and confirm they are accurate to the best of my knowledge.</label>
             <div className="application-field-wide"><Button type="submit" disabled={profileSubmitting} loading={profileSubmitting}><Check size={14} />Confirm details</Button></div>
           </form>)}
-        {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>Documents are stored privately by the admissions service.</small></div>}
+        {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>{requiredTrackedDocuments.length === 0 ? 'No required documents are currently listed.' : `${uploadedRequiredDocuments}/${requiredTrackedDocuments.length} required documents uploaded. “Received” means uploaded and awaiting Admissions verification. Required documents must be verified; the application fee and other checks may also affect progression.`}</small></div>}
         <ol>{tracked.history.slice(0, 5).map((entry, index) => <li key={`${entry}-${index}`}>{entry}</li>)}</ol><p className="online-track-contact"><Mail size={13} /> Updates to {tracked.email}</p></div>}
       {mode === 'apply' && !accountToken && <p className="online-demo-disclaimer">Your application data and uploaded files are sent to the institution's admissions service. Keep your private applicant token confidential.</p>}
     </Card>
@@ -1926,19 +1928,35 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         {selectedIntake && <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>{selectedIntake.applicationFeeAmount > 0
           ? `Application fee: ${formatApplicationFee(selectedIntake.applicationFeeAmount, 'UGX')}. Choose card or MTN/Airtel Mobile Money in Flutterwave checkout. The application is submitted for review only after payment is verified.`
           : 'There is no application fee for this intake; your application will be submitted immediately after you complete the form.'}</span></div>}
-        {draft.programmeChoices.map((choice, index) => <div className="application-choice-row application-field-wide" key={`choice-${index}`}>
-          <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional={index > 0}>
-            <select value={choice} onChange={(event) => updateProgrammeChoice(index, event.target.value)} required={index === 0} disabled={availableProgrammes.length === 0}>
-              <option value="">Select a programme</option>{availableProgrammes.map((programme) => {
-                const capacity = intakeCapacities.find((item) => item.programmeId === programme.id)
-                return <option key={programme.id} value={programme.id} disabled={draft.programmeChoices.some((selected, selectedIndex) => selectedIndex !== index && selected === programme.id)}>{programme.name} · {programme.code} ({capacity?.applications ?? 0}/{capacity?.seatCapacity ?? 0} applications/seats)</option>
-              })}
-            </select>
-          </ApplicationField>
-          {draft.programmeChoices.length > 1 && <button type="button" className="application-remove-result" aria-label={`Remove programme choice ${index + 1}`} onClick={() => removeProgrammeChoice(index)}><Trash2 size={14} /></button>}
-        </div>)}
+        <div className="application-programme-mode-row application-field-wide">
+          {draft.programmeChoices.slice(0, 1).map((choice, index) => <div className="application-choice-row" key={`choice-${index}`}>
+            <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional={index > 0}>
+              <select value={choice} onChange={(event) => updateProgrammeChoice(index, event.target.value)} required={index === 0} disabled={availableProgrammes.length === 0}>
+                <option value="">Select a programme</option>{availableProgrammes.map((programme) => {
+                  const capacity = intakeCapacities.find((item) => item.programmeId === programme.id)
+                  return <option key={programme.id} value={programme.id} disabled={draft.programmeChoices.some((selected, selectedIndex) => selectedIndex !== index && selected === programme.id)}>{programme.name} · {programme.code} ({capacity?.applications ?? 0}/{capacity?.seatCapacity ?? 0} applications/seats)</option>
+                })}
+              </select>
+            </ApplicationField>
+            {draft.programmeChoices.length > 1 && <button type="button" className="application-remove-result" aria-label={`Remove programme choice ${index + 1}`} onClick={() => removeProgrammeChoice(index)}><Trash2 size={14} /></button>}
+          </div>)}
+          <ApplicationField label="Study mode" icon={Clock3}><select value={draft.studyMode} onChange={(event) => update('studyMode', event.target.value)} required><option>Day</option><option>Evening</option><option>Weekend</option><option>Distance</option></select></ApplicationField>
+        </div>
+        {draft.programmeChoices.slice(1).map((choice, offset) => {
+          const index = offset + 1
+          return <div className="application-choice-row application-field-wide" key={`choice-${index}`}>
+            <ApplicationField label={`Programme choice ${index + 1}`} icon={GraduationCap} optional>
+              <select value={choice} onChange={(event) => updateProgrammeChoice(index, event.target.value)} disabled={availableProgrammes.length === 0}>
+                <option value="">Select a programme</option>{availableProgrammes.map((programme) => {
+                  const capacity = intakeCapacities.find((item) => item.programmeId === programme.id)
+                  return <option key={programme.id} value={programme.id} disabled={draft.programmeChoices.some((selected, selectedIndex) => selectedIndex !== index && selected === programme.id)}>{programme.name} · {programme.code} ({capacity?.applications ?? 0}/{capacity?.seatCapacity ?? 0} applications/seats)</option>
+                })}
+              </select>
+            </ApplicationField>
+            <button type="button" className="application-remove-result" aria-label={`Remove programme choice ${index + 1}`} onClick={() => removeProgrammeChoice(index)}><Trash2 size={14} /></button>
+          </div>
+        })}
         {intakes.length === 0 && !catalogLoading && <EmptyNotice>There are no open intakes at this time.</EmptyNotice>}
-        <ApplicationField label="Study mode" icon={Clock3}><select value={draft.studyMode} onChange={(event) => update('studyMode', event.target.value)} required><option>Day</option><option>Evening</option><option>Weekend</option><option>Distance</option></select></ApplicationField>
       </section>}
       {step === 3 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Supporting documents</h3><p>Attach readable scans or photos. Required documents are marked and uploaded securely when you submit.</p></div>
@@ -2016,6 +2034,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const previousEducation = application.previousEducation ?? []
   const academicResults = application.academicResults ?? []
   const requiredDocumentsForApplication = application.documents.filter((document) => document.required)
+  const documentsUploaded = requiredDocumentsForApplication.filter((document) => Boolean(document.fileName)).length
   const documentsVerified = requiredDocumentsForApplication.filter((document) => document.status === 'Verified').length
   const documentsRequired = requiredDocumentsForApplication.length
   const canStartCentralRegistration = application.stage === 'Accepted'
@@ -2035,7 +2054,10 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       <section className="application-details-hero">
         <span className="application-details-avatar">{initials || <UserRound size={20} />}</span>
         <div className="application-details-hero-copy"><h3>{application.name}</h3><span>{application.email}{application.phone ? ` · ${application.phone}` : ''}</span><div><Badge tone={stageTone(application.stage)}>{application.stage}</Badge><span className="application-details-reference">{application.id}</span></div></div>
-        <div className="application-details-doc-summary"><strong>{documentsVerified}/{documentsRequired}</strong><span>required documents verified</span></div>
+        <div className="application-details-doc-summary">
+          <strong>{documentsUploaded}/{documentsRequired} uploaded</strong>
+          <span>{documentsVerified}/{documentsRequired} verified by Admissions</span>
+        </div>
       </section>
       <nav className="application-details-nav" aria-label="Application detail sections">{sectionLinks.map(([id, label]) => <button type="button" key={id} onClick={() => navigateToSection(id)}>{label}</button>)}</nav>
       <section id="application-personal" className="application-details-section"><div className="student-section-heading"><UserRound size={15} /><h3>Personal details</h3></div><dl className="application-details-grid">
@@ -2128,7 +2150,7 @@ function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMis
         <option value="Missing">Missing</option><option value="Received">Received</option><option value="Verified" disabled={!doc.fileName}>Verified</option>
       </select>
       <label className="student-action-button admissions-upload-button"><Upload size={12} />Upload<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => void upload(index, event)} /></label>
-    </div>)}<p className="modal-info"><ShieldCheck size={14} />Missing items are flagged on the application timeline. Email notifications are not configured.</p></div>
+    </div>)}<p className="modal-info"><ShieldCheck size={14} />Received means the file is uploaded. Review each file and mark it Verified; all required documents must be verified before an application can progress. The application fee and other checks may also affect its stage. Missing items are flagged on the application timeline. Email notifications are not configured.</p></div>
   </ModalShell>
   {preview && <DocumentPreviewModal title="Applicant document preview" fileName={preview.fileName}
     contentType={preview.file.type} file={preview.file} onClose={() => setPreview(null)} />}

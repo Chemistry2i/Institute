@@ -283,13 +283,10 @@ public class GraduationService {
         }
         candidate.graduate();
         AlumniProfile alumni = new AlumniProfile(student.getId(), candidate.getId(),
-            ceremony.getCeremonyDate(), student.getEmail(), student.getPhone());
+            ceremony != null ? ceremony.getCeremonyDate() : LocalDate.now(),
+            student.getEmail(), student.getPhone());
         alumni.assignInstitutionId(institutionId);
         alumniProfiles.save(alumni);
-        if (personIdentityLinks != null && student.getPersonId() != null) {
-            personIdentityLinks.link(institutionId, student.getPersonId(),
-                null, student.getId(), null, alumni.getId());
-        }
         if (personIdentityLinks != null && student.getPersonId() != null) {
             personIdentityLinks.link(institutionId, student.getPersonId(),
                 null, student.getId(), null, alumni.getId());

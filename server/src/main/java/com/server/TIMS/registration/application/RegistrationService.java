@@ -103,10 +103,23 @@ public class RegistrationService {
     }
 
     private com.server.TIMS.lifecycle.application.LifecycleService lifecycleService;
+    private com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules;
+    private com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository enrolmentVerifications;
+    private com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository registrationRequirements;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setLifecycleService(com.server.TIMS.lifecycle.application.LifecycleService lifecycleService) {
         this.lifecycleService = lifecycleService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkflowRules(
+            com.server.TIMS.institutionalops.repository.InstitutionalRuleRepository institutionalRules,
+            com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository enrolmentVerifications,
+            com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository registrationRequirements) {
+        this.institutionalRules = institutionalRules;
+        this.enrolmentVerifications = enrolmentVerifications;
+        this.registrationRequirements = registrationRequirements;
     }
 
     @Transactional
@@ -147,6 +160,20 @@ public class RegistrationService {
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
         if (student.getStatus() != StudentStatus.ACTIVE) {
             throw new IllegalArgumentException("Only active students may register courses");
+        }
+        if (registrationRequirements != null && enrolmentVerifications != null) {
+            boolean requireVerified = registrationRequirements
+                .findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId())
+                .map(com.server.TIMS.lifecycle.domain.RegistrationRequirement::isRequireEnrolmentVerified)
+                .orElse(false);
+            if (requireVerified) {
+                boolean verified = enrolmentVerifications
+                    .findByInstitutionIdAndStudentId(institutionId, student.getId())
+                    .map(v -> "VERIFIED".equals(v.getStatus())).orElse(false);
+                if (!verified) {
+                    throw new IllegalArgumentException("Enrolment verification must be completed before registering courses");
+                }
+            }
         }
         if (lifecycleService != null) {
             var clearance = lifecycleService.evaluateFinancialClearance(
@@ -263,8 +290,12 @@ public class RegistrationService {
             .stream().mapToInt(registration -> courses.findByIdAndInstitutionId(registration.getCourseUnitId(), institutionId)
                 .map(CourseUnit::getCreditUnits)
                 .orElseThrow(() -> new IllegalStateException("A registered course unit is missing from this institution"))).sum();
-        if (currentCredits + course.getCreditUnits() > MAX_CREDIT_LOAD) {
-            throw new IllegalArgumentException("Registration exceeds the 30-credit semester limit");
+        int maxCredits = institutionalRules == null ? MAX_CREDIT_LOAD : institutionalRules
+            .findByInstitutionId(institutionId)
+            .map(com.server.TIMS.institutionalops.domain.InstitutionalRule::getMaxCreditsPerSemester)
+            .orElse(MAX_CREDIT_LOAD);
+        if (currentCredits + course.getCreditUnits() > maxCredits) {
+            throw new IllegalArgumentException("Registration exceeds the " + maxCredits + "-credit semester limit");
         }
         CourseRegistration registration = new CourseRegistration(request.studentId(), request.courseUnitId(),
             request.academicPeriodId(), offering == null ? null : offering.getId());

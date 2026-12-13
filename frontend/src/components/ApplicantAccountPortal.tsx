@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { LogOut, Menu } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Swal from 'sweetalert2'
 import { admissionsApi, applicantTokenKey, type ApiApplication } from '../admissions-api'
 import { ApplicantAccountAuth } from './applicant-portal/ApplicantAccountAuth'
 import { ApplicantApplicationsDashboard } from './applicant-portal/ApplicantApplicationsDashboard'
@@ -20,6 +23,16 @@ export function ApplicantAccountPortal() {
   const [working, setWorking] = useState(false)
   const [workspace, setWorkspace] = useState<ApplicantWorkspace | null>(null)
   const [legacyTracking, setLegacyTracking] = useState(false)
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
+
+  useEffect(() => {
+    if (!mobileNavigationOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavigationOpen(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [mobileNavigationOpen])
 
   const refreshApplications = useCallback(async (token: string) => {
     const [current, rows] = await Promise.all([
@@ -66,14 +79,30 @@ export function ApplicantAccountPortal() {
     setAccount(session.account)
     setAccountError('')
     setSessionToken(session.sessionToken)
+    toast.success('Signed in successfully.')
   }
 
   const handleSignOut = async () => {
+    const confirmation = await Swal.fire({
+      title: 'Log out of your applicant account?',
+      text: 'You will need to sign in again to view your applications.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Log out',
+      cancelButtonText: 'Stay signed in',
+      confirmButtonColor: '#b91c1c',
+      reverseButtons: true,
+      focusCancel: true,
+    })
+    if (!confirmation.isConfirmed) return
+
     setWorking(true)
     try {
       await admissionsApi.logoutApplicantAccount(sessionToken)
+      toast.success('You have been logged out successfully.')
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The session could not be revoked on the server.')
+      const message = error instanceof Error ? error.message : 'The session could not be revoked on the server.'
+      toast.error(`Signed out on this device, but ${message}`)
     } finally {
       sessionStorage.removeItem(applicantAccountTokenKey)
       sessionStorage.removeItem(applicantTokenKey)
@@ -111,9 +140,24 @@ export function ApplicantAccountPortal() {
   }
 
   const activeView = legacyTracking ? 'legacy-tracking' : workspace?.kind ?? 'dashboard'
+  const headerActionSlot = document.getElementById('applicant-header-actions')
 
-  return <div className={`applicant-portal-layout${account ? '' : ' applicant-portal-layout-auth'}`}>
+  return <>
+    {account && headerActionSlot && createPortal(
+      <button type="button" className="applicant-header-sign-out" onClick={() => void handleSignOut()} disabled={working}>
+        <LogOut size={15} />Sign out
+      </button>,
+      headerActionSlot,
+    )}
+    <div className={`applicant-portal-layout${account ? '' : ' applicant-portal-layout-auth'}`}>
+    {account && <button type="button" className="applicant-portal-mobile-toggle" aria-label="Open applicant navigation"
+      aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}>
+      <Menu size={20} />
+    </button>}
+    {account && mobileNavigationOpen && <button type="button" className="applicant-portal-mobile-backdrop"
+      aria-label="Close applicant navigation" onClick={() => setMobileNavigationOpen(false)} />}
     {account && <ApplicantPortalSidebar account={account} activeView={activeView} working={working}
+      mobileOpen={mobileNavigationOpen} onClose={() => setMobileNavigationOpen(false)}
       onDashboard={returnToDashboard}
       onNewApplication={() => { setLegacyTracking(false); setWorkspace({ kind: 'new-application' }) }}
       onLegacyTracking={() => { setWorkspace(null); setLegacyTracking(true) }}
@@ -140,5 +184,6 @@ export function ApplicantAccountPortal() {
               onNewApplication={() => setWorkspace({ kind: 'new-application' })}
               onLegacyTracking={() => setLegacyTracking(true)} onClaim={handleClaim} />}
     </main>
-  </div>
+    </div>
+  </>
 }
