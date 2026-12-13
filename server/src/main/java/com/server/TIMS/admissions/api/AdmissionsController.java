@@ -168,6 +168,13 @@ public class AdmissionsController {
         return admissionsService.review(id, request, principal.getName());
     }
 
+    @PostMapping("/applications/bulk-review")
+    @PreAuthorize("hasAuthority('admissions:review')")
+    public AdmissionsDtos.BulkReviewResponse bulkReview(
+        @Valid @RequestBody AdmissionsDtos.BulkReviewRequest request, java.security.Principal principal) {
+        return admissionsService.bulkReview(request, principal.getName());
+    }
+
     @PostMapping("/applications/{id}/notes")
     @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:documents:verify')")
     public AdmissionsDtos.ApplicationResponse recordNote(@PathVariable UUID id,

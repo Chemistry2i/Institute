@@ -2470,6 +2470,13 @@ export const admissionsApi = {
       body: JSON.stringify({ stage, note }),
     })
   },
+  bulkReviewApplications(applicationIds: string[], stage: string, note?: string) {
+    return request<{ requestedCount: number; updatedCount: number; failedCount: number; errors: string[] }>(
+      '/admissions/applications/bulk-review', {
+        method: 'POST',
+        body: JSON.stringify({ applicationIds, stage, note }),
+      })
+  },
   recordNote(id: string, note: string) {
     return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}/notes`, {
       method: 'POST',

@@ -182,6 +182,9 @@ public final class AdmissionsDtos {
     ) {}
 
     public record ReviewRequest(@NotNull AdmissionStage stage, @Size(max = 500) String note) {}
+    public record BulkReviewRequest(@NotEmpty @Size(max = 100) List<@NotNull UUID> applicationIds,
+                                    @NotNull AdmissionStage stage, @Size(max = 500) String note) {}
+    public record BulkReviewResponse(int requestedCount, int updatedCount, int failedCount, List<String> errors) {}
     public record OfferRequest(@NotNull AdmissionStage stage, UUID programmeChoiceId, LocalDate expiresOn,
                                @Size(max = 500) String note, boolean conditional,
                                @Size(max = 1000) String conditions) {

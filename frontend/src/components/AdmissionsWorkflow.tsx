@@ -215,7 +215,8 @@ function stageTone(stage: ApplicationStage): 'neutral' | 'success' | 'warning' |
 
 function allowedStageChanges(stage: ApplicationStage): ApplicationStage[] {
   const transitions: Partial<Record<ApplicationStage, ApplicationStage[]>> = {
-    Submitted: ['Screening', 'Documents pending', 'Rejected'],
+    'Pending payment': ['Submitted', 'Rejected'],
+    Submitted: ['Screening', 'Faculty review', 'Documents pending', 'Rejected'],
     Screening: ['Faculty review', 'Documents pending', 'Rejected'],
     'Faculty review': ['Approved', 'Waitlisted', 'Documents pending', 'Rejected'],
     Approved: ['Offer issued', 'Waitlisted', 'Rejected'],
@@ -536,6 +537,31 @@ export function AdmissionsOverview() {
     { title: 'Offer & accept', detail: 'Issue a decision and capture the applicant response.', href: '/admissions/offers-decisions', icon: BadgeCheck },
     { title: 'Matriculate', detail: 'Complete clearance and create the student record.', href: '/admissions/matriculation', icon: GraduationCap },
   ]
+  const runBulkReview = async () => {
+    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
+    if (recordIds.length === 0) return
+    setBulkReviewing(true)
+    try {
+      const res = await admissionsApi.bulkReviewApplications(
+        recordIds,
+        stageToApi[bulkReviewStage],
+        `Bulk moved to ${bulkReviewStage}`,
+      )
+      if (res.updatedCount > 0) {
+        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
+      }
+      if (res.failedCount > 0) {
+        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
+      }
+      setSelectedApplicationIds([])
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
+    } finally {
+      setBulkReviewing(false)
+    }
+  }
+
   return <>
     <div className="student-learning-tabs admissions-overview-tabs" role="tablist" aria-label="Admissions overview sections">
       <button type="button" role="tab" id="admissions-overview-tab" aria-controls="admissions-overview-panel" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? 'active' : ''} onClick={() => setActiveTab('overview')}><UsersRound size={15} />Overview</button>
@@ -597,6 +623,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [clearanceFilter, setClearanceFilter] = useState<'All' | 'READY' | 'PENDING' | 'ENROLLED'>('All')
   const [selected, setSelected] = useState<Application | null>(null)
   const [selectedApplicationIds, setSelectedApplicationIds] = useState<string[]>([])
+  const [bulkReviewStage, setBulkReviewStage] = useState<ApplicationStage>('Faculty review')
+  const [bulkReviewing, setBulkReviewing] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -691,7 +719,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   }
   const heading = headings[path] ?? headings['/admissions/application-pipeline']
   const queueStages: Record<string, ApplicationStage[]> = {
-    '/admissions/application-pipeline': ['Submitted', 'Screening', 'Faculty review', 'Approved', 'Documents pending', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined', 'Rejected', 'Enrolled'],
+    '/admissions/application-pipeline': ['Pending payment', 'Submitted', 'Screening', 'Faculty review', 'Approved', 'Documents pending', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined', 'Rejected', 'Enrolled'],
     '/admissions/applicant-review': ['Submitted', 'Screening', 'Faculty review'],
     '/admissions/document-verification': ['Submitted', 'Screening', 'Faculty review', 'Documents pending', 'Approved'],
     '/admissions/offers-decisions': ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'],
@@ -925,6 +953,31 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     toast.success(`Application form PDF downloaded for ${latest.id}.`)
   }
 
+  const runBulkReview = async () => {
+    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
+    if (recordIds.length === 0) return
+    setBulkReviewing(true)
+    try {
+      const res = await admissionsApi.bulkReviewApplications(
+        recordIds,
+        stageToApi[bulkReviewStage],
+        `Bulk moved to ${bulkReviewStage}`,
+      )
+      if (res.updatedCount > 0) {
+        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
+      }
+      if (res.failedCount > 0) {
+        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
+      }
+      setSelectedApplicationIds([])
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
+    } finally {
+      setBulkReviewing(false)
+    }
+  }
+
   return <>
     <section className="stats-grid student-kpi-grid" aria-label={`${heading.title} metrics`} aria-busy={loading}>
       {loading ? <><span className="visually-hidden" role="status">Loading {heading.title} metrics</span>{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</> : <>
@@ -957,9 +1010,37 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     {loadError && <Card className="permission-empty" role="alert"><h2>Could not load admissions records</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((current) => current + 1)}>Retry</Button></Card>}
     {loading && <TableSkeleton rows={5} columns={8} label="Loading admissions applications" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div><div className="module-title"><div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div><div><h2>Applications</h2><p>Showing {filtered.length} on this page · {totalElements} total server matches</p></div></div></div><span className="student-directory-hint">Shared application records</span></div>
+      <div className="table-card-head">
+        <div>
+          <div className="module-title">
+            <div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div>
+            <div>
+              <h2>Applications</h2>
+              <p>Showing {filtered.length} on this page · {totalElements} total server matches · Server order: Newest first · Page sort: {sortKey} ({sortDirection})</p>
+            </div>
+          </div>
+        </div>
+        <div className="student-profile-tabs" role="group" aria-label="Quick stage filter">
+          <button type="button" className={stageFilter === 'All' ? 'active' : ''} onClick={() => { setStageFilter('All'); setPage(0) }}>All</button>
+          {availableStages.slice(0, 5).map((st) => (
+            <button key={st} type="button" className={stageFilter === st ? 'active' : ''} onClick={() => { setStageFilter(st); setPage(0) }}>{st}</button>
+          ))}
+        </div>
+      </div>
       {selectedApplications.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
         <span>{selectedApplications.length} selected on this page</span>
+        {(isPipeline || path === '/admissions/applicant-review') && <>
+          <select aria-label="Bulk target stage" value={bulkReviewStage} onChange={(e) => setBulkReviewStage(e.target.value as ApplicationStage)}>
+            <option value="Screening">Move to Screening</option>
+            <option value="Faculty review">Move to Faculty review</option>
+            <option value="Approved">Move to Approved</option>
+            <option value="Documents pending">Move to Documents pending</option>
+            <option value="Rejected">Move to Rejected</option>
+          </select>
+          <Button type="button" size="sm" disabled={bulkReviewing} onClick={() => void runBulkReview()}>
+            <ClipboardCheck size={14} />{bulkReviewing ? 'Applying…' : `Apply to selected (${selectedApplications.length})`}
+          </Button>
+        </>}
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={exporting}
           onClick={() => void exportApplications('csv', true)}><Download size={14} />Export selected CSV ({selectedApplications.length})</Button>
         <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={exporting}
@@ -970,7 +1051,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         <caption className="visually-hidden">{heading.title} records, sorted by {sortKey} {sortDirection}</caption>
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageApplicationsSelected} onChange={togglePageSelection} aria-label={`Select applications on page ${page + 1}`} /></th><SortableTableHeader label="Application" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} className="table-key-column" /><SortableTableHeader label="Applicant" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Intake" sortKey="intake" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Documents</th><SortableTableHeader label="Stage" sortKey="stage" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Actions</th></tr></thead>
         <tbody>{sortedApplications.length > 0 ? sortedApplications.map((app) => <tr key={app.id}>
-          <td className="bulk-select-cell"><input type="checkbox" checked={selectedApplicationIds.includes(app.id)} onChange={() => toggleApplicationSelection(app.id)} aria-label={`Select application ${app.id}`} /></td><td className="reference-code table-key-column">{app.id}</td><td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small></div></div></td><td>{app.programme}</td><td>{app.intake}</td><td>{app.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{app.documents.filter((doc) => doc.required).length} verified</td><td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
+          <td className="bulk-select-cell"><input type="checkbox" checked={selectedApplicationIds.includes(app.id)} onChange={() => toggleApplicationSelection(app.id)} aria-label={`Select application ${app.id}`} /></td><td className="reference-code table-key-column">{app.id}</td><td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email} · {app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}{app.duplicateFlagged ? ' · Duplicate flagged' : ''}</small></div></div></td><td>{app.programme}</td><td>{app.intake}</td><td>{app.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{app.documents.filter((doc) => doc.required).length} verified</td><td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
           <td><div className="student-row-actions">
             <button type="button" className="student-action-button" onClick={() => setSelected(app)}><Eye size={12} />Details</button>
             <button type="button" className="student-action-button" onClick={() => void downloadStaffApplicationPdf(app)}><Download size={12} />Form PDF</button>
@@ -1179,6 +1260,31 @@ export function AdmissionsIntakePlanningPage() {
   }
   const allIntakesSelected = visibleIntakes.length > 0 && visibleIntakes.every((intake) => selectedIntakeIds.includes(intake.id))
 
+  const runBulkReview = async () => {
+    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
+    if (recordIds.length === 0) return
+    setBulkReviewing(true)
+    try {
+      const res = await admissionsApi.bulkReviewApplications(
+        recordIds,
+        stageToApi[bulkReviewStage],
+        `Bulk moved to ${bulkReviewStage}`,
+      )
+      if (res.updatedCount > 0) {
+        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
+      }
+      if (res.failedCount > 0) {
+        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
+      }
+      setSelectedApplicationIds([])
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
+    } finally {
+      setBulkReviewing(false)
+    }
+  }
+
   return <>
     {error && <Card className="permission-empty" role="alert"><h2>Intakes unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={() => void refresh()}>Retry</Button></Card>}
     <Card className="module-table-card">
@@ -1284,6 +1390,31 @@ export function AdmissionsReportsPage() {
     link.click()
     URL.revokeObjectURL(url)
   }
+  const runBulkReview = async () => {
+    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
+    if (recordIds.length === 0) return
+    setBulkReviewing(true)
+    try {
+      const res = await admissionsApi.bulkReviewApplications(
+        recordIds,
+        stageToApi[bulkReviewStage],
+        `Bulk moved to ${bulkReviewStage}`,
+      )
+      if (res.updatedCount > 0) {
+        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
+      }
+      if (res.failedCount > 0) {
+        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
+      }
+      setSelectedApplicationIds([])
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
+    } finally {
+      setBulkReviewing(false)
+    }
+  }
+
   return <>
     <div className="admissions-page-heading admissions-report-actions"><Button type="button" variant="outline" exportFormat="csv" disabled={!summary} onClick={exportCsv}><Download size={14} />Export stage summary CSV</Button></div>
     {error && <Card className="permission-empty" role="alert"><h2>Report unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
@@ -2141,6 +2272,31 @@ function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMis
       event.target.value = ''
     }
   }
+  const runBulkReview = async () => {
+    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
+    if (recordIds.length === 0) return
+    setBulkReviewing(true)
+    try {
+      const res = await admissionsApi.bulkReviewApplications(
+        recordIds,
+        stageToApi[bulkReviewStage],
+        `Bulk moved to ${bulkReviewStage}`,
+      )
+      if (res.updatedCount > 0) {
+        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
+      }
+      if (res.failedCount > 0) {
+        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
+      }
+      setSelectedApplicationIds([])
+      setReloadKey((k) => k + 1)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
+    } finally {
+      setBulkReviewing(false)
+    }
+  }
+
   return <>
   <ModalShell title="Verify applicant documents" description={`${application.name} · ${application.id}`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Cancel</Button><Button type="button" variant="outline" disabled={!filesMissing} onClick={() => onRequestMissing(documents.map((document) => document.required && !document.fileName ? { ...document, status: 'Missing' } : document))}><Mail size={14} />Flag missing documents</Button><Button type="button" onClick={() => onSave(documents)}><Check size={14} />Save verification</Button></>}>
     <div className="admissions-document-list">{documents.map((doc, index) => <div className="admissions-document-row" key={doc.name}>
