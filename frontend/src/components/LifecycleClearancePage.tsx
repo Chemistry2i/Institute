@@ -37,6 +37,7 @@ import {
 import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
+import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
 
 type LifecycleTab = 'policies' | 'assessments' | 'enrolment' | 'registration' | 'permits'
@@ -242,6 +243,31 @@ export function LifecycleClearancePage() {
       <KpiCard label="Exam permits" value={String(dashboard.permitsGenerated)} detail={`${dashboard.examSessionsCount} sessions · ${dashboard.permitsRevoked} revoked`} tone="purple" icon={FileCheck2} />
       <KpiCard label="Graduation clearance" value={String(dashboard.graduationClearedCount)} detail={`${dashboard.graduationPendingCount} pending clearance`} tone="teal" icon={GraduationCap} />
     </section>}
+    {dashboard && (() => {
+      const feePct = dashboard.totalAssessedFees > 0 ? Math.min(100, Math.round((dashboard.totalConfirmedPayments / dashboard.totalAssessedFees) * 100)) : 0
+      const regTotal = dashboard.registeredStudents + dashboard.pendingSemesterRegistrations
+      const regPct = regTotal > 0 ? Math.min(100, Math.round((dashboard.registeredStudents / regTotal) * 100)) : 0
+      const gradTotal = dashboard.graduationClearedCount + dashboard.graduationPendingCount
+      const gradPct = gradTotal > 0 ? Math.min(100, Math.round((dashboard.graduationClearedCount / gradTotal) * 100)) : 0
+      const bars = [
+        { label: 'Fee collection rate', detail: `${dashboard.totalConfirmedPayments.toLocaleString()} / ${dashboard.totalAssessedFees.toLocaleString()} (${feePct}%)`, pct: feePct },
+        { label: 'Semester registration completion', detail: `${dashboard.registeredStudents} / ${regTotal} students (${regPct}%)`, pct: regPct },
+        { label: 'Graduation clearance completion', detail: `${dashboard.graduationClearedCount} / ${gradTotal} candidates (${gradPct}%)`, pct: gradPct },
+      ]
+      return (
+        <Card className="live-table-card" style={{ marginBottom: 16 }}>
+          <div className="table-card-head"><div><h3>Lifecycle completion analytics</h3><p>Live collection, registration, and graduation clearance progress.</p></div></div>
+          <div className="module-analytics-bars" style={{ padding: '0 20px 20px' }}>
+            {bars.map((b) => (
+              <div className="module-analytics-bar" key={b.label}>
+                <div className="module-analytics-bar-meta"><span>{b.label}</span><strong>{b.detail}</strong></div>
+                <div className="module-analytics-track"><span style={{ width: `${b.pct}%` }} /></div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )
+    })()}
 
     <nav className="staff-workspace-nav" aria-label="Lifecycle clearance sections">
       <Link className={tab === 'policies' ? 'active' : ''} to="/lifecycle-clearance"><ShieldCheck size={15} />Clearance policies, holds & plans</Link>
@@ -344,6 +370,7 @@ export function LifecycleClearancePage() {
           </tr>)}</tbody>
         </table></div>}
       </Card>
+      <ModuleAnalyticsPanel reportType="FINANCE" requiredPermission="finance.view" />
     </>}
 
     {!loading && !error && tab === 'assessments' && <>
@@ -573,6 +600,7 @@ export function LifecycleClearancePage() {
           </tr>) : <TableEmptyRow colSpan={8} message="No semester registrations confirmed yet." />}</tbody>
         </table></div>
       </Card>
+      <ModuleAnalyticsPanel reportType="REGISTRATION" requiredPermission="registration.view" />
     </>}
 
     {!loading && !error && tab === 'permits' && <>

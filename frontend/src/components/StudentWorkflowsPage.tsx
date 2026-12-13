@@ -155,6 +155,30 @@ export function StudentWorkflowsAdminPage() {
       <KpiCard label="Open welfare & deferments" value={String(openWelfare)} detail={`${disciplinary.length} disciplinary · ${complaints.length} complaints`} tone="purple" icon={ShieldAlert} />
     </section>
 
+    {!loading && !error && (() => {
+      const bars = [
+        { label: 'Programme changes', count: progChanges.length, pending: progChanges.filter((x) => x.status === 'SUBMITTED').length },
+        { label: 'Course add / drop', count: addDrops.length, pending: addDrops.filter((x) => x.status === 'SUBMITTED').length },
+        { label: 'Credit transfers', count: creditTransfers.length, pending: creditTransfers.filter((x) => x.status === 'SUBMITTED').length },
+        { label: 'Special exams & appeals', count: specialExams.length + appeals.length, pending: pendingExams },
+        { label: 'Deferments & welfare', count: deferments.length + disciplinary.length + complaints.length, pending: openWelfare },
+      ]
+      const maxCount = Math.max(1, ...bars.map((b) => b.count))
+      return (
+        <Card className="live-table-card" style={{ marginBottom: 16 }}>
+          <div className="table-card-head"><div><h3>Workflow volume & queue distribution</h3><p>Total submissions and pending items across student workflow queues.</p></div></div>
+          <div className="module-analytics-bars" style={{ padding: '0 20px 20px' }}>
+            {bars.map((b) => (
+              <div className="module-analytics-bar" key={b.label}>
+                <div className="module-analytics-bar-meta"><span>{b.label}</span><strong>{b.count} total · {b.pending} pending</strong></div>
+                <div className="module-analytics-track"><span style={{ width: `${Math.round((b.count / maxCount) * 100)}%` }} /></div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )
+    })()}
+
     <div className="staff-workspace-nav" role="tablist" aria-label="Student workflow sections">
       <Link className={tab === 'academic' ? 'active' : ''} to="/academic/student-workflows"><BookOpen size={15} />Academic requests</Link>
       <Link className={tab === 'exams' ? 'active' : ''} to="/academic/student-workflows/exams"><FileCheck2 size={15} />Appeals & retake requests</Link>

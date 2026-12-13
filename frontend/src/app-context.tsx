@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { roles, type Permission, type RoleName } from './data'
 
 export type ThemeMode = 'light' | 'dark'
@@ -31,10 +31,52 @@ export function useAppContext() {
   return context
 }
 
+const THEME_COLORS_STORAGE_KEY = 'tims-theme-colors'
+const THEME_MODE_STORAGE_KEY = 'tims-theme-mode'
+
+function readStoredColors(): ThemeColors {
+  try {
+    const raw = localStorage.getItem(THEME_COLORS_STORAGE_KEY)
+    if (!raw) return defaultColors
+    const parsed = JSON.parse(raw) as Partial<ThemeColors>
+    return { ...defaultColors, ...parsed }
+  } catch {
+    return defaultColors
+  }
+}
+
+function readStoredMode(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_MODE_STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+  } catch {
+    return 'light'
+  }
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<RoleName>('Super Administrator')
-  const [mode, setMode] = useState<ThemeMode>('light')
-  const [colors, setColors] = useState<ThemeColors>(defaultColors)
+  const [mode, setModeState] = useState<ThemeMode>(readStoredMode)
+  const [colors, setColorsState] = useState<ThemeColors>(readStoredColors)
+
+  const setMode = useCallback((nextMode: ThemeMode) => {
+    setModeState(nextMode)
+    try { localStorage.setItem(THEME_MODE_STORAGE_KEY, nextMode) } catch { /* ignore */ }
+  }, [])
+
+  const setColors = useCallback((nextColors: ThemeColors) => {
+    setColorsState(nextColors)
+    try { localStorage.setItem(THEME_COLORS_STORAGE_KEY, JSON.stringify(nextColors)) } catch { /* ignore */ }
+  }, [])
+
+  useEffect(() => {
+    const root = document.documentElement.style
+    root.setProperty('--primary', colors.primary)
+    root.setProperty('--secondary', colors.secondary)
+    root.setProperty('--success', colors.success)
+    root.setProperty('--warning', colors.warning)
+    root.setProperty('--danger', colors.danger)
+    root.setProperty('--info', colors.info)
+  }, [colors])
 
   const currentRole = roles.find((item) => item.name === role) ?? roles[0]
   const value = useMemo<AppContextValue>(() => ({
@@ -45,7 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     mode,
     setMode,
     can: (permission) => role === 'Super Administrator' || currentRole.permissions.includes(permission),
-  }), [colors, currentRole.permissions, mode, role])
+  }), [colors, currentRole.permissions, mode, role, setColors, setMode])
   const rootStyle = { '--primary': colors.primary, '--secondary': colors.secondary, '--success': colors.success, '--warning': colors.warning, '--danger': colors.danger, '--info': colors.info } as CSSProperties
 
   return <AppContext.Provider value={value}><div className={`app-root ${mode === 'dark' ? 'theme-dark' : ''}`} style={rootStyle}>{children}</div></AppContext.Provider>

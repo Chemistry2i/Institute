@@ -355,20 +355,12 @@ export function Check5OperationsModule({ staffDevelopmentOnly = false, canManage
   }
 
   return <div className="system-admin-workspace">
-    {staffDevelopmentOnly ? <div className="system-admin-actions-only">
+    <div className="system-admin-actions-only">
       <div className="live-module-action-row">
         <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
         <Button variant="outline" exportFormat="csv" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
       </div>
-    </div> : <div className="admissions-page-heading system-admin-heading">
-      <div><div className="eyebrow">Administration · Data management</div>
-        <h2>Institutional records</h2>
-        <p>Review and maintain student, welfare, finance, staff, examination, research, governance, and document records. PDF issuance remains in the official Documents module.</p></div>
-      <div className="live-module-action-row">
-        <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14}/>Refresh</Button>
-        <Button variant="outline" exportFormat="csv" onClick={exportCsv}><Download size={14}/>Export page CSV</Button>
-      </div>
-    </div>}
+    </div>
     <Card className="system-admin-panel">
       <div className="card-header"><div><h2>{module.label}</h2><p>Search and manage institution-scoped records. Results are filtered and paginated on the server.</p></div></div>
       <div className="live-form-grid">

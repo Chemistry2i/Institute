@@ -219,6 +219,25 @@ function Overview({ overview, residences, applications, allocations, maintenance
   return <>
     <div className="stats-grid module-kpi-strip accommodation-kpis">{metrics.map((metric) =>
       <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
+    {residences.length > 0 && (
+      <Card className="module-table-card" style={{ marginBottom: 16 }}>
+        <div className="table-card-head"><div><h2>Bed occupancy by residence</h2><p>Visual capacity utilization across active and configured residences.</p></div></div>
+        <div className="module-analytics-bars" style={{ padding: '0 20px 20px' }}>
+          {residences.map((residence) => {
+            const pct = residence.totalBeds > 0 ? Math.min(100, Math.round((residence.occupiedBeds / residence.totalBeds) * 100)) : 0
+            return (
+              <div className="module-analytics-bar" key={residence.id}>
+                <div className="module-analytics-bar-meta">
+                  <span>{residence.name} ({residence.code})</span>
+                  <strong>{residence.occupiedBeds} / {residence.totalBeds} beds ({pct}%)</strong>
+                </div>
+                <div className="module-analytics-track"><span style={{ width: `${pct}%` }} /></div>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+    )}
     <div className="accommodation-overview-grid">
       <Card className="module-table-card"><div className="table-card-head"><div><h2>Residence occupancy</h2><p>Live capacity and available bed counts.</p></div></div>
         {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Beds</th><th>Occupied</th><th>Available</th><th>Status</th></tr></thead><tbody>

@@ -132,19 +132,14 @@ export function StudentPermitsClearancePage() {
   const latestClearance = summary?.clearances[0] ?? null
 
   return <>
-    <div className="admissions-page-heading">
-      <div>
-        <div className="eyebrow">Student portal</div>
-        <h2>Clearance, registration & exam permits</h2>
-        <p>Review your live financial clearance status, semester registration confirmations, and examination permits.</p>
-      </div>
+    <header className="live-module-heading live-module-heading-actions-only">
       <div className="toolbar-actions">
         <Link className="ui-button ui-button-outline" to="/student/finance">Finance & invoices</Link>
         <Link className="ui-button ui-button-outline" to="/student/registrations">Course registrations</Link>
         <Link className="ui-button ui-button-outline" to="/student/documents">Official documents</Link>
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
-    </div>
+    </header>
 
     {error && <ErrorState title="Clearance and permits unavailable" description={error} onRetry={refresh} />}
     {loading && <TableSkeleton rows={4} columns={5} label="Loading your clearance and permits" />}

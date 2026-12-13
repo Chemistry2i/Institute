@@ -134,12 +134,11 @@ export function EnterpriseOperations({ path }: { path: string }) {
   const refresh = () => setReloadKey((key) => key + 1)
 
   return <div className="enterprise-operations">
-    <div className="module-toolbar">
-      <div><h1>Enterprise operations</h1><p>Accounting reference data, convocation services, examination scripts, and regulator exports.</p></div>
+    <header className="live-module-heading live-module-heading-actions-only">
       <Button type="button" variant="outline" size="sm" disabled={loading || attendeeLoading} onClick={refresh}>
         <RefreshCw size={14} /> Refresh
       </Button>
-    </div>
+    </header>
     <nav className="student-learning-tabs" aria-label="Enterprise operations">
       {enterpriseItems.filter((item) => !item.permission || can(item.permission)).map((item) => <NavLink key={item.href} end={item.href === '/enterprise'} to={item.href}
         className={({ isActive }) => isActive ? 'active' : ''}>
