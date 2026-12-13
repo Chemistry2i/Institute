@@ -1349,7 +1349,10 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
   if (options.applicantToken) headers.set('X-Applicant-Token', options.applicantToken)
   const staffToken = options.omitStaffToken ? null : getStaffToken()
   if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
-  const response = await fetchApi(path, { ...init, headers })
+  const timeoutSignal = !init.signal && typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+    ? AbortSignal.timeout(30_000)
+    : undefined
+  const response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
   if (!response.ok) throw await responseError(response, path)
   if (response.status === 204) return undefined as T
   return normalizePageResponse(await response.json()) as T

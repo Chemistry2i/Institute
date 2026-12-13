@@ -13,6 +13,8 @@ export default defineConfig({
           charts: ['recharts'],
           documents: ['jspdf', 'xlsx'],
           motion: ['framer-motion'],
+          icons: ['lucide-react'],
+          dialogs: ['sweetalert2', 'react-hot-toast'],
           react: ['react', 'react-dom', 'react-router-dom'],
         },
       },

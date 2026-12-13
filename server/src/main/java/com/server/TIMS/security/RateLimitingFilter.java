@@ -27,6 +27,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final long WINDOW_MS = 60_000L;
     private static final int AUTH_LIMIT_PER_MIN = 30;
     private static final int PORTAL_LIMIT_PER_MIN = 60;
+    private static final int API_BURST_LIMIT_PER_MIN = 300;
     private static final int MAX_TRACKED_KEYS = 20_000;
     private static final DefaultRedisScript<Long> REDIS_INCREMENT_SCRIPT = new DefaultRedisScript<>("""
         local serverTime = redis.call('TIME')
@@ -70,7 +71,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         String clientIp = extractClientIp(request);
-        String bucketKey = clientIp + ":" + (path.startsWith("/auth/") ? "auth" : "portal");
+        String bucketScope = path.startsWith("/auth") ? "auth"
+            : limit == PORTAL_LIMIT_PER_MIN ? "portal" : "api";
+        String bucketKey = clientIp + ":" + bucketScope;
         long now = Instant.now().toEpochMilli();
 
         long count;
@@ -87,6 +90,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (count > limit) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", "60");
+            response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"Too many requests. Please try again later.\"}");
             return;
@@ -133,17 +137,29 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private int resolveLimit(String path, String method) {
         if (path == null) return 0;
+        if (path.equals("/actuator/health")) return 0;
         if (path.equals("/auth") || path.startsWith("/auth/")) return AUTH_LIMIT_PER_MIN;
-        if ("POST".equalsIgnoreCase(method) && "/admissions/applications".equals(path)) return PORTAL_LIMIT_PER_MIN;
-        if (path.startsWith("/admissions/portal/")) return PORTAL_LIMIT_PER_MIN;
-        if (path.startsWith("/examinations/external/")) return PORTAL_LIMIT_PER_MIN;
-        return 0;
+        if ("POST".equalsIgnoreCase(method) && ("/admissions/applications".equals(path) || "/staff-hiring/applications".equals(path))) {
+            return PORTAL_LIMIT_PER_MIN;
+        }
+        if (path.startsWith("/admissions/portal/")
+            || path.startsWith("/examinations/external/")
+            || path.startsWith("/documents/verify/")
+            || path.startsWith("/students/id-cards/verify/")
+            || path.startsWith("/internship/supervisor/")
+            || path.startsWith("/staff-hiring/offers/")) {
+            return PORTAL_LIMIT_PER_MIN;
+        }
+        return API_BURST_LIMIT_PER_MIN;
     }
 
     private String extractClientIp(HttpServletRequest request) {
         String forwarded = trustForwardedFor ? request.getHeader("X-Forwarded-For") : null;
         if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+            String candidate = forwarded.split(",")[0].trim().replaceAll("[^0-9A-Za-z.:_-]", "");
+            if (!candidate.isEmpty()) {
+                return candidate.length() > 64 ? candidate.substring(0, 64) : candidate;
+            }
         }
         return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
     }
