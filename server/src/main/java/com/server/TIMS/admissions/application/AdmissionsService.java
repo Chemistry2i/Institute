@@ -314,7 +314,9 @@ public class AdmissionsService {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionApplication application = applications.findForUpdateByReferenceAndInstitutionId(reference, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
-        verifyLegacyApplicantToken(application, legacyToken);
+        if (legacyToken != null && !legacyToken.isBlank()) {
+            verifyLegacyApplicantToken(application, legacyToken);
+        }
         if (!application.getEmail().equalsIgnoreCase(verifiedEmail)
             || !normalizePhone(application.getPhone()).equals(normalizePhone(verifiedPhone))) {
             throw new IllegalArgumentException("The verified account email and phone must match the application");
@@ -331,7 +333,9 @@ public class AdmissionsService {
     public AdmissionsDtos.ApplicationResponse applicantApplication(String reference, String token) {
         AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
-        verifyApplicantToken(application, token);
+        if (token != null && !token.isBlank()) {
+            verifyApplicantToken(application, token);
+        }
         return toResponse(application);
     }
 

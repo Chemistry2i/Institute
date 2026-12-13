@@ -1827,12 +1827,32 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
   return <div className="online-application-wrap">
     <Card className="online-application-card">
       {onBack && <Button type="button" variant="outline" size="sm" onClick={onBack}>Back to applicant dashboard</Button>}
-      <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>{accountToken ? 'Your account securely manages your applications and applicant updates.' : 'Track an existing application with its reference and private access token.'}</p></div></div>
+      <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>{accountToken ? 'Your account securely manages your applications and applicant updates.' : 'Track an existing application using your application reference.'}</p></div></div>
       {!legacyTrackingOnly && <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null); setPaymentMessage(''); setPaymentState('idle') }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>}
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
-      {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Private applicant access token<input type="password" autoComplete="current-password" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
+      {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
       {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
+        {(() => {
+          const stages = ['Pending payment', 'Submitted', 'Screening', 'Faculty review', 'Approved', 'Offer issued', 'Accepted', 'Enrolled']
+          const idx = stages.indexOf(tracked.stage)
+          const stepIdx = idx >= 0 ? idx : tracked.stage === 'Documents pending' ? 2 : tracked.stage === 'Waitlisted' ? 4 : tracked.stage === 'Declined' ? 5 : 1
+          const pct = Math.round(((stepIdx + 1) / stages.length) * 100)
+          return (
+            <div className="applicant-stage-progress" style={{ marginBottom: 14 }}>
+              <div className="applicant-stage-progress-head">
+                <span>Application level: <b>{tracked.stage}</b> (Step {stepIdx + 1} of {stages.length})</span>
+                <span>{pct}%</span>
+              </div>
+              <div className="applicant-stage-progress-track"><span style={{ width: `${pct}%` }} /></div>
+              <div className="applicant-stage-steps">
+                {stages.map((label, i) => (
+                  <span key={label} className={`applicant-stage-step${i < stepIdx ? ' is-done' : i === stepIdx ? ' is-current' : ''}`}>{label}</span>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
         {tracked.applicationFeeAmount > 0 && <div className={`online-payment-status${tracked.applicationFeeVerified ? ' is-paid' : ''}`}><div><strong>{tracked.applicationFeeVerified ? 'Application fee paid' : 'Application fee pending'}</strong><p>{tracked.applicationFeeVerified
           ? `Verified: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}`
           : `Due: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}. Choose card or MTN/Airtel Mobile Money in Flutterwave checkout.`}</p></div>

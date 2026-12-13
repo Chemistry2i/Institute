@@ -162,6 +162,19 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .applicant-header-sign-out { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; }
 .applicant-header-sign-out:hover { background: var(--surface-muted); color: var(--ink); }
 .applicant-header-sign-out:disabled { cursor: wait; opacity: .6; }
+.applicant-quick-actions-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 20px; margin-bottom: 18px; }
+.applicant-quick-actions-copy { display: grid; gap: 2px; }
+.applicant-quick-actions-copy strong { color: var(--ink); font-size: 13px; }
+.applicant-quick-actions-copy small { color: var(--muted); font-size: 11px; }
+.applicant-stage-progress { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); width: 100%; }
+.applicant-stage-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.applicant-stage-progress-head b { color: var(--primary); font-weight: 600; }
+.applicant-stage-progress-track { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 12%, var(--surface-muted)); overflow: hidden; }
+.applicant-stage-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--primary), var(--secondary)); transition: width .25s ease; }
+.applicant-stage-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.applicant-stage-step { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: var(--surface-muted); color: var(--muted); border: 1px solid var(--border); }
+.applicant-stage-step.is-done { color: var(--secondary); border-color: color-mix(in srgb, var(--secondary) 35%, var(--border)); background: color-mix(in srgb, var(--secondary) 10%, var(--surface)); }
+.applicant-stage-step.is-current { color: #fff; background: var(--primary); border-color: var(--primary); font-weight: 600; }
 .global-search-shell { position: relative; }
 .topbar-search { display: flex; align-items: center; gap: 8px; height: 36px; width: 300px; padding: 0 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 7px; background: var(--surface-muted); }
 .topbar-search input { border: 0; outline: 0; background: transparent; color: var(--ink); min-width: 0; width: 100%; font-size: 12px; }

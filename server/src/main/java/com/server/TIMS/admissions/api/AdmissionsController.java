@@ -66,7 +66,7 @@ public class AdmissionsController {
 
     @GetMapping("/portal/application")
     public AdmissionsDtos.ApplicationResponse applicantApplication(
-        @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
+        @RequestParam String reference, @RequestHeader(name = "X-Applicant-Token", required = false) String token) {
         return admissionsService.applicantApplication(reference, token);
     }
 

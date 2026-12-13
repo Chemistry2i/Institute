@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { LogOut, Menu } from 'lucide-react'
+import { ChevronDown, LogOut, Menu } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import Swal from 'sweetalert2'
 import { admissionsApi, applicantTokenKey, type ApiApplication } from '../admissions-api'
@@ -24,6 +25,8 @@ export function ApplicantAccountPortal() {
   const [workspace, setWorkspace] = useState<ApplicantWorkspace | null>(null)
   const [legacyTracking, setLegacyTracking] = useState(false)
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!mobileNavigationOpen) return
@@ -83,9 +86,10 @@ export function ApplicantAccountPortal() {
   }
 
   const handleSignOut = async () => {
+    const fullName = account ? `${account.firstName} ${account.lastName}`.trim() : 'your applicant account'
     const confirmation = await Swal.fire({
-      title: 'Log out of your applicant account?',
-      text: 'You will need to sign in again to view your applications.',
+      title: 'Log out of TIMS?',
+      text: `You are signed in as ${fullName}.`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Log out',
@@ -141,12 +145,48 @@ export function ApplicantAccountPortal() {
 
   const activeView = legacyTracking ? 'legacy-tracking' : workspace?.kind ?? 'dashboard'
   const headerActionSlot = document.getElementById('applicant-header-actions')
+  const applicantName = account ? `${account.firstName} ${account.lastName}`.trim() : 'Applicant'
+  const applicantInitials = account ? `${account.firstName.charAt(0)}${account.lastName.charAt(0)}`.toUpperCase() || 'AP' : 'AP'
+
+  useEffect(() => {
+    if (!profileMenuOpen) return
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) setProfileMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProfileMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [profileMenuOpen])
 
   return <>
     {account && headerActionSlot && createPortal(
-      <button type="button" className="applicant-header-sign-out" onClick={() => void handleSignOut()} disabled={working}>
-        <LogOut size={15} />Sign out
-      </button>,
+      <div className="header-profile" ref={profileMenuRef}>
+        <button className="header-user" type="button" aria-label="Open applicant profile menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((value) => !value)}>
+          <span className="mini-avatar">{applicantInitials}</span>
+          <span className="header-profile-name">{applicantName}</span>
+          <ChevronDown size={14} />
+        </button>
+        <AnimatePresence>
+          {profileMenuOpen && (
+            <motion.div className="header-profile-menu" aria-label="Account options" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.14, ease: 'easeOut' }}>
+              <div className="header-profile-summary">
+                <span className="header-profile-avatar">{applicantInitials}</span>
+                <span><strong>{applicantName}</strong><small>{account.email}</small><em>Applicant</em></span>
+              </div>
+              <div className="header-profile-divider" />
+              <button type="button" className="header-profile-logout" disabled={working} onClick={() => { setProfileMenuOpen(false); void handleSignOut() }}>
+                <LogOut size={15} />Log out
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>,
       headerActionSlot,
     )}
     <div className={`applicant-portal-layout${account ? '' : ' applicant-portal-layout-auth'}`}>

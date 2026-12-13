@@ -61,6 +61,6 @@ public final class ApplicantAccountDtos {
     public record ApplicationCreatedResponse(String reference) {}
     public record ClaimApplicationRequest(
         @NotBlank @Size(max = 30) String reference,
-        @NotBlank @Size(max = 200) String legacyAccessToken
+        @Size(max = 200) String legacyAccessToken
     ) {}
 }
