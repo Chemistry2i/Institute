@@ -238,18 +238,20 @@ export function StaffManagement() {
   useEffect(() => {
     if (!can('staff.view') || (route.section !== 'directory' && route.section !== 'hiring'
       && route.section !== 'appraisals' && !route.staffId)
-      || location.pathname === '/staff'
       || referencesReady || referencesLoading || referencesAttempted) return
     let active = true
     setReferencesAttempted(true)
     setReferencesLoading(true)
     const canManage = can('staff.manage')
     void Promise.all([
-      admissionsApi.academicUnits(),
-      admissionsApi.staffAvailableRoles(),
-      canManage ? admissionsApi.academicCourses() : Promise.resolve([] as ApiAcademicCourse[]),
-      canManage ? admissionsApi.academicPeriods() : Promise.resolve([] as ApiAcademicPeriod[]),
-      canManage ? admissionsApi.staffLeadershipCampuses() : Promise.resolve([] as ApiStaffLeadershipCampus[]),
+      admissionsApi.academicUnits().catch(() => [] as ApiAcademicUnit[]),
+      admissionsApi.staffAvailableRoles().catch((error) => {
+        toast.error(errorMessage(error, 'Staff roles could not be loaded.'))
+        return [] as ApiStaffAccessRole[]
+      }),
+      canManage ? admissionsApi.academicCourses().catch(() => [] as ApiAcademicCourse[]) : Promise.resolve([] as ApiAcademicCourse[]),
+      canManage ? admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]) : Promise.resolve([] as ApiAcademicPeriod[]),
+      canManage ? admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]) : Promise.resolve([] as ApiStaffLeadershipCampus[]),
     ]).then(([unitRows, roleRows, courseRows, periodRows, campusRows]) => {
       if (!active) return
       setUnits(unitRows.filter((unit) => unit.active))
@@ -588,7 +590,7 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
       <label>Phone<input name="phone" maxLength={40} /></label>
       <fieldset className="staff-role-picker modal-form-wide" aria-required="true" aria-describedby="staff-role-help">
         <legend>System access roles</legend>
-        <p id="staff-role-help">Select one or more roles for this staff account. Leadership appointments do not grant system access.</p>
+        <p id="staff-role-help">Select one or more roles for this staff account. Privileged roles (e.g. Super Administrator, approvers) are assigned under Users &amp; roles after approval. Leadership appointments do not grant system access.</p>
         {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role) => <label className="staff-role-option" key={role.name}>
           <input type="checkbox" name="roleName" value={role.name} />
           <span><strong>{role.displayName}</strong><small>{role.name}</small></span>
