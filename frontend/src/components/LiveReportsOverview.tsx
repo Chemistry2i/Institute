@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BarChart3, CalendarClock, Download, FileSpreadsheet, FileText, Play, RefreshCw, RotateCcw, Search, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
-import { jsPDF } from 'jspdf'
+import { createBrandedPdf } from '../pdf-branding'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
@@ -335,18 +335,16 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
 
   const exportReportPdf = () => {
     if (!reportData) return
-    const document = new jsPDF()
-    let y = 18
-    document.setFontSize(16)
-    document.text(reportData.title, 14, y)
-    y += 9
-    document.setFontSize(10)
+    const { doc, startY, maxY, addBrandedPage, finalize } = createBrandedPdf({
+      title: reportData.title,
+      subtitle: `Filters: ${filterDescription(reportData.filters)}`,
+      institutionName: reportData.institutionName,
+    })
+    let y = startY
+    doc.setFontSize(10)
     const lines = [
-      reportData.institutionName,
       `Generated: ${new Date(reportData.generatedAt).toLocaleString()}`,
-      `Filters: ${filterDescription(reportData.filters)}`,
-      `Source records: ${reportData.sourceCount} · Reported: ${reportData.reportedCount}`,
-      `Reconciliation: ${reportData.reconciled ? 'Matched' : 'Mismatch'}`,
+      `Source records: ${reportData.sourceCount} · Reported: ${reportData.reportedCount} · Reconciliation: ${reportData.reconciled ? 'Matched' : 'Mismatch'}`,
       ...(reportType === 'FINANCE' ? [`Invoice total: ${reportData.currency} ${reportData.amountTotal}`, `Ledger balance: ${reportData.currency} ${reportData.ledgerBalance}`] : []),
       ...(reportType === 'STAFF_WORKLOAD' ? [`Workload hours: ${reportData.amountTotal} · Source total: ${reportData.sourceAmountTotal}`] : []),
       '',
@@ -354,15 +352,14 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
       ...reportData.rows.map((row) => `${row.label}                                      ${row.count}                 ${row.amount ?? '—'}`),
     ]
     for (const line of lines) {
-      const wrapped = document.splitTextToSize(line, 180) as string[]
-      if (y + wrapped.length * 6 > 280) {
-        document.addPage()
-        y = 18
+      const wrapped = doc.splitTextToSize(line, 180) as string[]
+      if (y + wrapped.length * 6 > maxY) {
+        y = addBrandedPage()
       }
-      document.text(wrapped, 14, y)
+      doc.text(wrapped, 14, y)
       y += wrapped.length * 6
     }
-    document.save(`${reportFilename()}.pdf`)
+    finalize(`${reportFilename()}.pdf`)
     toast.success('Report exported as PDF.')
   }
 

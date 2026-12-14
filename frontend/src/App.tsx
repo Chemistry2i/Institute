@@ -43,6 +43,7 @@ import {
 import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
 import { GlobalSearch } from './components/GlobalSearch'
 import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './app-context'
+import { setCachedInstitutionBranding } from './pdf-branding'
 import { Dashboard } from './components/Dashboard'
 import { StudentSelfProfilePage } from './components/StudentSelfProfile'
 import { StudentManagementOverview } from './components/StudentManagementOverview'
@@ -405,9 +406,12 @@ function Shell() {
   useEffect(() => {
     if (!currentUser || isPublicApplicantRoute) return
     let active = true
-    void Promise.allSettled([admissionsApi.institutionAppearance(), admissionsApi.accountPreferences()])
-      .then(([appearanceResult, preferencesResult]) => {
+    void Promise.allSettled([admissionsApi.institutionAppearance(), admissionsApi.accountPreferences(), admissionsApi.currentInstitution()])
+      .then(([appearanceResult, preferencesResult, institutionResult]) => {
         if (!active) return
+        if (institutionResult.status === 'fulfilled') {
+          setCachedInstitutionBranding(institutionResult.value)
+        }
         if (appearanceResult.status === 'fulfilled') {
           const appearance = appearanceResult.value
           setColors({

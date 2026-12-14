@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ClipboardCheck, Download, FileCheck2, Lock, RefreshCw, ShieldCheck } from 'lucide-react'
-import { jsPDF } from 'jspdf'
+import { createBrandedPdf } from '../pdf-branding'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiExamPermit, type ApiProofOfEnrolment, type ApiSemesterRegistration, type ApiStudentLifecycleSummary } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
@@ -37,12 +37,11 @@ export function StudentPermitsClearancePage() {
 
   const downloadPermitPdf = (permit: ApiExamPermit) => {
     if (!summary) return
-    const doc = new jsPDF()
-    doc.setFontSize(14)
-    doc.text(institutionName.toUpperCase(), 14, 18)
-    doc.setFontSize(11)
-    doc.text('EXAMINATIONS OFFICE · OFFICIAL EXAMINATION PERMIT', 14, 26)
-    doc.line(14, 29, 196, 29)
+    const { doc, startY, finalize } = createBrandedPdf({
+      title: 'EXAMINATIONS OFFICE · OFFICIAL EXAMINATION PERMIT',
+      subtitle: permit.permitNumber,
+      institutionName,
+    })
     doc.setFontSize(10)
     const lines = [
       `Permit Number: ${permit.permitNumber}`,
@@ -59,24 +58,23 @@ export function StudentPermitsClearancePage() {
       'Present this permit with your Student ID at the examination venue.',
       `Verify online using code: ${permit.verificationCode}`,
     ]
-    let y = 38
+    let y = startY
     for (const line of lines) {
       const wrapped = doc.splitTextToSize(line, 180) as string[]
       doc.text(wrapped, 14, y)
       y += wrapped.length * 6.5
     }
-    doc.save(`${permit.permitNumber}.pdf`)
+    finalize(`${permit.permitNumber}.pdf`)
     toast.success('Examination permit PDF downloaded.')
   }
 
   const downloadRegistrationPdf = (reg: ApiSemesterRegistration) => {
     if (!summary) return
-    const doc = new jsPDF()
-    doc.setFontSize(14)
-    doc.text(institutionName.toUpperCase(), 14, 18)
-    doc.setFontSize(11)
-    doc.text('OFFICE OF THE ACADEMIC REGISTRAR · SEMESTER REGISTRATION CONFIRMATION', 14, 26)
-    doc.line(14, 29, 196, 29)
+    const { doc, startY, finalize } = createBrandedPdf({
+      title: 'OFFICE OF THE ACADEMIC REGISTRAR · SEMESTER REGISTRATION CONFIRMATION',
+      subtitle: reg.confirmationReference,
+      institutionName,
+    })
     doc.setFontSize(10)
     const lines = [
       `Confirmation Reference: ${reg.confirmationReference}`,
@@ -89,24 +87,23 @@ export function StudentPermitsClearancePage() {
       `Registration Status: ${reg.status}`,
       `Registered At: ${new Date(reg.registeredAt).toLocaleString()}`,
     ]
-    let y = 38
+    let y = startY
     for (const line of lines) {
       const wrapped = doc.splitTextToSize(line, 180) as string[]
       doc.text(wrapped, 14, y)
       y += wrapped.length * 6.5
     }
-    doc.save(`${reg.confirmationReference}.pdf`)
+    finalize(`${reg.confirmationReference}.pdf`)
     toast.success('Registration confirmation PDF downloaded.')
   }
 
   const downloadProofPdf = (poe: ApiProofOfEnrolment) => {
     if (!summary) return
-    const doc = new jsPDF()
-    doc.setFontSize(14)
-    doc.text(institutionName.toUpperCase(), 14, 18)
-    doc.setFontSize(11)
-    doc.text('OFFICE OF THE ACADEMIC REGISTRAR · OFFICIAL PROOF OF ENROLMENT', 14, 26)
-    doc.line(14, 29, 196, 29)
+    const { doc, startY, finalize } = createBrandedPdf({
+      title: 'OFFICE OF THE ACADEMIC REGISTRAR · OFFICIAL PROOF OF ENROLMENT',
+      subtitle: poe.documentNumber,
+      institutionName,
+    })
     doc.setFontSize(10)
     const lines = [
       `Document Number: ${poe.documentNumber} (v${poe.versionNumber})`,
@@ -119,13 +116,13 @@ export function StudentPermitsClearancePage() {
       `This certifies that ${summary.studentName} is formally enrolled at ${institutionName}.`,
       `Verify authenticity online using code: ${poe.verificationCode}`,
     ]
-    let y = 38
+    let y = startY
     for (const line of lines) {
       const wrapped = doc.splitTextToSize(line, 180) as string[]
       doc.text(wrapped, 14, y)
       y += wrapped.length * 6.5
     }
-    doc.save(`${poe.documentNumber}.pdf`)
+    finalize(`${poe.documentNumber}.pdf`)
     toast.success('Proof of Enrolment PDF downloaded.')
   }
 

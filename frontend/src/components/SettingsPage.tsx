@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZap, Settings2, ShieldCheck, SlidersHorizontal, Sun, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
+import { setCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton } from './ui'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCampus, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
@@ -168,6 +169,9 @@ function InstitutionIdentitySettings() {
     campuses: [] as Array<{ id: string; code: string; name: string; location: string; active: boolean }>,
   })
   const [institutionId, setInstitutionId] = useState('')
+  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null)
+  const [logoUploading, setLogoUploading] = useState(false)
+  const [logoDragging, setLogoDragging] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
@@ -196,6 +200,8 @@ function InstitutionIdentitySettings() {
           })),
         }
         setInstitutionId(institution.id)
+        setLogoDataUrl(institution.logoDataUrl ?? null)
+        setCachedInstitutionBranding(institution)
         setDraft(serverValue)
         setSavedValue(serverValue)
         setLoadError('')
@@ -299,11 +305,76 @@ function InstitutionIdentitySettings() {
     }
   })()
 
+  const handleLogoFile = async (file: File | null | undefined) => {
+    if (!file) return
+    if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type.toLowerCase())) {
+      toast.error('Please upload a PNG or JPEG logo image.')
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Logo image must be 2 MB or smaller.')
+      return
+    }
+    setLogoUploading(true)
+    try {
+      const res = await admissionsApi.uploadInstitutionLogo(file)
+      setLogoDataUrl(res.logoDataUrl)
+      setCachedInstitutionBranding({ name: draft.name, shortName: draft.shortName, location: draft.location, email: draft.email, phone: draft.phone, address: draft.address, logoDataUrl: res.logoDataUrl })
+      toast.success('Institution logo uploaded.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Logo upload failed.')
+    } finally {
+      setLogoUploading(false)
+    }
+  }
+
+  const removeLogo = async () => {
+    setLogoUploading(true)
+    try {
+      await admissionsApi.removeInstitutionLogo()
+      setLogoDataUrl(null)
+      setCachedInstitutionBranding({ name: draft.name, shortName: draft.shortName, location: draft.location, email: draft.email, phone: draft.phone, address: draft.address, logoDataUrl: null })
+      toast.success('Institution logo removed.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not remove logo.')
+    } finally {
+      setLogoUploading(false)
+    }
+  }
+
   return <SettingsPanel eyebrow="Institution profile" description="Maintain institution identity and contact details from the institution database. Unsaved changes remain in memory until saved.">
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> : loadError ? <div className="settings-form-message settings-form-error" role="alert">
       <p>{loadError}</p><Button type="button" variant="outline" onClick={() => { setLoadError(''); setLoading(true); setRefreshKey((key) => key + 1) }}>Retry loading institution details</Button>
     </div> : <>
-    <div className="identity-block"><div className="identity-logo">{draft.shortName.slice(0, 1)}</div><div><strong>{draft.name}</strong><span>{draft.location}</span><small>{draft.address}</small></div></div>
+    <div className="identity-block">
+      {logoDataUrl
+        ? <img src={logoDataUrl} alt={`${draft.name} logo`} className="identity-logo-image" />
+        : <div className="identity-logo">{draft.shortName.slice(0, 1) || 'I'}</div>}
+      <div><strong>{draft.name}</strong><span>{draft.location}</span><small>{draft.address}</small></div>
+    </div>
+    <div
+      className={`logo-upload-dropzone${logoDragging ? ' is-dragging' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setLogoDragging(true) }}
+      onDragLeave={() => setLogoDragging(false)}
+      onDrop={(e) => { e.preventDefault(); setLogoDragging(false); void handleLogoFile(e.dataTransfer.files?.[0]) }}
+    >
+      <div className="logo-upload-preview">
+        {logoDataUrl
+          ? <img src={logoDataUrl} alt="Current institution logo" />
+          : <span>{draft.shortName.slice(0, 2).toUpperCase() || 'LOGO'}</span>}
+      </div>
+      <div className="logo-upload-copy">
+        <strong>Institution official logo</strong>
+        <small>Drag &amp; drop a PNG or JPEG image (max 2 MB), or choose a file. Included automatically in exported PDFs and reports.</small>
+      </div>
+      <div className="logo-upload-actions">
+        <label className="ui-button ui-button-outline ui-button-sm" style={{ cursor: logoUploading ? 'wait' : 'pointer' }}>
+          {logoUploading ? 'Uploading…' : logoDataUrl ? 'Replace logo' : 'Upload logo'}
+          <input type="file" accept="image/png,image/jpeg" hidden disabled={logoUploading} onChange={(e) => { void handleLogoFile(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
+        {logoDataUrl && <Button type="button" size="sm" variant="ghost" disabled={logoUploading} onClick={() => void removeLogo()}>Remove</Button>}
+      </div>
+    </div>
     <div className="identity-fields">
       <label>Institution name<input value={draft.name} onChange={(event) => update('name', event.target.value)} /></label>
       <label>Short name<input value={draft.shortName} onChange={(event) => update('shortName', event.target.value)} /></label>
@@ -337,7 +408,6 @@ function InstitutionIdentitySettings() {
     <div className="settings-info-grid">
       <div><span>Campuses</span><strong>{draft.campuses.length}</strong></div>
     </div>
-    <div className="settings-footnote"><CircleHelp size={15} /><span>Disconnected action: institution logo upload is not connected to the institution API, so no browser-only upload is offered here.</span></div>
     <SettingsActions isDirty={isDirty} saveState={saveState} saveError={saveError} onSave={saveIdentity} onDiscard={discard}
       saveLabel="Save institution details" savedMessage="Institution details and campus records saved to TIMS." />
     </>}

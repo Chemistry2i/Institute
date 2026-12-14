@@ -752,6 +752,7 @@ function FinanceOverview({invoices,refunds,summary,budgets,paymentsReceivedTrend
         {budgetRows.length?budgetRows.map(row=><tr key={row.id}><td>{row.academicYear}</td><td>{row.unitOrDepartment}</td><td>{row.category}</td><td>{row.allocatedAmount.toLocaleString()} {row.currency}</td><td>{row.spentAmount.toLocaleString()} {row.currency}</td><td>{row.allocatedAmount>0?`${Math.round(row.spentAmount/row.allocatedAmount*100)}%`:'—'}</td></tr>):<TableEmptyRow colSpan={6} message="No approved budget allocations are available."/>}
       </tbody></table></div>
     </Card>
+    <GeneralLedgerAndFxPanel />
     <Card className="finance-overview-card">
       <div className="live-form-heading"><strong>Finance workflows</strong><small>Choose a workspace to continue</small></div>
       <div className="finance-destination-grid">{destinations.map(({label,description,href,icon:Icon})=><Link className="finance-destination" to={href} key={href}><span className="finance-destination-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">→</span></Link>)}</div>
@@ -818,5 +819,61 @@ function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutio
       </tr>):<TableEmptyRow colSpan={7} message="No institutional budgets created yet."/>}</tbody>
     </table></div>
     {selectedBudget&&<ModalShell title={`Budget · ${selectedBudget.unitOrDepartment}`} description={`${selectedBudget.academicYear} · ${selectedBudget.category}`} onClose={()=>setSelectedBudget(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedBudget(null)}>Close</Button>}><div className="detail-grid"><div className="detail-item"><span>Academic year</span><strong>{selectedBudget.academicYear}</strong></div><div className="detail-item"><span>Unit / Department</span><strong>{selectedBudget.unitOrDepartment}</strong></div><div className="detail-item"><span>Category</span><strong>{selectedBudget.category}</strong></div><div className="detail-item"><span>Allocated</span><strong>{selectedBudget.allocatedAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Spent</span><strong>{selectedBudget.spentAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Status</span><strong>{selectedBudget.status}</strong></div><div className="detail-item"><span>Notes</span><strong>{selectedBudget.notes??'—'}</strong></div></div></ModalShell>}
+  </Card>
+}
+
+function GeneralLedgerAndFxPanel(){
+  const [reportType,setReportType]=useState<'TRIAL_BALANCE'|'INCOME_STATEMENT'|'BALANCE_SHEET'>('TRIAL_BALANCE')
+  const [glReport,setGlReport]=useState<Awaited<ReturnType<typeof admissionsApi.generalLedgerReport>>|null>(null)
+  const [fxRows,setFxRows]=useState<Awaited<ReturnType<typeof admissionsApi.fxSettlements>>>([])
+  const [loading,setLoading]=useState(false)
+
+  useEffect(()=>{
+    let active=true
+    setLoading(true)
+    void Promise.all([
+      admissionsApi.generalLedgerReport(reportType).catch(()=>null),
+      admissionsApi.fxSettlements().catch(()=>[]),
+    ]).then(([gl,fx])=>{
+      if(!active)return
+      setGlReport(gl)
+      setFxRows(fx)
+      setLoading(false)
+    })
+    return ()=>{active=false}
+  },[reportType])
+
+  return <Card className="live-table-card">
+    <div className="live-form-heading">
+      <div><strong>General Ledger &amp; FX Settlements</strong><small>Double-entry statements and multi-currency settlement history</small></div>
+      <div className="student-row-actions">
+        <select aria-label="General ledger statement" value={reportType} onChange={e=>setReportType(e.target.value as typeof reportType)}>
+          <option value="TRIAL_BALANCE">Trial Balance</option>
+          <option value="INCOME_STATEMENT">Income Statement</option>
+          <option value="BALANCE_SHEET">Balance Sheet</option>
+        </select>
+      </div>
+    </div>
+    {loading&&<TableSkeleton rows={3} columns={5} label="Loading general ledger"/>}
+    {!loading&&glReport&&<div className="table-responsive"><table className="data-table live-data-table">
+      <thead><tr><th>Account</th><th>Type</th><th>Debit</th><th>Credit</th><th>Net balance</th></tr></thead>
+      <tbody>{glReport.rows.length?glReport.rows.map(r=><tr key={r.accountCode}>
+        <td><strong>{r.accountCode}</strong> · {r.accountName}</td><td>{r.accountType}</td>
+        <td>{r.debitTotal.toLocaleString()}</td><td>{r.creditTotal.toLocaleString()}</td>
+        <td><strong>{r.netBalance.toLocaleString()}</strong></td>
+      </tr>):<TableEmptyRow colSpan={5} message="No ledger entries posted yet."/>}</tbody>
+      <tfoot><tr><th colSpan={2}>Totals ({glReport.balanced?'Balanced':'Out of balance'})</th><th>{glReport.totalDebit.toLocaleString()}</th><th>{glReport.totalCredit.toLocaleString()}</th><th/></tr></tfoot>
+    </table></div>}
+    {fxRows.length>0&&<div className="table-responsive" style={{marginTop:14}}><table className="data-table live-data-table">
+      <thead><tr><th>Invoice</th><th>Source</th><th>Target (UGX)</th><th>Rate</th><th>Gain / Loss</th><th>Settled</th></tr></thead>
+      <tbody>{fxRows.map(fx=><tr key={fx.id}>
+        <td className="reference-code">{fx.invoiceId.slice(0,8)}</td>
+        <td>{fx.sourceAmount.toLocaleString()} {fx.sourceCurrency}</td>
+        <td>{fx.targetAmount.toLocaleString()} {fx.targetCurrency}</td>
+        <td>{fx.conversionRate}</td>
+        <td>{fx.realizedGainLossUgx.toLocaleString()}</td>
+        <td>{new Date(fx.settledAt).toLocaleString()}</td>
+      </tr>)}</tbody>
+    </table></div>}
   </Card>
 }

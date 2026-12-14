@@ -11,6 +11,7 @@ import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiAp
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
+import { getCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
@@ -235,12 +236,19 @@ function generateApplicationFormPdf(
   const instName = institution?.name?.trim() || 'Peculiar Metropolitan Institute'
   const instAddress = institution?.address?.trim() || ''
   const instContact = [institution?.email?.trim(), institution?.phone?.trim()].filter(Boolean).join(' · ')
+  const cachedLogo = institution?.logoDataUrl || getCachedInstitutionBranding()?.logoDataUrl || null
   const doc = new jsPDF()
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const marginX = 14
   const contentWidth = pageWidth - marginX * 2
   let y = 16
+  if (cachedLogo && cachedLogo.startsWith('data:image/')) {
+    try {
+      const fmt = cachedLogo.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG'
+      doc.addImage(cachedLogo, fmt, marginX, 10, 16, 16)
+    } catch { /* ignore invalid image */ }
+  }
 
   const ensureSpace = (needed = 12) => {
     if (y + needed > pageHeight - 20) {
@@ -626,6 +634,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [selectedApplicationIds, setSelectedApplicationIds] = useState<string[]>([])
   const [bulkReviewStage, setBulkReviewStage] = useState<ApplicationStage>('Faculty review')
   const [bulkReviewing, setBulkReviewing] = useState(false)
+  const [criteriaModalOpen, setCriteriaModalOpen] = useState(false)
+  const [batchOfferModalOpen, setBatchOfferModalOpen] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -1000,7 +1010,11 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       <div className="toolbar-actions">
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
-        {path === '/admissions/offers-decisions' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>}
+        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaModalOpen(true)}><ShieldCheck size={14} />Eligibility rules</Button>}
+        {path === '/admissions/offers-decisions' && <>
+          <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setBatchOfferModalOpen(true)}><BadgeCheck size={14} />Batch issue offers</Button>
+        </>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching CSV (${totalElements})`}</Button>
         <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching JSON (${totalElements})`}</Button>
@@ -1069,6 +1083,47 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     </Card>}
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} />}
+    {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake and programme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
+      <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        void admissionsApi.saveEligibilityCriteria({
+          intake: String(form.get('intake')),
+          programmeId: String(form.get('programmeId')),
+          minimumScore: Number(form.get('minimumScore')),
+          borderlineScore: Number(form.get('borderlineScore')),
+          minimumSubjects: Number(form.get('minimumSubjects')),
+        }).then(() => { toast.success('Eligibility criteria saved.'); setCriteriaModalOpen(false) })
+          .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save criteria.'))
+      }}>
+        <label>Intake<select name="intake" required defaultValue=""><option value="" disabled>Select intake</option>{catalogIntakes.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}</select></label>
+        <label>Programme<select name="programmeId" required defaultValue=""><option value="" disabled>Select programme</option>{catalogProgrammes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+        <label>Minimum score<input name="minimumScore" type="number" step="0.01" min="0" required defaultValue="60" /></label>
+        <label>Borderline score<input name="borderlineScore" type="number" step="0.01" min="0" required defaultValue="45" /></label>
+        <label>Minimum subjects<input name="minimumSubjects" type="number" min="1" max="30" required defaultValue="5" /></label>
+      </form>
+    </ModalShell>}
+    {batchOfferModalOpen && <ModalShell title="Batch issue admission offers" description="Automatically issue offers to top-ranked approved applicants up to the seat limit." onClose={() => setBatchOfferModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setBatchOfferModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-batch-offer-form">Issue batch offers</Button></>}>
+      <form id="admissions-batch-offer-form" className="modal-form-grid" onSubmit={(e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        void admissionsApi.batchIssueOffers({
+          intake: String(form.get('intake')),
+          programmeId: String(form.get('programmeId')),
+          expiresOn: String(form.get('expiresOn')),
+          maximumOffers: Number(form.get('maximumOffers')),
+        }).then((res) => {
+          toast.success(`Issued ${res.offersIssued} offer(s), waitlisted ${res.waitlisted}.`)
+          setBatchOfferModalOpen(false)
+          setReloadKey((k) => k + 1)
+        }).catch((err) => toast.error(err instanceof Error ? err.message : 'Batch offer failed.'))
+      }}>
+        <label>Intake<select name="intake" required defaultValue=""><option value="" disabled>Select intake</option>{catalogIntakes.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}</select></label>
+        <label>Programme<select name="programmeId" required defaultValue=""><option value="" disabled>Select programme</option>{catalogProgrammes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+        <label>Offer expires on<input name="expiresOn" type="date" required /></label>
+        <label>Maximum offers<input name="maximumOffers" type="number" min="1" required defaultValue="50" /></label>
+      </form>
+    </ModalShell>}
     {documentsOpen && <ApplicationDocumentsDialog key={`documents-${documentsOpen.id}`} application={documentsOpen} onClose={() => setDocumentsOpen(null)} onSave={(documents) => {
       updateApplication(documentsOpen.id, { documents }, 'Document verification updated')
     }} onRequestMissing={(documents) => {

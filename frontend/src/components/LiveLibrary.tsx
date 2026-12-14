@@ -295,23 +295,51 @@ function CataloguePage() {
 
 function CatalogueCreateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: () => void }) {
   const [busy, setBusy] = useState(false)
+  const [lookingUp, setLookingUp] = useState(false)
   const [error, setError] = useState('')
+  const [title, setTitle] = useState('')
+  const [author, setAuthor] = useState('')
+  const [isbn, setIsbn] = useState('')
+  const [subject, setSubject] = useState('')
+  const [publicationYear, setPublicationYear] = useState('')
+
+  const lookupIsbn = async () => {
+    const clean = isbn.trim()
+    if (!clean) { toast.error('Enter an ISBN first.'); return }
+    setLookingUp(true); setError('')
+    try {
+      const meta = await admissionsApi.lookupIsbnMetadata(clean)
+      if (meta.title) setTitle(meta.title)
+      if (meta.author) setAuthor(meta.author)
+      if (meta.publisher && !subject) setSubject(meta.publisher)
+      if (meta.publicationYear) setPublicationYear(String(meta.publicationYear))
+      toast.success(`Metadata loaded from ${meta.source}.`)
+    } catch (reason) {
+      toast.error(messageOf(reason))
+    } finally { setLookingUp(false) }
+  }
+
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
     setBusy(true)
     try {
       await admissionsApi.createLibraryTitle({
-        title: String(form.get('title')), author: String(form.get('author')),
-        isbn: String(form.get('isbn') || ''), subject: String(form.get('subject') || ''),
-        publicationYear: form.get('publicationYear') ? Number(form.get('publicationYear')) : undefined,
+        title: title.trim(), author: author.trim(),
+        isbn: isbn.trim(), subject: subject.trim(),
+        publicationYear: publicationYear ? Number(publicationYear) : undefined,
       })
       toast.success('Catalogue title created.')
       onCreated()
     } catch (reason) { setError(messageOf(reason)) } finally { setBusy(false) }
   }
   return <Card className="live-form-card"><form onSubmit={submit}><div className="live-form-heading"><strong>Add catalogue title</strong><Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
-    <div className="live-form-grid"><Field label="Title" name="title" required /><Field label="Author" name="author" required /><Field label="ISBN" name="isbn" /><Field label="Subject" name="subject" /><Field label="Publication year" name="publicationYear" type="number" /></div>
+    <div className="live-form-grid">
+      <label className="live-field"><span>ISBN</span><div style={{ display: 'flex', gap: 6 }}><input name="isbn" value={isbn} onChange={(e) => setIsbn(e.target.value)} placeholder="e.g. 9780134685991" /><Button type="button" size="sm" variant="outline" loading={lookingUp} onClick={() => void lookupIsbn()}>Lookup</Button></div></label>
+      <label className="live-field"><span>Title</span><input name="title" required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+      <label className="live-field"><span>Author</span><input name="author" required value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
+      <label className="live-field"><span>Subject</span><input name="subject" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
+      <label className="live-field"><span>Publication year</span><input name="publicationYear" type="number" value={publicationYear} onChange={(e) => setPublicationYear(e.target.value)} /></label>
+    </div>
     {error && <p className="live-form-error">{error}</p>}<Button type="submit" loading={busy}>Save title</Button>
   </form></Card>
 }

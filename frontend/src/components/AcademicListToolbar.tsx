@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Download, Printer } from 'lucide-react'
-import { jsPDF } from 'jspdf'
+import { createBrandedPdf } from '../pdf-branding'
 import toast from 'react-hot-toast'
 import { downloadCsv } from '../csv'
 import { Button } from './ui'
@@ -141,28 +141,25 @@ export function AcademicListToolbar<T>({
   }
 
   const exportPdf = () => {
-    const document = new jsPDF()
-    let y = 18
-    document.setFontSize(15)
-    document.text(label, 14, y)
-    y += 10
-    document.setFontSize(9)
-    document.text(`Exported ${new Date().toLocaleString()} · ${records.length} matching records`, 14, y)
-    y += 9
+    const { doc, startY, maxY, addBrandedPage, finalize } = createBrandedPdf({
+      title: `${label} Export`,
+      subtitle: `${records.length} matching records`,
+    })
+    let y = startY
+    doc.setFontSize(9)
     records.forEach((record, index) => {
       const text = `${index + 1}. ${columns.map((column) => `${column.header}: ${stringifyValue(column.value(record)) || '—'}`).join(' · ')}`
-      const lines = document.splitTextToSize(text, 180) as string[]
+      const lines = doc.splitTextToSize(text, 180) as string[]
       for (const line of lines) {
-        if (y > 282) {
-          document.addPage()
-          y = 16
+        if (y > maxY) {
+          y = addBrandedPage()
         }
-        document.text(line, 14, y)
+        doc.text(line, 14, y)
         y += 5
       }
       y += 4
     })
-    document.save(`${filename}.pdf`)
+    finalize(`${filename}.pdf`)
     toast.success(`${records.length} ${label.toLowerCase()} exported as PDF.`)
   }
 

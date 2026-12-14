@@ -1599,6 +1599,18 @@ export const admissionsApi = {
   createTeachingRoom(payload: { code: string; name: string; location?: string; capacity: number; active: boolean }) {
     return request<ApiRoom>('/teaching/rooms', { method: 'POST', body: JSON.stringify(payload) })
   },
+  lecturerWorkload(academicPeriodId: string) {
+    return request<Array<{ lecturerId: string; scheduledContactHours: number; contractualHours: number | null; allocationStatus: string }>>(
+      `/teaching/analytics/lecturer-workload?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
+  },
+  setContractualWorkload(payload: { academicPeriodId: string; lecturerId: string; contractualHours: number }) {
+    return request<{ lecturerId: string; scheduledContactHours: number; contractualHours: number | null; allocationStatus: string }>(
+      '/teaching/analytics/lecturer-workload/contractual-target', { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  roomUtilization(academicPeriodId: string) {
+    return request<Array<{ roomId: string; roomCode: string; capacity: number; scheduledSessions: number; scheduledSeats: number; registeredStudentSeats: number; seatUtilizationPercent: number }>>(
+      `/teaching/analytics/room-utilization?academicPeriodId=${encodeURIComponent(academicPeriodId)}`)
+  },
   bulkCreateTeachingRooms(payload: {
     wingPrefix?: string; separator?: string; startNumber: number; endNumber: number; zeroPad: number;
     namePrefix?: string; location?: string; capacity: number; active: boolean
@@ -1864,6 +1876,53 @@ export const admissionsApi = {
   financeRefunds() { return request<ApiRefund[]>('/finance/refunds') },
   decideFinanceRefund(id:string,approved:boolean,note:string) {
     return request<ApiRefund>(`/finance/refunds/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify({approved,note})})
+  },
+  generalLedgerReport(reportType: 'TRIAL_BALANCE' | 'INCOME_STATEMENT' | 'BALANCE_SHEET', from?: string, to?: string) {
+    const params = new URLSearchParams()
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    const qs = params.toString()
+    return request<{ reportType: string; totalDebit: number; totalCredit: number; balanced: boolean; rows: Array<{ accountCode: string; accountName: string; accountType: string; debitTotal: number; creditTotal: number; netBalance: number }> }>(
+      `/finance/general-ledger/${reportType}${qs ? `?${qs}` : ''}`)
+  },
+  fxSettlements() {
+    return request<Array<{ id: string; invoiceId: string; paymentId: string; sourceCurrency: string; sourceAmount: number; targetCurrency: string; targetAmount: number; conversionRate: number; realizedGainLossUgx: number; idempotencyKey: string; settledAt: string }>>('/finance/fx-settlements')
+  },
+  settleFx(payload: { invoiceId: string; sourceCurrency: string; sourceAmount: number; idempotencyKey: string; paymentReference: string }) {
+    return request<{ id: string; invoiceId: string; paymentId: string; sourceCurrency: string; sourceAmount: number; targetCurrency: string; targetAmount: number; conversionRate: number; realizedGainLossUgx: number; idempotencyKey: string; settledAt: string }>(
+      '/finance/fx-settlements', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number }) {
+    return request<unknown>('/admissions/eligibility-criteria', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  batchIssueOffers(payload: { intake: string; programmeId: string; expiresOn: string; maximumOffers: number }) {
+    return request<{ offersIssued: number; waitlisted: number; approvalPending: number; applicationIds: string[] }>(
+      '/admissions/offers/batch', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  lookupIsbnMetadata(isbn: string) {
+    return request<{ isbn: string; title: string; author: string | null; publisher: string | null; edition: string | null; publicationYear: number | null; source: string }>(
+      `/library/isbn/${encodeURIComponent(isbn)}`)
+  },
+  procurementPlans() {
+    return request<Array<{ id: string; title: string; fiscalYear: string; academicUnitId: string | null; plannedBudget: number; currency: string; status: string; createdAt: string }>>('/procurement/plans')
+  },
+  createProcurementPlan(payload: { title: string; fiscalYear: string; academicUnitId?: string; plannedBudget: number; currency: string; notes?: string }) {
+    return request<unknown>('/procurement/plans', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  approveProcurementPlan(id: string) {
+    return request<unknown>(`/procurement/plans/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+  },
+  procurementQuotations() {
+    return request<Array<{ id: string; requisitionId: string; supplierId: string; supplierName: string; quotedAmount: number; currency: string; validityDays: number; status: string }>>('/procurement/quotations')
+  },
+  decideProcurementQuotation(id: string, accept: boolean) {
+    return request<unknown>(`/procurement/quotations/${encodeURIComponent(id)}/${accept ? 'accept' : 'reject'}`, { method: 'POST' })
+  },
+  supplierPayments() {
+    return request<Array<{ id: string; purchaseOrderId: string; supplierId: string; amount: number; currency: string; status: string; paymentReference: string | null }>>('/procurement/supplier-payments')
+  },
+  paySupplierPayment(id: string, paymentReference: string) {
+    return request<unknown>(`/procurement/supplier-payments/${encodeURIComponent(id)}/pay`, { method: 'POST', body: JSON.stringify({ paymentReference }) })
   },
   importFinanceReconciliation(
     payload:{idempotencyKey:string;currency:string;transactions:Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>},

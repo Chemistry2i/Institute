@@ -23,6 +23,9 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [refreshKey, setRefreshKey] = useState(0)
   const [staff, setStaff] = useState<Awaited<ReturnType<typeof admissionsApi.staff>>['content']>([])
+  const [roomUtils, setRoomUtils] = useState<Array<{ roomId: string; roomCode: string; capacity: number; scheduledSessions: number; scheduledSeats: number; registeredStudentSeats: number; seatUtilizationPercent: number }>>([])
+  const [workloads, setWorkloads] = useState<Array<{ lecturerId: string; scheduledContactHours: number; contractualHours: number | null; allocationStatus: string }>>([])
+  const [activePeriodId, setActivePeriodId] = useState('')
   const [dialog, setDialog] = useState<'room' | 'bulk-rooms' | 'session' | 'lecturer' | null>(null)
   const [bulkWingPrefix, setBulkWingPrefix] = useState('')
   const [bulkSeparator, setBulkSeparator] = useState('')
@@ -66,7 +69,7 @@ export function LiveTimetabling({ path }: { path: string }) {
     setStaff([])
     void (async () => {
       try {
-        const needsOfferings = isSchedules || isLecturerAllocation || isConflicts
+        const needsOfferings = isSchedules || isLecturerAllocation || isConflicts || isVenues
         const [roomRows, periodRows, courseRows, programmeRows] = await Promise.all([
           admissionsApi.teachingRooms(),
           needsOfferings ? admissionsApi.academicPeriods() : Promise.resolve([]),
@@ -78,10 +81,17 @@ export function LiveTimetabling({ path }: { path: string }) {
         setCourses(courseRows)
         setProgrammes(programmeRows)
         const selected = periodRows.find((row) => row.active)?.id ?? periodRows[0]?.id ?? ''
+        setActivePeriodId(selected)
         if (selected && needsOfferings) {
-          const offeringRows = await admissionsApi.teachingOfferings(selected)
+          const [offeringRows, utilRows, workloadRows] = await Promise.all([
+            admissionsApi.teachingOfferings(selected),
+            isVenues ? admissionsApi.roomUtilization(selected).catch(() => []) : Promise.resolve([]),
+            isLecturerAllocation ? admissionsApi.lecturerWorkload(selected).catch(() => []) : Promise.resolve([]),
+          ])
           if (!active) return
           setOfferings(offeringRows)
+          setRoomUtils(utilRows)
+          setWorkloads(workloadRows)
         }
         if (isLecturerAllocation || isSchedules || isConflicts) {
           const staffRows = await admissionsApi.staff('', 0, 100)
@@ -271,6 +281,12 @@ export function LiveTimetabling({ path }: { path: string }) {
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Room" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Capacity" sortKey="capacity" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead><tbody>{rooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms configured." /> : visibleRooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setRoomStatusFilter('ALL'); setPage(0) }} /> : visibleRooms.map((room) => <tr key={room.id}><td><strong>{room.name}</strong><small>{room.code}</small></td><td>{room.location ?? '—'}</td><td>{room.capacity}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
         {sortedRooms.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedRooms.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching venues pages" />}
       </Card>}
+      {isVenues && roomUtils.length > 0 && <Card className="live-table-card">
+        <div className="live-form-heading"><strong>Room utilization analytics</strong><small>Scheduled vs registered seat occupancy for the active period</small></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Room</th><th>Capacity</th><th>Sessions</th><th>Scheduled seats</th><th>Registered seats</th><th>Utilization</th></tr></thead><tbody>
+          {roomUtils.map((u) => <tr key={u.roomId}><td><strong>{u.roomCode}</strong></td><td>{u.capacity}</td><td>{u.scheduledSessions}</td><td>{u.scheduledSeats}</td><td>{u.registeredStudentSeats}</td><td><Badge tone={u.seatUtilizationPercent > 90 ? 'warning' : 'success'}>{u.seatUtilizationPercent.toFixed(1)}%</Badge></td></tr>)}
+        </tbody></table></div>
+      </Card>}
       {(isSchedules || isConflicts) && <>
         <Button onClick={() => setDialog('session')}><CalendarDays size={14} /> {isConflicts ? 'Schedule session' : 'Add session'}</Button>
         {dialog === 'session' && <ModalShell title={isConflicts ? 'Schedule around conflicts' : 'Schedule teaching session'} description="Choose an offering, venue, date, and time. TIMS checks for room and lecturer conflicts when you submit." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-session-form">Schedule session</Button></>}>
@@ -320,6 +336,29 @@ export function LiveTimetabling({ path }: { path: string }) {
         return <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.id)?.label ?? 'Course offering'}</td><td>{programmes.find((programme) => programme.id === row.programmeId)?.name ?? 'Programme'}</td><td>{row.cohort ?? '—'}</td><td>{assignedStaff ? `${assignedStaff.firstName} ${assignedStaff.lastName}` : row.assignedStaffId ? 'Assigned staff member' : 'Unassigned'}</td><td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>
       })}</tbody></table></div>
         {sortedOfferings.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedOfferings.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Lecturer allocation pages" />}
+      </Card>}
+      {isLecturerAllocation && workloads.length > 0 && <Card className="live-table-card">
+        <div className="live-form-heading"><strong>Lecturer workload vs contractual target</strong><small>Scheduled contact hours for the active period</small></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Status</th><th>Action</th></tr></thead><tbody>
+          {workloads.map((w) => {
+            const member = staff.find((s) => s.id === w.lecturerId)
+            return <tr key={w.lecturerId}>
+              <td><strong>{member ? `${member.firstName} ${member.lastName}` : w.lecturerId}</strong></td>
+              <td>{w.scheduledContactHours.toFixed(1)} hrs</td>
+              <td>{w.contractualHours != null ? `${w.contractualHours} hrs` : 'Not set'}</td>
+              <td><Badge tone={w.allocationStatus === 'OVERLOADED' ? 'danger' : w.allocationStatus === 'UNDERLOADED' ? 'warning' : 'success'}>{w.allocationStatus}</Badge></td>
+              <td>{activePeriodId && <Button type="button" size="sm" variant="outline" onClick={() => {
+                const input = window.prompt('Enter contractual target hours', String(w.contractualHours ?? 12))
+                if (!input) return
+                const hours = Number(input)
+                if (!Number.isFinite(hours) || hours <= 0) return
+                void admissionsApi.setContractualWorkload({ academicPeriodId: activePeriodId, lecturerId: w.lecturerId, contractualHours: hours })
+                  .then(() => { toast.success('Contractual workload updated.'); setRefreshKey((v) => v + 1) })
+                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Update failed'))
+              }}>Set target</Button>}</td>
+            </tr>
+          })}
+        </tbody></table></div>
       </Card>}
     </>}
   </section>
