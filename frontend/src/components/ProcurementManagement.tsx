@@ -224,6 +224,9 @@ export function ProcurementManagement() {
       <AssetsTable rows={assets} campuses={campuses} departments={departments} staff={staff}
         canManage={canManageAssets} onEdit={(row) => setDialog({ kind: 'asset', row })}
         onStatus={changeAssetStatus} />}
+    {section === 'requisitions' && !loading && !error && (
+      <ProcurementPlanningAndPaymentsPanel departments={departments} currency={currency} canManage={canManage} canApprove={canApprove} />
+    )}
     {dialog && <DialogView dialog={dialog} close={closeDialog} perform={perform} departments={departments}
       campuses={campuses} staff={staff} currency={currency} inventory={inventory}
       suppliers={suppliers.filter((row) => row.status === 'ACTIVE'
@@ -749,4 +752,99 @@ function AssetForm({ row, departments, campuses, staff, inventory, currency, clo
       <label className="modal-form-wide">Notes<textarea name="notes" maxLength={1000} defaultValue={row?.notes ?? ''} /></label>
     </form>
   </ModalShell>
+}
+
+function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage, canApprove }: {
+  departments: ApiProcurementDepartmentOption[]; currency: string; canManage: boolean; canApprove: boolean
+}) {
+  const [plans, setPlans] = useState<Awaited<ReturnType<typeof admissionsApi.procurementPlans>>>([])
+  const [quotations, setQuotations] = useState<Awaited<ReturnType<typeof admissionsApi.procurementQuotations>>>([])
+  const [payments, setPayments] = useState<Awaited<ReturnType<typeof admissionsApi.supplierPayments>>>([])
+  const [planModalOpen, setPlanModalOpen] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.procurementPlans().catch(() => []),
+      admissionsApi.procurementQuotations().catch(() => []),
+      admissionsApi.supplierPayments().catch(() => []),
+    ]).then(([p, q, pay]) => {
+      if (!active) return
+      setPlans(p); setQuotations(q); setPayments(pay)
+    })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  return <>
+    <Card className="module-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head">
+        <div><h2>Procurement plans ({plans.length})</h2><p>Annual departmental procurement budgets and approval status.</p></div>
+        {canManage && <Button type="button" size="sm" onClick={() => setPlanModalOpen(true)}><Plus size={14} /> Create plan</Button>}
+      </div>
+      <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Title</th><th>Fiscal year</th><th>Budget</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{plans.length ? plans.map((p) => <tr key={p.id}>
+          <td><strong>{p.title}</strong></td><td>{p.fiscalYear}</td>
+          <td>{p.plannedBudget.toLocaleString()} {p.currency}</td>
+          <td><Badge tone={p.status === 'APPROVED' ? 'success' : 'warning'}>{p.status}</Badge></td>
+          <td>{canApprove && p.status !== 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveProcurementPlan(p.id).then(() => { toast.success('Plan approved.'); refresh() })}>Approve</Button>}</td>
+        </tr>) : <TableEmptyRow colSpan={5} message="No procurement plans created yet." />}</tbody>
+      </table></div>
+    </Card>
+
+    <Card className="module-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head"><div><h2>Supplier quotations ({quotations.length}) &amp; payments ({payments.length})</h2><p>Evaluate vendor quotes and settle approved supplier payments.</p></div></div>
+      <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Type</th><th>Supplier / Reference</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          {quotations.map((q) => <tr key={`q-${q.id}`}>
+            <td><Badge tone="info">QUOTATION</Badge></td>
+            <td><strong>{q.supplierName}</strong><small>Valid {q.validityDays} days</small></td>
+            <td>{q.quotedAmount.toLocaleString()} {q.currency}</td>
+            <td><Badge tone={q.status === 'ACCEPTED' ? 'success' : q.status === 'REJECTED' ? 'danger' : 'warning'}>{q.status}</Badge></td>
+            <td>{canApprove && q.status === 'SUBMITTED' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideProcurementQuotation(q.id, true).then(() => { toast.success('Quotation accepted.'); refresh() })}>Accept</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideProcurementQuotation(q.id, false).then(() => { toast.success('Quotation rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>)}
+          {payments.map((sp) => <tr key={`sp-${sp.id}`}>
+            <td><Badge tone="purple">SUPPLIER PAYMENT</Badge></td>
+            <td><strong>PO {sp.purchaseOrderId.slice(0, 8)}</strong><small>{sp.paymentReference ?? 'Awaiting payment'}</small></td>
+            <td>{sp.amount.toLocaleString()} {sp.currency}</td>
+            <td><Badge tone={sp.status === 'PAID' ? 'success' : 'warning'}>{sp.status}</Badge></td>
+            <td>{canManage && sp.status !== 'PAID' && <Button type="button" size="sm" onClick={() => {
+              const ref = window.prompt('Enter bank/payment reference')
+              if (!ref?.trim()) return
+              void admissionsApi.paySupplierPayment(sp.id, ref.trim()).then(() => { toast.success('Supplier payment recorded.'); refresh() })
+            }}>Record payment</Button>}</td>
+          </tr>)}
+          {quotations.length === 0 && payments.length === 0 && <TableEmptyRow colSpan={5} message="No quotations or supplier payments recorded yet." />}
+        </tbody>
+      </table></div>
+    </Card>
+
+    {planModalOpen && <ModalShell title="Create procurement plan" description="Define an annual procurement plan for a department." onClose={() => setPlanModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setPlanModalOpen(false)}>Cancel</Button><Button type="submit" form="create-procurement-plan-form">Create plan</Button></>}>
+      <form id="create-procurement-plan-form" className="modal-form-grid" onSubmit={(e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        void admissionsApi.createProcurementPlan({
+          title: String(form.get('title')).trim(),
+          fiscalYear: String(form.get('fiscalYear')).trim(),
+          academicUnitId: String(form.get('academicUnitId') || '') || undefined,
+          plannedBudget: Number(form.get('plannedBudget')),
+          currency: String(form.get('currency')).trim() || currency,
+        }).then(() => { toast.success('Procurement plan created.'); setPlanModalOpen(false); refresh() })
+          .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create plan.'))
+      }}>
+        <label className="modal-form-wide">Plan title<input name="title" required placeholder="e.g. FY2026 Laboratory Equipment Plan" /></label>
+        <label>Fiscal year<input name="fiscalYear" required defaultValue="2026/2027" /></label>
+        <label>Department<select name="academicUnitId" defaultValue=""><option value="">Institution-wide</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.code} · {d.name}</option>)}</select></label>
+        <label>Planned budget<input name="plannedBudget" type="number" step="0.01" min="0" required /></label>
+        <label>Currency<input name="currency" defaultValue={currency} maxLength={12} /></label>
+      </form>
+    </ModalShell>}
+  </>
 }

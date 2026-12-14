@@ -76,7 +76,9 @@ const modules: Array<{ area: Area; label: string; tables: Array<{ table: string;
     { table: 'compliance_reviews', label: 'Compliance reviews' },
     { table: 'audit_findings', label: 'Audit findings' },
     { table: 'integration_logs', label: 'Integration logs' },
+    { table: 'lti_launches', label: 'LTI launches' },
     { table: 'asset_assignments', label: 'Asset assignments' },
+    { table: 'alumni_donations', label: 'Alumni donations' },
   ]},
   { area: 'documents', label: 'Document records', tables: [
     { table: 'application_acknowledgements', label: 'Application acknowledgements' },

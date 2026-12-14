@@ -1924,6 +1924,43 @@ export const admissionsApi = {
   paySupplierPayment(id: string, paymentReference: string) {
     return request<unknown>(`/procurement/supplier-payments/${encodeURIComponent(id)}/pay`, { method: 'POST', body: JSON.stringify({ paymentReference }) })
   },
+  generateFinanceDoc(kind: 'fee-assessments' | 'payment-receipts' | 'financial-statements/students' | 'application-acknowledgements' | 'examination-permits', id: string) {
+    return request<{ id: string; reference: string; studentNumber: string; studentName: string; issuedAt: string; status: string; storageUrl: string; sha256Hash: string }>(
+      `/documents/finance-docs/${kind}/${encodeURIComponent(id)}/generate`, { method: 'POST' })
+  },
+  myAlumniProfile() {
+    return request<{ id: string; studentId: string; studentNumber: string; fullName: string; graduationYear: number; programmeName: string; employer: string | null; jobTitle: string | null; email: string | null; phone: string | null; mentorshipOptIn: boolean }>('/enterprise/alumni/me')
+  },
+  updateMyAlumniProfile(payload: { employer: string; jobTitle: string; email: string; phone: string; mentorshipOptIn: boolean }) {
+    return request<{ id: string; studentId: string; studentNumber: string; fullName: string; graduationYear: number; programmeName: string; employer: string | null; jobTitle: string | null; email: string | null; phone: string | null; mentorshipOptIn: boolean }>(
+      '/enterprise/alumni/me', { method: 'PATCH', body: JSON.stringify(payload) })
+  },
+  myAlumniDonations() {
+    return request<Array<{ id: string; alumniProfileId: string; amount: number; currency: string; donationDate: string; purpose: string; channel: string; reference: string }>>('/enterprise/alumni/me/donations')
+  },
+  createAlumniDonation(payload: { amount: number; currency: string; donationDate: string; purpose: string; channel: string; reference: string }) {
+    return request<{ id: string; alumniProfileId: string; amount: number; currency: string; donationDate: string; purpose: string; channel: string; reference: string }>(
+      '/enterprise/alumni/me/donations', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  requestAlumniTranscript(payload: { templateId?: string; note: string }) {
+    return request<{ id: string; studentId: string; templateId: string | null; status: string; requestedAt: string }>(
+      '/enterprise/alumni/me/transcript-requests', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  downloadMyStudentIdCardPdf() {
+    return requestBlob('/students/me/id-card/print')
+  },
+  reportLostStudentIdCard() {
+    return request<unknown>('/students/me/id-card/lost-replacement', { method: 'POST' })
+  },
+  backgroundJobMetrics() {
+    return request<{ pending: number; running: number; completed: number; failed: number; cancelled: number }>('/administration/jobs/metrics')
+  },
+  claimDueBackgroundJobs() {
+    return request<number>('/administration/jobs/claim-due', { method: 'POST' })
+  },
+  downloadMyStaffPayslipPdf(runId: string) {
+    return requestBlob(`/staff/me/payslips/${encodeURIComponent(runId)}`)
+  },
   importFinanceReconciliation(
     payload:{idempotencyKey:string;currency:string;transactions:Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>},
     onProgress?: (percentage: number) => void,

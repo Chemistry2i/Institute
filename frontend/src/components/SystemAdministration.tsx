@@ -384,7 +384,10 @@ export function SystemJobsWorkspace() {
             }) : <EmptyNotice>No delivery integrations are configured.</EmptyNotice>}</div>}
       </Card>
       <Card className="system-admin-panel">
-        <div className="card-header"><div><h2>Background jobs</h2><p>Durable execution history, retries, and cancellation state.</p></div></div>
+        <div className="card-header">
+          <div><h2>Background jobs</h2><p>Durable execution history, retries, and cancellation state.</p></div>
+          {canManage && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.claimDueBackgroundJobs().then((count) => { toast.success(`Claimed ${count} due job(s).`); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Claim failed.'))}>Claim due jobs</Button>}
+        </div>
         {jobs.loading ? <ContentSkeleton label="Loading background jobs" />
           : jobs.error ? <p className="system-admin-error" role="alert">{jobs.error}</p>
             : jobs.data?.length ? <div className="table-responsive"><table className="data-table">

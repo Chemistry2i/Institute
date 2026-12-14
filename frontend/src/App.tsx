@@ -96,6 +96,7 @@ import { StudentWelfarePage, WelfareManagement } from './components/WelfareManag
 import { GraduationManagement } from './components/GraduationManagement'
 import { ProcurementManagement } from './components/ProcurementManagement'
 import { EnterpriseOperations } from './components/EnterpriseOperations'
+import { AlumniSelfServicePage } from './components/AlumniSelfServicePage'
 import { QualityManagement, StudentQualitySurveysPage } from './components/QualityManagement'
 import { LiveExaminations } from './components/LiveExaminations'
 import { LiveFinance } from './components/LiveFinance'
@@ -752,6 +753,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
     <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />
+    <Route path="/alumni/me" element={<AlumniSelfServicePage />} />
     <Route path="/settings/*" element={<SettingsWorkspace />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes></motion.div>

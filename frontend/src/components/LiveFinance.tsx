@@ -753,6 +753,7 @@ function FinanceOverview({invoices,refunds,summary,budgets,paymentsReceivedTrend
       </tbody></table></div>
     </Card>
     <GeneralLedgerAndFxPanel />
+    <FinanceDocumentGeneratorCard />
     <Card className="finance-overview-card">
       <div className="live-form-heading"><strong>Finance workflows</strong><small>Choose a workspace to continue</small></div>
       <div className="finance-destination-grid">{destinations.map(({label,description,href,icon:Icon})=><Link className="finance-destination" to={href} key={href}><span className="finance-destination-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">→</span></Link>)}</div>
@@ -875,5 +876,52 @@ function GeneralLedgerAndFxPanel(){
         <td>{new Date(fx.settledAt).toLocaleString()}</td>
       </tr>)}</tbody>
     </table></div>}
+  </Card>
+}
+
+function FinanceDocumentGeneratorCard(){
+  const [docKind,setDocKind]=useState<'financial-statements/students'|'payment-receipts'|'fee-assessments'|'application-acknowledgements'|'examination-permits'>('financial-statements/students')
+  const [entityId,setEntityId]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [issued,setIssued]=useState<Awaited<ReturnType<typeof admissionsApi.generateFinanceDoc>>|null>(null)
+
+  const generate=async(e:FormEvent<HTMLFormElement>)=>{
+    e.preventDefault()
+    if(!entityId.trim())return
+    setBusy(true)
+    try{
+      const res=await admissionsApi.generateFinanceDoc(docKind,entityId.trim())
+      setIssued(res)
+      toast.success(`Generated ${res.reference}.`)
+    }catch(err){
+      toast.error(err instanceof Error?err.message:'Could not generate finance document.')
+    }finally{setBusy(false)}
+  }
+
+  return <Card className="live-table-card">
+    <div className="live-form-heading">
+      <div><strong>Official Finance &amp; Lifecycle Document Generator</strong><small>Generate verifiable PDF records for financial statements, receipts, fee assessments, acknowledgements, and exam permits</small></div>
+    </div>
+    <form className="live-form-grid" onSubmit={e=>void generate(e)}>
+      <label className="live-field"><span>Document type</span>
+        <select value={docKind} onChange={e=>setDocKind(e.target.value as typeof docKind)}>
+          <option value="financial-statements/students">Student Financial Statement (Student ID)</option>
+          <option value="payment-receipts">Official Payment Receipt (Payment ID)</option>
+          <option value="fee-assessments">Fee Assessment Notice (Assessment ID)</option>
+          <option value="application-acknowledgements">Application Acknowledgement (Application ID)</option>
+          <option value="examination-permits">Examination Permit (Permit ID)</option>
+        </select>
+      </label>
+      <label className="live-field"><span>Record / Student UUID</span>
+        <input value={entityId} onChange={e=>setEntityId(e.target.value)} placeholder="Paste UUID of student, payment, assessment, application, or permit" required/>
+      </label>
+      <div className="live-field" style={{alignSelf:'end'}}>
+        <Button type="submit" loading={busy}><FileText size={14}/> Generate official PDF</Button>
+      </div>
+    </form>
+    {issued&&<div className="role-banner" style={{marginTop:12}}>
+      <div><strong>Issued: {issued.reference}</strong><span>{issued.studentName} ({issued.studentNumber}) · Status: {issued.status}</span></div>
+      <Button type="button" size="sm" variant="outline" onClick={()=>window.open(`/api/v1/documents/${encodeURIComponent(issued.id)}/download`,'_blank')}>Open PDF</Button>
+    </div>}
   </Card>
 }

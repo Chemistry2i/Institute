@@ -134,6 +134,10 @@ export function StudentPermitsClearancePage() {
         <Link className="ui-button ui-button-outline" to="/student/finance">Finance & invoices</Link>
         <Link className="ui-button ui-button-outline" to="/student/registrations">Course registrations</Link>
         <Link className="ui-button ui-button-outline" to="/student/documents">Official documents</Link>
+        <Button type="button" variant="outline" onClick={() => void admissionsApi.downloadMyStudentIdCardPdf().then((blob) => {
+          const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'student-id-card.pdf'; a.click(); URL.revokeObjectURL(url); toast.success('Digital ID Card PDF downloaded.')
+        }).catch((err) => toast.error(err instanceof Error ? err.message : 'ID card PDF unavailable.'))}><Download size={14} /> Print ID Card</Button>
+        <Button type="button" variant="outline" onClick={() => { if (window.confirm('Report your Student ID Card lost and issue a replacement?')) void admissionsApi.reportLostStudentIdCard().then(() => { toast.success('Replacement Student ID issued.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not replace ID card.')) }}>Replace lost ID</Button>
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
     </header>

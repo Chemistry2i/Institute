@@ -267,6 +267,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Procurement & inventory', href: '/procurement', icon: Building2, permission: 'procurement.view' },
   { label: 'Reports', href: '/reports', icon: ChartNoAxesCombined, permission: 'reports.view' },
   { label: 'Enterprise operations', href: '/enterprise', icon: Landmark, permission: 'reports.view' },
+  { label: 'Alumni self-service', href: '/alumni/me', icon: Award, permission: 'student:self:read' },
 ]
 
 export const enterpriseItems = [
@@ -969,6 +970,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/administration/document-templates': { eyebrow: 'Institution administration', title: 'Official document templates', description: 'Design branded, versioned templates and issue traceable student documents.' },
   '/reports': { eyebrow: 'Institutional intelligence', title: 'Reports & analytics', description: 'Build a clear view of institutional performance and operational health.' },
   '/enterprise': { eyebrow: 'Enterprise services', title: 'Enterprise operations', description: 'Access backend-backed accounting, convocation, examination, and regulator workflows.' },
+  '/alumni/me': { eyebrow: 'Alumni portal', title: 'Alumni self-service', description: 'Manage your alumni profile, record donations, and request official transcripts.' },
   '/enterprise/finance': { eyebrow: 'Enterprise services', title: 'Accounting reference data', description: 'Maintain general-ledger account references and dated foreign-exchange rates.' },
   '/enterprise/recruitment': { eyebrow: 'Enterprise services', title: 'Panel recruitment', description: 'Coordinate interview scoring, hiring decisions, and staff conversion.' },
   '/enterprise/convocations': { eyebrow: 'Enterprise services', title: 'Convocation operations', description: 'Manage attendee tickets, gown circulation, and ceremony-day check-in.' },
