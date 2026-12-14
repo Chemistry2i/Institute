@@ -59,4 +59,12 @@ public class AlumniProfile extends InstitutionScopedEntity {
     public String getPhone() { return phone; }
     public boolean isMentorshipOptIn() { return mentorshipOptIn; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void updateSelfServiceDetails(String employer, String jobTitle, String email, String phone, boolean mentorshipOptIn) {
+        this.employer = employer;
+        this.jobTitle = jobTitle;
+        if (email != null && !email.isBlank()) this.email = email;
+        this.phone = phone;
+        this.mentorshipOptIn = mentorshipOptIn;
+    }
 }

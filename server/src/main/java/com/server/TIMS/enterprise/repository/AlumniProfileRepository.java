@@ -8,4 +8,5 @@ import java.util.UUID;
 @org.springframework.stereotype.Repository("enterpriseAlumniProfileRepository")
 public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UUID> {
     List<AlumniProfile> findByInstitutionIdOrderByGraduationYearDesc(UUID institutionId);
+    java.util.Optional<AlumniProfile> findByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
 }

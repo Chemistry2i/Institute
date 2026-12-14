@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface StaffTrainingRequestRepository extends JpaRepository<StaffTrainingRequest, UUID> {
+    Optional<StaffTrainingRequest> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<StaffTrainingRequest> findAllByInstitutionIdAndAccountIdOrderByCreatedAtDesc(UUID institutionId, UUID accountId);
     List<StaffTrainingRequest> findAllByInstitutionIdAndStatusOrderByCreatedAtAsc(UUID institutionId, TrainingRequestStatus status);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
