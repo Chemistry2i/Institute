@@ -1961,6 +1961,91 @@ export const admissionsApi = {
   downloadMyStaffPayslipPdf(runId: string) {
     return requestBlob(`/staff/me/payslips/${encodeURIComponent(runId)}`)
   },
+  // Typed Student Workflows (Check5 V120)
+  resultsRemarks() {
+    return request<Array<{ id: string; studentId: string; courseUnitId: string; reason: string; status: string; decisionNotes?: string | null }>>('/student-workflows/results-remarks')
+  },
+  decideResultsRemark(id: string, payload: { status: string; decisionNotes: string }) {
+    return request<unknown>(`/student-workflows/results-remarks/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  improvementPlans() {
+    return request<Array<{ id: string; studentId: string; targetGpa: number; status: string; summary: string }>>('/student-workflows/improvement-plans')
+  },
+  updateImprovementPlan(id: string, payload: { status: string; notes?: string }) {
+    return request<unknown>(`/student-workflows/improvement-plans/${encodeURIComponent(id)}/update`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  discontinuations() {
+    return request<Array<{ id: string; studentId: string; reason: string; status: string }>>('/student-workflows/discontinuations')
+  },
+  decideDiscontinuation(id: string, payload: { status: string; decisionNotes: string }) {
+    return request<unknown>(`/student-workflows/discontinuations/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  studentReturns() {
+    return request<Array<{ id: string; studentId: string; reason: string; status: string }>>('/student-workflows/student-returns')
+  },
+  decideStudentReturn(id: string, payload: { status: string; decisionNotes: string }) {
+    return request<unknown>(`/student-workflows/student-returns/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  // Typed Examination Ops (Check5)
+  examPaperVersions() {
+    return request<Array<{ id: string; courseUnitId: string; versionNumber: number; title: string; status: string }>>('/examinations/ops/paper-versions')
+  },
+  decideExamPaperVersion(versionId: string, action: 'submit' | 'approve' | 'reject') {
+    return request<unknown>(`/examinations/ops/paper-versions/${encodeURIComponent(versionId)}/${action}`, { method: 'POST', body: JSON.stringify({ notes: action }) })
+  },
+  examModerations() {
+    return request<Array<{ id: string; paperVersionId: string; moderatorName: string; status: string; comments?: string | null }>>('/examinations/ops/moderations')
+  },
+  decideExamModeration(moderationId: string, payload: { status: string; comments: string }) {
+    return request<unknown>(`/examinations/ops/moderations/${encodeURIComponent(moderationId)}/decision`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  invigilationAssignments() {
+    return request<Array<{ id: string; examScheduleId: string; staffId: string; venue: string; status: string }>>('/examinations/ops/invigilation/assignments')
+  },
+  // Typed Governance Check5
+  governanceActionItems() {
+    return request<Array<{ id: string; title: string; owner: string; dueDate: string; status: string }>>('/governance/check5/meeting-action-items')
+  },
+  updateGovernanceActionItemStatus(id: string, status: string) {
+    return request<unknown>(`/governance/check5/meeting-action-items/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) })
+  },
+  governanceRiskMitigations() {
+    return request<Array<{ id: string; riskTitle: string; mitigationPlan: string; status: string }>>('/governance/check5/risk-mitigations')
+  },
+  updateGovernanceRiskStatus(id: string, status: string) {
+    return request<unknown>(`/governance/check5/risk-mitigations/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) })
+  },
+  governanceComplianceReviews() {
+    return request<Array<{ id: string; area: string; status: string; reviewDate: string }>>('/governance/check5/compliance-reviews')
+  },
+  updateGovernanceComplianceStatus(id: string, status: string) {
+    return request<unknown>(`/governance/check5/compliance-reviews/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) })
+  },
+  governanceAuditFindings() {
+    return request<Array<{ id: string; title: string; severity: string; status: string }>>('/governance/check5/audit-findings')
+  },
+  updateGovernanceAuditFindingStatus(id: string, status: string) {
+    return request<unknown>(`/governance/check5/audit-findings/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) })
+  },
+  // Learning Extensions (Quizzes, Forums, Announcements, Integrations)
+  studentQuizzes() {
+    return request<Array<{ id: string; title: string; courseOfferingId: string; timeLimitMinutes: number; maxAttempts: number; status: string }>>('/learning/student/quizzes')
+  },
+  studentAnnouncements() {
+    return request<Array<{ id: string; title: string; body: string; createdAt: string; read: boolean }>>('/learning/student/announcements')
+  },
+  markAnnouncementRead(announcementId: string) {
+    return request<unknown>(`/learning/student/announcements/${encodeURIComponent(announcementId)}/read`, { method: 'POST' })
+  },
+  studentForums() {
+    return request<Array<{ id: string; title: string; courseOfferingId: string; createdAt: string }>>('/learning/student/forums')
+  },
+  studentIntegrations() {
+    return request<Array<{ id: string; name: string; integrationType: string; launchUrl: string | null }>>('/learning/student/integrations')
+  },
+  launchStudentIntegration(integrationId: string) {
+    return request<{ launchUrl: string; sessionToken?: string }>(`/learning/student/integrations/${encodeURIComponent(integrationId)}/launch`, { method: 'POST' })
+  },
   importFinanceReconciliation(
     payload:{idempotencyKey:string;currency:string;transactions:Array<{externalReference:string;studentId:string;invoiceNumber?:string;amount:number;paymentMethod:string}>},
     onProgress?: (percentage: number) => void,
@@ -4448,12 +4533,13 @@ export const admissionsApi = {
   checkInExamPermit(payload: { code: string; notes?: string }) {
     return request<ApiExamCheckInResponse>('/lifecycle/exam-permits/check-in', { method: 'POST', body: JSON.stringify(payload) })
   },
-  solveTimetable(payload: { academicPeriodId: string; date: string; startsAt: string; endsAt: string }) {
+  solveTimetable(payload: { academicPeriodId: string; date: string; startsAt: string; endsAt: string; sessionType?: string }) {
     const params = new URLSearchParams({
       academicPeriodId: payload.academicPeriodId,
       date: payload.date,
       startsAt: payload.startsAt,
       endsAt: payload.endsAt,
+      ...(payload.sessionType ? { sessionType: payload.sessionType } : {}),
     })
     return request<{ createdSessions: number; conflictOfferingIds: string[] }>(
       `/teaching/timetable/solve?${params}`, { method: 'POST' })

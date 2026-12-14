@@ -510,9 +510,14 @@ function Shell() {
       <div className="content-wrap">
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
         {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={location.pathname} className={`page-intro${location.pathname === '/' ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
-            <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className={`live-chip${location.pathname === '/' ? '' : ' live-chip-neutral'}`}>{location.pathname === '/' && <i aria-hidden="true" />}<span>{location.pathname === '/' ? 'Live dashboard data' : 'Institution workspace'}</span></span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
-          </motion.div>
+          {(() => {
+            const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
+            return (
+              <motion.div key={location.pathname} className={`page-intro${isPortalDashboard ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
+                <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><span className={`live-chip${isPortalDashboard ? '' : ' live-chip-neutral'}`}>{isPortalDashboard && <i aria-hidden="true" />}<span>{isPortalDashboard ? 'Live dashboard data' : 'Institution workspace'}</span></span>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
+              </motion.div>
+            )
+          })()}
         </AnimatePresence>}
         {!isPublicApplicantRoute && <RouteTransitionLoader />}
         <RoutesOutlet currentUser={currentUser} profileError={profileError} />

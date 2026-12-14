@@ -113,6 +113,7 @@ function StudentAssignments({ assignments, onSubmit }: {
         </Button>
       </Card>
     }) : <Card><EmptyNotice>No published assignments are available for your registered courses.</EmptyNotice></Card>}
+    <LearningExtensionsPanel />
   </div>
 }
 
@@ -149,4 +150,44 @@ function SubmissionModal({ assignment, onClose, onSaved }: {
       <label className="modal-form-wide">Optional work link<input name="responseUrl" type="url" pattern="https://.+" title="Enter a secure HTTPS link." maxLength={1000} defaultValue={assignment.responseUrl ?? ''} placeholder="https://…" /></label>
     </form>
   </ModalShell>
+}
+
+function LearningExtensionsPanel() {
+  const [quizzes, setQuizzes] = useState<Awaited<ReturnType<typeof admissionsApi.studentQuizzes>>>([])
+  const [announcements, setAnnouncements] = useState<Awaited<ReturnType<typeof admissionsApi.studentAnnouncements>>>([])
+  const [forums, setForums] = useState<Awaited<ReturnType<typeof admissionsApi.studentForums>>>([])
+  const [integrations, setIntegrations] = useState<Awaited<ReturnType<typeof admissionsApi.studentIntegrations>>>([])
+
+  const load = () => {
+    void Promise.all([
+      admissionsApi.studentQuizzes().catch(() => []),
+      admissionsApi.studentAnnouncements().catch(() => []),
+      admissionsApi.studentForums().catch(() => []),
+      admissionsApi.studentIntegrations().catch(() => []),
+    ]).then(([q, a, f, i]) => {
+      setQuizzes(q); setAnnouncements(a); setForums(f); setIntegrations(i)
+    })
+  }
+  useEffect(() => { load() }, [])
+
+  return <>
+    {announcements.length > 0 && <Card className="module-table-card" style={{ gridColumn: '1 / -1' }}>
+      <div className="table-card-head"><div><h3>Course announcements ({announcements.length})</h3></div></div>
+      <div className="table-responsive"><table className="data-table"><thead><tr><th>Title</th><th>Message</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        {announcements.map((a) => <tr key={a.id}>
+          <td><strong>{a.title}</strong></td><td>{a.body}</td>
+          <td><Badge tone={a.read ? 'neutral' : 'info'}>{a.read ? 'Read' : 'Unread'}</Badge></td>
+          <td>{!a.read && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.markAnnouncementRead(a.id).then(() => { toast.success('Marked as read.'); load() })}>Mark read</Button>}</td>
+        </tr>)}
+      </tbody></table></div>
+    </Card>}
+    {(quizzes.length > 0 || forums.length > 0 || integrations.length > 0) && <Card className="module-table-card" style={{ gridColumn: '1 / -1' }}>
+      <div className="table-card-head"><div><h3>Quizzes ({quizzes.length}) · Forums ({forums.length}) · SCORM / LTI tools ({integrations.length})</h3></div></div>
+      <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Title</th><th>Details</th><th>Action</th></tr></thead><tbody>
+        {quizzes.map((q) => <tr key={`qz-${q.id}`}><td><Badge tone="info">QUIZ</Badge></td><td><strong>{q.title}</strong></td><td>{q.timeLimitMinutes} mins · Max {q.maxAttempts} attempts</td><td><Badge tone="success">{q.status}</Badge></td></tr>)}
+        {forums.map((f) => <tr key={`fm-${f.id}`}><td><Badge tone="purple">FORUM</Badge></td><td><strong>{f.title}</strong></td><td>Opened {new Date(f.createdAt).toLocaleDateString()}</td><td>Active</td></tr>)}
+        {integrations.map((i) => <tr key={`lti-${i.id}`}><td><Badge tone="teal">{i.integrationType}</Badge></td><td><strong>{i.name}</strong></td><td>External learning tool</td><td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.launchStudentIntegration(i.id).then((res) => { if (res.launchUrl) window.open(res.launchUrl, '_blank'); toast.success('Learning tool launched.') })}>Launch</Button></td></tr>)}
+      </tbody></table></div>
+    </Card>}
+  </>
 }

@@ -1466,6 +1466,9 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td><div className="student-row-actions">
               <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Payroll run', subtitle: r.periodLabel, rows: [['Period', r.periodLabel], ['Pay date', r.payDate], ['Net total', `${r.totalNet.toLocaleString()} ${r.currency}`], ['Status', r.status]] })}><Eye size={13} /> View</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRunId(r.id)}>Items</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.downloadMyStaffPayslipPdf(r.id).then((blob) => {
+                const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `payslip-${r.periodLabel.replace(/\s+/g, '-')}.pdf`; a.click(); URL.revokeObjectURL(url); toast.success('Payslip PDF downloaded.')
+              }).catch((err) => toast.error(err instanceof Error ? err.message : 'No payslip found for your account in this run.'))}><Download size={13} /> My Payslip</Button>
               {canManage && r.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() })}>Approve</Button>}
               {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
                 const paymentReference = window.prompt('Enter the payment or bank transfer reference')

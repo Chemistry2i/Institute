@@ -1202,6 +1202,62 @@ export function AcademicGovernance() {
           </tr>) : <TableEmptyRow colSpan={5} message="No project defences scheduled." />}</tbody>
         </table></div>
       </Card>
+      <GovernanceCheck5TypedPanel />
     </>}
   </>
+}
+
+function GovernanceCheck5TypedPanel() {
+  const [actions, setActions] = useState<Awaited<ReturnType<typeof admissionsApi.governanceActionItems>>>([])
+  const [risks, setRisks] = useState<Awaited<ReturnType<typeof admissionsApi.governanceRiskMitigations>>>([])
+  const [reviews, setReviews] = useState<Awaited<ReturnType<typeof admissionsApi.governanceComplianceReviews>>>([])
+  const [findings, setFindings] = useState<Awaited<ReturnType<typeof admissionsApi.governanceAuditFindings>>>([])
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.governanceActionItems().catch(() => []),
+      admissionsApi.governanceRiskMitigations().catch(() => []),
+      admissionsApi.governanceComplianceReviews().catch(() => []),
+      admissionsApi.governanceAuditFindings().catch(() => []),
+    ]).then(([a, r, c, f]) => {
+      if (!active) return
+      setActions(a); setRisks(r); setReviews(c); setFindings(f)
+    })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  return (
+    <Card className="live-table-card">
+      <div className="table-card-head">
+        <div><h3>Governance action items ({actions.length}) · risks ({risks.length}) · compliance ({reviews.length}) · audit findings ({findings.length})</h3></div>
+        <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={13} /> Refresh</Button>
+      </div>
+      <div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Type</th><th>Title / Area</th><th>Owner / Detail</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          {actions.map((a) => <tr key={`act-${a.id}`}>
+            <td><Badge tone="info">ACTION ITEM</Badge></td><td><strong>{a.title}</strong></td><td>{a.owner} · Due {a.dueDate}</td><td><Badge tone="warning">{a.status}</Badge></td>
+            <td>{a.status !== 'COMPLETED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceActionItemStatus(a.id, 'COMPLETED').then(() => { toast.success('Action item completed.'); refresh() })}>Complete</Button>}</td>
+          </tr>)}
+          {risks.map((r) => <tr key={`rsk-${r.id}`}>
+            <td><Badge tone="warning">RISK</Badge></td><td><strong>{r.riskTitle}</strong></td><td>{r.mitigationPlan}</td><td><Badge tone="info">{r.status}</Badge></td>
+            <td>{r.status !== 'MITIGATED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceRiskStatus(r.id, 'MITIGATED').then(() => { toast.success('Risk marked mitigated.'); refresh() })}>Mark mitigated</Button>}</td>
+          </tr>)}
+          {reviews.map((c) => <tr key={`cmp-${c.id}`}>
+            <td><Badge tone="purple">COMPLIANCE</Badge></td><td><strong>{c.area}</strong></td><td>Reviewed {c.reviewDate}</td><td><Badge tone="info">{c.status}</Badge></td>
+            <td>{c.status !== 'COMPLIANT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceComplianceStatus(c.id, 'COMPLIANT').then(() => { toast.success('Marked compliant.'); refresh() })}>Mark compliant</Button>}</td>
+          </tr>)}
+          {findings.map((f) => <tr key={`fnd-${f.id}`}>
+            <td><Badge tone="danger">AUDIT FINDING</Badge></td><td><strong>{f.title}</strong></td><td>Severity: {f.severity}</td><td><Badge tone="warning">{f.status}</Badge></td>
+            <td>{f.status !== 'CLOSED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateGovernanceAuditFindingStatus(f.id, 'CLOSED').then(() => { toast.success('Audit finding closed.'); refresh() })}>Close finding</Button>}</td>
+          </tr>)}
+          {actions.length === 0 && risks.length === 0 && reviews.length === 0 && findings.length === 0 && <TableEmptyRow colSpan={5} message="No governance action items, risks, compliance reviews, or audit findings recorded." />}
+        </tbody>
+      </table></div>
+    </Card>
+  )
 }

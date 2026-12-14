@@ -16,6 +16,7 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [rooms, setRooms] = useState<ApiRoom[]>([])
+  const [periods, setPeriods] = useState<Awaited<ReturnType<typeof admissionsApi.academicPeriods>>>([])
   const [offerings, setOfferings] = useState<ApiOffering[]>([])
   const [courses, setCourses] = useState<Awaited<ReturnType<typeof admissionsApi.academicCourses>>>([])
   const [programmes, setProgrammes] = useState<Awaited<ReturnType<typeof admissionsApi.academicProgrammes>>>([])
@@ -26,7 +27,8 @@ export function LiveTimetabling({ path }: { path: string }) {
   const [roomUtils, setRoomUtils] = useState<Array<{ roomId: string; roomCode: string; capacity: number; scheduledSessions: number; scheduledSeats: number; registeredStudentSeats: number; seatUtilizationPercent: number }>>([])
   const [workloads, setWorkloads] = useState<Array<{ lecturerId: string; scheduledContactHours: number; contractualHours: number | null; allocationStatus: string }>>([])
   const [activePeriodId, setActivePeriodId] = useState('')
-  const [dialog, setDialog] = useState<'room' | 'bulk-rooms' | 'session' | 'lecturer' | null>(null)
+  const [dialog, setDialog] = useState<'room' | 'bulk-rooms' | 'session' | 'build-timetable' | 'add-period' | 'lecturer' | null>(null)
+  const [scheduleViewMode, setScheduleViewMode] = useState<'table' | 'grid'>('grid')
   const [bulkWingPrefix, setBulkWingPrefix] = useState('')
   const [bulkSeparator, setBulkSeparator] = useState('')
   const [bulkStart, setBulkStart] = useState(1)
@@ -78,9 +80,10 @@ export function LiveTimetabling({ path }: { path: string }) {
         ])
         if (!active) return
         setRooms(roomRows)
+        setPeriods(periodRows)
         setCourses(courseRows)
         setProgrammes(programmeRows)
-        const selected = periodRows.find((row) => row.active)?.id ?? periodRows[0]?.id ?? ''
+        const selected = activePeriodId || (periodRows.find((row) => row.active)?.id ?? periodRows[0]?.id ?? '')
         setActivePeriodId(selected)
         if (selected && needsOfferings) {
           const [offeringRows, utilRows, workloadRows] = await Promise.all([
@@ -110,7 +113,7 @@ export function LiveTimetabling({ path }: { path: string }) {
       }
     })()
     return () => { active = false }
-  }, [date, isConflicts, isLecturerAllocation, isSchedules, path, refreshKey])
+  }, [activePeriodId, date, isConflicts, isLecturerAllocation, isSchedules, isVenues, path, refreshKey])
 
   const offeringOptions = offerings.map((row) => {
     const course = courses.find((item) => item.id === row.courseUnitId)
@@ -288,7 +291,64 @@ export function LiveTimetabling({ path }: { path: string }) {
         </tbody></table></div>
       </Card>}
       {(isSchedules || isConflicts) && <>
-        <Button onClick={() => setDialog('session')}><CalendarDays size={14} /> {isConflicts ? 'Schedule session' : 'Add session'}</Button>
+        <div className="student-row-actions" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <Button onClick={() => setDialog('build-timetable')}><CalendarDays size={14} /> Build timetable</Button>
+          <Button variant="outline" onClick={() => setDialog('session')}><CalendarDays size={14} /> {isConflicts ? 'Schedule session' : 'Add session'}</Button>
+          <Button variant="outline" onClick={() => setDialog('add-period')}><CalendarDays size={14} /> Add period</Button>
+          {periods.length > 0 && (
+            <select aria-label="Academic period" value={activePeriodId} onChange={(e) => setActivePeriodId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
+              {periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester}{p.active ? ' (Active)' : ''}</option>)}
+            </select>
+          )}
+        </div>
+        {dialog === 'build-timetable' && <ModalShell title="Build clash-free timetable" description="Auto-schedule unscheduled offerings into available rooms and time slots for the selected period." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="build-timetable-form">Build timetable</Button></>}>
+          <form id="build-timetable-form" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.solveTimetable({
+              academicPeriodId: String(form.get('academicPeriodId')),
+              date: String(form.get('date')),
+              startsAt: String(form.get('startsAt')),
+              endsAt: String(form.get('endsAt')),
+              sessionType: String(form.get('sessionType') || 'LECTURE'),
+            }).then((res) => {
+              toast.success(`Built ${res.createdSessions} session(s)${res.conflictOfferingIds.length ? ` (${res.conflictOfferingIds.length} skipped due to conflicts)` : ''}.`)
+              setDate(String(form.get('date')))
+              setDialog(null)
+              setRefreshKey((v) => v + 1)
+            }).catch((err) => toast.error(err instanceof Error ? err.message : 'Timetable build failed'))
+          }}><div className="live-form-grid">
+            <label className="live-field"><span>Academic period</span><select name="academicPeriodId" required defaultValue={activePeriodId}>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester}</option>)}</select></label>
+            <label className="live-field"><span>Session date</span><input name="date" type="date" defaultValue={date} required /></label>
+            <label className="live-field"><span>Starts at</span><input name="startsAt" type="time" defaultValue="08:00" required /></label>
+            <label className="live-field"><span>Ends at</span><input name="endsAt" type="time" defaultValue="10:00" required /></label>
+            <label className="live-field"><span>Session type</span><select name="sessionType" defaultValue="LECTURE"><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="SEMINAR">Seminar</option></select></label>
+          </div></form>
+        </ModalShell>}
+        {dialog === 'add-period' && <ModalShell title="Add academic period" description="Create a new semester or term period for timetabling and registration." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="add-timetable-period-form">Create period</Button></>}>
+          <form id="add-timetable-period-form" onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            void admissionsApi.createAcademicPeriod({
+              academicYear: String(form.get('academicYear')).trim(),
+              semester: String(form.get('semester')) as 'SEMESTER_1' | 'SEMESTER_2' | 'RECESS',
+              startsOn: String(form.get('startsOn')),
+              endsOn: String(form.get('endsOn')),
+              active: form.get('active') === 'on',
+            }).then((created) => {
+              toast.success('Academic period created.')
+              setActivePeriodId(created.id)
+              setDialog(null)
+              setRefreshKey((v) => v + 1)
+            }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create period'))
+          }}><div className="live-form-grid">
+            <label className="live-field"><span>Academic year</span><input name="academicYear" required placeholder="e.g. 2026/2027" defaultValue="2026/2027" /></label>
+            <label className="live-field"><span>Semester</span><select name="semester" defaultValue="SEMESTER_1"><option value="SEMESTER_1">Semester 1</option><option value="SEMESTER_2">Semester 2</option><option value="RECESS">Recess</option></select></label>
+            <label className="live-field"><span>Starts on</span><input name="startsOn" type="date" required /></label>
+            <label className="live-field"><span>Ends on</span><input name="endsOn" type="date" required /></label>
+            <label className="live-checkbox"><input type="checkbox" name="active" defaultChecked /> Set as active period</label>
+          </div></form>
+        </ModalShell>}
         {dialog === 'session' && <ModalShell title={isConflicts ? 'Schedule around conflicts' : 'Schedule teaching session'} description="Choose an offering, venue, date, and time. TIMS checks for room and lecturer conflicts when you submit." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-session-form">Schedule session</Button></>}>
           <form id="create-session-form" onSubmit={createSession}><div className="live-form-grid">
             <EntitySearchSelect label="Offering" name="offeringId" options={offeringOptions} required />
@@ -303,7 +363,14 @@ export function LiveTimetabling({ path }: { path: string }) {
       </>
       }
       {(isSchedules || isConflicts) && <Card className="live-table-card">
-        <div className="live-form-heading"><strong>{isConflicts ? `Sessions to review (${conflictSessionIds.size} overlapping)` : 'Sessions for'}</strong><small>{sortedSessions.length} matching · {sessions.length} total</small><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(0) }} aria-label="Session date" /></div>
+        <div className="live-form-heading">
+          <div><strong>{isConflicts ? `Sessions to review (${conflictSessionIds.size} overlapping)` : 'Teaching timetable'}</strong><small>{sortedSessions.length} matching · {sessions.length} total</small></div>
+          <div className="student-row-actions">
+            <Button type="button" size="sm" variant={scheduleViewMode === 'grid' ? 'primary' : 'outline'} onClick={() => setScheduleViewMode('grid')}>Grid view</Button>
+            <Button type="button" size="sm" variant={scheduleViewMode === 'table' ? 'primary' : 'outline'} onClick={() => setScheduleViewMode('table')}>Table view</Button>
+            <input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(0) }} aria-label="Session date" />
+          </div>
+        </div>
         {isConflicts && <p>The server checks room and lecturer conflicts on submission. Detected time overlaps on {date}: {conflictSessionIds.size} session(s).</p>}
         <div className="live-form-grid academic-list-filters">
           <label className="live-field"><span>Search sessions</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Offering, room, or type" /></label>
@@ -312,8 +379,43 @@ export function LiveTimetabling({ path }: { path: string }) {
           <label className="live-field"><span>Status</span><select value={sessionStatusFilter} onChange={(event) => { setSessionStatusFilter(event.target.value as typeof sessionStatusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label>
           {isConflicts && <label className="live-checkbox"><input type="checkbox" checked={conflictsOnly} onChange={(event) => { setConflictsOnly(event.target.checked); setPage(0) }} /> Overlapping only ({conflictSessionIds.size})</label>}
         </div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Room</th><SortableTableHeader label="Time" sortKey="startsAt" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="sessionType" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead><tbody>{sessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions scheduled for this date." /> : visibleSessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setSessionRoomFilter(''); setSessionTypeFilter('ALL'); setSessionStatusFilter('ALL'); setConflictsOnly(false); setPage(0) }} /> : visibleSessions.map((row) => <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.offeringId)?.label ?? 'Offering'}</td><td>{rooms.find((room) => room.id === row.roomId)?.name ?? 'Room'}</td><td>{row.startsAt}–{row.endsAt}</td><td>{row.sessionType}</td><td><Badge tone={conflictSessionIds.has(row.id) ? 'warning' : row.status === 'SCHEDULED' ? 'success' : 'neutral'}>{conflictSessionIds.has(row.id) ? `${row.status} · Overlap` : row.status}</Badge></td></tr>)}</tbody></table></div>
-        {sortedSessions.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedSessions.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching session pages" />}
+        {scheduleViewMode === 'grid' ? (() => {
+          const slots = [...new Set(sortedSessions.map((s) => `${s.startsAt}–${s.endsAt}`))].sort()
+          const activeRooms = rooms.filter((r) => sortedSessions.some((s) => s.roomId === r.id))
+          if (slots.length === 0 || activeRooms.length === 0) {
+            return <div className="table-responsive"><table className="data-table live-data-table"><tbody><TableEmptyRow colSpan={4} message="No sessions scheduled for this date. Click Build timetable or Add session to populate the grid." /></tbody></table></div>
+          }
+          return (
+            <div className="table-responsive">
+              <table className="data-table live-data-table">
+                <thead><tr><th>Time slot</th>{activeRooms.map((r) => <th key={r.id}>{r.code} · {r.name}</th>)}</tr></thead>
+                <tbody>
+                  {slots.map((slot) => (
+                    <tr key={slot}>
+                      <td><strong>{slot}</strong></td>
+                      {activeRooms.map((r) => {
+                        const cellSessions = sortedSessions.filter((s) => `${s.startsAt}–${s.endsAt}` === slot && s.roomId === r.id)
+                        return (
+                          <td key={r.id}>
+                            {cellSessions.length ? cellSessions.map((s) => (
+                              <div key={s.id} style={{ padding: '6px 8px', borderRadius: 8, marginBottom: 4, background: conflictSessionIds.has(s.id) ? 'color-mix(in srgb, var(--warning) 14%, var(--surface))' : 'color-mix(in srgb, var(--primary) 8%, var(--surface))', border: '1px solid var(--border)' }}>
+                                <strong style={{ display: 'block', fontSize: 11 }}>{offeringOptions.find((o) => o.value === s.offeringId)?.label ?? 'Offering'}</strong>
+                                <small>{s.sessionType} · {s.status}{conflictSessionIds.has(s.id) ? ' · Overlap' : ''}</small>
+                              </div>
+                            )) : <span style={{ color: 'var(--muted)' }}>—</span>}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        })() : (
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Room</th><SortableTableHeader label="Time" sortKey="startsAt" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="sessionType" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead><tbody>{sessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions scheduled for this date." /> : visibleSessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setSessionRoomFilter(''); setSessionTypeFilter('ALL'); setSessionStatusFilter('ALL'); setConflictsOnly(false); setPage(0) }} /> : visibleSessions.map((row) => <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.offeringId)?.label ?? 'Offering'}</td><td>{rooms.find((room) => room.id === row.roomId)?.name ?? 'Room'}</td><td>{row.startsAt}–{row.endsAt}</td><td>{row.sessionType}</td><td><Badge tone={conflictSessionIds.has(row.id) ? 'warning' : row.status === 'SCHEDULED' ? 'success' : 'neutral'}>{conflictSessionIds.has(row.id) ? `${row.status} · Overlap` : row.status}</Badge></td></tr>)}</tbody></table></div>
+        )}
+        {scheduleViewMode === 'table' && sortedSessions.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedSessions.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching session pages" />}
       </Card>}
       {isLecturerAllocation && <>
         <Button onClick={() => setDialog('lecturer')}><UserRound size={14} /> Assign lecturer</Button>

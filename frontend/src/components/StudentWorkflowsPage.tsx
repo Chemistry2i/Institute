@@ -461,6 +461,7 @@ export function StudentWorkflowsAdminPage() {
           </tbody>
         </table></div>
       </Card>
+      <Check5StudentWorkflowDecisionPanel />
     </>}
     {detailRecord && (
       <ModalShell
@@ -480,6 +481,77 @@ export function StudentWorkflowsAdminPage() {
       </ModalShell>
     )}
   </>
+}
+
+function Check5StudentWorkflowDecisionPanel() {
+  const [remarks, setRemarks] = useState<Awaited<ReturnType<typeof admissionsApi.resultsRemarks>>>([])
+  const [plans, setPlans] = useState<Awaited<ReturnType<typeof admissionsApi.improvementPlans>>>([])
+  const [discontinuations, setDiscontinuations] = useState<Awaited<ReturnType<typeof admissionsApi.discontinuations>>>([])
+  const [returns, setReturns] = useState<Awaited<ReturnType<typeof admissionsApi.studentReturns>>>([])
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.resultsRemarks().catch(() => []),
+      admissionsApi.improvementPlans().catch(() => []),
+      admissionsApi.discontinuations().catch(() => []),
+      admissionsApi.studentReturns().catch(() => []),
+    ]).then(([r, p, d, ret]) => {
+      if (!active) return
+      setRemarks(r); setPlans(p); setDiscontinuations(d); setReturns(ret)
+    })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  return (
+    <Card className="live-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head">
+        <div>
+          <h3>Typed workflow decisions: remarks ({remarks.length}) · improvement plans ({plans.length}) · discontinuations ({discontinuations.length}) · returns ({returns.length})</h3>
+          <p>Approve, reject, or update typed student workflow records.</p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={13} /> Refresh</Button>
+      </div>
+      <div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Type</th><th>Student ID</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead>
+        <tbody>
+          {remarks.map((r) => <tr key={`rm-${r.id}`}>
+            <td><Badge tone="info">REMARK</Badge></td><td className="reference-code">{r.studentId.slice(0, 8)}</td>
+            <td>{r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
+            <td>{r.status === 'SUBMITTED' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideResultsRemark(r.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Remark approved.'); refresh() })}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideResultsRemark(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Remark rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>)}
+          {plans.map((p) => <tr key={`ip-${p.id}`}>
+            <td><Badge tone="purple">IMPROVEMENT PLAN</Badge></td><td className="reference-code">{p.studentId.slice(0, 8)}</td>
+            <td>Target GPA {p.targetGpa} · {p.summary}</td><td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
+            <td>{p.status !== 'COMPLETED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateImprovementPlan(p.id, { status: 'COMPLETED', notes: 'Completed' }).then(() => { toast.success('Plan completed.'); refresh() })}>Mark completed</Button>}</td>
+          </tr>)}
+          {discontinuations.map((d) => <tr key={`dc-${d.id}`}>
+            <td><Badge tone="danger">DISCONTINUATION</Badge></td><td className="reference-code">{d.studentId.slice(0, 8)}</td>
+            <td>{d.reason}</td><td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
+            <td>{d.status === 'SUBMITTED' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideDiscontinuation(d.id, { status: 'APPROVED', decisionNotes: 'Confirmed' }).then(() => { toast.success('Discontinuation approved.'); refresh() })}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideDiscontinuation(d.id, { status: 'REJECTED', decisionNotes: 'Waived' }).then(() => { toast.success('Discontinuation rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>)}
+          {returns.map((rt) => <tr key={`sr-${rt.id}`}>
+            <td><Badge tone="success">RETURN</Badge></td><td className="reference-code">{rt.studentId.slice(0, 8)}</td>
+            <td>{rt.reason}</td><td><Badge tone={statusTone(rt.status)}>{rt.status}</Badge></td>
+            <td>{rt.status === 'SUBMITTED' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideStudentReturn(rt.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Return approved.'); refresh() })}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStudentReturn(rt.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Return rejected.'); refresh() })}>Reject</Button>
+            </div>}</td>
+          </tr>)}
+          {remarks.length === 0 && plans.length === 0 && discontinuations.length === 0 && returns.length === 0 && <TableEmptyRow colSpan={5} message="No typed remark, improvement plan, discontinuation, or return records yet." />}
+        </tbody>
+      </table></div>
+    </Card>
+  )
 }
 
 export function StudentSelfWorkflowsPage() {
