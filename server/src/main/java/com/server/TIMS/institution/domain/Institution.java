@@ -59,6 +59,9 @@ public class Institution extends BaseEntity {
     @Column(name = "theme_mode", nullable = false, length = 5)
     private String themeMode = "light";
 
+    @Column(name = "logo_data_url", columnDefinition = "MEDIUMTEXT")
+    private String logoDataUrl;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -90,6 +93,7 @@ public class Institution extends BaseEntity {
     public String getThemeDangerColor() { return themeDangerColor; }
     public String getThemeInfoColor() { return themeInfoColor; }
     public String getThemeMode() { return themeMode; }
+    public String getLogoDataUrl() { return logoDataUrl; }
 
     public void update(String name, String timezone, String currency, String shortName,
                        String location, String email, String phone, String address, String locale) {
@@ -113,5 +117,9 @@ public class Institution extends BaseEntity {
         this.themeDangerColor = dangerColor;
         this.themeInfoColor = infoColor;
         this.themeMode = mode;
+    }
+
+    public void updateLogoDataUrl(String logoDataUrl) {
+        this.logoDataUrl = logoDataUrl;
     }
 }

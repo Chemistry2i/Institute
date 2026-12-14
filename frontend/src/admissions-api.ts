@@ -75,7 +75,7 @@ export type ApiCampus = { id: string; code: string; name: string; location: stri
 export type ApiInstitution = {
   id:string; name:string; code:string; timezone:string; currency:string; active:boolean
   shortName:string|null; location:string|null; email:string|null; phone:string|null
-  address:string|null; locale:string|null
+  address:string|null; locale:string|null; logoDataUrl?:string|null
 }
 export type ApiInstitutionAppearance = {
   primaryColor:string
@@ -1528,6 +1528,17 @@ export const admissionsApi = {
       method:'PUT',
       body:JSON.stringify(payload),
     })
+  },
+  uploadInstitutionLogo(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<{ logoDataUrl: string }>('/institutions/current/logo', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+  removeInstitutionLogo() {
+    return request<void>('/institutions/current/logo', { method: 'DELETE' })
   },
   createCampus(payload: { code: string; name: string; location?: string; active: boolean }) {
     return request<ApiCampus>('/institutions/campuses', { method: 'POST', body: JSON.stringify(payload) })

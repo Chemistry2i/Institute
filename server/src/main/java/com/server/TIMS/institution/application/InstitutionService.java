@@ -9,8 +9,15 @@ import com.server.TIMS.institution.repository.InstitutionRepository;
 import com.server.TIMS.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.ZoneId;
+import java.util.Base64;
 import java.util.UUID;
 import java.util.List;
 
@@ -84,6 +91,60 @@ public class InstitutionService {
         return toAppearanceResponse(institution);
     }
 
+    @Transactional
+    public InstitutionDtos.LogoResponse uploadCurrentLogo(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Please choose a PNG or JPEG logo image");
+        }
+        if (file.getSize() > 2L * 1024L * 1024L) {
+            throw new IllegalArgumentException("Logo image must be 2 MB or smaller");
+        }
+        String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+        boolean isJpeg = contentType.equals("image/jpeg") || contentType.equals("image/jpg");
+        boolean isPng = contentType.equals("image/png");
+        if (!isPng && !isJpeg) {
+            throw new IllegalArgumentException("Only PNG and JPEG logo images are supported");
+        }
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("Could not read uploaded logo image");
+        }
+        BufferedImage decoded;
+        try {
+            decoded = ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (IOException ex) {
+            decoded = null;
+        }
+        if (decoded == null || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
+            throw new IllegalArgumentException("Uploaded file is not a valid PNG or JPEG image");
+        }
+        String format = isJpeg ? "jpeg" : "png";
+        ByteArrayOutputStream sanitized = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(decoded, format, sanitized);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not process logo image");
+        }
+        String dataUrl = "data:image/" + format + ";base64," + Base64.getEncoder().encodeToString(sanitized.toByteArray());
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Institution institution = institutions.findById(institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
+        institution.updateLogoDataUrl(dataUrl);
+        auditService.record(null, "UPDATE", "INSTITUTION_LOGO", institutionId.toString(), "Institution logo uploaded");
+        return new InstitutionDtos.LogoResponse(dataUrl);
+    }
+
+    @Transactional
+    public void removeCurrentLogo() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Institution institution = institutions.findById(institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
+        institution.updateLogoDataUrl(null);
+        auditService.record(null, "DELETE", "INSTITUTION_LOGO", institutionId.toString(), "Institution logo removed");
+    }
+
     private void requireCurrentInstitution(UUID id) {
         if (!TenantContext.requireInstitutionId().equals(id)) {
             throw new IllegalArgumentException("Institution not found");
@@ -94,7 +155,8 @@ public class InstitutionService {
         return new InstitutionDtos.Response(institution.getId(), institution.getName(), institution.getCode(),
             institution.getTimezone(), institution.getCurrency(), institution.isActive(),
             institution.getShortName(), institution.getLocation(), institution.getEmail(),
-            institution.getPhone(), institution.getAddress(), institution.getLocale());
+            institution.getPhone(), institution.getAddress(), institution.getLocale(),
+            institution.getLogoDataUrl());
     }
 
     private InstitutionDtos.AppearanceResponse toAppearanceResponse(Institution institution) {

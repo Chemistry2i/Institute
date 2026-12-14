@@ -24,7 +24,14 @@ public final class InstitutionDtos {
                                 @NotBlank String timezone,
                                 @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency) {}
     public record Response(UUID id, String name, String code, String timezone, String currency, boolean active,
-                           String shortName, String location, String email, String phone, String address, String locale) {}
+                           String shortName, String location, String email, String phone, String address, String locale,
+                           String logoDataUrl) {
+        public Response(UUID id, String name, String code, String timezone, String currency, boolean active,
+                        String shortName, String location, String email, String phone, String address, String locale) {
+            this(id, name, code, timezone, currency, active, shortName, location, email, phone, address, locale, null);
+        }
+    }
+    public record LogoResponse(String logoDataUrl) {}
     public record AppearanceRequest(
             @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String primaryColor,
             @NotBlank @Pattern(regexp = "#[0-9A-Fa-f]{6}") String secondaryColor,
