@@ -61,8 +61,10 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -1271,7 +1273,7 @@ public class AdmissionsService {
         try {
             UUID unitId = application.getOfferedChoice() != null
                 ? application.getOfferedChoice().getProgramme().getDepartmentId()
-                : application.getProgrammeChoices().stream()
+                : application.getChoices().stream()
                     .sorted(Comparator.comparingInt(AdmissionProgrammeChoice::getPriority))
                     .map(c -> c.getProgramme().getDepartmentId())
                     .filter(Objects::nonNull)

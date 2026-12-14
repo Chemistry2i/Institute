@@ -1324,7 +1324,7 @@ public class LifecycleService {
             String regRef = "REG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
             StudentSemesterRegistration entryReg = new StudentSemesterRegistration(
                 student.getId(), ev.getAcademicPeriodId(), student.getProgrammeId(),
-                1, true, "FINANCIALLY_CLEARED", "REGISTERED", regRef);
+                1, true, "FINANCIALLY_CLEARED", regRef, actor);
             entryReg.assignInstitutionId(institutionId);
             semesterRegistrations.save(entryReg);
         }

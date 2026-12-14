@@ -129,6 +129,47 @@ public class StudentWorkflowService {
         this.registrationService = registrationService;
     }
 
+    private ResultsRemarkRequestRepository resultsRemarks;
+    private AcademicImprovementPlanRepository improvementPlans;
+    private DiscontinuationRecordRepository discontinuations;
+    private SupplementaryExaminationRepository supplementaryExams;
+    private DisciplinaryEvidenceRepository disciplinaryEvidence;
+    private DisciplinaryHearingRepository disciplinaryHearings;
+    private DisciplinaryDecisionRepository disciplinaryDecisions;
+    private ComplaintAssignmentRepository complaintAssignments;
+    private ComplaintResolutionRepository complaintResolutions;
+    private StudentReturnRequestRepository studentReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCheck5StudentWorkflowRepos(
+            ResultsRemarkRequestRepository resultsRemarks,
+            AcademicImprovementPlanRepository improvementPlans,
+            DiscontinuationRecordRepository discontinuations,
+            SupplementaryExaminationRepository supplementaryExams,
+            DisciplinaryEvidenceRepository disciplinaryEvidence,
+            DisciplinaryHearingRepository disciplinaryHearings,
+            DisciplinaryDecisionRepository disciplinaryDecisions,
+            ComplaintAssignmentRepository complaintAssignments,
+            ComplaintResolutionRepository complaintResolutions,
+            StudentReturnRequestRepository studentReturns) {
+        this.resultsRemarks = resultsRemarks;
+        this.improvementPlans = improvementPlans;
+        this.discontinuations = discontinuations;
+        this.supplementaryExams = supplementaryExams;
+        this.disciplinaryEvidence = disciplinaryEvidence;
+        this.disciplinaryHearings = disciplinaryHearings;
+        this.disciplinaryDecisions = disciplinaryDecisions;
+        this.complaintAssignments = complaintAssignments;
+        this.complaintResolutions = complaintResolutions;
+        this.studentReturns = studentReturns;
+    }
+
+    private void requireCheck5Repo(Object repo, String name) {
+        if (repo == null) {
+            throw new IllegalStateException(name + " repository is not available");
+        }
+    }
+
     private void requireApprovalDecision(UUID institutionId, String entityType, UUID entityId, String decision) {
         if (approvalInstances == null) return;
         var instance = approvalInstances.findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
@@ -1283,5 +1324,509 @@ public class StudentWorkflowService {
             r.getCourseUnitId(), courseLabel(inst, r.getCourseUnitId()),
             r.getExamDate(), r.getStartTime(), r.getEndTime(), r.getVenue(),
             r.getInvigilatorName(), r.getStatus(), r.getCreatedAt());
+    }
+
+    // ---- Check5: Results Remarking (distinct from Results Appeals) ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.ResultsRemarkResponse> listResultsRemarks() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (resultsRemarks == null) return List.of();
+        return resultsRemarks.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
+            .map(r -> toResultsRemarkResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ResultsRemarkResponse createResultsRemark(
+            StudentWorkflowDtos.ResultsRemarkCreateRequest req, boolean selfOnly) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(resultsRemarks, "Results remark");
+        Student student = resolveStudent(inst, req.studentId(), selfOnly);
+        periods.findByIdAndInstitutionId(req.academicPeriodId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        courseUnits.findByIdAndInstitutionId(req.courseUnitId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        if (entityManager != null) {
+            Long count = entityManager.createQuery(
+                "SELECT COUNT(r) FROM CourseResult r WHERE r.id = :id AND r.institutionId = :inst",
+                Long.class)
+                .setParameter("id", req.originalResultId())
+                .setParameter("inst", inst)
+                .getSingleResult();
+            if (count == null || count == 0) {
+                throw new IllegalArgumentException("Original result not found");
+            }
+        }
+        ResultsRemarkRequest entity = new ResultsRemarkRequest(
+            student.getId(), req.academicPeriodId(), req.courseUnitId(),
+            req.originalResultId(), req.reason().trim(), req.feeAmount());
+        entity.assignInstitutionId(inst);
+        resultsRemarks.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "RESULTS_REMARK", entity.getId(),
+            "Results remarking request for " + student.getStudentNumber());
+        audit.record(currentActorId(), "SUBMIT_RESULTS_REMARK", "RESULTS_REMARK_REQUEST",
+            entity.getId().toString(), student.getStudentNumber());
+        return toResultsRemarkResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ResultsRemarkResponse decideResultsRemark(
+            UUID id, StudentWorkflowDtos.ResultsRemarkDecisionRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(resultsRemarks, "Results remark");
+        ResultsRemarkRequest entity = resultsRemarks.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Results remark request not found"));
+        UUID actor = currentActorId();
+        String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "RESULTS_REMARK", entity.getId(), status);
+        entity.decide(status, req.decisionNote(), actor);
+        resultsRemarks.save(entity);
+        audit.record(actor, "DECIDE_RESULTS_REMARK", "RESULTS_REMARK_REQUEST", id.toString(), status);
+        return toResultsRemarkResponse(entity, inst);
+    }
+
+    // ---- Check5: Academic Improvement Plans ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.ImprovementPlanResponse> listImprovementPlans() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (improvementPlans == null) return List.of();
+        return improvementPlans.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
+            .map(r -> toImprovementPlanResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ImprovementPlanResponse createImprovementPlan(
+            StudentWorkflowDtos.ImprovementPlanCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(improvementPlans, "Improvement plan");
+        Student student = students.findByIdAndInstitutionId(req.studentId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        periods.findByIdAndInstitutionId(req.academicPeriodId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        if (req.probationRecordId() != null && probationRecords != null) {
+            probationRecords.findByIdAndInstitutionId(req.probationRecordId(), inst)
+                .orElseThrow(() -> new IllegalArgumentException("Probation record not found"));
+        }
+        AcademicImprovementPlan entity = new AcademicImprovementPlan(
+            student.getId(), req.probationRecordId(), req.academicPeriodId(),
+            req.planDetails().trim(), req.targets(), req.mentorId(), req.reviewDate());
+        entity.assignInstitutionId(inst);
+        improvementPlans.save(entity);
+        audit.record(currentActorId(), "CREATE_IMPROVEMENT_PLAN", "ACADEMIC_IMPROVEMENT_PLAN",
+            entity.getId().toString(), student.getStudentNumber());
+        return toImprovementPlanResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ImprovementPlanResponse updateImprovementPlan(
+            UUID id, StudentWorkflowDtos.ImprovementPlanUpdateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(improvementPlans, "Improvement plan");
+        AcademicImprovementPlan entity = improvementPlans.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Improvement plan not found"));
+        entity.updatePlan(
+            req.status() == null ? null : req.status().trim().toUpperCase(),
+            req.planDetails(), req.targets(), req.reviewDate());
+        improvementPlans.save(entity);
+        audit.record(currentActorId(), "UPDATE_IMPROVEMENT_PLAN", "ACADEMIC_IMPROVEMENT_PLAN", id.toString(), entity.getStatus());
+        return toImprovementPlanResponse(entity, inst);
+    }
+
+    // ---- Check5: Discontinuation Records ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.DiscontinuationResponse> listDiscontinuations() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (discontinuations == null) return List.of();
+        return discontinuations.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
+            .map(r -> toDiscontinuationResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.DiscontinuationResponse createDiscontinuation(
+            StudentWorkflowDtos.DiscontinuationCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(discontinuations, "Discontinuation");
+        Student student = students.findByIdAndInstitutionId(req.studentId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        periods.findByIdAndInstitutionId(req.academicPeriodId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        DiscontinuationRecord entity = new DiscontinuationRecord(
+            student.getId(), req.academicPeriodId(), req.gpa(), req.reason().trim(), currentActorId());
+        entity.assignInstitutionId(inst);
+        discontinuations.save(entity);
+        audit.record(currentActorId(), "RECOMMEND_DISCONTINUATION", "DISCONTINUATION_RECORD",
+            entity.getId().toString(), student.getStudentNumber());
+        return toDiscontinuationResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.DiscontinuationResponse decideDiscontinuation(
+            UUID id, StudentWorkflowDtos.DiscontinuationDecisionRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(discontinuations, "Discontinuation");
+        DiscontinuationRecord entity = discontinuations.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Discontinuation record not found"));
+        UUID actor = currentActorId();
+        String status = req.status().trim().toUpperCase();
+        entity.decide(status, req.appealStatus() == null ? null : req.appealStatus().trim().toUpperCase(), actor);
+        if ("APPROVED".equals(status)) {
+            students.findByIdAndInstitutionId(entity.getStudentId(), inst).ifPresent(s -> {
+                StudentStatus previousStatus = s.getStatus();
+                s.changeStatus(StudentStatus.WITHDRAWN);
+                students.save(s);
+                if (studentStatusHistory != null && previousStatus != s.getStatus() && actor != null) {
+                    var hist = new com.server.TIMS.student.domain.StudentStatusHistory(
+                        s.getId(), previousStatus, s.getStatus(),
+                        "Discontinuation approved: " + entity.getReason(), null, actor);
+                    hist.assignInstitutionId(inst);
+                    studentStatusHistory.save(hist);
+                }
+            });
+        }
+        discontinuations.save(entity);
+        audit.record(actor, "DECIDE_DISCONTINUATION", "DISCONTINUATION_RECORD", id.toString(), status);
+        return toDiscontinuationResponse(entity, inst);
+    }
+
+    // ---- Check5: Supplementary Examinations ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.SupplementaryExamResponse> listSupplementaryExams() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (supplementaryExams == null) return List.of();
+        return supplementaryExams.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
+            .map(r -> toSupplementaryExamResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.SupplementaryExamResponse createSupplementaryExam(
+            StudentWorkflowDtos.SupplementaryExamCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(supplementaryExams, "Supplementary examination");
+        Student student = students.findByIdAndInstitutionId(req.studentId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        periods.findByIdAndInstitutionId(req.academicPeriodId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        courseUnits.findByIdAndInstitutionId(req.courseUnitId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
+        SupplementaryExamination entity = new SupplementaryExamination(
+            student.getId(), req.academicPeriodId(), req.courseUnitId(),
+            req.examinationSessionId(), req.reason() == null ? null : req.reason().trim(), req.scheduledDate());
+        entity.assignInstitutionId(inst);
+        supplementaryExams.save(entity);
+        audit.record(currentActorId(), "SCHEDULE_SUPPLEMENTARY_EXAM", "SUPPLEMENTARY_EXAMINATION",
+            entity.getId().toString(), student.getStudentNumber());
+        return toSupplementaryExamResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.SupplementaryExamResponse updateSupplementaryExam(
+            UUID id, StudentWorkflowDtos.SupplementaryExamUpdateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(supplementaryExams, "Supplementary examination");
+        SupplementaryExamination entity = supplementaryExams.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Supplementary examination not found"));
+        entity.reschedule(
+            req.status() == null ? null : req.status().trim().toUpperCase(),
+            req.scheduledDate());
+        supplementaryExams.save(entity);
+        audit.record(currentActorId(), "UPDATE_SUPPLEMENTARY_EXAM", "SUPPLEMENTARY_EXAMINATION", id.toString(), entity.getStatus());
+        return toSupplementaryExamResponse(entity, inst);
+    }
+
+    // ---- Check5: Disciplinary Evidence ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.DisciplinaryEvidenceResponse> listDisciplinaryEvidence(UUID disciplinaryCaseId) {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (disciplinaryEvidence == null) return List.of();
+        return disciplinaryEvidence.findByInstitutionIdAndDisciplinaryCaseIdOrderByCreatedAtDesc(inst, disciplinaryCaseId).stream()
+            .map(this::toDisciplinaryEvidenceResponse).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.DisciplinaryEvidenceResponse createDisciplinaryEvidence(
+            UUID disciplinaryCaseId, StudentWorkflowDtos.DisciplinaryEvidenceCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(disciplinaryEvidence, "Disciplinary evidence");
+        disciplinaryCases.findByIdAndInstitutionId(disciplinaryCaseId, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Disciplinary case not found"));
+        UUID actor = currentActorId();
+        DisciplinaryEvidence entity = new DisciplinaryEvidence(
+            disciplinaryCaseId, req.evidenceType(), req.description().trim(), req.documentReference(), actor);
+        entity.assignInstitutionId(inst);
+        disciplinaryEvidence.save(entity);
+        audit.record(actor, "ADD_DISCIPLINARY_EVIDENCE", "DISCIPLINARY_EVIDENCE", entity.getId().toString(), disciplinaryCaseId.toString());
+        return toDisciplinaryEvidenceResponse(entity);
+    }
+
+    // ---- Check5: Disciplinary Hearings ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.DisciplinaryHearingResponse> listDisciplinaryHearings(UUID disciplinaryCaseId) {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (disciplinaryHearings == null) return List.of();
+        return disciplinaryHearings.findByInstitutionIdAndDisciplinaryCaseIdOrderByScheduledAtDesc(inst, disciplinaryCaseId).stream()
+            .map(this::toDisciplinaryHearingResponse).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.DisciplinaryHearingResponse createDisciplinaryHearing(
+            UUID disciplinaryCaseId, StudentWorkflowDtos.DisciplinaryHearingCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(disciplinaryHearings, "Disciplinary hearing");
+        disciplinaryCases.findByIdAndInstitutionId(disciplinaryCaseId, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Disciplinary case not found"));
+        DisciplinaryHearing entity = new DisciplinaryHearing(
+            disciplinaryCaseId, req.scheduledAt(), req.venue(), req.committeeMembers());
+        entity.assignInstitutionId(inst);
+        disciplinaryHearings.save(entity);
+        audit.record(currentActorId(), "SCHEDULE_DISCIPLINARY_HEARING", "DISCIPLINARY_HEARING",
+            entity.getId().toString(), disciplinaryCaseId.toString());
+        return toDisciplinaryHearingResponse(entity);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.DisciplinaryHearingResponse updateDisciplinaryHearing(
+            UUID id, StudentWorkflowDtos.DisciplinaryHearingUpdateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(disciplinaryHearings, "Disciplinary hearing");
+        DisciplinaryHearing entity = disciplinaryHearings.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Disciplinary hearing not found"));
+        entity.updateHearing(
+            req.status() == null ? null : req.status().trim().toUpperCase(),
+            req.outcome());
+        disciplinaryHearings.save(entity);
+        audit.record(currentActorId(), "UPDATE_DISCIPLINARY_HEARING", "DISCIPLINARY_HEARING", id.toString(), entity.getStatus());
+        return toDisciplinaryHearingResponse(entity);
+    }
+
+    // ---- Check5: Disciplinary Decisions ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.DisciplinaryDecisionResponse> listDisciplinaryDecisions(UUID disciplinaryCaseId) {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (disciplinaryDecisions == null) return List.of();
+        return disciplinaryDecisions.findByInstitutionIdAndDisciplinaryCaseIdOrderByCreatedAtDesc(inst, disciplinaryCaseId).stream()
+            .map(this::toDisciplinaryDecisionResponse).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.DisciplinaryDecisionResponse createDisciplinaryDecision(
+            UUID disciplinaryCaseId, StudentWorkflowDtos.DisciplinaryDecisionCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(disciplinaryDecisions, "Disciplinary decision");
+        disciplinaryCases.findByIdAndInstitutionId(disciplinaryCaseId, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Disciplinary case not found"));
+        if (req.hearingId() != null && disciplinaryHearings != null) {
+            disciplinaryHearings.findByIdAndInstitutionId(req.hearingId(), inst)
+                .orElseThrow(() -> new IllegalArgumentException("Disciplinary hearing not found"));
+        }
+        UUID actor = currentActorId();
+        DisciplinaryDecision entity = new DisciplinaryDecision(
+            disciplinaryCaseId, req.hearingId(), req.decision().trim(), req.sanction(), actor, req.appealDeadline());
+        entity.assignInstitutionId(inst);
+        disciplinaryDecisions.save(entity);
+        audit.record(actor, "RECORD_DISCIPLINARY_DECISION", "DISCIPLINARY_DECISION",
+            entity.getId().toString(), disciplinaryCaseId.toString());
+        return toDisciplinaryDecisionResponse(entity);
+    }
+
+    // ---- Check5: Complaint Assignments ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.ComplaintAssignmentResponse> listComplaintAssignments(UUID complaintId) {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (complaintAssignments == null) return List.of();
+        return complaintAssignments.findByInstitutionIdAndComplaintIdOrderByCreatedAtDesc(inst, complaintId).stream()
+            .map(this::toComplaintAssignmentResponse).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ComplaintAssignmentResponse createComplaintAssignment(
+            UUID complaintId, StudentWorkflowDtos.ComplaintAssignmentCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(complaintAssignments, "Complaint assignment");
+        complaints.findByIdAndInstitutionId(complaintId, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+        ComplaintAssignment entity = new ComplaintAssignment(
+            complaintId, req.assignedToUserId(), req.assignedDepartment(),
+            req.priority() == null ? null : req.priority().trim().toUpperCase(), req.dueAt());
+        entity.assignInstitutionId(inst);
+        complaintAssignments.save(entity);
+        audit.record(currentActorId(), "ASSIGN_COMPLAINT", "COMPLAINT_ASSIGNMENT",
+            entity.getId().toString(), complaintId.toString());
+        return toComplaintAssignmentResponse(entity);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ComplaintAssignmentResponse updateComplaintAssignment(
+            UUID id, StudentWorkflowDtos.ComplaintAssignmentUpdateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(complaintAssignments, "Complaint assignment");
+        ComplaintAssignment entity = complaintAssignments.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Complaint assignment not found"));
+        entity.updateStatus(req.status().trim().toUpperCase());
+        complaintAssignments.save(entity);
+        audit.record(currentActorId(), "UPDATE_COMPLAINT_ASSIGNMENT", "COMPLAINT_ASSIGNMENT", id.toString(), entity.getStatus());
+        return toComplaintAssignmentResponse(entity);
+    }
+
+    // ---- Check5: Complaint Resolutions ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.ComplaintResolutionResponse> listComplaintResolutions(UUID complaintId) {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (complaintResolutions == null) return List.of();
+        return complaintResolutions.findByInstitutionIdAndComplaintIdOrderByCreatedAtDesc(inst, complaintId).stream()
+            .map(this::toComplaintResolutionResponse).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.ComplaintResolutionResponse createComplaintResolution(
+            UUID complaintId, StudentWorkflowDtos.ComplaintResolutionCreateRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(complaintResolutions, "Complaint resolution");
+        complaints.findByIdAndInstitutionId(complaintId, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+        UUID actor = currentActorId();
+        ComplaintResolution entity = new ComplaintResolution(
+            complaintId, req.resolutionSummary().trim(), actor, req.studentFeedback());
+        entity.assignInstitutionId(inst);
+        complaintResolutions.save(entity);
+        audit.record(actor, "RESOLVE_COMPLAINT_RESOLUTION", "COMPLAINT_RESOLUTION",
+            entity.getId().toString(), complaintId.toString());
+        return toComplaintResolutionResponse(entity);
+    }
+
+    // ---- Check5: Student Return Requests ----
+    @Transactional(readOnly = true)
+    public List<StudentWorkflowDtos.StudentReturnResponse> listStudentReturns() {
+        UUID inst = TenantContext.requireInstitutionId();
+        if (studentReturns == null) return List.of();
+        return studentReturns.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .filter(r -> isStudentInScope(inst, r.getStudentId()))
+            .map(r -> toStudentReturnResponse(r, inst)).toList();
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.StudentReturnResponse createStudentReturn(
+            StudentWorkflowDtos.StudentReturnCreateRequest req, boolean selfOnly) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(studentReturns, "Student return");
+        Student student = resolveStudent(inst, req.studentId(), selfOnly);
+        periods.findByIdAndInstitutionId(req.expectedReturnPeriodId(), inst)
+            .orElseThrow(() -> new IllegalArgumentException("Expected return academic period not found"));
+        if (req.defermentRequestId() != null) {
+            deferments.findByIdAndInstitutionId(req.defermentRequestId(), inst)
+                .orElseThrow(() -> new IllegalArgumentException("Deferment request not found"));
+        }
+        StudentReturnRequest entity = new StudentReturnRequest(
+            student.getId(), req.defermentRequestId(), req.expectedReturnPeriodId(), req.reason().trim());
+        entity.assignInstitutionId(inst);
+        studentReturns.save(entity);
+        trySubmitApprovalEngine(inst, student.getId(), "STUDENT_RETURN", entity.getId(),
+            "Student return request for " + student.getStudentNumber());
+        audit.record(currentActorId(), "SUBMIT_STUDENT_RETURN", "STUDENT_RETURN_REQUEST",
+            entity.getId().toString(), student.getStudentNumber());
+        return toStudentReturnResponse(entity, inst);
+    }
+
+    @Transactional
+    public StudentWorkflowDtos.StudentReturnResponse decideStudentReturn(
+            UUID id, StudentWorkflowDtos.StudentReturnDecisionRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        requireCheck5Repo(studentReturns, "Student return");
+        StudentReturnRequest entity = studentReturns.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Student return request not found"));
+        UUID actor = currentActorId();
+        String status = req.status().trim().toUpperCase();
+        requireApprovalDecision(inst, "STUDENT_RETURN", entity.getId(), status);
+        entity.decide(status, actor);
+        if ("APPROVED".equals(status)) {
+            students.findByIdAndInstitutionId(entity.getStudentId(), inst).ifPresent(s -> {
+                StudentStatus previousStatus = s.getStatus();
+                s.changeStatus(StudentStatus.ACTIVE);
+                students.save(s);
+                if (studentStatusHistory != null && previousStatus != s.getStatus() && actor != null) {
+                    var hist = new com.server.TIMS.student.domain.StudentStatusHistory(
+                        s.getId(), previousStatus, s.getStatus(),
+                        "Student return approved: " + entity.getReason(), null, actor);
+                    hist.assignInstitutionId(inst);
+                    studentStatusHistory.save(hist);
+                }
+            });
+        }
+        studentReturns.save(entity);
+        audit.record(actor, "DECIDE_STUDENT_RETURN", "STUDENT_RETURN_REQUEST", id.toString(), status);
+        return toStudentReturnResponse(entity, inst);
+    }
+
+    // ---- Check5 Mappers ----
+    private StudentWorkflowDtos.ResultsRemarkResponse toResultsRemarkResponse(ResultsRemarkRequest r, UUID inst) {
+        return new StudentWorkflowDtos.ResultsRemarkResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getAcademicPeriodId(), r.getAcademicPeriodId() == null ? null : periodLabel(inst, r.getAcademicPeriodId()),
+            r.getCourseUnitId(), r.getCourseUnitId() == null ? null : courseLabel(inst, r.getCourseUnitId()),
+            r.getOriginalResultId(), r.getReason(), r.getFeeAmount(),
+            r.getStatus(), r.getDecisionNote(), r.getDecidedBy(), r.getDecidedAt(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.ImprovementPlanResponse toImprovementPlanResponse(AcademicImprovementPlan r, UUID inst) {
+        return new StudentWorkflowDtos.ImprovementPlanResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getProbationRecordId(), r.getAcademicPeriodId(), periodLabel(inst, r.getAcademicPeriodId()),
+            r.getPlanDetails(), r.getTargets(), r.getMentorId(), r.getStatus(), r.getReviewDate(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.DiscontinuationResponse toDiscontinuationResponse(DiscontinuationRecord r, UUID inst) {
+        return new StudentWorkflowDtos.DiscontinuationResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getAcademicPeriodId(), r.getAcademicPeriodId() == null ? null : periodLabel(inst, r.getAcademicPeriodId()),
+            r.getGpa(), r.getReason(), r.getRecommendedBy(), r.getStatus(),
+            r.getAppealStatus(), r.getDecidedBy(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.SupplementaryExamResponse toSupplementaryExamResponse(SupplementaryExamination r, UUID inst) {
+        return new StudentWorkflowDtos.SupplementaryExamResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getAcademicPeriodId(), periodLabel(inst, r.getAcademicPeriodId()),
+            r.getCourseUnitId(), courseLabel(inst, r.getCourseUnitId()),
+            r.getExaminationSessionId(), r.getReason(), r.getStatus(), r.getScheduledDate(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.DisciplinaryEvidenceResponse toDisciplinaryEvidenceResponse(DisciplinaryEvidence r) {
+        return new StudentWorkflowDtos.DisciplinaryEvidenceResponse(
+            r.getId(), r.getDisciplinaryCaseId(), r.getEvidenceType(), r.getDescription(),
+            r.getDocumentReference(), r.getUploadedBy(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.DisciplinaryHearingResponse toDisciplinaryHearingResponse(DisciplinaryHearing r) {
+        return new StudentWorkflowDtos.DisciplinaryHearingResponse(
+            r.getId(), r.getDisciplinaryCaseId(), r.getScheduledAt(), r.getVenue(),
+            r.getCommitteeMembers(), r.getOutcome(), r.getStatus(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.DisciplinaryDecisionResponse toDisciplinaryDecisionResponse(DisciplinaryDecision r) {
+        return new StudentWorkflowDtos.DisciplinaryDecisionResponse(
+            r.getId(), r.getDisciplinaryCaseId(), r.getHearingId(), r.getDecision(), r.getSanction(),
+            r.getDecidedBy(), r.getDecidedAt(), r.getAppealDeadline(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.ComplaintAssignmentResponse toComplaintAssignmentResponse(ComplaintAssignment r) {
+        return new StudentWorkflowDtos.ComplaintAssignmentResponse(
+            r.getId(), r.getComplaintId(), r.getAssignedToUserId(), r.getAssignedDepartment(),
+            r.getPriority(), r.getDueAt(), r.getStatus(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.ComplaintResolutionResponse toComplaintResolutionResponse(ComplaintResolution r) {
+        return new StudentWorkflowDtos.ComplaintResolutionResponse(
+            r.getId(), r.getComplaintId(), r.getResolutionSummary(), r.getResolvedBy(),
+            r.getStudentFeedback(), r.getStatus(), r.getResolvedAt(), r.getCreatedAt());
+    }
+
+    private StudentWorkflowDtos.StudentReturnResponse toStudentReturnResponse(StudentReturnRequest r, UUID inst) {
+        return new StudentWorkflowDtos.StudentReturnResponse(
+            r.getId(), r.getStudentId(), studentLabel(inst, r.getStudentId()),
+            r.getDefermentRequestId(), r.getExpectedReturnPeriodId(),
+            r.getExpectedReturnPeriodId() == null ? null : periodLabel(inst, r.getExpectedReturnPeriodId()),
+            r.getReason(), r.getStatus(), r.getDecidedBy(), r.getCreatedAt());
     }
 }

@@ -305,4 +305,167 @@ public final class StudentWorkflowDtos {
                 remainingCredits, cumulativeGpa, graduationEligible, courses);
         }
     }
+
+    public record ResultsRemarkCreateRequest(
+        UUID studentId,
+        @NotNull UUID academicPeriodId,
+        @NotNull UUID courseUnitId,
+        @NotNull UUID originalResultId,
+        @NotBlank @Size(max = 1000) String reason,
+        BigDecimal feeAmount
+    ) {}
+
+    public record ResultsRemarkDecisionRequest(
+        @NotBlank String status,
+        @Size(max = 500) String decisionNote
+    ) {}
+
+    public record ResultsRemarkResponse(
+        UUID id, UUID studentId, String studentLabel, UUID academicPeriodId, String periodLabel,
+        UUID courseUnitId, String courseLabel, UUID originalResultId, String reason,
+        BigDecimal feeAmount, String status, String decisionNote, UUID decidedBy, Instant decidedAt, Instant createdAt
+    ) {}
+
+    public record ImprovementPlanCreateRequest(
+        @NotNull UUID studentId,
+        UUID probationRecordId,
+        @NotNull UUID academicPeriodId,
+        @NotBlank @Size(max = 2000) String planDetails,
+        @Size(max = 1000) String targets,
+        UUID mentorId,
+        LocalDate reviewDate
+    ) {}
+
+    public record ImprovementPlanUpdateRequest(
+        String status,
+        @Size(max = 2000) String planDetails,
+        @Size(max = 1000) String targets,
+        LocalDate reviewDate
+    ) {}
+
+    public record ImprovementPlanResponse(
+        UUID id, UUID studentId, String studentLabel, UUID probationRecordId,
+        UUID academicPeriodId, String periodLabel, String planDetails, String targets,
+        UUID mentorId, String status, LocalDate reviewDate, Instant createdAt
+    ) {}
+
+    public record DiscontinuationCreateRequest(
+        @NotNull UUID studentId,
+        @NotNull UUID academicPeriodId,
+        @NotNull BigDecimal gpa,
+        @NotBlank @Size(max = 1000) String reason
+    ) {}
+
+    public record DiscontinuationDecisionRequest(
+        @NotBlank String status,
+        @Size(max = 40) String appealStatus
+    ) {}
+
+    public record DiscontinuationResponse(
+        UUID id, UUID studentId, String studentLabel, UUID academicPeriodId, String periodLabel,
+        BigDecimal gpa, String reason, UUID recommendedBy, String status,
+        String appealStatus, UUID decidedBy, Instant createdAt
+    ) {}
+
+    public record SupplementaryExamCreateRequest(
+        @NotNull UUID studentId,
+        @NotNull UUID academicPeriodId,
+        @NotNull UUID courseUnitId,
+        @NotNull UUID examinationSessionId,
+        @Size(max = 1000) String reason,
+        LocalDate scheduledDate
+    ) {}
+
+    public record SupplementaryExamUpdateRequest(
+        String status,
+        LocalDate scheduledDate
+    ) {}
+
+    public record SupplementaryExamResponse(
+        UUID id, UUID studentId, String studentLabel, UUID academicPeriodId, String periodLabel,
+        UUID courseUnitId, String courseLabel, UUID examinationSessionId, String reason,
+        String status, LocalDate scheduledDate, Instant createdAt
+    ) {}
+
+    public record DisciplinaryEvidenceCreateRequest(
+        @Size(max = 80) String evidenceType,
+        @NotBlank @Size(max = 1000) String description,
+        @Size(max = 1000) String documentReference
+    ) {}
+
+    public record DisciplinaryEvidenceResponse(
+        UUID id, UUID disciplinaryCaseId, String evidenceType, String description,
+        String documentReference, UUID uploadedBy, Instant createdAt
+    ) {}
+
+    public record DisciplinaryHearingCreateRequest(
+        @NotNull Instant scheduledAt,
+        @Size(max = 160) String venue,
+        @Size(max = 1000) String committeeMembers
+    ) {}
+
+    public record DisciplinaryHearingUpdateRequest(
+        String status,
+        @Size(max = 500) String outcome
+    ) {}
+
+    public record DisciplinaryHearingResponse(
+        UUID id, UUID disciplinaryCaseId, Instant scheduledAt, String venue,
+        String committeeMembers, String outcome, String status, Instant createdAt
+    ) {}
+
+    public record DisciplinaryDecisionCreateRequest(
+        UUID hearingId,
+        @NotBlank @Size(max = 1000) String decision,
+        @Size(max = 1000) String sanction,
+        LocalDate appealDeadline
+    ) {}
+
+    public record DisciplinaryDecisionResponse(
+        UUID id, UUID disciplinaryCaseId, UUID hearingId, String decision, String sanction,
+        UUID decidedBy, Instant decidedAt, LocalDate appealDeadline, Instant createdAt
+    ) {}
+
+    public record ComplaintAssignmentCreateRequest(
+        @NotNull UUID assignedToUserId,
+        @Size(max = 160) String assignedDepartment,
+        @Size(max = 40) String priority,
+        Instant dueAt
+    ) {}
+
+    public record ComplaintAssignmentUpdateRequest(
+        @NotBlank String status
+    ) {}
+
+    public record ComplaintAssignmentResponse(
+        UUID id, UUID complaintId, UUID assignedToUserId, String assignedDepartment,
+        String priority, Instant dueAt, String status, Instant createdAt
+    ) {}
+
+    public record ComplaintResolutionCreateRequest(
+        @NotBlank @Size(max = 2000) String resolutionSummary,
+        @Size(max = 1000) String studentFeedback
+    ) {}
+
+    public record ComplaintResolutionResponse(
+        UUID id, UUID complaintId, String resolutionSummary, UUID resolvedBy,
+        String studentFeedback, String status, Instant resolvedAt, Instant createdAt
+    ) {}
+
+    public record StudentReturnCreateRequest(
+        UUID studentId,
+        UUID defermentRequestId,
+        @NotNull UUID expectedReturnPeriodId,
+        @NotBlank @Size(max = 1000) String reason
+    ) {}
+
+    public record StudentReturnDecisionRequest(
+        @NotBlank String status
+    ) {}
+
+    public record StudentReturnResponse(
+        UUID id, UUID studentId, String studentLabel, UUID defermentRequestId,
+        UUID expectedReturnPeriodId, String periodLabel, String reason,
+        String status, UUID decidedBy, Instant createdAt
+    ) {}
 }

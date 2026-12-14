@@ -347,4 +347,204 @@ public class StudentWorkflowController {
     public StudentWorkflowDtos.DegreeAuditResponse studentDegreeAudit(@PathVariable UUID studentId) {
         return service.degreeAudit(studentId, false);
     }
+
+    // ---- Check5: Results Remarks ----
+    @PostMapping("/me/results-remarks")
+    @PreAuthorize("hasAuthority('student:portal')")
+    public StudentWorkflowDtos.ResultsRemarkResponse submitMyResultsRemark(
+            @Valid @RequestBody StudentWorkflowDtos.ResultsRemarkCreateRequest req) {
+        return service.createResultsRemark(req, true);
+    }
+
+    @GetMapping("/results-remarks")
+    @PreAuthorize("hasAnyAuthority('examinations:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.ResultsRemarkResponse> resultsRemarks() {
+        return service.listResultsRemarks();
+    }
+
+    @PostMapping("/results-remarks")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'administration:manage')")
+    public StudentWorkflowDtos.ResultsRemarkResponse createResultsRemark(
+            @Valid @RequestBody StudentWorkflowDtos.ResultsRemarkCreateRequest req) {
+        return service.createResultsRemark(req, false);
+    }
+
+    @PostMapping("/results-remarks/{id}/decide")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'administration:manage')")
+    public StudentWorkflowDtos.ResultsRemarkResponse decideResultsRemark(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.ResultsRemarkDecisionRequest req) {
+        return service.decideResultsRemark(id, req);
+    }
+
+    // ---- Check5: Academic Improvement Plans ----
+    @GetMapping("/improvement-plans")
+    @PreAuthorize("hasAnyAuthority('academics:read', 'registration:confirm', 'administration:manage')")
+    public List<StudentWorkflowDtos.ImprovementPlanResponse> improvementPlans() {
+        return service.listImprovementPlans();
+    }
+
+    @PostMapping("/improvement-plans")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'administration:manage')")
+    public StudentWorkflowDtos.ImprovementPlanResponse createImprovementPlan(
+            @Valid @RequestBody StudentWorkflowDtos.ImprovementPlanCreateRequest req) {
+        return service.createImprovementPlan(req);
+    }
+
+    @PostMapping("/improvement-plans/{id}/update")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'administration:manage')")
+    public StudentWorkflowDtos.ImprovementPlanResponse updateImprovementPlan(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.ImprovementPlanUpdateRequest req) {
+        return service.updateImprovementPlan(id, req);
+    }
+
+    // ---- Check5: Discontinuation Records ----
+    @GetMapping("/discontinuations")
+    @PreAuthorize("hasAnyAuthority('academics:read', 'registration:confirm', 'administration:manage')")
+    public List<StudentWorkflowDtos.DiscontinuationResponse> discontinuations() {
+        return service.listDiscontinuations();
+    }
+
+    @PostMapping("/discontinuations")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'administration:manage')")
+    public StudentWorkflowDtos.DiscontinuationResponse createDiscontinuation(
+            @Valid @RequestBody StudentWorkflowDtos.DiscontinuationCreateRequest req) {
+        return service.createDiscontinuation(req);
+    }
+
+    @PostMapping("/discontinuations/{id}/decide")
+    @PreAuthorize("hasAnyAuthority('academics:manage', 'administration:manage')")
+    public StudentWorkflowDtos.DiscontinuationResponse decideDiscontinuation(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.DiscontinuationDecisionRequest req) {
+        return service.decideDiscontinuation(id, req);
+    }
+
+    // ---- Check5: Supplementary Examinations ----
+    @GetMapping("/supplementary-exams")
+    @PreAuthorize("hasAnyAuthority('examinations:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.SupplementaryExamResponse> supplementaryExams() {
+        return service.listSupplementaryExams();
+    }
+
+    @PostMapping("/supplementary-exams")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'administration:manage')")
+    public StudentWorkflowDtos.SupplementaryExamResponse createSupplementaryExam(
+            @Valid @RequestBody StudentWorkflowDtos.SupplementaryExamCreateRequest req) {
+        return service.createSupplementaryExam(req);
+    }
+
+    @PostMapping("/supplementary-exams/{id}/update")
+    @PreAuthorize("hasAnyAuthority('examinations:permits', 'administration:manage')")
+    public StudentWorkflowDtos.SupplementaryExamResponse updateSupplementaryExam(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.SupplementaryExamUpdateRequest req) {
+        return service.updateSupplementaryExam(id, req);
+    }
+
+    // ---- Check5: Disciplinary Evidence, Hearings & Decisions ----
+    @GetMapping("/disciplinary/{caseId}/evidence")
+    @PreAuthorize("hasAnyAuthority('welfare:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.DisciplinaryEvidenceResponse> disciplinaryEvidence(@PathVariable UUID caseId) {
+        return service.listDisciplinaryEvidence(caseId);
+    }
+
+    @PostMapping("/disciplinary/{caseId}/evidence")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.DisciplinaryEvidenceResponse createDisciplinaryEvidence(
+            @PathVariable UUID caseId, @Valid @RequestBody StudentWorkflowDtos.DisciplinaryEvidenceCreateRequest req) {
+        return service.createDisciplinaryEvidence(caseId, req);
+    }
+
+    @GetMapping("/disciplinary/{caseId}/hearings")
+    @PreAuthorize("hasAnyAuthority('welfare:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.DisciplinaryHearingResponse> disciplinaryHearings(@PathVariable UUID caseId) {
+        return service.listDisciplinaryHearings(caseId);
+    }
+
+    @PostMapping("/disciplinary/{caseId}/hearings")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.DisciplinaryHearingResponse createDisciplinaryHearing(
+            @PathVariable UUID caseId, @Valid @RequestBody StudentWorkflowDtos.DisciplinaryHearingCreateRequest req) {
+        return service.createDisciplinaryHearing(caseId, req);
+    }
+
+    @PostMapping("/disciplinary/hearings/{id}/update")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.DisciplinaryHearingResponse updateDisciplinaryHearing(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.DisciplinaryHearingUpdateRequest req) {
+        return service.updateDisciplinaryHearing(id, req);
+    }
+
+    @GetMapping("/disciplinary/{caseId}/decisions")
+    @PreAuthorize("hasAnyAuthority('welfare:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.DisciplinaryDecisionResponse> disciplinaryDecisions(@PathVariable UUID caseId) {
+        return service.listDisciplinaryDecisions(caseId);
+    }
+
+    @PostMapping("/disciplinary/{caseId}/decisions")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.DisciplinaryDecisionResponse createDisciplinaryDecision(
+            @PathVariable UUID caseId, @Valid @RequestBody StudentWorkflowDtos.DisciplinaryDecisionCreateRequest req) {
+        return service.createDisciplinaryDecision(caseId, req);
+    }
+
+    // ---- Check5: Complaint Assignments & Resolutions ----
+    @GetMapping("/complaints/{complaintId}/assignments")
+    @PreAuthorize("hasAnyAuthority('welfare:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.ComplaintAssignmentResponse> complaintAssignments(@PathVariable UUID complaintId) {
+        return service.listComplaintAssignments(complaintId);
+    }
+
+    @PostMapping("/complaints/{complaintId}/assignments")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.ComplaintAssignmentResponse createComplaintAssignment(
+            @PathVariable UUID complaintId, @Valid @RequestBody StudentWorkflowDtos.ComplaintAssignmentCreateRequest req) {
+        return service.createComplaintAssignment(complaintId, req);
+    }
+
+    @PostMapping("/complaint-assignments/{id}/update")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.ComplaintAssignmentResponse updateComplaintAssignment(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.ComplaintAssignmentUpdateRequest req) {
+        return service.updateComplaintAssignment(id, req);
+    }
+
+    @GetMapping("/complaints/{complaintId}/resolutions")
+    @PreAuthorize("hasAnyAuthority('welfare:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.ComplaintResolutionResponse> complaintResolutions(@PathVariable UUID complaintId) {
+        return service.listComplaintResolutions(complaintId);
+    }
+
+    @PostMapping("/complaints/{complaintId}/resolutions")
+    @PreAuthorize("hasAnyAuthority('welfare:manage', 'administration:manage')")
+    public StudentWorkflowDtos.ComplaintResolutionResponse createComplaintResolution(
+            @PathVariable UUID complaintId, @Valid @RequestBody StudentWorkflowDtos.ComplaintResolutionCreateRequest req) {
+        return service.createComplaintResolution(complaintId, req);
+    }
+
+    // ---- Check5: Student Return Requests ----
+    @PostMapping("/me/student-returns")
+    @PreAuthorize("hasAuthority('student:portal')")
+    public StudentWorkflowDtos.StudentReturnResponse submitMyStudentReturn(
+            @Valid @RequestBody StudentWorkflowDtos.StudentReturnCreateRequest req) {
+        return service.createStudentReturn(req, true);
+    }
+
+    @GetMapping("/student-returns")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'welfare:read', 'administration:manage')")
+    public List<StudentWorkflowDtos.StudentReturnResponse> studentReturns() {
+        return service.listStudentReturns();
+    }
+
+    @PostMapping("/student-returns")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    public StudentWorkflowDtos.StudentReturnResponse createStudentReturn(
+            @Valid @RequestBody StudentWorkflowDtos.StudentReturnCreateRequest req) {
+        return service.createStudentReturn(req, false);
+    }
+
+    @PostMapping("/student-returns/{id}/decide")
+    @PreAuthorize("hasAnyAuthority('registration:confirm', 'administration:manage')")
+    public StudentWorkflowDtos.StudentReturnResponse decideStudentReturn(
+            @PathVariable UUID id, @Valid @RequestBody StudentWorkflowDtos.StudentReturnDecisionRequest req) {
+        return service.decideStudentReturn(id, req);
+    }
 }

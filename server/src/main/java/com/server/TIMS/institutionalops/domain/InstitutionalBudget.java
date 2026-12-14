@@ -58,6 +58,13 @@ public class InstitutionalBudget extends InstitutionScopedEntity {
         if (spentAmount != null) this.spentAmount = spentAmount;
     }
 
+    public void applyRevision(BigDecimal newAmount) {
+        if (newAmount == null || newAmount.signum() < 0) {
+            throw new IllegalArgumentException("Revised budget amount cannot be negative");
+        }
+        this.allocatedAmount = newAmount;
+    }
+
     public BigDecimal availableAmount() {
         return allocatedAmount.subtract(committedAmount).subtract(spentAmount);
     }

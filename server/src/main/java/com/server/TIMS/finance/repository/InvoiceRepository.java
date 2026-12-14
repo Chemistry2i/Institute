@@ -29,5 +29,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice,UUID>{
   List<Invoice> findAllByInstitutionId(UUID institutionId);
   List<Invoice> findAllByInstitutionIdAndStudentIdAndAcademicPeriodId(UUID institutionId,UUID studentId,UUID academicPeriodId);
   List<Invoice> findAllByInstitutionIdOrderByPostedAtDesc(UUID institutionId);
-  List<Invoice> findAllByInstitutionIdAndStudentId(UUID institutionId,UUID studentId);
+   List<Invoice> findAllByInstitutionIdAndStudentId(UUID institutionId,UUID studentId);
+   List<Invoice> findAllByInstitutionIdAndStudentIdOrderByDueOnAsc(UUID institutionId,UUID studentId);
 }
