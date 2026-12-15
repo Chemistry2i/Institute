@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
 import { Activity, AlertTriangle, BookOpen, CalendarDays, ClipboardList, DoorOpen, FileWarning, GraduationCap, UsersRound } from 'lucide-react'
 import { admissionsApi, type ApiAttendance, type ApiExaminationDashboardSummary, type ApiRegistrationDashboardSummary, type ApiTeachingSession } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton } from './ui'
@@ -106,7 +107,76 @@ function ExaminationOverview() {
       </div>
     </Card>
     <ModuleAnalyticsPanel reportType="ACADEMIC_OUTCOMES" requiredPermission="examinations.view" />
+    <Check5ExaminationOpsPanel />
   </section>
+}
+
+function Check5ExaminationOpsPanel() {
+  const [papers, setPapers] = useState<Awaited<ReturnType<typeof admissionsApi.examPaperVersions>>>([])
+  const [moderations, setModerations] = useState<Awaited<ReturnType<typeof admissionsApi.examModerations>>>([])
+  const [invigilations, setInvigilations] = useState<Awaited<ReturnType<typeof admissionsApi.invigilationAssignments>>>([])
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.examPaperVersions().catch(() => []),
+      admissionsApi.examModerations().catch(() => []),
+      admissionsApi.invigilationAssignments().catch(() => []),
+    ]).then(([p, m, i]) => {
+      if (!active) return
+      setPapers(p); setModerations(m); setInvigilations(i)
+    })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  return (
+    <Card className="module-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head">
+        <div>
+          <h2>Examination operations: paper versions ({papers.length}) · moderations ({moderations.length}) · invigilation ({invigilations.length})</h2>
+          <p>Submit/approve exam paper versions, record moderation decisions, and track invigilation assignments.</p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={refresh}>Refresh</Button>
+      </div>
+      <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Type</th><th>Title / Reference</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead>
+        <tbody>
+          {papers.map((pv) => <tr key={`pv-${pv.id}`}>
+            <td><Badge tone="info">PAPER v{pv.versionNumber}</Badge></td>
+            <td><strong>{pv.title}</strong></td><td>Course {pv.courseUnitId.slice(0, 8)}</td>
+            <td><Badge tone={pv.status === 'APPROVED' ? 'success' : pv.status === 'REJECTED' ? 'danger' : 'warning'}>{pv.status}</Badge></td>
+            <td><div className="student-row-actions">
+              {pv.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.decideExamPaperVersion(pv.id, 'submit').then(() => { toast.success('Paper submitted.'); refresh() })}>Submit</Button>}
+              {pv.status === 'SUBMITTED' && <>
+                <Button type="button" size="sm" onClick={() => void admissionsApi.decideExamPaperVersion(pv.id, 'approve').then(() => { toast.success('Paper approved.'); refresh() })}>Approve</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideExamPaperVersion(pv.id, 'reject').then(() => { toast.success('Paper rejected.'); refresh() })}>Reject</Button>
+              </>}
+            </div></td>
+          </tr>)}
+          {moderations.map((m) => <tr key={`mod-${m.id}`}>
+            <td><Badge tone="purple">MODERATION</Badge></td>
+            <td><strong>{m.moderatorName}</strong></td><td>Paper {m.paperVersionId.slice(0, 8)}</td>
+            <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
+            <td>{m.status === 'PENDING' && <div className="student-row-actions">
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideExamModeration(m.id, { status: 'APPROVED', comments: 'Moderated and cleared' }).then(() => { toast.success('Moderation approved.'); refresh() })}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideExamModeration(m.id, { status: 'REJECTED', comments: 'Revisions required' }).then(() => { toast.success('Moderation returned.'); refresh() })}>Return</Button>
+            </div>}</td>
+          </tr>)}
+          {invigilations.map((inv) => <tr key={`inv-${inv.id}`}>
+            <td><Badge tone="teal">INVIGILATION</Badge></td>
+            <td><strong>{inv.venue}</strong></td><td>Staff {inv.staffId.slice(0, 8)}</td>
+            <td><Badge tone="info">{inv.status}</Badge></td><td>—</td>
+          </tr>)}
+          {papers.length === 0 && moderations.length === 0 && invigilations.length === 0 && (
+            <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)', padding: 16 }}>No examination paper versions, moderations, or invigilation assignments recorded yet.</td></tr>
+          )}
+        </tbody>
+      </table></div>
+    </Card>
+  )
 }
 
 function StatusGroup({ label, statuses }: { label: string; statuses: Array<{ status: string; count: number }> }) {

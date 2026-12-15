@@ -296,9 +296,14 @@ export function LiveTimetabling({ path }: { path: string }) {
           <Button variant="outline" onClick={() => setDialog('session')}><CalendarDays size={14} /> {isConflicts ? 'Schedule session' : 'Add session'}</Button>
           <Button variant="outline" onClick={() => setDialog('add-period')}><CalendarDays size={14} /> Add period</Button>
           {periods.length > 0 && (
-            <select aria-label="Academic period" value={activePeriodId} onChange={(e) => setActivePeriodId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
-              {periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester}{p.active ? ' (Active)' : ''}</option>)}
-            </select>
+            <div className="student-row-actions" style={{ gap: 6 }}>
+              <select aria-label="Academic period" value={activePeriodId} onChange={(e) => setActivePeriodId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
+                {periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester}{p.active ? ' (Active)' : ''}</option>)}
+              </select>
+              {activePeriodId && !periods.find((p) => p.id === activePeriodId)?.active && (
+                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.activateAcademicPeriod(activePeriodId).then(() => { toast.success('Academic period activated.'); setRefreshKey((v) => v + 1) })}>Set active</Button>
+              )}
+            </div>
           )}
         </div>
         {dialog === 'build-timetable' && <ModalShell title="Build clash-free timetable" description="Auto-schedule unscheduled offerings into available rooms and time slots for the selected period." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="build-timetable-form">Build timetable</Button></>}>
