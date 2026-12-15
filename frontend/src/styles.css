@@ -241,6 +241,9 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .live-module-tab:hover, .live-module-tab.active { background: color-mix(in srgb, var(--primary) 9%, var(--surface)); color: var(--primary); }
 .live-finance-page .live-module-action-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .academic-module-toolbar { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+.table-filter-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.table-filter-row .academic-list-filters { flex: 1 1 auto; margin-bottom: 0; }
+.table-filter-row > .ui-button, .table-filter-row > .student-row-actions { margin-left: auto; }
 .academic-module-toolbar .academic-list-filters { display: flex; flex: 1 1 540px; align-items: flex-end; gap: 12px; min-width: 0; margin: 0; }
 .academic-module-toolbar .academic-list-filters > .live-field { flex: 1 1 0; min-width: 0; }
 .academic-module-toolbar .academic-list-filters > .academic-search-filter { flex: 2 1 0; }
