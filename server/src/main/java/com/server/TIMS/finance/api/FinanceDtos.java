@@ -64,8 +64,15 @@ public final class FinanceDtos {
                                    @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotBlank @Size(max=500) String reason,
                                    @NotBlank @Size(max=100) String idempotencyKey){}
     public record RefundResponse(UUID id,UUID studentId,String currency,BigDecimal amount,String reason,RefundStatus status,
-                                 UUID reviewedBy,LocalDateTime reviewedAt,String decisionNote){}
+                                 UUID reviewedBy,LocalDateTime reviewedAt,String decisionNote,
+                                 String payoutReference,LocalDateTime paidOutAt,UUID paidOutBy) {
+        public RefundResponse(UUID id,UUID studentId,String currency,BigDecimal amount,String reason,RefundStatus status,
+                              UUID reviewedBy,LocalDateTime reviewedAt,String decisionNote){
+            this(id,studentId,currency,amount,reason,status,reviewedBy,reviewedAt,decisionNote,null,null,null);
+        }
+    }
     public record RefundDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
+    public record RefundPayoutRequest(@NotBlank @Size(max=100) String payoutReference){}
     public record ReconciliationLineRequest(@NotBlank @Size(max=100) String externalReference,@NotNull UUID studentId,
                                             String invoiceNumber,@NotNull @DecimalMin("0.0001") BigDecimal amount,
                                             @NotBlank @Size(max=30) String paymentMethod,@Email @Size(max=180) String sponsorEmail) {

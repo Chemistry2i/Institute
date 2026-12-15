@@ -104,6 +104,8 @@ public class FinanceController {
     public List<FinanceDtos.RefundResponse> refunds(){return service.refunds();}
     @PostMapping("/refunds/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
     public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundDecision decision){return service.decideRefund(id,decision);}
+    @PostMapping("/refunds/{id}/payout") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.RefundResponse recordRefundPayout(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundPayoutRequest request){return service.recordRefundPayout(id,request);}
     @PostMapping("/reconciliation/import") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.ReconciliationBatchResponse importReconciliation(@Valid @RequestBody FinanceDtos.ReconciliationImportRequest request){return service.importReconciliation(request);}
     @PostMapping("/reconciliation/bank-feed/import") @PreAuthorize("hasAuthority('finance:write')")

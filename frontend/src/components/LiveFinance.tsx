@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Download, CreditCard, Eye, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
 import { downloadCsv } from '../csv'
+import { createBrandedPdf } from '../pdf-branding'
 import { useAppContext } from '../app-context'
 import { financeItems } from '../data'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
@@ -612,7 +613,7 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Reviewed from</span><input type="date" value={refundFrom} onChange={event=>{setRefundFrom(event.target.value);setRefundPage(0)}}/></label>
             <label className="live-field"><span>Reviewed to</span><input type="date" value={refundTo} onChange={event=>{setRefundTo(event.target.value);setRefundPage(0)}}/></label>
           </div>
-          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: debit posted to student ledger.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
+          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'||row.status==='PAID_OUT'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: record payout reference.</small>}{row.status==='PAID_OUT'&&<small>Paid out ref: {(row as {payoutReference?:string}).payoutReference ?? 'Recorded'}</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td><div className="student-row-actions">{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}{row.status==='APPROVED'&&can('finance.write')&&<Button size="sm" onClick={()=>{const ref=window.prompt('Enter refund payout / bank transfer reference');if(!ref?.trim())return;void admissionsApi.recordFinanceRefundPayout(row.id,ref.trim()).then(()=>{toast.success('Refund payout recorded.');refresh()}).catch(err=>toast.error(err instanceof Error?err.message:'Payout failed'))}}>Record payout</Button>}</div></td></tr>)}</tbody></table></div>
           {sortedRefunds.length>0&&<TablePagination page={refundPage} pageSize={refundPageSize} total={sortedRefunds.length} pageSizeOptions={[10,25,50]} onPageChange={setRefundPage} onPageSizeChange={size=>{setRefundPageSize(size);setRefundPage(0)}} label="Refund request pages"/>}
         </Card>}
         {refundsTab==='adjustments'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong><small>{sortedAdjustments.length} matching · {adjustments.length} total ({adjustments.filter(a=>a.status==='PENDING').length} pending)</small></div>
@@ -853,6 +854,24 @@ function GeneralLedgerAndFxPanel(){
           <option value="INCOME_STATEMENT">Income Statement</option>
           <option value="BALANCE_SHEET">Balance Sheet</option>
         </select>
+        <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!glReport?.rows.length} onClick={()=>{
+          if(!glReport)return
+          downloadCsv(`gl-${reportType.toLowerCase()}.csv`,['Account Code','Account Name','Type','Debit','Credit','Net Balance'],glReport.rows.map(r=>[r.accountCode,r.accountName,r.accountType,r.debitTotal,r.creditTotal,r.netBalance]))
+          toast.success('General ledger CSV exported.')
+        }}><Download size={14}/> Export CSV</Button>
+        <Button type="button" size="sm" variant="outline" exportFormat="pdf" disabled={!glReport?.rows.length} onClick={()=>{
+          if(!glReport)return
+          const {doc,startY,maxY,addBrandedPage,finalize}=createBrandedPdf({title:`GENERAL LEDGER · ${reportType.replace(/_/g,' ')}`,subtitle:glReport.balanced?'Balanced':'Out of balance'})
+          let y=startY
+          doc.setFontSize(9)
+          for(const r of glReport.rows){
+            if(y>maxY)y=addBrandedPage()
+            doc.text(`${r.accountCode} · ${r.accountName} (${r.accountType}) — Dr: ${r.debitTotal.toLocaleString()} · Cr: ${r.creditTotal.toLocaleString()} · Net: ${r.netBalance.toLocaleString()}`,14,y)
+            y+=6
+          }
+          finalize(`gl-${reportType.toLowerCase()}.pdf`)
+          toast.success('General ledger PDF exported.')
+        }}><Download size={14}/> Export PDF</Button>
       </div>
     </div>
     {loading&&<TableSkeleton rows={3} columns={5} label="Loading general ledger"/>}
@@ -880,7 +899,7 @@ function GeneralLedgerAndFxPanel(){
 }
 
 function FinanceDocumentGeneratorCard(){
-  const [docKind,setDocKind]=useState<'financial-statements/students'|'payment-receipts'|'fee-assessments'|'application-acknowledgements'|'examination-permits'>('financial-statements/students')
+  const [docKind,setDocKind]=useState<'financial-statements/students'|'payment-receipts'|'fee-assessments'|'application-acknowledgements'|'examination-permits'|'registration-confirmations'|'student-invoices'>('financial-statements/students')
   const [entityId,setEntityId]=useState('')
   const [busy,setBusy]=useState(false)
   const [issued,setIssued]=useState<Awaited<ReturnType<typeof admissionsApi.generateFinanceDoc>>|null>(null)
@@ -910,6 +929,8 @@ function FinanceDocumentGeneratorCard(){
           <option value="fee-assessments">Fee Assessment Notice (Assessment ID)</option>
           <option value="application-acknowledgements">Application Acknowledgement (Application ID)</option>
           <option value="examination-permits">Examination Permit (Permit ID)</option>
+          <option value="registration-confirmations">Registration Confirmation (Registration ID)</option>
+          <option value="student-invoices">Student Invoice PDF (Invoice ID)</option>
         </select>
       </label>
       <label className="live-field"><span>Record / Student UUID</span>

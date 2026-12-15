@@ -2,6 +2,11 @@ package com.server.TIMS.identity.domain;
 
 public enum StaffLeadershipPosition {
     DEAN_OF_FACULTY,
+    DEPUTY_DEAN,
     HEAD_OF_DEPARTMENT,
-    DEAN_OF_STUDENTS
+    DEAN_OF_STUDENTS,
+    PROGRAMME_COORDINATOR,
+    QA_OFFICER,
+    INDUSTRIAL_TRAINING_COORDINATOR,
+    DEPARTMENT_ADMINISTRATOR
 }

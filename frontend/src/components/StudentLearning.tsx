@@ -155,14 +155,14 @@ function SubmissionModal({ assignment, onClose, onSaved }: {
 function LearningExtensionsPanel() {
   const [quizzes, setQuizzes] = useState<Awaited<ReturnType<typeof admissionsApi.studentQuizzes>>>([])
   const [announcements, setAnnouncements] = useState<Awaited<ReturnType<typeof admissionsApi.studentAnnouncements>>>([])
-  const [forums, setForums] = useState<Awaited<ReturnType<typeof admissionsApi.studentForums>>>([])
+  const [forums, setForums] = useState<Awaited<ReturnType<typeof admissionsApi.discussionForums>>>([])
   const [integrations, setIntegrations] = useState<Awaited<ReturnType<typeof admissionsApi.studentIntegrations>>>([])
 
   const load = () => {
     void Promise.all([
       admissionsApi.studentQuizzes().catch(() => []),
       admissionsApi.studentAnnouncements().catch(() => []),
-      admissionsApi.studentForums().catch(() => []),
+      admissionsApi.discussionForums().catch(() => []),
       admissionsApi.studentIntegrations().catch(() => []),
     ]).then(([q, a, f, i]) => {
       setQuizzes(q); setAnnouncements(a); setForums(f); setIntegrations(i)
@@ -185,7 +185,11 @@ function LearningExtensionsPanel() {
       <div className="table-card-head"><div><h3>Quizzes ({quizzes.length}) · Forums ({forums.length}) · SCORM / LTI tools ({integrations.length})</h3></div></div>
       <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Title</th><th>Details</th><th>Action</th></tr></thead><tbody>
         {quizzes.map((q) => <tr key={`qz-${q.id}`}><td><Badge tone="info">QUIZ</Badge></td><td><strong>{q.title}</strong></td><td>{q.timeLimitMinutes} mins · Max {q.maxAttempts} attempts</td><td><Badge tone="success">{q.status}</Badge></td></tr>)}
-        {forums.map((f) => <tr key={`fm-${f.id}`}><td><Badge tone="purple">FORUM</Badge></td><td><strong>{f.title}</strong></td><td>Opened {new Date(f.createdAt).toLocaleDateString()}</td><td>Active</td></tr>)}
+        {forums.map((f) => <tr key={`fm-${f.id}`}><td><Badge tone="purple">FORUM</Badge></td><td><strong>{f.title}</strong></td><td>{f.description ?? `Opened ${new Date(f.createdAt).toLocaleDateString()}`}</td><td><Button type="button" size="sm" variant="outline" onClick={() => {
+          const msg = window.prompt(`Post a reply in "${f.title}"`)
+          if (!msg?.trim()) return
+          void admissionsApi.addDiscussionForumPost(f.id, msg.trim()).then(() => { toast.success('Reply posted to forum.'); load() })
+        }}>Post reply</Button></td></tr>)}
         {integrations.map((i) => <tr key={`lti-${i.id}`}><td><Badge tone="teal">{i.integrationType}</Badge></td><td><strong>{i.name}</strong></td><td>External learning tool</td><td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.launchStudentIntegration(i.id).then((res) => { if (res.launchUrl) window.open(res.launchUrl, '_blank'); toast.success('Learning tool launched.') })}>Launch</Button></td></tr>)}
       </tbody></table></div>
     </Card>}

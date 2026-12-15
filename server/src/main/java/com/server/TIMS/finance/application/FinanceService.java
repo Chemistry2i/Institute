@@ -861,6 +861,16 @@ public class FinanceService {
         return refund(row);
     }
 
+    @Transactional
+    public FinanceDtos.RefundResponse recordRefundPayout(UUID id,FinanceDtos.RefundPayoutRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
+        UUID actor=actorId();
+        row.recordPayout(actor,request.payoutReference().trim());
+        audit.record(actor,"REFUND_PAYOUT","REFUND",id.toString(),"Refund paid out ref="+request.payoutReference().trim());
+        return refund(row);
+    }
+
     @Transactional(readOnly=true)
     public List<FinanceDtos.RefundResponse> pendingRefunds(){UUID tenant=TenantContext.requireInstitutionId();return refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream().map(this::refund).toList();}
     @Transactional(readOnly=true)
@@ -890,6 +900,16 @@ public class FinanceService {
                 "REFUND",id.toString(),null,"Refund "+row.getAmount()+" "+row.getCurrency(),
                 reviewer,reviewer,decision.approved()?"APPROVE":"REJECT",decision.note().trim());
         }
+        return refund(row);
+    }
+
+    @Transactional
+    public FinanceDtos.RefundResponse recordRefundPayout(UUID id,FinanceDtos.RefundPayoutRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
+        UUID actor=actorId();
+        row.recordPayout(actor,request.payoutReference().trim());
+        audit.record(actor,"REFUND_PAYOUT","REFUND",id.toString(),"Refund paid out ref="+request.payoutReference().trim());
         return refund(row);
     }
 
@@ -1293,7 +1313,7 @@ public class FinanceService {
     private FinanceDtos.LedgerEntryResponse ledgerEntry(LedgerEntry row){
         return new FinanceDtos.LedgerEntryResponse(row.getId(),row.getCurrency(),row.getAmount(),row.getEntryType(),row.getSourceType(),row.getSourceId(),row.getDescription(),row.getPostedAt());
     }
-    private FinanceDtos.RefundResponse refund(RefundRequest row){return new FinanceDtos.RefundResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote());}
+    private FinanceDtos.RefundResponse refund(RefundRequest row){return new FinanceDtos.RefundResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote(),row.getPayoutReference(),row.getPaidOutAt(),row.getPaidOutBy());}
     private FinanceDtos.AdjustmentResponse adjustment(FinanceAdjustment row){return new FinanceDtos.AdjustmentResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getAdjustmentType(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote());}
     private UUID actorId(){
         Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();

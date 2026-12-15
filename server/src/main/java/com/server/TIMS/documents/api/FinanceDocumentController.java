@@ -45,4 +45,12 @@ public class FinanceDocumentController {
     public IssuedFinanceDocumentResponse examinationPermit(@PathVariable UUID id) {
         return toResponse(service.generateExaminationPermitDocument(id));
     }
+    @PostMapping("/registration-confirmations/{id}/generate") @PreAuthorize("isAuthenticated()")
+    public IssuedFinanceDocumentResponse registrationConfirmation(@PathVariable UUID id) {
+        return toResponse(service.generateRegistrationConfirmationDocument(id));
+    }
+    @PostMapping("/student-invoices/{id}/generate") @PreAuthorize("isAuthenticated()")
+    public IssuedFinanceDocumentResponse studentInvoice(@PathVariable UUID id) {
+        return toResponse(service.generateStudentInvoiceDocument(id));
+    }
 }

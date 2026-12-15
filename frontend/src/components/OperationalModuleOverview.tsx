@@ -115,6 +115,9 @@ function Check5ExaminationOpsPanel() {
   const [papers, setPapers] = useState<Awaited<ReturnType<typeof admissionsApi.examPaperVersions>>>([])
   const [moderations, setModerations] = useState<Awaited<ReturnType<typeof admissionsApi.examModerations>>>([])
   const [invigilations, setInvigilations] = useState<Awaited<ReturnType<typeof admissionsApi.invigilationAssignments>>>([])
+  const [venues, setVenues] = useState<Awaited<ReturnType<typeof admissionsApi.examVenues>>>([])
+  const [periods, setPeriods] = useState<Awaited<ReturnType<typeof admissionsApi.academicPeriods>>>([])
+  const [senatePeriodId, setSenatePeriodId] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -123,16 +126,55 @@ function Check5ExaminationOpsPanel() {
       admissionsApi.examPaperVersions().catch(() => []),
       admissionsApi.examModerations().catch(() => []),
       admissionsApi.invigilationAssignments().catch(() => []),
-    ]).then(([p, m, i]) => {
+      admissionsApi.examVenues().catch(() => []),
+      admissionsApi.academicPeriods().catch(() => []),
+    ]).then(([p, m, i, v, per]) => {
       if (!active) return
-      setPapers(p); setModerations(m); setInvigilations(i)
+      setPapers(p); setModerations(m); setInvigilations(i); setVenues(v); setPeriods(per)
+      if (!senatePeriodId && per.length > 0) setSenatePeriodId((per.find((x) => x.active) ?? per[0]).id)
     })
     return () => { active = false }
-  }, [reloadKey])
+  }, [reloadKey, senatePeriodId])
 
   const refresh = () => setReloadKey((k) => k + 1)
 
-  return (
+  return <>
+    <Card className="module-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head">
+        <div>
+          <h2>Senate marksheet pack &amp; examination venues ({venues.length})</h2>
+          <p>Download Senate CSV packs by academic period and manage official examination halls.</p>
+        </div>
+        <div className="student-row-actions">
+          {periods.length > 0 && (
+            <select aria-label="Senate pack period" value={senatePeriodId} onChange={(e) => setSenatePeriodId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
+              {periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester}</option>)}
+            </select>
+          )}
+          <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!senatePeriodId} onClick={() => void admissionsApi.downloadSenatePackCsv(senatePeriodId).then((blob) => {
+            const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'senate-pack.csv'; a.click(); URL.revokeObjectURL(url); toast.success('Senate marksheet pack CSV downloaded.')
+          }).catch((err) => toast.error(err instanceof Error ? err.message : 'Senate pack download failed.'))}>Senate Pack CSV</Button>
+          <Button type="button" size="sm" onClick={() => {
+            const code = window.prompt('Venue code (e.g. HALL-A)')?.trim()
+            if (!code) return
+            const name = window.prompt('Venue name (e.g. Main Examination Hall)')?.trim()
+            if (!name) return
+            const cap = Number(window.prompt('Seating capacity', '150') ?? '150')
+            if (!Number.isFinite(cap) || cap < 1) return
+            void admissionsApi.createExamVenue({ code, name, seatingCapacity: cap }).then(() => { toast.success('Exam venue added.'); refresh() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add venue.'))
+          }}>Add exam venue</Button>
+        </div>
+      </div>
+      {venues.length > 0 && <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Code</th><th>Venue name</th><th>Capacity</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{venues.map((v) => <tr key={v.id}>
+          <td className="reference-code">{v.code}</td><td><strong>{v.name}</strong></td><td>{v.seatingCapacity}</td>
+          <td><Badge tone={v.active ? 'success' : 'neutral'}>{v.active ? 'Active' : 'Inactive'}</Badge></td>
+          <td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.toggleExamVenue(v.id).then(() => { toast.success('Venue toggled.'); refresh() })}>{v.active ? 'Deactivate' : 'Activate'}</Button></td>
+        </tr>)}</tbody>
+      </table></div>}
+    </Card>
     <Card className="module-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
         <div>
@@ -176,7 +218,7 @@ function Check5ExaminationOpsPanel() {
         </tbody>
       </table></div>
     </Card>
-  )
+  </>
 }
 
 function StatusGroup({ label, statuses }: { label: string; statuses: Array<{ status: string; count: number }> }) {

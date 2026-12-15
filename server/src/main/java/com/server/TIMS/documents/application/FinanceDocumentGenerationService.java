@@ -7,6 +7,7 @@ import com.server.TIMS.documents.domain.DocumentTemplate;
 import com.server.TIMS.documents.domain.IssuedDocument;
 import com.server.TIMS.documents.repository.DocumentTemplateRepository;
 import com.server.TIMS.documents.repository.IssuedDocumentRepository;
+import com.server.TIMS.finance.domain.Invoice;
 import com.server.TIMS.finance.domain.PaymentReceipt;
 import com.server.TIMS.finance.repository.InvoiceRepository;
 import com.server.TIMS.finance.repository.PaymentReceiptRepository;
@@ -14,8 +15,10 @@ import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.lifecycle.domain.ExaminationPermit;
 import com.server.TIMS.lifecycle.domain.StudentFeeAssessment;
+import com.server.TIMS.lifecycle.domain.StudentSemesterRegistration;
 import com.server.TIMS.lifecycle.repository.ExaminationPermitRepository;
 import com.server.TIMS.lifecycle.repository.StudentFeeAssessmentRepository;
+import com.server.TIMS.lifecycle.repository.StudentSemesterRegistrationRepository;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.repository.StudentRepository;
@@ -51,6 +54,12 @@ public class FinanceDocumentGenerationService {
     private final InvoiceRepository invoices;
     private final UserAccountRepository users;
     private final AuditService audit;
+    private StudentSemesterRegistrationRepository semesterRegistrations;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSemesterRegistrations(StudentSemesterRegistrationRepository semesterRegistrations) {
+        this.semesterRegistrations = semesterRegistrations;
+    }
 
     public FinanceDocumentGenerationService(DocumentTemplateRepository templates, IssuedDocumentRepository issuedDocuments,
                                             DocumentGenerationService generation, DocumentStorageService documentStorage,
@@ -206,5 +215,39 @@ public class FinanceDocumentGenerationService {
             Map.entry("examinationSessionId", String.valueOf(permit.getSessionId())),
             Map.entry("academicPeriodId", String.valueOf(permit.getAcademicPeriodId())));
         return issue("EXAMINATION_PERMIT", student, "EXAMPERMIT", vars);
+    }
+
+    @Transactional
+    public IssuedDocument generateRegistrationConfirmationDocument(UUID registrationId) {
+        if (semesterRegistrations == null) {
+            throw new IllegalStateException("Semester registration repository unavailable");
+        }
+        StudentSemesterRegistration reg = semesterRegistrations.findByIdAndInstitutionId(registrationId, inst())
+            .orElseThrow(() -> new IllegalArgumentException("Semester registration not found"));
+        Student student = requireStudent(reg.getStudentId());
+        Map<String, String> vars = Map.ofEntries(
+            Map.entry("confirmationReference", reg.getConfirmationReference() == null ? "" : reg.getConfirmationReference()),
+            Map.entry("academicPeriodId", String.valueOf(reg.getAcademicPeriodId())),
+            Map.entry("programmeId", String.valueOf(reg.getProgrammeId())),
+            Map.entry("yearOfStudy", String.valueOf(reg.getYearOfStudy())),
+            Map.entry("financialStatus", reg.getFinancialStatus() == null ? "" : reg.getFinancialStatus()),
+            Map.entry("status", reg.getStatus() == null ? "" : reg.getStatus()),
+            Map.entry("registeredAt", String.valueOf(reg.getRegisteredAt())));
+        return issue("REGISTRATION_CONFIRMATION", student, "REGCONF", vars);
+    }
+
+    @Transactional
+    public IssuedDocument generateStudentInvoiceDocument(UUID invoiceId) {
+        Invoice invoice = invoices.findByIdAndInstitutionId(invoiceId, inst())
+            .orElseThrow(() -> new IllegalArgumentException("Student invoice not found"));
+        Student student = requireStudent(invoice.getStudentId());
+        Map<String, String> vars = Map.ofEntries(
+            Map.entry("invoiceNumber", invoice.getInvoiceNumber() == null ? "" : invoice.getInvoiceNumber()),
+            Map.entry("totalAssessed", money(invoice.getTotalAmount())),
+            Map.entry("totalInvoiced", money(invoice.getTotalAmount())),
+            Map.entry("currency", invoice.getCurrency() == null ? "UGX" : invoice.getCurrency()),
+            Map.entry("dueOn", String.valueOf(invoice.getDueOn())),
+            Map.entry("status", String.valueOf(invoice.getStatus())));
+        return issue("FEE_ASSESSMENT", student, "INV", vars);
     }
 }

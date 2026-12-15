@@ -1924,9 +1924,50 @@ export const admissionsApi = {
   paySupplierPayment(id: string, paymentReference: string) {
     return request<unknown>(`/procurement/supplier-payments/${encodeURIComponent(id)}/pay`, { method: 'POST', body: JSON.stringify({ paymentReference }) })
   },
-  generateFinanceDoc(kind: 'fee-assessments' | 'payment-receipts' | 'financial-statements/students' | 'application-acknowledgements' | 'examination-permits', id: string) {
+  generateFinanceDoc(kind: 'fee-assessments' | 'payment-receipts' | 'financial-statements/students' | 'application-acknowledgements' | 'examination-permits' | 'registration-confirmations' | 'student-invoices', id: string) {
     return request<{ id: string; reference: string; studentNumber: string; studentName: string; issuedAt: string; status: string; storageUrl: string; sha256Hash: string }>(
       `/documents/finance-docs/${kind}/${encodeURIComponent(id)}/generate`, { method: 'POST' })
+  },
+  recordFinanceRefundPayout(id: string, payoutReference: string) {
+    return request<ApiRefund>(`/finance/refunds/${encodeURIComponent(id)}/payout`, { method: 'POST', body: JSON.stringify({ payoutReference }) })
+  },
+  async downloadSenatePackCsv(academicPeriodId: string) {
+    const headers = new Headers({ 'X-Institution-Code': institutionCode })
+    const staffToken = getStaffToken()
+    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
+    const response = await fetchApi(`/examinations/senate-pack?academicPeriodId=${encodeURIComponent(academicPeriodId)}`, { headers })
+    if (!response.ok) throw await responseError(response, '/examinations/senate-pack')
+    return response.blob()
+  },
+  examVenues() {
+    return request<Array<{ id: string; code: string; name: string; campusId: string | null; building: string | null; seatingCapacity: number; active: boolean }>>('/examinations/venues')
+  },
+  createExamVenue(payload: { code: string; name: string; campusId?: string; building?: string; seatingCapacity: number }) {
+    return request<{ id: string; code: string; name: string; campusId: string | null; building: string | null; seatingCapacity: number; active: boolean }>(
+      '/examinations/venues', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  toggleExamVenue(id: string) {
+    return request<void>(`/examinations/venues/${encodeURIComponent(id)}/toggle`, { method: 'PATCH' })
+  },
+  discussionForums(courseOfferingId?: string) {
+    const qs = courseOfferingId ? `?courseOfferingId=${encodeURIComponent(courseOfferingId)}` : ''
+    return request<Array<{ id: string; courseOfferingId: string; title: string; description: string | null; locked: boolean; createdAt: string }>>(`/learning/discussion-forums${qs}`)
+  },
+  createDiscussionForum(payload: { courseOfferingId: string; title: string; description?: string }) {
+    return request<{ id: string; courseOfferingId: string; title: string; description: string | null; locked: boolean; createdAt: string }>(
+      '/learning/discussion-forums', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  discussionForumPosts(forumId: string) {
+    return request<Array<{ id: string; forumId: string; authorUserId: string; authorName: string; body: string; createdAt: string }>>(
+      `/learning/discussion-forums/${encodeURIComponent(forumId)}/posts`)
+  },
+  addDiscussionForumPost(forumId: string, body: string) {
+    return request<{ id: string; forumId: string; authorUserId: string; authorName: string; body: string; createdAt: string }>(
+      `/learning/discussion-forums/${encodeURIComponent(forumId)}/posts`, { method: 'POST', body: JSON.stringify({ body }) })
+  },
+  guardianStudentSummary(studentNumber: string, contactPhone: string) {
+    return request<{ studentId: string; studentNumber: string; studentName: string; status: string; admissionYear: number; emergencyContactName: string | null; emergencyContactRelationship: string | null; totalInvoiced: number; totalPaid: number; outstandingBalance: number }>(
+      `/students/guardian/summary?studentNumber=${encodeURIComponent(studentNumber)}&contactPhone=${encodeURIComponent(contactPhone)}`)
   },
   myAlumniProfile() {
     return request<{ id: string; studentId: string; studentNumber: string; fullName: string; graduationYear: number; programmeName: string; employer: string | null; jobTitle: string | null; email: string | null; phone: string | null; mentorshipOptIn: boolean }>('/enterprise/alumni/me')

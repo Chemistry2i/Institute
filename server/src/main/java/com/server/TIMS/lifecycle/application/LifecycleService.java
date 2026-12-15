@@ -81,10 +81,16 @@ import java.util.stream.Collectors;
 @Service
 public class LifecycleService {
     private FinanceService financeService;
+    private com.server.TIMS.library.repository.LibraryLoanRepository libraryLoans;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFinanceService(FinanceService financeService) {
         this.financeService = financeService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLibraryLoans(com.server.TIMS.library.repository.LibraryLoanRepository libraryLoans) {
+        this.libraryLoans = libraryLoans;
     }
 
     private final InstitutionClearancePolicyRepository policies;
@@ -509,6 +515,12 @@ public class LifecycleService {
         LifecycleDtos.FinancialClearanceResponse clearance = evaluateFinancialClearance(
             request.studentId(), session.getAcademicPeriodId(), "EXAM_PERMIT");
 
+        long overdueLibraryLoans = libraryLoans == null ? 0L
+            : libraryLoans.findAllByInstitutionIdAndStudentIdAndReturnedAtIsNull(institutionId, request.studentId())
+                .stream()
+                .filter(loan -> loan.getDueOn() != null && loan.getDueOn().isBefore(java.time.LocalDate.now()))
+                .count();
+
         String eligibilityStatus;
         String reason;
         if (!"ELIGIBLE".equals(academicStatus)) {
@@ -517,9 +529,12 @@ public class LifecycleService {
         } else if (!clearance.eligible()) {
             eligibilityStatus = "INELIGIBLE";
             reason = "Financial requirement not met: " + clearance.notes();
+        } else if (overdueLibraryLoans > 0) {
+            eligibilityStatus = "INELIGIBLE";
+            reason = "Blocked: " + overdueLibraryLoans + " overdue library loan(s) / fine must be cleared";
         } else {
             eligibilityStatus = "PERMIT_GENERATED";
-            reason = "Academic and financial requirements verified";
+            reason = "Academic, financial, and library requirements verified";
         }
 
         Map<UUID, CourseUnit> unitMap = courseUnits.findAllByInstitutionIdOrderByCodeAsc(institutionId).stream()
