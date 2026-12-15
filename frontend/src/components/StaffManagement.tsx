@@ -176,6 +176,14 @@ export function StaffManagement() {
   const route = routeFromPath(location.pathname, location.search)
   const [query, setQuery] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [rows, setRows] = useState<ApiStaff[]>([])
+  const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([])
+  const allPageStaffSelected = rows.length > 0 && rows.every((staff) => selectedStaffIds.includes(staff.id))
+  const toggleStaffSelection = (id: string) =>
+    setSelectedStaffIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const togglePageStaffSelection = () =>
+    setSelectedStaffIds((current) => allPageStaffSelected
+      ? current.filter((id) => !rows.some((staff) => staff.id === id))
+      : [...new Set([...current, ...rows.map((staff) => staff.id)])])
   const [units, setUnits] = useState<ApiAcademicUnit[]>([])
   const [campuses, setCampuses] = useState<ApiStaffLeadershipCampus[]>([])
   const [accessRoles, setAccessRoles] = useState<ApiStaffAccessRole[]>([])
@@ -477,9 +485,10 @@ export function StaffManagement() {
       <div className="table-card-head">
         <div><h2>Staff records</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
-      {loading ? <TableSkeleton rows={5} columns={9} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Avatar</th><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
+      {loading ? <TableSkeleton rows={5} columns={10} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
+        <div className="table-responsive"><table className="data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageStaffSelected} onChange={togglePageStaffSelection} aria-label="Select all staff on this page" /></th><th>Avatar</th><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
           <tbody>{rows.length ? rows.map((staff) => <tr key={staff.id}>
+            <td className="bulk-select-cell"><input type="checkbox" checked={selectedStaffIds.includes(staff.id)} onChange={() => toggleStaffSelection(staff.id)} aria-label={`Select ${staff.firstName} ${staff.lastName}`} /></td>
             <td><img className="table-user-avatar" src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} /></td>
             <td className="reference-code">{staff.employeeNumber}</td>
             <td><strong>{staff.firstName} {staff.lastName}</strong><small>{staff.email}</small></td>
@@ -491,7 +500,7 @@ export function StaffManagement() {
             </Badge></td>
             <td>{staff.roles.join(', ') || '—'}</td>
             <td><Button type="button" size="sm" variant="outline" onClick={() => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`)}>Open profile</Button></td>
-          </tr>) : <TableEmptyRow colSpan={9} message="No staff records found."
+          </tr>) : <TableEmptyRow colSpan={10} message="No staff records found."
             description="Try another search or filter, or add a staff profile." />}</tbody>
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}

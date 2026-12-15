@@ -415,8 +415,8 @@ export function LiveStudentDirectory() {
       <div className="table-responsive" role="region" aria-label="Live student directory" tabIndex={0}><table className="data-table student-table">
         <caption className="visually-hidden">Live student directory</caption>
         <thead><tr>
-          <th scope="col">Avatar</th>
           <th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allSelected} onChange={togglePage} aria-label="Select all students on this page" /></th>
+          <th scope="col">Avatar</th>
           <SortableTableHeader label="Student number" sortKey="studentNumber" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
           <SortableTableHeader label="Student" sortKey="firstName" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
           <th scope="col">Email</th><th scope="col">Programme</th>
@@ -425,8 +425,8 @@ export function LiveStudentDirectory() {
           {can('student:account:link') && <th scope="col">Account access</th>}
         </tr></thead>
         <tbody>{students.length ? students.map((student) => <tr key={student.id}>
-          <td><img className="table-user-avatar" src={defaultAvatar} alt={studentName(student)} /></td>
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedIds.includes(student.id)} onChange={() => toggleStudent(student.id)} aria-label={`Select ${studentName(student)}`} /></td>
+          <td><img className="table-user-avatar" src={defaultAvatar} alt={studentName(student)} /></td>
           <td className="reference-code">{student.studentNumber}</td>
           <td><strong>{studentName(student)}</strong></td>
           <td>{student.email}</td>

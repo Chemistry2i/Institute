@@ -275,15 +275,16 @@ export function LiveTimetabling({ path }: { path: string }) {
     </>
     }
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading teaching operations" /> : <>
-      {isVenues && <Card className="live-table-card">
+      {isVenues && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search rooms</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Code, name, or location" /></label>
+<label className="live-field"><span>Status</span><select value={roomStatusFilter} onChange={(event) => { setRoomStatusFilter(event.target.value as typeof roomStatusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+</div>
+</div><Card className="live-table-card">
         <div className="live-form-heading"><strong>Teaching venues</strong><small>{sortedRooms.length} matching · {rooms.length} total</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search rooms</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Code, name, or location" /></label>
-          <label className="live-field"><span>Status</span><select value={roomStatusFilter} onChange={(event) => { setRoomStatusFilter(event.target.value as typeof roomStatusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-        </div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Room" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Capacity" sortKey="capacity" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead><tbody>{rooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms configured." /> : visibleRooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setRoomStatusFilter('ALL'); setPage(0) }} /> : visibleRooms.map((room) => <tr key={room.id}><td><strong>{room.name}</strong><small>{room.code}</small></td><td>{room.location ?? '—'}</td><td>{room.capacity}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
         {sortedRooms.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedRooms.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching venues pages" />}
-      </Card>}
+      </Card></>}
       {isVenues && roomUtils.length > 0 && <Card className="live-table-card">
         <div className="live-form-heading"><strong>Room utilization analytics</strong><small>Scheduled vs registered seat occupancy for the active period</small></div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Room</th><th>Capacity</th><th>Sessions</th><th>Scheduled seats</th><th>Registered seats</th><th>Utilization</th></tr></thead><tbody>
@@ -431,19 +432,20 @@ export function LiveTimetabling({ path }: { path: string }) {
           </div></form>
         </ModalShell>}
       </>}
-      {isLecturerAllocation && <Card className="live-table-card">
+      {isLecturerAllocation && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search offerings</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Course, programme, or cohort" /></label>
+<label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+<label className="live-field"><span>Assignment</span><select value={allocationFilter} onChange={(event) => { setAllocationFilter(event.target.value as typeof allocationFilter); setPage(0) }}><option value="ALL">All offerings</option><option value="ASSIGNED">Assigned</option><option value="UNASSIGNED">Unassigned</option></select></label>
+</div>
+</div><Card className="live-table-card">
         <div className="live-form-heading"><strong>Current offering assignments</strong><small>{sortedOfferings.length} matching · {offerings.length} total ({offerings.filter((row) => !row.assignedStaffId).length} unassigned)</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search offerings</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Course, programme, or cohort" /></label>
-          <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
-          <label className="live-field"><span>Assignment</span><select value={allocationFilter} onChange={(event) => { setAllocationFilter(event.target.value as typeof allocationFilter); setPage(0) }}><option value="ALL">All offerings</option><option value="ASSIGNED">Assigned</option><option value="UNASSIGNED">Unassigned</option></select></label>
-        </div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Offering" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme</th><th>Cohort</th><th>Assigned staff</th><th>Status</th></tr></thead><tbody>{offerings.length === 0 ? <TableEmptyRow colSpan={5} message="No course offerings in the active academic period." /> : visibleOfferings.length === 0 ? <TableEmptyRow colSpan={5} message="No offerings match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setProgrammeFilter(''); setAllocationFilter('ALL'); setPage(0) }} /> : visibleOfferings.map((row) => {
         const assignedStaff = staff.find((member) => member.id === row.assignedStaffId)
         return <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.id)?.label ?? 'Course offering'}</td><td>{programmes.find((programme) => programme.id === row.programmeId)?.name ?? 'Programme'}</td><td>{row.cohort ?? '—'}</td><td>{assignedStaff ? `${assignedStaff.firstName} ${assignedStaff.lastName}` : row.assignedStaffId ? 'Assigned staff member' : 'Unassigned'}</td><td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>
       })}</tbody></table></div>
         {sortedOfferings.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedOfferings.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Lecturer allocation pages" />}
-      </Card>}
+      </Card></>}
       {isLecturerAllocation && workloads.length > 0 && <Card className="live-table-card">
         <div className="live-form-heading"><strong>Lecturer workload vs contractual target</strong><small>Scheduled contact hours for the active period</small></div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Status</th><th>Action</th></tr></thead><tbody>
@@ -573,31 +575,38 @@ export function LiveAttendance({ path }: { path: string }) {
         <StudentSearchSelect label="Student" name="studentId" required />
         <label className="live-field"><span>Status</span><select name="status"><option>PRESENT</option><option>ABSENT</option><option>EXCUSED</option><option>LATE</option></select></label>
       </div><Button type="submit">Save attendance</Button></form></Card>}
-      {isSessions && <Card className="live-table-card"><div className="live-form-heading"><strong>Session register</strong><small>{filteredRecords.length} matching · {records.length} total</small><EntitySearchSelect label="Teaching session" name="registerSession" value={sessionId} options={sessionOptions} onChange={(value) => { setSessionId(value); setPageNumber(0) }} /></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search register</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPageNumber(0) }} placeholder="Student ID or status" /></label>
-          <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">All statuses</option><option value="PRESENT">Present</option><option value="ABSENT">Absent</option><option value="EXCUSED">Excused</option><option value="LATE">Late</option></select></label>
-        </div>
+      {isSessions && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search register</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPageNumber(0) }} placeholder="Student ID or status" /></label>
+<label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">All statuses</option><option value="PRESENT">Present</option><option value="ABSENT">Absent</option><option value="EXCUSED">Excused</option><option value="LATE">Late</option></select></label>
+</div>
+<EntitySearchSelect label="Teaching session" name="registerSession" value={sessionId} options={sessionOptions} onChange={(value) => { setSessionId(value); setPageNumber(0) }} />
+</div><Card className="live-table-card"><div className="live-form-heading"><strong>Session register</strong><small>{filteredRecords.length} matching · {records.length} total</small></div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>{records.length === 0 ? <TableEmptyRow colSpan={2} message="No attendance records for this session." /> : visibleRecords.length === 0 ? <TableEmptyRow colSpan={2} message="No attendance records match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setStatusFilter('ALL'); setPageNumber(0) }} /> : visibleRecords.map((row) => <tr key={row.id}><td>{row.studentId}</td><td><Badge tone={row.status === 'PRESENT' || row.status === 'LATE' ? 'success' : 'warning'}>{row.status}</Badge></td></tr>)}</tbody></table></div>
         {filteredRecords.length > 0 && <TablePagination page={pageNumber} pageSize={pageSize} total={filteredRecords.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(0) }} label="Session register pages" />}
-      </Card>}
-      {isAlerts && <Card className="live-table-card"><div className="live-form-heading"><strong>Absence and lateness follow-up</strong><small>{alertRecords.length} matching · {records.filter((row) => row.status === 'ABSENT' || row.status === 'LATE').length} flagged</small><EntitySearchSelect label="Teaching session" name="alertSession" value={sessionId} options={sessionOptions} onChange={(value) => { setSessionId(value); setPageNumber(0) }} /></div><p>Alerts are limited to absences and late arrivals in the selected session; cohort-level threshold alerts are not available from the current API.</p>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search flagged students</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPageNumber(0) }} placeholder="Student ID" /></label>
-          <label className="live-field"><span>Alert type</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">Absent & Late</option><option value="ABSENT">Absent only</option><option value="LATE">Late only</option></select></label>
-        </div>
+      </Card></>}
+      {isAlerts && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search flagged students</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPageNumber(0) }} placeholder="Student ID" /></label>
+<label className="live-field"><span>Alert type</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">Absent & Late</option><option value="ABSENT">Absent only</option><option value="LATE">Late only</option></select></label>
+</div>
+<EntitySearchSelect label="Teaching session" name="alertSession" value={sessionId} options={sessionOptions} onChange={(value) => { setSessionId(value); setPageNumber(0) }} />
+</div><Card className="live-table-card"><div className="live-form-heading"><strong>Absence and lateness follow-up</strong><small>{alertRecords.length} matching · {records.filter((row) => row.status === 'ABSENT' || row.status === 'LATE').length} flagged</small></div><p>Alerts are limited to absences and late arrivals in the selected session; cohort-level threshold alerts are not available from the current API.</p>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>{alertRecords.length === 0 ? <TableEmptyRow colSpan={2} message="No absences or late arrivals match these filters." /> : visibleAlerts.map((row) => <tr key={row.id}><td>{row.studentId}</td><td><Badge tone="warning">{row.status}</Badge></td></tr>)}</tbody></table></div>
         {alertRecords.length > 0 && <TablePagination page={pageNumber} pageSize={pageSize} total={alertRecords.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(0) }} label="Attendance alert pages" />}
-      </Card>}
-      {isReports && <Card className="live-table-card"><div className="live-form-heading"><strong>Attendance totals for selected session</strong><EntitySearchSelect label="Teaching session" name="reportSession" value={sessionId} options={sessionOptions} onChange={setSessionId} /></div><p>This report summarizes the selected session only; cross-course and period trend data is not available from the current API.</p><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Status</th><th>Students</th></tr></thead><tbody>{Object.entries(reportCounts).map(([status, count]) => <tr key={status}><td>{status}</td><td>{count}</td></tr>)}</tbody></table></div></Card>}
-      {isCorrections && <Card className="live-table-card"><div className="live-form-heading"><strong>Attendance correction decisions</strong><small>{filteredCorrections.length} matching · {corrections.length} total ({pendingCorrectionCount} pending)</small></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search corrections</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPageNumber(0) }} placeholder="Record ID, reason, or note" /></label>
-          <label className="live-field"><span>Queue status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">All statuses ({corrections.length})</option><option value="PENDING">Pending ({pendingCorrectionCount})</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
-        </div>
+      </Card></>}
+      {isReports && <><div className="table-filter-row">
+<EntitySearchSelect label="Teaching session" name="reportSession" value={sessionId} options={sessionOptions} onChange={setSessionId} />
+</div><Card className="live-table-card"><div className="live-form-heading"><strong>Attendance totals for selected session</strong></div><p>This report summarizes the selected session only; cross-course and period trend data is not available from the current API.</p><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Status</th><th>Students</th></tr></thead><tbody>{Object.entries(reportCounts).map(([status, count]) => <tr key={status}><td>{status}</td><td>{count}</td></tr>)}</tbody></table></div></Card></>}
+      {isCorrections && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search corrections</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPageNumber(0) }} placeholder="Record ID, reason, or note" /></label>
+<label className="live-field"><span>Queue status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">All statuses ({corrections.length})</option><option value="PENDING">Pending ({pendingCorrectionCount})</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+</div>
+</div><Card className="live-table-card"><div className="live-form-heading"><strong>Attendance correction decisions</strong><small>{filteredCorrections.length} matching · {corrections.length} total ({pendingCorrectionCount} pending)</small></div>
         <label className="live-field decision-reason-form"><span>Decision reason (required)</span><textarea value={correctionDecisionNote} onChange={(event)=>setCorrectionDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Record</th><th>Requested status</th><th>Request reason</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{corrections.length === 0 ? <TableEmptyRow colSpan={5} message="No attendance corrections." /> : visibleCorrections.length === 0 ? <TableEmptyRow colSpan={5} message="No corrections match these filters." actionLabel="Show all" onAction={() => { setListQuery(''); setStatusFilter('ALL'); setPageNumber(0) }} /> : visibleCorrections.map((row) => <tr key={row.id}><td>{row.attendanceRecordId}</td><td>{row.requestedStatus}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.reviewNote&&<small>{row.reviewNote}</small>}{row.status==='APPROVED'&&<small>Next: register updated.</small>}{row.status==='REJECTED'&&<small>Next: existing attendance remains unchanged.</small>}{row.status==='PENDING'&&<small>Next: awaiting decision.</small>}</td><td>{row.status==='PENDING'&&<><Button size="sm" onClick={() => void decide(row.id, true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={() => void decide(row.id, false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
         {filteredCorrections.length > 0 && <TablePagination page={pageNumber} pageSize={pageSize} total={filteredCorrections.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(0) }} label="Attendance correction pages" />}
-      </Card>}
+      </Card></>}
     </>}
   </section>
 }
