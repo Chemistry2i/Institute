@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Download, History, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
+import { Download, History, KeyRound, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleApprovalRequest, type ApiRoleTemplate } from '../admissions-api'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TablePagination, TableSkeleton } from './ui'
@@ -76,6 +76,7 @@ export function UsersRolesPage() {
   const [sensitiveConfirmations, setSensitiveConfirmations] = useState<Record<string, string>>({})
   const [savingRoleAssignment, setSavingRoleAssignment] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<'roles' | 'users' | 'approvals' | 'permissions'>('roles')
   const [inviting, setInviting] = useState(false)
   const [roleEditor, setRoleEditor] = useState<ApiRoleTemplate | null | false>(false)
   const [permissionEditor, setPermissionEditor] = useState<ApiPermission | null | false>(false)
@@ -388,9 +389,9 @@ export function UsersRolesPage() {
 
   return <>
     <div className="module-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={roleQuery}
+      {activeTab === 'roles' && <label className="toolbar-search"><Search size={16} /><input value={roleQuery}
         onChange={(event) => setRoleQuery(event.target.value)} placeholder="Search role templates"
-        aria-label="Search role templates" /></label>
+        aria-label="Search role templates" /></label>}
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" onClick={() => openRoleEditor(null)}><Plus size={15} /> Create role</Button>
         {platformAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setPermissionEditor(null)}><ShieldCheck size={15} /> Add permission</Button>}
@@ -400,6 +401,21 @@ export function UsersRolesPage() {
     </div>
 
     {error && <Card className="user-invite-card"><p role="alert">{error}</p><Button type="button" variant="outline" onClick={reload}>Retry</Button></Card>}
+
+    <nav className="live-module-tabs users-roles-tabs" aria-label="Users and roles sections" role="tablist">
+      <button type="button" role="tab" aria-selected={activeTab === 'roles'}
+        className={`live-module-tab${activeTab === 'roles' ? ' active' : ''}`}
+        onClick={() => setActiveTab('roles')}><ShieldCheck size={15} /> Roles &amp; permissions ({roles.length})</button>
+      <button type="button" role="tab" aria-selected={activeTab === 'users'}
+        className={`live-module-tab${activeTab === 'users' ? ' active' : ''}`}
+        onClick={() => setActiveTab('users')}><UsersRound size={15} /> Users {userPage ? `(${userPage.totalElements})` : ''}</button>
+      {platformAdmin && <button type="button" role="tab" aria-selected={activeTab === 'approvals'}
+        className={`live-module-tab${activeTab === 'approvals' ? ' active' : ''}`}
+        onClick={() => setActiveTab('approvals')}><History size={15} /> Privileged approvals {approvalRequests.length ? `(${approvalRequests.length})` : ''}</button>}
+      <button type="button" role="tab" aria-selected={activeTab === 'permissions'}
+        className={`live-module-tab${activeTab === 'permissions' ? ' active' : ''}`}
+        onClick={() => setActiveTab('permissions')}><KeyRound size={15} /> Permission catalogue ({permissions.length})</button>
+    </nav>
 
     {inviteOpen && <Card className="user-invite-card">
       <div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div>
@@ -418,7 +434,7 @@ export function UsersRolesPage() {
     </Card>}
 
     {loading ? <Card className="user-invite-card"><ContentSkeleton label="Loading role and permission records" /></Card> : <>
-      <div className="users-layout">
+      {activeTab === 'roles' && <div className="users-layout">
         <Card className="roles-card">
           <div className="table-card-head"><div><h2>Role templates</h2><p>{filteredRoles.length} available templates</p></div><ShieldCheck size={19} className="header-icon" /></div>
           <div className="role-list">{filteredRoles.map((item) => <div className="role-list-entry" key={item.name}>
@@ -442,11 +458,19 @@ export function UsersRolesPage() {
             <div className="table-card-head"><div><div className="eyebrow">{selectedRole.systemRole ? 'System role · read only' : 'Institution role template'}</div>
               <h2>{selectedRole.displayName}</h2><p>{selectedRole.description}</p></div>
               <Badge tone={selectedRole.systemRole ? 'neutral' : 'success'}>{selectedRole.permissionCodes.length} grants</Badge></div>
-            <div className="role-comparison-control"><label>Compare with
-              <select value={comparisonRole?.name ?? ''} onChange={(event) => setComparisonRoleName(event.target.value)}>
-                {roles.map((item) => <option key={item.name} value={item.name}>{item.displayName}</option>)}
-              </select></label>
-              <span>{permissionOnlyToSelected.length} only on this role · {permissionOnlyToCompared.length} only on comparison</span></div>
+            <div className="role-comparison-control">
+              <label className="live-field role-compare-field"><span>Compare with role</span>
+                <select value={comparisonRole?.name ?? ''} onChange={(event) => setComparisonRoleName(event.target.value)}
+                  aria-label="Compare permissions with role">
+                  <option value="">No comparison</option>
+                  {roles.map((item) => <option key={item.name} value={item.name}>{item.displayName}</option>)}
+                </select></label>
+              <div className="role-compare-summary">
+                <Badge tone="info">{permissionOnlyToSelected.length} only on {selectedRole.displayName}</Badge>
+                <Badge tone="purple">{permissionOnlyToCompared.length} only on {comparisonRole?.displayName ?? '—'}</Badge>
+                {comparisonRole && <Badge tone="neutral">{selectedRole.permissionCodes.length - permissionOnlyToSelected.length} shared grants</Badge>}
+              </div>
+            </div>
             <div className="permission-grid">{permissions.map((permission) => {
               const granted = selectedRole.permissionCodes.includes(permission.code)
               const compared = comparisonRole?.permissionCodes.includes(permission.code) ?? false
@@ -469,9 +493,9 @@ export function UsersRolesPage() {
             </section>
           </> : <EmptyNotice>No role templates are available.</EmptyNotice>}
         </Card>
-      </div>
+      </div>}
 
-      {platformAdmin && <Card className="user-invite-card">
+      {platformAdmin && activeTab === 'approvals' && <Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Privileged role approvals</h2>
           <p>Independent review by a Super Administrator is required before privileged roles take effect.</p></div>
           <Badge tone={approvalRequests.length ? 'warning' : 'success'}>
@@ -513,7 +537,7 @@ export function UsersRolesPage() {
           </> : <EmptyNotice>No privileged role requests match the current filter.</EmptyNotice>}
       </Card>}
 
-      <Card className="user-invite-card">
+      {activeTab === 'permissions' && <Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Explicit permission catalogue</h2>
           <p>Permission codes are immutable because APIs enforce them; only platform administrators can edit this catalogue.</p></div>
           {platformAdmin && <Button type="button" size="sm" variant="outline" onClick={() => setPermissionEditor(null)}><Plus size={15} /> New permission</Button>}
@@ -534,9 +558,9 @@ export function UsersRolesPage() {
             <strong>{entry.action}</strong><span>{entry.details}</span><small>{entry.actorName} · {dateTime(entry.occurredAt)}</small>
           </article>) : <EmptyNotice>No catalogue changes have been recorded.</EmptyNotice>}
         </section>}
-      </Card>
+      </Card>}
 
-      <Card className="user-invite-card">
+      {activeTab === 'users' && <Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Account role assignments</h2>
           <p>{userPage ? `${userPage.totalElements} matching accounts · ` : ''}Preview the current and proposed access before applying an audited change.</p></div>
           <label className="toolbar-search"><Search size={16} /><input value={userQuery}
@@ -620,7 +644,7 @@ export function UsersRolesPage() {
             </article>) : <EmptyNotice>No privileged role approvals have been requested for this account.</EmptyNotice>}
           </section>
         </form>}
-      </Card>
+      </Card>}
     </>}
 
     {roleEditor !== false && <Card className="user-invite-card access-editor">

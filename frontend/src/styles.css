@@ -2217,8 +2217,10 @@ button.settings-role-row { cursor: pointer; }
 .permission-label { display: grid; min-width: 0; gap: 3px; flex: 1; }
 .permission-label strong { color: var(--ink); font-size: 9px; font-weight: 600; }
 .permission-label small { overflow-wrap: anywhere; color: var(--muted); font-size: 8px; }
-.role-comparison-control { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.role-comparison-control > span { color: var(--muted); font-size: 9px; }
+.role-comparison-control { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted, var(--surface)); }
+.role-compare-field { min-width: 240px; flex: 0 1 320px; }
+.role-compare-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 2px; }
+.users-roles-tabs { margin-bottom: 14px; }
 .permission-admin-list { display: grid; max-height: 420px; overflow: auto; }
 .permission-admin-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .permission-admin-row.selected { background: var(--surface-muted); }
