@@ -12,4 +12,5 @@ public interface StudentSemesterRegistrationRepository extends JpaRepository<Stu
     List<StudentSemesterRegistration> findAllByInstitutionIdAndStudentIdOrderByRegisteredAtDesc(UUID institutionId, UUID studentId);
     Optional<StudentSemesterRegistration> findByInstitutionIdAndStudentIdAndAcademicPeriodId(
         UUID institutionId, UUID studentId, UUID academicPeriodId);
+    Optional<StudentSemesterRegistration> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

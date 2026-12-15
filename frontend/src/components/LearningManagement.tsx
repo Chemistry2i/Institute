@@ -12,6 +12,7 @@ import {
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { VideoConferencePanel } from './VideoConferencePanel'
 
 type Section = 'overview' | 'courses' | 'resources' | 'assignments' | 'submissions'
 
@@ -158,7 +159,7 @@ export function LearningManagement() {
     </div>
     {loading ? section === 'overview' ? <OverviewSkeleton label="Loading learning overview" /> : <Card><ContentSkeleton label="Loading course learning records" /></Card> :
       error ? <ErrorState title="Learning records unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> :
-      section === 'overview' ? <LearningOverview courses={courses} resources={resources} assignments={assignments} /> :
+      section === 'overview' ? <><LearningOverview courses={courses} resources={resources} assignments={assignments} /><VideoConferencePanel offerings={courses} canManage={canWrite} /></> :
       section === 'courses' ? <CourseSpaces courses={courses} /> :
       section === 'resources' ? <Resources resources={resources} canWrite={canWrite} onEdit={setResourceModal} onTogglePublished={toggleResourcePublished} /> :
       section === 'assignments' ? <Assignments assignments={assignments} canWrite={canWrite} canGrade={canGrade} onEdit={setAssignmentModal} onSubmissions={showSubmissions} onTogglePublished={toggleAssignmentPublished} /> :

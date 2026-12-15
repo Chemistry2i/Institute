@@ -30,6 +30,7 @@ import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
+import { StaffPromotionTransfersPanel } from './StaffPromotionTransfersPanel'
 
 type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training'
 type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
@@ -270,7 +271,7 @@ export function StaffManagement() {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
   }
 
-  if (location.pathname === '/staff') return <StaffOverview />
+  if (location.pathname === '/staff') return <><StaffOverview /><StaffPromotionTransfersPanel /></>
 
   if (route.staffId) {
     const activeSection = route.profileTab ?? 'directory'

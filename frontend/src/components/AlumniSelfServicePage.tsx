@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Award, FileText, HeartHandshake, RefreshCw, Save, UserRound } from 'lucide-react'
+import { Award, Briefcase, FileText, HeartHandshake, RefreshCw, Save, UserRound, Users } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
@@ -7,6 +7,9 @@ import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton 
 export function AlumniSelfServicePage() {
   const [profile, setProfile] = useState<Awaited<ReturnType<typeof admissionsApi.myAlumniProfile>> | null>(null)
   const [donations, setDonations] = useState<Awaited<ReturnType<typeof admissionsApi.myAlumniDonations>>>([])
+  const [careerOutcomes, setCareerOutcomes] = useState<Awaited<ReturnType<typeof admissionsApi.myAlumniCareerOutcomes>>>([])
+  const [mentors, setMentors] = useState<Awaited<ReturnType<typeof admissionsApi.availableMentors>>>([])
+  const [recordingOutcome, setRecordingOutcome] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -20,9 +23,11 @@ export function AlumniSelfServicePage() {
     void Promise.all([
       admissionsApi.myAlumniProfile(),
       admissionsApi.myAlumniDonations().catch(() => []),
-    ]).then(([p, d]) => {
+      admissionsApi.myAlumniCareerOutcomes().catch(() => []),
+      admissionsApi.availableMentors().catch(() => []),
+    ]).then(([p, d, c, m]) => {
       if (!active) return
-      setProfile(p); setDonations(d)
+      setProfile(p); setDonations(d); setCareerOutcomes(c); setMentors(m)
     }).catch((err) => {
       if (active) setError(err instanceof Error ? err.message : 'Alumni profile could not be loaded.')
     }).finally(() => { if (active) setLoading(false) })
@@ -86,6 +91,30 @@ export function AlumniSelfServicePage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not request transcript.')
     } finally { setRequestingTranscript(false) }
+  }
+
+  const submitCareerOutcome = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const formElement = e.currentTarget
+    const form = new FormData(formElement)
+    const optional = (name: string) => String(form.get(name) || '').trim() || undefined
+    setRecordingOutcome(true)
+    try {
+      await admissionsApi.recordAlumniCareerOutcome({
+        employmentStatus: String(form.get('employmentStatus')),
+        employerName: optional('employerName'),
+        jobTitle: optional('jobTitle'),
+        industry: optional('industry'),
+        salaryBand: optional('salaryBand'),
+        furtherStudyInstitution: optional('furtherStudyInstitution'),
+        notes: optional('notes'),
+      })
+      toast.success('Career outcome recorded. Thank you for keeping us updated.')
+      formElement.reset()
+      refresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not record career outcome.')
+    } finally { setRecordingOutcome(false) }
   }
 
   const totalDonated = donations.reduce((sum, d) => sum + d.amount, 0)
@@ -152,6 +181,51 @@ export function AlumniSelfServicePage() {
           </table></div>
         </Card>
       </div>
+
+      <div className="reports-schedule-grid">
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3><Briefcase size={16} /> Record career outcome</h3><p>Help the institution track graduate destinations and strengthen programmes.</p></div></div>
+          <form className="modal-form-grid" onSubmit={(e) => void submitCareerOutcome(e)}>
+            <label>Employment status<select name="employmentStatus" defaultValue="EMPLOYED">
+              <option value="EMPLOYED">Employed</option><option value="SELF_EMPLOYED">Self-employed</option>
+              <option value="FURTHER_STUDY">Further study</option><option value="SEEKING">Seeking employment</option>
+              <option value="UNEMPLOYED">Not in employment</option><option value="OTHER">Other</option>
+            </select></label>
+            <label>Employer<input name="employerName" maxLength={200} /></label>
+            <label>Job title<input name="jobTitle" maxLength={160} /></label>
+            <label>Industry<input name="industry" maxLength={120} placeholder="e.g. Health, ICT, Education" /></label>
+            <label>Salary band<input name="salaryBand" maxLength={80} placeholder="e.g. UGX 2M–3M" /></label>
+            <label>Further-study institution<input name="furtherStudyInstitution" maxLength={200} /></label>
+            <label className="modal-form-wide">Notes<textarea name="notes" rows={2} maxLength={1000} /></label>
+            <div className="modal-form-wide"><Button type="submit" loading={recordingOutcome}><Briefcase size={14} /> Record outcome</Button></div>
+          </form>
+        </Card>
+
+        <Card className="live-table-card">
+          <div className="table-card-head"><div><h3>My career outcomes ({careerOutcomes.length})</h3></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table">
+            <thead><tr><th>Recorded</th><th>Status</th><th>Employer / role</th><th>Industry</th><th>Salary band</th><th>Further study</th></tr></thead>
+            <tbody>{careerOutcomes.length ? careerOutcomes.map((c) => <tr key={c.id}>
+              <td>{new Date(c.recordedAt).toLocaleDateString()}</td>
+              <td><Badge tone="info">{c.employmentStatus}</Badge></td>
+              <td><strong>{c.employerName ?? '—'}</strong><small>{c.jobTitle ?? ''}</small></td>
+              <td>{c.industry ?? '—'}</td><td>{c.salaryBand ?? '—'}</td><td>{c.furtherStudyInstitution ?? '—'}</td>
+            </tr>) : <TableEmptyRow colSpan={6} message="No career outcomes recorded yet." />}</tbody>
+          </table></div>
+        </Card>
+      </div>
+
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3><Users size={16} /> Alumni available to mentor ({mentors.length})</h3><p>Graduates who opted in to mentor current students. Reach out by email to connect.</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Programme</th><th>Class</th><th>Current role</th><th>Email</th></tr></thead>
+          <tbody>{mentors.length ? mentors.map((m) => <tr key={m.alumniId}>
+            <td><strong>{m.programmeName}</strong></td><td>{m.graduationYear}</td>
+            <td>{m.jobTitle ?? '—'}{m.employer ? ` · ${m.employer}` : ''}</td>
+            <td>{m.email ? <a href={`mailto:${m.email}`}>{m.email}</a> : '—'}</td>
+          </tr>) : <TableEmptyRow colSpan={4} message="No alumni have opted in to mentorship yet." />}</tbody>
+        </table></div>
+      </Card>
     </>}
   </div>
 }

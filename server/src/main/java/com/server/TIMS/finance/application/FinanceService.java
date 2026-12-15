@@ -904,16 +904,6 @@ public class FinanceService {
     }
 
     @Transactional
-    public FinanceDtos.RefundResponse recordRefundPayout(UUID id,FinanceDtos.RefundPayoutRequest request){
-        UUID tenant=TenantContext.requireInstitutionId();
-        RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
-        UUID actor=actorId();
-        row.recordPayout(actor,request.payoutReference().trim());
-        audit.record(actor,"REFUND_PAYOUT","REFUND",id.toString(),"Refund paid out ref="+request.payoutReference().trim());
-        return refund(row);
-    }
-
-    @Transactional
     public FinanceDtos.ReconciliationBatchResponse importReconciliation(FinanceDtos.ReconciliationImportRequest request){
         UUID tenant=TenantContext.requireInstitutionId();
         String hash=payloadHash(request);

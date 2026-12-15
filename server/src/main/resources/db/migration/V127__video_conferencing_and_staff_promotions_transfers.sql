@@ -1,0 +1,62 @@
+CREATE TABLE IF NOT EXISTS video_conference_sessions (
+    id CHAR(36) NOT NULL,
+    institution_id CHAR(36) NOT NULL,
+    offering_id CHAR(36) NOT NULL,
+    provider VARCHAR(40) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    meeting_id VARCHAR(120) NOT NULL,
+    host_url VARCHAR(1000) NULL,
+    join_url VARCHAR(1000) NOT NULL,
+    passcode VARCHAR(80) NULL,
+    scheduled_start DATETIME NOT NULL,
+    duration_minutes INT NOT NULL DEFAULT 60,
+    recording_url VARCHAR(1000) NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'SCHEDULED',
+    created_by CHAR(36) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY ix_video_sessions_tenant_offering (institution_id, offering_id, scheduled_start)
+);
+
+CREATE TABLE IF NOT EXISTS alumni_career_outcomes (
+    id CHAR(36) NOT NULL,
+    institution_id CHAR(36) NOT NULL,
+    alumni_id CHAR(36) NOT NULL,
+    employment_status VARCHAR(40) NOT NULL,
+    employer_name VARCHAR(200) NULL,
+    job_title VARCHAR(160) NULL,
+    industry VARCHAR(120) NULL,
+    salary_band VARCHAR(80) NULL,
+    further_study_institution VARCHAR(200) NULL,
+    notes VARCHAR(1000) NULL,
+    recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY ix_alumni_career_tenant (institution_id, alumni_id, recorded_at)
+);
+
+CREATE TABLE IF NOT EXISTS staff_promotion_transfers (
+    id CHAR(36) NOT NULL,
+    institution_id CHAR(36) NOT NULL,
+    staff_account_id CHAR(36) NULL,
+    staff_name VARCHAR(160) NOT NULL,
+    staff_number VARCHAR(60) NOT NULL,
+    action_type VARCHAR(30) NOT NULL,
+    from_designation VARCHAR(160) NOT NULL,
+    to_designation VARCHAR(160) NOT NULL,
+    from_unit_id CHAR(36) NULL,
+    to_unit_id CHAR(36) NULL,
+    from_unit_name VARCHAR(160) NULL,
+    to_unit_name VARCHAR(160) NULL,
+    from_salary_grade VARCHAR(60) NULL,
+    to_salary_grade VARCHAR(60) NULL,
+    effective_date DATE NULL,
+    reason VARCHAR(600) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'SUBMITTED',
+    endorsed_by VARCHAR(160) NULL,
+    approved_by VARCHAR(160) NULL,
+    implemented_at TIMESTAMP NULL,
+    decision_notes VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY ix_staff_promo_transfer_tenant (institution_id, status, created_at)
+);

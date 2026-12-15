@@ -10,6 +10,7 @@ import {
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { VideoConferencePanel } from './VideoConferencePanel'
 
 type Tab = 'resources' | 'assignments'
 
@@ -71,6 +72,7 @@ export function StudentLearningPage() {
       error ? <ErrorState title="Learning records unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> :
       tab === 'resources' ? <StudentResources resources={resources} /> :
       <StudentAssignments assignments={assignments} onSubmit={setSelectedAssignment} />}
+    {!loading && !error && <VideoConferencePanel offerings={courses} canManage={false} />}
     {selectedAssignment && <SubmissionModal assignment={selectedAssignment} onClose={() => setSelectedAssignment(null)}
       onSaved={(saved) => {
         setAssignments((current) => current.map((assignment) => assignment.id === saved.id ? saved : assignment))

@@ -9,4 +9,5 @@ import java.util.UUID;
 public interface AlumniProfileRepository extends JpaRepository<AlumniProfile, UUID> {
     List<AlumniProfile> findByInstitutionIdOrderByGraduationYearDesc(UUID institutionId);
     java.util.Optional<AlumniProfile> findByInstitutionIdAndEmailIgnoreCase(UUID institutionId, String email);
+    List<AlumniProfile> findByInstitutionIdAndMentorshipOptInTrueOrderByGraduationYearDesc(UUID institutionId);
 }

@@ -34,9 +34,9 @@ public class GuardianPortalController {
     @PreAuthorize("hasAnyAuthority('students:read','student:self:read')")
     public GuardianStudentSummary summary(@RequestParam String studentNumber, @RequestParam String contactPhone) {
         UUID inst = TenantContext.requireInstitutionId();
-        Student student = students.findByStudentNumberAndInstitutionId(studentNumber.trim(), inst)
+        Student student = students.findByStudentNumberIgnoreCaseAndInstitutionId(studentNumber.trim(), inst)
             .orElseThrow(() -> new IllegalArgumentException("Student record not found"));
-        String expectedPhone = student.getEmergencyContactPhone() == null ? "" : student.getEmergencyContactPhone().replaceAll("\\D", "");
+        String expectedPhone = student.getNextOfKinPhone() == null ? "" : student.getNextOfKinPhone().replaceAll("\\D", "");
         String providedPhone = contactPhone.replaceAll("\\D", "");
         if (expectedPhone.isEmpty() || !expectedPhone.equals(providedPhone)) {
             throw new IllegalArgumentException("Guardian contact phone does not match the student's emergency contact");
@@ -53,7 +53,7 @@ public class GuardianPortalController {
             student.getId(), student.getStudentNumber(),
             student.getFirstName() + " " + student.getLastName(),
             student.getStatus().name(), student.getAdmissionYear(),
-            student.getEmergencyContactName(), student.getEmergencyContactRelationship(),
+            student.getNextOfKinName(), student.getNextOfKinRelationship(),
             inv, pd, inv.subtract(pd));
     }
 }

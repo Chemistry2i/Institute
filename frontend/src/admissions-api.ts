@@ -612,6 +612,25 @@ export type ApiLearningCourseSpace = {
   offeringId:string; courseCode:string; courseTitle:string; academicYear:string; semester:string
   cohort:string|null; active:boolean; enrolledStudents:number; resourceCount:number; assignmentCount:number
 }
+export type ApiVideoConferenceSession = {
+  id:string; offeringId:string; provider:string; title:string; meetingId:string; hostUrl:string|null
+  joinUrl:string; passcode:string|null; scheduledStart:string; durationMinutes:number
+  recordingUrl:string|null; status:string; createdAt:string
+}
+export type ApiAlumniCareerOutcome = {
+  id:string; alumniId:string; employmentStatus:string; employerName:string|null; jobTitle:string|null
+  industry:string|null; salaryBand:string|null; furtherStudyInstitution:string|null; notes:string|null; recordedAt:string
+}
+export type ApiAlumniMentor = {
+  alumniId:string; programmeName:string; employer:string|null; jobTitle:string|null; graduationYear:number; email:string|null
+}
+export type ApiStaffPromotionTransfer = {
+  id:string; staffAccountId:string|null; staffName:string; staffNumber:string; actionType:string
+  fromDesignation:string; toDesignation:string; fromUnitId:string|null; toUnitId:string|null
+  fromUnitName:string|null; toUnitName:string|null; fromSalaryGrade:string|null; toSalaryGrade:string|null
+  effectiveDate:string|null; reason:string; status:string; endorsedBy:string|null; approvedBy:string|null
+  implementedAt:string|null; decisionNotes:string|null; createdAt:string
+}
 export type ApiLearningResource = {
   id:string; offeringId:string; courseCode:string; courseTitle:string; title:string
   description:string; url:string; published:boolean; createdAt:string
@@ -1965,6 +1984,41 @@ export const admissionsApi = {
     return request<{ id: string; forumId: string; authorUserId: string; authorName: string; body: string; createdAt: string }>(
       `/learning/discussion-forums/${encodeURIComponent(forumId)}/posts`, { method: 'POST', body: JSON.stringify({ body }) })
   },
+  videoSessions(offeringId?: string) {
+    const qs = offeringId ? `?offeringId=${encodeURIComponent(offeringId)}` : ''
+    return request<ApiVideoConferenceSession[]>(`/learning/video-sessions${qs}`)
+  },
+  upcomingVideoSessions() {
+    return request<ApiVideoConferenceSession[]>('/learning/video-sessions/upcoming')
+  },
+  createVideoSession(payload: { offeringId: string; provider: string; title: string; joinUrl?: string; hostUrl?: string; passcode?: string; scheduledStart: string; durationMinutes?: number }) {
+    return request<ApiVideoConferenceSession>('/learning/video-sessions', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  cancelVideoSession(id: string) {
+    return request<ApiVideoConferenceSession>(`/learning/video-sessions/${encodeURIComponent(id)}/cancel`, { method: 'PATCH' })
+  },
+  attachVideoRecording(id: string, recordingUrl: string) {
+    return request<ApiVideoConferenceSession>(`/learning/video-sessions/${encodeURIComponent(id)}/recording`, { method: 'PATCH', body: JSON.stringify({ recordingUrl }) })
+  },
+  staffPromotionTransfers(status?: string) {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+    return request<ApiStaffPromotionTransfer[]>(`/identity/staff/promotion-transfers${qs}`)
+  },
+  createStaffPromotionTransfer(payload: { staffAccountId?: string; staffName: string; staffNumber: string; actionType: string; fromDesignation: string; toDesignation: string; fromUnitId?: string; toUnitId?: string; fromUnitName?: string; toUnitName?: string; fromSalaryGrade?: string; toSalaryGrade?: string; effectiveDate?: string; reason: string }) {
+    return request<ApiStaffPromotionTransfer>('/identity/staff/promotion-transfers', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  endorseStaffPromotionTransfer(id: string) {
+    return request<ApiStaffPromotionTransfer>(`/identity/staff/promotion-transfers/${encodeURIComponent(id)}/endorse`, { method: 'POST' })
+  },
+  approveStaffPromotionTransfer(id: string) {
+    return request<ApiStaffPromotionTransfer>(`/identity/staff/promotion-transfers/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+  },
+  rejectStaffPromotionTransfer(id: string, notes?: string) {
+    return request<ApiStaffPromotionTransfer>(`/identity/staff/promotion-transfers/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ notes }) })
+  },
+  implementStaffPromotionTransfer(id: string) {
+    return request<ApiStaffPromotionTransfer>(`/identity/staff/promotion-transfers/${encodeURIComponent(id)}/implement`, { method: 'POST' })
+  },
   guardianStudentSummary(studentNumber: string, contactPhone: string) {
     return request<{ studentId: string; studentNumber: string; studentName: string; status: string; admissionYear: number; emergencyContactName: string | null; emergencyContactRelationship: string | null; totalInvoiced: number; totalPaid: number; outstandingBalance: number }>(
       `/students/guardian/summary?studentNumber=${encodeURIComponent(studentNumber)}&contactPhone=${encodeURIComponent(contactPhone)}`)
@@ -1986,6 +2040,15 @@ export const admissionsApi = {
   requestAlumniTranscript(payload: { templateId?: string; note: string }) {
     return request<{ id: string; studentId: string; templateId: string | null; status: string; requestedAt: string }>(
       '/enterprise/alumni/me/transcript-requests', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  myAlumniCareerOutcomes() {
+    return request<ApiAlumniCareerOutcome[]>('/enterprise/alumni/me/career-outcomes')
+  },
+  recordAlumniCareerOutcome(payload: { employmentStatus: string; employerName?: string; jobTitle?: string; industry?: string; salaryBand?: string; furtherStudyInstitution?: string; notes?: string }) {
+    return request<ApiAlumniCareerOutcome>('/enterprise/alumni/me/career-outcomes', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  availableMentors() {
+    return request<ApiAlumniMentor[]>('/enterprise/alumni/me/mentors')
   },
   downloadMyStudentIdCardPdf() {
     return requestBlob('/students/me/id-card/print')

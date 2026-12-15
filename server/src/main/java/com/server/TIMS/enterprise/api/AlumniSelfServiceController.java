@@ -39,4 +39,15 @@ public class AlumniSelfServiceController {
     public AlumniSelfService.TranscriptRequestResponse requestTranscript(@Valid @RequestBody AlumniSelfService.TranscriptRequestRequest request) {
         return service.requestTranscript(request);
     }
+
+    @PostMapping("/me/career-outcomes") @PreAuthorize("isAuthenticated()")
+    public AlumniSelfService.CareerOutcomeResponse recordCareerOutcome(@Valid @RequestBody AlumniSelfService.CareerOutcomeRequest request) {
+        return service.recordCareerOutcome(request);
+    }
+
+    @GetMapping("/me/career-outcomes") @PreAuthorize("isAuthenticated()")
+    public List<AlumniSelfService.CareerOutcomeResponse> myCareerOutcomes() { return service.myCareerOutcomes(); }
+
+    @GetMapping("/me/mentors") @PreAuthorize("isAuthenticated()")
+    public List<AlumniSelfService.MentorResponse> availableMentors() { return service.availableMentors(); }
 }
