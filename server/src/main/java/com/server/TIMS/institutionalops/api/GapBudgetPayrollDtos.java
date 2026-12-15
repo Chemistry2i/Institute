@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -57,7 +58,24 @@ public final class GapBudgetPayrollDtos {
 
     public record PayrollPeriodResponse(
         UUID id, String periodLabel, LocalDate periodStart, LocalDate periodEnd, LocalDate payDate,
-        String currency, String status, UUID payrollRunId, Instant createdAt
+        String currency, String status, UUID payrollRunId, Instant createdAt,
+        String disbursementReference, Instant disbursedAt, UUID disbursedBy
+    ) {}
+
+    public record PayrollDisbursementRequest(
+        @NotBlank @Size(max = 100) String reference
+    ) {}
+
+    public record BudgetVarianceRow(
+        UUID budgetId, String academicYear, String unitOrDepartment, String category, String status,
+        BigDecimal allocatedAmount, BigDecimal approvedRevisionDelta, BigDecimal committedAmount,
+        BigDecimal spentAmount, BigDecimal availableAmount, BigDecimal varianceAmount,
+        BigDecimal utilizationPercent, String currency
+    ) {}
+
+    public record BudgetVarianceResponse(
+        List<BudgetVarianceRow> rows, BigDecimal totalAllocated, BigDecimal totalCommitted,
+        BigDecimal totalSpent, BigDecimal totalAvailable, BigDecimal overallUtilizationPercent
     ) {}
 
     public record PayrollPeriodStatusRequest(

@@ -4,7 +4,7 @@ import { useAppContext } from '../app-context'
 import { adminNavigationItems, navigationItems, type Permission, type RoleName } from '../data'
 import { Bell, BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { admissionsApi, type ApiAuditEvent, type ApiInstitutionReport, type ApiReportDashboardOptions, type ApiSystemHealth } from '../admissions-api'
+import { admissionsApi, type ApiAuditEvent, type ApiDashboardBreakdown, type ApiInstitutionReport, type ApiReportDashboardOptions, type ApiSystemHealth } from '../admissions-api'
 
 type RoleWorkspaceConfig = {
   title: string
@@ -1099,6 +1099,7 @@ export function Dashboard() {
         {can('administration.manage') && <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>}
       </Card>
     </section>
+    <DashboardBreakdowns />
     {/* <section className="dashboard-grid dashboard-grid-bottom">
       <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Latest authorized audit events</p></div>{(can('audit.read') || can('administration.manage')) && <Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View audit log <ExternalLink size={14} /></Link>}</div>
         <div className="dashboard-sr-only" role="status" aria-live="polite">
@@ -1267,4 +1268,63 @@ function periodChange(change: { currentPeriod: number; previousPeriod: number } 
     if (percent > 0) return { value: `${difference > 0 ? '+' : '-'}${percent}%`, direction }
   }
   return { value: `${difference > 0 ? '+' : ''}${difference}`, direction }
+}
+
+type BreakdownArea = 'registration' | 'examinations' | 'graduation'
+
+const breakdownAreas: Array<{ area: BreakdownArea; label: string; metricLabel: string }> = [
+  { area: 'registration', label: 'Registration', metricLabel: 'Registrations' },
+  { area: 'examinations', label: 'Examinations', metricLabel: 'Published results' },
+  { area: 'graduation', label: 'Graduation', metricLabel: 'Graduates' },
+]
+
+function DashboardBreakdowns() {
+  const [area, setArea] = useState<BreakdownArea>('registration')
+  const [data, setData] = useState<ApiDashboardBreakdown | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.dashboardBreakdown(area)
+      .then((result) => { if (active) setData(result) })
+      .catch((caught: unknown) => {
+        if (!active) return
+        setData(null)
+        setError(caught instanceof Error ? caught.message : 'Breakdowns could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [area, reloadKey])
+
+  const rows = (items: ApiDashboardBreakdown['byProgramme']) =>
+    items.map((item) => [item.label, item.count.toLocaleString()])
+
+  return <Card className="dashboard-breakdowns-card">
+    <div className="card-header">
+      <div><h2>Breakdowns by programme, department &amp; faculty</h2>
+        <p>Counts for the selected academic area{data ? ` · total ${data.total.toLocaleString()}` : ''}.</p></div>
+      <div className="student-row-actions">
+        <div role="tablist" aria-label="Breakdown area" className="student-row-actions">
+          {breakdownAreas.map((item) => <Button key={item.area} type="button" size="sm"
+            variant={area === item.area ? 'primary' : 'outline'} role="tab" aria-selected={area === item.area}
+            onClick={() => setArea(item.area)}>{item.label}</Button>)}
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
+      </div>
+    </div>
+    {loading ? <p role="status">Loading {area} breakdowns…</p> :
+      error ? <p role="alert">{error}</p> :
+      data ? <div className="dashboard-breakdown-grid">
+        <DashboardDataTable caption={`By programme (${area})`} headers={['Programme', breakdownAreas.find((item) => item.area === area)?.metricLabel ?? 'Count']}
+          rows={rows(data.byProgramme)} />
+        <DashboardDataTable caption={`By department (${area})`} headers={['Department', breakdownAreas.find((item) => item.area === area)?.metricLabel ?? 'Count']}
+          rows={rows(data.byDepartment)} />
+        <DashboardDataTable caption={`By faculty (${area})`} headers={['Faculty', breakdownAreas.find((item) => item.area === area)?.metricLabel ?? 'Count']}
+          rows={rows(data.byFaculty)} />
+      </div> : <EmptyNotice className="dashboard-empty-notice">No breakdown data available.</EmptyNotice>}
+  </Card>
 }

@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+  Award,
   BookOpen,
   Building2,
   CalendarDays,
@@ -20,6 +21,7 @@ import {
   Bell,
   CirclePause,
   FileText,
+  Gavel,
   MapPin,
   Megaphone,
   Plus,
@@ -169,6 +171,12 @@ export type RoleName =
   | 'Faculty / School Administrator'
   | 'Student'
   | 'Parent / Sponsor'
+  | 'Bursar'
+  | 'Finance Clearance Officer'
+  | 'Sponsorship Officer'
+  | 'Enrolment Officer'
+  | 'Registry Officer'
+  | 'Dean'
 
 export interface NavigationItem {
   label: string
@@ -437,6 +445,7 @@ export const staffItems = [
   { label: 'Payroll', href: '/staff/payroll', icon: CreditCard, description: 'Manage payroll runs, payslip items, and settlement status.' },
   { label: 'Appraisals', href: '/staff/appraisals', icon: ShieldCheck, description: 'Record performance reviews and manage staff development outcomes.' },
   { label: 'Training & development', href: '/staff/training', icon: GraduationCap, description: 'Manage staff training requests and completed development records.' },
+  { label: 'Staff discipline', href: '/staff/disciplinary', icon: Gavel, description: 'Manage staff disciplinary cases, evidence, hearings, decisions, and appeals.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const accommodationItems = [
@@ -723,6 +732,17 @@ roles.push(
   { name: 'Parent / Sponsor', shortName: 'PS', description: 'Read-only access to students who have explicitly consented to share.', color: '#64748B', permissions: ['dashboard.view', 'student:sponsor:self:read'] },
 )
 
+// Named institutional roles seeded server-side (V134 role_permissions)
+roles.push(
+  { name: 'Bursar', shortName: 'BU', description: 'Institutional finance oversight: fee structures, approvals, clearances, and finance reporting.', color: '#14532D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.manage', 'finance.approve', 'reports.view'] },
+  { name: 'Finance Clearance Officer', shortName: 'FC', description: 'Finance clearance evaluation, holds, and student account verification for permits and graduation.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.approve'] },
+  { name: 'Sponsorship Officer', shortName: 'SP', description: 'Sponsor-funded awards, sponsor allocations, and disbursement tracking.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve'] },
+  { name: 'Enrolment Officer', shortName: 'EN', description: 'Matriculation of admitted applicants and student registration confirmation.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'admissions.view', 'registration.view', 'registration.manage'] },
+  { name: 'Registry Officer', shortName: 'RO', description: 'Registry records, registration confirmation, and official document issuance.', color: '#5B21B6', permissions: ['dashboard.view', 'students.view', 'registration.view', 'registration.manage', 'documents:read', 'documents:write', 'graduation.view'] },
+  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard'] },
+  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'dean.dashboard'] },
+)
+
 export const students: StudentRecord[] = [
   { id: '24/BCS/0142', name: 'Aisha Namukasa', programme: 'BSc Computer Science', year: 'Year 2', status: 'Active', balance: 'UGX 680,000', lastSeen: 'Today, 09:42' },
   { id: '23/BBA/0871', name: 'Daniel Okello', programme: 'Bachelor of Business Admin', year: 'Year 3', status: 'Graduating', balance: 'UGX 0', lastSeen: 'Today, 08:18' },
@@ -847,7 +867,6 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/student/results': { eyebrow: 'My studies', title: 'Results and transcript', description: 'Review your GPA and officially published course results.' },
   '/student/permits': { eyebrow: 'My clearance', title: 'Clearance, registration & exam permits', description: 'Review your financial clearance status, semester registration confirmations, and examination permits.' },
   '/student/requests': { eyebrow: 'Student requests', title: 'Academic & welfare requests', description: 'Submit and track programme changes, course add/drop, appeals, deferments, and complaints.' },
-  '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Online application', description: 'Create or manage your application and track admission progress.' },
   '/academic/student-workflows': { eyebrow: 'Student administration', title: 'Student academic requests', description: 'Review programme changes, course add/drop, credit transfers, and other academic requests.' },
   '/academic/student-workflows/exams': { eyebrow: 'Student administration', title: 'Appeals & retake requests', description: 'Review student requests for special examinations, results appeals, and retakes.' },
   '/academic/student-workflows/welfare': { eyebrow: 'Student administration', title: 'Deferments, discipline & complaints', description: 'Review deferments, disciplinary cases, and student complaints.' },
@@ -937,6 +956,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/staff/payroll': { eyebrow: 'People operations', title: 'Payroll', description: 'Manage payroll runs, payslip items, and settlement status.' },
   '/staff/appraisals': { eyebrow: 'People operations', title: 'Appraisals', description: 'Record performance reviews and manage staff development outcomes.' },
   '/staff/training': { eyebrow: 'People operations', title: 'Training & development', description: 'Manage staff training requests and completed development records.' },
+  '/staff/disciplinary': { eyebrow: 'People operations', title: 'Staff discipline', description: 'Manage staff disciplinary cases, evidence, hearings, decisions, and appeals.' },
   '/accommodation': { eyebrow: 'Campus life', title: 'Accommodation', description: 'Manage residences, rooms, allocations, check-ins, and occupancy.' },
   '/internship': { eyebrow: 'Experiential learning', title: 'Internship & research', description: 'Track placements, supervisors, logbooks, research projects, and approvals.' },
   '/welfare': { eyebrow: 'Student support', title: 'Student welfare', description: 'Coordinate restricted support cases, appointments, and follow-up tasks.' },

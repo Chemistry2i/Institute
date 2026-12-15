@@ -18,7 +18,7 @@ function statusTone(status: string) {
 
 export function StaffPromotionTransfersPanel() {
   const { can } = useAppContext()
-  const canWrite = can('staff:write') || can('administration:manage')
+  const canWrite = can('staff.manage') || can('administration.manage')
   const [rows, setRows] = useState<ApiStaffPromotionTransfer[]>([])
   const [statusFilter, setStatusFilter] = useState('')
   const [busy, setBusy] = useState(false)

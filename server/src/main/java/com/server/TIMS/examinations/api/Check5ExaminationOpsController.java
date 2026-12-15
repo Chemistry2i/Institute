@@ -128,4 +128,34 @@ public class Check5ExaminationOpsController {
             @Valid @RequestBody Check5ExaminationOpsDtos.InvigilationReportReview decision) {
         return service.reviewReport(reportId, decision);
     }
+
+    // Invigilation Claims
+    @PostMapping("/invigilation/claims")
+    @PreAuthorize("hasAuthority('examinations:write')")
+    public Check5ExaminationOpsDtos.InvigilationClaimResponse createClaim(
+            @Valid @RequestBody Check5ExaminationOpsDtos.InvigilationClaimCreate request) {
+        return service.createClaim(request);
+    }
+
+    @GetMapping("/invigilation/claims")
+    @PreAuthorize("hasAuthority('examinations:read')")
+    public List<Check5ExaminationOpsDtos.InvigilationClaimResponse> listClaims(
+            @RequestParam(required = false) UUID assignmentId,
+            @RequestParam(required = false) String status) {
+        return service.listClaims(assignmentId, status);
+    }
+
+    @PostMapping("/invigilation/claims/{claimId}/decision")
+    @PreAuthorize("hasAuthority('examinations:write')")
+    public Check5ExaminationOpsDtos.InvigilationClaimResponse decideClaim(@PathVariable UUID claimId,
+            @Valid @RequestBody Check5ExaminationOpsDtos.InvigilationClaimDecision decision) {
+        return service.decideClaim(claimId, decision);
+    }
+
+    @PostMapping("/invigilation/claims/{claimId}/pay")
+    @PreAuthorize("hasAuthority('examinations:write')")
+    public Check5ExaminationOpsDtos.InvigilationClaimResponse payClaim(@PathVariable UUID claimId,
+            @Valid @RequestBody Check5ExaminationOpsDtos.InvigilationClaimPayment payment) {
+        return service.payClaim(claimId, payment);
+    }
 }

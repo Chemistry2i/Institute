@@ -207,7 +207,28 @@ export type ApiPayment = { id:string; paymentReference:string; studentId:string;
 export type ApiPaymentAllocation = { id:string; paymentId:string; invoiceId:string; amount:number; allocatedAt:string }
 export type ApiLedgerEntry = { id:string; currency:string; amount:number; entryType:'DEBIT'|'CREDIT'; sourceType:string; sourceId:string; description:string; postedAt:string }
 export type ApiAccountStatement = { studentId:string; currency:string; balance:number; entries:ApiLedgerEntry[] }
-export type ApiRefund = { id:string; studentId:string; currency:string; amount:number; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; decisionNote:string|null }
+export type ApiRefund = { id:string; studentId:string; currency:string; amount:number; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'|'PAID_OUT'; reviewedBy:string|null; reviewedAt:string|null; decisionNote:string|null; payoutReference?:string|null; paidOutAt?:string|null }
+export type ApiRefundTransaction = { id:string; refundRequestId:string; transactionReference:string; amount:number; status:string; processedAt:string|null; createdAt:string|null }
+export type ApiSponsorshipAllocation = { id:string; sponsorshipId:string; studentId:string; academicPeriodId:string; allocatedAmount:number; paidAmount:number; outstandingAmount:number; status:string; disbursementCount:number; lastDisbursementReference:string|null; lastDisbursedAt:string|null; approvedAt:string|null; notes:string|null }
+export type ApiAcademicYearLookup = { id:string; code:string; name:string }
+export type ApiSemesterLookup = { id:string; academicYearId:string; code:string; name:string }
+export type ApiProgrammeVersionLookup = { id:string; programmeId:string; code:string; name:string }
+export type ApiAssetAssignment = { id:string; assetId:string; custodianId:string|null; departmentId:string|null; assignedAt:string|null; returnedAt:string|null; status:string }
+export type ApiQuotationComparison = { requisitionId:string|null; quotationCount:number; lowestQuotationId:string|null; lowestAmount:number|null; highestAmount:number|null; currency:string|null; potentialSavings:number|null; rows:Array<{ quotationId:string; supplierId:string; quotationReference:string; amount:number; currency:string; validityDate:string|null; status:string; rank:number; lowest:boolean; premiumOverLowest:number|null }> }
+export type ApiStaffDisciplinaryCase = { id:string; staffAccountId:string; staffNumber:string|null; caseReference:string; category:string; allegation:string; status:string; reportedBy:string|null; reportedAt:string|null; createdAt:string|null }
+export type ApiStaffDisciplinaryEvidence = { id:string; caseId:string; title:string; description:string|null; fileReference:string|null; submittedBy:string|null; createdAt:string|null }
+export type ApiStaffDisciplinaryHearing = { id:string; caseId:string; hearingDate:string|null; panelMembers:string|null; outcomeNotes:string|null; createdAt:string|null }
+export type ApiStaffDisciplinaryDecision = { id:string; caseId:string; sanction:string; decisionNote:string|null; decidedBy:string|null; decidedAt:string|null; appealDeadline:string|null; appealStatus:string; appealNote:string|null }
+export type ApiInvigilationClaim = { id:string; claimReference:string; invigilationAssignmentId:string; staffAccountId:string; sessionsClaimed:number; amount:number; currency:string; status:string; notes:string|null; submittedBy:string|null; submittedAt:string|null; decidedBy:string|null; decidedAt:string|null; decisionNote:string|null; paymentReference:string|null; paidAt:string|null; createdAt:string|null }
+export type ApiDashboardBreakdown = { area:string; byProgramme:Array<{key:string;label:string;count:number}>; byDepartment:Array<{key:string;label:string;count:number}>; byFaculty:Array<{key:string;label:string;count:number}>; total:number }
+export type ApiBudgetVariance = { rows:Array<{ budgetId:string; academicYear:string; unitOrDepartment:string; category:string; status:string; allocatedAmount:number; approvedRevisionDelta:number; committedAmount:number; spentAmount:number; availableAmount:number; varianceAmount:number; utilizationPercent:number; currency:string }>; totalAllocated:number; totalCommitted:number; totalSpent:number; totalAvailable:number; overallUtilizationPercent:number }
+export type ApiRegulatoryExportTemplate = { id:string; name:string; packType:string; academicYear:string|null; filtersJson:string|null; createdBy:string|null; createdAt:string|null }
+export type ApiEnterpriseAlumniProfile = { id:string; studentId:string; graduationYear:number; programmeName:string; awardClassification:string|null; employer:string|null; jobTitle:string|null; email:string|null; phone:string|null; mentorshipOptIn:boolean; createdAt:string|null }
+export type ApiAlumniChapter = { id:string; name:string; region:string|null; description:string|null; active:boolean; memberCount:number; createdAt:string|null }
+export type ApiAlumniChapterMembership = { id:string; chapterId:string; alumniProfileId:string; joinedAt:string|null }
+export type ApiDigitalLoan = { id:string; repositoryItemId:string; title:string; borrowerAccountId:string; borrowerLabel:string|null; borrowedAt:string|null; dueAt:string|null; returnedAt:string|null; status:string }
+export type ApiRepositoryItem = { id:string; title:string; author:string; abstractText:string|null; documentUrl:string|null; embargoUntil:string|null; published:boolean; accessible:boolean }
+export type ApiPayrollPeriod = { id:string; periodLabel:string; periodStart:string; periodEnd:string; payDate:string; currency:string; status:string; payrollRunId:string|null; createdAt:string|null; disbursementReference:string|null; disbursedAt:string|null; disbursedBy:string|null }
 export type ApiAdjustment = { id:string; studentId:string; currency:string; amount:number; type:'CREDIT'|'DEBIT'; reason:string; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; decisionNote:string|null }
 export type ApiReconciliationBatch = { id:string; idempotencyKey:string; currency:string; createdAt?:string; items:Array<{externalReference:string;studentId:string|null;invoiceNumber:string|null;amount:number;status:'MATCHED'|'UNAPPLIED'|'UNMATCHED';paymentId:string|null;message:string|null}> }
 export type ApiStudentImportItem = {
@@ -1811,7 +1832,7 @@ export const admissionsApi = {
     return request<ApiFinanceStudentLookup[]>(`/finance/students/search?${params}`)
   },
   createFinanceFeeSchedule(payload:{
-    code:string; name:string; academicPeriodId:string; programmeId?:string;
+    code:string; name:string; academicPeriodId:string; programmeId?:string; programmeIds?:string[];
     facultyId?:string; departmentId?:string; programmeVersionId?:string;
     academicYearId?:string; semesterId?:string; yearOfStudy?:number;
     studyMode?:string; studentCategory?:string; campusId?:string;
@@ -1819,6 +1840,15 @@ export const admissionsApi = {
     items:Array<{code:string;description:string;amount:number}>
   }) {
     return request<ApiFeeSchedule>('/finance/fee-schedules',{method:'POST',body:JSON.stringify(payload)})
+  },
+  financeAcademicYears() { return request<ApiAcademicYearLookup[]>('/finance/fee-dimensions/academic-years') },
+  financeSemesters(academicYearId?:string) {
+    const query=academicYearId?`?academicYearId=${encodeURIComponent(academicYearId)}`:''
+    return request<ApiSemesterLookup[]>(`/finance/fee-dimensions/semesters${query}`)
+  },
+  financeProgrammeVersions(programmeId?:string) {
+    const query=programmeId?`?programmeId=${encodeURIComponent(programmeId)}`:''
+    return request<ApiProgrammeVersionLookup[]>(`/finance/fee-dimensions/programme-versions${query}`)
   },
   financeInvoices(studentId?:string) {
     const query=studentId?`?studentId=${encodeURIComponent(studentId)}`:''
@@ -1893,6 +1923,16 @@ export const admissionsApi = {
   },
   pendingFinanceRefunds() { return request<ApiRefund[]>('/finance/refunds/pending') },
   financeRefunds() { return request<ApiRefund[]>('/finance/refunds') },
+  financeRefundTransactions(refundId:string) {
+    return request<ApiRefundTransaction[]>(`/finance/refunds/${encodeURIComponent(refundId)}/transactions`)
+  },
+  financeSponsorshipAllocations(sponsorshipId?:string) {
+    const query=sponsorshipId?`?sponsorshipId=${encodeURIComponent(sponsorshipId)}`:''
+    return request<ApiSponsorshipAllocation[]>(`/finance/sponsorship-allocations${query}`)
+  },
+  recordSponsorshipDisbursement(allocationId:string,payload:{amount:number;reference:string}) {
+    return request<ApiSponsorshipAllocation>(`/finance/sponsorship-allocations/${encodeURIComponent(allocationId)}/disburse`,{method:'POST',body:JSON.stringify(payload)})
+  },
   decideFinanceRefund(id:string,approved:boolean,note:string) {
     return request<ApiRefund>(`/finance/refunds/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify({approved,note})})
   },
@@ -2019,6 +2059,66 @@ export const admissionsApi = {
   implementStaffPromotionTransfer(id: string) {
     return request<ApiStaffPromotionTransfer>(`/identity/staff/promotion-transfers/${encodeURIComponent(id)}/implement`, { method: 'POST' })
   },
+  staffDisciplinaryCases() {
+    return request<ApiStaffDisciplinaryCase[]>('/identity/staff/disciplinary')
+  },
+  createStaffDisciplinaryCase(payload: { staffAccountId: string; category: string; allegation: string; caseReference?: string }) {
+    return request<ApiStaffDisciplinaryCase>('/identity/staff/disciplinary', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  changeStaffDisciplinaryStatus(id: string, status: string) {
+    return request<ApiStaffDisciplinaryCase>(`/identity/staff/disciplinary/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) })
+  },
+  staffDisciplinaryEvidence(caseId: string) {
+    return request<ApiStaffDisciplinaryEvidence[]>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/evidence`)
+  },
+  addStaffDisciplinaryEvidence(caseId: string, payload: { title: string; description?: string; fileReference?: string }) {
+    return request<ApiStaffDisciplinaryEvidence>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/evidence`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  staffDisciplinaryHearings(caseId: string) {
+    return request<ApiStaffDisciplinaryHearing[]>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/hearings`)
+  },
+  scheduleStaffDisciplinaryHearing(caseId: string, payload: { hearingDate?: string; panelMembers?: string; outcomeNotes?: string }) {
+    return request<ApiStaffDisciplinaryHearing>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/hearings`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  staffDisciplinaryDecisions(caseId: string) {
+    return request<ApiStaffDisciplinaryDecision[]>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/decisions`)
+  },
+  recordStaffDisciplinaryDecision(caseId: string, payload: { sanction: string; decisionNote?: string; appealWindowDays?: number }) {
+    return request<ApiStaffDisciplinaryDecision>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/decisions`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  fileStaffDisciplinaryAppeal(caseId: string, note: string) {
+    return request<ApiStaffDisciplinaryDecision>(`/identity/staff/disciplinary/${encodeURIComponent(caseId)}/appeal`, { method: 'POST', body: JSON.stringify({ note }) })
+  },
+  payrollPeriods() {
+    return request<ApiPayrollPeriod[]>('/institutional-ops/payroll-periods')
+  },
+  changePayrollPeriodStatus(id: string, status: string) {
+    return request<ApiPayrollPeriod>(`/institutional-ops/payroll-periods/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) })
+  },
+  disbursePayrollPeriod(id: string, reference: string) {
+    return request<ApiPayrollPeriod>(`/institutional-ops/payroll-periods/${encodeURIComponent(id)}/disburse`, { method: 'POST', body: JSON.stringify({ reference }) })
+  },
+  budgetVariance() {
+    return request<ApiBudgetVariance>('/institutional-ops/budget/variance')
+  },
+  enterpriseAlumniProfiles() {
+    return request<ApiEnterpriseAlumniProfile[]>('/enterprise/alumni')
+  },
+  alumniChapters() {
+    return request<ApiAlumniChapter[]>('/enterprise/alumni/chapters')
+  },
+  createAlumniChapter(payload: { name: string; region?: string; description?: string }) {
+    return request<ApiAlumniChapter>('/enterprise/alumni/chapters', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  setAlumniChapterActive(id: string, active: boolean) {
+    return request<void>(`/enterprise/alumni/chapters/${encodeURIComponent(id)}/activate?active=${active}`, { method: 'POST' })
+  },
+  alumniChapterMembers(chapterId: string) {
+    return request<ApiAlumniChapterMembership[]>(`/enterprise/alumni/chapters/${encodeURIComponent(chapterId)}/members`)
+  },
+  addAlumniChapterMember(chapterId: string, alumniProfileId: string) {
+    return request<ApiAlumniChapterMembership>(`/enterprise/alumni/chapters/${encodeURIComponent(chapterId)}/members`, { method: 'POST', body: JSON.stringify({ alumniProfileId }) })
+  },
   guardianStudentSummary(studentNumber: string, contactPhone: string) {
     return request<{ studentId: string; studentNumber: string; studentName: string; status: string; admissionYear: number; emergencyContactName: string | null; emergencyContactRelationship: string | null; totalInvoiced: number; totalPaid: number; outstandingBalance: number }>(
       `/students/guardian/summary?studentNumber=${encodeURIComponent(studentNumber)}&contactPhone=${encodeURIComponent(contactPhone)}`)
@@ -2105,6 +2205,25 @@ export const admissionsApi = {
   },
   invigilationAssignments() {
     return request<Array<{ id: string; examScheduleId: string; staffId: string; venue: string; status: string }>>('/examinations/ops/invigilation/assignments')
+  },
+  invigilationClaims(assignmentId?:string,status?:string) {
+    const params=new URLSearchParams()
+    if (assignmentId) params.set('assignmentId',assignmentId)
+    if (status) params.set('status',status)
+    const qs=params.toString()
+    return request<ApiInvigilationClaim[]>(`/examinations/ops/invigilation/claims${qs?`?${qs}`:''}`)
+  },
+  createInvigilationClaim(payload:{invigilationAssignmentId:string;staffAccountId?:string;sessionsClaimed:number;amount:number;currency?:string;notes?:string}) {
+    return request<ApiInvigilationClaim>('/examinations/ops/invigilation/claims',{method:'POST',body:JSON.stringify(payload)})
+  },
+  decideInvigilationClaim(id:string,payload:{approved:boolean;decisionNote?:string}) {
+    return request<ApiInvigilationClaim>(`/examinations/ops/invigilation/claims/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify(payload)})
+  },
+  payInvigilationClaim(id:string,paymentReference:string) {
+    return request<ApiInvigilationClaim>(`/examinations/ops/invigilation/claims/${encodeURIComponent(id)}/pay`,{method:'POST',body:JSON.stringify({paymentReference})})
+  },
+  dashboardBreakdown(area:'registration'|'examinations'|'graduation') {
+    return request<ApiDashboardBreakdown>(`/dashboard/breakdowns?area=${area}`)
   },
   // Typed Governance Check5
   governanceActionItems() {
@@ -3362,6 +3481,20 @@ export const admissionsApi = {
   procurementAssets() {
     return request<ApiProcurementAsset[]>('/procurement/assets')
   },
+  procurementAssetAssignments(assetId?:string) {
+    const query=assetId?`?assetId=${encodeURIComponent(assetId)}`:''
+    return request<ApiAssetAssignment[]>(`/procurement/assets/assignments${query}`)
+  },
+  assignProcurementAsset(assetId:string,payload:{custodianId:string;departmentId?:string}) {
+    return request<ApiAssetAssignment>(`/procurement/assets/${encodeURIComponent(assetId)}/assignments`,{method:'POST',body:JSON.stringify(payload)})
+  },
+  returnProcurementAsset(assignmentId:string) {
+    return request<ApiAssetAssignment>(`/procurement/assets/assignments/${encodeURIComponent(assignmentId)}/return`,{method:'POST'})
+  },
+  procurementQuotationComparison(requisitionId?:string) {
+    const query=requisitionId?`?requisitionId=${encodeURIComponent(requisitionId)}`:''
+    return request<ApiQuotationComparison>(`/procurement/quotations/compare${query}`)
+  },
   createProcurementAsset(payload:{
     assetTag:string;name:string;category:string;serialNumber?:string|null;campusId:string
     departmentId:string;assignedTo?:string|null;inventoryItemId?:string|null;acquiredOn:string
@@ -3622,6 +3755,15 @@ export const admissionsApi = {
     const params=new URLSearchParams({pack})
     for(const [key,value] of Object.entries(filters)) if(value) params.set(key,value)
     return requestBlob(`/enterprise/regulatory-exports/download?${params}`)
+  },
+  enterpriseRegulatoryExportTemplates() {
+    return request<ApiRegulatoryExportTemplate[]>('/enterprise/regulatory-export-templates')
+  },
+  createEnterpriseRegulatoryExportTemplate(payload:{name:string;packType:string;academicYear?:string;filtersJson?:string}) {
+    return request<ApiRegulatoryExportTemplate>('/enterprise/regulatory-export-templates',{method:'POST',body:JSON.stringify(payload)})
+  },
+  deleteEnterpriseRegulatoryExportTemplate(id:string) {
+    return request<void>(`/enterprise/regulatory-export-templates/${encodeURIComponent(id)}`,{method:'DELETE'})
   },
   createOperationalRecord(path: string, payload: {
     reference:string
@@ -4065,6 +4207,20 @@ export const admissionsApi = {
   },
   cancelLibraryReservation(id: string) {
     return request<ApiLibraryReservation>(`/library/reservations/${encodeURIComponent(id)}/cancel`, {method:'POST'})
+  },
+  libraryRepositoryItems() {
+    return request<ApiRepositoryItem[]>('/library/repository')
+  },
+  checkoutDigitalLoan(itemId: string, borrowerLabel?: string) {
+    return request<ApiDigitalLoan>(`/library/repository/${encodeURIComponent(itemId)}/loans`, {
+      method: 'POST', body: JSON.stringify(borrowerLabel ? { borrowerLabel } : {}),
+    })
+  },
+  digitalLoans() {
+    return request<ApiDigitalLoan[]>('/library/digital-loans')
+  },
+  returnDigitalLoan(id: string) {
+    return request<ApiDigitalLoan>(`/library/digital-loans/${encodeURIComponent(id)}/return`, { method: 'POST' })
   },
   async downloadIssuedDocument(id: string) {
     const headers = new Headers({ 'X-Institution-Code': institutionCode })
@@ -4675,7 +4831,7 @@ export const admissionsApi = {
       body: JSON.stringify(payload),
     })
   },
-  createAlumniDonation(payload: { alumniId: string; purpose: string; amount: number; currency: string; status?: string; paymentReference?: string }) {
+  createAlumniOperationsDonation(payload: { alumniId: string; purpose: string; amount: number; currency: string; status?: string; paymentReference?: string }) {
     return request<Record<string, unknown>>('/graduation/alumni-operations/donations', {
       method: 'POST',
       body: JSON.stringify(payload),

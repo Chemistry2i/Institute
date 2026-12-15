@@ -4,7 +4,7 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
 import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, Settings2, ShieldCheck } from 'lucide-react'
-import { admissionsApi, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage } from '../admissions-api'
+import { admissionsApi, type ApiDigitalLoan, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage, type ApiRepositoryItem } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
@@ -557,7 +557,88 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Title" sortKey="title" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><SortableTableHeader label="Student" sortKey="studentName" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><th>Assigned copy</th><SortableTableHeader label="Requested" sortKey="requestedAt" activeSortKey={reservationSortKey} direction={reservationSortDir} onSort={toggleReservationSort} /><th>Expires</th><th>Actions</th></tr></thead><tbody>{visibleReservations.length ? visibleReservations.map((reservation) => <tr key={reservation.id}><td>{reservation.title}</td><td>{reservation.studentName}<small>{reservation.studentNumber}</small></td><td><Badge tone={reservation.status === 'READY' ? 'success' : reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED' ? 'danger' : 'neutral'}>{reservation.status}</Badge></td><td>{reservation.copyBarcode ?? '—'}</td><td>{new Date(reservation.requestedAt).toLocaleString()}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? new Date(reservation.expiresAt).toLocaleString() : '—'}</td><td>{reservation.status === 'PENDING' || reservation.status === 'READY' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancelReservation(reservation)}>Cancel</Button> : '—'}</td></tr>) : <TableEmptyRow colSpan={7} message="No library reservations match these filters." actionLabel={(reservationSearch || reservationStatusFilter !== 'ALL') ? 'Clear filters' : undefined} onAction={(reservationSearch || reservationStatusFilter !== 'ALL') ? () => { setReservationSearch(''); setReservationStatusFilter('ALL'); setReservationPage(0) } : undefined} />}</tbody></table></div>
       <TablePagination page={reservationPage} pageSize={reservationPageSize} total={reservations.totalElements} pageCountOverride={reservations.totalPages} onPageChange={setReservationPage} onPageSizeChange={(size) => { setReservationPageSize(size); setReservationPage(0) }} label="Reservation queue pages" />
     </Card>}
+    {!overdueOnly && <DigitalLoansPanel />}
   </div>
+}
+
+function DigitalLoansPanel() {
+  const [items, setItems] = useState<ApiRepositoryItem[]>([])
+  const [loans, setLoans] = useState<ApiDigitalLoan[]>([])
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.libraryRepositoryItems().catch(() => [] as ApiRepositoryItem[]),
+      admissionsApi.digitalLoans().catch(() => [] as ApiDigitalLoan[]),
+    ]).then(([repositoryItems, digitalLoans]) => {
+      if (!active) return
+      setItems(repositoryItems)
+      setLoans(digitalLoans)
+      setError('')
+    }).catch((reason: unknown) => { if (active) setError(messageOf(reason)) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((key) => key + 1)
+
+  const borrow = (item: ApiRepositoryItem) => {
+    const borrowerLabel = window.prompt(`Borrower label for "${item.title}" (optional — defaults to your account)`)?.trim() || undefined
+    setBusyId(item.id)
+    void admissionsApi.checkoutDigitalLoan(item.id, borrowerLabel)
+      .then(() => { toast.success('Digital loan created — 14-day term.'); refresh() })
+      .catch((reason: unknown) => toast.error(messageOf(reason)))
+      .finally(() => setBusyId(''))
+  }
+
+  const returnLoan = (loan: ApiDigitalLoan) => {
+    setBusyId(loan.id)
+    void admissionsApi.returnDigitalLoan(loan.id)
+      .then(() => { toast.success('Digital loan returned.'); refresh() })
+      .catch((reason: unknown) => toast.error(messageOf(reason)))
+      .finally(() => setBusyId(''))
+  }
+
+  const activeLoans = loans.filter((loan) => loan.status === 'ACTIVE')
+  const returnedLoans = loans.filter((loan) => loan.status !== 'ACTIVE')
+
+  return <Card className="live-table-card">
+    <div className="live-table-heading"><div><h2>Digital repository loans</h2>
+      <p>Published, non-embargoed repository items can be borrowed digitally for 14 days; one active loan per borrower and item.</p></div>
+      <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button></div>
+    {error && <p role="alert">{error}</p>}
+    <h3>Available digital items</h3>
+    {items.length ? <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Author</th><th>Access</th><th>Action</th></tr></thead>
+      <tbody>{items.map((item) => <tr key={item.id}>
+        <td><strong>{item.title}</strong></td><td>{item.author}</td>
+        <td>{item.published ? (item.accessible ? <Badge tone="success">Accessible</Badge> : <Badge tone="warning">Embargoed / restricted</Badge>) : <Badge tone="neutral">Unpublished</Badge>}
+          {item.embargoUntil && <small>Embargo until {item.embargoUntil}</small>}</td>
+        <td>{item.published && item.accessible
+          ? <Button size="sm" disabled={busyId === item.id} onClick={() => borrow(item)}>Borrow digitally</Button>
+          : '—'}</td>
+      </tr>)}</tbody></table></div>
+      : <p>No digital repository items are recorded yet.</p>}
+    <h3>Active loans ({activeLoans.length})</h3>
+    {activeLoans.length ? <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Borrower</th><th>Borrowed</th><th>Due</th><th>Action</th></tr></thead>
+      <tbody>{activeLoans.map((loan) => <tr key={loan.id}>
+        <td><strong>{loan.title}</strong></td><td>{loan.borrowerLabel ?? loan.borrowerAccountId.slice(0, 8)}</td>
+        <td>{loan.borrowedAt ? new Date(loan.borrowedAt).toLocaleDateString() : '—'}</td>
+        <td>{loan.dueAt ? new Date(loan.dueAt).toLocaleDateString() : '—'}</td>
+        <td><Button size="sm" variant="outline" disabled={busyId === loan.id} onClick={() => returnLoan(loan)}>Record return</Button></td>
+      </tr>)}</tbody></table></div>
+      : <p>No active digital loans.</p>}
+    {returnedLoans.length > 0 && <>
+      <h3>Returned loans ({returnedLoans.length})</h3>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Borrower</th><th>Returned</th><th>Status</th></tr></thead>
+        <tbody>{returnedLoans.map((loan) => <tr key={loan.id}>
+          <td><strong>{loan.title}</strong></td><td>{loan.borrowerLabel ?? loan.borrowerAccountId.slice(0, 8)}</td>
+          <td>{loan.returnedAt ? new Date(loan.returnedAt).toLocaleDateString() : '—'}</td>
+          <td><Badge tone="neutral">{loan.status}</Badge></td>
+        </tr>)}</tbody></table></div>
+    </>}
+  </Card>
 }
 
 function ClearancesPage() {

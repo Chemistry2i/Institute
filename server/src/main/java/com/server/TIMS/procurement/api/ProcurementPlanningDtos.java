@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,6 +42,17 @@ public final class ProcurementPlanningDtos {
     public record SupplierQuotationResponse(
         UUID id, UUID supplierId, UUID requisitionId, String quotationReference, BigDecimal amount,
         String currency, LocalDate validityDate, String status, Instant submittedAt, Instant createdAt
+    ) {}
+
+    public record QuotationComparisonRow(
+        UUID quotationId, UUID supplierId, String quotationReference, BigDecimal amount, String currency,
+        LocalDate validityDate, String status, int rank, boolean lowest, BigDecimal premiumOverLowest
+    ) {}
+
+    public record QuotationComparisonResponse(
+        UUID requisitionId, int quotationCount, UUID lowestQuotationId, BigDecimal lowestAmount,
+        BigDecimal highestAmount, String currency, BigDecimal potentialSavings,
+        List<QuotationComparisonRow> rows
     ) {}
 
     public record SupplierPaymentCreateRequest(

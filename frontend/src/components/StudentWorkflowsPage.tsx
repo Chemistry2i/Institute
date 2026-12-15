@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, Eye, FileCheck2, GraduationCap, RefreshCw, ShieldAlert } from 'lucide-react'
+import { BookOpen, ClipboardCheck, Eye, FileCheck2, GraduationCap, RefreshCw, ShieldAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,

@@ -4,6 +4,7 @@ import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, CreditCard, F
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
+  type ApiAssetAssignment,
   type ApiProcurementAsset,
   type ApiProcurementAssetStatus,
   type ApiProcurementCampusOption,
@@ -33,6 +34,8 @@ type Dialog =
   | { kind: 'movement'; row: ApiProcurementInventoryItem }
   | { kind: 'movements'; row: ApiProcurementInventoryItem }
   | { kind: 'asset'; row?: ApiProcurementAsset }
+  | { kind: 'asset-assign'; row: ApiProcurementAsset }
+  | { kind: 'quotation-compare'; row: ApiProcurementRequisition }
 
 const links: Array<{ key: Section; label: string; href: string; icon: typeof LayoutDashboard }> = [
   { key: 'overview', label: 'Overview', href: '/procurement', icon: LayoutDashboard },
@@ -108,6 +111,7 @@ export function ProcurementManagement() {
   const [orders, setOrders] = useState<ApiProcurementPurchaseOrder[]>([])
   const [inventory, setInventory] = useState<ApiProcurementInventoryItem[]>([])
   const [assets, setAssets] = useState<ApiProcurementAsset[]>([])
+  const [assetAssignments, setAssetAssignments] = useState<ApiAssetAssignment[]>([])
   const [departments, setDepartments] = useState<ApiProcurementDepartmentOption[]>([])
   const [campuses, setCampuses] = useState<ApiProcurementCampusOption[]>([])
   const [staff, setStaff] = useState<ApiProcurementStaffOption[]>([])
@@ -129,11 +133,12 @@ export function ProcurementManagement() {
       admissionsApi.procurementInventory(), admissionsApi.procurementAssets(),
       admissionsApi.procurementDepartments(), admissionsApi.procurementCampuses(),
       admissionsApi.procurementStaff(), admissionsApi.procurementCurrency(),
+      admissionsApi.procurementAssetAssignments().catch(() => [] as ApiAssetAssignment[]),
     ]).then(([overviewRow, supplierRows, requisitionRows, orderRows, itemRows, assetRows,
-      departmentRows, campusRows, staffRows, currencyRow]) => {
+      departmentRows, campusRows, staffRows, currencyRow, assignmentRows]) => {
       if (!active) return
       setOverview(overviewRow); setSuppliers(supplierRows); setRequisitions(requisitionRows)
-      setOrders(orderRows); setInventory(itemRows); setAssets(assetRows)
+      setOrders(orderRows); setInventory(itemRows); setAssets(assetRows); setAssetAssignments(assignmentRows)
       setDepartments(departmentRows); setCampuses(campusRows); setStaff(staffRows)
       setCurrency(currencyRow.code)
     }).catch((caught) => {
@@ -215,6 +220,7 @@ export function ProcurementManagement() {
         onSubmit={(row) => void perform(() => admissionsApi.submitProcurementRequisition(row.id), 'Requisition submitted for approval.')}
         onDecision={(row) => setDialog({ kind: 'decision', row })}
         onOrder={(row) => setDialog({ kind: 'purchase-order', row })}
+        onCompare={(row) => setDialog({ kind: 'quotation-compare', row })}
         onReceive={(row) => setDialog({ kind: 'receipt', row })} /> :
       section === 'inventory' ? <InventoryTable rows={inventory} campuses={campuses} canManage={canManage} canMoveStock={canMoveStock}
         onEdit={(row) => setDialog({ kind: 'inventory', row })}
@@ -222,7 +228,9 @@ export function ProcurementManagement() {
         onMovement={(row) => setDialog({ kind: 'movement', row })}
         onHistory={(row) => setDialog({ kind: 'movements', row })} /> :
       <AssetsTable rows={assets} campuses={campuses} departments={departments} staff={staff}
-        canManage={canManageAssets} onEdit={(row) => setDialog({ kind: 'asset', row })}
+        assignments={assetAssignments} canManage={canManageAssets} onEdit={(row) => setDialog({ kind: 'asset', row })}
+        onAssign={(row) => setDialog({ kind: 'asset-assign', row })}
+        onReturn={(assignment) => void perform(() => admissionsApi.returnProcurementAsset(assignment.id), 'Asset returned from custodian.')}
         onStatus={changeAssetStatus} />}
     {section === 'requisitions' && !loading && !error && (
       <ProcurementPlanningAndPaymentsPanel departments={departments} currency={currency} canManage={canManage} canApprove={canApprove} />
@@ -337,12 +345,13 @@ function SuppliersTable({ rows, canManage, onEdit, onStatus }: {
   </SectionCard>
 }
 
-function RequisitionSection({ rows, orders, suppliers, departments, canManage, canApprove, canReceive, onEdit, onSubmit, onDecision, onOrder, onReceive }: {
+function RequisitionSection({ rows, orders, suppliers, departments, canManage, canApprove, canReceive, onEdit, onSubmit, onDecision, onOrder, onCompare, onReceive }: {
   rows: ApiProcurementRequisition[]; orders: ApiProcurementPurchaseOrder[]; suppliers: ApiProcurementSupplier[]
   departments: ApiProcurementDepartmentOption[]
   canManage: boolean; canApprove: boolean; canReceive: boolean
   onEdit: (row: ApiProcurementRequisition) => void; onSubmit: (row: ApiProcurementRequisition) => void
   onDecision: (row: ApiProcurementRequisition) => void; onOrder: (row: ApiProcurementRequisition) => void
+  onCompare: (row: ApiProcurementRequisition) => void
   onReceive: (row: ApiProcurementPurchaseOrder) => void
 }) {
   const orderByRequisition = new Map(orders.map((order) => [order.requisitionId, order]))
@@ -357,6 +366,7 @@ function RequisitionSection({ rows, orders, suppliers, departments, canManage, c
             <td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}</td><td>{row.neededBy}</td><td>{row.lines.length} · {row.lines.map((line) => `${line.itemDescription} (${line.quantity} ${line.unitOfMeasure})`).join('; ')}</td>
             <td><StatusBadge status={row.status} /></td><td>{row.decisionNote || '—'}</td>
             <td><div className="table-action-cell"><TableRowActions actions={[
+              { label: 'Compare quotations', icon: ClipboardCheck, onClick: () => onCompare(row) },
               ...(canManage && row.status === 'DRAFT' ? [
                 { label: 'Edit requisition', icon: Pencil, onClick: () => onEdit(row) },
                 { label: 'Submit requisition', icon: Send, onClick: () => onSubmit(row) },
@@ -407,19 +417,26 @@ function InventoryTable({ rows, campuses, canManage, canMoveStock, onEdit, onSta
   </SectionCard>
 }
 
-function AssetsTable({ rows, campuses, departments, staff, canManage, onEdit, onStatus }: {
+function AssetsTable({ rows, campuses, departments, staff, assignments, canManage, onEdit, onAssign, onReturn, onStatus }: {
   rows: ApiProcurementAsset[]; campuses: ApiProcurementCampusOption[]; departments: ApiProcurementDepartmentOption[]
-  staff: ApiProcurementStaffOption[]; canManage: boolean; onEdit: (row: ApiProcurementAsset) => void
+  staff: ApiProcurementStaffOption[]; assignments: ApiAssetAssignment[]; canManage: boolean; onEdit: (row: ApiProcurementAsset) => void
+  onAssign: (row: ApiProcurementAsset) => void; onReturn: (assignment: ApiAssetAssignment) => void
   onStatus: (row: ApiProcurementAsset, status: ApiProcurementAssetStatus) => void
 }) {
-  return <SectionCard title="Institutional asset register">
+  const assetById = new Map(rows.map((row) => [row.id, row]))
+  const custodianName = (id: string | null) => staff.find((person) => person.accountId === id)?.name ?? (id ? `Custodian ${id.slice(0, 8)}` : 'Unassigned')
+  return <div className="module-workspace">
+  <SectionCard title="Institutional asset register">
     <div className="table-responsive"><table className="data-table"><thead><tr><th>Asset</th><th>Department / assignee</th><th>Campus</th><th>Acquired</th><th>Value</th><th>Lifecycle</th>{canManage && <th>Actions</th>}</tr></thead><tbody>
       {rows.map((row) => <tr key={row.id}><td><strong className="reference-code">{row.assetTag}</strong><small>{row.name} · {row.category}{row.serialNumber ? ` · ${row.serialNumber}` : ''}</small></td>
         <td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}<small>{staff.find((person) => person.accountId === row.assignedTo)?.name ?? 'Unassigned'}</small></td>
         <td>{campuses.find((campus) => campus.id === row.campusId)?.name ?? 'Campus'}</td><td>{row.acquiredOn}</td>
         <td>{row.currency} {row.acquisitionCost.toLocaleString()}</td><td><StatusBadge status={row.status} /></td>
         {canManage && <td><TableRowActions actions={[
-          ...(row.status !== 'DISPOSED' ? [{ label: 'Edit asset', icon: Pencil, onClick: () => onEdit(row) }] : []),
+          ...(row.status !== 'DISPOSED' ? [
+            { label: 'Edit asset', icon: Pencil, onClick: () => onEdit(row) },
+            { label: 'Assign custodian', icon: ClipboardCheck, onClick: () => onAssign(row) },
+          ] : []),
           ...(row.status === 'IN_SERVICE' ? [{ label: 'Send asset to repair', icon: Wrench, tone: 'warning' as const, confirmMessage: `Send asset ${row.assetTag} for repair?`, onClick: () => onStatus(row, 'UNDER_REPAIR') }] : []),
           ...(row.status === 'UNDER_REPAIR' ? [{ label: 'Return asset to service', icon: PackageCheck, tone: 'success' as const, confirmMessage: `Return asset ${row.assetTag} to service?`, onClick: () => onStatus(row, 'IN_SERVICE') }] : []),
           ...(row.status !== 'DISPOSED' ? [{ label: 'Dispose asset', icon: Archive, tone: 'danger' as const, confirmMessage: `Dispose asset ${row.assetTag}? Disposal is a permanent lifecycle status.`, onClick: () => onStatus(row, 'DISPOSED') }] : []),
@@ -427,6 +444,19 @@ function AssetsTable({ rows, campuses, departments, staff, canManage, onEdit, on
       {!rows.length && <TableEmptyRow colSpan={canManage ? 7 : 6} message="No institutional assets have been registered." />}
     </tbody></table></div>
   </SectionCard>
+  <SectionCard title="Custody assignments">
+    <div className="table-responsive"><table className="data-table"><thead><tr><th>Asset</th><th>Custodian</th><th>Department</th><th>Assigned</th><th>Returned</th><th>Status</th>{canManage && <th>Actions</th>}</tr></thead><tbody>
+      {assignments.map((row) => <tr key={row.id}><td><strong className="reference-code">{assetById.get(row.assetId)?.assetTag ?? row.assetId.slice(0, 8)}</strong><small>{assetById.get(row.assetId)?.name ?? 'Asset'}</small></td>
+        <td>{custodianName(row.custodianId)}</td>
+        <td>{row.departmentId ? departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department' : '—'}</td>
+        <td>{row.assignedAt ? new Date(row.assignedAt).toLocaleDateString() : '—'}</td>
+        <td>{row.returnedAt ? new Date(row.returnedAt).toLocaleDateString() : 'Still with custodian'}</td>
+        <td><StatusBadge status={row.status} /></td>
+        {canManage && <td>{row.status === 'ASSIGNED' && <TableRowActions actions={[{ label: 'Record return', icon: PackageCheck, tone: 'success' as const, confirmMessage: 'Record this asset as returned by the custodian?', onClick: () => onReturn(row) }]} />}</td>}</tr>)}
+      {!assignments.length && <TableEmptyRow colSpan={canManage ? 7 : 6} message="No custody assignments have been recorded. Use Assign custodian on an asset." />}
+    </tbody></table></div>
+  </SectionCard>
+  </div>
 }
 
 function DialogView({ dialog, close, perform, departments, campuses, staff, currency, inventory, suppliers, movements }: {
@@ -446,9 +476,79 @@ function DialogView({ dialog, close, perform, departments, campuses, staff, curr
   if (dialog.kind === 'movement') return <MovementForm row={dialog.row} departments={departments} staff={staff} close={close} perform={perform} />
   if (dialog.kind === 'movements') return <MovementHistory row={dialog.row} rows={movements}
     departments={departments} staff={staff} close={close} />
+  if (dialog.kind === 'asset-assign') return <AssetAssignForm row={dialog.row} departments={departments}
+    staff={staff} close={close} perform={perform} />
+  if (dialog.kind === 'quotation-compare') return <QuotationComparison row={dialog.row} close={close} />
   return <AssetForm row={dialog.row} departments={departments} campuses={campuses} staff={staff}
     inventory={inventory.filter((item) => item.active || item.id === dialog.row?.inventoryItemId)}
     currency={currency} close={close} perform={perform} />
+}
+
+function AssetAssignForm({ row, departments, staff, close, perform }: {
+  row: ApiProcurementAsset; departments: ApiProcurementDepartmentOption[]
+  staff: ApiProcurementStaffOption[]; close: () => void
+  perform: (action: () => Promise<unknown>, success: string) => Promise<void>
+}) {
+  const id = 'procurement-asset-assign-form'
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    void perform(() => admissionsApi.assignProcurementAsset(row.id, {
+      custodianId: selectField(form, 'custodianId') ?? undefined,
+      departmentId: optional(selectField(form, 'departmentId')) ?? undefined,
+    }), `Asset ${row.assetTag} assigned to custodian.`)
+  }
+  return <ModalShell title="Assign asset custodian"
+    description={`Assign ${row.assetTag} — ${row.name} to a staff custodian. The asset must be returned before it can be reassigned.`}
+    icon={<Archive size={20} />} onClose={close}
+    footer={<><Button type="button" variant="ghost" onClick={close}>Cancel</Button>
+      <Button type="submit" form={id}>Assign asset</Button></>}>
+    <form id={id} onSubmit={submit}><div className="live-form-grid">
+      <label className="live-field"><span>Custodian (staff)</span><select name="custodianId" required defaultValue="">
+        <option value="" disabled>Select custodian</option>
+        {staff.map((person) => <option key={person.accountId} value={person.accountId}>{person.name}</option>)}
+      </select></label>
+      <label className="live-field"><span>Department (optional)</span><select name="departmentId" defaultValue={row.departmentId ?? ''}>
+        <option value="">Asset department</option>
+        {departments.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+      </select></label>
+    </div></form>
+  </ModalShell>
+}
+
+function QuotationComparison({ row, close }: {
+  row: ApiProcurementRequisition; close: () => void
+}) {
+  const [comparison, setComparison] = useState<Awaited<ReturnType<typeof admissionsApi.procurementQuotationComparison>> | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    void admissionsApi.procurementQuotationComparison(row.id)
+      .then((data) => { if (active) setComparison(data) })
+      .catch((caught) => { if (active) setError(errorText(caught, 'Quotation comparison could not be loaded.')) })
+    return () => { active = false }
+  }, [row.id])
+  return <ModalShell title="Quotation comparison"
+    description={`Side-by-side quotations for requisition ${row.requisitionNumber}, ranked by amount.`}
+    icon={<ClipboardCheck size={20} />} onClose={close}
+    footer={<Button type="button" variant="ghost" onClick={close}>Close</Button>}>
+    {error ? <ErrorState title="Comparison unavailable" description={error} /> :
+      !comparison ? <ContentSkeleton label="Loading quotation comparison" /> :
+      comparison.rows.length === 0 ? <p>No supplier quotations have been submitted for this requisition yet.</p> : <>
+        <p className="live-form-hint">Lowest: {comparison.lowestAmount?.toLocaleString()} {comparison.currency ?? ''}
+          {comparison.potentialSavings != null ? ` · potential saving vs highest: ${comparison.potentialSavings.toLocaleString()} ${comparison.currency ?? ''}` : ''}</p>
+        <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Rank</th><th>Supplier</th><th>Reference</th><th>Amount</th><th>Valid until</th><th>Status</th><th>Premium over lowest</th></tr></thead>
+          <tbody>{comparison.rows.map((quote) => <tr key={quote.quotationId}>
+            <td>{quote.rank}{quote.lowest ? ' · Lowest' : ''}</td>
+            <td>{quote.supplierId.slice(0, 8)}</td><td>{quote.quotationReference}</td>
+            <td>{quote.amount.toLocaleString()} {quote.currency}</td>
+            <td>{quote.validityDate ?? '—'}</td>
+            <td><StatusBadge status={quote.status} /></td>
+            <td>{quote.premiumOverLowest == null ? '—' : `+${quote.premiumOverLowest.toLocaleString()}`}</td>
+          </tr>)}</tbody>
+        </table></div></>}
+  </ModalShell>
 }
 
 function SupplierForm({ row, close, perform }: {

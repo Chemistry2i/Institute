@@ -95,6 +95,19 @@ public class BudgetPayrollGapController {
         return service.changePayrollPeriodStatus(id, req);
     }
 
+    @PostMapping("/payroll-periods/{id}/disburse")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:manage', 'administration:manage')")
+    public GapBudgetPayrollDtos.PayrollPeriodResponse disbursePayrollPeriod(
+            @PathVariable UUID id, @Valid @RequestBody GapBudgetPayrollDtos.PayrollDisbursementRequest req) {
+        return service.disbursePayrollPeriod(id, req);
+    }
+
+    @GetMapping("/budget/variance")
+    @PreAuthorize("hasAnyAuthority('finance:read', 'administration:manage', 'administration:read')")
+    public GapBudgetPayrollDtos.BudgetVarianceResponse budgetVariance() {
+        return service.budgetVariance();
+    }
+
     @GetMapping("/payroll-periods/{periodId}/approvals")
     @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
     public List<GapBudgetPayrollDtos.PayrollApprovalResponse> payrollApprovals(@PathVariable UUID periodId) {

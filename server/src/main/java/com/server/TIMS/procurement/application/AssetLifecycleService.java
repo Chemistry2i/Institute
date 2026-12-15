@@ -5,11 +5,13 @@ import com.server.TIMS.identity.domain.StaffEmploymentStatus;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.procurement.domain.AssetAssignment;
 import com.server.TIMS.procurement.domain.ProcurementAsset;
 import com.server.TIMS.procurement.domain.ProcurementAssetDepreciation;
 import com.server.TIMS.procurement.domain.ProcurementAssetDisposal;
 import com.server.TIMS.procurement.domain.ProcurementAssetHandover;
 import com.server.TIMS.procurement.domain.ProcurementAssetMaintenance;
+import com.server.TIMS.procurement.repository.AssetAssignmentRepository;
 import com.server.TIMS.procurement.repository.ProcurementAssetDepreciationRepository;
 import com.server.TIMS.procurement.repository.ProcurementAssetDisposalRepository;
 import com.server.TIMS.procurement.repository.ProcurementAssetHandoverRepository;
@@ -47,13 +49,14 @@ public class AssetLifecycleService {
     private final ProcurementAssetDisposalRepository disposals;
     private final StaffProfileRepository staffProfiles;
     private final UserAccountRepository users;
+    private final AssetAssignmentRepository assignments;
     private final AuditService audit;
 
     public AssetLifecycleService(
         ProcurementAssetRepository assets, ProcurementAssetMaintenanceRepository maintenance,
         ProcurementAssetDepreciationRepository depreciation, ProcurementAssetHandoverRepository handovers,
         ProcurementAssetDisposalRepository disposals, StaffProfileRepository staffProfiles,
-        UserAccountRepository users, AuditService audit
+        UserAccountRepository users, AssetAssignmentRepository assignments, AuditService audit
     ) {
         this.assets = assets;
         this.maintenance = maintenance;
@@ -62,6 +65,7 @@ public class AssetLifecycleService {
         this.disposals = disposals;
         this.staffProfiles = staffProfiles;
         this.users = users;
+        this.assignments = assignments;
         this.audit = audit;
     }
 
@@ -243,6 +247,64 @@ public class AssetLifecycleService {
             record.getDescription(), record.getDueOn(), record.getCompletedOn(), record.getCost(), record.getStatus());
     }
 
+    @Transactional
+    public AssignmentResponse assignAsset(UUID assetId, AssignRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ProcurementAsset asset = assets.findByIdAndInstitutionIdForUpdate(assetId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Asset not found"));
+        if (asset.getStatus() == ProcurementAsset.Status.DISPOSED) {
+            throw new IllegalArgumentException("Disposed assets cannot be assigned");
+        }
+        if (assignments.existsByInstitutionIdAndAssetIdAndStatus(institutionId, assetId, "ASSIGNED")) {
+            throw new IllegalArgumentException("Asset already has an active custodian assignment; return it first");
+        }
+        // If the custodian is a staff member, they must be active; student custodians are accepted by ID.
+        staffProfiles.findByAccountIdAndInstitutionId(request.custodianId(), institutionId)
+            .ifPresent(profile -> {
+                if (profile.getEmploymentStatus() != StaffEmploymentStatus.ACTIVE) {
+                    throw new IllegalArgumentException("Asset custodian staff member is not active");
+                }
+            });
+        UUID departmentId = request.departmentId() != null ? request.departmentId() : asset.getDepartmentId();
+        AssetAssignment assignment = new AssetAssignment(assetId, request.custodianId(), departmentId);
+        assignment.assignInstitutionId(institutionId);
+        assignment = assignments.save(assignment);
+        asset.assignCustodian(request.custodianId());
+        audit.record(actorId(institutionId), "ASSET_ASSIGNED", "PROCUREMENT_ASSET", assetId.toString(),
+            "Asset assigned to custodian " + request.custodianId());
+        return assignmentResponse(assignment);
+    }
+
+    @Transactional
+    public AssignmentResponse returnAsset(UUID assignmentId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AssetAssignment assignment = assignments.findByIdAndInstitutionId(assignmentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Asset assignment not found"));
+        assignment.returnAsset();
+        assets.findByIdAndInstitutionIdForUpdate(assignment.getAssetId(), institutionId).ifPresent(asset -> {
+            if (assignment.getCustodianId() != null && assignment.getCustodianId().equals(asset.getAssignedTo())) {
+                asset.assignCustodian(null);
+            }
+        });
+        audit.record(actorId(institutionId), "ASSET_RETURNED", "PROCUREMENT_ASSET", assignment.getAssetId().toString(),
+            "Asset returned from assignment " + assignmentId);
+        return assignmentResponse(assignment);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssignmentResponse> assignments(UUID assetId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<AssetAssignment> rows = assetId != null
+            ? assignments.findAllByInstitutionIdAndAssetIdOrderByAssignedAtDesc(institutionId, assetId)
+            : assignments.findAllByInstitutionIdOrderByAssignedAtDesc(institutionId);
+        return rows.stream().map(this::assignmentResponse).toList();
+    }
+
+    private AssignmentResponse assignmentResponse(AssetAssignment row) {
+        return new AssignmentResponse(row.getId(), row.getAssetId(), row.getCustodianId(), row.getDepartmentId(),
+            row.getAssignedAt(), row.getReturnedAt(), row.getStatus());
+    }
+
     private DisposalResponse disposalResponse(ProcurementAssetDisposal request) {
         return new DisposalResponse(request.getId(), request.getAssetId(), request.getReason(),
             request.getStatus(), request.getCreatedAt());
@@ -258,5 +320,8 @@ public class AssetLifecycleService {
         LocalDate calculatedThrough, BigDecimal accumulatedDepreciation, BigDecimal netBookValue, String method) {}
     public record HandoverResponse(UUID assetId, UUID fromAccountId, UUID toAccountId, java.time.Instant handedOverAt) {}
     public record DisposalResponse(UUID id, UUID assetId, String reason, String status, java.time.Instant createdAt) {}
+    public record AssignRequest(UUID custodianId, UUID departmentId) {}
+    public record AssignmentResponse(UUID id, UUID assetId, UUID custodianId, UUID departmentId,
+        java.time.LocalDateTime assignedAt, java.time.LocalDateTime returnedAt, String status) {}
     public record QrTagResponse(String assetTag, String qrPayload) {}
 }

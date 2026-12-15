@@ -96,6 +96,26 @@ public class AssetLifecycleController {
         return service.decideDisposal(disposalId, approved);
     }
 
+    @PostMapping("/{assetId}/assignments")
+    @PreAuthorize("hasAuthority('procurement:assets')")
+    public AssetLifecycleService.AssignmentResponse assignAsset(@PathVariable UUID assetId,
+        @Valid @RequestBody AssignRequest request) {
+        return service.assignAsset(assetId, new AssetLifecycleService.AssignRequest(request.custodianId(), request.departmentId()));
+    }
+
+    @PostMapping("/assignments/{assignmentId}/return")
+    @PreAuthorize("hasAuthority('procurement:assets')")
+    public AssetLifecycleService.AssignmentResponse returnAsset(@PathVariable UUID assignmentId) {
+        return service.returnAsset(assignmentId);
+    }
+
+    @GetMapping("/assignments")
+    @PreAuthorize("hasAuthority('procurement:assets')")
+    public java.util.List<AssetLifecycleService.AssignmentResponse> assignments(
+            @RequestParam(required = false) UUID assetId) {
+        return service.assignments(assetId);
+    }
+
     public record MaintenanceRequest(@NotBlank @Size(max = 30) String type,
         @NotBlank @Size(max = 1000) String description, @NotNull LocalDate dueOn,
         @DecimalMin("0.00") BigDecimal cost) {}
@@ -105,4 +125,5 @@ public class AssetLifecycleController {
         @DecimalMin("0.00") BigDecimal residualValue, LocalDate calculatedThrough) {}
     public record HandoverRequest(@NotNull UUID toAccountId, @NotBlank @Size(max = 500) String reason) {}
     public record DisposalRequest(@NotBlank @Size(max = 500) String reason) {}
+    public record AssignRequest(@NotNull UUID custodianId, UUID departmentId) {}
 }

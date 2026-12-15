@@ -97,25 +97,94 @@ public class FinanceService {
         if(feeSchedules.existsByInstitutionIdAndCodeIgnoreCase(tenant,request.code().trim()))throw new IllegalArgumentException("Fee schedule code is already in use");
         periods.findByIdAndInstitutionId(request.academicPeriodId(),tenant).orElseThrow(()->new IllegalArgumentException("Academic period not found"));
         if(request.programmeId()!=null)programmes.findByIdAndInstitutionId(request.programmeId(),tenant).orElseThrow(()->new IllegalArgumentException("Programme not found"));
-        FeeSchedule schedule=new FeeSchedule(request.code().trim(),request.name().trim(),request.academicPeriodId(),request.programmeId(),request.currency());
-        schedule.setFacultyId(request.facultyId());
-        schedule.setDepartmentId(request.departmentId());
-        schedule.setProgrammeVersionId(request.programmeVersionId());
-        schedule.setAcademicYearId(request.academicYearId());
-        schedule.setSemesterId(request.semesterId());
-        schedule.setYearOfStudy(request.yearOfStudy());
-        schedule.setStudyMode(request.studyMode());
-        schedule.setStudentCategory(request.studentCategory());
-        schedule.setCampusId(request.campusId());
-        schedule.setAdmissionCategory(request.admissionCategory());
-        schedule.assignInstitutionId(tenant);feeSchedules.save(schedule);
-        for(FinanceDtos.FeeItemRequest item:request.items()){
-            if(item.amount().compareTo(BigDecimal.ZERO)<=0)throw new IllegalArgumentException("Fee item amounts must be positive");
-            FeeScheduleItem row=new FeeScheduleItem(schedule.getId(),item.code().trim(),item.description().trim(),money(item.amount()));
-            row.assignInstitutionId(tenant);feeItems.save(row);
+        // Multi-programme fan-out: one schedule (with the same fee items) per selected programme.
+        List<UUID> programmeScope = request.programmeIds() != null && !request.programmeIds().isEmpty()
+            ? request.programmeIds() : (request.programmeId() != null ? List.of(request.programmeId()) : List.of());
+        List<com.server.TIMS.academic.domain.Programme> selectedProgrammes = programmeScope.stream()
+            .distinct()
+            .map(id -> programmes.findByIdAndInstitutionId(id, tenant)
+                .orElseThrow(() -> new IllegalArgumentException("Programme not found: " + id)))
+            .toList();
+        String baseCode = request.code().trim();
+        FeeScheduleResponseHolder first = new FeeScheduleResponseHolder();
+        for (int index = 0; index < Math.max(1, selectedProgrammes.size()); index++) {
+            var programme = selectedProgrammes.isEmpty() ? null : selectedProgrammes.get(index);
+            String suffix = selectedProgrammes.size() > 1 ? "-" + (index + 1) : "";
+            String code = baseCode.length() + suffix.length() > 30
+                ? baseCode.substring(0, 30 - suffix.length()) + suffix : baseCode + suffix;
+            if (feeSchedules.existsByInstitutionIdAndCodeIgnoreCase(tenant, code)) {
+                throw new IllegalArgumentException("Fee schedule code is already in use: " + code);
+            }
+            String name = programme != null && selectedProgrammes.size() > 1
+                ? (request.name().trim() + " — " + programme.getCode()).substring(0, Math.min(150, (request.name().trim() + " — " + programme.getCode()).length()))
+                : request.name().trim();
+            FeeSchedule schedule = new FeeSchedule(code, name, request.academicPeriodId(),
+                programme != null ? programme.getId() : null, request.currency());
+            schedule.setFacultyId(request.facultyId());
+            schedule.setDepartmentId(request.departmentId());
+            schedule.setProgrammeVersionId(request.programmeVersionId());
+            schedule.setAcademicYearId(request.academicYearId());
+            schedule.setSemesterId(request.semesterId());
+            schedule.setYearOfStudy(request.yearOfStudy());
+            schedule.setStudyMode(request.studyMode());
+            schedule.setStudentCategory(request.studentCategory());
+            schedule.setCampusId(request.campusId());
+            schedule.setAdmissionCategory(request.admissionCategory());
+            schedule.assignInstitutionId(tenant); feeSchedules.save(schedule);
+            for (FinanceDtos.FeeItemRequest item : request.items()) {
+                if (item.amount().compareTo(BigDecimal.ZERO) <= 0) throw new IllegalArgumentException("Fee item amounts must be positive");
+                FeeScheduleItem row = new FeeScheduleItem(schedule.getId(), item.code().trim(), item.description().trim(), money(item.amount()));
+                row.assignInstitutionId(tenant); feeItems.save(row);
+            }
+            audit.record(actorId(), "CREATE", "FEE_SCHEDULE", schedule.getId().toString(), "Fee schedule created");
+            if (first.value == null) first.value = feeSchedule(schedule, tenant);
         }
-        audit.record(actorId(),"CREATE","FEE_SCHEDULE",schedule.getId().toString(),"Fee schedule created");
-        return feeSchedule(schedule,tenant);
+        return first.value;
+    }
+
+    private static final class FeeScheduleResponseHolder {
+        private FinanceDtos.FeeScheduleResponse value;
+    }
+
+    @Transactional(readOnly = true)
+    public List<FinanceDtos.AcademicYearLookupResponse> academicYearLookups() {
+        requireJdbc();
+        UUID tenant = TenantContext.requireInstitutionId();
+        return jdbc.query("SELECT id, code, name FROM academic_years WHERE institution_id = ? AND active = 1 ORDER BY code",
+            (rs, i) -> new FinanceDtos.AcademicYearLookupResponse(UUID.fromString(rs.getString(1)), rs.getString(2), rs.getString(3)),
+            tenant.toString());
+    }
+
+    @Transactional(readOnly = true)
+    public List<FinanceDtos.SemesterLookupResponse> semesterLookups(UUID academicYearId) {
+        requireJdbc();
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (academicYearId != null) {
+            return jdbc.query("SELECT id, academic_year_id, code, name FROM academic_semesters WHERE institution_id = ? AND academic_year_id = ? AND active = 1 ORDER BY code",
+                (rs, i) -> new FinanceDtos.SemesterLookupResponse(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)), rs.getString(3), rs.getString(4)),
+                tenant.toString(), academicYearId.toString());
+        }
+        return jdbc.query("SELECT id, academic_year_id, code, name FROM academic_semesters WHERE institution_id = ? AND active = 1 ORDER BY academic_year_id, code",
+            (rs, i) -> new FinanceDtos.SemesterLookupResponse(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)), rs.getString(3), rs.getString(4)),
+            tenant.toString());
+    }
+
+    @Transactional(readOnly = true)
+    public List<FinanceDtos.ProgrammeVersionLookupResponse> programmeVersionLookups(UUID programmeId) {
+        requireJdbc();
+        UUID tenant = TenantContext.requireInstitutionId();
+        if (programmeId != null) {
+            return jdbc.query("SELECT id, programme_id, code, name FROM programme_versions WHERE institution_id = ? AND programme_id = ? AND active = 1 ORDER BY code",
+                (rs, i) -> new FinanceDtos.ProgrammeVersionLookupResponse(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)), rs.getString(3), rs.getString(4)),
+                tenant.toString(), programmeId.toString());
+        }
+        return jdbc.query("SELECT id, programme_id, code, name FROM programme_versions WHERE institution_id = ? AND active = 1 ORDER BY programme_id, code",
+            (rs, i) -> new FinanceDtos.ProgrammeVersionLookupResponse(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)), rs.getString(3), rs.getString(4)),
+            tenant.toString());
+    }
+
+    private void requireJdbc() {
+        if (jdbc == null) throw new IllegalStateException("Fee dimension lookups are not configured");
     }
 
     @Transactional(readOnly=true)
@@ -579,6 +648,8 @@ public class FinanceService {
     private SponsorshipAllocationRepository sponsorshipAllocations;
     private SponsorConsolidatedInvoiceRepository sponsorInvoices;
     private SponsorConsolidatedInvoiceLineRepository sponsorInvoiceLines;
+    private RefundTransactionRepository refundTransactions;
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setGeneralLedgerService(GeneralLedgerService generalLedger) {
@@ -600,6 +671,16 @@ public class FinanceService {
         this.sponsorshipAllocations = sponsorshipAllocations;
         this.sponsorInvoices = sponsorInvoices;
         this.sponsorInvoiceLines = sponsorInvoiceLines;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setRefundTransactionRepository(RefundTransactionRepository refundTransactions) {
+        this.refundTransactions = refundTransactions;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setJdbcTemplate(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
     }
 
     @Transactional
@@ -867,8 +948,46 @@ public class FinanceService {
         RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
         UUID actor=actorId();
         row.recordPayout(actor,request.payoutReference().trim());
+        if (refundTransactions != null) {
+            RefundTransaction transaction = new RefundTransaction(row.getId(), request.payoutReference().trim(),
+                row.getAmount(), "COMPLETED", row.getPaidOutAt());
+            transaction.assignInstitutionId(tenant);
+            refundTransactions.save(transaction);
+        }
         audit.record(actor,"REFUND_PAYOUT","REFUND",id.toString(),"Refund paid out ref="+request.payoutReference().trim());
         return refund(row);
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.RefundTransactionResponse> refundTransactions(UUID refundRequestId){
+        UUID tenant=TenantContext.requireInstitutionId();
+        refunds.findByIdAndInstitutionId(refundRequestId,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
+        if (refundTransactions == null) throw new IllegalStateException("Refund transactions are not configured");
+        return refundTransactions.findAllByInstitutionIdAndRefundRequestIdOrderByProcessedAtDesc(tenant,refundRequestId)
+            .stream().map(this::refundTransaction).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<FinanceDtos.SponsorshipAllocationResponse> sponsorshipAllocations(UUID sponsorshipId){
+        UUID tenant=TenantContext.requireInstitutionId();
+        if (sponsorshipAllocations == null) throw new IllegalStateException("Sponsorship allocations are not configured");
+        List<SponsorshipAllocation> rows = sponsorshipId != null
+            ? sponsorshipAllocations.findAllByInstitutionIdAndSponsorshipId(tenant, sponsorshipId)
+            : sponsorshipAllocations.findAllByInstitutionId(tenant);
+        return rows.stream().map(this::sponsorshipAllocation).toList();
+    }
+
+    @Transactional
+    public FinanceDtos.SponsorshipAllocationResponse recordSponsorshipDisbursement(UUID allocationId, FinanceDtos.SponsorshipDisbursementRequest request){
+        UUID tenant=TenantContext.requireInstitutionId();
+        if (sponsorshipAllocations == null) throw new IllegalStateException("Sponsorship allocations are not configured");
+        SponsorshipAllocation row = sponsorshipAllocations.findByIdAndInstitutionId(allocationId, tenant)
+            .orElseThrow(()->new IllegalArgumentException("Sponsorship allocation not found"));
+        if ("FULLY_PAID".equals(row.getStatus())) throw new IllegalArgumentException("Sponsorship allocation is already fully disbursed");
+        row.recordDisbursement(money(request.amount()), request.reference().trim());
+        audit.record(actorId(),"SPONSORSHIP_DISBURSEMENT","SPONSORSHIP_ALLOCATION",allocationId.toString(),
+            "Disbursement recorded ref="+request.reference().trim()+" amount="+request.amount());
+        return sponsorshipAllocation(row);
     }
 
     @Transactional(readOnly=true)
@@ -1304,6 +1423,14 @@ public class FinanceService {
         return new FinanceDtos.LedgerEntryResponse(row.getId(),row.getCurrency(),row.getAmount(),row.getEntryType(),row.getSourceType(),row.getSourceId(),row.getDescription(),row.getPostedAt());
     }
     private FinanceDtos.RefundResponse refund(RefundRequest row){return new FinanceDtos.RefundResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote(),row.getPayoutReference(),row.getPaidOutAt(),row.getPaidOutBy());}
+    private FinanceDtos.RefundTransactionResponse refundTransaction(RefundTransaction row){return new FinanceDtos.RefundTransactionResponse(row.getId(),row.getRefundRequestId(),row.getTransactionReference(),row.getAmount(),row.getStatus(),row.getProcessedAt(),row.getCreatedAt());}
+    private FinanceDtos.SponsorshipAllocationResponse sponsorshipAllocation(SponsorshipAllocation row){
+        BigDecimal outstanding = row.getAllocatedAmount().subtract(row.getPaidAmount());
+        if (outstanding.compareTo(BigDecimal.ZERO) < 0) outstanding = BigDecimal.ZERO;
+        return new FinanceDtos.SponsorshipAllocationResponse(row.getId(),row.getSponsorshipId(),row.getStudentId(),row.getAcademicPeriodId(),
+            row.getAllocatedAmount(),row.getPaidAmount(),outstanding,row.getStatus(),row.getDisbursementCount(),
+            row.getLastDisbursementReference(),row.getLastDisbursedAt(),row.getApprovedAt(),row.getNotes());
+    }
     private FinanceDtos.AdjustmentResponse adjustment(FinanceAdjustment row){return new FinanceDtos.AdjustmentResponse(row.getId(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getAdjustmentType(),row.getReason(),row.getStatus(),row.getReviewedBy(),row.getReviewedAt(),row.getDecisionNote());}
     private UUID actorId(){
         Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();

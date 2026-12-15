@@ -13,7 +13,7 @@ export function GuardianPortalPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  if (!can('students:read') && !can('student:self:read')) {
+  if (!can('students.view') && !can('student:self:read')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Guardian summaries are available to staff with student record access. Guardians verify through the student number and the emergency-contact phone on file.</p></Card>
   }
 

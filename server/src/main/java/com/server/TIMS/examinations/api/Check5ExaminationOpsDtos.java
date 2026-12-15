@@ -5,10 +5,13 @@ import com.server.TIMS.examinations.domain.ModerationType;
 import com.server.TIMS.examinations.domain.PaperVersionStatus;
 import com.server.TIMS.lifecycle.domain.InvigilationRole;
 import com.server.TIMS.lifecycle.domain.ReportStatus;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -56,4 +59,23 @@ public final class Check5ExaminationOpsDtos {
     public record InvigilationReportResponse(UUID id, UUID assignmentId, String incidents,
                                              Integer attendanceCount, String report, UUID submittedBy,
                                              ReportStatus status, Instant submittedAt, Instant createdAt) {}
+
+    public record InvigilationClaimCreate(@NotNull UUID invigilationAssignmentId,
+                                          UUID staffAccountId,
+                                          @NotNull @Min(1) Integer sessionsClaimed,
+                                          @NotNull @DecimalMin("0.01") BigDecimal amount,
+                                          @Size(max = 3) String currency,
+                                          @Size(max = 1000) String notes) {}
+
+    public record InvigilationClaimDecision(@NotNull Boolean approved,
+                                            @Size(max = 1000) String decisionNote) {}
+
+    public record InvigilationClaimPayment(@NotBlank @Size(max = 100) String paymentReference) {}
+
+    public record InvigilationClaimResponse(UUID id, String claimReference, UUID invigilationAssignmentId,
+                                            UUID staffAccountId, Integer sessionsClaimed, BigDecimal amount,
+                                            String currency, String status, String notes, UUID submittedBy,
+                                            Instant submittedAt, UUID decidedBy, Instant decidedAt,
+                                            String decisionNote, String paymentReference, Instant paidAt,
+                                            Instant createdAt) {}
 }

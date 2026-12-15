@@ -118,6 +118,10 @@ function Check5ExaminationOpsPanel() {
   const [venues, setVenues] = useState<Awaited<ReturnType<typeof admissionsApi.examVenues>>>([])
   const [periods, setPeriods] = useState<Awaited<ReturnType<typeof admissionsApi.academicPeriods>>>([])
   const [senatePeriodId, setSenatePeriodId] = useState('')
+  const [claims, setClaims] = useState<Awaited<ReturnType<typeof admissionsApi.invigilationClaims>>>([])
+  const [claimAssignmentId, setClaimAssignmentId] = useState('')
+  const [claimSessions, setClaimSessions] = useState('1')
+  const [claimAmount, setClaimAmount] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -128,9 +132,10 @@ function Check5ExaminationOpsPanel() {
       admissionsApi.invigilationAssignments().catch(() => []),
       admissionsApi.examVenues().catch(() => []),
       admissionsApi.academicPeriods().catch(() => []),
-    ]).then(([p, m, i, v, per]) => {
+      admissionsApi.invigilationClaims().catch(() => []),
+    ]).then(([p, m, i, v, per, cl]) => {
       if (!active) return
-      setPapers(p); setModerations(m); setInvigilations(i); setVenues(v); setPeriods(per)
+      setPapers(p); setModerations(m); setInvigilations(i); setVenues(v); setPeriods(per); setClaims(cl)
       if (!senatePeriodId && per.length > 0) setSenatePeriodId((per.find((x) => x.active) ?? per[0]).id)
     })
     return () => { active = false }
@@ -208,7 +213,7 @@ function Check5ExaminationOpsPanel() {
             </div>}</td>
           </tr>)}
           {invigilations.map((inv) => <tr key={`inv-${inv.id}`}>
-            <td><Badge tone="teal">INVIGILATION</Badge></td>
+            <td><Badge tone="info">INVIGILATION</Badge></td>
             <td><strong>{inv.venue}</strong></td><td>Staff {inv.staffId.slice(0, 8)}</td>
             <td><Badge tone="info">{inv.status}</Badge></td><td>—</td>
           </tr>)}
@@ -217,6 +222,49 @@ function Check5ExaminationOpsPanel() {
           )}
         </tbody>
       </table></div>
+    </Card>
+    <Card className="module-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head">
+        <div>
+          <h2>Invigilation allowances ({claims.length})</h2>
+          <p>Staff submit allowance claims for completed invigilation duties; approved claims are paid through payroll.</p>
+        </div>
+        <form className="student-row-actions" onSubmit={(event) => {
+          event.preventDefault()
+          void admissionsApi.createInvigilationClaim({ invigilationAssignmentId: claimAssignmentId, sessionsClaimed: Number(claimSessions), amount: Number(claimAmount) })
+            .then(() => { toast.success('Invigilation claim submitted.'); setClaimAmount(''); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Claim could not be submitted.'))
+        }}>
+          <select aria-label="Invigilation assignment" required value={claimAssignmentId} onChange={(e) => setClaimAssignmentId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
+            <option value="">Select assignment</option>
+            {invigilations.map((inv) => <option key={inv.id} value={inv.id}>{inv.venue} · staff {inv.staffId.slice(0, 8)}</option>)}
+          </select>
+          <input aria-label="Sessions invigilated" type="number" min="1" required value={claimSessions} onChange={(e) => setClaimSessions(e.target.value)} style={{ width: 90, height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }} />
+          <input aria-label="Claim amount" type="number" min="1" step="0.01" required value={claimAmount} onChange={(e) => setClaimAmount(e.target.value)} placeholder="Amount" style={{ width: 130, height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }} />
+          <Button type="submit" size="sm">Submit claim</Button>
+        </form>
+      </div>
+      {claims.length > 0 ? <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Reference</th><th>Assignment</th><th>Sessions</th><th>Amount</th><th>Status</th><th>Decision</th></tr></thead>
+        <tbody>{claims.map((c) => <tr key={c.id}>
+          <td className="reference-code">{c.claimReference}</td>
+          <td>Assignment {c.invigilationAssignmentId.slice(0, 8)}</td>
+          <td>{c.sessionsClaimed}</td>
+          <td>{c.amount.toLocaleString()}</td>
+          <td><Badge tone={c.status === 'PAID' ? 'success' : c.status === 'APPROVED' ? 'info' : c.status === 'REJECTED' ? 'danger' : 'warning'}>{c.status}</Badge></td>
+          <td><div className="student-row-actions">
+            {c.status === 'SUBMITTED' && <>
+              <Button type="button" size="sm" onClick={() => void admissionsApi.decideInvigilationClaim(c.id, { approved: true }).then(() => { toast.success('Claim approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.'))}>Approve</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideInvigilationClaim(c.id, { approved: false }).then(() => { toast.success('Claim rejected.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.'))}>Reject</Button>
+            </>}
+            {c.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
+              const reference = window.prompt('Payment/bank reference for this invigilation allowance')?.trim()
+              if (!reference) return
+              void admissionsApi.payInvigilationClaim(c.id, reference).then(() => { toast.success('Claim marked paid.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Payment failed.'))
+            }}>Mark paid</Button>}
+          </div></td>
+        </tr>)}</tbody>
+      </table></div> : <p style={{ color: 'var(--muted)', padding: 16 }}>No invigilation allowance claims recorded yet.</p>}
     </Card>
   </>
 }

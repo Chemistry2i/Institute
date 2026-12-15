@@ -39,6 +39,16 @@ public class PayrollPeriod extends InstitutionScopedEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "disbursement_reference", length = 100)
+    private String disbursementReference;
+
+    @Column(name = "disbursed_at")
+    private Instant disbursedAt;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "disbursed_by", length = 36)
+    private UUID disbursedBy;
+
     protected PayrollPeriod() {}
 
     public PayrollPeriod(String periodLabel, LocalDate periodStart, LocalDate periodEnd,
@@ -67,4 +77,18 @@ public class PayrollPeriod extends InstitutionScopedEntity {
     public String getStatus() { return status; }
     public UUID getPayrollRunId() { return payrollRunId; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getDisbursementReference() { return disbursementReference; }
+    public Instant getDisbursedAt() { return disbursedAt; }
+    public UUID getDisbursedBy() { return disbursedBy; }
+
+    /** Marks the approved period as disbursed (paid out to staff bank accounts). */
+    public void disburse(String reference, UUID actorId) {
+        if (!"APPROVED".equals(status)) {
+            throw new IllegalArgumentException("Only an APPROVED payroll period can be disbursed");
+        }
+        this.status = "PAID";
+        this.disbursementReference = reference;
+        this.disbursedAt = Instant.now();
+        this.disbursedBy = actorId;
+    }
 }

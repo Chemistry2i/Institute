@@ -86,4 +86,23 @@ public class LibraryExtensionsController {
     public List<LibraryExtensionsDtos.RepositoryItemResponse> repositoryItems() {
         return service.repositoryItems();
     }
+
+    @PostMapping("/repository/{itemId}/loans")
+    @PreAuthorize("hasAnyAuthority('library:read','library:write','student:self:read')")
+    public LibraryExtensionsDtos.DigitalLoanResponse checkoutDigitalLoan(@PathVariable java.util.UUID itemId,
+        @Valid @RequestBody(required = false) LibraryExtensionsDtos.DigitalLoanCreateRequest request) {
+        return service.checkoutDigitalLoan(itemId, request);
+    }
+
+    @GetMapping("/digital-loans")
+    @PreAuthorize("hasAnyAuthority('library:read','library:write','student:self:read')")
+    public List<LibraryExtensionsDtos.DigitalLoanResponse> digitalLoans() {
+        return service.listDigitalLoans();
+    }
+
+    @PostMapping("/digital-loans/{loanId}/return")
+    @PreAuthorize("hasAnyAuthority('library:write','student:self:read')")
+    public LibraryExtensionsDtos.DigitalLoanResponse returnDigitalLoan(@PathVariable java.util.UUID loanId) {
+        return service.returnDigitalLoan(loanId);
+    }
 }

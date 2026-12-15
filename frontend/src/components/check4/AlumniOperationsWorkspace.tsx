@@ -28,7 +28,7 @@ export function AlumniOperationsWorkspace() {
     event.preventDefault()
     setError('')
     try {
-      await admissionsApi.createAlumniDonation({ alumniId, purpose, amount: Number(amount), currency, status: 'PENDING', paymentReference })
+      await admissionsApi.createAlumniOperationsDonation({ alumniId, purpose, amount: Number(amount), currency, status: 'PENDING', paymentReference })
       toast.success('Donation record created')
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Donation could not be recorded') }
   }

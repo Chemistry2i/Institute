@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, CalendarDays, CreditCard, Download, Eye, FileText, GraduationCap, History, ListTree, Plus, ShieldCheck, Upload, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, CalendarDays, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, ShieldCheck, Upload, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -8,6 +8,7 @@ import {
   type ApiAcademicPeriod,
   type ApiAcademicUnit,
   type ApiPayrollItem,
+  type ApiPayrollPeriod,
   type ApiPayrollRun,
   type ApiStaff,
   type ApiStaffAccessRole,
@@ -31,8 +32,9 @@ import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { StaffPromotionTransfersPanel } from './StaffPromotionTransfersPanel'
+import { StaffDisciplinaryPanel } from './StaffDisciplinaryPanel'
 
-type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training'
+type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training' | 'disciplinary'
 type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
 type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'workload' }
 
@@ -45,6 +47,7 @@ const staffNavigation: Array<{ section: StaffSection; label: string; href: strin
   { section: 'payroll', label: 'Payroll', href: '/staff/payroll', icon: CreditCard },
   { section: 'appraisals', label: 'Appraisals', href: '/staff/appraisals', icon: ShieldCheck },
   { section: 'training', label: 'Training & development', href: '/staff/training', icon: GraduationCap },
+  { section: 'disciplinary', label: 'Disciplinary', href: '/staff/disciplinary', icon: Gavel },
 ]
 
 function routeFromPath(path: string, search: string): StaffRoute {
@@ -57,7 +60,7 @@ function routeFromPath(path: string, search: string): StaffRoute {
       profileTab: tab === 'contracts' || tab === 'workload' ? tab : undefined,
     }
   }
-  const section = path.match(/^\/staff\/(directory|contracts|leave|workload|hiring|payroll|appraisals|training|hr-operations)\/?$/)?.[1]
+  const section = path.match(/^\/staff\/(directory|contracts|leave|workload|hiring|payroll|appraisals|training|disciplinary|hr-operations)\/?$/)?.[1]
   return {
     section: section === 'hr-operations' ? 'payroll' : (section as StaffSection | undefined) ?? 'directory',
   }
@@ -339,6 +342,13 @@ export function StaffManagement() {
     return <>
       <StaffWorkspaceNav active="training" />
       <Check5OperationsModule staffDevelopmentOnly canManage={can('staff.manage')} initialTable="staff_training_requests" />
+    </>
+  }
+
+  if (route.section === 'disciplinary') {
+    return <>
+      <StaffWorkspaceNav active="disciplinary" />
+      <StaffDisciplinaryPanel />
     </>
   }
 
@@ -1326,6 +1336,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
   units: ApiAcademicUnit[]
 }) {
   const [runs, setRuns] = useState<ApiPayrollRun[]>([])
+  const [payrollPeriods, setPayrollPeriods] = useState<ApiPayrollPeriod[]>([])
   const [selectedRunId, setSelectedRunId] = useState('')
   const [items, setItems] = useState<ApiPayrollItem[]>([])
   const [appraisals, setAppraisals] = useState<ApiStaffAppraisal[]>([])
@@ -1348,8 +1359,10 @@ function StaffHrOperationsView({ canManage, section, units }: {
       admissionsApi.staffAppraisals().catch(() => [] as ApiStaffAppraisal[]),
       admissionsApi.staffMovements().catch(() => [] as ApiStaffMovementRequest[]),
       admissionsApi.staff('', 0, 100).then((p) => p.content).catch(() => [] as ApiStaff[]),
-    ]).then(([r, a, m, st]) => {
+      admissionsApi.payrollPeriods().catch(() => [] as ApiPayrollPeriod[]),
+    ]).then(([r, a, m, st, periods]) => {
       setRuns(r)
+      setPayrollPeriods(periods)
       setAppraisals(a)
       setMovements(m)
       setStaffDirectory(st)
@@ -1485,6 +1498,27 @@ function StaffHrOperationsView({ canManage, section, units }: {
               }}>Record payment</Button>}
             </div></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
+        </table></div>
+      </Card>
+      <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h3>Payroll periods &amp; disbursement ({payrollPeriods.length})</h3><p>Period lifecycle: draft → calculated → approved → disbursed (bank payment reference recorded on disbursement).</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Period</th><th>Pay date</th><th>Status</th><th>Disbursement</th><th>Action</th></tr></thead>
+          <tbody>{payrollPeriods.length ? payrollPeriods.map((period) => <tr key={period.id}>
+            <td><strong>{period.periodLabel}</strong><small>{period.periodStart} – {period.periodEnd}</small></td>
+            <td>{period.payDate}</td>
+            <td><Badge tone={period.status === 'PAID' ? 'success' : period.status === 'APPROVED' ? 'info' : 'warning'}>{period.status}</Badge></td>
+            <td>{period.status === 'PAID' ? <><strong>{period.disbursementReference ?? '—'}</strong><small>{period.disbursedAt ? new Date(period.disbursedAt).toLocaleString() : ''}</small></> : 'Not disbursed'}</td>
+            <td><div className="student-row-actions">
+              {canManage && period.status === 'DRAFT' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.changePayrollPeriodStatus(period.id, 'CALCULATED').then(() => { toast.success('Payroll period marked as calculated.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Status change failed.'))}>Mark calculated</Button>}
+              {canManage && period.status === 'CALCULATED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.changePayrollPeriodStatus(period.id, 'APPROVED').then(() => { toast.success('Payroll period approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.'))}>Approve period</Button>}
+              {canManage && period.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
+                const reference = window.prompt('Enter the bank payment / disbursement reference')
+                if (!reference?.trim()) return
+                void admissionsApi.disbursePayrollPeriod(period.id, reference.trim()).then(() => { toast.success('Payroll period disbursed.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Disbursement failed.'))
+              }}>Disburse payroll</Button>}
+            </div></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No payroll periods have been created." />}</tbody>
         </table></div>
       </Card>
       {payrollRunOpen&&<Modal title="Create payroll run" description="Set the payroll period, pay date, and currency." onClose={()=>setPayrollRunOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayrollRunOpen(false)}>Cancel</Button><Button type="submit" form="create-payroll-run">Create payroll run</Button></>}>

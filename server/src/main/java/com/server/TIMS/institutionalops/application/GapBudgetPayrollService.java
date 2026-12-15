@@ -238,6 +238,55 @@ public class GapBudgetPayrollService {
         return toPayrollPeriodResponse(period);
     }
 
+    @Transactional
+    public GapBudgetPayrollDtos.PayrollPeriodResponse disbursePayrollPeriod(
+            UUID id, GapBudgetPayrollDtos.PayrollDisbursementRequest req) {
+        UUID inst = TenantContext.requireInstitutionId();
+        PayrollPeriod period = payrollPeriods.findByIdAndInstitutionId(id, inst)
+            .orElseThrow(() -> new IllegalArgumentException("Payroll period not found"));
+        period.disburse(req.reference().trim(), currentActorId());
+        payrollPeriods.save(period);
+        audit.record(currentActorId(), "DISBURSE_PAYROLL_PERIOD", "PAYROLL_PERIOD",
+            id.toString(), "Disbursed ref=" + req.reference().trim());
+        return toPayrollPeriodResponse(period);
+    }
+
+    /**
+     * Budget variance analysis: per budget line, allocated vs committed vs spent,
+     * approved revision movement, available balance and utilization percentage.
+     */
+    @Transactional(readOnly = true)
+    public GapBudgetPayrollDtos.BudgetVarianceResponse budgetVariance() {
+        UUID inst = TenantContext.requireInstitutionId();
+        List<GapBudgetPayrollDtos.BudgetVarianceRow> rows = budgets.findByInstitutionIdOrderByCreatedAtDesc(inst).stream()
+            .map(budget -> {
+                java.math.BigDecimal revisionDelta = revisions
+                    .findByInstitutionIdAndBudgetIdOrderByCreatedAtDesc(inst, budget.getId()).stream()
+                    .filter(revision -> "APPROVED".equals(revision.getStatus()))
+                    .map(revision -> revision.getNewAmount().subtract(revision.getPreviousAmount()))
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+                java.math.BigDecimal allocated = budget.getAllocatedAmount() != null ? budget.getAllocatedAmount() : java.math.BigDecimal.ZERO;
+                java.math.BigDecimal committed = budget.getCommittedAmount() != null ? budget.getCommittedAmount() : java.math.BigDecimal.ZERO;
+                java.math.BigDecimal spent = budget.getSpentAmount() != null ? budget.getSpentAmount() : java.math.BigDecimal.ZERO;
+                java.math.BigDecimal utilization = allocated.compareTo(java.math.BigDecimal.ZERO) > 0
+                    ? spent.multiply(java.math.BigDecimal.valueOf(100)).divide(allocated, 2, java.math.RoundingMode.HALF_UP)
+                    : java.math.BigDecimal.ZERO;
+                return new GapBudgetPayrollDtos.BudgetVarianceRow(budget.getId(), budget.getAcademicYear(),
+                    budget.getUnitOrDepartment(), budget.getCategory(), budget.getStatus(),
+                    allocated, revisionDelta, committed, spent,
+                    allocated.subtract(committed), allocated.subtract(spent), utilization, budget.getCurrency());
+            })
+            .toList();
+        java.math.BigDecimal totalAllocated = rows.stream().map(GapBudgetPayrollDtos.BudgetVarianceRow::allocatedAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal totalCommitted = rows.stream().map(GapBudgetPayrollDtos.BudgetVarianceRow::committedAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal totalSpent = rows.stream().map(GapBudgetPayrollDtos.BudgetVarianceRow::spentAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal totalAvailable = rows.stream().map(GapBudgetPayrollDtos.BudgetVarianceRow::availableAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal overall = totalAllocated.compareTo(java.math.BigDecimal.ZERO) > 0
+            ? totalSpent.multiply(java.math.BigDecimal.valueOf(100)).divide(totalAllocated, 2, java.math.RoundingMode.HALF_UP)
+            : java.math.BigDecimal.ZERO;
+        return new GapBudgetPayrollDtos.BudgetVarianceResponse(rows, totalAllocated, totalCommitted, totalSpent, totalAvailable, overall);
+    }
+
     @Transactional(readOnly = true)
     public List<GapBudgetPayrollDtos.PayrollApprovalResponse> listPayrollApprovals(UUID periodId) {
         UUID inst = TenantContext.requireInstitutionId();
@@ -333,7 +382,8 @@ public class GapBudgetPayrollService {
     private GapBudgetPayrollDtos.PayrollPeriodResponse toPayrollPeriodResponse(PayrollPeriod p) {
         return new GapBudgetPayrollDtos.PayrollPeriodResponse(
             p.getId(), p.getPeriodLabel(), p.getPeriodStart(), p.getPeriodEnd(), p.getPayDate(),
-            p.getCurrency(), p.getStatus(), p.getPayrollRunId(), p.getCreatedAt());
+            p.getCurrency(), p.getStatus(), p.getPayrollRunId(), p.getCreatedAt(),
+            p.getDisbursementReference(), p.getDisbursedAt(), p.getDisbursedBy());
     }
 
     private GapBudgetPayrollDtos.PayrollApprovalResponse toPayrollApprovalResponse(PayrollApproval a) {

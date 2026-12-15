@@ -27,4 +27,9 @@ public final class LibraryExtensionsDtos {
                                           String documentUrl, LocalDate embargoUntil,
                                           boolean published, boolean accessible) {}
     public record RepositoryPublishRequest(boolean published) {}
+    public record DigitalLoanCreateRequest(@Size(max = 200) String borrowerLabel) {}
+    public record DigitalLoanResponse(UUID id, UUID repositoryItemId, String title, UUID borrowerAccountId,
+                                      String borrowerLabel, java.time.LocalDateTime borrowedAt,
+                                      java.time.LocalDateTime dueAt, java.time.LocalDateTime returnedAt,
+                                      String status) {}
 }

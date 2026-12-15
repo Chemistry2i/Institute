@@ -182,6 +182,26 @@ public class EnterpriseController {
     @PreAuthorize("hasAuthority('reports:read')")
     public List<EnterpriseDtos.RegulatoryExportResponse> regulatoryExports() { return service.regulatoryExports(); }
 
+    @GetMapping("/regulatory-export-templates")
+    @PreAuthorize("hasAuthority('reports:read')")
+    public List<EnterpriseDtos.RegulatoryExportTemplateResponse> regulatoryExportTemplates() {
+        return service.regulatoryExportTemplates();
+    }
+
+    @PostMapping("/regulatory-export-templates")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('reports:write')")
+    public EnterpriseDtos.RegulatoryExportTemplateResponse createRegulatoryExportTemplate(
+            @Valid @RequestBody EnterpriseDtos.RegulatoryExportTemplateRequest request) {
+        return service.createRegulatoryExportTemplate(request);
+    }
+
+    @DeleteMapping("/regulatory-export-templates/{id}")
+    @PreAuthorize("hasAuthority('reports:write')")
+    public void deleteRegulatoryExportTemplate(@PathVariable UUID id) {
+        service.deleteRegulatoryExportTemplate(id);
+    }
+
     @PostMapping("/regulatory-exports")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('reports:write')")

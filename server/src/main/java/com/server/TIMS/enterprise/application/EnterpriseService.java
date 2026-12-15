@@ -1,6 +1,7 @@
 package com.server.TIMS.enterprise.application;
 
 import com.server.TIMS.enterprise.api.EnterpriseDtos;
+import com.server.TIMS.enterprise.api.RegulatoryExportPack;
 import com.server.TIMS.enterprise.domain.*;
 import com.server.TIMS.enterprise.repository.*;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
@@ -443,6 +444,73 @@ public class EnterpriseService {
     public List<EnterpriseDtos.RegulatoryExportResponse> regulatoryExports() {
         return regulatoryExports.findByInstitutionIdOrderByCreatedAtDesc(TenantContext.requireInstitutionId()).stream()
             .map(this::regulatoryExportResponse).toList();
+    }
+
+    private RegulatoryExportTemplateRepository regulatoryExportTemplates;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setRegulatoryExportTemplateRepository(RegulatoryExportTemplateRepository regulatoryExportTemplates) {
+        this.regulatoryExportTemplates = regulatoryExportTemplates;
+    }
+
+    private RegulatoryExportTemplateRepository requireRegulatoryExportTemplates() {
+        if (regulatoryExportTemplates == null) {
+            throw new IllegalStateException("Regulatory export templates are not configured");
+        }
+        return regulatoryExportTemplates;
+    }
+
+    @Transactional(readOnly = true)
+    public List<EnterpriseDtos.RegulatoryExportTemplateResponse> regulatoryExportTemplates() {
+        return requireRegulatoryExportTemplates()
+            .findAllByInstitutionIdOrderByNameAsc(TenantContext.requireInstitutionId()).stream()
+            .map(this::regulatoryExportTemplateResponse).toList();
+    }
+
+    @Transactional
+    public EnterpriseDtos.RegulatoryExportTemplateResponse createRegulatoryExportTemplate(
+            EnterpriseDtos.RegulatoryExportTemplateRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        RegulatoryExportTemplateRepository repository = requireRegulatoryExportTemplates();
+        String name = request.name().trim();
+        if (repository.existsByInstitutionIdAndNameIgnoreCase(tenant, name)) {
+            throw new IllegalArgumentException("A regulatory export template with this name already exists");
+        }
+        String packType = request.packType().trim();
+        try {
+            RegulatoryExportPack.valueOf(packType);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unknown regulatory export pack: " + packType);
+        }
+        RegulatoryExportTemplate template = new RegulatoryExportTemplate(name, packType,
+            request.academicYear() != null && !request.academicYear().isBlank() ? request.academicYear().trim() : null,
+            request.filtersJson() != null && !request.filtersJson().isBlank() ? request.filtersJson().trim() : null,
+            currentActorIdOrNull());
+        template.assignInstitutionId(tenant);
+        template = repository.save(template);
+        return regulatoryExportTemplateResponse(template);
+    }
+
+    @Transactional
+    public void deleteRegulatoryExportTemplate(UUID id) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        RegulatoryExportTemplateRepository repository = requireRegulatoryExportTemplates();
+        RegulatoryExportTemplate template = repository.findByIdAndInstitutionId(id, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Regulatory export template not found"));
+        repository.delete(template);
+    }
+
+    private EnterpriseDtos.RegulatoryExportTemplateResponse regulatoryExportTemplateResponse(RegulatoryExportTemplate row) {
+        return new EnterpriseDtos.RegulatoryExportTemplateResponse(row.getId(), row.getName(), row.getPackType(),
+            row.getAcademicYear(), row.getFiltersJson(), row.getCreatedBy(), row.getCreatedAt());
+    }
+
+    private UUID currentActorIdOrNull() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof com.server.TIMS.security.TenantUserDetails user) {
+            return user.getUserId();
+        }
+        return null;
     }
 
     private EnterpriseDtos.JobPostingResponse jobPostingResponse(JobPosting posting) {

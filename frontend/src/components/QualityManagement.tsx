@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, Check, ClipboardCheck, ClipboardList, Eye, LayoutDashboard, Pencil, Plus, RefreshCw, Send, ShieldCheck, X } from 'lucide-react'
+import { Award, BarChart3, Check, ClipboardCheck, ClipboardList, Eye, LayoutDashboard, Pencil, Plus, RefreshCw, Send, ShieldCheck, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -10,6 +10,7 @@ import {
   type ApiQualityImprovementAction,
   type ApiQualityOverview,
   type ApiQualityProgramme,
+  type ApiProgrammeAccreditation,
   type ApiQualityProgrammeReview,
   type ApiQualityQuestionType,
   type ApiQualityStaff,
@@ -22,7 +23,7 @@ import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
-type QualitySection = 'overview'|'evaluations'|'reviews'|'actions'|'surveys'
+type QualitySection = 'overview'|'evaluations'|'reviews'|'actions'|'surveys'|'accreditations'
 type Dialog =
   | { kind: 'survey'; row?: ApiQualitySurvey; type?: ApiQualitySurveyType }
   | { kind: 'review'; row?: ApiQualityProgrammeReview }
@@ -39,6 +40,7 @@ const links: Array<{ key: QualitySection; label: string; href: string; icon: typ
   { key: 'reviews', label: 'Programme reviews', href: '/quality/programme-reviews', icon: ClipboardCheck },
   { key: 'actions', label: 'Improvement actions', href: '/quality/improvement-actions', icon: Check },
   { key: 'surveys', label: 'Surveys & tracer studies', href: '/quality/surveys', icon: BarChart3 },
+  { key: 'accreditations', label: 'Accreditations', href: '/quality/accreditations', icon: Award },
 ]
 const priorities: ApiQualityActionPriority[] = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL']
 const surveyTypes: ApiQualitySurveyType[] = ['COURSE_EVALUATION', 'STUDENT_SURVEY', 'TRACER_STUDY']
@@ -48,6 +50,7 @@ function sectionFor(path: string): QualitySection {
   if (path.endsWith('/programme-reviews')) return 'reviews'
   if (path.endsWith('/improvement-actions')) return 'actions'
   if (path.endsWith('/surveys')) return 'surveys'
+  if (path.endsWith('/accreditations')) return 'accreditations'
   return 'overview'
 }
 function errorText(error: unknown, fallback: string) {
@@ -191,6 +194,7 @@ export function QualityManagement() {
           try { await admissionsApi.submitQualityProgrammeReview(row.id); toast.success('Programme review submitted for independent review.'); refresh() }
           catch (caught) { toast.error(errorText(caught, 'Programme review could not be submitted.')) }
         }} /> :
+      section === 'accreditations' ? <AccreditationsPanel programmes={programmes} canManage={canManage} /> :
       <ActionTable rows={actions} canManage={canManage} canReview={canReview}
         onEdit={(row) => setDialog({ kind: 'action', row })}
         onProgress={(row, status) => setDialog({ kind: 'action-progress', row, status })}
@@ -730,4 +734,87 @@ function StudentSurveyCard({ survey, answers, submitting, onAnswer, onSubmit }: 
         <Button type="submit" loading={submitting}>Submit response</Button>
       </form>}
   </Card>
+}
+
+const accreditationStatuses = ['ACCREDITED', 'PROVISIONAL', 'UNDER_REVIEW', 'EXPIRED', 'SUSPENDED', 'WITHDRAWN']
+
+function AccreditationsPanel({ programmes, canManage }: { programmes: ApiQualityProgramme[]; canManage: boolean }) {
+  const [rows, setRows] = useState<ApiProgrammeAccreditation[]>([])
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void admissionsApi.programmeAccreditations()
+      .then((data) => { if (active) { setRows(data); setError('') } })
+      .catch((caught: unknown) => { if (active) setError(errorText(caught, 'Accreditations could not be loaded.')) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const create = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    try {
+      const saved = await admissionsApi.createProgrammeAccreditation({
+        programmeId: String(form.get('programmeId')),
+        accreditingBody: String(form.get('accreditingBody')).trim(),
+        referenceNumber: String(form.get('referenceNumber')).trim() || undefined,
+        status: String(form.get('status')),
+        accreditedOn: String(form.get('accreditedOn')) || undefined,
+        expiresOn: String(form.get('expiresOn')) || undefined,
+        nextReviewOn: String(form.get('nextReviewOn')) || undefined,
+        notes: String(form.get('notes')).trim() || undefined,
+      })
+      setRows((current) => [saved, ...current])
+      formElement.reset()
+      toast.success('Programme accreditation recorded.')
+    } catch (caught) { toast.error(errorText(caught, 'Accreditation could not be recorded.')) }
+  }
+
+  const expiryTone = (row: ApiProgrammeAccreditation) => {
+    if (row.status !== 'ACCREDITED') return 'warning'
+    if (!row.expiresOn) return 'neutral'
+    const days = Math.floor((new Date(row.expiresOn).getTime() - Date.now()) / 86_400_000)
+    return days < 0 ? 'danger' : days <= 180 ? 'warning' : 'success'
+  }
+
+  return <div>
+    <Card className="live-table-card">
+      <div className="live-table-heading"><div><h2>Programme accreditations ({rows.length})</h2>
+        <p>Regulatory accreditation status per programme: accrediting body, reference, validity window, and next review.</p></div>
+        <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button></div>
+      {error && <p role="alert">{error}</p>}
+      {rows.length ? <div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Programme</th><th>Accrediting body</th><th>Reference</th><th>Status</th><th>Accredited</th><th>Expires</th><th>Next review</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.id}>
+          <td><strong>{row.programmeLabel}</strong>{row.unitName && <small>{row.unitName}</small>}</td>
+          <td>{row.accreditingBody}</td>
+          <td>{row.referenceNumber ?? '—'}</td>
+          <td><Badge tone={expiryTone(row)}>{display(row.status)}</Badge></td>
+          <td>{row.accreditedOn ?? '—'}</td>
+          <td>{row.expiresOn ?? '—'}</td>
+          <td>{row.nextReviewOn ?? '—'}{row.notes && <small>{row.notes}</small>}</td>
+        </tr>)}</tbody>
+      </table></div> : <EmptyState>No programme accreditations recorded yet.</EmptyState>}
+    </Card>
+    {canManage && <Card className="live-form-card" style={{ marginTop: 16 }}>
+      <form className="live-form-grid" onSubmit={(event) => void create(event)}>
+        <h2 className="live-form-wide">Record accreditation</h2>
+        <label className="live-field"><span>Programme</span><select name="programmeId" required defaultValue="">
+          <option value="" disabled>Select programme</option>
+          {programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} — {programme.name}</option>)}
+        </select></label>
+        <label className="live-field"><span>Accrediting body</span><input name="accreditingBody" required maxLength={150} placeholder="e.g. NCHE / UBOS / professional body" /></label>
+        <label className="live-field"><span>Reference number</span><input name="referenceNumber" maxLength={80} /></label>
+        <label className="live-field"><span>Status</span><select name="status" defaultValue="ACCREDITED">
+          {accreditationStatuses.map((status) => <option key={status} value={status}>{display(status)}</option>)}</select></label>
+        <label className="live-field"><span>Accredited on</span><input name="accreditedOn" type="date" /></label>
+        <label className="live-field"><span>Expires on</span><input name="expiresOn" type="date" /></label>
+        <label className="live-field"><span>Next review</span><input name="nextReviewOn" type="date" /></label>
+        <label className="live-field live-form-wide"><span>Notes</span><textarea name="notes" rows={2} maxLength={1000} /></label>
+        <div className="live-form-actions live-form-wide"><Button type="submit"><Plus size={14} /> Record accreditation</Button></div>
+      </form>
+    </Card>}
+  </div>
 }

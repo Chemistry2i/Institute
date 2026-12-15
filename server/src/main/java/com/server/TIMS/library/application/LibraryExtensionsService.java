@@ -279,6 +279,109 @@ public class LibraryExtensionsService {
         return List.copyOf(result);
     }
 
+    /**
+     * Digital lending: borrow a published, unembargoed repository item (e-book) for 14 days.
+     * One active loan per borrower per item; managers may borrow on behalf via borrowerLabel.
+     */
+    @Transactional
+    public LibraryExtensionsDtos.DigitalLoanResponse checkoutDigitalLoan(UUID itemId,
+            LibraryExtensionsDtos.DigitalLoanCreateRequest request) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        UUID actor = actorId();
+        List<java.util.Map<String, Object>> items = jdbc.queryForList("""
+            select id, title, embargo_until, published from library_repository_items
+            where institution_id = ? and id = ?
+            """, tenant.toString(), itemId.toString());
+        if (items.isEmpty()) throw new IllegalArgumentException("Repository item not found");
+        var item = items.get(0);
+        LocalDate embargo = item.get("embargo_until") instanceof java.sql.Date date ? date.toLocalDate() : null;
+        boolean published = Boolean.TRUE.equals(item.get("published"));
+        if (!published) throw new IllegalArgumentException("Repository item is not published for lending");
+        if (embargo != null && embargo.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Repository item is under embargo until " + embargo);
+        }
+        Integer activeLoans = jdbc.queryForObject("""
+            select count(*) from library_digital_loans
+            where institution_id = ? and repository_item_id = ? and borrower_account_id = ? and status = 'ACTIVE'
+            """, Integer.class, tenant.toString(), itemId.toString(), actor.toString());
+        if (activeLoans != null && activeLoans > 0) {
+            throw new IllegalArgumentException("Borrower already has an active loan of this item");
+        }
+        UUID loanId = UUID.randomUUID();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        java.time.LocalDateTime dueAt = now.plusDays(14);
+        String borrowerLabel = request != null && request.borrowerLabel() != null && !request.borrowerLabel().isBlank()
+            ? clean(request.borrowerLabel()) : null;
+        jdbc.update("""
+            insert into library_digital_loans
+              (id, institution_id, repository_item_id, borrower_account_id, borrower_label,
+               borrowed_at, due_at, status)
+            values (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+            """, loanId.toString(), tenant.toString(), itemId.toString(), actor.toString(), borrowerLabel,
+            java.sql.Timestamp.valueOf(now), java.sql.Timestamp.valueOf(dueAt));
+        audit.record(actor, "DIGITAL_CHECKOUT", "LIBRARY_REPOSITORY_ITEM", itemId.toString(),
+            "Digital loan created due " + dueAt.toLocalDate());
+        return new LibraryExtensionsDtos.DigitalLoanResponse(loanId, itemId,
+            String.valueOf(item.get("title")), actor, borrowerLabel, now, dueAt, null, "ACTIVE");
+    }
+
+    @Transactional
+    public LibraryExtensionsDtos.DigitalLoanResponse returnDigitalLoan(UUID loanId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        UUID actor = actorId();
+        int updated = jdbc.update("""
+            update library_digital_loans set returned_at = CURRENT_TIMESTAMP, status = 'RETURNED'
+            where institution_id = ? and id = ? and status = 'ACTIVE'
+            """, tenant.toString(), loanId.toString());
+        if (updated == 0) throw new IllegalArgumentException("Active digital loan not found");
+        audit.record(actor, "DIGITAL_RETURN", "LIBRARY_DIGITAL_LOAN", loanId.toString(), "Digital loan returned");
+        return listDigitalLoans().stream().filter(loan -> loan.id().equals(loanId)).findFirst()
+            .orElseThrow(() -> new IllegalStateException("Returned digital loan could not be loaded"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<LibraryExtensionsDtos.DigitalLoanResponse> listDigitalLoans() {
+        UUID tenant = TenantContext.requireInstitutionId();
+        UUID actor = actorId();
+        boolean manager = hasAuthority("library:write");
+        List<java.util.Map<String, Object>> rows = manager
+            ? jdbc.queryForList("""
+                select l.id, l.repository_item_id, i.title, l.borrower_account_id, l.borrower_label,
+                       l.borrowed_at, l.due_at, l.returned_at, l.status
+                from library_digital_loans l
+                join library_repository_items i on i.id = l.repository_item_id and i.institution_id = l.institution_id
+                where l.institution_id = ?
+                order by l.borrowed_at desc
+                """, tenant.toString())
+            : jdbc.queryForList("""
+                select l.id, l.repository_item_id, i.title, l.borrower_account_id, l.borrower_label,
+                       l.borrowed_at, l.due_at, l.returned_at, l.status
+                from library_digital_loans l
+                join library_repository_items i on i.id = l.repository_item_id and i.institution_id = l.institution_id
+                where l.institution_id = ? and l.borrower_account_id = ?
+                order by l.borrowed_at desc
+                """, tenant.toString(), actor.toString());
+        List<LibraryExtensionsDtos.DigitalLoanResponse> result = new ArrayList<>();
+        for (var row : rows) {
+            result.add(new LibraryExtensionsDtos.DigitalLoanResponse(
+                UUID.fromString(String.valueOf(row.get("id"))),
+                UUID.fromString(String.valueOf(row.get("repository_item_id"))),
+                String.valueOf(row.get("title")),
+                UUID.fromString(String.valueOf(row.get("borrower_account_id"))),
+                row.get("borrower_label") == null ? null : String.valueOf(row.get("borrower_label")),
+                toLocalDateTime(row.get("borrowed_at")), toLocalDateTime(row.get("due_at")),
+                toLocalDateTime(row.get("returned_at")), String.valueOf(row.get("status"))));
+        }
+        return List.copyOf(result);
+    }
+
+    private static java.time.LocalDateTime toLocalDateTime(Object value) {
+        if (value == null) return null;
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime();
+        if (value instanceof java.time.LocalDateTime dateTime) return dateTime;
+        return java.time.LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
+    }
+
     private String normalizeIsbn(String value) {
         if (value == null) throw new IllegalArgumentException("ISBN is required");
         String isbn = value.replace("-", "").replace(" ", "").trim().toUpperCase(Locale.ROOT);

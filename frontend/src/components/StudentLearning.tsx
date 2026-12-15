@@ -192,7 +192,7 @@ function LearningExtensionsPanel() {
           if (!msg?.trim()) return
           void admissionsApi.addDiscussionForumPost(f.id, msg.trim()).then(() => { toast.success('Reply posted to forum.'); load() })
         }}>Post reply</Button></td></tr>)}
-        {integrations.map((i) => <tr key={`lti-${i.id}`}><td><Badge tone="teal">{i.integrationType}</Badge></td><td><strong>{i.name}</strong></td><td>External learning tool</td><td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.launchStudentIntegration(i.id).then((res) => { if (res.launchUrl) window.open(res.launchUrl, '_blank'); toast.success('Learning tool launched.') })}>Launch</Button></td></tr>)}
+        {integrations.map((i) => <tr key={`lti-${i.id}`}><td><Badge tone="info">{i.integrationType}</Badge></td><td><strong>{i.name}</strong></td><td>External learning tool</td><td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.launchStudentIntegration(i.id).then((res) => { if (res.launchUrl) window.open(res.launchUrl, '_blank'); toast.success('Learning tool launched.') })}>Launch</Button></td></tr>)}
       </tbody></table></div>
     </Card>}
   </>

@@ -167,4 +167,15 @@ public final class EnterpriseDtos {
 
     public record RegulatoryExportResponse(UUID id, String exportType, String academicYear,
                                            int recordCount, String summary, Instant createdAt) {}
+
+    public record RegulatoryExportTemplateRequest(
+        @NotBlank @Size(max = 150) String name,
+        @NotBlank @Size(max = 60) String packType,
+        @Size(max = 30) String academicYear,
+        @Size(max = 4000) String filtersJson
+    ) {}
+
+    public record RegulatoryExportTemplateResponse(UUID id, String name, String packType,
+                                                   String academicYear, String filtersJson,
+                                                   UUID createdBy, Instant createdAt) {}
 }

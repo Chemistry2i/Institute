@@ -7,6 +7,7 @@ import {
   type ApiAcademicPeriod,
   type ApiScholarshipApplication,
   type ApiScholarshipProgram,
+  type ApiSponsorshipAllocation,
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
@@ -240,10 +241,75 @@ function ProgramTable({ programs }: { programs: ApiScholarshipProgram[] }) {
 }
 
 function SponsorAllocations({ programs }: { programs: ApiScholarshipProgram[] }) {
-  return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Sponsors & allocations</h2><p>Commitments and approved awards are summarized by funding program.</p></div></div>
-    {programs.length ? <ProgramTable programs={programs} /> : <EmptyState>No sponsor commitments are recorded.</EmptyState>}
-  </Card>
+  const { can } = useAppContext()
+  const currency = 'UGX'
+  const canDisburse = can('finance.manage') || can('scholarships.approve')
+  const [allocations, setAllocations] = useState<ApiSponsorshipAllocation[]>([])
+  const [loading, setLoading] = useState(true)
+  const [disbursing, setDisbursing] = useState<ApiSponsorshipAllocation | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    void admissionsApi.financeSponsorshipAllocations()
+      .then((rows) => { if (active) setAllocations(rows) })
+      .catch(() => { if (active) setAllocations([]) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const recordDisbursement = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!disbursing) return
+    const form = new FormData(event.currentTarget)
+    try {
+      await admissionsApi.recordSponsorshipDisbursement(disbursing.id, {
+        amount: Number(form.get('amount')),
+        reference: String(form.get('reference')).trim(),
+      })
+      toast.success('Sponsor disbursement recorded.')
+      setDisbursing(null)
+      setReloadKey((key) => key + 1)
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : 'Disbursement could not be recorded.')
+    }
+  }
+
+  return <>
+    <Card className="module-table-card">
+      <div className="table-card-head"><div><h2>Sponsors & allocations</h2><p>Commitments and approved awards are summarized by funding program.</p></div></div>
+      {programs.length ? <ProgramTable programs={programs} /> : <EmptyState>No sponsor commitments are recorded.</EmptyState>}
+    </Card>
+    <Card className="module-table-card">
+      <div className="table-card-head"><div><h2>Allocation disbursement tracking</h2><p>Funds received from sponsors against each student allocation: allocated, disbursed to date, outstanding balance and last disbursement reference.</p></div></div>
+      {loading ? <ContentSkeleton label="Loading sponsorship allocations" /> :
+        allocations.length ? <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Student</th><th>Allocated</th><th>Disbursed</th><th>Outstanding</th><th>Status</th><th>Last disbursement</th>{canDisburse && <th>Action</th>}</tr></thead>
+          <tbody>{allocations.map((row) => <tr key={row.id}>
+            <td><strong className="reference-code">{row.studentId.slice(0, 8)}</strong><small>Sponsorship {row.sponsorshipId.slice(0, 8)}</small></td>
+            <td>{money(row.allocatedAmount, currency)}</td>
+            <td>{money(row.paidAmount, currency)}</td>
+            <td><strong>{money(row.outstandingAmount, currency)}</strong></td>
+            <td><Badge tone={row.status === 'FULLY_PAID' ? 'success' : row.status === 'PARTIALLY_PAID' ? 'info' : 'warning'}>{row.status.replace(/_/g, ' ')}</Badge></td>
+            <td>{row.disbursementCount > 0 ? <><strong>{row.lastDisbursementReference ?? '—'}</strong><small>{row.disbursementCount} disbursement{row.disbursementCount === 1 ? '' : 's'}{row.lastDisbursedAt ? ` · ${new Date(row.lastDisbursedAt).toLocaleDateString()}` : ''}</small></> : 'None yet'}</td>
+            {canDisburse && <td>{row.status !== 'FULLY_PAID'
+              ? <Button type="button" size="sm" variant="outline" onClick={() => setDisbursing(row)}>Record disbursement</Button>
+              : <small>Fully disbursed</small>}</td>}
+          </tr>)}</tbody>
+        </table></div> : <EmptyNotice>No sponsorship allocations have been recorded yet. Approved sponsor allocations will appear here with allocated versus disbursed tracking.</EmptyNotice>}
+    </Card>
+    {disbursing && <ModalShell title="Record sponsor disbursement"
+      description={`Record funds received from the sponsor for allocation ${disbursing.id.slice(0, 8)}. Outstanding: ${money(disbursing.outstandingAmount, currency)}.`}
+      icon={<HandCoins size={20} />} onClose={() => setDisbursing(null)}
+      footer={<><Button type="button" variant="ghost" onClick={() => setDisbursing(null)}>Cancel</Button>
+        <Button type="submit" form="record-sponsorship-disbursement">Record disbursement</Button></>}>
+      <form id="record-sponsorship-disbursement" className="modal-form-grid" onSubmit={(event) => void recordDisbursement(event)}>
+        <label>Amount received<input name="amount" type="number" step="0.01" min="0.01" max={disbursing.outstandingAmount} required /></label>
+        <label>Payment reference<input name="reference" required maxLength={100} placeholder="Bank transfer / receipt reference" /></label>
+      </form>
+    </ModalShell>}
+  </>
 }
 
 function Applications({ applications, programs, periods, canManage, canApprove, onReview, onDecide, onRenew }: {

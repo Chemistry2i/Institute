@@ -109,6 +109,49 @@ public class ProcurementPlanningService {
             .stream().map(this::toSupplierQuotationResponse).toList();
     }
 
+    /**
+     * Side-by-side quotation comparison for a requisition: quotations ranked by amount,
+     * with the lowest marked and each premium over the lowest computed (same-currency rows).
+     */
+    @Transactional(readOnly = true)
+    public ProcurementPlanningDtos.QuotationComparisonResponse compareQuotations(UUID requisitionId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (requisitionId != null) {
+            requisitions.findByIdAndInstitutionId(requisitionId, institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Procurement requisition not found"));
+        }
+        List<SupplierQuotation> rows = requisitionId != null
+            ? quotations.findAllByInstitutionIdAndRequisitionIdOrderBySubmittedAtDesc(institutionId, requisitionId)
+            : quotations.findAllByInstitutionIdOrderBySubmittedAtDesc(institutionId);
+        List<SupplierQuotation> sorted = rows.stream()
+            .sorted(java.util.Comparator.comparing(SupplierQuotation::getAmount,
+                java.util.Comparator.nullsLast(java.math.BigDecimal::compareTo)))
+            .toList();
+        SupplierQuotation lowest = sorted.isEmpty() ? null : sorted.get(0);
+        SupplierQuotation highest = sorted.isEmpty() ? null : sorted.get(sorted.size() - 1);
+        boolean sameCurrency = lowest != null && highest != null
+            && java.util.Objects.equals(lowest.getCurrency(), highest.getCurrency());
+        java.math.BigDecimal savings = sameCurrency
+            ? highest.getAmount().subtract(lowest.getAmount()) : null;
+        List<ProcurementPlanningDtos.QuotationComparisonRow> comparison = new java.util.ArrayList<>();
+        for (int i = 0; i < sorted.size(); i++) {
+            SupplierQuotation q = sorted.get(i);
+            boolean isLowest = i == 0;
+            java.math.BigDecimal premium = (!isLowest && lowest != null
+                && java.util.Objects.equals(q.getCurrency(), lowest.getCurrency()))
+                ? q.getAmount().subtract(lowest.getAmount()) : null;
+            comparison.add(new ProcurementPlanningDtos.QuotationComparisonRow(q.getId(), q.getSupplierId(),
+                q.getQuotationReference(), q.getAmount(), q.getCurrency(), q.getValidityDate(), q.getStatus(),
+                i + 1, isLowest, premium));
+        }
+        return new ProcurementPlanningDtos.QuotationComparisonResponse(requisitionId, sorted.size(),
+            lowest != null ? lowest.getId() : null,
+            lowest != null ? lowest.getAmount() : null,
+            highest != null ? highest.getAmount() : null,
+            lowest != null ? lowest.getCurrency() : null,
+            savings, comparison);
+    }
+
     @Transactional
     public ProcurementPlanningDtos.SupplierQuotationResponse createSupplierQuotation(
             ProcurementPlanningDtos.SupplierQuotationCreateRequest req) {

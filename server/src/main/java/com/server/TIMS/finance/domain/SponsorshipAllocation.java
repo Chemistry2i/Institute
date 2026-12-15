@@ -44,6 +44,15 @@ public class SponsorshipAllocation extends InstitutionScopedEntity {
     @Column(name = "notes", length = 1000)
     private String notes;
 
+    @Column(name = "last_disbursement_reference", length = 100)
+    private String lastDisbursementReference;
+
+    @Column(name = "last_disbursed_at")
+    private Instant lastDisbursedAt;
+
+    @Column(name = "disbursement_count", nullable = false)
+    private int disbursementCount = 0;
+
     protected SponsorshipAllocation() {}
 
     public SponsorshipAllocation(UUID sponsorshipId, UUID studentId, UUID academicPeriodId,
@@ -76,6 +85,28 @@ public class SponsorshipAllocation extends InstitutionScopedEntity {
             this.status = "PARTIALLY_PAID";
         }
     }
+
+    /**
+     * Records a sponsor disbursement (funds received and applied to this allocation).
+     * Total disbursed may not exceed the allocated amount.
+     */
+    public void recordDisbursement(BigDecimal amount, String reference) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Disbursement amount must be positive");
+        }
+        if (this.paidAmount.add(amount).compareTo(this.allocatedAmount) > 0) {
+            throw new IllegalArgumentException("Disbursement exceeds the outstanding allocated amount");
+        }
+        this.paidAmount = this.paidAmount.add(amount);
+        this.lastDisbursementReference = reference;
+        this.lastDisbursedAt = Instant.now();
+        this.disbursementCount++;
+        this.status = this.paidAmount.compareTo(this.allocatedAmount) >= 0 ? "FULLY_PAID" : "PARTIALLY_PAID";
+    }
+
+    public String getLastDisbursementReference() { return lastDisbursementReference; }
+    public Instant getLastDisbursedAt() { return lastDisbursedAt; }
+    public int getDisbursementCount() { return disbursementCount; }
 
     public void setStatus(String status) { this.status = status; }
 }

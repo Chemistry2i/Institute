@@ -50,6 +50,13 @@ public class ProcurementPlanningController {
         return service.listSupplierQuotations();
     }
 
+    @GetMapping("/quotations/compare")
+    @PreAuthorize("hasAuthority('procurement:read')")
+    public ProcurementPlanningDtos.QuotationComparisonResponse compareQuotations(
+            @RequestParam(required = false) UUID requisitionId) {
+        return service.compareQuotations(requisitionId);
+    }
+
     @PostMapping("/quotations")
     @PreAuthorize("hasAuthority('procurement:manage')")
     public ProcurementPlanningDtos.SupplierQuotationResponse createSupplierQuotation(

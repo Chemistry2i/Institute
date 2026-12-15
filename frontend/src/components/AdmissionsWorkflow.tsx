@@ -7,7 +7,7 @@ import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonen
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
-import { admissionsApi, applicantTokenKey, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme, type ApiStaffLeadershipCampus } from '../admissions-api'
+import { admissionsApi, applicantTokenKey, type ApiAcademicPeriod, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme, type ApiStaffLeadershipCampus } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
@@ -231,7 +231,7 @@ function allowedStageChanges(stage: ApplicationStage): ApplicationStage[] {
 
 function generateApplicationFormPdf(
   application: Application,
-  institution?: { name?: string; address?: string; email?: string; phone?: string } | null,
+  institution?: { name?: string; address?: string; email?: string; phone?: string; logoDataUrl?: string | null } | null,
 ) {
   const instName = institution?.name?.trim() || 'Peculiar Metropolitan Institute'
   const instAddress = institution?.address?.trim() || ''
@@ -546,30 +546,6 @@ export function AdmissionsOverview() {
     { title: 'Offer & accept', detail: 'Issue a decision and capture the applicant response.', href: '/admissions/offers-decisions', icon: BadgeCheck },
     { title: 'Matriculate', detail: 'Complete clearance and create the student record.', href: '/admissions/matriculation', icon: GraduationCap },
   ]
-  const runBulkReview = async () => {
-    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
-    if (recordIds.length === 0) return
-    setBulkReviewing(true)
-    try {
-      const res = await admissionsApi.bulkReviewApplications(
-        recordIds,
-        stageToApi[bulkReviewStage],
-        `Bulk moved to ${bulkReviewStage}`,
-      )
-      if (res.updatedCount > 0) {
-        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
-      }
-      if (res.failedCount > 0) {
-        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
-      }
-      setSelectedApplicationIds([])
-      setReloadKey((k) => k + 1)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
-    } finally {
-      setBulkReviewing(false)
-    }
-  }
 
   return <>
     <div className="student-learning-tabs admissions-overview-tabs" role="tablist" aria-label="Admissions overview sections">
@@ -1323,30 +1299,6 @@ export function AdmissionsIntakePlanningPage() {
   }
   const allIntakesSelected = visibleIntakes.length > 0 && visibleIntakes.every((intake) => selectedIntakeIds.includes(intake.id))
 
-  const runBulkReview = async () => {
-    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
-    if (recordIds.length === 0) return
-    setBulkReviewing(true)
-    try {
-      const res = await admissionsApi.bulkReviewApplications(
-        recordIds,
-        stageToApi[bulkReviewStage],
-        `Bulk moved to ${bulkReviewStage}`,
-      )
-      if (res.updatedCount > 0) {
-        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
-      }
-      if (res.failedCount > 0) {
-        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
-      }
-      setSelectedApplicationIds([])
-      setReloadKey((k) => k + 1)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
-    } finally {
-      setBulkReviewing(false)
-    }
-  }
 
   return <>
     {error && <Card className="permission-empty" role="alert"><h2>Intakes unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={() => void refresh()}>Retry</Button></Card>}
@@ -1409,7 +1361,7 @@ export function AdmissionsIntakePlanningPage() {
             <option value="">Select academic period</option>{academicPeriods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')} ({period.startsOn} — {period.endsOn})</option>)}
           </select></label>
           <label>Campus (optional)<select value={campusId} onChange={(event) => setCampusId(event.target.value)}>
-            <option value="">All / Main campus</option>{campuses.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+            <option value="">All / Main campus</option>{campuses.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
           </select></label>
           <label>Application fee (UGX)<input type="number" min="0" step="0.01" inputMode="decimal" value={applicationFeeAmount} onChange={(event) => setApplicationFeeAmount(event.target.value)} placeholder="0 for no fee" required /><small>Set the fee applicants must pay for this intake. Enter 0 if applications are free.</small></label>
           <label className="admissions-intake-active"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Intake active</label>
@@ -1455,30 +1407,6 @@ export function AdmissionsReportsPage() {
     link.download = 'admissions-summary.csv'
     link.click()
     URL.revokeObjectURL(url)
-  }
-  const runBulkReview = async () => {
-    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
-    if (recordIds.length === 0) return
-    setBulkReviewing(true)
-    try {
-      const res = await admissionsApi.bulkReviewApplications(
-        recordIds,
-        stageToApi[bulkReviewStage],
-        `Bulk moved to ${bulkReviewStage}`,
-      )
-      if (res.updatedCount > 0) {
-        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
-      }
-      if (res.failedCount > 0) {
-        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
-      }
-      setSelectedApplicationIds([])
-      setReloadKey((k) => k + 1)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
-    } finally {
-      setBulkReviewing(false)
-    }
   }
 
   return <>
@@ -2356,30 +2284,6 @@ function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMis
       await onUpload(document.id, file)
     } finally {
       event.target.value = ''
-    }
-  }
-  const runBulkReview = async () => {
-    const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
-    if (recordIds.length === 0) return
-    setBulkReviewing(true)
-    try {
-      const res = await admissionsApi.bulkReviewApplications(
-        recordIds,
-        stageToApi[bulkReviewStage],
-        `Bulk moved to ${bulkReviewStage}`,
-      )
-      if (res.updatedCount > 0) {
-        toast.success(`Moved ${res.updatedCount} of ${res.requestedCount} applications to ${bulkReviewStage}.`)
-      }
-      if (res.failedCount > 0) {
-        toast.error(`${res.failedCount} skipped: ${res.errors[0] ?? 'check fee/duplicate/transition rules.'}`)
-      }
-      setSelectedApplicationIds([])
-      setReloadKey((k) => k + 1)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Bulk review failed.')
-    } finally {
-      setBulkReviewing(false)
     }
   }
 

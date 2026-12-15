@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, LayoutDashboard, Plus, RefreshCw, ShieldCheck, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
+  type ApiAlumniChapter,
+  type ApiAlumniChapterMembership,
   type ApiAlumniEngagement,
   type ApiAlumniEngagementType,
+  type ApiEnterpriseAlumniProfile,
   type ApiGraduationAlumni,
   type ApiGraduationCandidate,
   type ApiGraduationCeremony,
@@ -185,9 +188,10 @@ export function GraduationManagement() {
           } catch (caught) { toast.error(errorText(caught, 'Ceremony status could not be updated.')) }
         }}
         onViewCandidates={() => navigate('/graduation/eligibility')} /> :
-      <AlumniTable rows={alumni} canManage={canManageAlumni}
+      <><AlumniTable rows={alumni} canManage={canManageAlumni}
         onEdit={(row) => setDialog({ kind: 'alumni', row })}
-        onEngagement={(row) => setDialog({ kind: 'engagement', row })} />}
+        onEngagement={(row) => setDialog({ kind: 'engagement', row })} />
+        <AlumniChaptersPanel canManage={canManageAlumni} /></>}
 
     {dialog?.kind === 'candidate' && <CandidateDialog onClose={() => setDialog(null)} onSaved={saved} />}
     {dialog?.kind === 'clearance' && <ClearanceDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
@@ -655,4 +659,131 @@ function EngagementDialog({ row, canManage, onClose, onCreated }: {
       <Button type="submit" disabled={busy} loading={busy}>Save engagement</Button>
     </form>}
   </ModalShell>
+}
+
+function AlumniChaptersPanel({ canManage }: { canManage: boolean }) {
+  const [chapters, setChapters] = useState<ApiAlumniChapter[]>([])
+  const [profiles, setProfiles] = useState<ApiEnterpriseAlumniProfile[]>([])
+  const [membersByChapter, setMembersByChapter] = useState<Record<string, ApiAlumniChapterMembership[]>>({})
+  const [expandedChapterId, setExpandedChapterId] = useState('')
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.alumniChapters().catch(() => [] as ApiAlumniChapter[]),
+      admissionsApi.enterpriseAlumniProfiles().catch(() => [] as ApiEnterpriseAlumniProfile[]),
+    ]).then(([chapterRows, profileRows]) => {
+      if (!active) return
+      setChapters(chapterRows)
+      setProfiles(profileRows)
+      setError('')
+    }).catch((caught: unknown) => { if (active) setError(errorText(caught, 'Alumni chapters could not be loaded.')) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((key) => key + 1)
+  const profileLabel = (profileId: string) => {
+    const profile = profiles.find((row) => row.id === profileId)
+    return profile ? `${profile.email ?? profile.studentId.slice(0, 8)} · ${profile.programmeName} (${profile.graduationYear})` : profileId.slice(0, 8)
+  }
+
+  const createChapter = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    try {
+      await admissionsApi.createAlumniChapter({
+        name: String(form.get('name')).trim(),
+        region: String(form.get('region')).trim() || undefined,
+        description: String(form.get('description')).trim() || undefined,
+      })
+      formElement.reset()
+      toast.success('Alumni chapter created.')
+      refresh()
+    } catch (caught) { toast.error(errorText(caught, 'Chapter could not be created.')) }
+  }
+
+  const toggleActive = (chapter: ApiAlumniChapter) => {
+    setBusyId(chapter.id)
+    void admissionsApi.setAlumniChapterActive(chapter.id, !chapter.active)
+      .then(() => { toast.success(chapter.active ? 'Chapter deactivated.' : 'Chapter activated.'); refresh() })
+      .catch((caught: unknown) => toast.error(errorText(caught, 'Chapter status could not be updated.')))
+      .finally(() => setBusyId(''))
+  }
+
+  const toggleMembers = (chapterId: string) => {
+    if (expandedChapterId === chapterId) { setExpandedChapterId(''); return }
+    setExpandedChapterId(chapterId)
+    if (!membersByChapter[chapterId]) {
+      void admissionsApi.alumniChapterMembers(chapterId)
+        .then((rows) => setMembersByChapter((current) => ({ ...current, [chapterId]: rows })))
+        .catch((caught: unknown) => toast.error(errorText(caught, 'Chapter members could not be loaded.')))
+    }
+  }
+
+  const addMember = async (event: FormEvent<HTMLFormElement>, chapterId: string) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const alumniProfileId = String(new FormData(formElement).get('alumniProfileId'))
+    if (!alumniProfileId) return
+    setBusyId(chapterId)
+    try {
+      const membership = await admissionsApi.addAlumniChapterMember(chapterId, alumniProfileId)
+      setMembersByChapter((current) => ({ ...current, [chapterId]: [...(current[chapterId] ?? []), membership] }))
+      formElement.reset()
+      toast.success('Alumnus added to chapter.')
+      refresh()
+    } catch (caught) {
+      toast.error(errorText(caught, 'Member could not be added.'))
+    } finally { setBusyId('') }
+  }
+
+  return <Card className="live-table-card" style={{ marginTop: 16 }}>
+    <div className="live-table-heading"><div><h2>Alumni chapters ({chapters.length})</h2>
+      <p>Regional and interest chapters with membership rolls for alumni engagement and events.</p></div>
+      <Button type="button" variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button></div>
+    {error && <p role="alert">{error}</p>}
+    {canManage && <form className="live-form-grid" onSubmit={(event) => void createChapter(event)}>
+      <label>Chapter name<input name="name" required maxLength={150} placeholder="e.g. Kampala Alumni Chapter" /></label>
+      <label>Region<input name="region" maxLength={120} placeholder="e.g. Central Uganda" /></label>
+      <label>Description<input name="description" maxLength={500} placeholder="Chapter focus or notes" /></label>
+      <div className="live-form-actions"><Button type="submit"><Plus size={14} /> Create chapter</Button></div>
+    </form>}
+    {chapters.length ? <div className="table-responsive"><table className="data-table live-data-table">
+      <thead><tr><th>Chapter</th><th>Region</th><th>Members</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>{chapters.map((chapter) => <Fragment key={chapter.id}>
+        <tr>
+          <td><strong>{chapter.name}</strong>{chapter.description && <small>{chapter.description}</small>}</td>
+          <td>{chapter.region ?? '—'}</td>
+          <td>{chapter.memberCount.toLocaleString()}</td>
+          <td><Badge tone={chapter.active ? 'success' : 'neutral'}>{chapter.active ? 'Active' : 'Inactive'}</Badge></td>
+          <td><div className="student-row-actions">
+            <Button type="button" size="sm" variant="outline" onClick={() => toggleMembers(chapter.id)}>
+              {expandedChapterId === chapter.id ? 'Hide members' : 'Members'}</Button>
+            {canManage && <Button type="button" size="sm" variant="outline" disabled={busyId === chapter.id}
+              onClick={() => toggleActive(chapter)}>{chapter.active ? 'Deactivate' : 'Activate'}</Button>}
+          </div></td>
+        </tr>
+        {expandedChapterId === chapter.id && <tr key={`${chapter.id}-members`}><td colSpan={5}>
+          {membersByChapter[chapter.id] ? (membersByChapter[chapter.id].length
+            ? <ul>{membersByChapter[chapter.id].map((member) => <li key={member.id}>
+                {profileLabel(member.alumniProfileId)}
+                {member.joinedAt && <small> · joined {new Date(member.joinedAt).toLocaleDateString()}</small>}
+              </li>)}</ul>
+            : <EmptyState>No members in this chapter yet.</EmptyState>)
+            : <p>Loading members…</p>}
+          {canManage && <form className="student-row-actions" onSubmit={(event) => void addMember(event, chapter.id)}>
+            <select name="alumniProfileId" required aria-label="Alumnus to add" style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
+              <option value="">Select alumnus</option>
+              {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile.id)}</option>)}
+            </select>
+            <Button type="submit" size="sm" disabled={busyId === chapter.id}>Add member</Button>
+          </form>}
+        </td></tr>}
+      </Fragment>)}</tbody>
+    </table></div> : <EmptyState>No alumni chapters have been created yet.</EmptyState>}
+  </Card>
 }

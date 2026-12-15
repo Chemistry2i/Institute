@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { CalendarDays, Download, RefreshCw, ShieldCheck } from 'lucide-react'
+import { CalendarDays, Download, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   admissionsApi,
   type ApiEnterpriseConvocation,
@@ -12,6 +12,7 @@ import {
   type ApiEnterpriseRegulatoryExport,
   type ApiEnterpriseRegulatoryExportPack,
   type ApiGraduationCandidate,
+  type ApiRegulatoryExportTemplate,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { enterpriseItems } from '../data'
@@ -594,8 +595,123 @@ function ExportsPanel({ exports, canCreateRecord, onRefresh, onExport }: {
           : <TableEmptyRow colSpan={5} message="No regulatory exports have been recorded." />}</tbody>
       </Table>
     </Panel>
+    <RegulatoryTemplatesPanel canCreateRecord={canCreateRecord} onApplied={onRefresh} />
     <Button type="button" variant="outline" onClick={onRefresh}><RefreshCw size={14} /> Refresh export history</Button>
   </div>
+}
+
+function RegulatoryTemplatesPanel({ canCreateRecord, onApplied }: { canCreateRecord: boolean; onApplied: () => void }) {
+  const [templates, setTemplates] = useState<ApiRegulatoryExportTemplate[]>([])
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void admissionsApi.enterpriseRegulatoryExportTemplates()
+      .then((rows) => { if (active) { setTemplates(rows); setError('') } })
+      .catch((caught: unknown) => { if (active) setError(messageOf(caught, 'Export templates could not be loaded.')) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const refresh = () => setReloadKey((key) => key + 1)
+
+  const createTemplate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const filtersText = String(form.get('filtersJson')).trim()
+    if (filtersText) {
+      try {
+        const parsed: unknown = JSON.parse(filtersText)
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('not-object')
+      } catch {
+        setError('Filters must be a valid JSON object, e.g. {"currency":"UGX"}.')
+        return
+      }
+    }
+    try {
+      await admissionsApi.createEnterpriseRegulatoryExportTemplate({
+        name: String(form.get('name')).trim(),
+        packType: String(form.get('packType')),
+        academicYear: String(form.get('academicYear')).trim() || undefined,
+        filtersJson: filtersText || undefined,
+      })
+      formElement.reset()
+      toast.success('Regulatory export template saved.')
+      refresh()
+    } catch (caught) { setError(messageOf(caught, 'Template could not be saved.')) }
+  }
+
+  const applyTemplate = async (template: ApiRegulatoryExportTemplate) => {
+    setBusyId(template.id)
+    setError('')
+    try {
+      let filters: { academicPeriodId?: string; programmeId?: string; currency?: string; intake?: string; from?: string; to?: string } = {}
+      if (template.filtersJson) {
+        try { filters = JSON.parse(template.filtersJson) as typeof filters } catch { /* ignore malformed stored filters */ }
+      }
+      const academicYear = template.academicYear ?? String(new Date().getFullYear())
+      const blob = await admissionsApi.downloadEnterpriseRegulatoryExport(
+        template.packType as ApiEnterpriseRegulatoryExportPack,
+        { academicYear, ...filters },
+      )
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `tims-${template.packType.toLowerCase()}-${academicYear.replace(/\//g, '-')}.csv`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      toast.success(`Template "${template.name}" applied and downloaded.`)
+      onApplied()
+    } catch (caught) {
+      setError(messageOf(caught, 'Template could not be applied.'))
+    } finally { setBusyId('') }
+  }
+
+  const deleteTemplate = (template: ApiRegulatoryExportTemplate) => {
+    if (!window.confirm(`Delete export template "${template.name}"?`)) return
+    setBusyId(template.id)
+    void admissionsApi.deleteEnterpriseRegulatoryExportTemplate(template.id)
+      .then(() => { toast.success('Export template deleted.'); refresh() })
+      .catch((caught: unknown) => toast.error(messageOf(caught, 'Template could not be deleted.')))
+      .finally(() => setBusyId(''))
+  }
+
+  return <>
+    {canCreateRecord && <Panel title="Save an export template" description="Reusable pack, academic year, and filter set (JSON object such as currency, programme, intake, or date range) for repeat regulatory submissions.">
+      <form className="live-form-grid" onSubmit={(event) => void createTemplate(event)}>
+        <label>Template name<input name="name" required maxLength={120} placeholder="e.g. NCHE 2026 enrolment — UGX" /></label>
+        <label>Export pack<select name="packType" required defaultValue="NCHE_ENROLMENT">
+          {regulatoryPacks.map((pack) => <option key={pack.value} value={pack.value}>{pack.label}</option>)}
+        </select></label>
+        <label>Academic year (optional)<input name="academicYear" maxLength={30} placeholder="Defaults to current year when applied" /></label>
+        <label className="live-form-wide">Filters JSON (optional)<textarea name="filtersJson" rows={2} maxLength={2000}
+          placeholder='{"currency":"UGX","intake":"August"}' /></label>
+        <div className="live-form-actions"><Button type="submit">Save template</Button></div>
+      </form>
+      {error && <p className="scholarship-form-error" role="alert">{error}</p>}
+    </Panel>}
+    <Panel title="Export templates" description={`${templates.length} saved templates. Applying a template downloads the pack with its stored filters.`}>
+      <Table>
+        <thead><tr><th>Name</th><th>Pack</th><th>Academic year</th><th>Filters</th><th>Created</th><th>Action</th></tr></thead>
+        <tbody>{templates.length ? templates.map((row) => <tr key={row.id}>
+          <td><strong>{row.name}</strong></td>
+          <td>{regulatoryPacks.find((pack) => pack.value === row.packType)?.label ?? row.packType}</td>
+          <td>{row.academicYear ?? 'Current year'}</td>
+          <td>{row.filtersJson ? <code>{row.filtersJson}</code> : '—'}</td>
+          <td>{row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}</td>
+          <td><div className="student-row-actions">
+            <Button type="button" size="sm" disabled={busyId === row.id} onClick={() => void applyTemplate(row)}><Download size={14} /> Apply &amp; download</Button>
+            {canCreateRecord && <Button type="button" size="sm" variant="outline" disabled={busyId === row.id} onClick={() => deleteTemplate(row)}><Trash2 size={14} /> Delete</Button>}
+          </div></td>
+        </tr>) : <TableEmptyRow colSpan={6} message="No export templates saved yet." />}</tbody>
+      </Table>
+      {error && !canCreateRecord && <p className="scholarship-form-error" role="alert">{error}</p>}
+    </Panel>
+  </>
 }
 
 function Table({ children }: { children: ReactNode }) {

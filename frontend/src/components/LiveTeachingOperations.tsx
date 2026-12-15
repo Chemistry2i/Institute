@@ -336,7 +336,7 @@ export function LiveTimetabling({ path }: { path: string }) {
             const form = new FormData(e.currentTarget)
             void admissionsApi.createAcademicPeriod({
               academicYear: String(form.get('academicYear')).trim(),
-              semester: String(form.get('semester')) as 'SEMESTER_1' | 'SEMESTER_2' | 'RECESS',
+              semester: String(form.get('semester')) as 'SEMESTER_ONE' | 'SEMESTER_TWO' | 'SUMMER',
               startsOn: String(form.get('startsOn')),
               endsOn: String(form.get('endsOn')),
               active: form.get('active') === 'on',
@@ -348,7 +348,7 @@ export function LiveTimetabling({ path }: { path: string }) {
             }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create period'))
           }}><div className="live-form-grid">
             <label className="live-field"><span>Academic year</span><input name="academicYear" required placeholder="e.g. 2026/2027" defaultValue="2026/2027" /></label>
-            <label className="live-field"><span>Semester</span><select name="semester" defaultValue="SEMESTER_1"><option value="SEMESTER_1">Semester 1</option><option value="SEMESTER_2">Semester 2</option><option value="RECESS">Recess</option></select></label>
+            <label className="live-field"><span>Semester</span><select name="semester" defaultValue="SEMESTER_ONE"><option value="SEMESTER_ONE">Semester 1</option><option value="SEMESTER_TWO">Semester 2</option><option value="SUMMER">Summer</option></select></label>
             <label className="live-field"><span>Starts on</span><input name="startsOn" type="date" required /></label>
             <label className="live-field"><span>Ends on</span><input name="endsOn" type="date" required /></label>
             <label className="live-checkbox"><input type="checkbox" name="active" defaultChecked /> Set as active period</label>

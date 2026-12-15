@@ -45,6 +45,12 @@ public class FinanceController {
     public List<InstitutionDtos.CampusResponse> campuses(){return institutionService.campuses();}
     @PostMapping("/fee-schedules") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.FeeScheduleResponse createFeeSchedule(@Valid @RequestBody FinanceDtos.FeeScheduleRequest request){return service.createFeeSchedule(request);}
+    @GetMapping("/fee-dimensions/academic-years") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.AcademicYearLookupResponse> academicYears(){return service.academicYearLookups();}
+    @GetMapping("/fee-dimensions/semesters") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.SemesterLookupResponse> semesters(@RequestParam(required=false) UUID academicYearId){return service.semesterLookups(academicYearId);}
+    @GetMapping("/fee-dimensions/programme-versions") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.ProgrammeVersionLookupResponse> programmeVersions(@RequestParam(required=false) UUID programmeId){return service.programmeVersionLookups(programmeId);}
     @GetMapping("/invoices") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.InvoiceResponse> invoices(@RequestParam(required=false) UUID studentId){return service.invoices(studentId);}
     @GetMapping("/students/search") @PreAuthorize("hasAuthority('finance:read')")
@@ -106,6 +112,12 @@ public class FinanceController {
     public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundDecision decision){return service.decideRefund(id,decision);}
     @PostMapping("/refunds/{id}/payout") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.RefundResponse recordRefundPayout(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundPayoutRequest request){return service.recordRefundPayout(id,request);}
+    @GetMapping("/refunds/{id}/transactions") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.RefundTransactionResponse> refundTransactions(@PathVariable UUID id){return service.refundTransactions(id);}
+    @GetMapping("/sponsorship-allocations") @PreAuthorize("hasAuthority('finance:read')")
+    public List<FinanceDtos.SponsorshipAllocationResponse> sponsorshipAllocations(@RequestParam(required=false) UUID sponsorshipId){return service.sponsorshipAllocations(sponsorshipId);}
+    @PostMapping("/sponsorship-allocations/{id}/disburse") @PreAuthorize("hasAuthority('finance:write')")
+    public FinanceDtos.SponsorshipAllocationResponse recordSponsorshipDisbursement(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.SponsorshipDisbursementRequest request){return service.recordSponsorshipDisbursement(id,request);}
     @PostMapping("/reconciliation/import") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.ReconciliationBatchResponse importReconciliation(@Valid @RequestBody FinanceDtos.ReconciliationImportRequest request){return service.importReconciliation(request);}
     @PostMapping("/reconciliation/bank-feed/import") @PreAuthorize("hasAuthority('finance:write')")

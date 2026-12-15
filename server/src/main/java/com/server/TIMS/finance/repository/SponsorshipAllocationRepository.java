@@ -13,4 +13,6 @@ public interface SponsorshipAllocationRepository extends JpaRepository<Sponsorsh
     List<SponsorshipAllocation> findAllByInstitutionIdAndStudentId(UUID institutionId, UUID studentId);
     List<SponsorshipAllocation> findAllByInstitutionIdAndAcademicPeriodId(UUID institutionId, UUID academicPeriodId);
     List<SponsorshipAllocation> findAllByInstitutionIdAndStatus(UUID institutionId, String status);
+    Optional<SponsorshipAllocation> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    List<SponsorshipAllocation> findAllByInstitutionId(UUID institutionId);
 }

@@ -13,7 +13,7 @@ public final class FinanceDtos {
     private FinanceDtos() {}
     public record FeeItemRequest(@NotBlank @Size(max=30) String code,@NotBlank @Size(max=180) String description,@NotNull @DecimalMin("0.0001") BigDecimal amount){}
     public record FeeScheduleRequest(@NotBlank @Size(max=30) String code,@NotBlank @Size(max=150) String name,
-                                     @NotNull UUID academicPeriodId,UUID programmeId,UUID facultyId,UUID departmentId,
+                                     @NotNull UUID academicPeriodId,UUID programmeId,List<UUID> programmeIds,UUID facultyId,UUID departmentId,
                                      UUID programmeVersionId,UUID academicYearId,UUID semesterId,Integer yearOfStudy,
                                      String studyMode,String studentCategory,UUID campusId,String admissionCategory,
                                      @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
@@ -32,6 +32,9 @@ public final class FinanceDtos {
     public record StudentLookupResponse(UUID id,String studentNumber,String firstName,String lastName){}
     public record AcademicPeriodLookupResponse(UUID id,String academicYear,String semester,LocalDate startsOn,LocalDate endsOn){}
     public record ProgrammeLookupResponse(UUID id,String code,String name,String faculty){}
+    public record AcademicYearLookupResponse(UUID id,String code,String name){}
+    public record SemesterLookupResponse(UUID id,UUID academicYearId,String code,String name){}
+    public record ProgrammeVersionLookupResponse(UUID id,UUID programmeId,String code,String name){}
     public record PaymentRequest(@NotBlank @Size(max=60) String paymentReference,@NotBlank @Size(max=100) String idempotencyKey,
                                  @NotNull UUID studentId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
                                  @NotNull @DecimalMin("0.0001") BigDecimal amount,@NotBlank @Size(max=30) String paymentMethod,
@@ -73,6 +76,14 @@ public final class FinanceDtos {
     }
     public record RefundDecision(@NotBlank @Size(max=500) String note,@NotNull Boolean approved){}
     public record RefundPayoutRequest(@NotBlank @Size(max=100) String payoutReference){}
+    public record RefundTransactionResponse(UUID id,UUID refundRequestId,String transactionReference,
+                                            BigDecimal amount,String status,LocalDateTime processedAt,LocalDateTime createdAt){}
+    public record SponsorshipAllocationResponse(UUID id,UUID sponsorshipId,UUID studentId,UUID academicPeriodId,
+                                                BigDecimal allocatedAmount,BigDecimal paidAmount,BigDecimal outstandingAmount,
+                                                String status,int disbursementCount,String lastDisbursementReference,
+                                                Instant lastDisbursedAt,Instant approvedAt,String notes){}
+    public record SponsorshipDisbursementRequest(@NotNull @DecimalMin("0.0001") BigDecimal amount,
+                                                 @NotBlank @Size(max=100) String reference){}
     public record ReconciliationLineRequest(@NotBlank @Size(max=100) String externalReference,@NotNull UUID studentId,
                                             String invoiceNumber,@NotNull @DecimalMin("0.0001") BigDecimal amount,
                                             @NotBlank @Size(max=30) String paymentMethod,@Email @Size(max=180) String sponsorEmail) {

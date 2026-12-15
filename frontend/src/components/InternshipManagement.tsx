@@ -4,6 +4,7 @@ import { BriefcaseBusiness, Check, ClipboardCheck, ClipboardList, FlaskConical, 
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
+  type ApiAcademicUnit,
   type ApiInternshipHost,
   type ApiInternshipLogbookEntry,
   type ApiInternshipOverview,
@@ -11,6 +12,7 @@ import {
   type ApiInternshipPlacement,
   type ApiInternshipSupervisor,
   type ApiResearchMilestone,
+  type ApiResearchFundingRequest,
   type ApiResearchProject,
   type ApiStudent,
 } from '../admissions-api'
@@ -174,7 +176,7 @@ export function InternshipManagement() {
         onToggleStatus={(host) => void toggleHostStatus(host)} /> :
       section === 'logbooks' ? <LogbookQueue entries={logbooks} canReview={canReview}
         onReview={(entry) => setDialog({ kind: 'logbook-review', entry })} /> :
-      <ResearchQueue projects={projects} canManage={canManage} canSupervise={canSupervise}
+      <><ResearchQueue projects={projects} canManage={canManage} canSupervise={canSupervise}
         canReview={canReview} canEthics={canEthics}
         onAssign={(project) => setDialog({ kind: 'research-supervisor', project })}
         onReview={(project) => setDialog({ kind: 'research-review', project })}
@@ -186,7 +188,8 @@ export function InternshipManagement() {
             setProjects((current) => current.map((row) => row.id === updated.id ? updated : row))
             toast.success(status === 'IN_PROGRESS' ? 'Research project started.' : 'Research project completed.')
           } catch (caught) { toast.error(errorText(caught, 'Research status could not be updated.')) }
-        }} />}
+        }} />
+        <ResearchFundingPanel canManage={canManage} /></>}
 
     {dialog?.kind === 'host' && <HostDialog host={dialog.host} onClose={() => setDialog(null)}
       onSaved={(row) => { setHosts((current) => [row, ...current.filter((item) => item.id !== row.id)]); setDialog(null) }} />}
@@ -900,4 +903,78 @@ function ResubmitLogbook({ entry, onSaved }: {
           <Button type="submit" size="sm" disabled={busy} loading={busy}>Resubmit</Button></div>
       </form>}
   </>
+}
+
+function ResearchFundingPanel({ canManage }: { canManage: boolean }) {
+  const [requests, setRequests] = useState<ApiResearchFundingRequest[]>([])
+  const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([
+      admissionsApi.researchFundingRequests().catch(() => [] as ApiResearchFundingRequest[]),
+      admissionsApi.academicUnits().catch(() => [] as ApiAcademicUnit[]),
+    ]).then(([fundingRows, unitRows]) => {
+      if (!active) return
+      setRequests(fundingRows)
+      setUnits(unitRows)
+      setError('')
+    }).catch((caught: unknown) => { if (active) setError(errorText(caught, 'Research funding requests could not be loaded.')) })
+    return () => { active = false }
+  }, [reloadKey])
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true)
+    try {
+      const saved = await admissionsApi.createResearchFundingRequest({
+        academicUnitId: String(form.get('academicUnitId')),
+        projectTitle: String(form.get('projectTitle')).trim(),
+        funderName: String(form.get('funderName')).trim(),
+        requestedAmount: Number(form.get('requestedAmount')),
+        currency: String(form.get('currency')).trim().toUpperCase() || 'UGX',
+        submittedOn: String(form.get('submittedOn')),
+      })
+      setRequests((current) => [saved, ...current])
+      formElement.reset()
+      toast.success('Research funding request submitted.')
+    } catch (caught) {
+      toast.error(errorText(caught, 'Funding request could not be submitted.'))
+    } finally { setBusy(false) }
+  }
+
+  return <Card className="module-table-card" style={{ marginTop: 16 }}>
+    <div className="table-card-head"><div><h2>Research funding requests ({requests.length})</h2>
+      <p>Grant and sponsorship funding sought for research projects, by academic unit and funder.</p></div>
+      <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button></div>
+    {error && <p role="alert">{error}</p>}
+    {requests.length ? <div className="table-responsive"><table className="data-table live-data-table">
+      <thead><tr><th>Project</th><th>Unit</th><th>Applicant</th><th>Funder</th><th>Requested</th><th>Status</th><th>Submitted</th></tr></thead>
+      <tbody>{requests.map((row) => <tr key={row.id}>
+        <td><strong>{row.projectTitle}</strong></td>
+        <td>{row.unitName}</td>
+        <td>{row.applicantName}</td>
+        <td>{row.funderName}</td>
+        <td>{row.currency} {row.requestedAmount.toLocaleString()}</td>
+        <td><Badge tone={row.status === 'APPROVED' || row.status === 'FUNDED' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'}>{row.status.replace(/_/g, ' ')}</Badge></td>
+        <td>{row.submittedOn}</td>
+      </tr>)}</tbody>
+    </table></div> : <EmptyNotice>No research funding requests have been submitted yet.</EmptyNotice>}
+    {canManage && <form className="live-form-grid" style={{ marginTop: 16 }} onSubmit={(event) => void submit(event)}>
+      <label className="live-field"><span>Academic unit</span><select name="academicUnitId" required defaultValue="">
+        <option value="" disabled>Select unit</option>
+        {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label>
+      <label className="live-field"><span>Project title</span><input name="projectTitle" required maxLength={200} /></label>
+      <label className="live-field"><span>Funder name</span><input name="funderName" required maxLength={150} /></label>
+      <label className="live-field"><span>Requested amount</span><input name="requestedAmount" type="number" min="0.01" step="0.01" required /></label>
+      <label className="live-field"><span>Currency</span><input name="currency" maxLength={3} defaultValue="UGX" /></label>
+      <label className="live-field"><span>Submitted on</span><input name="submittedOn" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
+      <div className="live-form-actions live-form-wide"><Button type="submit" disabled={busy} loading={busy}><Plus size={14} /> Submit funding request</Button></div>
+    </form>}
+  </Card>
 }

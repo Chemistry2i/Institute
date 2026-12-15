@@ -4,11 +4,13 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.examinations.api.Check5ExaminationOpsDtos;
 import com.server.TIMS.examinations.domain.ExaminationModeration;
 import com.server.TIMS.examinations.domain.ExaminationPaperVersion;
+import com.server.TIMS.examinations.domain.InvigilationClaim;
 import com.server.TIMS.examinations.domain.ModerationStatus;
 import com.server.TIMS.examinations.domain.ModerationType;
 import com.server.TIMS.examinations.domain.PaperVersionStatus;
 import com.server.TIMS.examinations.repository.ExaminationModerationRepository;
 import com.server.TIMS.examinations.repository.ExaminationPaperVersionRepository;
+import com.server.TIMS.examinations.repository.InvigilationClaimRepository;
 import com.server.TIMS.lifecycle.domain.InvigilationAssignment;
 import com.server.TIMS.lifecycle.domain.InvigilationReport;
 import com.server.TIMS.lifecycle.domain.InvigilationRole;
@@ -31,17 +33,20 @@ public class Check5ExaminationOpsService {
     private final ExaminationModerationRepository moderations;
     private final InvigilationAssignmentRepository assignments;
     private final InvigilationReportRepository reports;
+    private final InvigilationClaimRepository claims;
     private final AuditService audit;
 
     public Check5ExaminationOpsService(ExaminationPaperVersionRepository paperVersions,
                                        ExaminationModerationRepository moderations,
                                        InvigilationAssignmentRepository assignments,
                                        InvigilationReportRepository reports,
+                                       InvigilationClaimRepository claims,
                                        AuditService audit) {
         this.paperVersions = paperVersions;
         this.moderations = moderations;
         this.assignments = assignments;
         this.reports = reports;
+        this.claims = claims;
         this.audit = audit;
     }
 
@@ -216,6 +221,72 @@ public class Check5ExaminationOpsService {
         return toReportResponse(report);
     }
 
+    // Invigilation Claims
+    @Transactional
+    public Check5ExaminationOpsDtos.InvigilationClaimResponse createClaim(Check5ExaminationOpsDtos.InvigilationClaimCreate request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        InvigilationAssignment assignment = assignments.findByIdAndInstitutionId(request.invigilationAssignmentId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Invigilation assignment not found"));
+        String reference;
+        do {
+            reference = "INV-CLM-" + java.time.LocalDate.now().getYear() + "-"
+                + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        } while (claims.existsByInstitutionIdAndClaimReference(institutionId, reference));
+        String currency = request.currency() == null || request.currency().isBlank()
+            ? "UGX" : request.currency().trim().toUpperCase(java.util.Locale.ROOT);
+        InvigilationClaim claim = new InvigilationClaim(reference, assignment.getId(),
+            request.staffAccountId() != null ? request.staffAccountId() : assignment.getStaffAccountId(),
+            request.sessionsClaimed(), request.amount(), currency,
+            request.notes() != null && !request.notes().isBlank() ? request.notes().trim() : null, actorId);
+        claim.assignInstitutionId(institutionId);
+        claim = claims.save(claim);
+        audit.record(actorId, "CREATE_INVIGILATION_CLAIM", "INVIGILATION_CLAIM", claim.getId().toString(),
+            "Invigilation claim " + reference + " submitted for assignment " + assignment.getId());
+        return toClaimResponse(claim);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Check5ExaminationOpsDtos.InvigilationClaimResponse> listClaims(UUID assignmentId, String status) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<InvigilationClaim> rows;
+        if (assignmentId != null) {
+            rows = claims.findAllByInstitutionIdAndInvigilationAssignmentIdOrderByCreatedAtDesc(institutionId, assignmentId);
+        } else if (status != null && !status.isBlank()) {
+            rows = claims.findAllByInstitutionIdAndStatusOrderByCreatedAtDesc(institutionId, status.trim().toUpperCase(java.util.Locale.ROOT));
+        } else {
+            rows = claims.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId);
+        }
+        return rows.stream().map(this::toClaimResponse).toList();
+    }
+
+    @Transactional
+    public Check5ExaminationOpsDtos.InvigilationClaimResponse decideClaim(UUID claimId,
+            Check5ExaminationOpsDtos.InvigilationClaimDecision decision) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        InvigilationClaim claim = claims.findByIdAndInstitutionId(claimId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Invigilation claim not found"));
+        claim.decide(actorId, Boolean.TRUE.equals(decision.approved()),
+            decision.decisionNote() != null && !decision.decisionNote().isBlank() ? decision.decisionNote().trim() : null);
+        audit.record(actorId, "DECIDE_INVIGILATION_CLAIM", "INVIGILATION_CLAIM", claimId.toString(),
+            "Claim " + claim.getClaimReference() + " " + claim.getStatus());
+        return toClaimResponse(claim);
+    }
+
+    @Transactional
+    public Check5ExaminationOpsDtos.InvigilationClaimResponse payClaim(UUID claimId,
+            Check5ExaminationOpsDtos.InvigilationClaimPayment payment) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        InvigilationClaim claim = claims.findByIdAndInstitutionId(claimId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Invigilation claim not found"));
+        claim.markPaid(payment.paymentReference().trim());
+        audit.record(actorId, "PAY_INVIGILATION_CLAIM", "INVIGILATION_CLAIM", claimId.toString(),
+            "Claim " + claim.getClaimReference() + " paid ref=" + claim.getPaymentReference());
+        return toClaimResponse(claim);
+    }
+
     private Check5ExaminationOpsDtos.PaperVersionResponse toPaperVersionResponse(ExaminationPaperVersion v) {
         return new Check5ExaminationOpsDtos.PaperVersionResponse(v.getId(), v.getExaminationPaperId(),
             v.getVersionNumber(), v.getFileReference(), v.getStorageKey(), v.getSha256Hash(),
@@ -238,6 +309,13 @@ public class Check5ExaminationOpsService {
         return new Check5ExaminationOpsDtos.InvigilationReportResponse(r.getId(), r.getAssignmentId(),
             r.getIncidents(), r.getAttendanceCount(), r.getReport(), r.getSubmittedBy(),
             r.getStatus(), r.getSubmittedAt(), r.getCreatedAt());
+    }
+
+    private Check5ExaminationOpsDtos.InvigilationClaimResponse toClaimResponse(InvigilationClaim c) {
+        return new Check5ExaminationOpsDtos.InvigilationClaimResponse(c.getId(), c.getClaimReference(),
+            c.getInvigilationAssignmentId(), c.getStaffAccountId(), c.getSessionsClaimed(), c.getAmount(),
+            c.getCurrency(), c.getStatus(), c.getNotes(), c.getSubmittedBy(), c.getSubmittedAt(),
+            c.getDecidedBy(), c.getDecidedAt(), c.getDecisionNote(), c.getPaymentReference(), c.getPaidAt(), c.getCreatedAt());
     }
 
     private UUID actorId() {

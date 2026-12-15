@@ -3,7 +3,7 @@ import Papa from 'papaparse'
 import toast from 'react-hot-toast'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Download, CreditCard, Eye, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiRefund, type ApiReconciliationBatch } from '../admissions-api'
+import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiAcademicYearLookup, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiProgrammeVersionLookup, type ApiRefund, type ApiRefundTransaction, type ApiReconciliationBatch, type ApiSemesterLookup } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { createBrandedPdf } from '../pdf-branding'
 import { useAppContext } from '../app-context'
@@ -67,6 +67,13 @@ export function LiveFinance({ path }: { path: string }) {
   const [allocationLookupVersion,setAllocationLookupVersion]=useState(0)
   const [periods,setPeriods]=useState<Awaited<ReturnType<typeof admissionsApi.financeAcademicPeriods>>>([])
   const [programmes,setProgrammes]=useState<Awaited<ReturnType<typeof admissionsApi.financeProgrammes>>>([])
+  const [academicYears,setAcademicYears]=useState<ApiAcademicYearLookup[]>([])
+  const [semesters,setSemesters]=useState<ApiSemesterLookup[]>([])
+  const [programmeVersions,setProgrammeVersions]=useState<ApiProgrammeVersionLookup[]>([])
+  const [selectedFeeProgrammes,setSelectedFeeProgrammes]=useState<string[]>([])
+  const [feeAcademicYearId,setFeeAcademicYearId]=useState('')
+  const [refundTxFor,setRefundTxFor]=useState<ApiRefund|null>(null)
+  const [refundTransactions,setRefundTransactions]=useState<ApiRefundTransaction[]>([])
   const [academicUnits,setAcademicUnits]=useState<ApiAcademicUnit[]>([])
   const [campuses,setCampuses]=useState<ApiCampus[]>([])
   const [reconciliationRows,setReconciliationRows]=useState<number[]>([0])
@@ -135,7 +142,7 @@ export function LiveFinance({ path }: { path: string }) {
     void (async()=>{
       try{
         if(path==='/finance'||path==='/finance/billing'){
-          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows,summary,budgetRows,paymentTrend]=await Promise.all([
+          const [feeRows,invoiceRows,refundRows,periodRows,programmeRows,unitRows,campusRows,summary,budgetRows,paymentTrend,yearRows,semesterRows,versionRows]=await Promise.all([
             admissionsApi.financeFeeSchedules(),
             admissionsApi.financeInvoices(),
             admissionsApi.pendingFinanceRefunds(),
@@ -146,8 +153,11 @@ export function LiveFinance({ path }: { path: string }) {
             path==='/finance'?admissionsApi.financeDashboardSummary():Promise.resolve(null),
             path==='/finance'?admissionsApi.institutionalBudgets():Promise.resolve([]),
             path==='/finance'?admissionsApi.financePaymentsReceivedTrend():Promise.resolve(null),
+            path==='/finance/billing'?admissionsApi.financeAcademicYears().catch(()=>[] as ApiAcademicYearLookup[]):Promise.resolve([] as ApiAcademicYearLookup[]),
+            path==='/finance/billing'?admissionsApi.financeSemesters().catch(()=>[] as ApiSemesterLookup[]):Promise.resolve([] as ApiSemesterLookup[]),
+            path==='/finance/billing'?admissionsApi.financeProgrammeVersions().catch(()=>[] as ApiProgrammeVersionLookup[]):Promise.resolve([] as ApiProgrammeVersionLookup[]),
           ])
-          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active));setDashboardSummary(summary);setBudgets(budgetRows);setPaymentsReceivedTrend(paymentTrend)}
+          if(active){setSchedules(feeRows);setInvoices(invoiceRows);setRefunds(refundRows);setPeriods(periodRows);setProgrammes(programmeRows);setAcademicUnits(unitRows.filter(unit=>unit.active));setCampuses(campusRows.filter(campus=>campus.active));setDashboardSummary(summary);setBudgets(budgetRows);setPaymentsReceivedTrend(paymentTrend);setAcademicYears(yearRows);setSemesters(semesterRows);setProgrammeVersions(versionRows)}
         }else if(path==='/finance/budgets'){
           const [budgetRows,periodRows,unitRows]=await Promise.all([
             admissionsApi.institutionalBudgets(),
@@ -197,13 +207,18 @@ export function LiveFinance({ path }: { path: string }) {
     const amounts=form.getAll('itemAmount').map(value=>Number(value))
     const items=codes.map((code,index)=>({code,description:descriptions[index],amount:amounts[index]}))
     try{
+      const programmeIds=form.getAll('programmeIds').map(value=>String(value).trim()).filter(Boolean)
       await admissionsApi.createFinanceFeeSchedule({
         code:String(form.get('code')).trim(),
         name:String(form.get('name')).trim(),
         academicPeriodId:String(form.get('academicPeriodId')).trim(),
-        programmeId:String(form.get('programmeId')).trim()||undefined,
+        programmeId:programmeIds.length===1?programmeIds[0]:undefined,
+        programmeIds:programmeIds.length>1?programmeIds:undefined,
         facultyId:String(form.get('facultyId')).trim()||undefined,
         departmentId:String(form.get('departmentId')).trim()||undefined,
+        programmeVersionId:programmeIds.length===1?(String(form.get('programmeVersionId')).trim()||undefined):undefined,
+        academicYearId:String(form.get('academicYearId')).trim()||undefined,
+        semesterId:String(form.get('semesterId')).trim()||undefined,
         yearOfStudy:Number(form.get('yearOfStudy'))||undefined,
         studyMode:String(form.get('studyMode')).trim()||undefined,
         studentCategory:String(form.get('studentCategory')).trim()||undefined,
@@ -212,7 +227,7 @@ export function LiveFinance({ path }: { path: string }) {
         currency:currencyInput(form,'currency'),
         items,
       })
-      toast.success('Fee schedule created');setDialog(null);setFeeItemRows([0]);setNextFeeItemRow(1);refresh()
+      toast.success(programmeIds.length>1?`${programmeIds.length} fee schedules created (one per programme)`:'Fee schedule created');setDialog(null);setSelectedFeeProgrammes([]);setFeeAcademicYearId('');setFeeItemRows([0]);setNextFeeItemRow(1);refresh()
     }catch(reason){toast.error(reason instanceof Error?reason.message:'Fee schedule could not be created')}
   }
   const createInvoice=async(event:FormEvent<HTMLFormElement>)=>{
@@ -449,7 +464,14 @@ export function LiveFinance({ path }: { path: string }) {
           <form id="create-fee-schedule" onSubmit={createSchedule}><div className="live-form-grid">
             <label className="live-field"><span>Schedule code</span><input name="code" required maxLength={30}/></label><label className="live-field"><span>Name</span><input name="name" required maxLength={150}/></label>
             <EntitySearchSelect label="Academic period" name="academicPeriodId" options={periods.map(row=>({value:row.id,label:`${row.academicYear} · ${row.semester.replace('_',' ')}`,detail:`${row.startsOn} – ${row.endsOn}`}))} required emptyMessage="No academic periods are available."/>
-            <EntitySearchSelect label="Programme (optional)" name="programmeId" options={programmes.map(row=>({value:row.id,label:`${row.code} — ${row.name}`,detail:row.faculty}))} emptyMessage="No programmes are available."/>
+            <section className="live-field live-field-full" aria-label="Programmes for this fee schedule">
+              <span>Programmes (select multiple — one schedule is created per programme)</span>
+              {programmes.length===0?<small>No programmes are available.</small>:<div className="fee-programme-picker">{programmes.map(row=><label key={row.id} className="fee-programme-option"><input type="checkbox" name="programmeIds" value={row.id} checked={selectedFeeProgrammes.includes(row.id)} onChange={event=>setSelectedFeeProgrammes(current=>event.target.checked?[...current,row.id]:current.filter(id=>id!==row.id))}/><span>{row.code} — {row.name}{row.faculty?` · ${row.faculty}`:''}</span></label>)}</div>}
+              {selectedFeeProgrammes.length>0&&<small>{selectedFeeProgrammes.length} programme{selectedFeeProgrammes.length===1?'':'s'} selected — fee items below apply to each.</small>}
+            </section>
+            <label className="live-field"><span>Programme version (optional)</span><select name="programmeVersionId" defaultValue="" disabled={selectedFeeProgrammes.length!==1}><option value="">{selectedFeeProgrammes.length>1?'Select a single programme to pin a version':'Any version'}</option>{selectedFeeProgrammes.length===1&&programmeVersions.filter(version=>version.programmeId===selectedFeeProgrammes[0]).map(version=><option key={version.id} value={version.id}>{version.code} — {version.name}</option>)}</select></label>
+            <label className="live-field"><span>Academic year (optional)</span><select name="academicYearId" value={feeAcademicYearId} onChange={event=>setFeeAcademicYearId(event.target.value)}><option value="">Any</option>{academicYears.map(year=><option key={year.id} value={year.id}>{year.name}</option>)}</select></label>
+            <label className="live-field"><span>Semester (optional)</span><select name="semesterId" defaultValue=""><option value="">Any</option>{semesters.filter(semester=>!feeAcademicYearId||semester.academicYearId===feeAcademicYearId).map(semester=><option key={semester.id} value={semester.id}>{semester.name}{feeAcademicYearId?'':` · ${academicYears.find(year=>year.id===semester.academicYearId)?.name??''}`}</option>)}</select></label>
             <label className="live-field"><span>Faculty / school (optional)</span><select name="facultyId" defaultValue=""><option value="">Any</option>{academicUnits.filter(unit=>unit.type==='FACULTY'||unit.type==='SCHOOL').map(unit=><option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select></label>
             <label className="live-field"><span>Department (optional)</span><select name="departmentId" defaultValue=""><option value="">Any</option>{academicUnits.filter(unit=>unit.type==='DEPARTMENT').map(unit=><option key={unit.id} value={unit.id}>{unit.code} · {unit.name}{unit.parentName?` · ${unit.parentName}`:''}</option>)}</select></label>
             <label className="live-field"><span>Year of study</span><input name="yearOfStudy" type="number" min="1" max="12" /></label>
@@ -613,9 +635,12 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Reviewed from</span><input type="date" value={refundFrom} onChange={event=>{setRefundFrom(event.target.value);setRefundPage(0)}}/></label>
             <label className="live-field"><span>Reviewed to</span><input type="date" value={refundTo} onChange={event=>{setRefundTo(event.target.value);setRefundPage(0)}}/></label>
           </div>
-          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'||row.status==='PAID_OUT'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: record payout reference.</small>}{row.status==='PAID_OUT'&&<small>Paid out ref: {(row as {payoutReference?:string}).payoutReference ?? 'Recorded'}</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td><div className="student-row-actions">{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}{row.status==='APPROVED'&&can('finance.write')&&<Button size="sm" onClick={()=>{const ref=window.prompt('Enter refund payout / bank transfer reference');if(!ref?.trim())return;void admissionsApi.recordFinanceRefundPayout(row.id,ref.trim()).then(()=>{toast.success('Refund payout recorded.');refresh()}).catch(err=>toast.error(err instanceof Error?err.message:'Payout failed'))}}>Record payout</Button>}</div></td></tr>)}</tbody></table></div>
+          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'||row.status==='PAID_OUT'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: record payout reference.</small>}{row.status==='PAID_OUT'&&<small>Paid out ref: {(row as {payoutReference?:string}).payoutReference ?? 'Recorded'}</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td><div className="student-row-actions">{row.status==='PENDING'&&can('finance.approve')&&<><Button size="sm" onClick={()=>void decideRefund(row.id,true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={()=>void decideRefund(row.id,false)}>Reject</Button></>}{row.status==='APPROVED'&&can('finance.manage')&&<Button size="sm" onClick={()=>{const ref=window.prompt('Enter refund payout / bank transfer reference');if(!ref?.trim())return;void admissionsApi.recordFinanceRefundPayout(row.id,ref.trim()).then(()=>{toast.success('Refund payout recorded.');refresh()}).catch(err=>toast.error(err instanceof Error?err.message:'Payout failed'))}}>Record payout</Button>}{row.status==='PAID_OUT'&&<Button size="sm" variant="outline" onClick={()=>void admissionsApi.financeRefundTransactions(row.id).then(rows=>{setRefundTxFor(row);setRefundTransactions(rows)}).catch(err=>toast.error(err instanceof Error?err.message:'Refund transactions could not be loaded'))}>Transactions</Button>}</div></td></tr>)}</tbody></table></div>
           {sortedRefunds.length>0&&<TablePagination page={refundPage} pageSize={refundPageSize} total={sortedRefunds.length} pageSizeOptions={[10,25,50]} onPageChange={setRefundPage} onPageSizeChange={size=>{setRefundPageSize(size);setRefundPage(0)}} label="Refund request pages"/>}
         </Card>}
+        {refundTxFor&&<ModalShell title="Refund payout transactions" description={`Persisted payout transactions for refund ${refundTxFor.id.slice(0,8)} — ${refundTxFor.amount.toLocaleString()} ${refundTxFor.currency}`} icon={<CreditCard size={20}/>} onClose={()=>{setRefundTxFor(null);setRefundTransactions([])}} footer={<Button type="button" variant="ghost" onClick={()=>{setRefundTxFor(null);setRefundTransactions([])}}>Close</Button>}>
+          {refundTransactions.length===0?<p>No payout transactions have been recorded for this refund.</p>:<div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Amount</th><th>Status</th><th>Processed</th></tr></thead><tbody>{refundTransactions.map(tx=><tr key={tx.id}><td>{tx.transactionReference}</td><td>{tx.amount.toLocaleString()} {refundTxFor.currency}</td><td><Badge tone="success">{tx.status}</Badge></td><td>{tx.processedAt?new Date(tx.processedAt).toLocaleString():'—'}</td></tr>)}</tbody></table></div>}
+        </ModalShell>}
         {refundsTab==='adjustments'&&<Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong><small>{sortedAdjustments.length} matching · {adjustments.length} total ({adjustments.filter(a=>a.status==='PENDING').length} pending)</small></div>
           <div className="live-form-grid academic-list-filters">
             <label className="live-field"><span>Search adjustments</span><input type="search" value={adjQuery} onChange={event=>{setAdjQuery(event.target.value);setAdjPage(0)}} placeholder="Student ID, type, reason, or note"/></label>
@@ -766,6 +791,8 @@ function FinanceOverview({invoices,refunds,summary,budgets,paymentsReceivedTrend
 function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutionalBudget[];units:ApiAcademicUnit[];periods:Awaited<ReturnType<typeof admissionsApi.financeAcademicPeriods>>;onRefresh:()=>void}){
   const [createOpen,setCreateOpen]=useState(false)
   const [selectedBudget,setSelectedBudget]=useState<ApiInstitutionalBudget|null>(null)
+  const [variance,setVariance]=useState<Awaited<ReturnType<typeof admissionsApi.budgetVariance>>|null>(null)
+  useEffect(()=>{let active=true;void admissionsApi.budgetVariance().then(rows=>{if(active)setVariance(rows)}).catch(()=>{if(active)setVariance(null)});return()=>{active=false}},[budgets])
   const createBudget=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault()
     const formElement=event.currentTarget
@@ -819,6 +846,20 @@ function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutio
         <td><Badge tone={budget.status==='APPROVED'?'success':budget.status==='CLOSED'?'neutral':'warning'}>{budget.status}</Badge></td>
         <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={()=>setSelectedBudget(budget)}><Eye size={13}/> View</Button>{budget.status==='DRAFT'&&<Button type="button" size="sm" onClick={()=>void approveBudget(budget.id)}>Approve</Button>}</div></td>
       </tr>):<TableEmptyRow colSpan={7} message="No institutional budgets created yet."/>}</tbody>
+    </table></div>
+    <div className="live-form-heading"><div><strong>Budget variance analysis</strong><small>Allocated vs committed vs spent, approved revision movement and utilisation{variance?` · Overall utilisation ${variance.overallUtilizationPercent.toLocaleString()}%`:''}</small></div></div>
+    <div className="table-responsive"><table className="data-table live-data-table">
+      <thead><tr><th>Budget line</th><th>Allocated</th><th>Approved revisions</th><th>Committed</th><th>Spent</th><th>Available</th><th>Variance</th><th>Utilisation</th></tr></thead>
+      <tbody>{variance&&variance.rows.length?variance.rows.map(row=><tr key={row.budgetId}>
+        <td><strong>{row.unitOrDepartment}</strong><small>{row.academicYear} · {row.category} · {row.status}</small></td>
+        <td>{row.allocatedAmount.toLocaleString()} {row.currency}</td>
+        <td>{row.approvedRevisionDelta.toLocaleString()} {row.currency}</td>
+        <td>{row.committedAmount.toLocaleString()} {row.currency}</td>
+        <td>{row.spentAmount.toLocaleString()} {row.currency}</td>
+        <td>{row.availableAmount.toLocaleString()} {row.currency}</td>
+        <td>{row.varianceAmount.toLocaleString()} {row.currency}</td>
+        <td><Badge tone={row.utilizationPercent>=95?'warning':'success'}>{row.utilizationPercent.toLocaleString()}%</Badge></td>
+      </tr>):<TableEmptyRow colSpan={8} message="Budget variance is unavailable for these budgets."/>}</tbody>
     </table></div>
     {selectedBudget&&<ModalShell title={`Budget · ${selectedBudget.unitOrDepartment}`} description={`${selectedBudget.academicYear} · ${selectedBudget.category}`} onClose={()=>setSelectedBudget(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedBudget(null)}>Close</Button>}><div className="detail-grid"><div className="detail-item"><span>Academic year</span><strong>{selectedBudget.academicYear}</strong></div><div className="detail-item"><span>Unit / Department</span><strong>{selectedBudget.unitOrDepartment}</strong></div><div className="detail-item"><span>Category</span><strong>{selectedBudget.category}</strong></div><div className="detail-item"><span>Allocated</span><strong>{selectedBudget.allocatedAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Spent</span><strong>{selectedBudget.spentAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Status</span><strong>{selectedBudget.status}</strong></div><div className="detail-item"><span>Notes</span><strong>{selectedBudget.notes??'—'}</strong></div></div></ModalShell>}
   </Card>
