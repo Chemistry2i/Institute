@@ -321,4 +321,4 @@ Per the selected scope, digital signing remains deferred until a provider and ma
 - [x] Extend responsive overflow checks to the public application flow
 - [x] Add authenticated accessibility, skip-link focus, and narrow-screen checks for the academic institution workspace using isolated API fixtures
 - [x] Replace hard-coded institution and academic-period context in the sidebar with permission-aware API data; show the last successful summary refresh time
-- [ ] Replace preview-backed academic and generic module workspaces with server-backed records before production use
+- [x] Replace preview-backed academic and generic module workspaces with server-backed records before production use — verified 2026-12-15: all routed workspaces use server APIs (`LiveOperationalModule`, `ModuleOverviewCharts`, dedicated live pages); the unrouted preview components (`ModuleWorkspace`, preview `StudentInformation`), `demo-store`, and fabricated `moduleRows`/`moduleKpis` data were removed. `ModuleWorkspace.tsx` now exports only the shared `ModalShell`/`useModalAccessibility`.

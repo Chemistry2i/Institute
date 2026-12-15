@@ -113,7 +113,6 @@ import {
   genericOperationalGroups,
   institutionDefaults,
   moduleIcons,
-  moduleRows,
   adminNavigationItems,
   navigationItems,
   pageMeta,

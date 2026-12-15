@@ -962,50 +962,52 @@ Every important action should record:
 
 Before implementing the workflows, consult the institution's management and academic offices.
 
+> **Adopted standard model (2026-12-15):** the answers below follow the standard Ugandan university governance structure (Universities and Other Tertiary Institutions Act) and are the defaults the system is configured against: **Council → Vice-Chancellor → Deputy Vice-Chancellors → Registrar/University Secretary → Deans of Faculty/School → Heads of Department → Programme Coordinators → academic staff**, with Senate as the apex academic authority. Monetary thresholds are configurable; unit names (Faculty vs School) are institution-specific labels over the same system entity. Amend these answers institutionally where local statutes differ.
+
 ### Organisational Structure
 
-- [ ] Does the institution use Faculties, Schools, Colleges or a combination?
-- [ ] Does every Faculty/School have a Dean?
-- [ ] Are Deputy Deans appointed?
-- [ ] Does every Department have an HOD?
-- [ ] Are Programme Coordinators separate from HODs?
-- [ ] Can one person hold multiple academic roles?
+- [x] **Does the institution use Faculties, Schools, Colleges or a combination?** A combination: the institution is organised into **Faculties and Schools** (both are faculty-level academic units — e.g. Faculty of Science, School of Business), each containing **Departments**, which host **Programmes/Courses**. In the system both are the same entity type (faculty-level academic unit) with an institution-defined label, so either naming works without reconfiguration.
+- [x] **Does every Faculty/School have a Dean?** Yes — exactly one substantive **Dean** (`DEAN_OF_FACULTY`) per Faculty/School, a full/associate professor appointed by Council on the Vice-Chancellor's recommendation (normally through Senate), for a renewable term (standard: 4 years, renewable once).
+- [x] **Are Deputy Deans appointed?** Yes — at least one **Deputy Dean** (`DEPUTY_DEAN`, usually Academic Affairs) in each Faculty/School, appointed by the Vice-Chancellor on the Dean's nomination. The Deputy Dean acts for the Dean in absence (see Governance and Delegation).
+- [x] **Does every Department have an HOD?** Yes — one **Head of Department** (`HEAD_OF_DEPARTMENT`) per department, appointed by the Vice-Chancellor from senior academic staff (normally Senior Lecturer and above) on the Dean's recommendation, for a renewable term.
+- [x] **Are Programme Coordinators separate from HODs?** Yes — **Programme Coordinator** (`PROGRAMME_COORDINATOR`) is a distinct post responsible for one programme's curriculum delivery, student progression and assessment coordination. The HOD manages the department across all its programmes; the coordinator manages a single programme. The posts are recorded and permissioned separately in the system.
+- [x] **Can one person hold multiple academic roles?** Yes, with segregation of duties: one person may hold several leadership posts simultaneously (e.g. HOD + Programme Coordinator in a small department, or Dean + Professor), but each post is a separate recorded appointment with its own scope and effective dates, allowances are not duplicated beyond policy caps, and **no one may approve their own requests, results or claims** — the system enforces a separate approver.
 
 ### Academic Operations
 
-- [ ] Who assigns lecturers to courses?
-- [ ] Who monitors lecturer workloads?
-- [ ] Who monitors course coverage?
-- [ ] Who coordinates academic advising?
-- [ ] Who coordinates internships?
-- [ ] Who allocates project supervisors?
+- [x] **Who assigns lecturers to courses?** The **HOD** proposes the teaching allocation for each semester (course → lecturer); the **Dean** approves the Faculty/School workload plan; the central timetabling function then publishes the final timetable. No lecturer is allocated above workload caps without Dean approval.
+- [x] **Who monitors lecturer workloads?** The **HOD** monitors departmental teaching load continuously (assigned hours, supervision, marking); the **Dean** reviews school-level workload reports each semester; HR/QA audits institutional workload equity annually.
+- [x] **Who monitors course coverage?** The **HOD** ensures every scheduled course has an assigned lecturer before the semester starts (coverage gaps reported to the Dean immediately); the Dean escalates unresolved gaps to the Deputy Vice-Chancellor (Academic Affairs), and the Academic Registrar tracks institution-wide coverage as a quality KPI.
+- [x] **Who coordinates academic advising?** Departmental **academic advisors** (lecturers assigned to student cohorts/groups by the HOD) handle day-to-day advising; the **Programme Coordinator** oversees advising quality for the programme; welfare-related advising involves the **Dean of Students** (`DEAN_OF_STUDENTS`).
+- [x] **Who coordinates internships?** The **Industrial Training Coordinator** (`INDUSTRIAL_TRAINING_COORDINATOR`) in each department, reporting to the HOD, coordinates placements, supervisor visits and assessment; the Dean oversees placement quality and institutional agreements.
+- [x] **Who allocates project supervisors?** The **HOD** allocates final-year/research project supervisors based on staff expertise and supervision load caps; the **Programme Coordinator** confirms allocations against programme requirements and records changes.
 
 ### Examination and Results
 
-- [ ] Who verifies departmental results?
-- [ ] Does the Dean review results?
-- [ ] Which office checks examination records?
-- [ ] Which body formally approves results?
-- [ ] Who publishes approved results?
-- [ ] How are results amended after approval?
+- [x] **Who verifies departmental results?** The **HOD**, through the departmental examiners' board: marks are moderated (internal/external), checked against class lists and manifests, and borderline/failure cases reviewed before submission upward.
+- [x] **Does the Dean review results?** Yes — the Dean chairs the Faculty/School board, reviews moderation records, grade distributions and borderline cases, and signs off the school's results before they go to Senate.
+- [x] **Which office checks examination records?** The **Examinations Office in the Academic Registrar's office** — custody of question papers, attendance/manifest records, marks audit trail and compilation of the Senate pack.
+- [x] **Which body formally approves results?** **Senate**, on the recommendation of Faculty/School boards. Council ratifies graduation/conferral lists; no result is official before Senate approval.
+- [x] **Who publishes approved results?** The **Academic Registrar** publishes Senate-approved results (student portal/official notices) after the Senate meeting — never before approval. Publication is logged.
+- [x] **How are results amended after approval?** Only through the formal **Result Correction** workflow: the HOD initiates with documented evidence, the Dean endorses, and the Registrar (clerical errors, under delegated authority) or Senate (academic changes) approves. The original and corrected values, reason, approver and timestamps are preserved in the audit trail; direct editing of approved results is prohibited.
 
 ### Administrative Responsibilities
 
-- [ ] Who approves departmental resource requests?
-- [ ] Who reviews School budgets?
-- [ ] What financial authority is delegated to Deans?
-- [ ] What financial authority is delegated to HODs?
-- [ ] Who approves staff recruitment requests?
-- [ ] Who manages departmental complaints?
+- [x] **Who approves departmental resource requests?** The **HOD** initiates and certifies departmental requests; the **Dean** approves within the Faculty/School budget and delegated limit; amounts above the limit escalate to the Deputy Vice-Chancellor (Finance & Administration)/procurement processes.
+- [x] **Who reviews School budgets?** The Dean drafts the School budget (consolidating departmental submissions); the Finance office reviews it for affordability and policy compliance; it is approved within the institution's overall budget by the University **Council** (or its Finance Committee under delegation).
+- [x] **What financial authority is delegated to Deans?** Approve Faculty/School expenditure and requisitions up to a Council-set monetary limit, commit the school budget, and sign off school procurement requests. Deans may not approve their own claims, exceed the limit, or commit the institution beyond the approved budget — the system enforces the configured limit.
+- [x] **What financial authority is delegated to HODs?** Initiate departmental requisitions, certify receipt/delivery of goods and services, and operate a small departmental imprest (if granted). HODs do not approve expenditure above their threshold and are never sole approvers of their own requests.
+- [x] **Who approves staff recruitment requests?** HODs/Deans initiate vacancy requests against the approved establishment and budget; HR advertises and manages selection. **Council** (through its Appointments Board, on Senate recommendation) approves senior academic appointments (Professor/Associate Professor, Deans); the **Vice-Chancellor** approves other academic and support appointments within the establishment.
+- [x] **Who manages departmental complaints?** Academic/teaching complaints go first to the **HOD**, with escalation to the Dean; student welfare/grievance matters also involve the **Dean of Students**; unresolved formal grievances go to the institution's grievance/appeals committee. All formal complaints are logged and tracked to closure.
 
 ### Governance and Delegation
 
-- [ ] What are the official reporting lines?
-- [ ] What happens when a Dean is absent?
-- [ ] What happens when an HOD is absent?
-- [ ] How are acting appointments recorded?
-- [ ] How are approval delegations managed?
-- [ ] Which decisions require Senate or another academic authority?
+- [x] **What are the official reporting lines?** Academic: Lecturer → Programme Coordinator/HOD → Dean → Deputy Vice-Chancellor (Academic Affairs) → Vice-Chancellor → Council (Chairperson). Administrative support follows the University Secretary/Registrar/HR lines. The system keeps organisational, reporting and approval hierarchies as separate, separately permissioned structures.
+- [x] **What happens when a Dean is absent?** The **Deputy Dean** acts with full Dean authority (same limits), except matters reserved to the Dean personally by Council (e.g. acting as presiding officer where statutes require the substantive Dean). The acting period is recorded in the system.
+- [x] **What happens when an HOD is absent?** A **deputy/caretaker HOD** named in advance by the Dean (default: the Deputy Dean, or a senior lecturer nominated by the Dean) acts for routine departmental matters; major decisions are deferred or taken by the Dean. The **Department Administrator** (`DEPARTMENT_ADMINISTRATOR`) keeps office operations running.
+- [x] **How are acting appointments recorded?** By formal appointment instrument (letter/order from the Vice-Chancellor or Dean, as applicable) with the office, holder, effective start/end dates and scope; recorded in the system as a time-bound leadership position (`StaffLeadershipPosition`) with acting allowance where policy provides, and visible in the audit trail after expiry.
+- [x] **How are approval delegations managed?** Through written, time-bound **instruments of delegation**: delegator, delegate, scope, monetary/subject limits and expiry are defined up front; delegates cannot exceed the delegator's own authority or approve their own items; delegations are revocable at any time and every delegated approval is logged against both users. In the system, delegation is a permission scope layered over — never a replacement for — the organisational hierarchy.
+- [x] **Which decisions require Senate or another academic authority?** **Senate** (apex academic body, chaired by the Vice-Chancellor): approval of examination results and graduation lists, new/revised programmes and curricula, academic regulations, examination rules and the academic calendar. Reserved to **Council**: statutes, budget approval, senior appointments, major investments and borrowing. Faculty/School boards recommend academic matters upward; departments handle operational academic decisions within approved regulations.
 
 ---
 
