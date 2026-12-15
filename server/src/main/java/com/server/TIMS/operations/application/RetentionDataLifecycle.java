@@ -14,6 +14,9 @@ public class RetentionDataLifecycle {
     public static final String JOB_APPLICANT_PII = "JOB_APPLICANT_PII";
     public static final String NOTIFICATION_DELIVERIES = "NOTIFICATION_DELIVERIES";
     public static final String INTEGRATION_LOGS = "INTEGRATION_LOGS";
+    public static final String ALUMNI_PII = "ALUMNI_PII";
+    public static final String WELFARE_CASE_NOTES = "WELFARE_CASE_NOTES";
+    public static final String LTI_LAUNCHES = "LTI_LAUNCHES";
 
     private final JdbcTemplate jdbc;
 
@@ -24,7 +27,8 @@ public class RetentionDataLifecycle {
     public String requireSupportedResourceType(String resourceType) {
         String normalized = resourceType == null || resourceType.isBlank()
             ? AUDIT_EVENTS : resourceType.trim().toUpperCase(java.util.Locale.ROOT);
-        if (!Set.of(AUDIT_EVENTS, JOB_APPLICANT_PII, NOTIFICATION_DELIVERIES, INTEGRATION_LOGS)
+        if (!Set.of(AUDIT_EVENTS, JOB_APPLICANT_PII, NOTIFICATION_DELIVERIES, INTEGRATION_LOGS,
+            ALUMNI_PII, WELFARE_CASE_NOTES, LTI_LAUNCHES)
             .contains(normalized)) {
             throw new IllegalArgumentException("Unsupported retention resource type");
         }
@@ -47,6 +51,26 @@ public class RetentionDataLifecycle {
             case INTEGRATION_LOGS -> jdbc.queryForObject("""
                 SELECT COUNT(*) FROM integration_logs
                 WHERE institution_id = ? AND occurred_at < ?
+                """, Long.class, institutionId.toString(), Timestamp.from(cutoffAt));
+            case ALUMNI_PII -> {
+                Long enterprise = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM enterprise_alumni_profiles
+                    WHERE institution_id = ? AND created_at < ? AND email IS NOT NULL
+                    """, Long.class, institutionId.toString(), Timestamp.from(cutoffAt));
+                Long legacy = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM alumni_profiles
+                    WHERE institution_id = ? AND created_at < ? AND preferred_email IS NOT NULL
+                    """, Long.class, institutionId.toString(), Timestamp.from(cutoffAt));
+                yield (enterprise == null ? 0 : enterprise) + (legacy == null ? 0 : legacy);
+            }
+            case WELFARE_CASE_NOTES -> jdbc.queryForObject("""
+                SELECT COUNT(*) FROM welfare_cases
+                WHERE institution_id = ? AND created_at < ? AND status IN ('RESOLVED', 'CLOSED')
+                  AND (internal_notes IS NOT NULL AND internal_notes <> '' OR student_description IS NOT NULL AND student_description <> '')
+                """, Long.class, institutionId.toString(), Timestamp.from(cutoffAt));
+            case LTI_LAUNCHES -> jdbc.queryForObject("""
+                SELECT COUNT(*) FROM lti_launches
+                WHERE institution_id = ? AND created_at < ?
                 """, Long.class, institutionId.toString(), Timestamp.from(cutoffAt));
             default -> throw new IllegalStateException("Unsupported retention resource type");
         };
@@ -73,6 +97,39 @@ public class RetentionDataLifecycle {
             case INTEGRATION_LOGS -> jdbc.update("""
                 DELETE FROM integration_logs
                 WHERE institution_id = ? AND occurred_at < ?
+                """, institutionId.toString(), Timestamp.from(cutoffAt));
+            case ALUMNI_PII -> {
+                int affected = 0;
+                affected += jdbc.update("""
+                    UPDATE enterprise_alumni_profiles
+                    SET email = CONCAT('retained-', id, '@anonymized.invalid'),
+                        phone = NULL,
+                        employer = NULL,
+                        job_title = NULL
+                    WHERE institution_id = ? AND created_at < ? AND email IS NOT NULL
+                    """, institutionId.toString(), Timestamp.from(cutoffAt));
+                affected += jdbc.update("""
+                    UPDATE alumni_profiles
+                    SET preferred_email = CONCAT('retained-', id, '@anonymized.invalid'),
+                        preferred_phone = NULL,
+                        current_employer = NULL,
+                        occupation = NULL,
+                        engagement_notes = NULL,
+                        linkedin_url = NULL
+                    WHERE institution_id = ? AND created_at < ? AND preferred_email IS NOT NULL
+                    """, institutionId.toString(), Timestamp.from(cutoffAt));
+                yield affected;
+            }
+            case WELFARE_CASE_NOTES -> jdbc.update("""
+                UPDATE welfare_cases
+                SET internal_notes = '',
+                    student_description = 'REDACTED',
+                    resolution_note = NULL
+                WHERE institution_id = ? AND created_at < ? AND status IN ('RESOLVED', 'CLOSED')
+                """, institutionId.toString(), Timestamp.from(cutoffAt));
+            case LTI_LAUNCHES -> jdbc.update("""
+                DELETE FROM lti_launches
+                WHERE institution_id = ? AND created_at < ?
                 """, institutionId.toString(), Timestamp.from(cutoffAt));
             default -> throw new IllegalStateException("Unsupported retention resource type");
         };

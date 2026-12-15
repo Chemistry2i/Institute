@@ -315,6 +315,7 @@ export const studentManagementItems = [
   { label: 'Placement & status', href: '/students/placement', icon: MapPin, description: 'Review programme, campus, cohort, and student status.' },
   { label: 'Lifecycle requests', href: '/students/lifecycle', icon: ArrowRightLeft, description: 'Review transfers, deferments, withdrawals, and reinstatements.' },
   { label: 'Documents & verification', href: '/students/documents', icon: FileText, description: 'Track student documents and verification progress.' },
+  { label: 'Guardian summary', href: '/students/guardian', icon: FileText, description: 'Verify a guardian by phone and view fee and standing summary.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
 export const academicStructureItems = [
@@ -885,6 +886,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/admissions/reports': { eyebrow: 'Admissions office', title: 'Reports & trends', description: 'Measure conversion rates and track admissions performance over time.' },
   '/students': { eyebrow: 'Student management', title: 'Student overview', description: 'Monitor student records, status distribution, and pending lifecycle work.' },
   '/students/directory': { eyebrow: 'Student management', title: 'Student directory', description: 'Search student records and review academic, contact, and document details.' },
+  '/students/guardian': { eyebrow: 'Student management', title: 'Guardian summary', description: 'Verify a guardian by phone and view the student fee and standing summary.' },
   '/students/placement': { eyebrow: 'Student management', title: 'Placement & status', description: 'Review each student’s programme, campus, year, and current status.' },
   '/students/lifecycle': { eyebrow: 'Student management', title: 'Lifecycle requests', description: 'Coordinate student transfers, deferments, withdrawals, and reinstatements.' },
   '/students/documents': { eyebrow: 'Student management', title: 'Documents & verification', description: 'Monitor student document completeness and verification state.' },

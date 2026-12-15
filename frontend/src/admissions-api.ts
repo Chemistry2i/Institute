@@ -4484,6 +4484,14 @@ export const admissionsApi = {
       method: 'POST', body: JSON.stringify(payload),
     })
   },
+  async downloadBulkDocumentsCsv(payload: { documentType: string; academicPeriodId?: string; sessionId?: string }) {
+    const headers = new Headers({ 'X-Institution-Code': institutionCode, 'Content-Type': 'application/json' })
+    const staffToken = getStaffToken()
+    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
+    const response = await fetchApi('/lifecycle/documents/bulk/csv', { method: 'POST', headers, body: JSON.stringify(payload) })
+    if (!response.ok) throw await responseError(response, '/lifecycle/documents/bulk/csv')
+    return response.blob()
+  },
   myStudentWorkflowsSummary() {
     return request<ApiMyStudentWorkflowsSummary>('/student-workflows/me/summary')
   },

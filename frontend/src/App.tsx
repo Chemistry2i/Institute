@@ -67,6 +67,7 @@ import { OperationalModuleRoute } from './components/OperationalModule'
 import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
+import { GuardianPortalPage } from './components/GuardianPortalPage'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { ApplicantAccountPortal } from './components/ApplicantAccountPortal'
@@ -641,6 +642,7 @@ function StudentManagementRoute() {
   if (pathname === '/students/placement') return <StudentPlacementPage />
   if (pathname === '/students/lifecycle') return <StudentLifecyclePage />
   if (pathname === '/students/documents') return <StudentDocumentsPage />
+  if (pathname === '/students/guardian') return <GuardianPortalPage />
 
   return <Navigate to="/students" replace />
 }
