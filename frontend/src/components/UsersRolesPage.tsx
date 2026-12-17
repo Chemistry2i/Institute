@@ -495,16 +495,17 @@ export function UsersRolesPage() {
         </Card>
       </div>}
 
-      {platformAdmin && activeTab === 'approvals' && <Card className="user-invite-card">
+      {platformAdmin && activeTab === 'approvals' && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search queue</span><input value={approvalQuery} onChange={(event) => { setApprovalQuery(event.target.value); setApprovalPage(0) }} placeholder="Search account, role, or reason" /></label>
+<label className="live-field"><span>Status</span><select value={approvalStatusFilter} onChange={(event) => { setApprovalStatusFilter(event.target.value); setApprovalPage(0) }}><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="">All requests</option></select></label>
+</div>
+</div><Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Privileged role approvals</h2>
           <p>Independent review by a Super Administrator is required before privileged roles take effect.</p></div>
           <Badge tone={approvalRequests.length ? 'warning' : 'success'}>
             {approvalsLoading ? 'Loading' : `${approvalRequests.length} matching`}
           </Badge></div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search queue</span><input value={approvalQuery} onChange={(event) => { setApprovalQuery(event.target.value); setApprovalPage(0) }} placeholder="Search account, role, or reason" /></label>
-          <label className="live-field"><span>Status</span><select value={approvalStatusFilter} onChange={(event) => { setApprovalStatusFilter(event.target.value); setApprovalPage(0) }}><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="">All requests</option></select></label>
-        </div>
         {historyError && <p role="alert">{historyError}</p>}
         {approvalsLoading ? <TableSkeleton rows={2} columns={5} label="Loading privileged role approvals" /> :
           approvalRequests.length ? <>
@@ -535,7 +536,7 @@ export function UsersRolesPage() {
             })}</div>
             <TablePagination page={approvalPage} pageSize={approvalPageSize} total={approvalRequests.length} pageSizeOptions={[5, 10, 25]} onPageChange={setApprovalPage} onPageSizeChange={(size) => { setApprovalPageSize(size); setApprovalPage(0) }} label="Role approval pages" />
           </> : <EmptyNotice>No privileged role requests match the current filter.</EmptyNotice>}
-      </Card>}
+      </Card></>}
 
       {activeTab === 'permissions' && <Card className="user-invite-card">
         <div className="table-card-head"><div><h2>Explicit permission catalogue</h2>
@@ -560,17 +561,19 @@ export function UsersRolesPage() {
         </section>}
       </Card>}
 
-      {activeTab === 'users' && <Card className="user-invite-card">
-        <div className="table-card-head"><div><h2>Account role assignments</h2>
-          <p>{userPage ? `${userPage.totalElements} matching accounts · ` : ''}Preview the current and proposed access before applying an audited change.</p></div>
-          <label className="toolbar-search"><Search size={16} /><input value={userQuery}
+      {activeTab === 'users' && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Account status</span><select value={userStatusFilter} onChange={(event) => { setUserStatusFilter(event.target.value as '' | 'active' | 'inactive'); setUserPageNumber(0) }} aria-label="Filter by account status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+<label className="live-field"><span>Assigned role</span><select value={userRoleFilter} onChange={(event) => { setUserRoleFilter(event.target.value); setUserPageNumber(0) }} aria-label="Filter by assigned role"><option value="">All roles</option>{roles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
+{(userQuery || userStatusFilter || userRoleFilter) && <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" size="sm" variant="ghost" onClick={() => { setUserQuery(''); setUserStatusFilter(''); setUserRoleFilter(''); setUserPageNumber(0) }}>Clear filters</Button></div>}
+</div>
+<label className="toolbar-search"><Search size={16} /><input value={userQuery}
             onChange={(event) => { setUserQuery(event.target.value); setUserPageNumber(0) }}
             placeholder="Search accounts" aria-label="Search accounts" /></label>
-        </div>
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Account status</span><select value={userStatusFilter} onChange={(event) => { setUserStatusFilter(event.target.value as '' | 'active' | 'inactive'); setUserPageNumber(0) }} aria-label="Filter by account status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
-          <label className="live-field"><span>Assigned role</span><select value={userRoleFilter} onChange={(event) => { setUserRoleFilter(event.target.value); setUserPageNumber(0) }} aria-label="Filter by assigned role"><option value="">All roles</option>{roles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
-          {(userQuery || userStatusFilter || userRoleFilter) && <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" size="sm" variant="ghost" onClick={() => { setUserQuery(''); setUserStatusFilter(''); setUserRoleFilter(''); setUserPageNumber(0) }}>Clear filters</Button></div>}
+</div><Card className="user-invite-card">
+        <div className="table-card-head"><div><h2>Account role assignments</h2>
+          <p>{userPage ? `${userPage.totalElements} matching accounts · ` : ''}Preview the current and proposed access before applying an audited change.</p></div>
+          
         </div>
         {usersLoading ? <TableSkeleton rows={5} columns={4} label="Loading accounts" /> :
           userPage?.content.length ? <div className="table-responsive"><table className="data-table">
@@ -644,7 +647,7 @@ export function UsersRolesPage() {
             </article>) : <EmptyNotice>No privileged role approvals have been requested for this account.</EmptyNotice>}
           </section>
         </form>}
-      </Card>}
+      </Card></>}
     </>}
 
     {roleEditor !== false && <Card className="user-invite-card access-editor">

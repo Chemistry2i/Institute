@@ -1302,17 +1302,18 @@ export function AdmissionsIntakePlanningPage() {
 
   return <>
     {error && <Card className="permission-empty" role="alert"><h2>Intakes unavailable</h2><p>{error}</p><Button type="button" variant="outline" onClick={() => void refresh()}>Retry</Button></Card>}
+    <div className="table-filter-row">
+<div className="live-form-grid academic-list-filters admissions-intake-filters">
+<label className="live-field"><span>Search intake plans</span><input type="search" value={intakeQuery} onChange={(event) => { setIntakeQuery(event.target.value); setIntakePage(0) }} placeholder="Intake name or programme" /></label>
+<label className="live-field"><span>Status</span><select value={intakeStatusFilter} onChange={(event) => { setIntakeStatusFilter(event.target.value as typeof intakeStatusFilter); setIntakePage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+{(intakeQuery || intakeStatusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }}><X size={13} />Clear filters</Button>}
+</div>
+{selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
+<Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
+</div>
     <Card className="module-table-card">
       <div className="table-card-head admissions-intake-card-head"><div><h2>Intake capacity and demand</h2><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
-        <Button type="button" size="sm" onClick={() => { reset(); setIntakeModalOpen(true) }}><Plus size={14} />Create intake</Button>
-        {selectedIntakes.length > 0 && <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => exportIntakePlans(true)}><Download size={14} />Export selected ({selectedIntakes.length})</Button>}
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
-      </div></div>
-      <div className="live-form-grid academic-list-filters admissions-intake-filters">
-        <label className="live-field"><span>Search intake plans</span><input type="search" value={intakeQuery} onChange={(event) => { setIntakeQuery(event.target.value); setIntakePage(0) }} placeholder="Intake name or programme" /></label>
-        <label className="live-field"><span>Status</span><select value={intakeStatusFilter} onChange={(event) => { setIntakeStatusFilter(event.target.value as typeof intakeStatusFilter); setIntakePage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-        {(intakeQuery || intakeStatusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={() => { setIntakeQuery(''); setIntakeStatusFilter('ALL'); setIntakePage(0) }}><X size={13} />Clear filters</Button>}
-      </div>
+        <Button type="button" size="sm" onClick={() => { reset(); setIntakeModalOpen(true) }}><Plus size={14} />Create intake</Button></div></div>
       {loading ? <TableSkeleton rows={3} columns={10} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
         <table className="data-table admissions-intake-table">
           <caption className="visually-hidden">Admissions intake capacity and demand</caption>

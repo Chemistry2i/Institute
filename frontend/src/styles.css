@@ -244,6 +244,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .table-filter-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .table-filter-row .academic-list-filters { flex: 1 1 auto; margin-bottom: 0; }
 .table-filter-row > .ui-button, .table-filter-row > .student-row-actions { margin-left: auto; }
+.reports-schedule-grid .table-filter-row { grid-column: 1 / -1; }
 .academic-module-toolbar .academic-list-filters { display: flex; flex: 1 1 540px; align-items: flex-end; gap: 12px; min-width: 0; margin: 0; }
 .academic-module-toolbar .academic-list-filters > .live-field { flex: 1 1 0; min-width: 0; }
 .academic-module-toolbar .academic-list-filters > .academic-search-filter { flex: 2 1 0; }

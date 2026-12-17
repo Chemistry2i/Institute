@@ -718,12 +718,13 @@ export function AcademicGovernance() {
             && (!statusFilter || c.status === statusFilter)
         })
         const paged = filtered.slice(page * pageSize, page * pageSize + pageSize)
-        return <Card className="live-table-card">
+        return <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search</span><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} placeholder="Search offering or topic" /></label>
+<label className="live-field"><span>Status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }}><option value="">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COVERED">Covered</option><option value="DELAYED">Delayed</option><option value="SKIPPED">Skipped</option></select></label>
+</div>
+</div><Card className="live-table-card">
           <div className="table-card-head"><div><h3>Course coverage records</h3><p>{filtered.length} matching of {coverage.length} topics</p></div><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.notifyDelayedCourseCoverage().then((res) => { toast.success(`${res.flaggedCount} overdue topic(s) flagged as delayed.`); refresh() })}>Flag delayed topics</Button></div>
-          <div className="live-form-grid academic-list-filters">
-            <label className="live-field"><span>Search</span><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} placeholder="Search offering or topic" /></label>
-            <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }}><option value="">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COVERED">Covered</option><option value="DELAYED">Delayed</option><option value="SKIPPED">Skipped</option></select></label>
-          </div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Offering</th><th>Topic</th><th>Lecturer</th><th>Planned</th><th>Actual</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>{paged.length ? paged.map((row) => <tr key={row.id}>
@@ -738,7 +739,7 @@ export function AcademicGovernance() {
             </tr>) : <TableEmptyRow colSpan={7} message="No course coverage records match." />}</tbody>
           </table></div>
           <TablePagination page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(0) }} />
-        </Card>
+        </Card></>
       })()}
     </>}
 

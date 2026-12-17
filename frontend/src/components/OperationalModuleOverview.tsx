@@ -144,12 +144,7 @@ function Check5ExaminationOpsPanel() {
   const refresh = () => setReloadKey((k) => k + 1)
 
   return <>
-    <Card className="module-table-card" style={{ marginTop: 16 }}>
-      <div className="table-card-head">
-        <div>
-          <h2>Senate marksheet pack &amp; examination venues ({venues.length})</h2>
-          <p>Download Senate CSV packs by academic period and manage official examination halls.</p>
-        </div>
+    <div className="table-filter-row">
         <div className="student-row-actions">
           {periods.length > 0 && (
             <select aria-label="Senate pack period" value={senatePeriodId} onChange={(e) => setSenatePeriodId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
@@ -169,6 +164,13 @@ function Check5ExaminationOpsPanel() {
             void admissionsApi.createExamVenue({ code, name, seatingCapacity: cap }).then(() => { toast.success('Exam venue added.'); refresh() })
               .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add venue.'))
           }}>Add exam venue</Button>
+        </div>
+    </div>
+    <Card className="module-table-card" style={{ marginTop: 16 }}>
+      <div className="table-card-head">
+        <div>
+          <h2>Senate marksheet pack &amp; examination venues ({venues.length})</h2>
+          <p>Download Senate CSV packs by academic period and manage official examination halls.</p>
         </div>
       </div>
       {venues.length > 0 && <div className="table-responsive"><table className="data-table">

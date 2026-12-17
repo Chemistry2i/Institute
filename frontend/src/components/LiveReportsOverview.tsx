@@ -615,7 +615,12 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
               <tfoot><tr><th scope="row">Total source records</th><td>{reportData.sourceCount.toLocaleString()}</td>{reportType === 'FINANCE' || reportType === 'STAFF_WORKLOAD' ? <td>{reportData.amountTotal.toLocaleString()}</td> : null}<td><Button type="button" size="sm" variant="ghost" onClick={() => openDrilldown('')}>All records</Button></td></tr></tfoot>
             </table>
           </div>
-          {drilldownOpen && <div className="live-table-card">
+          {drilldownOpen && <><div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search records</span><input value={drilldownQuery} onChange={(event) => { setDrilldownQuery(event.target.value); setDrilldownPage(0) }} placeholder="Search reference, title, or details" /></label>
+</div>
+<Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!drilldownData?.content.length} onClick={exportDrilldownCsv}><Download size={13} />Export current page CSV ({drilldownData?.content.length ?? 0})</Button>
+</div><div className="live-table-card">
             <div className="table-card-head">
               <div>
                 <h3>Record-level drill-down {drilldownCategory ? `· ${drilldownCategory.replace(/_/g, ' ')}` : '· All categories'}</h3>
@@ -623,12 +628,9 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
               </div>
               <div className="toolbar-actions">
                 {drilldownCategory && <Button type="button" size="sm" variant="ghost" onClick={() => { setDrilldownCategory(''); setDrilldownPage(0) }}>All categories</Button>}
-                <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!drilldownData?.content.length} onClick={exportDrilldownCsv}><Download size={13} />Export current page CSV ({drilldownData?.content.length ?? 0})</Button>
+                
                 <Button type="button" size="sm" variant="ghost" onClick={() => setDrilldownOpen(false)}>Close</Button>
               </div>
-            </div>
-            <div className="live-form-grid academic-list-filters">
-              <label className="live-field"><span>Search records</span><input value={drilldownQuery} onChange={(event) => { setDrilldownQuery(event.target.value); setDrilldownPage(0) }} placeholder="Search reference, title, or details" /></label>
             </div>
             {drilldownLoading ? <TableSkeleton rows={4} columns={6} label="Loading drill-down records" /> : drilldownError ? <p className="reports-inline-error" role="alert">{drilldownError}</p> :
               <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Category</th><th>Reference</th><th>Title</th><th>Details</th><th>Amount / score</th><th>Date</th></tr></thead><tbody>
@@ -642,7 +644,7 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
                 </tr>) : <TableEmptyRow colSpan={6} message="No records match this drill-down filter." />}
               </tbody></table></div>}
             {drilldownData && drilldownData.totalElements > 0 && <TablePagination page={drilldownPage} pageSize={drilldownPageSize} total={drilldownData.totalElements} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setDrilldownPage} onPageSizeChange={(size) => { setDrilldownPageSize(size); setDrilldownPage(0) }} label="Drill-down pages" />}
-          </div>}
+          </div></>}
         </>}
       </Card>
 
@@ -655,12 +657,14 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
             {!reportData && <small>Generate a report before scheduling its delivery.</small>}
           </div>
         </Card>
-        <Card className="reports-schedule-card">
+        <div className="table-filter-row">
+<div className="live-form-grid academic-list-filters">
+<label className="live-field"><span>Search schedules</span><input value={scheduleSearch} onChange={(event) => { setScheduleSearch(event.target.value); setSchedulePage(0) }} placeholder="Search report type, recipient, or error" /></label>
+<label className="live-field"><span>Delivery state</span><select value={scheduleStatusFilter} onChange={(event) => { setScheduleStatusFilter(event.target.value); setSchedulePage(0) }}><option value="">All states</option><option value="ACTIVE">Active</option><option value="FAILED">Active (retrying after error)</option><option value="PAUSED">Paused (error)</option><option value="CANCELLED">Cancelled</option></select></label>
+</div>
+</div>
+<Card className="reports-schedule-card">
           <div className="card-header"><div><h2>Scheduled reports</h2><p>{filteredSchedules.length} matching of {schedules.length} schedules ({schedules.filter((item) => item.active).length} active) · Institution timezone: {reportOptions?.institutionTimezone ?? '—'}</p></div><Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((current) => current + 1)}><RefreshCw size={13} />Refresh</Button></div>
-          <div className="live-form-grid academic-list-filters">
-            <label className="live-field"><span>Search schedules</span><input value={scheduleSearch} onChange={(event) => { setScheduleSearch(event.target.value); setSchedulePage(0) }} placeholder="Search report type, recipient, or error" /></label>
-            <label className="live-field"><span>Delivery state</span><select value={scheduleStatusFilter} onChange={(event) => { setScheduleStatusFilter(event.target.value); setSchedulePage(0) }}><option value="">All states</option><option value="ACTIVE">Active</option><option value="FAILED">Active (retrying after error)</option><option value="PAUSED">Paused (error)</option><option value="CANCELLED">Cancelled</option></select></label>
-          </div>
           {scheduleError && <p className="reports-inline-error" role="alert">{scheduleError}</p>}
           {scheduleLoading ? <OverviewSkeleton label="Loading scheduled reports" /> : pagedSchedules.length ? <>
             {pagedSchedules.map((schedule) => <div className="reports-schedule-row" key={schedule.id}>
