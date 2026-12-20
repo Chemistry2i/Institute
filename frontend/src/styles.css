@@ -1023,7 +1023,8 @@ button.settings-role-row { cursor: pointer; }
 .applicant-portal-layout-auth { width: 100%; display: flex; justify-content: center; }
 .applicant-portal-layout-auth .applicant-portal-main { width: 100%; }
 .applicant-account-auth { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: calc(100vh - 110px); padding: 24px 16px; }
-.applicant-account-auth > .applicant-account-auth-layout { width: min(100%, 960px); margin: 0 auto; }
+.applicant-account-auth > .applicant-account-auth-layout { width: min(100%, 980px); margin: 0 auto; }
+.applicant-account-auth-card { padding: 32px; margin: 0 auto; }
 .applicant-account-form.applicant-account-registration-form { grid-template-columns: minmax(0, 1fr); }
 .applicant-account-form.applicant-account-registration-form > label { grid-column: 1 / -1; }
 .shell:has(.admissions-landing) .topbar { display: none; }

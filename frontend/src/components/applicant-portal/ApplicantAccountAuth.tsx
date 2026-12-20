@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi } from '../../admissions-api'
 import { ApplicantAccountLoginForm } from './ApplicantAccountLoginForm'
 import { ApplicantAccountRegistrationForm } from './ApplicantAccountRegistrationForm'
 import { ApplicantContactVerificationForm } from './ApplicantContactVerificationForm'
 import { ApplicantPasswordResetForm } from './ApplicantPasswordResetForm'
+
+const defaultInstitutionLogo = '/institution-logo.svg'
+const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInstitutionLogo
 
 type AuthMode = 'login' | 'register' | 'verify' | 'reset'
 type ApplicantSession = Awaited<ReturnType<typeof admissionsApi.loginApplicantAccount>>
@@ -98,8 +101,19 @@ export function ApplicantAccountAuth({
   }
 
   return <div className="applicant-account-auth">
-    <div className="applicant-account-auth-layout">
+    <div className="login-layout applicant-account-auth-layout">
+      <section className="login-aside">
+        <div className="login-aside-eyebrow"><span className="login-aside-dot" /> APPLICANT PORTAL</div>
+        <h1>Your future.<br />Starts right here.</h1>
+        <p>Create your applicant account, submit programme applications, and follow every admission milestone in one place.</p>
+        <div className="login-aside-list">
+          <div><span><ShieldCheck size={17} /></span><div><strong>Verified applicant access</strong><small>Protected account with email or phone verification.</small></div></div>
+          <div><span><Zap size={17} /></span><div><strong>Live application tracking</strong><small>Follow screening, faculty review, and admission offers.</small></div></div>
+        </div>
+      </section>
       <section className="login-card applicant-account-auth-card">
+        <img className="login-card-logo" src={institutionLogo} alt="Institution logo" onError={(event) => { if (event.currentTarget.src !== new URL(defaultInstitutionLogo, window.location.origin).href) event.currentTarget.src = defaultInstitutionLogo }} />
+        <div className="auth-tims-brand"><strong>TIMS</strong><span>Tertiary Institution Management System</span></div>
         <div className="login-card-heading">
           <div><h2>{authCopy[mode].title}</h2><p>{authCopy[mode].description}</p></div>
         </div>
