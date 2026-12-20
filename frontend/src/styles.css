@@ -1020,7 +1020,27 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-verification-actions .ui-button { width: 100%; min-width: 0; justify-content: center; }
 .applicant-account-verification-actions .applicant-account-link { grid-column: 1 / -1; justify-self: center; }
 .applicant-account-auth { width: 100%; min-width: 0; }
-.applicant-account-auth-layout { width: min(100%, 520px); margin: 0 auto; }
+.applicant-account-auth-layout { width: min(100%, 960px); margin: 0 auto; }
+.applicant-account-form.applicant-account-registration-form { grid-template-columns: minmax(0, 1fr); }
+.applicant-account-form.applicant-account-registration-form > label { grid-column: 1 / -1; }
+.shell-applicant-portal:has(.admissions-landing) .topbar { display: none; }
+.shell-applicant-portal:has(.admissions-landing) .content-wrap { padding: 0; }
+.admissions-landing-hero-band { position: relative; background-size: cover; background-position: center; color: #fff; overflow: hidden; }
+.admissions-landing-hero-scrim { position: absolute; inset: 0; background: linear-gradient(105deg, color-mix(in srgb, var(--primary) 88%, #071324) 0%, color-mix(in srgb, var(--primary) 72%, #071324) 55%, rgba(7, 19, 36, .62) 100%); }
+.admissions-landing-hero { position: relative; z-index: 1; }
+.admissions-landing-hero-band h1 { color: #fff; }
+.admissions-landing-hero-band .admissions-landing-lead { color: rgba(255, 255, 255, .88); }
+.admissions-landing-hero-band .admissions-landing-status-pill { background: rgba(255, 255, 255, .14); color: #fff; border: 1px solid rgba(255, 255, 255, .24); }
+.admissions-landing-hero-band .admissions-landing-facts { border-top-color: rgba(255, 255, 255, .2); }
+.admissions-landing-hero-band .admissions-landing-facts strong { color: #fff; }
+.admissions-landing-hero-band .admissions-landing-facts span { color: rgba(255, 255, 255, .8); }
+.admissions-landing-hero-login-btn.ui-button { background: rgba(255, 255, 255, .14); color: #fff; border-color: rgba(255, 255, 255, .36); }
+.admissions-landing-hero-login-btn.ui-button:hover { background: rgba(255, 255, 255, .24); color: #fff; border-color: #fff; }
+.admissions-landing-hero-ghost-btn.ui-button { color: #fff; }
+.admissions-landing-hero-ghost-btn.ui-button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.admissions-landing-phone-card { color: var(--ink); }
+.admissions-landing-empty, .admissions-landing-empty-card { padding: 20px; border-radius: 12px; border: 1px dashed var(--border); background: var(--surface-muted); color: var(--muted); font-size: 13px; }
+.admissions-landing-empty-card strong { display: block; color: var(--ink); margin-bottom: 4px; }
 .applicant-account-auth-card { padding: 32px; }
 .applicant-account-auth-card .login-card-heading { align-items: flex-start; margin-bottom: 18px; text-align: left; }
 .applicant-account-auth-card .login-card-heading h2 { font-size: 21px; line-height: 1.35; }

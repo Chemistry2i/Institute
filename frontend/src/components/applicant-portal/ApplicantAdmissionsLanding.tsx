@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   BadgeCheck,
   CheckCircle2,
@@ -14,114 +14,34 @@ import {
   Upload,
   UserPlus,
 } from 'lucide-react'
+import { admissionsApi, type ApiIntake, type ApiProgramme } from '../../admissions-api'
+import heroBgImg from '../../assets/admissions-hero-bg.jpg'
+import heroStudentImg from '../../assets/admissions-hero-student.jpg'
 import { Button } from '../ui'
 
-type IntakeCategory = 'all' | 'undergrad' | 'poly' | 'postgrad'
-
-type IntakeCard = {
-  id: string
-  category: Exclude<IntakeCategory, 'all'>
-  badge: string
-  badgeTone: 'primary' | 'warning'
-  closes: string
-  title: string
-  subtitle: string
-  leftLabel: string
-  leftValue: string
-  rightLabel: string
-  rightValue: string
-  ctaLabel: string
-}
-
-const INTAKE_CARDS: IntakeCard[] = [
-  {
-    id: 'utme',
-    category: 'undergrad',
-    badge: 'Open · Full-Time',
-    badgeTone: 'primary',
-    closes: 'Closes 31 Aug',
-    title: 'UTME Undergraduate (100L)',
-    subtitle: '48 Degree Programmes across 7 Faculties',
-    leftLabel: 'Min. UTME Score',
-    leftValue: '180+',
-    rightLabel: 'Screening Fee',
-    rightValue: 'UGX 50,000',
-    ctaLabel: 'Apply for 100L Intake',
-  },
-  {
-    id: 'direct-entry',
-    category: 'undergrad',
-    badge: 'Open · Direct Entry',
-    badgeTone: 'primary',
-    closes: 'Closes 15 Sep',
-    title: 'Direct Entry (200L)',
-    subtitle: "For Diploma, NCE, IJMB & A'Level Holders",
-    leftLabel: 'Min. Grade',
-    leftValue: 'Upper Credit',
-    rightLabel: 'Screening Fee',
-    rightValue: 'UGX 50,000',
-    ctaLabel: 'Apply for Direct Entry',
-  },
-  {
-    id: 'nd-hnd',
-    category: 'poly',
-    badge: 'Closing Soon',
-    badgeTone: 'warning',
-    closes: 'Closes 20 Aug',
-    title: 'Diploma & Certificate',
-    subtitle: 'Full-Time & Part-Time Technical Tracks',
-    leftLabel: 'Requirement',
-    leftValue: '5 Credits + IT',
-    rightLabel: 'Form Fee',
-    rightValue: 'UGX 35,000',
-    ctaLabel: 'Apply for Diploma',
-  },
-  {
-    id: 'postgrad',
-    category: 'postgrad',
-    badge: 'Open · Postgraduate',
-    badgeTone: 'primary',
-    closes: 'Closes 30 Sep',
-    title: 'PGD, M.Sc. & Ph.D. Intake',
-    subtitle: 'School of Postgraduate Studies',
-    leftLabel: 'Min. Degree',
-    leftValue: '2nd Class Lower',
-    rightLabel: 'Application Fee',
-    rightValue: 'UGX 80,000',
-    ctaLabel: 'Apply for Postgraduate',
-  },
-  {
-    id: 'foundation',
-    category: 'undergrad',
-    badge: 'Open · Foundation',
-    badgeTone: 'primary',
-    closes: 'Closes 10 Oct',
-    title: 'Higher Education & Pre-Degree',
-    subtitle: '1-Year Pathway into Degree Programmes',
-    leftLabel: 'Requirement',
-    leftValue: "5 O'Level Credits",
-    rightLabel: 'Form Fee',
-    rightValue: 'UGX 35,000',
-    ctaLabel: 'Apply for Foundation',
-  },
-  {
-    id: 'distance',
-    category: 'poly',
-    badge: 'Open · Flexible',
-    badgeTone: 'primary',
-    closes: 'Closes 30 Oct',
-    title: 'Distance Learning & Weekend',
-    subtitle: 'For Working Professionals',
-    leftLabel: 'Requirement',
-    leftValue: '5 Credits + CV',
-    rightLabel: 'Form Fee',
-    rightValue: 'UGX 50,000',
-    ctaLabel: 'Apply for Weekend',
-  },
-]
+type IntakeCategory = 'all' | 'undergrad' | 'diploma' | 'postgrad'
 
 const defaultInstitutionLogo = '/institution-logo.svg'
 const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInstitutionLogo
+
+function categorizeIntake(name: string): Exclude<IntakeCategory, 'all'> {
+  const lower = name.toLowerCase()
+  if (lower.includes('postgrad') || lower.includes('master') || lower.includes('phd') || lower.includes('pgd')) return 'postgrad'
+  if (lower.includes('diploma') || lower.includes('certificate') || lower.includes('weekend') || lower.includes('distance')) return 'diploma'
+  return 'undergrad'
+}
+
+function formatFee(amount: number) {
+  if (!Number.isFinite(amount) || amount <= 0) return 'No fee'
+  return `UGX ${amount.toLocaleString()}`
+}
+
+function formatShortDate(isoDate: string) {
+  if (!isoDate) return 'Open'
+  const parsed = new Date(`${isoDate}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return isoDate
+  return parsed.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
 
 export function ApplicantAdmissionsLanding({
   onLogin,
@@ -136,10 +56,50 @@ export function ApplicantAdmissionsLanding({
   const [heroMessage, setHeroMessage] = useState('')
   const [heroFeedback, setHeroFeedback] = useState('')
   const [selectedIntake, setSelectedIntake] = useState('')
+  const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
+  const [intakes, setIntakes] = useState<ApiIntake[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(true)
 
-  const visibleIntakes = category === 'all'
-    ? INTAKE_CARDS
-    : INTAKE_CARDS.filter((item) => item.category === category)
+  useEffect(() => {
+    let active = true
+    setCatalogLoading(true)
+    void admissionsApi.catalog()
+      .then((result) => {
+        if (!active) return
+        setProgrammes(result.programmes ?? [])
+        setIntakes((result.intakes ?? []).filter((item) => item.active))
+      })
+      .catch(() => {
+        if (!active) return
+        setProgrammes([])
+        setIntakes([])
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  const visibleIntakes = useMemo(() => {
+    if (category === 'all') return intakes
+    return intakes.filter((item) => categorizeIntake(item.name) === category)
+  }, [category, intakes])
+
+  const facultyGroups = useMemo(() => {
+    const grouped = new Map<string, ApiProgramme[]>()
+    for (const p of programmes) {
+      const key = p.faculty?.trim() || 'General Studies'
+      const list = grouped.get(key) ?? []
+      list.push(p)
+      grouped.set(key, list)
+    }
+    return Array.from(grouped.entries()).slice(0, 6)
+  }, [programmes])
+
+  const nextClosingIntake = useMemo(() => {
+    if (!intakes.length) return null
+    return [...intakes].sort((a, b) => a.closesOn.localeCompare(b.closesOn))[0]
+  }, [intakes])
 
   const handleHeroMessage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -169,14 +129,14 @@ export function ApplicantAdmissionsLanding({
             />
             <div>
               <strong>TIMS Admissions</strong>
-              <small>2026/2027 Student Portal</small>
+              <small>Tertiary Institution Management System</small>
             </div>
           </a>
 
           <nav aria-label="Application navigation" className="admissions-landing-nav">
             <a href="#intakes">Open Intakes</a>
             <a href="#guidelines">Guidelines</a>
-            <a href="#requirements">Requirements</a>
+            <a href="#requirements">Programmes</a>
             <a href="#support">Message Staff</a>
           </nav>
 
@@ -195,101 +155,107 @@ export function ApplicantAdmissionsLanding({
       </header>
 
       <main className="admissions-landing-main">
-        <section className="admissions-landing-container admissions-landing-hero">
-          <div className="admissions-landing-hero-copy">
-            <span className="admissions-landing-status-pill" role="status">
-              <span className="admissions-landing-status-dot" aria-hidden="true" />
-              2026/2027 Admissions Now Open
-            </span>
+        <section
+          className="admissions-landing-hero-band"
+          style={{ backgroundImage: `url(${heroBgImg})` }}
+        >
+          <div className="admissions-landing-hero-scrim" aria-hidden="true" />
+          <div className="admissions-landing-container admissions-landing-hero">
+            <div className="admissions-landing-hero-copy">
+              <span className="admissions-landing-status-pill" role="status">
+                <span className="admissions-landing-status-dot" aria-hidden="true" />
+                {intakes.length > 0 ? `${intakes.length} Active Intake${intakes.length === 1 ? '' : 's'} Open` : 'Admissions Portal Open'}
+              </span>
 
-            <h1>Apply for admission in minutes, right from your phone.</h1>
+              <h1>Apply for admission in minutes, right from your phone.</h1>
 
-            <p className="admissions-landing-lead">
-              Review open academic intakes, read the step-by-step application guidelines, upload your academic credentials,
-              and message admissions staff directly whenever you need help.
-            </p>
+              <p className="admissions-landing-lead">
+                Review open academic intakes, read the step-by-step application guidelines, upload your academic credentials,
+                and message admissions staff directly whenever you need help.
+              </p>
 
-            <div className="admissions-landing-hero-ctas">
-              <Button type="button" onClick={onRegister}>
-                <UserPlus size={15} /> Register &amp; Start Application
-              </Button>
-              <Button type="button" variant="outline" onClick={onLogin}>
-                <LogIn size={15} /> Applicant Login
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => scrollToSection('guidelines')}>
-                Read Guidelines
-              </Button>
+              <div className="admissions-landing-hero-ctas">
+                <Button type="button" onClick={onRegister}>
+                  <UserPlus size={15} /> Register &amp; Start Application
+                </Button>
+                <Button type="button" variant="outline" className="admissions-landing-hero-login-btn" onClick={onLogin}>
+                  <LogIn size={15} /> Applicant Login
+                </Button>
+                <Button type="button" variant="ghost" className="admissions-landing-hero-ghost-btn" onClick={() => scrollToSection('guidelines')}>
+                  Read Guidelines
+                </Button>
+              </div>
+
+              <div className="admissions-landing-facts">
+                <div>
+                  <strong>{nextClosingIntake ? formatShortDate(nextClosingIntake.closesOn) : 'Rolling'}</strong>
+                  <span>Next intake deadline</span>
+                </div>
+                <div>
+                  <strong>{intakes.length}</strong>
+                  <span>Open admission intakes</span>
+                </div>
+                <div>
+                  <strong>{programmes.length}</strong>
+                  <span>Accredited programmes</span>
+                </div>
+              </div>
             </div>
 
-            <div className="admissions-landing-facts">
-              <div>
-                <strong>31 Aug</strong>
-                <span>Undergraduate deadline</span>
-              </div>
-              <div>
-                <strong>4 Steps</strong>
-                <span>100% online submission</span>
-              </div>
-              <div>
-                <strong>~18 min</strong>
-                <span>Staff reply turnaround</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="admissions-landing-hero-visual">
-            <div className="admissions-landing-photo-frame">
-              <img
-                src="https://lh3.googleusercontent.com/aida/ALJJyrDbxaRl3U36PZTp2qIOtyQSEEr8zTnFU63ElqpExiNSxFXAnwQ_dicdm7OFu3u_0JBJVj53Go5p9Tl7vQ1f_YkgWpxJhPym4_X2C-ufQnDenFCiufpoJfvdCkg6Py1oLywyLpHoUT95cfol4tPmgYeEtu0-mEOtxHj0yGrtkldhjiVaxHdq0sf5MTvj8N7mgcnHsp5K8OD1E119GEl95igILHCninFHMe9C1x2nmrwMfHlhpt6h5WI9G_tdGII"
-                alt="Smiling student holding her smartphone while completing her online admission application"
-              />
-            </div>
-
-            <div className="admissions-landing-phone-card">
-              <div className="admissions-landing-phone-bar">
-                <span><Smartphone size={15} /> <strong>My Application</strong></span>
-                <span className="admissions-landing-live-tag">
-                  <span className="admissions-landing-status-dot" aria-hidden="true" />
-                  Staff Live
-                </span>
-              </div>
-
-              <div className="admissions-landing-progress-box">
-                <div className="admissions-landing-progress-head">
-                  <strong>B.Sc. Computer Science</strong>
-                  <span>75%</span>
-                </div>
-                <div className="admissions-landing-progress-track">
-                  <div className="admissions-landing-progress-fill" style={{ width: '75%' }} />
-                </div>
-                <small>Step 3: Academic Records Verified</small>
-              </div>
-
-              <div className="admissions-landing-chat">
-                <small className="admissions-landing-chat-label">Message Admissions Staff</small>
-                <div className="admissions-landing-chat-bubble outgoing">
-                  Hi! I just uploaded my academic transcript and ID. What is next?
-                </div>
-                <div className="admissions-landing-chat-bubble incoming">
-                  <strong>Admissions Office</strong>
-                  <span>Both verified! Complete your application fee payment to proceed to review.</span>
-                </div>
-              </div>
-
-              <form onSubmit={handleHeroMessage} className="admissions-landing-chat-form">
-                <label htmlFor="hero-staff-msg" className="visually-hidden">Message admissions staff</label>
-                <input
-                  id="hero-staff-msg"
-                  type="text"
-                  value={heroMessage}
-                  onChange={(event) => setHeroMessage(event.target.value)}
-                  placeholder="Ask staff a question…"
+            <div className="admissions-landing-hero-visual">
+              <div className="admissions-landing-photo-frame">
+                <img
+                  src={heroStudentImg}
+                  alt="Smiling student holding her smartphone while completing her online admission application"
                 />
-                <button type="submit" aria-label="Send message to admissions staff">
-                  <Send size={14} />
-                </button>
-              </form>
-              {heroFeedback && <small className="admissions-landing-chat-feedback">{heroFeedback}</small>}
+              </div>
+
+              <div className="admissions-landing-phone-card">
+                <div className="admissions-landing-phone-bar">
+                  <span><Smartphone size={15} /> <strong>My Application</strong></span>
+                  <span className="admissions-landing-live-tag">
+                    <span className="admissions-landing-status-dot" aria-hidden="true" />
+                    Staff Live
+                  </span>
+                </div>
+
+                <div className="admissions-landing-progress-box">
+                  <div className="admissions-landing-progress-head">
+                    <strong>{programmes[0]?.name ?? 'Online Application'}</strong>
+                    <span>75%</span>
+                  </div>
+                  <div className="admissions-landing-progress-track">
+                    <div className="admissions-landing-progress-fill" style={{ width: '75%' }} />
+                  </div>
+                  <small>Step 3: Academic Records Verified</small>
+                </div>
+
+                <div className="admissions-landing-chat">
+                  <small className="admissions-landing-chat-label">Message Admissions Staff</small>
+                  <div className="admissions-landing-chat-bubble outgoing">
+                    Hi! I just uploaded my academic transcript and ID. What is next?
+                  </div>
+                  <div className="admissions-landing-chat-bubble incoming">
+                    <strong>Admissions Office</strong>
+                    <span>Both verified! Complete your application fee payment to proceed to review.</span>
+                  </div>
+                </div>
+
+                <form onSubmit={handleHeroMessage} className="admissions-landing-chat-form">
+                  <label htmlFor="hero-staff-msg" className="visually-hidden">Message admissions staff</label>
+                  <input
+                    id="hero-staff-msg"
+                    type="text"
+                    value={heroMessage}
+                    onChange={(event) => setHeroMessage(event.target.value)}
+                    placeholder="Ask staff a question…"
+                  />
+                  <button type="submit" aria-label="Send message to admissions staff">
+                    <Send size={14} />
+                  </button>
+                </form>
+                {heroFeedback && <small className="admissions-landing-chat-feedback">{heroFeedback}</small>}
+              </div>
             </div>
           </div>
         </section>
@@ -298,16 +264,16 @@ export function ApplicantAdmissionsLanding({
           <div className="admissions-landing-container">
             <div className="admissions-landing-section-head">
               <div>
-                <span className="admissions-landing-eyebrow">Current Admission Windows</span>
-                <h2>Open intakes for 2026/2027.</h2>
-                <p>Select your programme category below to check deadlines, screening fees, and start your application.</p>
+                <span className="admissions-landing-eyebrow">Live Admission Windows</span>
+                <h2>Open intakes &amp; application fees.</h2>
+                <p>Live intake windows, closing dates, and official application fees configured by the institution.</p>
               </div>
 
               <div className="admissions-landing-tabs" role="tablist" aria-label="Filter open intakes">
                 {([
                   ['all', 'All Intakes'],
                   ['undergrad', 'Undergraduate'],
-                  ['poly', 'Diploma / Flexible'],
+                  ['diploma', 'Diploma / Flexible'],
                   ['postgrad', 'Postgraduate'],
                 ] as const).map(([key, label]) => (
                   <button
@@ -324,39 +290,52 @@ export function ApplicantAdmissionsLanding({
               </div>
             </div>
 
-            <div className="admissions-landing-intake-grid">
-              {visibleIntakes.map((intake) => (
-                <article key={intake.id} className="admissions-landing-intake-card">
-                  <div className="admissions-landing-intake-top">
-                    <span className={`admissions-landing-pill ${intake.badgeTone}`}>{intake.badge}</span>
-                    <small>{intake.closes}</small>
-                  </div>
-                  <div>
-                    <h3>{intake.title}</h3>
-                    <p>{intake.subtitle}</p>
-                  </div>
-                  <div className="admissions-landing-intake-meta">
-                    <div>
-                      <small>{intake.leftLabel}</small>
-                      <strong>{intake.leftValue}</strong>
-                    </div>
-                    <div>
-                      <small>{intake.rightLabel}</small>
-                      <strong>{intake.rightValue}</strong>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setSelectedIntake(intake.title)
-                      onRegister()
-                    }}
-                  >
-                    {intake.ctaLabel}
-                  </Button>
-                </article>
-              ))}
-            </div>
+            {catalogLoading ? (
+              <p className="admissions-landing-empty">Loading open intakes from the admissions catalog…</p>
+            ) : visibleIntakes.length === 0 ? (
+              <div className="admissions-landing-empty-card">
+                <strong>No active intakes match this filter right now.</strong>
+                <p>Register or sign in to view upcoming schedules or track an existing application.</p>
+              </div>
+            ) : (
+              <div className="admissions-landing-intake-grid">
+                {visibleIntakes.map((intake) => {
+                  const totalSeats = intake.programmeCapacities.reduce((sum, c) => sum + (c.seatCapacity || 0), 0)
+                  const progCount = intake.programmeCapacities.length || programmes.length
+                  return (
+                    <article key={intake.id} className="admissions-landing-intake-card">
+                      <div className="admissions-landing-intake-top">
+                        <span className="admissions-landing-pill primary">Open · {formatShortDate(intake.opensOn)}</span>
+                        <small>Closes {formatShortDate(intake.closesOn)}</small>
+                      </div>
+                      <div>
+                        <h3>{intake.name}</h3>
+                        <p>{progCount} programme{progCount === 1 ? '' : 's'} available{totalSeats > 0 ? ` · ${totalSeats.toLocaleString()} seats` : ''}</p>
+                      </div>
+                      <div className="admissions-landing-intake-meta">
+                        <div>
+                          <small>Application window</small>
+                          <strong>{formatShortDate(intake.opensOn)} – {formatShortDate(intake.closesOn)}</strong>
+                        </div>
+                        <div>
+                          <small>Application Fee</small>
+                          <strong>{formatFee(intake.applicationFeeAmount)}</strong>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          setSelectedIntake(intake.name)
+                          onRegister()
+                        }}
+                      >
+                        Apply for {intake.name}
+                      </Button>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </section>
 
@@ -433,33 +412,26 @@ export function ApplicantAdmissionsLanding({
         <section id="requirements" className="admissions-landing-band admissions-landing-band-muted">
           <div className="admissions-landing-container">
             <div className="admissions-landing-section-copy">
-              <span className="admissions-landing-eyebrow">Eligibility Guide</span>
-              <h2>Entry requirements by faculty.</h2>
-              <p>Confirm your academic subject combinations before submitting your form.</p>
+              <span className="admissions-landing-eyebrow">Available Programmes</span>
+              <h2>Faculties &amp; study programmes.</h2>
+              <p>Live faculties and accredited programmes available for application in this institution.</p>
             </div>
 
-            <div className="admissions-landing-requirements-grid">
-              <article className="admissions-landing-req-card">
-                <div><h3>Computing &amp; Sciences</h3><span>2+ Principal Passes</span></div>
-                <p><strong>Core Subjects:</strong> Mathematics, Physics, and Chemistry or Computer Studies.</p>
-                <p><strong>O&apos;Level:</strong> At least 5 passes including English Language and Mathematics.</p>
-              </article>
-              <article className="admissions-landing-req-card">
-                <div><h3>Engineering &amp; Built Environment</h3><span>2+ Principal Passes</span></div>
-                <p><strong>Core Subjects:</strong> Mathematics and Physics (plus Chemistry where applicable).</p>
-                <p><strong>O&apos;Level:</strong> At least 5 passes including English, Mathematics, and Physics.</p>
-              </article>
-              <article className="admissions-landing-req-card">
-                <div><h3>Health &amp; Nursing Sciences</h3><span>2+ Principal Passes</span></div>
-                <p><strong>Core Subjects:</strong> Biology and Chemistry (plus Physics or Agriculture).</p>
-                <p><strong>O&apos;Level:</strong> At least 5 credits in English, Mathematics, Biology, Chemistry, and Physics.</p>
-              </article>
-              <article className="admissions-landing-req-card">
-                <div><h3>Management &amp; Social Sciences</h3><span>2+ Principal Passes</span></div>
-                <p><strong>Core Subjects:</strong> Economics, Entrepreneurship, History, or Literature.</p>
-                <p><strong>O&apos;Level:</strong> At least 5 passes including English Language and Mathematics.</p>
-              </article>
-            </div>
+            {facultyGroups.length > 0 ? (
+              <div className="admissions-landing-requirements-grid">
+                {facultyGroups.map(([faculty, list]) => (
+                  <article key={faculty} className="admissions-landing-req-card">
+                    <div><h3>{faculty}</h3><span>{list.length} programme{list.length === 1 ? '' : 's'}</span></div>
+                    <p>{list.slice(0, 4).map((p) => `${p.code} · ${p.name}`).join(' • ')}{list.length > 4 ? ` (+${list.length - 4} more)` : ''}</p>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="admissions-landing-empty-card">
+                <strong>Programmes are loaded directly from the institution catalog.</strong>
+                <p>Click Register or Login to view available programmes during your application.</p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -488,7 +460,7 @@ export function ApplicantAdmissionsLanding({
 
         <section id="apply-cta" className="admissions-landing-cta-band">
           <div className="admissions-landing-container admissions-landing-cta-inner">
-            <h2>Ready to submit your 2026/2027 application?</h2>
+            <h2>Ready to submit your application?</h2>
             <p>Have your National ID, academic results, and passport photograph ready. You can save your progress and return at any time.</p>
             <div className="admissions-landing-cta-buttons">
               <Button type="button" className="admissions-landing-cta-primary" onClick={onRegister}>
@@ -513,24 +485,21 @@ export function ApplicantAdmissionsLanding({
               <GraduationCap size={18} />
               <strong>TIMS Admissions</strong>
             </div>
-            <p>Official Student Application &amp; Screening Portal for the 2026/2027 Academic Session.</p>
+            <p>Official Student Application &amp; Screening Portal.</p>
           </div>
           <div>
             <strong>Intakes</strong>
-            <a href="#intakes">Undergraduate Programmes</a>
-            <a href="#intakes">Direct Entry</a>
-            <a href="#intakes">Postgraduate &amp; Diploma</a>
+            <a href="#intakes">Open Intakes</a>
+            <a href="#requirements">Faculties &amp; Programmes</a>
           </div>
           <div>
             <strong>Applicant Guide</strong>
             <a href="#guidelines">Step-by-Step Guidelines</a>
             <a href="#guidelines">Document Checklist</a>
-            <a href="#requirements">Faculty Entry Requirements</a>
           </div>
           <div>
-            <strong>Helpdesk</strong>
-            <span>Mon–Fri, 8:00 AM – 5:00 PM</span>
-            <button type="button" onClick={onLogin}>Applicant Sign In</button>
+            <strong>Portal Access</strong>
+            <button type="button" onClick={onLogin}>Applicant Login</button>
             <button type="button" onClick={onRegister}>Create Applicant Account</button>
           </div>
         </div>
