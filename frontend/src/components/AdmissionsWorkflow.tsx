@@ -1902,7 +1902,12 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
     documents: [...requiredDocuments.map((name) => ({ name, status: 'Missing' as const, fileName: '', required: true })), { name: 'Passport photo', status: 'Missing', fileName: '', required: false }],
   })
   useEffect(() => {
-    if (!draft.intake && intakes.length > 0) update('intake', intakes[0].name)
+    if (!draft.intake && intakes.length > 0) {
+      const preferred = sessionStorage.getItem('tims-selected-intake-name') || ''
+      const matched = intakes.find((i) => i.name === preferred)
+      update('intake', matched ? matched.name : intakes[0].name)
+      if (matched) sessionStorage.removeItem('tims-selected-intake-name')
+    }
   }, [draft.intake, intakes])
   const update = <K extends keyof ApplicationDraft>(key: K, value: ApplicationDraft[K]) => setDraft((current) => ({ ...current, [key]: value }))
   const updateNextOfKin = <K extends keyof ApplicationDraft['nextOfKin']>(key: K, value: ApplicationDraft['nextOfKin'][K]) => setDraft((current) => ({ ...current, nextOfKin: { ...current.nextOfKin, [key]: value } }))

@@ -51,6 +51,11 @@ public class AdmissionsController {
         return admissionsService.publicIntakes();
     }
 
+    @GetMapping("/catalog/institution")
+    public AdmissionsDtos.PublicInstitutionProfile publicInstitutionProfile() {
+        return admissionsService.publicInstitutionProfile();
+    }
+
     @GetMapping("/portal/letter-verification/{verificationCode}")
     public ResponseEntity<AdmissionsDtos.AdmissionLetterVerificationResponse> verifyAdmissionLetter(
         @PathVariable String verificationCode) {

@@ -92,6 +92,12 @@ public final class AdmissionsDtos {
     public record ApplicationCreatedResponse(String reference, String applicantAccessToken) {}
     public record ApplicantCentralRegistrationStatusResponse(String status, String followUpReason) {}
     public record ProgrammeOption(UUID id, String code, String name, String faculty, int durationYears) {}
+    public record PublicCampusOption(UUID id, String code, String name, String location) {}
+    public record PublicInstitutionProfile(
+        String name, String shortName, String code, String email, String phone,
+        String address, String location, String currency, String logoDataUrl,
+        List<PublicCampusOption> campuses
+    ) {}
     public record IntakeOption(UUID id, String name, LocalDate opensOn, LocalDate closesOn) {}
     public record ProgrammeChoiceResponse(UUID id, UUID programmeId, String code, String name, String faculty,
                                           int durationYears, int priority) {}

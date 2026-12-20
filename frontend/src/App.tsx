@@ -68,6 +68,7 @@ import { Sidebar } from './components/Sidebar'
 import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
 import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
 import { GuardianPortalPage } from './components/GuardianPortalPage'
+import { LegalPageView } from './components/LegalPages'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { ApplicantAccountPortal } from './components/ApplicantAccountPortal'
@@ -165,6 +166,7 @@ function AppRouteTransitions() {
         <Route path="/staff-offer" element={<StaffOfferAcceptancePage />} />
         <Route path="/careers" element={<StaffCareersPage />} />
         <Route path="/verify/:type/:code" element={<PublicDocumentVerification />} />
+        <Route path="/legal/:slug" element={<LegalPageView />} />
         <Route path="/*" element={<Shell />} />
       </Routes>
     </motion.div>

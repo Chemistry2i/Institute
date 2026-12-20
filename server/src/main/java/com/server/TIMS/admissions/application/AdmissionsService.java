@@ -29,7 +29,9 @@ import com.server.TIMS.documents.application.QrCodeRenderingService;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.institution.domain.Campus;
 import com.server.TIMS.institution.domain.Institution;
+import com.server.TIMS.institution.repository.CampusRepository;
 import com.server.TIMS.institution.repository.InstitutionRepository;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.PersonIdentity;
@@ -109,6 +111,7 @@ public class AdmissionsService {
     private final NotificationService notifications;
     private final DocumentTemplateRepository documentTemplates;
     private InstitutionRepository institutions;
+    private CampusRepository campuses;
     private PersonIdentityLinkService personIdentityLinks;
     private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
     private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
@@ -171,6 +174,11 @@ public class AdmissionsService {
         this.institutions = institutions;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCampusRepository(CampusRepository campuses) {
+        this.campuses = campuses;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void setApplicantAccountService(ApplicantAccountService applicantAccountService) {
         this.applicantAccountService = applicantAccountService;
@@ -182,6 +190,29 @@ public class AdmissionsService {
             .map(programme -> new AdmissionsDtos.ProgrammeOption(programme.getId(), programme.getCode(),
                 programme.getName(), programme.getFaculty(), programme.getDurationYears()))
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AdmissionsDtos.PublicInstitutionProfile publicInstitutionProfile() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Institution inst = institutions == null ? null : institutions.findById(institutionId).orElse(null);
+        List<AdmissionsDtos.PublicCampusOption> campusList = campuses == null ? List.of()
+            : campuses.findAllByInstitutionId(institutionId).stream()
+                .filter(Campus::isActive)
+                .map(c -> new AdmissionsDtos.PublicCampusOption(c.getId(), c.getCode(), c.getName(), c.getLocation()))
+                .toList();
+        return new AdmissionsDtos.PublicInstitutionProfile(
+            inst != null ? inst.getName() : "TIMS Institution",
+            inst != null ? inst.getShortName() : null,
+            inst != null ? inst.getCode() : "TIMS",
+            inst != null ? inst.getEmail() : null,
+            inst != null ? inst.getPhone() : null,
+            inst != null ? inst.getAddress() : null,
+            inst != null ? inst.getLocation() : null,
+            inst != null ? inst.getCurrency() : "UGX",
+            inst != null ? inst.getLogoDataUrl() : null,
+            campusList
+        );
     }
 
     @Transactional(readOnly = true)

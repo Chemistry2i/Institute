@@ -33,6 +33,11 @@ export type ApiCheck5Page = {
 }
 
 export type ApiProgramme = { id: string; code: string; name: string; faculty: string; durationYears?: number }
+export type ApiPublicInstitutionProfile = {
+  name: string; shortName: string | null; code: string; email: string | null; phone: string | null
+  address: string | null; location: string | null; currency: string; logoDataUrl: string | null
+  campuses: Array<{ id: string; code: string; name: string; location: string | null }>
+}
 export type ApiAcademicUnitType = 'FACULTY' | 'SCHOOL' | 'DEPARTMENT'
 export type ApiAcademicUnit = {
   id: string
@@ -2740,7 +2745,8 @@ export const admissionsApi = {
     return Promise.all([
       request<ApiProgramme[]>('/admissions/catalog/programmes', {}, { omitStaffToken: true }),
       request<ApiIntake[]>('/admissions/catalog/intakes', {}, { omitStaffToken: true }),
-    ]).then(([programmes, intakes]) => ({ programmes, intakes }))
+      request<ApiPublicInstitutionProfile>('/admissions/catalog/institution', {}, { omitStaffToken: true }).catch(() => null),
+    ]).then(([programmes, intakes, institution]) => ({ programmes, intakes, institution }))
   },
   submitApplication(payload: Record<string, unknown>) {
     return request<{ reference: string; applicantAccessToken: string }>('/admissions/applications', {
