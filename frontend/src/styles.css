@@ -1019,14 +1019,14 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-verification-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .applicant-account-verification-actions .ui-button { width: 100%; min-width: 0; justify-content: center; }
 .applicant-account-verification-actions .applicant-account-link { grid-column: 1 / -1; justify-self: center; }
-.applicant-account-auth { width: 100%; min-width: 0; }
+.applicant-account-auth { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: calc(100vh - 110px); padding: 24px 16px; }
 .applicant-account-auth-layout { width: min(100%, 960px); margin: 0 auto; }
 .applicant-account-form.applicant-account-registration-form { grid-template-columns: minmax(0, 1fr); }
 .applicant-account-form.applicant-account-registration-form > label { grid-column: 1 / -1; }
 .shell-applicant-portal:has(.admissions-landing) .topbar { display: none; }
 .shell-applicant-portal:has(.admissions-landing) .content-wrap { padding: 0; }
 .admissions-landing-hero-band { position: relative; background-size: cover; background-position: center; color: #fff; overflow: hidden; }
-.admissions-landing-hero-scrim { position: absolute; inset: 0; background: linear-gradient(105deg, color-mix(in srgb, var(--primary) 88%, #071324) 0%, color-mix(in srgb, var(--primary) 72%, #071324) 55%, rgba(7, 19, 36, .62) 100%); }
+.admissions-landing-hero-scrim { position: absolute; inset: 0; background: linear-gradient(105deg, rgba(15, 23, 42, .58) 0%, rgba(15, 23, 42, .36) 55%, rgba(15, 23, 42, .18) 100%); }
 .admissions-landing-hero { position: relative; z-index: 1; }
 .admissions-landing-hero-band h1 { color: #fff; }
 .admissions-landing-hero-band .admissions-landing-lead { color: rgba(255, 255, 255, .88); }
