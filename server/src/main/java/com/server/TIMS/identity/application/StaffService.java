@@ -132,8 +132,8 @@ public class StaffService {
     public List<StaffDtos.AccessRoleOption> availableRoles() {
         UUID institutionId = TenantContext.requireInstitutionId();
         return roles.findAllByInstitutionIdIsNullOrInstitutionId(institutionId).stream()
-            .filter(this::isAssignableToStaff)
-            .map(role -> new StaffDtos.AccessRoleOption(role.getName(), role.getDisplayName()))
+            .filter(role -> !NON_STAFF_ROLES.contains(role.getName()))
+            .map(role -> new StaffDtos.AccessRoleOption(role.getName(), role.getDisplayName(), isPrivileged(role)))
             .sorted(Comparator.comparing(StaffDtos.AccessRoleOption::displayName,
                 String.CASE_INSENSITIVE_ORDER))
             .toList();
@@ -142,8 +142,11 @@ public class StaffService {
     public List<String> validateHiringRoles(List<String> roleNames, UUID institutionId) {
         Set<String> normalizedNames = normalizeRoleNames(roleNames);
         Set<Role> selectedRoles = resolveRoles(normalizedNames, institutionId);
-        if (selectedRoles.stream().anyMatch(role -> !isAssignableToStaff(role))) {
+        if (selectedRoles.stream().anyMatch(role -> NON_STAFF_ROLES.contains(role.getName()))) {
             throw new IllegalArgumentException("The selected role is not assignable to staff through hiring");
+        }
+        if (!currentActorCanAssignPrivilegedRoles() && selectedRoles.stream().anyMatch(this::isPrivileged)) {
+            throw new IllegalArgumentException("Privileged roles can only be assigned by a Super Administrator or through Users & roles");
         }
         validateRoleSeparationOfDuties(selectedRoles);
         return normalizedNames.stream().sorted().toList();
@@ -356,7 +359,8 @@ public class StaffService {
             throw new IllegalArgumentException(
                 "This account has a pending privileged role request; resolve it before changing roles");
         }
-        if (existingRoles.stream().anyMatch(role -> isPrivileged(role) && !selected.contains(role.getName()))) {
+        boolean canManagePrivileged = currentActorCanAssignPrivilegedRoles();
+        if (!canManagePrivileged && existingRoles.stream().anyMatch(role -> isPrivileged(role) && !selected.contains(role.getName()))) {
             throw new IllegalArgumentException(
                 "Privileged role revocations must be reviewed through Users & roles");
         }
@@ -365,7 +369,7 @@ public class StaffService {
             if (NON_STAFF_ROLES.contains(role.getName()) && !existingRoles.contains(role)) {
                 throw new IllegalArgumentException("Role is not assignable to a staff account: " + role.getName());
             }
-            if (isPrivileged(role) && !existingRoles.contains(role)) {
+            if (!canManagePrivileged && isPrivileged(role) && !existingRoles.contains(role)) {
                 throw new IllegalArgumentException(
                     "Request privileged role assignments through Users & roles for independent approval");
             }
@@ -400,6 +404,16 @@ public class StaffService {
             resolved.add(role);
         }
         return resolved;
+    }
+
+    private boolean currentActorCanAssignPrivilegedRoles() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        var authorities = auth.getAuthorities().stream()
+            .map(a -> a.getAuthority())
+            .collect(java.util.stream.Collectors.toSet());
+        return authorities.contains("ROLE_SUPER_ADMINISTRATOR")
+            || (authorities.contains("user:write") && authorities.contains("administration:manage"));
     }
 
     private boolean isPrivileged(Role role) {

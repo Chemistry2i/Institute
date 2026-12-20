@@ -308,7 +308,7 @@ export type ApiStaffCourseAssignment = {
 export type ApiStaffRoleHistory = {
   id:string; previousRoles:string[]; newRoles:string[]; reason:string; actorUserId:string; changedAt:string
 }
-export type ApiStaffAccessRole = { name:string; displayName:string }
+export type ApiStaffAccessRole = { name:string; displayName:string; privileged?:boolean }
 export type ApiEnterpriseJobPosting = {
   id:string;code:string;title:string;department:string;employmentType:string
   closesOn:string;status:string;createdAt:string

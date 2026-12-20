@@ -568,7 +568,7 @@ function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentU
   const { can } = useAppContext()
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Loading profile…'
   const initials = currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'
-  const roleName = currentUser?.roles[0] ? displayRoleName(currentUser.roles[0]) : 'Staff account'
+  const roleName = currentUser?.roles.length ? currentUser.roles.map(displayRoleName).join(' · ') : 'Staff account'
 
   useEffect(() => {
     if (!open) return

@@ -102,7 +102,7 @@ public final class StaffDtos {
                                    LocalDate endsOn, boolean active, UUID assignedBy, Instant createdAt) {}
     public record RoleHistoryResponse(UUID id, List<String> previousRoles, List<String> newRoles,
                                       String reason, UUID actorUserId, Instant changedAt) {}
-    public record AccessRoleOption(String name, String displayName) {}
+    public record AccessRoleOption(String name, String displayName, boolean privileged) {}
     public record CourseAssignmentResponse(UUID offeringId, UUID courseUnitId, String courseCode,
                                            String courseTitle, UUID academicPeriodId,
                                            UUID programmeId, String cohort, boolean active) {}

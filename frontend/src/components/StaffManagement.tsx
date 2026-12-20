@@ -612,10 +612,10 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
       <label>Phone<input name="phone" maxLength={40} /></label>
       <fieldset className="staff-role-picker modal-form-wide" aria-required="true" aria-describedby="staff-role-help">
         <legend>System access roles</legend>
-        <p id="staff-role-help">Select one or more roles for this staff account. Privileged roles (e.g. Super Administrator, approvers) are assigned under Users &amp; roles after approval. Leadership appointments do not grant system access.</p>
+        <p id="staff-role-help">Select one or more roles for this staff account (e.g. Lecturer + Dean combines both sets of permissions). Privileged roles require Super Administrator access or approval under Users &amp; roles.</p>
         {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role) => <label className="staff-role-option" key={role.name}>
           <input type="checkbox" name="roleName" value={role.name} />
-          <span><strong>{role.displayName}</strong><small>{role.name}</small></span>
+          <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
         </label>)}</div> : <p className="staff-role-empty">No assignable roles are available. Configure roles before creating a staff account.</p>}
       </fieldset>
     </form>
@@ -798,7 +798,14 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
         <label>Academic unit<select name="primaryAcademicUnitId" defaultValue={staff.primaryAcademicUnitId??''} disabled={referencesLoading||!referencesReady}><option value="">Not assigned</option>{units.map((unit)=><option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
         <label>Employment type<select name="employmentType" defaultValue={staff.employmentType}>{!['FULL_TIME','PART_TIME','CONTRACT','TEMPORARY'].includes(staff.employmentType)&&<option value={staff.employmentType}>{staff.employmentType.replace(/_/g,' ')}</option>}<option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
         <label>Phone<input name="phone" defaultValue={staff.phone??''} maxLength={40}/></label>
-        <label className="modal-form-wide">System access roles<select name="roleName" multiple size={4} defaultValue={staff.roles} aria-label="Staff access roles">{accessRoles.map((role)=><option key={role.name} value={role.name}>{role.displayName}</option>)}</select></label>
+        <fieldset className="staff-role-picker modal-form-wide" aria-required="true">
+          <legend>System access roles</legend>
+          <p>Select one or more roles (permissions are combined across all selected roles). Changing roles requires a reason below.</p>
+          {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role)=><label className="staff-role-option" key={role.name}>
+            <input type="checkbox" name="roleName" value={role.name} defaultChecked={staff.roles.includes(role.name)} />
+            <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
+          </label>)}</div> : <p className="staff-role-empty">No roles loaded.</p>}
+        </fieldset>
         {staff.roles.filter((roleName)=>!accessRoles.some((role)=>role.name===roleName)).map((roleName)=>
           <input key={roleName} type="hidden" name="roleName" value={roleName}/>)}
         <label className="modal-form-wide">Role change reason<textarea value={roleReason} onChange={(event)=>setRoleReason(event.target.value)} maxLength={500} rows={2} placeholder="Required when changing assigned roles"/></label>

@@ -241,7 +241,7 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
           <p>Choose the roles that match the approved job duties. The candidate cannot choose their own permissions.</p>
           {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role)=><label className="staff-role-option" key={role.name}>
             <input type="checkbox" name="roleName" value={role.name} defaultChecked={offerFor.roleNames.includes(role.name)}/>
-            <span><strong>{role.displayName}</strong><small>{role.name}</small></span>
+            <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
           </label>)}</div> : <p className="staff-role-empty">No assignable roles are available. Configure roles before issuing an offer.</p>}
         </fieldset>
       </form>
@@ -253,7 +253,7 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
           <p>Choose the roles that match the staff member’s approved job duties.</p>
           {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role)=><label className="staff-role-option" key={role.name}>
             <input type="checkbox" name="roleName" value={role.name} defaultChecked={roleAssignmentFor.roleNames.includes(role.name)}/>
-            <span><strong>{role.displayName}</strong><small>{role.name}</small></span>
+            <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
           </label>)}</div> : <p className="staff-role-empty">No assignable roles are available.</p>}
         </fieldset>
       </form>
