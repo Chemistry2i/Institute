@@ -17,13 +17,22 @@ const authCopy: Record<AuthMode, { title: string; description: string }> = {
   reset: { title: 'Reset your password', description: 'We will send a one-time reset code to your registered email address.' },
 }
 
-export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking, sessionError = '', onClearSessionError }: {
+export function ApplicantAccountAuth({
+  onAuthenticated,
+  onLegacyTracking,
+  sessionError = '',
+  onClearSessionError,
+  initialMode = 'login',
+  onBackToLanding,
+}: {
   onAuthenticated: (session: ApplicantSession) => void
   onLegacyTracking: () => void
   sessionError?: string
   onClearSessionError: () => void
+  initialMode?: 'login' | 'register'
+  onBackToLanding?: () => void
 }) {
-  const [mode, setMode] = useState<AuthMode>('login')
+  const [mode, setMode] = useState<AuthMode>(initialMode)
   const [email, setEmail] = useState('')
   const [loginIdentifier, setLoginIdentifier] = useState('')
   const [working, setWorking] = useState(false)
@@ -115,6 +124,11 @@ export function ApplicantAccountAuth({ onAuthenticated, onLegacyTracking, sessio
         {(mode === 'login' || mode === 'register') && <p className="login-demo-note applicant-account-auth-note">
           <ShieldCheck size={15} /><span>Your applicant account is separate from staff sign-in. Verify either your email address or phone number before signing in.</span>
         </p>}
+        {onBackToLanding && (
+          <button type="button" className="login-link auth-back-link" onClick={onBackToLanding} disabled={working}>
+            Back to Admissions Home
+          </button>
+        )}
       </section>
     </div>
   </div>

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import Swal from 'sweetalert2'
 import { admissionsApi, applicantTokenKey, type ApiApplication } from '../admissions-api'
 import { ApplicantAccountAuth } from './applicant-portal/ApplicantAccountAuth'
+import { ApplicantAdmissionsLanding } from './applicant-portal/ApplicantAdmissionsLanding'
 import { ApplicantApplicationsDashboard } from './applicant-portal/ApplicantApplicationsDashboard'
 import { ApplicantPortalSidebar } from './applicant-portal/ApplicantPortalSidebar'
 import { OnlineApplicationPage } from './AdmissionsWorkflow'
@@ -24,6 +25,7 @@ export function ApplicantAccountPortal() {
   const [working, setWorking] = useState(false)
   const [workspace, setWorkspace] = useState<ApplicantWorkspace | null>(null)
   const [legacyTracking, setLegacyTracking] = useState(false)
+  const [authView, setAuthView] = useState<'landing' | 'login' | 'register'>('landing')
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const profileMenuRef = useRef<HTMLDivElement>(null)
@@ -210,9 +212,21 @@ export function ApplicantAccountPortal() {
             initialReference={workspace.kind === 'application' ? workspace.reference : undefined}
             onBack={returnToDashboard} />
           : !sessionToken
-            ? <ApplicantAccountAuth onAuthenticated={handleAuthenticated}
-              onLegacyTracking={() => setLegacyTracking(true)}
-              sessionError={accountError} onClearSessionError={() => setAccountError('')} />
+            ? authView === 'landing'
+              ? <ApplicantAdmissionsLanding
+                  onLogin={() => setAuthView('login')}
+                  onRegister={() => setAuthView('register')}
+                  onTrackApplication={() => setLegacyTracking(true)}
+                />
+              : <ApplicantAccountAuth
+                  key={authView}
+                  initialMode={authView}
+                  onBackToLanding={() => setAuthView('landing')}
+                  onAuthenticated={handleAuthenticated}
+                  onLegacyTracking={() => setLegacyTracking(true)}
+                  sessionError={accountError}
+                  onClearSessionError={() => setAccountError('')}
+                />
             : <ApplicantApplicationsDashboard account={account} applications={applications} loading={loading}
               working={working} error={accountError} stageLabels={{
                 PENDING_PAYMENT: 'Pending payment', SUBMITTED: 'Submitted', SCREENING: 'Screening',
