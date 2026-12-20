@@ -4837,6 +4837,30 @@ export const admissionsApi = {
       body: JSON.stringify(payload),
     })
   },
+  alumniMentorships() {
+    return request<Array<Record<string, unknown>>>('/graduation/alumni-operations/mentorships')
+  },
+  matchAlumniMentorship(id: string, payload: { alumniId?: string; status: string }) {
+    return request<Record<string, unknown>>(`/graduation/alumni-operations/mentorship/${encodeURIComponent(id)}/match`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  alumniOperationsMentors() {
+    return request<Array<Record<string, unknown>>>('/graduation/alumni-operations/mentors')
+  },
+  alumniOperationsDonations() {
+    return request<Array<Record<string, unknown>>>('/graduation/alumni-operations/donations')
+  },
+  alumniOperationsCareerOutcomes() {
+    return request<Array<Record<string, unknown>>>('/graduation/alumni-operations/career-outcomes')
+  },
+  recordStaffAlumniCareerOutcome(payload: { alumniId: string; employmentStatus: string; employerName?: string; jobTitle?: string; industry?: string; salaryBand?: string; furtherStudyInstitution?: string; notes?: string }) {
+    return request<Record<string, unknown>>('/graduation/alumni-operations/career-outcomes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
   grantELibraryAccess(payload: { personId: string; repositoryItemId?: string; grantType: string; expiresAt?: string }) {
     return request<Record<string, unknown>>('/library/repository/access/grants', {
       method: 'POST',
