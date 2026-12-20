@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
+  Ban,
   CheckCircle2,
   ClipboardCheck,
   CreditCard,
+  Download,
   Eye,
   FileCheck2,
   GraduationCap,
   Lock,
+  Power,
   RefreshCw,
   ShieldCheck,
   Unlock,
@@ -38,7 +41,7 @@ import { useAppContext } from '../app-context'
 import { StudentSearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
-import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
 
 type LifecycleTab = 'policies' | 'assessments' | 'enrolment' | 'registration' | 'permits'
 
@@ -478,10 +481,10 @@ export function LifecycleClearancePage() {
             <td><strong>{p.studentLabel}</strong></td><td>v{p.versionNumber}</td>
             <td><Badge tone={p.status === 'REVOKED' ? 'danger' : 'success'}>{p.status}</Badge></td>
             <td>{new Date(p.issuedAt).toLocaleString()}</td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Proof of Enrolment', subtitle: p.documentNumber, rows: [['Document #', p.documentNumber], ['Verification code', p.verificationCode], ['Student', p.studentLabel], ['Version', `v${p.versionNumber}`], ['Status', p.status], ['Issued at', new Date(p.issuedAt).toLocaleString()]] })}><Eye size={13} /> View</Button>
-              {p.status !== 'REVOKED' && <Button type="button" size="sm" variant="outline" onClick={() => { if (window.confirm(`Revoke Proof of Enrolment ${p.documentNumber}?`)) void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() }) }}>Revoke</Button>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View Proof of Enrolment', icon: Eye, onClick: () => setDetailRecord({ title: 'Proof of Enrolment', subtitle: p.documentNumber, rows: [['Document #', p.documentNumber], ['Verification code', p.verificationCode], ['Student', p.studentLabel], ['Version', `v${p.versionNumber}`], ['Status', p.status], ['Issued at', new Date(p.issuedAt).toLocaleString()]] }) },
+              ...(p.status !== 'REVOKED' ? [{ label: 'Revoke Proof of Enrolment', icon: Ban, tone: 'danger' as const, confirmMessage: `Revoke Proof of Enrolment ${p.documentNumber}?`, onClick: () => void admissionsApi.revokeProofOfEnrolment(p.id, 'Revoked by Registry').then(() => { toast.success('Proof of Enrolment revoked.'); refresh() }) }] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={7} message="No Proofs of Enrolment issued yet." />}</tbody>
         </table></div>
       </Card>
@@ -566,12 +569,12 @@ export function LifecycleClearancePage() {
               <td><strong>{rp.periodLabel}</strong></td>
               <td>{rp.opensOn} → {rp.closesOn}{rp.lateClosesOn ? ` (Late: ${rp.lateClosesOn})` : ''}</td>
               <td><Badge tone={rp.active ? 'success' : 'neutral'}>{rp.active ? 'ACTIVE' : 'CLOSED'}</Badge></td>
-              <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Registration period', subtitle: rp.periodLabel, rows: [['Period', rp.periodLabel], ['Opens on', rp.opensOn], ['Closes on', rp.closesOn], ['Late closes on', rp.lateClosesOn ?? '—'], ['Status', rp.active ? 'ACTIVE' : 'CLOSED']] })}><Eye size={13} /> View</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.toggleRegistrationPeriod(rp.id).then(() => { toast.success('Window toggled.'); refresh() })}>{rp.active ? 'Close' : 'Open'}</Button>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.bulkGenerateDocuments({ documentType: 'REGISTRATION_CONFIRMATION', academicPeriodId: rp.academicPeriodId }).then((r) => { toast.success(`Bulk registrations: ${r.generatedCount} confirmed, ${r.skippedCount} skipped.`); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Bulk registration failed.'))}>Bulk Confirm</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.downloadBulkDocumentsCsv({ documentType: 'REGISTRATION_CONFIRMATION', academicPeriodId: rp.academicPeriodId }).then((blob) => { const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `bulk-document-skips-${rp.academicPeriodId}.csv`; anchor.click(); URL.revokeObjectURL(url); toast.success('Skip report downloaded.') }).catch((err) => toast.error(err instanceof Error ? err.message : 'Skip report download failed.'))}>Skip report (CSV)</Button>
-              </div></td>
+              <td><TableRowActions actions={[
+                { label: 'View registration period', icon: Eye, onClick: () => setDetailRecord({ title: 'Registration period', subtitle: rp.periodLabel, rows: [['Period', rp.periodLabel], ['Opens on', rp.opensOn], ['Closes on', rp.closesOn], ['Late closes on', rp.lateClosesOn ?? '—'], ['Status', rp.active ? 'ACTIVE' : 'CLOSED']] }) },
+                { label: rp.active ? 'Close registration window' : 'Open registration window', icon: Power, tone: rp.active ? 'warning' : 'success', onClick: () => void admissionsApi.toggleRegistrationPeriod(rp.id).then(() => { toast.success('Window toggled.'); refresh() }) },
+                { label: 'Bulk confirm registrations', icon: CheckCircle2, tone: 'success', onClick: () => void admissionsApi.bulkGenerateDocuments({ documentType: 'REGISTRATION_CONFIRMATION', academicPeriodId: rp.academicPeriodId }).then((r) => { toast.success(`Bulk registrations: ${r.generatedCount} confirmed, ${r.skippedCount} skipped.`); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Bulk registration failed.')) },
+                { label: 'Download skip report (CSV)', icon: Download, tone: 'info', onClick: () => void admissionsApi.downloadBulkDocumentsCsv({ documentType: 'REGISTRATION_CONFIRMATION', academicPeriodId: rp.academicPeriodId }).then((blob) => { const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `bulk-document-skips-${rp.academicPeriodId}.csv`; anchor.click(); URL.revokeObjectURL(url); toast.success('Skip report downloaded.') }).catch((err) => toast.error(err instanceof Error ? err.message : 'Skip report download failed.')) },
+              ]} /></td>
             </tr>) : <TableEmptyRow colSpan={4} message="No registration windows configured yet." />}</tbody>
           </table></div>
         </Card>
@@ -678,10 +681,10 @@ export function LifecycleClearancePage() {
             <td><strong>{p.studentLabel}</strong></td><td>{p.sessionTitle}</td>
             <td>{p.academicStatus}</td><td>{p.financialStatus}</td>
             <td><Badge tone={p.eligibilityStatus === 'PERMIT_GENERATED' ? 'success' : p.eligibilityStatus === 'PERMIT_REVOKED' ? 'danger' : 'warning'}>{p.eligibilityStatus}</Badge>{p.reason && <small>{p.reason}</small>}</td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Examination permit', subtitle: p.permitNumber, rows: [['Permit #', p.permitNumber], ['Verification code', p.verificationCode], ['Student', p.studentLabel], ['Session', p.sessionTitle], ['Academic status', p.academicStatus], ['Financial status', p.financialStatus], ['Status', p.eligibilityStatus], ['Reason', p.reason ?? '—']] })}><Eye size={13} /> View</Button>
-              {p.eligibilityStatus === 'PERMIT_GENERATED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.revokeExamPermit(p.id, 'Revoked by Examination Office').then(() => { toast.success('Permit revoked.'); refresh() })}>Revoke</Button>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View examination permit', icon: Eye, onClick: () => setDetailRecord({ title: 'Examination permit', subtitle: p.permitNumber, rows: [['Permit #', p.permitNumber], ['Verification code', p.verificationCode], ['Student', p.studentLabel], ['Session', p.sessionTitle], ['Academic status', p.academicStatus], ['Financial status', p.financialStatus], ['Status', p.eligibilityStatus], ['Reason', p.reason ?? '—']] }) },
+              ...(p.eligibilityStatus === 'PERMIT_GENERATED' ? [{ label: 'Revoke examination permit', icon: Ban, tone: 'danger' as const, confirmMessage: `Revoke permit ${p.permitNumber}?`, onClick: () => void admissionsApi.revokeExamPermit(p.id, 'Revoked by Examination Office').then(() => { toast.success('Permit revoked.'); refresh() }) }] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={8} message="No examination permits generated yet." />}</tbody>
         </table></div>
       </Card>

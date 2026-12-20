@@ -203,6 +203,7 @@ export function TableRowActions({ actions, className }: { actions: TableRowActio
       size="sm"
       className={cn('table-row-icon-action', tone && `table-row-icon-action-${tone}`)}
       title={title ?? label}
+      data-tooltip={title ?? label}
       aria-label={label}
       disabled={disabled}
       onClick={() => {

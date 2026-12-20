@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { Briefcase, HeartHandshake, RefreshCw } from 'lucide-react'
+import { Briefcase, Check, CheckCircle2, HeartHandshake, RefreshCw, X } from 'lucide-react'
 import { admissionsApi, type ApiEnterpriseAlumniProfile, type ApiStudentSummary } from '../../admissions-api'
-import { Badge, Button, Card, ErrorState, TableEmptyRow } from '../ui'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions } from '../ui'
 
 export function AlumniOperationsWorkspace() {
   const [alumniProfiles, setAlumniProfiles] = useState<ApiEnterpriseAlumniProfile[]>([])
@@ -205,11 +205,13 @@ export function AlumniOperationsWorkspace() {
             <td>{alumniLabel(m.alumni_id)}</td>
             <td><Badge tone="info">{String(m.request_type)}</Badge></td>
             <td><Badge tone={m.status === 'MATCHED' || m.status === 'COMPLETED' ? 'success' : m.status === 'DECLINED' ? 'danger' : 'warning'}>{String(m.status)}</Badge></td>
-            <td><div className="student-row-actions">
-              {m.status === 'PENDING' && <Button type="button" size="sm" onClick={() => void updateMentorship(String(m.id), 'MATCHED')}>Match</Button>}
-              {m.status === 'MATCHED' && <Button type="button" size="sm" variant="outline" onClick={() => void updateMentorship(String(m.id), 'COMPLETED')}>Complete</Button>}
-              {m.status === 'PENDING' && <Button type="button" size="sm" variant="outline" onClick={() => void updateMentorship(String(m.id), 'DECLINED')}>Decline</Button>}
-            </div></td>
+            <td><TableRowActions actions={[
+              ...(m.status === 'PENDING' ? [
+                { label: 'Match mentor', icon: Check, tone: 'success' as const, onClick: () => void updateMentorship(String(m.id), 'MATCHED') },
+                { label: 'Decline mentorship request', icon: X, tone: 'danger' as const, onClick: () => void updateMentorship(String(m.id), 'DECLINED') },
+              ] : []),
+              ...(m.status === 'MATCHED' ? [{ label: 'Mark mentorship completed', icon: CheckCircle2, tone: 'success' as const, onClick: () => void updateMentorship(String(m.id), 'COMPLETED') }] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No mentorship requests yet." />}</tbody>
         </table></div>
       </Card>

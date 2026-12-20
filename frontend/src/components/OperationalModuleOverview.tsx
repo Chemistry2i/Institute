@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Activity, AlertTriangle, BookOpen, CalendarDays, ClipboardList, DoorOpen, FileWarning, GraduationCap, UsersRound } from 'lucide-react'
+import { Activity, AlertTriangle, BookOpen, CalendarDays, Check, ClipboardList, CreditCard, DoorOpen, FileWarning, GraduationCap, RotateCcw, Send, UsersRound, X } from 'lucide-react'
 import { admissionsApi, type ApiAttendance, type ApiExaminationDashboardSummary, type ApiRegistrationDashboardSummary, type ApiTeachingSession } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 
 type Props = { path: string }
@@ -197,22 +197,22 @@ function Check5ExaminationOpsPanel() {
             <td><Badge tone="info">PAPER v{pv.versionNumber}</Badge></td>
             <td><strong>{pv.title}</strong></td><td>Course {pv.courseUnitId.slice(0, 8)}</td>
             <td><Badge tone={pv.status === 'APPROVED' ? 'success' : pv.status === 'REJECTED' ? 'danger' : 'warning'}>{pv.status}</Badge></td>
-            <td><div className="student-row-actions">
-              {pv.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.decideExamPaperVersion(pv.id, 'submit').then(() => { toast.success('Paper submitted.'); refresh() })}>Submit</Button>}
-              {pv.status === 'SUBMITTED' && <>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideExamPaperVersion(pv.id, 'approve').then(() => { toast.success('Paper approved.'); refresh() })}>Approve</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideExamPaperVersion(pv.id, 'reject').then(() => { toast.success('Paper rejected.'); refresh() })}>Reject</Button>
-              </>}
-            </div></td>
+            <td><TableRowActions actions={[
+              ...(pv.status === 'DRAFT' ? [{ label: 'Submit paper version', icon: Send, tone: 'info' as const, onClick: () => void admissionsApi.decideExamPaperVersion(pv.id, 'submit').then(() => { toast.success('Paper submitted.'); refresh() }) }] : []),
+              ...(pv.status === 'SUBMITTED' ? [
+                { label: 'Approve paper version', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideExamPaperVersion(pv.id, 'approve').then(() => { toast.success('Paper approved.'); refresh() }) },
+                { label: 'Reject paper version', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideExamPaperVersion(pv.id, 'reject').then(() => { toast.success('Paper rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
           </tr>)}
           {moderations.map((m) => <tr key={`mod-${m.id}`}>
             <td><Badge tone="purple">MODERATION</Badge></td>
             <td><strong>{m.moderatorName}</strong></td><td>Paper {m.paperVersionId.slice(0, 8)}</td>
             <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
-            <td>{m.status === 'PENDING' && <div className="student-row-actions">
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideExamModeration(m.id, { status: 'APPROVED', comments: 'Moderated and cleared' }).then(() => { toast.success('Moderation approved.'); refresh() })}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideExamModeration(m.id, { status: 'REJECTED', comments: 'Revisions required' }).then(() => { toast.success('Moderation returned.'); refresh() })}>Return</Button>
-            </div>}</td>
+            <td>{m.status === 'PENDING' && <TableRowActions actions={[
+              { label: 'Approve moderation', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideExamModeration(m.id, { status: 'APPROVED', comments: 'Moderated and cleared' }).then(() => { toast.success('Moderation approved.'); refresh() }) },
+              { label: 'Return moderation for revision', icon: RotateCcw, tone: 'warning', onClick: () => void admissionsApi.decideExamModeration(m.id, { status: 'REJECTED', comments: 'Revisions required' }).then(() => { toast.success('Moderation returned.'); refresh() }) },
+            ]} />}</td>
           </tr>)}
           {invigilations.map((inv) => <tr key={`inv-${inv.id}`}>
             <td><Badge tone="info">INVIGILATION</Badge></td>
@@ -254,17 +254,17 @@ function Check5ExaminationOpsPanel() {
           <td>{c.sessionsClaimed}</td>
           <td>{c.amount.toLocaleString()}</td>
           <td><Badge tone={c.status === 'PAID' ? 'success' : c.status === 'APPROVED' ? 'info' : c.status === 'REJECTED' ? 'danger' : 'warning'}>{c.status}</Badge></td>
-          <td><div className="student-row-actions">
-            {c.status === 'SUBMITTED' && <>
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideInvigilationClaim(c.id, { approved: true }).then(() => { toast.success('Claim approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.'))}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideInvigilationClaim(c.id, { approved: false }).then(() => { toast.success('Claim rejected.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.'))}>Reject</Button>
-            </>}
-            {c.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
+          <td><TableRowActions actions={[
+            ...(c.status === 'SUBMITTED' ? [
+              { label: 'Approve claim', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideInvigilationClaim(c.id, { approved: true }).then(() => { toast.success('Claim approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.')) },
+              { label: 'Reject claim', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideInvigilationClaim(c.id, { approved: false }).then(() => { toast.success('Claim rejected.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.')) },
+            ] : []),
+            ...(c.status === 'APPROVED' ? [{ label: 'Mark claim paid', icon: CreditCard, tone: 'success' as const, onClick: () => {
               const reference = window.prompt('Payment/bank reference for this invigilation allowance')?.trim()
               if (!reference) return
               void admissionsApi.payInvigilationClaim(c.id, reference).then(() => { toast.success('Claim marked paid.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Payment failed.'))
-            }}>Mark paid</Button>}
-          </div></td>
+            } }] : []),
+          ]} /></td>
         </tr>)}</tbody>
       </table></div> : <p style={{ color: 'var(--muted)', padding: 16 }}>No invigilation allowance claims recorded yet.</p>}
     </Card>

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, Check, ClipboardList, CreditCard, GraduationCap, LayoutDashboard, Plus, RefreshCw, ShieldCheck, UsersRound } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2, ClipboardCheck, ClipboardList, CreditCard, GraduationCap, HeartHandshake, LayoutDashboard, Pencil, Plus, Power, RefreshCw, Send, ShieldCheck, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -18,7 +18,7 @@ import {
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type GraduationSection = 'overview'|'eligibility'|'clearances'|'ceremony'|'alumni'
@@ -282,14 +282,11 @@ function CandidateTable({ rows, canManage, ceremonies, clearanceView = false, on
           {awaitingApproval && <small className="graduation-cell-note">Awaiting independent lifecycle approval</small>}
           {row.academicClearance === 'CLEARED' && row.financeCleared && row.libraryCleared
             && !completedCeremony && <small className="graduation-cell-note">Awaiting completed ceremony</small>}</td>
-        <td><div className="student-row-actions">{canManage && <>
-          <Button type="button" size="sm" variant="outline" onClick={() => onClearance(row)}>Academic review</Button>
-          <Button type="button" size="sm" variant="outline" disabled={!ceremonies.some((ceremony) =>
-            ceremony.status === 'PLANNING' || ceremony.status === 'CONFIRMED')} onClick={() => onAssign(row)}>Ceremony</Button>
-          {canRequestGraduation && <Button type="button" size="sm" onClick={() => onGraduate(row)}>
-            {row.graduationRequestStatus === 'REJECTED' ? 'Resubmit approval' : 'Request approval'}
-          </Button>}
-        </>}</div></td>
+        <td>{canManage && <TableRowActions actions={[
+          { label: 'Academic clearance review', icon: ClipboardCheck, onClick: () => onClearance(row) },
+          { label: 'Assign ceremony', icon: CalendarDays, disabled: !ceremonies.some((ceremony) => ceremony.status === 'PLANNING' || ceremony.status === 'CONFIRMED'), onClick: () => onAssign(row) },
+          ...(canRequestGraduation ? [{ label: row.graduationRequestStatus === 'REJECTED' ? 'Resubmit graduation approval' : 'Request graduation approval', icon: Send, tone: 'success' as const, onClick: () => onGraduate(row) }] : []),
+        ]} />}</td>
       </tr>
     })}</tbody></table></div> : <EmptyState>No graduation candidates have been registered.</EmptyState>}
   </Card>
@@ -308,18 +305,17 @@ function CeremonyTable({ rows, canManage, onEdit, onUpdate, onViewCandidates }: 
       <td><strong>{row.name}</strong><small>{row.notes || 'No planning notes'}</small></td>
       <td>{dateLabel(row.ceremonyDate)}</td><td>{row.venue}</td><td>{row.candidateCount}</td>
       <td><StatusBadge status={row.status} /></td>
-      <td><div className="student-row-actions">
-        <Button type="button" size="sm" variant="ghost" onClick={onViewCandidates}>Candidates</Button>
-        {canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) && <>
-          <Button type="button" size="sm" variant="outline" onClick={() => onEdit(row)}>Edit</Button>
-          {row.status === 'PLANNING' && <Button type="button" size="sm" variant="outline" onClick={() => onUpdate(row, 'CONFIRMED')}>Confirm</Button>}
-          {row.status === 'CONFIRMED' && <>
-            <Button type="button" size="sm" disabled={row.ceremonyDate > todayLocal()}
-              onClick={() => onUpdate(row, 'COMPLETED')}>Complete</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => onUpdate(row, 'CANCELLED')}>Cancel</Button>
-          </>}
-        </>}
-      </div></td>
+      <td><TableRowActions actions={[
+        { label: 'View ceremony candidates', icon: UsersRound, onClick: onViewCandidates },
+        ...(canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) ? [
+          { label: 'Edit ceremony', icon: Pencil, onClick: () => onEdit(row) },
+          ...(row.status === 'PLANNING' ? [{ label: 'Confirm ceremony', icon: Check, tone: 'success' as const, onClick: () => onUpdate(row, 'CONFIRMED') }] : []),
+          ...(row.status === 'CONFIRMED' ? [
+            { label: 'Complete ceremony', icon: CheckCircle2, tone: 'success' as const, disabled: row.ceremonyDate > todayLocal(), onClick: () => onUpdate(row, 'COMPLETED') },
+            { label: 'Cancel ceremony', icon: X, tone: 'danger' as const, confirmMessage: `Cancel ceremony "${row.name}"?`, onClick: () => onUpdate(row, 'CANCELLED') },
+          ] : []),
+        ] : []),
+      ]} /></td>
     </tr>)}</tbody></table></div> : <EmptyState>No graduation ceremonies have been planned.</EmptyState>}
   </Card>
 }
@@ -339,8 +335,10 @@ function AlumniTable({ rows, canManage, onEdit, onEngagement }: {
       <td>{row.currentEmployer || 'Employer not recorded'}<small>{[row.occupation, row.city].filter(Boolean).join(' · ') || 'Career details not recorded'}</small></td>
       <td>{row.preferredEmail}<small>{row.preferredPhone || 'No phone recorded'}</small></td>
       <td><StatusBadge status={row.contactConsent ? 'CONSENTED' : 'NOT CONSENTED'} /></td>
-      <td><div className="student-row-actions"><Button type="button" size="sm" variant="outline" onClick={() => onEngagement(row)}>
-        Engagement</Button>{canManage && <Button type="button" size="sm" variant="ghost" onClick={() => onEdit(row)}>Edit profile</Button>}</div></td>
+      <td><TableRowActions actions={[
+        { label: 'Alumni engagement', icon: HeartHandshake, onClick: () => onEngagement(row) },
+        ...(canManage ? [{ label: 'Edit alumni profile', icon: Pencil, onClick: () => onEdit(row) }] : []),
+      ]} /></td>
     </tr>)}</tbody></table></div> : <EmptyState>No alumni profiles have been registered.</EmptyState>}
   </Card>
 }
@@ -760,12 +758,10 @@ function AlumniChaptersPanel({ canManage }: { canManage: boolean }) {
           <td>{chapter.region ?? '—'}</td>
           <td>{chapter.memberCount.toLocaleString()}</td>
           <td><Badge tone={chapter.active ? 'success' : 'neutral'}>{chapter.active ? 'Active' : 'Inactive'}</Badge></td>
-          <td><div className="student-row-actions">
-            <Button type="button" size="sm" variant="outline" onClick={() => toggleMembers(chapter.id)}>
-              {expandedChapterId === chapter.id ? 'Hide members' : 'Members'}</Button>
-            {canManage && <Button type="button" size="sm" variant="outline" disabled={busyId === chapter.id}
-              onClick={() => toggleActive(chapter)}>{chapter.active ? 'Deactivate' : 'Activate'}</Button>}
-          </div></td>
+          <td><TableRowActions actions={[
+            { label: expandedChapterId === chapter.id ? 'Hide chapter members' : 'View chapter members', icon: UsersRound, onClick: () => toggleMembers(chapter.id) },
+            ...(canManage ? [{ label: chapter.active ? 'Deactivate chapter' : 'Activate chapter', icon: Power, tone: chapter.active ? 'warning' as const : 'success' as const, disabled: busyId === chapter.id, confirmMessage: `${chapter.active ? 'Deactivate' : 'Activate'} ${chapter.name}?`, onClick: () => toggleActive(chapter) }] : []),
+          ]} /></td>
         </tr>
         {expandedChapterId === chapter.id && <tr key={`${chapter.id}-members`}><td colSpan={5}>
           {membersByChapter[chapter.id] ? (membersByChapter[chapter.id].length

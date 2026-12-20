@@ -3,10 +3,10 @@ import { Link, useLocation } from 'react-router-dom'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
-import { ArrowDownToLine, BookOpen, FilePlus2, FileText, Library, Printer, RefreshCw, Search, Settings2, ShieldCheck } from 'lucide-react'
+import { ArrowDownToLine, Ban, BookOpen, CheckCircle2, FilePlus2, FileText, Library, Printer, RefreshCw, RotateCcw, Search, Settings2, ShieldCheck } from 'lucide-react'
 import { admissionsApi, type ApiDigitalLoan, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage, type ApiRepositoryItem } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
@@ -548,7 +548,10 @@ function CirculationPage({ overdueOnly }: { overdueOnly: boolean }) {
         ? policy?.finePerDay ? `Fines accrue at ${formatMoney(policy.finePerDay, policy.currency)} per day after ${policy.fineGraceDays} grace day(s).` : 'Overdue notices are sent automatically; monetary fines are currently disabled.'
         : 'Open loans, due dates, accrued fines, and borrower actions.'}</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Book / copy" sortKey="title" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Borrower" sortKey="studentName" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Issued" sortKey="issuedAt" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Due" sortKey="dueOn" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><SortableTableHeader label="Overdue days" sortKey="overdueDays" activeSortKey={loanSortKey} direction={loanSortDir} onSort={toggleLoanSort} /><th>Fine total</th>{!overdueOnly && <th>Actions</th>}</tr></thead><tbody>
-          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 6 : 7} message={overdueOnly ? 'No overdue loans.' : 'No active loans match these filters.'} actionLabel={(loanQuery || loanFilter !== 'ALL') ? 'Clear filters' : undefined} onAction={(loanQuery || loanFilter !== 'ALL') ? () => { setLoanQuery(''); setLoanFilter('ALL') } : undefined} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td><td>{loan.fines.length ? loan.fines.map((fine) => formatMoney(fine.amount, fine.currency)).join(' + ') : formatMoney(0, loan.currency)}</td>{!overdueOnly && <td className="table-row-actions"><Button size="sm" variant="outline" disabled={busy || loan.overdueDays > 0 || loan.renewalCount >= (policy?.maxRenewals ?? 1)} onClick={() => void mutateLoan(loan, 'renew')}>Renew</Button><Button size="sm" disabled={busy} onClick={() => void mutateLoan(loan, 'return')}>Return</Button></td>}</tr>)}
+          {visibleLoans.length === 0 ? <TableEmptyRow colSpan={overdueOnly ? 6 : 7} message={overdueOnly ? 'No overdue loans.' : 'No active loans match these filters.'} actionLabel={(loanQuery || loanFilter !== 'ALL') ? 'Clear filters' : undefined} onAction={(loanQuery || loanFilter !== 'ALL') ? () => { setLoanQuery(''); setLoanFilter('ALL') } : undefined} /> : visibleLoans.map((loan) => <tr key={loan.id}><td><strong>{loan.title}</strong><small>{loan.barcode}</small></td><td>{loan.studentName}<small>{loan.studentNumber}</small></td><td>{new Date(loan.issuedAt).toLocaleDateString()}</td><td><Badge tone={loan.overdueDays ? 'danger' : 'neutral'}>{loan.dueOn}{loan.overdueDays ? ` · ${loan.overdueDays} days overdue` : ''}</Badge></td><td>{loan.overdueDays}</td><td>{loan.fines.length ? loan.fines.map((fine) => formatMoney(fine.amount, fine.currency)).join(' + ') : formatMoney(0, loan.currency)}</td>{!overdueOnly && <td><TableRowActions actions={[
+  { label: 'Renew loan', icon: RefreshCw, tone: 'info', disabled: busy || loan.overdueDays > 0 || loan.renewalCount >= (policy?.maxRenewals ?? 1), onClick: () => void mutateLoan(loan, 'renew') },
+  { label: 'Return book', icon: CheckCircle2, tone: 'success', disabled: busy, onClick: () => void mutateLoan(loan, 'return') },
+]} /></td>}</tr>)}
         </tbody></table></div><TablePagination page={page} pageSize={loanPageSize} total={result.totalElements} pageCountOverride={result.totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setLoanPageSize(size); setPage(0) }} label="Circulation loan pages" />
       </Card></>}
     {!overdueOnly && reservations && <><div className="table-filter-row">
@@ -906,14 +909,14 @@ export function OfficialDocumentTemplates() {
             ? <><Badge tone={verification.integrityStatus === 'VERIFIED' ? 'success' : 'danger'}>{verification.integrityStatus}</Badge>
               <small>Recorded {verification.recordedSha256 ?? 'unavailable'} · retrieved {verification.actualSha256}</small></>
             : <span>Not checked</span>}</td>
-          <td><div className="student-row-actions">
-            <Button size="sm" variant="outline" loading={verificationBusyId === document.id} disabled={Boolean(verificationBusyId)} onClick={() => void verifyIssue(document)}>Verify</Button>
-            <Button size="sm" variant="outline" disabled={document.status !== 'ACTIVE'} onClick={() => void downloadIssuedDocument(document)}><ArrowDownToLine size={13} /> Download</Button>
-            {canWrite && document.status === 'ACTIVE' && <>
-              <Button size="sm" variant="outline" onClick={() => { setLifecycleAction({ document, kind: 'revoke' }); setLifecycleReason('') }}>Revoke</Button>
-              <Button size="sm" variant="outline" onClick={() => { setLifecycleAction({ document, kind: 'reissue' }); setLifecycleReason('') }}>Reissue</Button>
-            </>}
-          </div></td>
+          <td><TableRowActions actions={[
+            { label: 'Verify document integrity', icon: ShieldCheck, tone: 'info', disabled: Boolean(verificationBusyId), onClick: () => void verifyIssue(document) },
+            { label: 'Download issued document', icon: ArrowDownToLine, disabled: document.status !== 'ACTIVE', onClick: () => void downloadIssuedDocument(document) },
+            ...(canWrite && document.status === 'ACTIVE' ? [
+              { label: 'Revoke document', icon: Ban, tone: 'danger' as const, onClick: () => { setLifecycleAction({ document, kind: 'revoke' }); setLifecycleReason('') } },
+              { label: 'Reissue document', icon: RotateCcw, tone: 'warning' as const, onClick: () => { setLifecycleAction({ document, kind: 'reissue' }); setLifecycleReason('') } },
+            ] : []),
+          ]} /></td>
         </tr>
       })}</tbody></table></div>}
       {Object.values(verifications).map((verification) => verification.integrityStatus === 'FAILED' && <p key={verification.reference} className="settings-form-message settings-form-error" role="alert">

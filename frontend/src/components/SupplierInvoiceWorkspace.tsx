@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Check, CheckCircle2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiProcurementPurchaseOrder, type ApiSupplierInvoice } from '../admissions-api'
-import { Badge, Button, Card, TableEmptyRow } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TableRowActions } from './ui'
 
 export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
   canManage: boolean; canApprove: boolean
@@ -103,13 +104,11 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
               <td>{invoice.paymentReference
                 ? <>{invoice.paymentReference}<small>{invoice.paymentMethod} · {invoice.paidAt ? new Date(invoice.paidAt).toLocaleString() : ''}</small>{invoice.settlementNote && <small>{invoice.settlementNote}</small>}</>
                 : '—'}</td>
-              <td><div className="student-row-actions">
-                {canApprove && invoice.status === 'PENDING_MATCH' && <Button size="sm" onClick={() => void act(
-                  () => admissionsApi.matchProcurementSupplierInvoice(invoice.id), 'Three-way invoice match passed.')}>Match</Button>}
-                {canApprove && invoice.status === 'MATCHED' && <Button size="sm" onClick={() => void act(
-                  () => admissionsApi.approveProcurementSupplierInvoice(invoice.id), 'Invoice approved for payment.')}>Approve</Button>}
-                {(canApprove || canManage) && invoice.status === 'APPROVED_FOR_PAYMENT' && <Button size="sm" onClick={() => settle(invoice)}>Record payment</Button>}
-              </div></td>
+              <td><TableRowActions actions={[
+                ...(canApprove && invoice.status === 'PENDING_MATCH' ? [{ label: 'Three-way match invoice', icon: CheckCircle2, tone: 'info' as const, onClick: () => void act(() => admissionsApi.matchProcurementSupplierInvoice(invoice.id), 'Three-way invoice match passed.') }] : []),
+                ...(canApprove && invoice.status === 'MATCHED' ? [{ label: 'Approve invoice for payment', icon: Check, tone: 'success' as const, onClick: () => void act(() => admissionsApi.approveProcurementSupplierInvoice(invoice.id), 'Invoice approved for payment.') }] : []),
+                ...((canApprove || canManage) && invoice.status === 'APPROVED_FOR_PAYMENT' ? [{ label: 'Record invoice payment', icon: CreditCard, tone: 'success' as const, onClick: () => settle(invoice) }] : []),
+              ]} /></td>
             </tr>
           })}</tbody>
       </table></div>

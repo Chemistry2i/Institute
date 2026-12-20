@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, ClipboardCheck, Eye, FileCheck2, GraduationCap, RefreshCw, ShieldAlert } from 'lucide-react'
+import { Ban, BookOpen, Check, CheckCircle2, ClipboardCheck, Eye, FileCheck2, GraduationCap, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -22,7 +22,7 @@ import {
   type ApiSpecialExamRequest,
   type ApiStudentComplaint,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { StudentSearchSelect } from './StudentSearchSelect'
 
@@ -196,13 +196,13 @@ export function StudentWorkflowsAdminPage() {
           <tbody>{progChanges.length ? progChanges.map((r) => <tr key={r.id}>
             <td><strong>{r.studentLabel}</strong></td><td>{r.fromProgrammeLabel}</td><td>{r.toProgrammeLabel}</td><td>{r.reason}</td>
             <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Programme change request', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['From programme', r.fromProgrammeLabel], ['Requested programme', r.toProgrammeLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-              {r.status === 'SUBMITTED' && <>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideProgrammeChange(r.id, { status: 'APPROVED', decisionNotes: 'Approved by Academic Registry' }).then(() => { toast.success('Programme change approved.'); refresh() })}>Approve</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideProgrammeChange(r.id, { status: 'REJECTED', decisionNotes: 'Declined by Academic Registry' }).then(() => { toast.success('Request rejected.'); refresh() })}>Reject</Button>
-              </>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View programme change', icon: Eye, onClick: () => setDetailRecord({ title: 'Programme change request', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['From programme', r.fromProgrammeLabel], ['Requested programme', r.toProgrammeLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+              ...(r.status === 'SUBMITTED' ? [
+                { label: 'Approve programme change', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideProgrammeChange(r.id, { status: 'APPROVED', decisionNotes: 'Approved by Academic Registry' }).then(() => { toast.success('Programme change approved.'); refresh() }) },
+                { label: 'Reject programme change', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideProgrammeChange(r.id, { status: 'REJECTED', decisionNotes: 'Declined by Academic Registry' }).then(() => { toast.success('Request rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={6} message="No programme change requests yet." />}</tbody>
         </table></div>
       </Card>
@@ -214,13 +214,13 @@ export function StudentWorkflowsAdminPage() {
           <tbody>{addDrops.length ? addDrops.map((r) => <tr key={r.id}>
             <td><strong>{r.studentLabel}</strong></td><td>{r.periodLabel}</td><td><Badge tone="info">{r.actionType}</Badge></td><td>{r.courseLabel}</td><td>{r.reason}</td>
             <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Course add/drop request', subtitle: `${r.studentLabel} · ${r.actionType}`, rows: [['Student', r.studentLabel], ['Period', r.periodLabel], ['Action', r.actionType], ['Course unit', r.courseLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-              {r.status === 'SUBMITTED' && <>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideCourseAddDrop(r.id, { status: 'APPROVED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Approved' }).then(() => { toast.success('Add/Drop approved.'); refresh() })}>Approve</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideCourseAddDrop(r.id, { status: 'REJECTED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Rejected' }).then(() => { toast.success('Add/Drop rejected.'); refresh() })}>Reject</Button>
-              </>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View course add/drop', icon: Eye, onClick: () => setDetailRecord({ title: 'Course add/drop request', subtitle: `${r.studentLabel} · ${r.actionType}`, rows: [['Student', r.studentLabel], ['Period', r.periodLabel], ['Action', r.actionType], ['Course unit', r.courseLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+              ...(r.status === 'SUBMITTED' ? [
+                { label: 'Approve add/drop', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'APPROVED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Approved' }).then(() => { toast.success('Add/Drop approved.'); refresh() }) },
+                { label: 'Reject add/drop', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'REJECTED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Rejected' }).then(() => { toast.success('Add/Drop rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={7} message="No course add/drop requests yet." />}</tbody>
         </table></div>
       </Card>
@@ -235,13 +235,13 @@ export function StudentWorkflowsAdminPage() {
             <td>{r.targetCourseLabel}</td><td>{r.creditsRequested}</td>
             <td className="reference-code">{r.exemptionReference || '—'}</td>
             <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Credit transfer / exemption', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['Previous institution', r.previousInstitution], ['Previous course', `${r.previousCourseCode} (${r.previousGrade})`], ['Target course', r.targetCourseLabel], ['Credits requested', String(r.creditsRequested)], ['Exemption ref', r.exemptionReference || '—'], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-              {r.status === 'SUBMITTED' && <>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideCreditTransfer(r.id, { status: 'APPROVED', decisionNotes: 'Equivalence approved' }).then(() => { toast.success('Exemption granted.'); refresh() })}>Approve</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideCreditTransfer(r.id, { status: 'REJECTED', decisionNotes: 'Insufficient equivalence' }).then(() => { toast.success('Exemption rejected.'); refresh() })}>Reject</Button>
-              </>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View credit transfer', icon: Eye, onClick: () => setDetailRecord({ title: 'Credit transfer / exemption', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['Previous institution', r.previousInstitution], ['Previous course', `${r.previousCourseCode} (${r.previousGrade})`], ['Target course', r.targetCourseLabel], ['Credits requested', String(r.creditsRequested)], ['Exemption ref', r.exemptionReference || '—'], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+              ...(r.status === 'SUBMITTED' ? [
+                { label: 'Approve exemption', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideCreditTransfer(r.id, { status: 'APPROVED', decisionNotes: 'Equivalence approved' }).then(() => { toast.success('Exemption granted.'); refresh() }) },
+                { label: 'Reject exemption', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideCreditTransfer(r.id, { status: 'REJECTED', decisionNotes: 'Insufficient equivalence' }).then(() => { toast.success('Exemption rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={7} message="No credit transfer requests yet." />}</tbody>
         </table></div>
       </Card>
@@ -290,13 +290,13 @@ export function StudentWorkflowsAdminPage() {
             <tbody>{probations.length ? probations.map((pr) => <tr key={pr.id}>
               <td><strong>{pr.studentLabel}</strong></td><td>{pr.periodLabel}</td><td>{pr.gpa}</td>
               <td>{pr.standing}</td><td><Badge tone={statusTone(pr.status)}>{pr.status}</Badge></td>
-              <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Academic probation record', subtitle: `${pr.studentLabel} · ${pr.periodLabel}`, rows: [['Student', pr.studentLabel], ['Period', pr.periodLabel], ['GPA', String(pr.gpa)], ['Standing', pr.standing], ['Status', pr.status], ['Advisory notes', pr.notes ?? '—']] })}><Eye size={13} /> View</Button>
-                {pr.status === 'ACTIVE' && <>
-                  <Button type="button" size="sm" onClick={() => void admissionsApi.updateProbationRecord(pr.id, { standing: 'CLEARED', status: 'CLEARED' }).then(() => { toast.success('Probation cleared.'); refresh() })}>Clear</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => { if (window.confirm(`Discontinue ${pr.studentLabel}? This will mark the student as WITHDRAWN.`)) void admissionsApi.updateProbationRecord(pr.id, { status: 'DISCONTINUED' }).then(() => { toast.success('Student discontinued.'); refresh() }) }}>Discontinue</Button>
-                </>}
-              </div></td>
+              <td><TableRowActions actions={[
+                { label: 'View probation record', icon: Eye, onClick: () => setDetailRecord({ title: 'Academic probation record', subtitle: `${pr.studentLabel} · ${pr.periodLabel}`, rows: [['Student', pr.studentLabel], ['Period', pr.periodLabel], ['GPA', String(pr.gpa)], ['Standing', pr.standing], ['Status', pr.status], ['Advisory notes', pr.notes ?? '—']] }) },
+                ...(pr.status === 'ACTIVE' ? [
+                  { label: 'Clear probation', icon: CheckCircle2, tone: 'success' as const, onClick: () => void admissionsApi.updateProbationRecord(pr.id, { standing: 'CLEARED', status: 'CLEARED' }).then(() => { toast.success('Probation cleared.'); refresh() }) },
+                  { label: 'Discontinue student', icon: Ban, tone: 'danger' as const, confirmMessage: `Discontinue ${pr.studentLabel}? This will mark the student as WITHDRAWN.`, onClick: () => void admissionsApi.updateProbationRecord(pr.id, { status: 'DISCONTINUED' }).then(() => { toast.success('Student discontinued.'); refresh() }) },
+                ] : []),
+              ]} /></td>
             </tr>) : <TableEmptyRow colSpan={6} message="No probation records logged." />}</tbody>
           </table></div>
         </Card>
@@ -338,32 +338,34 @@ export function StudentWorkflowsAdminPage() {
               <td><Badge tone="info">SPECIAL EXAM</Badge></td><td><strong>{r.studentLabel}</strong></td>
               <td>{r.courseLabel}<br /><small>{r.periodLabel}</small></td><td>{r.reason}</td>
               <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-              <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Special exam request', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['Course', r.courseLabel], ['Period', r.periodLabel], ['Reason', r.reason], ['Status', r.status], ['Venue', r.venue ?? '—'], ['Decision notes', r.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-                {r.status === 'SUBMITTED' && <>
-                  <Button type="button" size="sm" onClick={() => void admissionsApi.decideSpecialExam(r.id, { status: 'APPROVED', venue: 'Special Exam Room', decisionNotes: 'Approved' }).then(() => { toast.success('Special exam approved.'); refresh() })}>Approve</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideSpecialExam(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Special exam rejected.'); refresh() })}>Reject</Button>
-                </>}
-              </div></td>
+              <td><TableRowActions actions={[
+                { label: 'View special exam request', icon: Eye, onClick: () => setDetailRecord({ title: 'Special exam request', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['Course', r.courseLabel], ['Period', r.periodLabel], ['Reason', r.reason], ['Status', r.status], ['Venue', r.venue ?? '—'], ['Decision notes', r.decisionNotes ?? '—']] }) },
+                ...(r.status === 'SUBMITTED' ? [
+                  { label: 'Approve special exam', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideSpecialExam(r.id, { status: 'APPROVED', venue: 'Special Exam Room', decisionNotes: 'Approved' }).then(() => { toast.success('Special exam approved.'); refresh() }) },
+                  { label: 'Reject special exam', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideSpecialExam(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Special exam rejected.'); refresh() }) },
+                ] : []),
+              ]} /></td>
             </tr>)}
             {appeals.map((a) => <tr key={`ap-${a.id}`}>
               <td className="reference-code">{a.appealReference}</td><td><strong>{a.studentLabel}</strong></td>
               <td>{a.courseLabel}<br /><small>Orig: {a.originalGrade}{a.amendedGrade ? ` → ${a.amendedGrade}` : ''}</small></td><td>{a.reason}</td>
               <td><Badge tone={statusTone(a.status)}>{a.status}</Badge></td>
               <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Results appeal', subtitle: a.appealReference, rows: [['Reference', a.appealReference], ['Student', a.studentLabel], ['Course', a.courseLabel], ['Original grade', a.originalGrade], ['Amended grade', a.amendedGrade ?? '—'], ['Reason', a.reason], ['Status', a.status], ['Decision notes', a.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-                {a.status === 'SUBMITTED' && <>
-                  <input aria-label="Amended grade" placeholder="New grade" value={amendedGrades[a.id] ?? ''} onChange={(e) => setAmendedGrades((cur) => ({ ...cur, [a.id]: e.target.value }))} style={{ width: 84 }} />
-                  <Button type="button" size="sm" onClick={() => void admissionsApi.decideResultsAppeal(a.id, { status: 'ACCEPTED', amendedGrade: amendedGrades[a.id]?.trim() || undefined, decisionNotes: 'Remarking upheld' }).then(() => { toast.success('Appeal accepted.'); refresh() })}>Accept</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideResultsAppeal(a.id, { status: 'REJECTED', decisionNotes: 'Original mark stands' }).then(() => { toast.success('Appeal rejected.'); refresh() })}>Reject</Button>
-                </>}
+                {a.status === 'SUBMITTED' && <input aria-label="Amended grade" placeholder="New grade" value={amendedGrades[a.id] ?? ''} onChange={(e) => setAmendedGrades((cur) => ({ ...cur, [a.id]: e.target.value }))} style={{ width: 84 }} />}
+                <TableRowActions actions={[
+                  { label: 'View results appeal', icon: Eye, onClick: () => setDetailRecord({ title: 'Results appeal', subtitle: a.appealReference, rows: [['Reference', a.appealReference], ['Student', a.studentLabel], ['Course', a.courseLabel], ['Original grade', a.originalGrade], ['Amended grade', a.amendedGrade ?? '—'], ['Reason', a.reason], ['Status', a.status], ['Decision notes', a.decisionNotes ?? '—']] }) },
+                  ...(a.status === 'SUBMITTED' ? [
+                    { label: 'Accept appeal', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideResultsAppeal(a.id, { status: 'ACCEPTED', amendedGrade: amendedGrades[a.id]?.trim() || undefined, decisionNotes: 'Remarking upheld' }).then(() => { toast.success('Appeal accepted.'); refresh() }) },
+                    { label: 'Reject appeal', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideResultsAppeal(a.id, { status: 'REJECTED', decisionNotes: 'Original mark stands' }).then(() => { toast.success('Appeal rejected.'); refresh() }) },
+                  ] : []),
+                ]} />
               </div></td>
             </tr>)}
             {retakes.map((rt) => <tr key={`rt-${rt.id}`}>
               <td><Badge tone="purple">{rt.examType} #{rt.attemptNumber}</Badge></td><td><strong>{rt.studentLabel}</strong></td>
               <td>{rt.courseLabel}<br /><small>{rt.periodLabel}</small></td><td>Fee: {rt.feeAmount}</td>
               <td><Badge tone={statusTone(rt.status)}>{rt.status}</Badge></td>
-              <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Retake / supplementary registration', subtitle: rt.studentLabel, rows: [['Student', rt.studentLabel], ['Course', rt.courseLabel], ['Period', rt.periodLabel], ['Exam type', rt.examType], ['Attempt #', String(rt.attemptNumber)], ['Fee amount', String(rt.feeAmount)], ['Status', rt.status]] })}><Eye size={13} /> View</Button></td>
+              <td><TableRowActions actions={[{ label: 'View retake / supplementary', icon: Eye, onClick: () => setDetailRecord({ title: 'Retake / supplementary registration', subtitle: rt.studentLabel, rows: [['Student', rt.studentLabel], ['Course', rt.courseLabel], ['Period', rt.periodLabel], ['Exam type', rt.examType], ['Attempt #', String(rt.attemptNumber)], ['Fee amount', String(rt.feeAmount)], ['Status', rt.status]] }) }]} /></td>
             </tr>)}
             {specialExams.length === 0 && appeals.length === 0 && retakes.length === 0 && <TableEmptyRow colSpan={6} message="No special exams, appeals, or retakes recorded." />}
           </tbody>
@@ -404,13 +406,13 @@ export function StudentWorkflowsAdminPage() {
             <tbody>{deferments.length ? deferments.map((d) => <tr key={d.id}>
               <td><strong>{d.studentLabel}</strong></td><td>{d.requestType}</td><td>{d.periodLabel}</td>
               <td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
-              <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Deferment / return request', subtitle: d.studentLabel, rows: [['Student', d.studentLabel], ['Request type', d.requestType], ['Period', d.periodLabel], ['Reason', d.reason ?? '—'], ['Status', d.status], ['Decision notes', d.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-                {d.status === 'SUBMITTED' && <>
-                  <Button type="button" size="sm" onClick={() => void admissionsApi.decideDeferment(d.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Deferment/Return approved.'); refresh() })}>Approve</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideDeferment(d.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Request rejected.'); refresh() })}>Reject</Button>
-                </>}
-              </div></td>
+              <td><TableRowActions actions={[
+                { label: 'View deferment request', icon: Eye, onClick: () => setDetailRecord({ title: 'Deferment / return request', subtitle: d.studentLabel, rows: [['Student', d.studentLabel], ['Request type', d.requestType], ['Period', d.periodLabel], ['Reason', d.reason ?? '—'], ['Status', d.status], ['Decision notes', d.decisionNotes ?? '—']] }) },
+                ...(d.status === 'SUBMITTED' ? [
+                  { label: 'Approve deferment', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Deferment/Return approved.'); refresh() }) },
+                  { label: 'Reject deferment', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Request rejected.'); refresh() }) },
+                ] : []),
+              ]} /></td>
             </tr>) : <TableEmptyRow colSpan={5} message="No deferment requests yet." />}</tbody>
           </table></div>
         </Card>
@@ -423,13 +425,13 @@ export function StudentWorkflowsAdminPage() {
           <tbody>{profileChanges.length ? profileChanges.map((pc) => <tr key={pc.id}>
             <td><strong>{pc.studentLabel}</strong></td><td>{pc.fieldName}</td><td>{pc.requestedValue}</td><td>{pc.reason}</td>
             <td><Badge tone={statusTone(pc.status)}>{pc.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Profile update request', subtitle: pc.studentLabel, rows: [['Student', pc.studentLabel], ['Field', pc.fieldName], ['Requested value', pc.requestedValue], ['Reason', pc.reason], ['Status', pc.status], ['Decision notes', pc.decisionNotes ?? '—']] })}><Eye size={13} /> View</Button>
-              {pc.status === 'SUBMITTED' && <>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideProfileChange(pc.id, { status: 'APPROVED', decisionNotes: 'Verified & applied' }).then(() => { toast.success('Profile updated.'); refresh() })}>Approve</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideProfileChange(pc.id, { status: 'REJECTED', decisionNotes: 'Insufficient evidence' }).then(() => { toast.success('Request rejected.'); refresh() })}>Reject</Button>
-              </>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View profile update request', icon: Eye, onClick: () => setDetailRecord({ title: 'Profile update request', subtitle: pc.studentLabel, rows: [['Student', pc.studentLabel], ['Field', pc.fieldName], ['Requested value', pc.requestedValue], ['Reason', pc.reason], ['Status', pc.status], ['Decision notes', pc.decisionNotes ?? '—']] }) },
+              ...(pc.status === 'SUBMITTED' ? [
+                { label: 'Approve profile update', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'APPROVED', decisionNotes: 'Verified & applied' }).then(() => { toast.success('Profile updated.'); refresh() }) },
+                { label: 'Reject profile update', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'REJECTED', decisionNotes: 'Insufficient evidence' }).then(() => { toast.success('Request rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={6} message="No profile update requests yet." />}</tbody>
         </table></div>
       </Card>
@@ -443,19 +445,19 @@ export function StudentWorkflowsAdminPage() {
               <td className="reference-code">{c.caseReference}</td><td><strong>{c.studentLabel}</strong></td>
               <td>{c.category}</td><td>{c.summary}</td>
               <td><Badge tone={statusTone(c.status)}>{c.status}</Badge></td>
-              <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Disciplinary case', subtitle: c.caseReference, rows: [['Case ref', c.caseReference], ['Student', c.studentLabel], ['Category', c.category], ['Summary', c.summary], ['Outcome', c.outcome ?? '—'], ['Status', c.status]] })}><Eye size={13} /> View</Button>
-                {c.status !== 'CLOSED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.updateDisciplinaryCase(c.id, { status: 'CLOSED', outcome: 'Resolved by Committee' }).then(() => { toast.success('Case closed.'); refresh() })}>Close case</Button>}
-              </div></td>
+              <td><TableRowActions actions={[
+                { label: 'View disciplinary case', icon: Eye, onClick: () => setDetailRecord({ title: 'Disciplinary case', subtitle: c.caseReference, rows: [['Case ref', c.caseReference], ['Student', c.studentLabel], ['Category', c.category], ['Summary', c.summary], ['Outcome', c.outcome ?? '—'], ['Status', c.status]] }) },
+                ...(c.status !== 'CLOSED' ? [{ label: 'Close disciplinary case', icon: Lock, tone: 'success' as const, onClick: () => void admissionsApi.updateDisciplinaryCase(c.id, { status: 'CLOSED', outcome: 'Resolved by Committee' }).then(() => { toast.success('Case closed.'); refresh() }) }] : []),
+              ]} /></td>
             </tr>)}
             {complaints.map((cmp) => <tr key={`cmp-${cmp.id}`}>
               <td className="reference-code">{cmp.ticketReference}</td><td><strong>{cmp.studentLabel}</strong></td>
               <td>{cmp.category} · {cmp.subject}</td><td>{cmp.description}</td>
               <td><Badge tone={statusTone(cmp.status)}>{cmp.status}</Badge></td>
-              <td><div className="student-row-actions">
-                <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Student complaint', subtitle: cmp.ticketReference, rows: [['Ticket ref', cmp.ticketReference], ['Student', cmp.studentLabel], ['Category', cmp.category], ['Subject', cmp.subject], ['Description', cmp.description], ['Assigned unit', cmp.assignedUnit ?? '—'], ['Resolution notes', cmp.resolutionNotes ?? '—'], ['Status', cmp.status]] })}><Eye size={13} /> View</Button>
-                {cmp.status !== 'RESOLVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.resolveStudentComplaint(cmp.id, { status: 'RESOLVED', assignedUnit: 'Student Affairs', resolutionNotes: 'Resolved' }).then(() => { toast.success('Complaint resolved.'); refresh() })}>Resolve</Button>}
-              </div></td>
+              <td><TableRowActions actions={[
+                { label: 'View complaint', icon: Eye, onClick: () => setDetailRecord({ title: 'Student complaint', subtitle: cmp.ticketReference, rows: [['Ticket ref', cmp.ticketReference], ['Student', cmp.studentLabel], ['Category', cmp.category], ['Subject', cmp.subject], ['Description', cmp.description], ['Assigned unit', cmp.assignedUnit ?? '—'], ['Resolution notes', cmp.resolutionNotes ?? '—'], ['Status', cmp.status]] }) },
+                ...(cmp.status !== 'RESOLVED' ? [{ label: 'Resolve complaint', icon: CheckCircle2, tone: 'success' as const, onClick: () => void admissionsApi.resolveStudentComplaint(cmp.id, { status: 'RESOLVED', assignedUnit: 'Student Affairs', resolutionNotes: 'Resolved' }).then(() => { toast.success('Complaint resolved.'); refresh() }) }] : []),
+              ]} /></td>
             </tr>)}
             {disciplinary.length === 0 && complaints.length === 0 && <TableEmptyRow colSpan={6} message="No disciplinary cases or complaints recorded." />}
           </tbody>
@@ -521,10 +523,10 @@ function Check5StudentWorkflowDecisionPanel() {
           {remarks.map((r) => <tr key={`rm-${r.id}`}>
             <td><Badge tone="info">REMARK</Badge></td><td className="reference-code">{r.studentId.slice(0, 8)}</td>
             <td>{r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-            <td>{r.status === 'SUBMITTED' && <div className="student-row-actions">
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideResultsRemark(r.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Remark approved.'); refresh() })}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideResultsRemark(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Remark rejected.'); refresh() })}>Reject</Button>
-            </div>}</td>
+            <td>{r.status === 'SUBMITTED' && <TableRowActions actions={[
+              { label: 'Approve remark request', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideResultsRemark(r.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Remark approved.'); refresh() }) },
+              { label: 'Reject remark request', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideResultsRemark(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Remark rejected.'); refresh() }) },
+            ]} />}</td>
           </tr>)}
           {plans.map((p) => <tr key={`ip-${p.id}`}>
             <td><Badge tone="purple">IMPROVEMENT PLAN</Badge></td><td className="reference-code">{p.studentId.slice(0, 8)}</td>
@@ -534,18 +536,18 @@ function Check5StudentWorkflowDecisionPanel() {
           {discontinuations.map((d) => <tr key={`dc-${d.id}`}>
             <td><Badge tone="danger">DISCONTINUATION</Badge></td><td className="reference-code">{d.studentId.slice(0, 8)}</td>
             <td>{d.reason}</td><td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
-            <td>{d.status === 'SUBMITTED' && <div className="student-row-actions">
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideDiscontinuation(d.id, { status: 'APPROVED', decisionNotes: 'Confirmed' }).then(() => { toast.success('Discontinuation approved.'); refresh() })}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideDiscontinuation(d.id, { status: 'REJECTED', decisionNotes: 'Waived' }).then(() => { toast.success('Discontinuation rejected.'); refresh() })}>Reject</Button>
-            </div>}</td>
+            <td>{d.status === 'SUBMITTED' && <TableRowActions actions={[
+              { label: 'Approve discontinuation', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideDiscontinuation(d.id, { status: 'APPROVED', decisionNotes: 'Confirmed' }).then(() => { toast.success('Discontinuation approved.'); refresh() }) },
+              { label: 'Reject discontinuation', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideDiscontinuation(d.id, { status: 'REJECTED', decisionNotes: 'Waived' }).then(() => { toast.success('Discontinuation rejected.'); refresh() }) },
+            ]} />}</td>
           </tr>)}
           {returns.map((rt) => <tr key={`sr-${rt.id}`}>
             <td><Badge tone="success">RETURN</Badge></td><td className="reference-code">{rt.studentId.slice(0, 8)}</td>
             <td>{rt.reason}</td><td><Badge tone={statusTone(rt.status)}>{rt.status}</Badge></td>
-            <td>{rt.status === 'SUBMITTED' && <div className="student-row-actions">
-              <Button type="button" size="sm" onClick={() => void admissionsApi.decideStudentReturn(rt.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Return approved.'); refresh() })}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStudentReturn(rt.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Return rejected.'); refresh() })}>Reject</Button>
-            </div>}</td>
+            <td>{rt.status === 'SUBMITTED' && <TableRowActions actions={[
+              { label: 'Approve return-to-study', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideStudentReturn(rt.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Return approved.'); refresh() }) },
+              { label: 'Reject return-to-study', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideStudentReturn(rt.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Return rejected.'); refresh() }) },
+            ]} />}</td>
           </tr>)}
           {remarks.length === 0 && plans.length === 0 && discontinuations.length === 0 && returns.length === 0 && <TableEmptyRow colSpan={5} message="No typed remark, improvement plan, discontinuation, or return records yet." />}
         </tbody>

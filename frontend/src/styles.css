@@ -866,7 +866,26 @@ button.settings-role-row { cursor: pointer; }
 .student-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .table-action-cell { display: flex; align-items: center; gap: 8px; }
 .table-row-icon-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; white-space: nowrap; }
-.table-row-icon-action.ui-button { width: 32px; min-width: 32px; height: 32px; padding: 0; border-radius: 7px; color: var(--muted); }
+.table-row-icon-action.ui-button { position: relative; width: 32px; min-width: 32px; height: 32px; padding: 0; border-radius: 7px; color: var(--muted); }
+.table-row-icon-action.ui-button[data-tooltip]:hover::after,
+.table-row-icon-action.ui-button[data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 40;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .18);
+}
 .table-row-icon-action.ui-button:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: rgba(23,74,132,.05); }
 .table-row-icon-action-success.ui-button { color: var(--success); border-color: color-mix(in srgb, var(--success) 32%, var(--border)); background: color-mix(in srgb, var(--success) 7%, var(--surface)); }
 .table-row-icon-action-success.ui-button:hover:not(:disabled) { border-color: var(--success); background: color-mix(in srgb, var(--success) 13%, var(--surface)); }

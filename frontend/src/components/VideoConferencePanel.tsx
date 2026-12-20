@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { RefreshCw, Video } from 'lucide-react'
+import { ExternalLink, Film, RefreshCw, Video, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiLearningCourseSpace, type ApiVideoConferenceSession } from '../admissions-api'
-import { Badge, Button, Card, TableEmptyRow } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TableRowActions } from './ui'
 
 export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiLearningCourseSpace[]; canManage: boolean }) {
   const [sessions, setSessions] = useState<ApiVideoConferenceSession[]>([])
@@ -95,10 +95,13 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
         <td>{new Date(s.scheduledStart).toLocaleString()}</td>
         <td>{s.durationMinutes} min</td>
         <td><Badge tone={s.status === 'CANCELLED' ? 'danger' : s.status === 'COMPLETED' ? 'neutral' : 'success'}>{s.status}</Badge>{s.recordingUrl && <><br /><a href={s.recordingUrl} target="_blank" rel="noopener noreferrer">Recording</a></>}</td>
-        <td>{s.status !== 'CANCELLED' && <Button type="button" size="sm" variant="outline" onClick={() => window.open(s.joinUrl, '_blank', 'noopener')}>Join</Button>}
-          {canManage && s.status === 'SCHEDULED' && <Button type="button" size="sm" variant="outline" onClick={() => void attachRecording(s)}>Recording</Button>}
-          {canManage && s.status === 'SCHEDULED' && <Button type="button" size="sm" variant="outline" onClick={() => void cancelSession(s.id)}>Cancel</Button>}
-        </td>
+        <td><TableRowActions actions={[
+          ...(s.status !== 'CANCELLED' ? [{ label: 'Join video session', icon: ExternalLink, tone: 'info' as const, onClick: () => window.open(s.joinUrl, '_blank', 'noopener') }] : []),
+          ...(canManage && s.status === 'SCHEDULED' ? [
+            { label: 'Attach recording URL', icon: Film, onClick: () => void attachRecording(s) },
+            { label: 'Cancel video session', icon: X, tone: 'danger' as const, confirmMessage: `Cancel "${s.title}"?`, onClick: () => void cancelSession(s.id) },
+          ] : []),
+        ]} /></td>
       </tr>) : <TableEmptyRow colSpan={7} message="No video sessions scheduled for these courses yet." />}</tbody>
     </table></div>
   </Card>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, CalendarDays, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, ShieldCheck, Upload, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -26,7 +26,7 @@ import {
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
@@ -1024,7 +1024,10 @@ function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaff
     <Card><div className="table-card-head"><div><h3>Qualifications and verification</h3><p>{detail.qualifications.length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>setCredentialOpen(true)}><Plus size={14}/>Add qualification</Button>}</div>
       {detail.qualifications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Credential</th><th>Awarding body</th><th>Validity</th><th>Verification</th><th /></tr></thead><tbody>
         {detail.qualifications.map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
-          {canManage && credential.verificationStatus === 'PENDING' && <div className="student-row-actions"><Button type="button" size="sm" onClick={() => void decide(credential.id, 'VERIFIED', 'Verified by authorized staff')}>Verify</Button><Button type="button" size="sm" variant="outline" onClick={() => { const note = window.prompt('Reason for rejecting this credential:'); if (note?.trim()) void decide(credential.id, 'REJECTED', note.trim()) }}>Reject</Button></div>}
+          {canManage && credential.verificationStatus === 'PENDING' && <TableRowActions actions={[
+            { label: 'Verify qualification', icon: Check, tone: 'success', onClick: () => void decide(credential.id, 'VERIFIED', 'Verified by authorized staff') },
+            { label: 'Reject qualification', icon: X, tone: 'danger', onClick: () => { const note = window.prompt('Reason for rejecting this credential:'); if (note?.trim()) void decide(credential.id, 'REJECTED', note.trim()) } },
+          ]} />}
         </td></tr>)}</tbody></table></div> : <Empty>No qualifications recorded yet.</Empty>}
     </Card>
     {credentialOpen&&<Modal title="Add qualification" description="Credentials remain pending until an authorized reviewer verifies them." onClose={()=>setCredentialOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setCredentialOpen(false)}>Cancel</Button><Button type="submit" form="add-staff-qualification" loading={saving}>Add credential</Button></>}>
@@ -1273,7 +1276,10 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
         {pagedRequests.map((request) => {
           return <tr key={request.id}><td><Link to={`/staff/profile/${encodeURIComponent(request.staffAccountId)}`}><strong>{request.staffFirstName} {request.staffLastName}</strong></Link><small>{request.staffEmployeeNumber}</small></td>
             <td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td>{request.reason}</td>
-            <td>{canManage ? <div className="staff-decision-controls"><input aria-label="Decision note" value={notes[request.id] ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Decision note" /><div className="student-row-actions"><Button type="button" size="sm" onClick={() => void decide(request, 'APPROVED')}>Approve</Button><Button type="button" size="sm" variant="outline" onClick={() => void decide(request, 'REJECTED')}>Reject</Button></div></div> : 'Awaiting decision'}</td>
+            <td>{canManage ? <div className="staff-decision-controls"><input aria-label="Decision note" value={notes[request.id] ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Decision note" /><TableRowActions actions={[
+              { label: 'Approve leave request', icon: Check, tone: 'success', onClick: () => void decide(request, 'APPROVED') },
+              { label: 'Reject leave request', icon: X, tone: 'danger', onClick: () => void decide(request, 'REJECTED') },
+            ]} /></div> : 'Awaiting decision'}</td>
           </tr>
         })}</tbody></table></div>
         <TablePagination page={page} pageSize={pageSize} total={filteredRequests.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Pending leave pages" />
@@ -1486,14 +1492,14 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td><strong>{r.periodLabel}</strong></td><td>{r.payDate}</td>
             <td>{r.totalNet.toLocaleString()} {r.currency}</td>
             <td><Badge tone={r.status === 'PAID' ? 'success' : r.status === 'APPROVED' ? 'info' : 'warning'}>{r.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Payroll run', subtitle: r.periodLabel, rows: [['Period', r.periodLabel], ['Pay date', r.payDate], ['Net total', `${r.totalNet.toLocaleString()} ${r.currency}`], ['Status', r.status]] })}><Eye size={13} /> View</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRunId(r.id)}>Items</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.downloadMyStaffPayslipPdf(r.id).then((blob) => {
+            <td><TableRowActions actions={[
+              { label: 'View payroll run', icon: Eye, onClick: () => setDetailRecord({ title: 'Payroll run', subtitle: r.periodLabel, rows: [['Period', r.periodLabel], ['Pay date', r.payDate], ['Net total', `${r.totalNet.toLocaleString()} ${r.currency}`], ['Status', r.status]] }) },
+              { label: 'View payslip items', icon: ListTree, tone: 'info', onClick: () => setSelectedRunId(r.id) },
+              { label: 'Download my payslip PDF', icon: Download, onClick: () => void admissionsApi.downloadMyStaffPayslipPdf(r.id).then((blob) => {
                 const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `payslip-${r.periodLabel.replace(/\s+/g, '-')}.pdf`; a.click(); URL.revokeObjectURL(url); toast.success('Payslip PDF downloaded.')
-              }).catch((err) => toast.error(err instanceof Error ? err.message : 'No payslip found for your account in this run.'))}><Download size={13} /> My Payslip</Button>
-              {canManage && r.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() })}>Approve</Button>}
-              {canManage && r.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
+              }).catch((err) => toast.error(err instanceof Error ? err.message : 'No payslip found for your account in this run.')) },
+              ...(canManage && r.status === 'DRAFT' ? [{ label: 'Approve payroll run', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() }) }] : []),
+              ...(canManage && r.status === 'APPROVED' ? [{ label: 'Record payroll settlement', icon: CreditCard, tone: 'success' as const, onClick: () => {
                 const paymentReference = window.prompt('Enter the payment or bank transfer reference')
                 if (!paymentReference?.trim()) return
                 const settlementNote = window.prompt('Optional settlement note') ?? ''
@@ -1504,8 +1510,8 @@ function StaffHrOperationsView({ canManage, section, units }: {
                   settlementNote: settlementNote.trim(),
                 }).then(() => { toast.success('Payroll settlement recorded.'); refresh() })
                   .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payroll settlement.'))
-              }}>Record payment</Button>}
-            </div></td>
+              } }] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
         </table></div>
       </Card>
@@ -1518,15 +1524,15 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td>{period.payDate}</td>
             <td><Badge tone={period.status === 'PAID' ? 'success' : period.status === 'APPROVED' ? 'info' : 'warning'}>{period.status}</Badge></td>
             <td>{period.status === 'PAID' ? <><strong>{period.disbursementReference ?? '—'}</strong><small>{period.disbursedAt ? new Date(period.disbursedAt).toLocaleString() : ''}</small></> : 'Not disbursed'}</td>
-            <td><div className="student-row-actions">
-              {canManage && period.status === 'DRAFT' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.changePayrollPeriodStatus(period.id, 'CALCULATED').then(() => { toast.success('Payroll period marked as calculated.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Status change failed.'))}>Mark calculated</Button>}
-              {canManage && period.status === 'CALCULATED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.changePayrollPeriodStatus(period.id, 'APPROVED').then(() => { toast.success('Payroll period approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.'))}>Approve period</Button>}
-              {canManage && period.status === 'APPROVED' && <Button type="button" size="sm" onClick={() => {
+            <td>{canManage ? <TableRowActions actions={[
+              ...(period.status === 'DRAFT' ? [{ label: 'Mark period calculated', icon: Calculator, tone: 'info' as const, onClick: () => void admissionsApi.changePayrollPeriodStatus(period.id, 'CALCULATED').then(() => { toast.success('Payroll period marked as calculated.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Status change failed.')) }] : []),
+              ...(period.status === 'CALCULATED' ? [{ label: 'Approve payroll period', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.changePayrollPeriodStatus(period.id, 'APPROVED').then(() => { toast.success('Payroll period approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.')) }] : []),
+              ...(period.status === 'APPROVED' ? [{ label: 'Disburse payroll period', icon: Send, tone: 'success' as const, onClick: () => {
                 const reference = window.prompt('Enter the bank payment / disbursement reference')
                 if (!reference?.trim()) return
                 void admissionsApi.disbursePayrollPeriod(period.id, reference.trim()).then(() => { toast.success('Payroll period disbursed.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Disbursement failed.'))
-              }}>Disburse payroll</Button>}
-            </div></td>
+              } }] : []),
+            ]} /> : '—'}</td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll periods have been created." />}</tbody>
         </table></div>
       </Card>
@@ -1569,10 +1575,10 @@ function StaffHrOperationsView({ canManage, section, units }: {
           <tbody>{appraisals.length ? appraisals.map((a) => <tr key={a.id}>
             <td><strong>{a.staffName}</strong> ({a.staffNumber})</td><td>{a.reviewPeriod}</td>
             <td>{a.score}/100 · {a.rating}</td><td><Badge tone={a.status === 'APPROVED' ? 'success' : 'warning'}>{a.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Staff appraisal', subtitle: `${a.staffName} (${a.staffNumber})`, rows: [['Staff', `${a.staffName} (${a.staffNumber})`], ['Review period', a.reviewPeriod], ['Score', `${a.score}/100`], ['Rating', a.rating], ['Status', a.status]] })}><Eye size={13} /> View</Button>
-              {canManage && a.status !== 'APPROVED' && <Button type="button" size="sm" onClick={() => void admissionsApi.approveStaffAppraisal(a.id).then(() => { toast.success('Appraisal approved.'); refresh() })}>Approve</Button>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View appraisal', icon: Eye, onClick: () => setDetailRecord({ title: 'Staff appraisal', subtitle: `${a.staffName} (${a.staffNumber})`, rows: [['Staff', `${a.staffName} (${a.staffNumber})`], ['Review period', a.reviewPeriod], ['Score', `${a.score}/100`], ['Rating', a.rating], ['Status', a.status]] }) },
+              ...(canManage && a.status !== 'APPROVED' ? [{ label: 'Approve appraisal', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.approveStaffAppraisal(a.id).then(() => { toast.success('Appraisal approved.'); refresh() }) }] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No appraisals recorded yet." />}</tbody>
         </table></div>
       </Card>
@@ -1585,13 +1591,13 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td><strong>{m.staffName}</strong> ({m.staffNumber})</td><td>{m.requestType}</td>
             <td>{m.currentRoleOrUnit} → {m.targetRoleOrUnit}</td>
             <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
-            <td><div className="student-row-actions">
-              <Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: `Staff ${m.requestType.toLowerCase()}`, subtitle: `${m.staffName} (${m.staffNumber})`, rows: [['Staff', `${m.staffName} (${m.staffNumber})`], ['Type', m.requestType], ['From', m.currentRoleOrUnit], ['To', m.targetRoleOrUnit], ['Status', m.status]] })}><Eye size={13} /> View</Button>
-              {canManage && m.status === 'SUBMITTED' && <>
-                <Button type="button" size="sm" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'APPROVED', decisionNotes: 'Approved by HR' }).then(() => { toast.success('Approved.'); refresh() })}>Approve</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffMovement(m.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Rejected.'); refresh() })}>Reject</Button>
-              </>}
-            </div></td>
+            <td><TableRowActions actions={[
+              { label: 'View movement request', icon: Eye, onClick: () => setDetailRecord({ title: `Staff ${m.requestType.toLowerCase()}`, subtitle: `${m.staffName} (${m.staffNumber})`, rows: [['Staff', `${m.staffName} (${m.staffNumber})`], ['Type', m.requestType], ['From', m.currentRoleOrUnit], ['To', m.targetRoleOrUnit], ['Status', m.status]] }) },
+              ...(canManage && m.status === 'SUBMITTED' ? [
+                { label: 'Approve movement', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideStaffMovement(m.id, { status: 'APPROVED', decisionNotes: 'Approved by HR' }).then(() => { toast.success('Approved.'); refresh() }) },
+                { label: 'Reject movement', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideStaffMovement(m.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No promotion or transfer requests yet." />}</tbody>
         </table></div>
       </Card>
