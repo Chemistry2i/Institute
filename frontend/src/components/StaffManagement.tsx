@@ -141,8 +141,7 @@ function StaffOverview() {
   }, [canReadStaff, canManage, canViewPayroll, reloadKey])
 
   return <section className="module-workspace">
-    <div className="module-toolbar">
-      <div><h2>Staff and HR overview</h2><p>Institution-wide staff totals and role-authorized HR actions.</p></div>
+    <div className="admissions-page-actions-only">
       <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
     </div>
     {loading ? <OverviewSkeleton label="Loading staff overview" />
