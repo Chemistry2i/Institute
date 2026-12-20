@@ -5,19 +5,26 @@ import com.server.TIMS.identity.api.AuthDtos;
 import com.server.TIMS.identity.domain.AuthActionPurpose;
 import com.server.TIMS.identity.domain.AuthActionToken;
 import com.server.TIMS.identity.domain.Role;
+import com.server.TIMS.identity.domain.StaffProfile;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.AuthActionTokenRepository;
 import com.server.TIMS.identity.repository.RoleRepository;
+import com.server.TIMS.identity.repository.StaffProfileRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.identity.repository.MfaRecoveryCodeRepository;
 import com.server.TIMS.identity.domain.MfaRecoveryCode;
+import com.server.TIMS.notifications.application.BrandedEmailTemplateRenderer;
 import com.server.TIMS.security.TenantContext;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -58,6 +65,8 @@ public class AccountSecurityService {
     private final MfaRecoveryCodeRepository recoveryCodes;
     private final String frontendBaseUrl;
     private final String mailFrom;
+    private BrandedEmailTemplateRenderer templateRenderer;
+    private StaffProfileRepository staffProfiles;
 
     public AccountSecurityService(UserAccountRepository users, RoleRepository roles, AuthActionTokenRepository tokens,
                                   PasswordEncoder passwordEncoder, ObjectProvider<JavaMailSender> mailSender, AuditService auditService,
@@ -73,6 +82,25 @@ public class AccountSecurityService {
         this.recoveryCodes = recoveryCodes;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
         this.mailFrom = mailFrom;
+    }
+
+    @Autowired(required = false)
+    public void setTemplateRenderer(BrandedEmailTemplateRenderer templateRenderer) {
+        this.templateRenderer = templateRenderer;
+    }
+
+    @Autowired(required = false)
+    public void setStaffProfiles(StaffProfileRepository staffProfiles) {
+        this.staffProfiles = staffProfiles;
+    }
+
+    private String nextDefaultEmployeeNumber(UUID institutionId) {
+        int sequence = 1;
+        while (staffProfiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(
+            String.format("STF%03d", sequence), institutionId).isPresent()) {
+            sequence++;
+        }
+        return String.format("STF%03d", sequence);
     }
 
     @Transactional
@@ -98,6 +126,18 @@ public class AccountSecurityService {
         user.invite();
         user.getRoles().add(role);
         users.save(user);
+        if (staffProfiles != null && !java.util.Set.of("STUDENT", "PARENT_SPONSOR").contains(role.getName())) {
+            StaffProfile profile = new StaffProfile(
+                user.getId(),
+                nextDefaultEmployeeNumber(institutionId),
+                role.getDisplayName(),
+                "General",
+                "FULL_TIME",
+                java.time.LocalDate.now(),
+                null);
+            profile.assignInstitutionId(institutionId);
+            staffProfiles.save(profile);
+        }
         String activationToken = issueToken(user, AuthActionPurpose.ACCOUNT_ACTIVATION, Duration.ofHours(24));
         send(user.getEmail(), "Activate your TIMS account",
             "Hello " + user.getFirstName() + ",\n\nActivate your TIMS account by setting a password using this link:\n"
@@ -335,16 +375,26 @@ public class AccountSecurityService {
     }
 
     private void send(String recipient, String subject, String body) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(recipient);
-        message.setSubject(subject);
-        message.setText(body);
         try {
             JavaMailSender sender = mailSender.getIfAvailable();
             if (sender == null) throw new IllegalStateException("SMTP mail delivery is not configured");
-            sender.send(message);
-        } catch (MailException exception) {
+            if (templateRenderer != null) {
+                MimeMessage message = sender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+                helper.setFrom(mailFrom);
+                helper.setTo(recipient);
+                helper.setSubject(subject);
+                helper.setText(body, templateRenderer.renderHtml(subject, body));
+                sender.send(message);
+            } else {
+                SimpleMailMessage message = new SimpleMailMessage();
+                message.setFrom(mailFrom);
+                message.setTo(recipient);
+                message.setSubject(subject);
+                message.setText(body);
+                sender.send(message);
+            }
+        } catch (MessagingException | MailException exception) {
             throw new IllegalStateException("Authentication email could not be delivered. Check the SMTP configuration.", exception);
         }
     }

@@ -52,7 +52,7 @@ public class StaffController {
     }
 
     @GetMapping("/available-roles")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'staff:write', 'staff:manage', 'administration:manage')")
+    @PreAuthorize("hasRole('SUPER_ADMINISTRATOR') or hasAnyAuthority('staff:read', 'staff:write', 'staff:manage', 'administration:manage')")
     public List<StaffDtos.AccessRoleOption> availableRoles() {
         return staffService.availableRoles();
     }

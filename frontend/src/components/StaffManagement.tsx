@@ -190,7 +190,6 @@ export function StaffManagement() {
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
   const [referencesLoading, setReferencesLoading] = useState(false)
   const [referencesReady, setReferencesReady] = useState(false)
-  const [referencesAttempted, setReferencesAttempted] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -275,22 +274,16 @@ export function StaffManagement() {
     }
   }
 
-  useEffect(() => {
-    if (!can('staff.view') || (route.section !== 'directory' && route.section !== 'hiring'
-      && route.section !== 'appraisals' && !route.staffId)
-      || referencesReady || referencesLoading || referencesAttempted) return
-    let active = true
-    setReferencesAttempted(true)
+  const loadReferences = () => {
     setReferencesLoading(true)
     const canManage = can('staff.manage')
-    void Promise.all([
+    return Promise.all([
       admissionsApi.academicUnits().catch(() => [] as ApiAcademicUnit[]),
       loadStaffRoles(),
       canManage ? admissionsApi.academicCourses().catch(() => [] as ApiAcademicCourse[]) : Promise.resolve([] as ApiAcademicCourse[]),
       canManage ? admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]) : Promise.resolve([] as ApiAcademicPeriod[]),
       canManage ? admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]) : Promise.resolve([] as ApiStaffLeadershipCampus[]),
     ]).then(([unitRows, roleRows, courseRows, periodRows, campusRows]) => {
-      if (!active) return
       setUnits(unitRows.filter((unit) => unit.active))
       setAccessRoles(roleRows)
       setCourses(courseRows.filter((course) => course.active))
@@ -298,16 +291,20 @@ export function StaffManagement() {
       setCampuses(campusRows)
       setReferencesReady(true)
     }).catch((error) => toast.error(errorMessage(error, 'Academic selectors could not be loaded.')))
-      .finally(() => { if (active) setReferencesLoading(false) })
-    return () => { active = false }
-  }, [can, referencesReady, referencesLoading, referencesAttempted, route.section, route.staffId, location.pathname])
+      .finally(() => setReferencesLoading(false))
+  }
 
   useEffect(() => {
-    if (!createOpen || accessRoles.length > 0 || referencesLoading) return
-    void loadStaffRoles().then((roleRows) => {
-      if (roleRows.length > 0) setAccessRoles(roleRows)
-    })
-  }, [createOpen, accessRoles.length, referencesLoading])
+    if (!can('staff.view') || (route.section !== 'directory' && route.section !== 'hiring'
+      && route.section !== 'appraisals' && !route.staffId)
+      || referencesReady || referencesLoading) return
+    void loadReferences()
+  }, [can, referencesReady, referencesLoading, route.section, route.staffId])
+
+  useEffect(() => {
+    if (!createOpen || referencesLoading || (accessRoles.length > 0 && units.length > 0)) return
+    void loadReferences()
+  }, [createOpen, accessRoles.length, units.length, referencesLoading])
 
   if (!can('staff.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
@@ -600,6 +597,41 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
   onClose: () => void; onCreated: () => void
 }) {
   const [submitting, setSubmitting] = useState(false)
+  const [selectedUnitId, setSelectedUnitId] = useState('')
+  const [employeeNumber, setEmployeeNumber] = useState('')
+  const [employeeNumberAuto, setEmployeeNumberAuto] = useState(true)
+
+  const handleUnitChange = async (unitId: string) => {
+    setSelectedUnitId(unitId)
+    if (!unitId) {
+      if (employeeNumberAuto) setEmployeeNumber('')
+      return
+    }
+    const unit = units.find((item) => item.id === unitId)
+    if (!unit) return
+    const rawPrefix = unit.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase()
+    const prefix = rawPrefix || unit.code.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'STF'
+    if (!employeeNumberAuto && employeeNumber.trim()) return
+    try {
+      const existing = await admissionsApi.staff(prefix, 0, 100)
+      const upperPrefix = prefix.toUpperCase()
+      let maxSeq = 0
+      for (const row of existing.content) {
+        const num = (row.employeeNumber ?? '').trim().toUpperCase()
+        if (num.startsWith(upperPrefix)) {
+          const suffix = num.slice(upperPrefix.length).replace(/[^0-9]/g, '')
+          const parsed = Number.parseInt(suffix, 10)
+          if (!Number.isNaN(parsed) && parsed > maxSeq) maxSeq = parsed
+        }
+      }
+      setEmployeeNumber(`${upperPrefix}${String(maxSeq + 1).padStart(3, '0')}`)
+      setEmployeeNumberAuto(true)
+    } catch {
+      setEmployeeNumber(`${prefix}001`)
+      setEmployeeNumberAuto(true)
+    }
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -611,7 +643,7 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
     setSubmitting(true)
     try {
       await admissionsApi.createStaff({
-        employeeNumber: String(form.get('employeeNumber')).trim(),
+        employeeNumber: employeeNumber.trim(),
         firstName: String(form.get('firstName')).trim(),
         lastName: String(form.get('lastName')).trim(),
         email: String(form.get('email')).trim(),
@@ -620,7 +652,7 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
         startDate: String(form.get('startDate')),
         phone: String(form.get('phone')).trim() || undefined,
         roleNames,
-        primaryAcademicUnitId: String(form.get('primaryAcademicUnitId')) || undefined,
+        primaryAcademicUnitId: selectedUnitId || undefined,
       })
       toast.success('Staff profile created. An account invitation has been sent.')
       onCreated()
@@ -632,22 +664,24 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
   }
   return <Modal title="Add staff" description="Create a staff profile, link an existing academic unit, and assign system permissions." onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="staff-create" loading={submitting} disabled={unitsLoading || accessRoles.length === 0}>Create staff</Button></>}>
     <form className="modal-form-grid" id="staff-create" onSubmit={(event) => void submit(event)}>
-      <label>Employee number<input name="employeeNumber" maxLength={30} required /></label>
-      <label>First name<input name="firstName" maxLength={80} required /></label>
-      <label>Last name<input name="lastName" maxLength={80} required /></label>
-      <label>Email<input name="email" type="email" maxLength={180} required /></label>
-      <label>Job title<input name="jobTitle" maxLength={100} required /></label>
-      <label>School / department<select name="primaryAcademicUnitId" defaultValue=""><option value="">Not assigned</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
+      <label>School / department<select name="primaryAcademicUnitId" value={selectedUnitId} onChange={(event) => void handleUnitChange(event.target.value)}><option value="">{unitsLoading ? 'Loading departments...' : 'Not assigned'}</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
+      <label>Employee number<input name="employeeNumber" maxLength={30} value={employeeNumber} onChange={(event) => { setEmployeeNumber(event.target.value); setEmployeeNumberAuto(event.target.value.trim() === '') }} placeholder="Select department to auto-generate (e.g. COM001)" required /></label>
+      <label>First name<input name="firstName" maxLength={80} placeholder="e.g. Grace" required /></label>
+      <label>Last name<input name="lastName" maxLength={80} placeholder="e.g. Namukasa" required /></label>
+      <label>Email<input name="email" type="email" maxLength={180} placeholder="e.g. grace.namukasa@institution.edu" required /></label>
+      <label>Job title<input name="jobTitle" maxLength={100} placeholder="e.g. Senior Lecturer" required /></label>
       <label>Employment type<select name="employmentType" defaultValue="FULL_TIME"><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
       <label>Start date<input name="startDate" type="date" required /></label>
-      <label>Phone<input name="phone" maxLength={40} /></label>
+      <label>Phone<input name="phone" maxLength={40} placeholder="e.g. +256 700 123 456" /></label>
       <fieldset className="staff-role-picker modal-form-wide" aria-required="true" aria-describedby="staff-role-help">
         <legend>System access roles</legend>
         <p id="staff-role-help">Select one or more roles for this staff account (e.g. Lecturer + Dean combines both sets of permissions). Privileged roles require Super Administrator access or approval under Users &amp; roles.</p>
-        {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role) => <label className="staff-role-option" key={role.name}>
-          <input type="checkbox" name="roleName" value={role.name} />
-          <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
-        </label>)}</div> : <p className="staff-role-empty">No assignable roles are available. Configure roles before creating a staff account.</p>}
+        {unitsLoading && accessRoles.length === 0
+          ? <p className="staff-role-empty">Loading assignable roles...</p>
+          : accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role) => <label className="staff-role-option" key={role.name}>
+            <input type="checkbox" name="roleName" value={role.name} />
+            <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
+          </label>)}</div> : <p className="staff-role-empty">No assignable roles are available. Configure roles before creating a staff account.</p>}
       </fieldset>
     </form>
   </Modal>

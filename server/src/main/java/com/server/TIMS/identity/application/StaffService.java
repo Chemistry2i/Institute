@@ -441,7 +441,21 @@ public class StaffService {
 
     private StaffDtos.Response toResponse(UserAccount user, UUID institutionId) {
         StaffProfile profile = profiles.findByAccountIdAndInstitutionId(user.getId(), institutionId)
-            .orElseThrow(() -> new IllegalStateException("Staff account has no staff profile"));
+            .orElse(null);
+        List<String> roleNames = user.getRoles().stream().map(role -> role.getName()).sorted().toList();
+        if (profile == null) {
+            String primaryRoleTitle = user.getRoles().stream()
+                .map(Role::getDisplayName)
+                .sorted()
+                .findFirst()
+                .orElse("Staff member");
+            return new StaffDtos.Response(user.getId(), "PENDING", user.getEmail(),
+                user.getFirstName(), user.getLastName(), primaryRoleTitle, "Unassigned",
+                "FULL_TIME", StaffEmploymentStatus.ACTIVE, java.time.LocalDate.now(),
+                null, null, user.isActive(), user.isEmailVerified(),
+                user.isActive() ? "ACTIVE" : user.isEmailVerified() ? "DEACTIVATED" : "INVITATION_PENDING",
+                null, null, roleNames);
+        }
         String unitName = profile.getPrimaryAcademicUnitId() == null ? null
             : academicUnits.findByIdAndInstitutionId(profile.getPrimaryAcademicUnitId(), institutionId)
                 .map(AcademicUnit::getName).orElse(null);
@@ -451,7 +465,7 @@ public class StaffService {
             profile.getEndDate(), profile.getPhone(), user.isActive(), user.isEmailVerified(),
             user.isActive() ? "ACTIVE" : user.isEmailVerified() ? "DEACTIVATED" : "INVITATION_PENDING",
             profile.getPrimaryAcademicUnitId(), unitName,
-            user.getRoles().stream().map(role -> role.getName()).sorted().toList());
+            roleNames);
     }
 
     private AcademicUnit findPrimaryUnit(UUID unitId, UUID institutionId) {

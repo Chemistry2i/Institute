@@ -330,7 +330,7 @@ function Shell() {
   const location = useLocation()
   const navigate = useNavigate()
   const isApplicantPortalRoute = location.pathname === '/applicant-portal'
-    || (location.pathname === '/admissions/online-application' && !hasStaffToken())
+    || location.pathname === '/admissions/online-application'
   const isPublicApplicantRoute = isApplicantPortalRoute
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
   const isSponsorFinanceSummary = /^\/sponsor\/students\/[^/]+\/finance-summary$/.test(location.pathname)

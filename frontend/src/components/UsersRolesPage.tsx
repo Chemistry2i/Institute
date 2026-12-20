@@ -422,9 +422,9 @@ export function UsersRolesPage() {
         <button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div>
       <form className="identity-fields" onSubmit={(event) => void submitInvite(event)}>
         <p className="settings-footnote">Sensitive roles must be assigned after invitation through the reviewed role-assignment flow.</p>
-        <label>First name<input name="firstName" required maxLength={80} /></label>
-        <label>Last name<input name="lastName" required maxLength={80} /></label>
-        <label>Institutional email<input name="email" type="email" required maxLength={180} /></label>
+        <label>First name<input name="firstName" required maxLength={80} placeholder="e.g. Grace" /></label>
+        <label>Last name<input name="lastName" required maxLength={80} placeholder="e.g. Namukasa" /></label>
+        <label>Institutional email<input name="email" type="email" required maxLength={180} placeholder="e.g. grace.namukasa@institution.edu" /></label>
         <label>Role<select name="roleName" required>{roles.filter((item) => !isSensitiveRole(item)).map((item) =>
           <option key={item.name} value={item.name}>{item.displayName}</option>)}</select></label>
         {inviteError && <p className="scholarship-form-error" role="alert">{inviteError}</p>}
@@ -616,7 +616,7 @@ export function UsersRolesPage() {
           </label>)}
           <label className="role-change-reason">Reason for this access change
             <textarea required maxLength={500} value={roleChangeReason}
-              onChange={(event) => setRoleChangeReason(event.target.value)} rows={2} />
+              onChange={(event) => setRoleChangeReason(event.target.value)} rows={2} placeholder="e.g. Assigned as Head of Department for Computing" />
           </label>
           <div className="settings-actions"><Button type="button" variant="outline"
             onClick={() => { setDraftRoles([...selectedUser.roleNames]); setRoleChangeReason(''); setSensitiveConfirmations({}) }}>Discard preview</Button>
@@ -655,8 +655,8 @@ export function UsersRolesPage() {
         <p>Use the minimum permission set needed for the role.</p></div>
         <button type="button" className="icon-button" onClick={() => setRoleEditor(false)} aria-label="Close role editor"><X size={17} /></button></div>
       <form className="identity-fields" onSubmit={(event) => void saveRoleTemplate(event)}>
-        <label>Role name<input required maxLength={50} value={editorName} onChange={(event) => setEditorName(event.target.value)} /></label>
-        <label>Description<input required maxLength={150} value={editorDescription} onChange={(event) => setEditorDescription(event.target.value)} /></label>
+        <label>Role name<input required maxLength={50} value={editorName} onChange={(event) => setEditorName(event.target.value)} placeholder="e.g. Academic Advisor" /></label>
+        <label>Description<input required maxLength={150} value={editorDescription} onChange={(event) => setEditorDescription(event.target.value)} placeholder="e.g. Advises students and reviews academic progression" /></label>
         <div className="role-editor-permissions"><h3>Permissions ({editorPermissions.length})</h3>
           <p className="settings-footnote">Privileged permissions are reserved for institution-approved system roles. Maker and approver permissions must remain on separate roles.</p>
           {permissions.map((permission) => <label key={permission.code}>
@@ -685,9 +685,9 @@ export function UsersRolesPage() {
         <button type="button" className="icon-button" onClick={() => setPermissionEditor(false)} aria-label="Close permission editor"><X size={17} /></button></div>
       <form className="identity-fields" onSubmit={(event) => void savePermission(event)}>
         <label>Permission code<input name="code" required maxLength={100} disabled={Boolean(permissionEditor)}
-          defaultValue={permissionEditor ? permissionEditor.code : ''} pattern="[A-Za-z0-9._:-]+" /></label>
+          defaultValue={permissionEditor ? permissionEditor.code : ''} pattern="[A-Za-z0-9._:-]+" placeholder="e.g. academic:read" /></label>
         <label>Description<input name="description" required maxLength={150}
-          defaultValue={permissionEditor ? permissionEditor.description : ''} /></label>
+          defaultValue={permissionEditor ? permissionEditor.description : ''} placeholder="e.g. View academic programmes and units" /></label>
         <div className="settings-actions"><Button type="button" variant="outline" onClick={() => setPermissionEditor(false)}>Cancel</Button>
           <Button type="submit" loading={savingEditor} disabled={savingEditor}>
             {permissionEditor ? 'Save description' : 'Create permission'}

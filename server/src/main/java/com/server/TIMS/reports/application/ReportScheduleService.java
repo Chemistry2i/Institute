@@ -6,6 +6,7 @@ import com.server.TIMS.institution.domain.Institution;
 import com.server.TIMS.institution.repository.InstitutionRepository;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.notifications.application.BrandedEmailTemplateRenderer;
 import com.server.TIMS.reports.api.ReportDtos;
 import com.server.TIMS.reports.domain.ReportSchedule;
 import com.server.TIMS.reports.repository.ReportScheduleRepository;
@@ -51,6 +52,7 @@ public class ReportScheduleService {
     private final ObjectMapper objectMapper;
     private final ObjectProvider<JavaMailSender> mailSenders;
     private final String fromAddress;
+    private BrandedEmailTemplateRenderer templateRenderer;
 
     public ReportScheduleService(ReportScheduleRepository schedules, ReportQueryService reports,
                                  ReportAccessPolicy accessPolicy, InstitutionRepository institutions,
@@ -65,6 +67,11 @@ public class ReportScheduleService {
         this.objectMapper = objectMapper;
         this.mailSenders = mailSenders;
         this.fromAddress = fromAddress;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTemplateRenderer(BrandedEmailTemplateRenderer templateRenderer) {
+        this.templateRenderer = templateRenderer;
     }
 
     @Transactional(readOnly = true)
@@ -190,13 +197,19 @@ public class ReportScheduleService {
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(fromAddress);
             helper.setTo(recipients.toArray(String[]::new));
-            helper.setSubject(institutionName + " " + data.title() + " report");
-            helper.setText("Attached is the scheduled " + data.title().toLowerCase()
+            String subject = institutionName + " " + data.title() + " report";
+            String plainBody = "Attached is the scheduled " + data.title().toLowerCase()
                 + " report for " + institutionName + ".\n\n"
                 + "Filters: " + filterSummary(data.filters()) + "\n"
                 + "Source rows: " + data.sourceCount() + "\n"
                 + "Reported rows: " + data.reportedCount() + "\n"
-                + "Reconciled: " + (data.reconciled() ? "yes" : "no"));
+                + "Reconciled: " + (data.reconciled() ? "yes" : "no");
+            helper.setSubject(subject);
+            if (templateRenderer != null) {
+                helper.setText(plainBody, templateRenderer.renderHtml(subject, plainBody, institutionName));
+            } else {
+                helper.setText(plainBody);
+            }
             byte[] attachment = format == ReportDtos.ReportFormat.CSV
                 ? csv(data).getBytes(StandardCharsets.UTF_8) : pdf(data);
             helper.addAttachment(fileName(data.type(), format), new ByteArrayResource(attachment),

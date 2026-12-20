@@ -166,6 +166,8 @@ export function ApplicantAccountPortal() {
     }
   }, [profileMenuOpen])
 
+  const showSidebar = Boolean(account && !workspace && !legacyTracking)
+
   return <>
     {account && headerActionSlot && createPortal(
       <div className="header-profile" ref={profileMenuRef}>
@@ -191,14 +193,14 @@ export function ApplicantAccountPortal() {
       </div>,
       headerActionSlot,
     )}
-    <div className={`applicant-portal-layout${account ? '' : ' applicant-portal-layout-auth'}`}>
-    {account && <button type="button" className="applicant-portal-mobile-toggle" aria-label="Open applicant navigation"
+    <div className={`applicant-portal-layout${showSidebar ? '' : ' applicant-portal-layout-auth'}`}>
+    {showSidebar && <button type="button" className="applicant-portal-mobile-toggle" aria-label="Open applicant navigation"
       aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}>
       <Menu size={20} />
     </button>}
-    {account && mobileNavigationOpen && <button type="button" className="applicant-portal-mobile-backdrop"
+    {showSidebar && mobileNavigationOpen && <button type="button" className="applicant-portal-mobile-backdrop"
       aria-label="Close applicant navigation" onClick={() => setMobileNavigationOpen(false)} />}
-    {account && <ApplicantPortalSidebar account={account} activeView={activeView} working={working}
+    {showSidebar && account && <ApplicantPortalSidebar account={account} activeView={activeView} working={working}
       mobileOpen={mobileNavigationOpen} onClose={() => setMobileNavigationOpen(false)}
       onDashboard={returnToDashboard}
       onNewApplication={() => { setLegacyTracking(false); setWorkspace({ kind: 'new-application' }) }}
