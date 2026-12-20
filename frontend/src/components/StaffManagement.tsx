@@ -248,6 +248,34 @@ export function StaffManagement() {
     return () => { active = false }
   }, [query, page, pageSize, unitFilter, employmentTypeFilter, employmentStatusFilter, roleFilter, reloadKey, can, route.staffId, route.section, location.pathname])
 
+  const loadStaffRoles = async (): Promise<ApiStaffAccessRole[]> => {
+    const privilegedCodes = new Set([
+      'user:write', 'institution:write', 'finance:approve', 'procurement:approve',
+      'scholarships:approve', 'communications:approve', 'documents:approve',
+      'student:lifecycle:approve', 'welfare:manage', 'administration:read', 'administration:manage', 'audit:read',
+    ])
+    try {
+      const staffRoles = await admissionsApi.staffAvailableRoles()
+      if (staffRoles.length > 0) return staffRoles
+    } catch {
+      // Fall back to /identity/roles below
+    }
+    try {
+      const allRoles = await admissionsApi.roles()
+      return allRoles
+        .filter((role) => !['STUDENT', 'PARENT_SPONSOR'].includes(role.name))
+        .map((role) => ({
+          name: role.name,
+          displayName: role.displayName,
+          privileged: role.name === 'SUPER_ADMINISTRATOR' || role.permissionCodes.some((code) => privilegedCodes.has(code)),
+        }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff roles could not be loaded.'))
+      return []
+    }
+  }
+
   useEffect(() => {
     if (!can('staff.view') || (route.section !== 'directory' && route.section !== 'hiring'
       && route.section !== 'appraisals' && !route.staffId)
@@ -258,10 +286,7 @@ export function StaffManagement() {
     const canManage = can('staff.manage')
     void Promise.all([
       admissionsApi.academicUnits().catch(() => [] as ApiAcademicUnit[]),
-      admissionsApi.staffAvailableRoles().catch((error) => {
-        toast.error(errorMessage(error, 'Staff roles could not be loaded.'))
-        return [] as ApiStaffAccessRole[]
-      }),
+      loadStaffRoles(),
       canManage ? admissionsApi.academicCourses().catch(() => [] as ApiAcademicCourse[]) : Promise.resolve([] as ApiAcademicCourse[]),
       canManage ? admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]) : Promise.resolve([] as ApiAcademicPeriod[]),
       canManage ? admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]) : Promise.resolve([] as ApiStaffLeadershipCampus[]),
@@ -277,6 +302,13 @@ export function StaffManagement() {
       .finally(() => { if (active) setReferencesLoading(false) })
     return () => { active = false }
   }, [can, referencesReady, referencesLoading, referencesAttempted, route.section, route.staffId, location.pathname])
+
+  useEffect(() => {
+    if (!createOpen || accessRoles.length > 0 || referencesLoading) return
+    void loadStaffRoles().then((roleRows) => {
+      if (roleRows.length > 0) setAccessRoles(roleRows)
+    })
+  }, [createOpen, accessRoles.length, referencesLoading])
 
   if (!can('staff.view')) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
