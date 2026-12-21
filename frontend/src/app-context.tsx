@@ -14,7 +14,7 @@ export const defaultColors: ThemeColors = {
 }
 
 interface AppContextValue {
-  role: RoleName
+  role: RoleName | null
   setRole: (role: RoleName) => void
   colors: ThemeColors
   setColors: (colors: ThemeColors) => void
@@ -54,7 +54,7 @@ function readStoredMode(): ThemeMode {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<RoleName>('Super Administrator')
+  const [role, setRole] = useState<RoleName | null>(null)
   const [mode, setModeState] = useState<ThemeMode>(readStoredMode)
   const [colors, setColorsState] = useState<ThemeColors>(readStoredColors)
 
@@ -78,7 +78,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     root.setProperty('--info', colors.info)
   }, [colors])
 
-  const currentRole = roles.find((item) => item.name === role) ?? roles[0]
+  const currentRole = role ? roles.find((item) => item.name === role) : null
   const value = useMemo<AppContextValue>(() => ({
     role,
     setRole,
@@ -86,8 +86,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setColors,
     mode,
     setMode,
-    can: (permission) => role === 'Super Administrator' || currentRole.permissions.includes(permission),
-  }), [colors, currentRole.permissions, mode, role, setColors, setMode])
+    can: (permission) => role === 'Super Administrator' || (currentRole?.permissions.includes(permission) ?? false),
+  }), [colors, currentRole?.permissions, mode, role, setColors, setMode])
   const rootStyle = { '--primary': colors.primary, '--secondary': colors.secondary, '--success': colors.success, '--warning': colors.warning, '--danger': colors.danger, '--info': colors.info } as CSSProperties
 
   return <AppContext.Provider value={value}><div className={`app-root ${mode === 'dark' ? 'theme-dark' : ''}`} style={rootStyle}>{children}</div></AppContext.Provider>

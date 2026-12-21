@@ -33,7 +33,7 @@ import { Skeleton } from './ui'
 type SidebarProps = {
   collapsed: boolean
   mobileOpen: boolean
-  role: RoleName
+  role: RoleName | null
   currentUser: ApiCurrentUser | null
   onCollapsedChange: (collapsed: boolean) => void
   onMobileClose: () => void
@@ -235,7 +235,7 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
     </div>
     <div className="sidebar-profile">
       <div className="profile-avatar">{currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'}</div>
-      {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : <Skeleton className="sidebar-profile-name-skeleton" />}</strong><span>{role}</span></div>}
+      {!collapsed && <div className="profile-copy"><strong>{currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : <Skeleton className="sidebar-profile-name-skeleton" />}</strong><span>{role ?? ''}</span></div>}
       {!collapsed && <button type="button" className="profile-more" aria-label={can('settings.manage') ? 'Open settings' : 'Open profile'}
         title={can('settings.manage') ? 'Settings' : 'My profile'} onClick={() => navigate(can('settings.manage') ? '/settings' : '/profile')}><MoreHorizontal size={18} /></button>}
     </div>
