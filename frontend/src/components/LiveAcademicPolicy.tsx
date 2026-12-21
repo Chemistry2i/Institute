@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Building2, ListTree, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { Building2, Eye, ListTree, Plus, Pencil, Power, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -11,7 +11,7 @@ import {
   type ApiCurriculum,
   type ApiGradingScale,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
@@ -89,6 +89,8 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editingCampus, setEditingCampus] = useState<ApiCampus | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [page, setPage] = useState(0)
@@ -99,17 +101,28 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
     const form = new FormData(formElement)
     setBusy(true); setError('')
     try {
-      await admissionsApi.createCampus({
-        code: String(form.get('code')).trim(),
-        name: String(form.get('name')).trim(),
-        location: String(form.get('location')).trim() || undefined,
-        active: true,
-      })
+      if (editingCampus) {
+        await admissionsApi.updateCampus(editingCampus.id, {
+          code: String(form.get('code')).trim(),
+          name: String(form.get('name')).trim(),
+          location: String(form.get('location')).trim() || undefined,
+        })
+        toast.success('Campus updated.')
+      } else {
+        await admissionsApi.createCampus({
+          code: String(form.get('code')).trim(),
+          name: String(form.get('name')).trim(),
+          location: String(form.get('location')).trim() || undefined,
+          active: true,
+        })
+        toast.success('Campus created.')
+      }
       formElement.reset()
-      toast.success('Campus created.')
+      setEditingCampus(null)
       setCreateOpen(false)
+      setEditOpen(false)
       onChanged()
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Campus could not be created.') }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Campus could not be saved.') }
     finally { setBusy(false) }
   }
   const filtered = campuses.filter((campus) =>
@@ -126,6 +139,34 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       active: optionalActive(record),
     }
   }, (payload) => admissionsApi.createCampus(payload), onProgress)
+  const viewCampus = (campus: ApiCampus) => {
+    const details = [
+      `Code: ${campus.code}`,
+      `Name: ${campus.name}`,
+      `Location: ${campus.location ?? 'Not specified'}`,
+      `Status: ${campus.active ? 'Active' : 'Inactive'}`,
+    ].join('\n')
+    toast.success(details, { duration: 6000 })
+  }
+  const editCampus = (campus: ApiCampus) => {
+    setEditingCampus(campus)
+    setError('')
+    setEditOpen(true)
+  }
+  const changeCampusStatus = async (campus: ApiCampus) => {
+    setBusy(true)
+    try {
+      await admissionsApi.updateCampus(campus.id, {
+        code: campus.code,
+        name: campus.name,
+        location: campus.location ?? undefined,
+        active: !campus.active,
+      })
+      toast.success(`${campus.name} ${campus.active ? 'deactivated' : 'activated'}.`)
+      onChanged()
+    } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Campus status could not be changed.') }
+    finally { setBusy(false) }
+  }
   return <>
     <AcademicListToolbar
       label="Campuses"
@@ -145,16 +186,23 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       onImport={importCampuses}
       onImported={onChanged}
     />
-    {createOpen && <ModalShell title="Add campus" description="Create an institution campus for academic and student operations." icon={<Building2 size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-campus-form" loading={busy}>Create campus</Button></>}>
+    {createOpen && <ModalShell title="Add campus" description="Create an institution campus for academic and student operations." icon={<Building2 size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-campus-form" loading={busy} disabled={busy}>{editingCampus ? 'Save changes' : 'Create campus'}</Button></>}>
       <form id="create-campus-form" onSubmit={submit}><div className="live-form-grid">
-        <label className="live-field"><span>Campus code</span><input name="code" required maxLength={24} /></label>
-        <label className="live-field"><span>Campus name</span><input name="name" required maxLength={150} /></label>
-        <label className="live-field"><span>Location</span><input name="location" maxLength={200} /></label>
+        <label className="live-field"><span>Campus code</span><input name="code" required maxLength={24} defaultValue={editingCampus?.code ?? ''} readOnly={Boolean(editingCampus)} /></label>
+        <label className="live-field"><span>Campus name</span><input name="name" required maxLength={150} defaultValue={editingCampus?.name ?? ''} /></label>
+        <label className="live-field"><span>Location</span><input name="location" maxLength={200} defaultValue={editingCampus?.location ?? ''} /></label>
       </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
-    {loading ? <TableSkeleton rows={4} columns={4} label="Loading campuses" /> : <Card className="live-table-card">
+    {editOpen && <ModalShell title="Edit campus" description="Update this institution campus details." icon={<Building2 size={20} />} onClose={() => setEditOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>Cancel</Button><Button type="submit" form="create-campus-form" loading={busy} disabled={busy}>Save changes</Button></>}>
+      <form id="create-campus-form" onSubmit={submit}><div className="live-form-grid">
+        <label className="live-field"><span>Campus code</span><input name="code" required maxLength={24} defaultValue={editingCampus?.code ?? ''} readOnly /></label>
+        <label className="live-field"><span>Campus name</span><input name="name" required maxLength={150} defaultValue={editingCampus?.name ?? ''} /></label>
+        <label className="live-field"><span>Location</span><input name="location" maxLength={200} defaultValue={editingCampus?.location ?? ''} /></label>
+      </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
+    </ModalShell>}
+    {loading ? <TableSkeleton rows={4} columns={5} label="Loading campuses" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Campuses</strong><small>{filtered.length} matching · {campuses.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Campus</th><th>Location</th><th>Status</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={4} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={4} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td>{campus.code}</td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Campus</th><th>Location</th><th>Status</th><th>Action</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={5} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={5} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td>{campus.code}</td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View campus', icon: Eye, onClick: () => viewCampus(campus) }, { label: 'Edit campus', icon: Pencil, onClick: () => editCampus(campus) }, { label: campus.active ? 'Deactivate campus' : 'Activate campus', icon: Power, tone: campus.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${campus.active ? 'deactivate' : 'activate'} ${campus.name}?`, onClick: () => void changeCampusStatus(campus) }]} /></td></tr>)}</tbody></table></div>
       <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
   </>

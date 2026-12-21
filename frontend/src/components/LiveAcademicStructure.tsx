@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { BookOpenText, Building2, CalendarDays, GraduationCap, Pencil, Plus, Power, RefreshCw, Search } from 'lucide-react'
+import { BookOpenText, Building2, CalendarDays, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, Search } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -142,6 +142,22 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
     setDialogOpen(true)
   }
 
+  const viewUnit = (unit: ApiAcademicUnit) => {
+    const campusName = campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'
+    const parentName = unit.parentName ?? 'None'
+    const deanOrHod = kind === 'department' ? unit.hodName : unit.deanName
+    const details = [
+      `Code: ${unit.code}`,
+      `Name: ${unit.name}`,
+      `Type: ${unit.type.toLowerCase()}`,
+      `Parent: ${parentName}`,
+      `Campus: ${campusName}`,
+      `Head: ${deanOrHod ?? 'Unassigned'}`,
+      `Status: ${unit.active ? 'Active' : 'Inactive'}`,
+    ].join('\n')
+    toast.success(details, { duration: 6000 })
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -245,7 +261,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
         <thead><tr><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
         <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={8} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
           visibleRows.length === 0 ? <TableEmptyRow colSpan={8} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleRows.map((unit) => <tr key={unit.id}><td>{unit.code}</td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'Edit unit', icon: Pencil, onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate unit' : 'Activate unit', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
+          visibleRows.map((unit) => <tr key={unit.id}><td>{unit.code}</td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View unit', icon: Eye, onClick: () => viewUnit(unit) }, { label: 'Edit unit', icon: Pencil, onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate unit' : 'Activate unit', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
       </Card>}
@@ -304,6 +320,20 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     setEditingProgramme(programme)
     setError('')
     setDialogOpen(true)
+  }
+
+  const viewProgramme = (programme: ApiAcademicProgramme) => {
+    const departmentName = departments.find((unit) => unit.id === programme.departmentId)?.name ?? 'Unassigned'
+    const details = [
+      `Code: ${programme.code}`,
+      `Name: ${programme.name}`,
+      `Faculty: ${programme.faculty}`,
+      `Department: ${departmentName}`,
+      `Duration: ${programme.durationYears} years`,
+      `Credits: ${programme.totalCredits}`,
+      `Status: ${programme.active ? 'Active' : 'Inactive'}`,
+    ].join('\n')
+    toast.success(details, { duration: 6000 })
   }
   const changeProgrammeStatus = async (programme: ApiAcademicProgramme) => {
     try {
@@ -399,7 +429,7 @@ function ProgrammeRow({ programme, departments, onChanged, onEdit, onStatus }: {
     <td>{programme.faculty}</td>
     <td><div className="academic-assignment-control"><select aria-label={`Department for ${programme.code}`} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select>{departmentId !== programme.departmentId && <Button size="sm" variant="outline" loading={busy} onClick={() => void assign()}>Save</Button>}</div>{error && <small className="live-form-error">{error}</small>}</td>
     <td>{programme.durationYears} years</td><td>{programme.totalCredits}</td><td><Badge tone={programme.active ? 'success' : 'neutral'}>{programme.active ? 'Active' : 'Inactive'}</Badge></td>
-    <td><TableRowActions actions={[{ label: 'Edit programme', icon: Pencil, onClick: () => onEdit(programme) }, { label: programme.active ? 'Deactivate programme' : 'Activate programme', icon: Power, tone: programme.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${programme.active ? 'deactivate' : 'activate'} ${programme.name}?`, onClick: () => onStatus(programme) }]} /></td>
+    <td><TableRowActions actions={[{ label: 'View programme', icon: Eye, onClick: () => viewProgramme(programme) }, { label: 'Edit programme', icon: Pencil, onClick: () => onEdit(programme) }, { label: programme.active ? 'Deactivate programme' : 'Activate programme', icon: Power, tone: programme.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${programme.active ? 'deactivate' : 'activate'} ${programme.name}?`, onClick: () => onStatus(programme) }]} /></td>
   </tr>
 }
 
@@ -445,6 +475,20 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
     setEditingCourse(course)
     setError('')
     setDialogOpen(true)
+  }
+
+  const viewCourse = (course: ApiAcademicCourse) => {
+    const programme = programmeForCourse(course.programmeId)
+    const details = [
+      `Code: ${course.code}`,
+      `Title: ${course.title}`,
+      `Programme: ${programme?.name ?? 'Unknown'}`,
+      `Faculty: ${programme?.faculty ?? 'Not assigned'}`,
+      `Department: ${departmentName(programme?.departmentId)}`,
+      `Credit units: ${course.creditUnits}`,
+      `Status: ${course.active ? 'Active' : 'Inactive'}`,
+    ].join('\n')
+    toast.success(details, { duration: 6000 })
   }
   const changeCourseStatus = async (course: ApiAcademicCourse) => {
     try {
@@ -517,7 +561,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
           visibleCourses.length === 0 ? <TableEmptyRow colSpan={9} message="No course units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setProgrammeFilter(''); setStatusFilter('ALL'); setPage(0) }} /> :
           visibleCourses.map((course) => {
             const programme = programmeForCourse(course.programmeId)
-            return <tr key={course.id}><td>{course.code}</td><td>{course.title}</td><td>{programme?.code ?? '—'}</td><td>{programme?.name ?? 'Unknown programme'}</td><td>{programme?.faculty || 'Not assigned'}</td><td>{departmentName(programme?.departmentId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'Edit course unit', icon: Pencil, onClick: () => editCourse(course) }, { label: course.active ? 'Deactivate course unit' : 'Activate course unit', icon: Power, tone: course.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${course.active ? 'deactivate' : 'activate'} ${course.title}?`, onClick: () => void changeCourseStatus(course) }]} /></td></tr>
+            return <tr key={course.id}><td>{course.code}</td><td>{course.title}</td><td>{programme?.code ?? '—'}</td><td>{programme?.name ?? 'Unknown programme'}</td><td>{programme?.faculty || 'Not assigned'}</td><td>{departmentName(programme?.departmentId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View course unit', icon: Eye, onClick: () => viewCourse(course) }, { label: 'Edit course unit', icon: Pencil, onClick: () => editCourse(course) }, { label: course.active ? 'Deactivate course unit' : 'Activate course unit', icon: Power, tone: course.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${course.active ? 'deactivate' : 'activate'} ${course.title}?`, onClick: () => void changeCourseStatus(course) }]} /></td></tr>
           })}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedCourses.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Course units pages" />
