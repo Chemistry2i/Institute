@@ -50,7 +50,8 @@ public class StaffLeadershipService {
     @Transactional(readOnly = true)
     public List<StaffLeadershipDtos.Response> list(UUID accountId) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        requireStaff(accountId, institutionId);
+        var profile = profiles.findByAccountIdAndInstitutionId(accountId, institutionId);
+        if (profile.isEmpty()) return List.of();
         return appointments.findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(institutionId, accountId)
             .stream().map(this::toResponse).toList();
     }
