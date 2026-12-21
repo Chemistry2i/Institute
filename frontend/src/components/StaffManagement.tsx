@@ -394,7 +394,7 @@ export function StaffManagement() {
     const reason = window.prompt(`Reason to ${target === 'ACTIVE' ? 'activate' : 'deactivate'} ${staff.firstName} ${staff.lastName}:`)
     if (!reason?.trim()) return
     try {
-      await admissionsApi.changeStaffStatus(staff.id, target, reason.trim(), target === 'TERMINATED' ? new Date().toISOString().slice(0, 10) : undefined)
+      await admissionsApi.changeStaffStatus(staff.id, target, reason.trim())
       toast.success(`Staff ${target === 'ACTIVE' ? 'activated' : 'deactivated'}.`)
       refresh()
     } catch (error) {
