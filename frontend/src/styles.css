@@ -310,9 +310,10 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .live-table-card { overflow: hidden; }
 .live-table-card .table-responsive { margin: 0; }
 .live-data-table { min-width: 720px; }
-.live-data-table td strong, .live-data-table td small { display: block; }
-.live-data-table td strong { color: var(--ink); font-size: 10px; }
-.live-data-table td small { margin-top: 3px; color: var(--muted); font-size: 9px; }
+.live-data-table td strong, .live-data-table td small { display: inline; }
+.live-data-table td strong { color: var(--ink); font-size: 10px; padding-right: 4px; }
+.live-data-table td small { margin-top: 0; color: var(--muted); font-size: 9px; white-space: nowrap; }
+.live-data-table td { padding: 10px 16px; font-size: 11px; white-space: nowrap; }
 .live-table-heading { padding: 16px 18px; }
 .live-table-heading h2 { margin: 0; color: var(--ink); font-size: 13px; }
 .live-table-heading p { margin: 5px 0 0; color: var(--muted); font-size: 9px; }
@@ -1790,7 +1791,7 @@ button.settings-role-row { cursor: pointer; }
 .reports-data-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .reports-data-table { width: 100%; min-width: 520px; border-collapse: collapse; text-align: left; }
 .reports-data-table caption { padding: 12px 14px; color: var(--muted); font-size: 11px; text-align: left; }
-.reports-data-table th, .reports-data-table td { padding: 12px 14px; border-top: 1px solid var(--border); color: var(--ink); font-size: 11px; }
+.reports-data-table th, .reports-data-table td { padding: 10px 14px; border-top: 1px solid var(--border); color: var(--ink); font-size: 11px; white-space: nowrap; }
 .reports-data-table thead th { color: var(--muted); background: var(--surface-muted); font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .reports-data-table tbody th { font-weight: 600; text-transform: capitalize; }
 .reports-data-table tbody tr:hover { background: color-mix(in srgb, var(--primary) 3%, var(--surface)); }
@@ -1978,8 +1979,8 @@ button.settings-role-row { cursor: pointer; }
 
 .table-responsive { position: relative; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
 .table-responsive:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.data-table th { font-size: 10px; }
-.data-table td { font-size: 12px; line-height: 1.45; white-space: normal; }
+.data-table th { font-size: 9px; padding: 8px 16px; }
+.data-table td { font-size: 11px; line-height: 1.35; white-space: nowrap; padding: 10px 16px; }
 .data-table .reference-code, .data-table .student-name-link { white-space: nowrap; }
 .data-table .table-empty-cell, .application-results-table .table-empty-cell { color: var(--muted); text-align: center; }
 .table-empty-content { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; }
@@ -2506,7 +2507,7 @@ button.settings-role-row { cursor: pointer; }
 .dashboard-data-table caption { padding: 7px 0; color: var(--muted); text-align: left; }
 .dashboard-data-table th, .dashboard-data-table td { padding: 8px 9px; border-bottom: 1px solid var(--border); }
 .dashboard-data-table th { color: var(--muted); font-size: 10px; }
-.dashboard-data-table td { color: var(--ink); overflow-wrap: anywhere; }
+.dashboard-data-table td { color: var(--ink); white-space: nowrap; padding: 8px 9px; }
 .dashboard-report-scope-note-card { padding: 20px; min-width: 0; }
 .dashboard-scope-list { display: grid; gap: 12px; margin: 0; padding: 4px 0 0 18px; color: var(--muted); font-size: 11px; line-height: 1.55; }
 .dashboard-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
