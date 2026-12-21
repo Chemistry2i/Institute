@@ -750,6 +750,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       ? current.filter((id) => !pageIds.has(id))
       : [...new Set([...current, ...pageIds])]
   })
+  const handleEditSave = (updated: Application) => {
+    setApplications((current) => current.map((app) => app.id === updated.id ? updated : app))
+    setEditDrawerOpen(null)
+  }
   const sortBy = (key: string) => {
     if (!isApplicationSortKey(key)) return
     const nextKey = key
@@ -1079,15 +1083,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           <td>{app.intake}</td>
           <td><Badge tone={allDocsVerified ? 'success' : verifiedDocsCount > 0 ? 'info' : 'warning'}>{verifiedDocsCount}/{requiredDocs.length} verified</Badge></td>
           <td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
-          <td><TableRowActions actions={[
-            ...(path === '/admissions/applicant-review' ? [{ label: 'Review application', icon: ClipboardCheck, tone: 'info' as const, onClick: () => setSelected(app) }] : []),
-            ...(path === '/admissions/document-verification' ? [{ label: 'Verify documents', icon: FileText, tone: 'info' as const, onClick: () => setDocumentsOpen(app) }] : []),
-            ...(path === '/admissions/offers-decisions' ? [{ label: 'Process decision', icon: BadgeCheck, tone: 'info' as const, onClick: () => setSelected(app) }] : []),
-            ...(path === '/admissions/matriculation' && app.stage !== 'Enrolled' ? [{ label: 'Open clearance', icon: GraduationCap, tone: 'success' as const, onClick: () => setSelected(app) }] : []),
-            { label: 'Edit application', icon: Pencil, tone: 'info' as const, onClick: () => { setEditDrawerOpen(app); setSelected(null); } },
-            { label: 'View details', icon: Eye, onClick: () => setSelected(app) },
-            { label: 'Download Form PDF', icon: Download, onClick: () => void downloadStaffApplicationPdf(app) },
-          ]} /></td>
+          <td><div className="student-row-actions">
+            <button type="button" className="student-action-button icon-only" title="View details" data-tooltip="View details" onClick={() => setSelected(app)}><Eye size={12} /></button>
+            {path === '/admissions/applicant-review' && <button type="button" className="student-action-button review-primary" onClick={() => setSelected(app)}><ClipboardCheck size={12} />Review</button>}
+            {path === '/admissions/document-verification' && <button type="button" className="student-action-button icon-only" title="Verify documents" data-tooltip="Verify documents" onClick={() => setDocumentsOpen(app)}><FileText size={12} /></button>}
+            {path === '/admissions/offers-decisions' && <button type="button" className="student-action-button icon-only" title="Decision" data-tooltip="Decision" onClick={() => setSelected(app)}><BadgeCheck size={12} /></button>}
+            {path === '/admissions/matriculation' && app.stage !== 'Enrolled' && <button type="button" className="student-action-button icon-only" title="Clearance" data-tooltip="Clearance" onClick={() => setSelected(app)}><GraduationCap size={12} /></button>}
+            <button type="button" className="student-action-button icon-only" title="Download Form PDF" data-tooltip="Download Form PDF" onClick={() => void downloadStaffApplicationPdf(app)}><Download size={12} /></button>
+            <button type="button" className="student-action-button icon-only" title="Edit application" data-tooltip="Edit application" onClick={() => { setEditDrawerOpen(app); setSelected(null); }}><Pencil size={12} /></button>
+          </div></td>
         </tr>}) : <TableEmptyRow colSpan={9} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
           description={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
           actionLabel="Clear filters" onAction={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) } : undefined} />}</tbody>
@@ -1096,7 +1100,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     </Card>}
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} />}
-    {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={(updated) => { setApplications((current) => current.map((app) => app.id === updated.id ? updated : app)) }; setEditDrawerOpen(null); }} />
+    {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={handleEditSave} />}
     {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake and programme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
       <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
         e.preventDefault()
