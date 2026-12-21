@@ -120,7 +120,7 @@ function AcademicStructureOverview() {
   const lowerSearch = search.toLowerCase()
   const filteredUnits = units.filter((u) => u.name.toLowerCase().includes(lowerSearch) || u.code.toLowerCase().includes(lowerSearch))
   const filteredProgrammes = programmes.filter((p) => p.name.toLowerCase().includes(lowerSearch) || p.code.toLowerCase().includes(lowerSearch))
-  const filteredCourses = courses.filter((c) => c.name.toLowerCase().includes(lowerSearch) || c.code.toLowerCase().includes(lowerSearch))
+  const filteredCourses = courses.filter((c) => c.title.toLowerCase().includes(lowerSearch) || c.code.toLowerCase().includes(lowerSearch))
   const totalRecords = filteredUnits.length + filteredProgrammes.length + filteredCourses.length
 
   const toggleSelect = (id: string) => setSelectedIds((current) => {
@@ -149,7 +149,7 @@ function AcademicStructureOverview() {
   const handleExport = async (format: 'csv' | 'json') => {
     setExporting(true)
     try {
-      const data = [...filteredUnits, ...filteredProgrammes, ...filteredCourses].map((r) => ({ id: r.id, name: r.name, code: r.code, type: 'unit' }))
+      const data = [...filteredUnits, ...filteredProgrammes, ...filteredCourses].map((r) => ({ id: r.id, name: 'name' in r ? r.name : (r as { title: string }).title, code: r.code, type: 'unit' }))
       if (format === 'csv') {
         const headers = 'id,name,code,type\n'
         const rows = data.map((r) => `${r.id},${r.name},${r.code},${r.type}`).join('\n')

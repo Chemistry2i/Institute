@@ -66,7 +66,7 @@ export async function promptInput({
     cancelButtonText: cancelText,
     confirmButtonColor,
     reverseButtons: true,
-    inputValidator: (value) => {
+    inputValidator: (value: string) => {
       if (required && !value.trim()) {
         return 'Please enter a value to continue.'
       }

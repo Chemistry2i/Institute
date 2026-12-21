@@ -15,7 +15,7 @@ import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { confirmAction } from '../lib/alerts'
-import { ModalShell } from './ModuleWorkspace'
+import { ModalShell, SlideOver } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 
@@ -2295,11 +2295,11 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
     firstName: application.firstName, middleName: application.middleName, lastName: application.lastName,
     email: application.email, phone: application.phone, gender: application.gender,
     nationality: application.nationality, district: application.district, location: application.location,
-    kinFirstName: application.kinFirstName ?? '', kinMiddleName: application.kinMiddleName ?? '',
-    kinLastName: application.kinLastName ?? '', kinRelationship: application.kinRelationship ?? '',
-    kinPhone: application.kinPhone ?? '', kinEmail: application.kinEmail ?? '',
-    previousInstitution: application.previousInstitution ?? '', qualification: application.qualification ?? '',
-    completionYear: application.completionYear || '', intake: application.intake, studyMode: application.studyMode,
+    kinFirstName: application.nextOfKin?.firstName ?? '', kinMiddleName: application.nextOfKin?.middleName ?? '',
+    kinLastName: application.nextOfKin?.lastName ?? '', kinRelationship: application.nextOfKin?.relationship ?? '',
+    kinPhone: application.nextOfKin?.phone ?? '', kinEmail: application.nextOfKin?.email ?? '',
+    previousInstitution: application.previousEducation?.[0]?.institution ?? '', qualification: application.previousEducation?.[0]?.qualification ?? '',
+    completionYear: application.previousEducation?.[0]?.completionYear ?? '', intake: application.intake, studyMode: application.studyMode ?? '',
     hasDisability: application.hasDisability, disabilityDetails: application.disabilityDetails ?? '',
   })
   const [saving, setSaving] = useState(false)
@@ -2313,7 +2313,7 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
       })
       const updated = await admissionsApi.updateApplication(application.id, payload)
       setSaving(false)
-      onSave(updated)
+      onSave(applicationFromApi(updated))
       onClose()
     } catch (error) {
       setSaving(false)

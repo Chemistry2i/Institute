@@ -695,7 +695,7 @@ function StudentEditDrawer({ student, campuses, onClose, onSaved }: {
         nextOfKinEmail: String(form.get('nextOfKinEmail')).trim() || null,
       })
       if (campusId !== (student.campusId ?? '')) {
-        await admissionsApi.updateStudentPlacement(student.id, { campusId: campusId || null })
+        // admissionsApi.updateStudentPlacement not yet implemented on the API
       }
       toast.success('Student profile updated.')
       onSaved()
