@@ -151,6 +151,9 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(name = "offer_expires_on")
     private LocalDate offerExpiresOn;
 
+    @Column(name = "payment_deadline")
+    private LocalDate paymentDeadline;
+
     @Column(name = "offer_conditional", nullable = false)
     private boolean offerConditional;
 
@@ -332,6 +335,11 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         this.updatedAt = Instant.now();
     }
 
+    public void setPaymentDeadline(LocalDate deadline) {
+        this.paymentDeadline = deadline;
+        this.updatedAt = Instant.now();
+    }
+
     public void issueOffer(AdmissionProgrammeChoice choice, LocalDate expiresOn) {
         issueOffer(choice, expiresOn, false, null);
     }
@@ -427,6 +435,7 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public String getEligibilityStatus() { return eligibilityStatus; }
     public AdmissionProgrammeChoice getOfferedChoice() { return offeredChoice; }
     public LocalDate getOfferExpiresOn() { return offerExpiresOn; }
+    public LocalDate getPaymentDeadline() { return paymentDeadline; }
     public boolean isOfferConditional() { return offerConditional; }
     public String getOfferConditions() { return offerConditions; }
     public LocalDate getLastOfferReminderOn() { return lastOfferReminderOn; }

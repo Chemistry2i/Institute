@@ -303,6 +303,9 @@ public class AdmissionsService {
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
+        if (selectedIntake.getApplicationFeeAmount().signum() > 0) {
+            application.setPaymentDeadline(localToday(institutionId).plusDays(14));
+        }
         if (selectedIntake.getApplicationFeeAmount().signum() == 0) application.verifyApplicationFee();
         application.assignInstitutionId(institutionId);
         for (int index = 0; index < choices.size(); index++) application.addChoice(choices.get(index), index + 1);
@@ -570,6 +573,15 @@ public class AdmissionsService {
                 ? "A possible duplicate identity requires staff review before screening or faculty review"
                 : "A verified application fee payment is required before screening or faculty review");
         }
+        if (List.of(AdmissionStage.SCREENING, AdmissionStage.FACULTY_REVIEW, AdmissionStage.APPROVED)
+            .contains(request.stage())) {
+            boolean allRequiredVerified = application.getDocuments().stream()
+                .filter(AdmissionDocument::isRequired)
+                .allMatch(item -> item.getStatus() == AdmissionDocumentStatus.VERIFIED);
+            if (!allRequiredVerified) {
+                throw new IllegalArgumentException("All required documents must be verified before review can advance to " + request.stage());
+            }
+        }
         if (request.stage() == AdmissionStage.APPROVED) {
             evaluateEligibility(application, TenantContext.requireInstitutionId());
             if (application.isDuplicateFlagged()) {
@@ -666,13 +678,23 @@ public class AdmissionsService {
                 return toResponse(application);
             }
             requireEngineDecision("ADMISSION_OFFER", application.getId(), "APPROVED");
+            AdmissionIntake intake = intakes.findByInstitutionIdAndNameIgnoreCase(TenantContext.requireInstitutionId(), application.getIntake())
+                .orElseThrow(() -> new IllegalArgumentException("Admissions intake not found"));
+            AdmissionIntakeCapacity capacity = intake.getProgrammeCapacities().stream()
+                .filter(item -> item.getProgramme().getId().equals(choice.getProgramme().getId())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No seat capacity is configured for this programme"));
+            List<AdmissionApplication> all = applications.findAllByInstitutionIdOrderByCreatedAtDesc(TenantContext.requireInstitutionId());
+            long occupied = all.stream().filter(app -> app.getIntake().equalsIgnoreCase(intake.getName()))
+                .filter(app -> app.getStage() == AdmissionStage.OFFER_ISSUED || app.getStage() == AdmissionStage.ACCEPTED)
+                .filter(app -> app.getOfferedChoice() != null
+                    && app.getOfferedChoice().getProgramme().getId().equals(choice.getProgramme().getId())).count();
+            if (occupied >= capacity.getSeatCapacity()) {
+                throw new IllegalArgumentException("No seats remaining for this programme");
+            }
             application.issueOffer(choice, request.expiresOn(), request.conditional(), trimToNull(request.conditions()));
             attachAdmissionLetter(application);
         } else if (request.stage() == AdmissionStage.WAITLISTED && current == AdmissionStage.APPROVED) {
             application.changeStage(AdmissionStage.WAITLISTED);
-        } else if ((request.stage() == AdmissionStage.ACCEPTED || request.stage() == AdmissionStage.DECLINED)
-            && current == AdmissionStage.OFFER_ISSUED) {
-            application.changeStage(request.stage());
         } else if (request.stage() == AdmissionStage.REJECTED
             && (current == AdmissionStage.APPROVED || current == AdmissionStage.WAITLISTED)) {
             application.changeStage(AdmissionStage.REJECTED);
@@ -933,6 +955,18 @@ public class AdmissionsService {
     @Transactional
     public void processOfferAutomation(UUID institutionId) {
         LocalDate today = localToday(institutionId);
+        List<AdmissionApplication> pendingPayment = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
+            .filter(app -> app.getStage() == AdmissionStage.PENDING_PAYMENT && app.getPaymentDeadline() != null).toList();
+        for (AdmissionApplication application : pendingPayment) {
+            if (application.getPaymentDeadline().isBefore(today)) {
+                application.changeStage(AdmissionStage.EXPIRED);
+                application.record("Application fee payment deadline expired", "SYSTEM", null);
+                applications.save(application);
+                sendOfferNotice(application, "Your application has expired",
+                    "Your application for " + application.getIntake() + " expired because the application fee payment deadline of "
+                        + application.getPaymentDeadline() + " has passed.");
+            }
+        }
         List<AdmissionApplication> offers = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
             .filter(app -> app.getStage() == AdmissionStage.OFFER_ISSUED && app.getOfferExpiresOn() != null).toList();
         for (AdmissionApplication application : offers) {
@@ -978,8 +1012,9 @@ public class AdmissionsService {
             return toResponse(application);
         }
         if (application.getStage() != AdmissionStage.ACCEPTED || application.isDuplicateFlagged()
-            || application.getApplicantProfileConfirmedAt() == null || application.getOfferedChoice() == null) {
-            throw new IllegalArgumentException("The applicant must accept the offer, confirm their registration profile, and pass duplicate checks before central registration");
+            || application.getApplicantProfileConfirmedAt() == null || application.getOfferedChoice() == null
+            || !application.isIdentityVerified() || !application.isFeesCleared()) {
+            throw new IllegalArgumentException("The applicant must accept the offer, confirm their registration profile, pass duplicate checks, and complete identity and fee clearance before central registration");
         }
         if (academicPeriods == null || enrolmentVerifications == null || financeService == null) {
             throw new IllegalStateException("Central registration dependencies are unavailable");
@@ -1181,7 +1216,7 @@ public class AdmissionsService {
         try {
             java.math.BigDecimal numeric = new java.math.BigDecimal(grade);
             if (numeric.signum() < 0 || numeric.compareTo(new java.math.BigDecimal("100")) > 0) return null;
-            return numeric.multiply(new java.math.BigDecimal("0.06")).setScale(2, java.math.RoundingMode.HALF_UP);
+            return new java.math.BigDecimal(7).subtract(numeric).max(java.math.BigDecimal.ZERO);
         } catch (NumberFormatException ignored) {
             return null;
         }
