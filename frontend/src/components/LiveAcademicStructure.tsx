@@ -12,7 +12,7 @@ import {
   type ApiAcademicUnitType,
   type ApiStaffLeadershipCampus,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
 import type { ImportProgress } from './ImportFilePicker'
@@ -215,7 +215,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
         { header: 'Status', value: (unit) => unit.active ? 'Active' : 'Inactive' },
       ]}
       filters={<>
-        <label className="live-field academic-search-filter"><span>Search units</span><div className="academic-filter-search"><Search size={15} aria-hidden="true" /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, or parent unit" /></div></label>
+        <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Name, code, or parent unit" ariaLabel="Search units" />
         <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
       createAction={<Button onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} /> Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>}

@@ -50,9 +50,9 @@ export function AuditLogPage() {
   }
 
   return <>
-    <div className="module-toolbar student-toolbar">
+    <div className="staff-directory-controls">
       <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search action, resource, or detail" />
-      <div className="toolbar-actions">
+      <div className="staff-directory-actions">
         {can('administration.manage') && <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => void exportAudit()}>Export matching CSV ({total})</Button>}
         <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>Refresh</Button>
       </div>

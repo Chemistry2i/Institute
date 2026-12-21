@@ -2923,15 +2923,25 @@ button.settings-role-row { cursor: pointer; }
   filter: brightness(1.06);
 }
 
-/* Unified Toolbar Standard (Search, Filters, Export across all modules) */
+/* Unified Toolbar Standard (Search, Filters, Export matching Staff Directory across all modules) */
 .module-toolbar,
-.staff-directory-controls {
+.staff-directory-controls,
+.live-list-toolbar,
+.academic-module-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.academic-module-toolbar .academic-list-filters {
+  display: contents;
+}
+
+.academic-module-toolbar .academic-list-filters > .live-field > span {
+  display: none;
 }
 
 .toolbar-search,
@@ -2950,10 +2960,47 @@ button.settings-role-row { cursor: pointer; }
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-.toolbar-search {
+.toolbar-search,
+.live-search {
   flex: 1 1 260px;
   max-width: 360px;
   min-width: 200px;
+}
+
+.staff-directory-controls > select.live-field,
+.staff-directory-controls > input.live-field,
+.module-toolbar > select.live-field,
+.module-toolbar > input.live-field,
+.live-list-toolbar > .live-field select,
+.academic-module-toolbar .academic-list-filters > .live-field select,
+.academic-module-toolbar .academic-list-filters > .live-field input {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 220px;
+  flex: 0 0 auto;
+}
+
+.live-list-toolbar > .live-field > span {
+  display: none;
+}
+
+.staff-directory-controls > select.live-field:focus,
+.staff-directory-controls > input.live-field:focus,
+.module-toolbar > select.live-field:focus,
+.module-toolbar > input.live-field:focus,
+.live-list-toolbar > .live-field select:focus,
+.academic-module-toolbar .academic-list-filters > .live-field select:focus {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 .toolbar-search svg,
@@ -3078,7 +3125,8 @@ button.settings-role-row { cursor: pointer; }
 }
 
 .toolbar-actions,
-.staff-directory-actions {
+.staff-directory-actions,
+.live-toolbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3088,6 +3136,7 @@ button.settings-role-row { cursor: pointer; }
 
 .toolbar-actions > .ui-button,
 .staff-directory-actions > .ui-button,
+.live-toolbar-actions > .ui-button,
 .ui-export-menu > .ui-button {
   height: 38px;
   min-height: 38px;

@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { ArrowDownToLine, Ban, BookOpen, CheckCircle2, FilePlus2, FileText, Library, Printer, RefreshCw, RotateCcw, Search, Settings2, ShieldCheck } from 'lucide-react'
 import { admissionsApi, type ApiDigitalLoan, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage, type ApiRepositoryItem } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
@@ -260,10 +260,10 @@ function CataloguePage() {
   }
 
   return <div>
-    <div className="live-list-toolbar">
-      <label className="live-search"><Search size={15} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search title, author, ISBN" /></label>
-      <label className="live-field"><span className="visually-hidden">Availability</span><select value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)} aria-label="Filter by availability"><option value="ALL">All availability</option><option value="AVAILABLE">Available copies</option><option value="UNAVAILABLE">No available copies</option></select></label>
-      <div className="live-toolbar-actions">
+    <div className="staff-directory-controls">
+      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search title, author, ISBN" ariaLabel="Search library catalogue" />
+      <select className="live-field" value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)} aria-label="Filter by availability"><option value="ALL">All availability</option><option value="AVAILABLE">Available copies</option><option value="UNAVAILABLE">No available copies</option></select>
+      <div className="staff-directory-actions">
         <Button variant="outline" size="sm" exportFormat="csv" disabled={busy || !result?.totalElements} onClick={() => void exportRows('csv')}><ArrowDownToLine size={14} /> Matching CSV ({result?.totalElements ?? 0})</Button>
         <Button variant="outline" size="sm" exportFormat="excel" disabled={busy || !result?.totalElements} onClick={() => void exportRows('xlsx')}><ArrowDownToLine size={14} /> Matching Excel</Button>
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setImportModalOpen(true)}><FilePlus2 size={14} /> Import CSV / Excel</Button>

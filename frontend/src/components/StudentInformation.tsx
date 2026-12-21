@@ -6,7 +6,7 @@ import { admissionsApi, type ApiAcademicProgramme, type ApiCampus, type ApiStude
 import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
@@ -153,9 +153,9 @@ export function StudentPlacementPage() {
       <KpiCard label="Needs campus" value={`${students.length - assignedCount}`} detail={`On this page of ${students.length} records`} tone="amber" icon={CirclePause} />
     </section>
 
-    <div className="module-toolbar student-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student number or name" aria-label="Search placement records" /></label>
-      <div className="toolbar-actions">
+    <div className="staff-directory-controls">
+      <ToolbarSearch value={search} onChange={setSearch} placeholder="Search student number or name" ariaLabel="Search placement records" />
+      <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportPlacements()} disabled={!students.length}><Download size={14} />Export this page</Button>
         <Button type="button" variant="outline" size="sm" onClick={() => setCatalogReloadKey((key) => key + 1)} disabled={catalogsLoading}>Refresh campus options</Button>
       </div>
@@ -406,9 +406,9 @@ export function StudentLifecyclePage() {
       <KpiCard label="Total cases" value={`${requests.length}`} detail="Institution lifecycle history" tone="purple" icon={CalendarDays} />
     </section>
 
-    <div className="module-toolbar student-toolbar student-lifecycle-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cases, students, type, or approver" aria-label="Search lifecycle cases" /></label>
-      <div className="toolbar-actions">
+    <div className="staff-directory-controls">
+      <ToolbarSearch value={search} onChange={setSearch} placeholder="Search cases, students, type, or approver" ariaLabel="Search lifecycle cases" />
+      <div className="staff-directory-actions">
         {can('students.manage') && <Button type="button" size="sm" onClick={() => { setRequestType('DEFERMENT'); setRequestModalOpen(true) }}><Plus size={14} />New lifecycle request</Button>}
         <Button type="button" variant="outline" size="sm" onClick={() => { setProfileStudentNumber(''); setProfile(null); setHistory([]); setProfileModalOpen(true) }}><UserRound size={14} />Student contact profile</Button>
         <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => exportCases()}><Download size={14} />Export CSV</Button>
@@ -627,10 +627,10 @@ export function StudentDocumentsPage() {
   }
 
   return <div className="student-documents-page">
-    <div className="module-toolbar student-toolbar student-documents-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, document, or file" aria-label="Search documents" /></label>
-      <div className="toolbar-actions">
-        <label className="student-status-filter"><span className="visually-hidden">Filter documents by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
+    <div className="staff-directory-controls">
+      <ToolbarSearch value={search} onChange={setSearch} placeholder="Search student, document, or file" ariaLabel="Search documents" />
+      <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentDocumentStatus | ''); setPage(0) }} aria-label="Filter documents by status"><option value="">All statuses</option><option value="RECEIVED">Received</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select>
+      <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" disabled={loading || documents.length === 0}
           exportFormat="csv" onClick={() => exportDocuments()}><Download size={14} />Export CSV</Button>
         {can('students.manage') && <Button type="button" onClick={() => setUploadDialogOpen(true)}><Upload size={14} />Upload document</Button>}
