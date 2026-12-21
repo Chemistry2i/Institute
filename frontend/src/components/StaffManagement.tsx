@@ -503,7 +503,7 @@ export function StaffManagement() {
 
   return <div className="staff-hr-workspace">
     <StaffWorkspaceNav active="directory" />
-    <div className="staff-directory-toolbar">
+    <div className="staff-directory-controls">
       <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
       <div className="staff-directory-actions">
         <Button type="button" size="sm" variant="outline" exportFormat="csv" onClick={() => void exportStaff()}><Download size={14} /> Export CSV ({total})</Button>
@@ -513,8 +513,6 @@ export function StaffManagement() {
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}><Plus size={14} />Add staff</Button>
         </>}
       </div>
-    </div>
-    <div className="staff-filter-row">
       <label className="live-field"><span>Academic unit</span><select value={unitFilter} onChange={(event) => { setUnitFilter(event.target.value); setPage(0) }} aria-label="Filter by academic unit"><option value="">All units</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select></label>
       <label className="live-field"><span>Employment type</span><select value={employmentTypeFilter} onChange={(event) => { setEmploymentTypeFilter(event.target.value); setPage(0) }} aria-label="Filter by employment type"><option value="">All types</option><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="ADJUNCT">Adjunct</option><option value="CONTRACT">Contract</option><option value="VISITING">Visiting</option></select></label>
       <label className="live-field"><span>Employment status</span><select value={employmentStatusFilter} onChange={(event) => { setEmploymentStatusFilter(event.target.value); setPage(0) }} aria-label="Filter by employment status"><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select></label>
