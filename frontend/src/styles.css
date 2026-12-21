@@ -1372,6 +1372,9 @@ button.settings-role-row { cursor: pointer; }
 .staff-hr-table-card > .table-card-head > .toolbar-search { width: min(100%, 360px); }
 .staff-directory-controls { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; margin-bottom: 10px; }
 .staff-directory-controls > .toolbar-search { max-width: none; min-width: 0; flex: 1 1 260px; }
+.staff-directory-controls > .live-field { min-width: 0; flex: 0 0 auto; }
+.staff-directory-controls > .live-field > span { display: block; margin-bottom: 5px; font-size: 10px; color: var(--muted); }
+.staff-directory-controls > .live-field select, .staff-directory-controls > .live-field input { width: 100%; min-width: 0; }
 .staff-directory-controls > select { max-width: 220px; min-width: 0; flex: 0 0 auto; font-size: 11px; padding: 8px 10px; }
 .staff-directory-actions, .staff-hr-action-row { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
 .staff-directory-actions { margin-left: auto; }
@@ -1424,6 +1427,7 @@ button.settings-role-row { cursor: pointer; }
   .staff-directory-controls { align-items: stretch; flex-direction: column; }
   .staff-directory-controls > .toolbar-search { max-width: none; width: 100%; flex: 0 0 auto; }
   .staff-directory-actions { justify-content: flex-start; margin-left: 0; }
+  .staff-directory-controls > .live-field { width: 100%; }
   .staff-leave-filters, .staff-import-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 14px; }
   .staff-profile-grid { grid-template-columns: 1fr; }
   .staff-profile-skeleton-grid { grid-template-columns: 1fr; }
