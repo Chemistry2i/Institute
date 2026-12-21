@@ -575,11 +575,14 @@ public class AdmissionsService {
         }
         if (List.of(AdmissionStage.SCREENING, AdmissionStage.FACULTY_REVIEW, AdmissionStage.APPROVED)
             .contains(request.stage())) {
-            boolean allRequiredVerified = application.getDocuments().stream()
+            org.hibernate.Hibernate.initialize(application.getDocuments());
+            java.util.List<String> missing = application.getDocuments().stream()
                 .filter(AdmissionDocument::isRequired)
-                .allMatch(item -> item.getStatus() == AdmissionDocumentStatus.VERIFIED);
-            if (!allRequiredVerified) {
-                throw new IllegalArgumentException("All required documents must be verified before review can advance to " + request.stage());
+                .filter(item -> item.getStatus() != AdmissionDocumentStatus.VERIFIED)
+                .map(AdmissionDocument::getName)
+                .toList();
+            if (!missing.isEmpty()) {
+                throw new IllegalArgumentException("Required documents not yet verified: " + String.join(", ", missing));
             }
         }
         if (request.stage() == AdmissionStage.APPROVED) {

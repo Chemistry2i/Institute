@@ -542,6 +542,7 @@ export function StaffManagement() {
             <td><TableRowActions actions={[
               { label: 'View staff profile', icon: Eye, onClick: () => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`) },
               { label: 'Edit staff profile', icon: Pencil, tone: 'info', onClick: () => navigate(`/staff/profile/${encodeURIComponent(staff.id)}?tab=profile`) },
+              { label: 'Send email', icon: Send, tone: 'info' as const, onClick: () => { window.location.href = `mailto:${staff.email}`; } },
               { label: staff.employmentStatus === 'ACTIVE' ? 'Deactivate staff' : 'Activate staff', icon: Power, tone: 'warning', onClick: () => void toggleStaffStatus(staff) },
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={10} message="No staff records found."
