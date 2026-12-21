@@ -501,7 +501,7 @@ public class AdmissionsService {
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
         if (application.getStage() != AdmissionStage.OFFER_ISSUED) throw new IllegalArgumentException("There is no active offer to respond to");
-        if (application.getOfferExpiresOn() != null && application.getOfferExpiresOn().isBefore(LocalDate.now())) {
+        if (application.getOfferExpiresOn() != null && application.getOfferExpiresOn().isBefore(localToday(TenantContext.requireInstitutionId()))) {
             throw new IllegalArgumentException("The offer response deadline has passed");
         }
         AdmissionStage next = request.accepted() ? AdmissionStage.ACCEPTED : AdmissionStage.DECLINED;
@@ -642,7 +642,7 @@ public class AdmissionsService {
             if (request.programmeChoiceId() == null || request.expiresOn() == null) {
                 throw new IllegalArgumentException("Select an offered programme and response deadline");
             }
-            if (request.expiresOn().isBefore(LocalDate.now())) throw new IllegalArgumentException("Offer deadline must be today or later");
+            if (request.expiresOn().isBefore(localToday(TenantContext.requireInstitutionId()))) throw new IllegalArgumentException("Offer deadline must be today or later");
             if (!application.isApplicationFeeVerified() || application.isDuplicateFlagged()) {
                 throw new IllegalArgumentException("Application fee and duplicate checks must be cleared before issuing an offer");
             }
@@ -857,7 +857,7 @@ public class AdmissionsService {
     @Transactional
     public AdmissionsDtos.BatchOfferResponse batchIssueOffers(AdmissionsDtos.BatchOfferRequest request, String actorEmail) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        if (request.expiresOn().isBefore(LocalDate.now())) {
+        if (request.expiresOn().isBefore(localToday(institutionId))) {
             throw new IllegalArgumentException("Offer deadline must be today or later");
         }
         AdmissionIntake intake = intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, request.intake().trim())
@@ -932,7 +932,7 @@ public class AdmissionsService {
 
     @Transactional
     public void processOfferAutomation(UUID institutionId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = localToday(institutionId);
         List<AdmissionApplication> offers = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
             .filter(app -> app.getStage() == AdmissionStage.OFFER_ISSUED && app.getOfferExpiresOn() != null).toList();
         for (AdmissionApplication application : offers) {
@@ -1213,7 +1213,7 @@ public class AdmissionsService {
             pdf = documentGeneration.renderPdfWithVariables(template, application.getReference(), java.util.Map.of(
                 "studentName", application.getFirstName() + " " + application.getLastName(),
                 "studentNumber", application.getReference(),
-                "issuedDate", LocalDate.now().toString(),
+                "issuedDate", localToday(institutionId).toString(),
                 "documentReference", application.getReference(),
                 "programmeName", programmeName,
                 "intake", application.getIntake(),
@@ -1274,7 +1274,7 @@ public class AdmissionsService {
         if (candidate == null) return;
         AdmissionProgrammeChoice choice = candidate.getChoices().stream()
             .filter(item -> item.getProgramme().getId().equals(programmeId)).findFirst().orElseThrow();
-        candidate.issueOffer(choice, LocalDate.now().plusDays(7), false, null);
+        candidate.issueOffer(choice, localToday(institutionId).plusDays(7), false, null);
         candidate.record("Promoted from the waitlist after a place became available", "SYSTEM", null);
         attachAdmissionLetter(candidate);
         applications.save(candidate);
