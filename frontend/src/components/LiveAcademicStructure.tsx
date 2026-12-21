@@ -208,6 +208,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
       </div>
     </div>
     {dialogOpen && <ModalShell title={editingUnit ? `Edit ${editingUnit.type.toLowerCase()}` : `Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description={editingUnit ? 'Update this academic unit’s name and parent.' : "Add an academic unit to the institution's organisational structure."} icon={<Building2 size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={(kind === 'department' || editingUnit?.type === 'SCHOOL') && parents.length === 0}>{editingUnit ? 'Save changes' : 'Create unit'}</Button></>}>
@@ -229,12 +230,8 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
     {error && !dialogOpen && !viewUnitId && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={7} label="Loading academic units" /> :
       <Card className="live-table-card">
-        <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
+        <div className="table-card-head">
           <div><h2>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</h2><p>{visibleRows.length} matching · {rows.length} total</p></div>
-          <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
-            <Button size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
-          </div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
@@ -329,6 +326,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" size="sm" onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add programme</Button>
       </div>
     </div>
     {dialogOpen && <ModalShell title={editingProgramme ? 'Edit programme' : 'Add programme'} description="Maintain the programme details and its active department." icon={<GraduationCap size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>{editingProgramme ? 'Save changes' : 'Create programme'}</Button></>}>
@@ -347,12 +345,8 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     {error && !dialogOpen && !viewProgrammeId && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={8} label="Loading programmes" /> :
       <Card className="live-table-card">
-        <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
+        <div className="table-card-head">
           <div><h2>Programmes</h2><p>{visibleProgrammes.length} matching · {programmes.length} total</p></div>
-          <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
-            <Button size="sm" onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add programme</Button>
-          </div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><SortableTableHeader label="Programme" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Department</th><SortableTableHeader label="Duration" sortKey="durationYears" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Credits" sortKey="totalCredits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
@@ -481,6 +475,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
       {(statusFilter !== 'ALL' || query || programmeFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setProgrammeFilter(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" size="sm" onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add course unit</Button>
       </div>
     </div>
     {dialogOpen && <ModalShell title={editingCourse ? 'Edit course unit' : 'Add course unit'} description="Maintain the course unit details and programme." icon={<BookOpenText size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>{editingCourse ? 'Save changes' : 'Create course unit'}</Button></>}>
@@ -498,12 +493,8 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
     {error && !dialogOpen && !viewCourseId && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={9} label="Loading course units" /> :
       <Card className="live-table-card">
-        <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
+        <div className="table-card-head">
           <div><h2>Course units</h2><p>{visibleCourses.length} matching · {courses.length} total</p></div>
-          <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
-            <Button size="sm" onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add course unit</Button>
-          </div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><SortableTableHeader label="Course unit" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme code</th><th>Programme</th><th>Faculty</th><th>Department</th><SortableTableHeader label="Credits" sortKey="creditUnits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
@@ -595,6 +586,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} />Add academic period</Button>
       </div>
     </div>
     {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
@@ -611,12 +603,8 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     {error && !dialogOpen && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic periods" /> :
       <Card className="live-table-card">
-        <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
+        <div className="table-card-head">
           <div><h2>Academic calendar</h2><p>{visiblePeriods.length} matching · {periods.length} total</p></div>
-          <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
-            <Button size="sm" onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} />Add academic period</Button>
-          </div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
