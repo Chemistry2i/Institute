@@ -54,7 +54,7 @@ export function AlumniOperationsWorkspace() {
 
   const studentLabel = (id: unknown) => {
     const found = students.find((s) => s.id === String(id))
-    return found ? `${found.studentNumber} · ${found.fullName}` : String(id ?? '—')
+    return found ? `${found.studentNumber} · ${found.firstName} ${found.lastName}` : String(id ?? '—')
   }
 
   const createMentorship = async (event: FormEvent<HTMLFormElement>) => {
@@ -138,7 +138,7 @@ export function AlumniOperationsWorkspace() {
             <label className="live-field"><span>Student</span>
               <select value={studentId} onChange={(event) => setStudentId(event.target.value)} required>
                 <option value="">Select student</option>
-                {students.map((s) => <option key={s.id} value={s.id}>{s.studentNumber} · {s.fullName}</option>)}
+                {students.map((s) => <option key={s.id} value={s.id}>{s.studentNumber} · {s.firstName} {s.lastName}</option>)}
               </select>
             </label>
             <label className="live-field"><span>Request type</span><select value={requestType} onChange={(event) => setRequestType(event.target.value)}><option value="MENTORSHIP">Mentorship</option><option value="CAREER_GUIDANCE">Career guidance</option></select></label>
