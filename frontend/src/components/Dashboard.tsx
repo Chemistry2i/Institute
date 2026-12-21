@@ -707,6 +707,7 @@ async function loadRoleDashboardData(role: RoleName, can: (permission: Permissio
 
 export function Dashboard() {
   const { role, can } = useAppContext()
+  if (!role) return <Card className="settings-card"><p className="application-details-empty">Please select a role to view the dashboard.</p></Card>
   const roleWorkspace = roleWorkspaces[role] ?? (role === 'Super Administrator' ? undefined : buildRoleWorkspace(role, can))
   const [refreshKey, setRefreshKey] = useState(0)
   const [institutionReport, setInstitutionReport] = useState<ApiInstitutionReport | null>(null)

@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Briefcase, Check, CheckCircle2, HeartHandshake, RefreshCw, X } from 'lucide-react'
-import { admissionsApi, type ApiEnterpriseAlumniProfile, type ApiStudentSummary } from '../../admissions-api'
+import { admissionsApi, type ApiEnterpriseAlumniProfile, type ApiStudent } from '../../admissions-api'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions } from '../ui'
 
 export function AlumniOperationsWorkspace() {
   const [alumniProfiles, setAlumniProfiles] = useState<ApiEnterpriseAlumniProfile[]>([])
-  const [students, setStudents] = useState<ApiStudentSummary[]>([])
+  const [students, setStudents] = useState<ApiStudent[]>([])
   const [mentorships, setMentorships] = useState<Array<Record<string, unknown>>>([])
   const [donations, setDonations] = useState<Array<Record<string, unknown>>>([])
   const [careerOutcomes, setCareerOutcomes] = useState<Array<Record<string, unknown>>>([])
@@ -33,8 +33,8 @@ export function AlumniOperationsWorkspace() {
 
   useEffect(() => {
     void Promise.all([
-      admissionsApi.alumni().catch(() => [] as ApiEnterpriseAlumniProfile[]),
-      admissionsApi.students('', '', 0, 100).then((p) => p.items).catch(() => [] as ApiStudentSummary[]),
+      admissionsApi.enterpriseAlumniProfiles().catch(() => [] as ApiEnterpriseAlumniProfile[]),
+      admissionsApi.students('', '', 0, 100).then((p) => p.content).catch(() => [] as ApiStudent[]),
       admissionsApi.alumniMentorships().catch(() => []),
       admissionsApi.alumniOperationsDonations().catch(() => []),
       admissionsApi.alumniOperationsCareerOutcomes().catch(() => []),
