@@ -615,14 +615,7 @@ public class AdmissionsService {
         application.record(noteOrDefault(request.note(), "Application moved to " + request.stage()), "STAFF", actorId(actorEmail));
         if (request.stage() == AdmissionStage.FACULTY_REVIEW) {
             try {
-                if (requiresNewTemplate != null) {
-                    requiresNewTemplate.execute(status -> {
-                        trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
-                        return null;
-                    });
-                } else {
-                    trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
-                }
+                trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
             } catch (Exception ignored) {
                 // Approval engine submission failure must not block review advancement or mark the transaction rollback-only
             }
@@ -1370,18 +1363,33 @@ public class AdmissionsService {
                     .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null);
-            approvalEngine.submit(new com.server.TIMS.governance.api.GovernanceDtos.ApprovalSubmitRequest(
-                workflowCode, entityType, application.getId().toString(), unitId,
-                title, application.getReference()));
+            com.server.TIMS.governance.api.GovernanceDtos.ApprovalSubmitRequest req =
+                new com.server.TIMS.governance.api.GovernanceDtos.ApprovalSubmitRequest(
+                    workflowCode, entityType, application.getId().toString(), unitId,
+                    title, application.getReference());
+            if (requiresNewTemplate != null) {
+                return requiresNewTemplate.execute(status -> {
+                    try {
+                        approvalEngine.submit(req);
+                        return true;
+                    } catch (IllegalArgumentException exception) {
+                        if (isNonFatalApprovalError(exception)) return false;
+                        throw exception;
+                    }
+                });
+            }
+            approvalEngine.submit(req);
             return true;
         } catch (IllegalArgumentException exception) {
-            if (exception.getMessage() != null && (
-                    exception.getMessage().startsWith("Approval workflow not found:")
-                    || exception.getMessage().startsWith("Approval workflow is inactive"))) {
-                return false;
-            }
+            if (isNonFatalApprovalError(exception)) return false;
             throw exception;
         }
+    }
+
+    private boolean isNonFatalApprovalError(IllegalArgumentException exception) {
+        return exception.getMessage() != null && (
+            exception.getMessage().startsWith("Approval workflow not found:")
+            || exception.getMessage().startsWith("Approval workflow is inactive"));
     }
 
     private void trySubmitApprovalEngine(AdmissionApplication application, String workflowCode, String title) {
