@@ -72,7 +72,6 @@ function isNavigationGroupActive(groupPath: string, pathname: string) {
 export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedChange, onMobileClose }: SidebarProps) {
   const [modulesOpen, setModulesOpen] = useState(true)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
-  const [recentPaths, setRecentPaths] = useState<string[]>([])
   const [institutionContext, setInstitutionContext] = useState({
     institution: 'Institution workspace',
     academicPeriod: 'Loading academic context…',
@@ -96,10 +95,6 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
   useEffect(() => {
     setOpenGroup(activeGroup?.href ?? null)
   }, [activeGroup?.href, location.pathname, role])
-
-  useEffect(() => {
-    setRecentPaths((paths) => [location.pathname, ...paths.filter((path) => path !== location.pathname)].slice(0, 3))
-  }, [location.pathname])
 
   useEffect(() => {
     let active = true
@@ -165,19 +160,6 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
       {!collapsed && <div className="institution-details"><strong>{institutionContext.institution}</strong><span>{institutionContext.academicPeriod}</span></div>}
     </div>}
     <div className="sidebar-scroll">
-      {recentPaths.length > 0 && <section className="sidebar-quick-section" aria-label="Recently visited pages">
-        <div className="sidebar-section-label">Recent</div>
-        <nav className="sidebar-nav" aria-label="Recently visited pages">
-          {recentPaths.map((path) => {
-            const Icon = moduleIcons[path] ?? Clock3
-            const label = pageMeta[path]?.title ?? 'Workspace'
-            return <NavLink key={path} to={path} onClick={onMobileClose} title={collapsed ? label : undefined}
-              className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
-              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
-            </NavLink>
-          })}
-        </nav>
-      </section>}
       <div className="sidebar-section-toggle-wrap">
         <button className="sidebar-section-toggle" type="button" aria-expanded={modulesOpen} onClick={() => setModulesOpen((open) => !open)}>
           <span className="sidebar-section-label">Modules</span>

@@ -1,5 +1,6 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleAlert, Inbox, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Download, Inbox, LoaderCircle, Search, X, type LucideIcon } from 'lucide-react'
+import { confirmAction } from '../lib/alerts'
 
 export function Button({ className, variant = 'primary', size = 'md', exportFormat, loading = false, loadingLabel = 'Loading', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' | 'soft' | 'danger'; size?: 'sm' | 'md'; exportFormat?: 'csv' | 'json' | 'pdf' | 'excel' | 'other'; loading?: boolean; loadingLabel?: string }) {
   return <button className={cn('ui-button', `ui-button-${variant}`, `ui-button-${size}`, exportFormat && `ui-button-export ui-button-export-${exportFormat}`, className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
@@ -16,7 +17,7 @@ export function Badge({ children, tone = 'neutral', className }: { children: Rea
   return <span className={cn('ui-badge', `ui-badge-${tone}`, className)}>{children}</span>
 }
 
-export function KpiCard({ label, value, detail, icon: Icon, tone, change, changeDirection = 'neutral', changeContext, className }: {
+export function KpiCard({ label, value, detail, icon: Icon, tone, change, changeDirection = 'neutral', changeContext, className, onClick, active }: {
   label: string
   value: string
   detail: string
@@ -26,10 +27,12 @@ export function KpiCard({ label, value, detail, icon: Icon, tone, change, change
   changeDirection?: 'up' | 'down' | 'neutral'
   changeContext?: string
   className?: string
+  onClick?: () => void
+  active?: boolean
 }) {
   const ChangeIcon = changeDirection === 'up' ? ArrowUp : changeDirection === 'down' ? ArrowDown : ArrowUpDown
   const changeLabel = `${changeDirection === 'up' ? 'Increase' : changeDirection === 'down' ? 'Decrease' : 'Change'}${changeContext ? ` ${changeContext}` : ''}: ${change ?? ''}`
-  return <Card className={cn('stat-card', 'kpi-card', `kpi-card-${tone}`, className)}>
+  const content = <>
     <div className="stat-card-heading">
       <div className="stat-label">{label}</div>
       <div className="stat-card-aside">
@@ -40,7 +43,103 @@ export function KpiCard({ label, value, detail, icon: Icon, tone, change, change
     {change && <span className={`stat-change stat-change-${changeDirection}`} title={changeLabel} aria-label={changeLabel}><ChangeIcon size={13} aria-hidden="true" />{change}</span>}
     </div>
     <div className="stat-detail">{detail}</div>
+  </>
+  if (onClick) {
+    return <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn('ui-card', 'stat-card', 'kpi-card', `kpi-card-${tone}`, 'kpi-card-interactive', active && 'kpi-card-active', className)}
+    >
+      {content}
+    </button>
+  }
+  return <Card className={cn('stat-card', 'kpi-card', `kpi-card-${tone}`, className)}>
+    {content}
   </Card>
+}
+
+export function ToolbarSearch({
+  value,
+  onChange,
+  placeholder = 'Search…',
+  ariaLabel,
+  className,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  ariaLabel?: string
+  className?: string
+}) {
+  return <label className={cn('toolbar-search', className)}>
+    <Search size={15} aria-hidden="true" />
+    <input
+      type="search"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+      aria-label={ariaLabel ?? placeholder}
+    />
+    {value && <button
+      type="button"
+      className="toolbar-search-clear"
+      aria-label="Clear search"
+      title="Clear search"
+      onClick={() => onChange('')}
+    ><X size={13} aria-hidden="true" /></button>}
+  </label>
+}
+
+export function ExportMenu({
+  label = 'Export',
+  disabled = false,
+  loading = false,
+  onExport,
+}: {
+  label?: string
+  disabled?: boolean
+  loading?: boolean
+  onExport: (format: 'csv' | 'json') => void
+}) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return <div className="ui-export-menu" ref={menuRef}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled || loading}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onClick={() => setOpen((value) => !value)}
+    >
+      <Download size={14} />
+      {loading ? 'Exporting…' : label}
+      <ChevronDown size={13} aria-hidden="true" />
+    </Button>
+    {open && <div className="ui-export-dropdown" role="menu">
+      <button type="button" role="menuitem" onClick={() => { setOpen(false); onExport('csv') }}>Export as CSV</button>
+      <button type="button" role="menuitem" onClick={() => { setOpen(false); onExport('json') }}>Export as JSON</button>
+    </div>}
+  </div>
 }
 
 export function LoadingSpinner({ label = 'Loading', size = 'md' }: { label?: string; size?: 'sm' | 'md' | 'lg' }) {
@@ -207,7 +306,12 @@ export function TableRowActions({ actions, className }: { actions: TableRowActio
       aria-label={label}
       disabled={disabled}
       onClick={() => {
-        if (confirmMessage && !window.confirm(confirmMessage)) return
+        if (confirmMessage) {
+          void confirmAction({ title: label, text: confirmMessage, confirmText: 'Continue', tone: tone === 'danger' ? 'danger' : 'warning' }).then((ok) => {
+            if (ok) onClick()
+          })
+          return
+        }
         onClick()
       }}
     ><Icon size={15} aria-hidden="true" /></Button>)}

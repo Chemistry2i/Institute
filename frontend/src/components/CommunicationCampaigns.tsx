@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { CalendarClock, Check, Megaphone, Pencil, RefreshCw, Send, ShieldCheck, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { confirmAction, promptInput } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiCommunicationAudienceOption,
@@ -132,20 +133,30 @@ export function CommunicationCampaigns({ templates }: { templates: ApiNotificati
     updateCampaign(campaign.id, () => admissionsApi.submitCommunicationCampaign(campaign.id),
       'Campaign submitted for independent approval.')
 
-  const decide = (campaign: ApiCommunicationCampaign, approved: boolean) => {
-    const note = window.prompt(approved ? 'Approval note (optional):' : 'Rejection reason (required):')
+  const decide = async (campaign: ApiCommunicationCampaign, approved: boolean) => {
+    const note = await promptInput({
+      title: approved ? 'Approve campaign' : 'Reject campaign',
+      label: approved ? 'Approval note (optional)' : 'Rejection reason',
+      placeholder: approved ? 'Optional note' : 'e.g. Update target audience or message copy',
+      confirmText: approved ? 'Approve' : 'Reject',
+      required: !approved,
+      tone: approved ? 'primary' : 'danger',
+      multiline: true,
+    })
     if (note === null) return
-    if (!approved && !note.trim()) {
-      toast.error('Provide a reason before rejecting a campaign.')
-      return
-    }
     void updateCampaign(campaign.id,
-      () => admissionsApi.decideCommunicationCampaign(campaign.id, approved, note.trim()),
+      () => admissionsApi.decideCommunicationCampaign(campaign.id, approved, note),
       approved ? 'Campaign approved.' : 'Campaign returned for revision.')
   }
 
-  const dispatch = (campaign: ApiCommunicationCampaign) => {
-    if (!window.confirm(`Queue this campaign for up to ${campaign.estimatedAudience} active accounts? Email preferences will be honored.`)) return
+  const dispatch = async (campaign: ApiCommunicationCampaign) => {
+    const ok = await confirmAction({
+      title: 'Queue communication campaign?',
+      text: `Queue this campaign for up to ${campaign.estimatedAudience} active accounts? Email preferences will be honored.`,
+      confirmText: 'Queue campaign',
+      tone: 'warning',
+    })
+    if (!ok) return
     void updateCampaign(campaign.id, () => admissionsApi.dispatchCommunicationCampaign(campaign.id),
       'Campaign queued for eligible recipients.')
   }

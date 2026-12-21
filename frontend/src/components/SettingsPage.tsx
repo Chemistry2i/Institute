@@ -4,7 +4,7 @@ import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZa
 import toast from 'react-hot-toast'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
 import { setCachedInstitutionBranding } from '../pdf-branding'
-import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton, ToolbarSearch } from './ui'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCampus, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -802,7 +802,7 @@ function RoleSettings() {
     `${roleTemplate.displayName} ${roleTemplate.name} ${roleTemplate.description}`.toLowerCase().includes(query.toLowerCase()))
 
   return <SettingsPanel eyebrow="Access governance" scope="readonly" description="Review server-managed role templates and permission grants. Make changes in the protected roles workspace.">
-    <label className="toolbar-search settings-role-search"><UsersRound size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search server role templates" aria-label="Search role templates" /></label>
+    <ToolbarSearch className="settings-role-search" value={query} onChange={setQuery} placeholder="Search server role templates" ariaLabel="Search role templates" />
     {loading ? <div role="status" aria-busy="true"><Skeleton className="skeleton-form-line" /></div> :
       error ? <ErrorState title="Role templates unavailable" description={error} onRetry={retry} /> :
         visibleRoles.length ? <div className="settings-live-list">{visibleRoles.map((roleTemplate) => <div className="settings-live-row" key={roleTemplate.name}>

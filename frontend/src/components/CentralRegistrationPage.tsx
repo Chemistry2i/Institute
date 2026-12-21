@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Check, Download, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { confirmAction, promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiEnrolmentVerification } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableSkeleton } from './ui'
@@ -66,7 +67,13 @@ export function CentralRegistrationPage() {
   }
 
   const approve = async (record: ApiEnrolmentVerification) => {
-    if (!window.confirm(`Approve central registration for ${record.applicantName ?? record.studentLabel}? This activates the student record.`)) return
+    const ok = await confirmAction({
+      title: 'Approve central registration?',
+      text: `Approve central registration for ${record.applicantName ?? record.studentLabel}? This activates the student record.`,
+      confirmText: 'Approve & activate',
+      tone: 'primary',
+    })
+    if (!ok) return
     setBusyId(record.id)
     try {
       await admissionsApi.approveEnrolmentVerification(record.id)
@@ -80,8 +87,15 @@ export function CentralRegistrationPage() {
   }
 
   const reject = async (record: ApiEnrolmentVerification) => {
-    const reason = window.prompt('Give a reason for returning this registration to the applicant.')
-    if (!reason?.trim()) return
+    const reason = await promptInput({
+      title: 'Return central registration',
+      label: 'Reason for returning registration',
+      placeholder: 'e.g. Missing original academic transcript',
+      confirmText: 'Return registration',
+      tone: 'warning',
+      multiline: true,
+    })
+    if (!reason) return
     setBusyId(record.id)
     try {
       await admissionsApi.rejectEnrolmentVerification(record.id, reason.trim())

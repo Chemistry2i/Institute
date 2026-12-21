@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Download, History, KeyRound, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import { admissionsApi, type ApiIdentityAuditHistory, type ApiIdentityRoleHistory, type ApiIdentityUser, type ApiPage, type ApiPermission, type ApiRoleApprovalRequest, type ApiRoleTemplate } from '../admissions-api'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
 
 const privilegedPermissionCodes = new Set([
   'user:write', 'institution:write', 'finance:approve', 'procurement:approve',
@@ -262,7 +263,13 @@ export function UsersRolesPage() {
   }
 
   const deletePermission = async (permission: ApiPermission) => {
-    if (!window.confirm(`Delete permission ${permission.code}? It must not be assigned to any role.`)) return
+    const ok = await confirmAction({
+      title: `Delete permission ${permission.code}?`,
+      text: 'It must not be assigned to any role.',
+      confirmText: 'Delete permission',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await admissionsApi.deletePermission(permission.code)
       setSelectedPermissionCode('')
@@ -274,7 +281,14 @@ export function UsersRolesPage() {
   }
 
   const deleteRole = async (role: ApiRoleTemplate) => {
-    if (role.systemRole || !window.confirm(`Delete the ${role.displayName} role template?`)) return
+    if (role.systemRole) return
+    const ok = await confirmAction({
+      title: `Delete ${role.displayName}?`,
+      text: 'This custom role template will be permanently removed.',
+      confirmText: 'Delete role',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await admissionsApi.deleteRole(role.name)
       setSelectedRoleName('')
@@ -389,9 +403,7 @@ export function UsersRolesPage() {
 
   return <>
     <div className="module-toolbar">
-      {activeTab === 'roles' && <label className="toolbar-search"><Search size={16} /><input value={roleQuery}
-        onChange={(event) => setRoleQuery(event.target.value)} placeholder="Search role templates"
-        aria-label="Search role templates" /></label>}
+      {activeTab === 'roles' && <ToolbarSearch value={roleQuery} onChange={setRoleQuery} placeholder="Search role templates" ariaLabel="Search role templates" />}
       <div className="toolbar-actions">
         <Button type="button" variant="outline" size="sm" onClick={() => openRoleEditor(null)}><Plus size={15} /> Create role</Button>
         {platformAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setPermissionEditor(null)}><ShieldCheck size={15} /> Add permission</Button>}

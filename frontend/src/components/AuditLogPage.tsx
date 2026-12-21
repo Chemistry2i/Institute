@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
 
 export function AuditLogPage() {
   const { can } = useAppContext()
@@ -51,7 +51,7 @@ export function AuditLogPage() {
 
   return <>
     <div className="module-toolbar student-toolbar">
-      <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search action, resource, or detail" /></label>
+      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search action, resource, or detail" />
       <div className="toolbar-actions">
         {can('administration.manage') && <Button type="button" variant="outline" size="sm" exportFormat="csv" onClick={() => void exportAudit()}>Export matching CSV ({total})</Button>}
         <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((value) => value + 1)}>Refresh</Button>

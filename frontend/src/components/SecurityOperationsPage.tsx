@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiCurrentUser,
@@ -10,7 +11,7 @@ import {
   type ApiUserSession,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
 
 export function SecurityOperationsPage() {
   const { can } = useAppContext()
@@ -156,7 +157,13 @@ export function SecurityOperationsPage() {
       toast.error('Enter a reason before revoking sessions.')
       return
     }
-    if (!window.confirm('Revoke every active session for this account?')) return
+    const ok = await confirmAction({
+      title: 'Revoke all active sessions?',
+      text: 'Every active session for this account will be terminated immediately.',
+      confirmText: 'Revoke sessions',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       const result = await admissionsApi.revokeAllSecuritySessions(selectedAccountId, sessionReason.trim())
       setReloadKey((key) => key + 1)
@@ -171,7 +178,13 @@ export function SecurityOperationsPage() {
       toast.error('Enter a reason before requesting MFA recovery.')
       return
     }
-    if (!window.confirm('Request an independent administrator review to reset MFA and revoke all active sessions for this account?')) return
+    const ok = await confirmAction({
+      title: 'Request MFA recovery review?',
+      text: 'Request an independent administrator review to reset MFA and revoke all active sessions for this account.',
+      confirmText: 'Request review',
+      tone: 'warning',
+    })
+    if (!ok) return
     try {
       await admissionsApi.requestMfaRecovery(mfaRecoveryTargetId, mfaRecoveryReason.trim())
       setMfaRecoveryReason('')
@@ -188,7 +201,15 @@ export function SecurityOperationsPage() {
       toast.error('Enter a reason for the MFA recovery decision.')
       return
     }
-    if (approved && !window.confirm("Reset this account's MFA methods and revoke every active session?")) return
+    if (approved) {
+      const ok = await confirmAction({
+        title: 'Reset MFA and revoke sessions?',
+        text: "This will reset the account's MFA methods and revoke every active session.",
+        confirmText: 'Approve reset',
+        tone: 'danger',
+      })
+      if (!ok) return
+    }
     try {
       await admissionsApi.decideMfaRecoveryRequest(item.id, approved, mfaDecisionReason.trim())
       setMfaDecisionReason('')
@@ -243,9 +264,7 @@ export function SecurityOperationsPage() {
       <div className="card-header"><div><h2>Account MFA enrollment</h2>
         <p>Read-only status for {accountTotal} institution account{accountTotal === 1 ? '' : 's'}.</p></div></div>
       <div className="module-toolbar student-toolbar">
-        <label className="toolbar-search"><span className="sr-only">Search accounts</span>
-          <input value={accountQuery} onChange={(event) => { setAccountQuery(event.target.value); setAccountPage(0) }}
-            placeholder="Search name or email" /></label>
+        <ToolbarSearch value={accountQuery} onChange={(value) => { setAccountQuery(value); setAccountPage(0) }} placeholder="Search name or email" ariaLabel="Search accounts" />
       </div>
       {accountsError && <p className="system-admin-error" role="alert">{accountsError}</p>}
       {accountsLoading ? <TableSkeleton rows={5} columns={4} label="Loading account MFA status" />

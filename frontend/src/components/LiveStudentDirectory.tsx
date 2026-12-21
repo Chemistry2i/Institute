@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { Download, FileSpreadsheet, Plus, Search, ShieldCheck, UsersRound } from 'lucide-react'
+import { Copy, Download, FileSpreadsheet, Plus, Search, ShieldCheck, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { confirmAction, promptInput } from '../lib/alerts'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Button, Card, ContentSkeleton, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
+import { Button, Card, ContentSkeleton, EmptyNotice, ExportMenu, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
@@ -267,7 +269,14 @@ export function LiveStudentDirectory() {
       toast.error('Reinstatement from a hold requires an approved lifecycle request.')
       return
     }
-    const reason = window.prompt(`Reason for changing ${studentName(student)}'s status:`)?.trim()
+    const reason = await promptInput({
+      title: `Change ${studentName(student)}'s status`,
+      label: 'Reason for status change',
+      placeholder: 'e.g. Academic hold or administrative review',
+      confirmText: 'Update status',
+      tone: 'warning',
+      multiline: true,
+    })
     if (!reason) return
     try {
       await admissionsApi.changeStudentStatus(student.id, status, reason)
@@ -315,9 +324,22 @@ export function LiveStudentDirectory() {
   }
 
   const unlinkStudentAccount = async (student: ApiStudent) => {
-    const reason = window.prompt(`Reason for unlinking ${studentName(student)}'s account:`)?.trim()
+    const reason = await promptInput({
+      title: `Unlink account for ${studentName(student)}`,
+      label: 'Reason for unlinking',
+      placeholder: 'e.g. Incorrect email linked',
+      confirmText: 'Continue',
+      tone: 'warning',
+      multiline: true,
+    })
     if (!reason) return
-    if (!window.confirm(`Unlink the verified account ${student.email} from ${studentName(student)}?`)) return
+    const ok = await confirmAction({
+      title: 'Confirm account unlink',
+      text: `Unlink the verified account ${student.email} from ${studentName(student)}?`,
+      confirmText: 'Unlink account',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await admissionsApi.unlinkStudentAccount(student.id, reason)
       toast.success(`Account unlinked from ${studentName(student)}.`)
@@ -330,7 +352,14 @@ export function LiveStudentDirectory() {
   const updateSelectedStatus = async () => {
     if (!bulkStatus || selectedIds.length === 0) return
     if (!bulkStudentStatuses.some((option) => option.value === bulkStatus)) return
-    const reason = window.prompt('Reason for this status change:')?.trim()
+    const reason = await promptInput({
+      title: `Update status for ${selectedIds.length} students`,
+      label: 'Reason for status change',
+      placeholder: 'e.g. End-of-semester administrative hold',
+      confirmText: 'Apply status',
+      tone: 'warning',
+      multiline: true,
+    })
     if (!reason) return
     const selected = students.filter((student) => selectedIds.includes(student.id))
     const failures: string[] = []
@@ -377,7 +406,24 @@ export function LiveStudentDirectory() {
   const activeOnPage = students.filter((student) => student.status === 'ACTIVE').length
   const holdOnPage = students.filter((student) => student.status === 'ON_HOLD').length
 
+  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
+  const copyStudentNumber = async (studentNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(studentNumber)
+      toast.success(`Copied ${studentNumber}`)
+    } catch {
+      toast.error('Could not copy student number.')
+    }
+  }
+
   return <>
+    {headerActionSlot && createPortal(
+      <>
+        <Button type="button" size="sm" disabled={!programmes.length} onClick={() => setCreateOpen(true)}><Plus size={14} />Add student</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>Import CSV</Button>
+      </>,
+      headerActionSlot,
+    )}
     <section className="stats-grid student-kpi-grid" aria-label="Live student record summary">
       <KpiCard label="Matching students" value={`${total}`} detail="Live server results" tone="blue" icon={UsersRound} />
       <KpiCard label="Active on page" value={`${activeOnPage}`} detail="Current result page" tone="teal" icon={UsersRound} />
@@ -386,17 +432,14 @@ export function LiveStudentDirectory() {
     </section>
 
     <div className="module-toolbar student-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, student number, or email" aria-label="Search live student records" /></label>
+      <ToolbarSearch value={search} onChange={setSearch} placeholder="Search name, student number, or email" ariaLabel="Search live student records" />
       <label className="student-status-filter"><span className="visually-hidden">Filter by status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiStudentStatus | ''); setPage(0); setSelectedIds([]) }} aria-label="Filter by student status"><option value="">All statuses</option>{studentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
       <label className="student-status-filter"><span className="visually-hidden">Filter by programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0); setSelectedIds([]) }} aria-label="Filter by programme"><option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
       <label className="student-status-filter"><span className="visually-hidden">Filter by campus</span><select value={campusFilter} onChange={(event) => { setCampusFilter(event.target.value); setPage(0); setSelectedIds([]) }} aria-label="Filter by campus"><option value="">All campuses</option>{campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}</select></label>
       <label className="student-status-filter"><span className="visually-hidden">Filter by admission year</span><input type="number" min="1900" max={new Date().getFullYear() + 1} step="1" value={admissionYearFilter} onChange={(event) => { setAdmissionYearFilter(event.target.value); setPage(0); setSelectedIds([]) }} placeholder="Admission year" aria-label="Filter by admission year" /></label>
       {(statusFilter || programmeFilter || campusFilter || admissionYearFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter(''); setProgrammeFilter(''); setCampusFilter(''); setAdmissionYearFilter(''); setPage(0); setSelectedIds([]) }}>Clear filters</Button>}
       <div className="toolbar-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>Import CSV</Button>
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('csv')}><Download size={14} />{exporting ? 'Exporting…' : `Export all matching CSV (${total})`}</Button>
-        <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={loading || exporting || search.trim() !== searchTerm || total === 0} onClick={() => void exportStudents('json')}><Download size={14} />{exporting ? 'Exporting…' : `Export all matching JSON (${total})`}</Button>
-        <Button type="button" size="sm" disabled={!programmes.length} onClick={() => setCreateOpen(true)}><Plus size={14} />Add student</Button>
+        <ExportMenu label={`Export (${total})`} disabled={loading || search.trim() !== searchTerm || total === 0} loading={exporting} onExport={(format) => void exportStudents(format)} />
       </div>
     </div>
 
@@ -427,7 +470,7 @@ export function LiveStudentDirectory() {
         <tbody>{students.length ? students.map((student) => <tr key={student.id}>
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedIds.includes(student.id)} onChange={() => toggleStudent(student.id)} aria-label={`Select ${studentName(student)}`} /></td>
           <td><img className="table-user-avatar" src={defaultAvatar} alt={studentName(student)} /></td>
-          <td className="reference-code">{student.studentNumber}</td>
+          <td className="reference-code"><span className="copyable-id"><span>{student.studentNumber}</span><button type="button" className="copyable-id-btn" title={`Copy ${student.studentNumber}`} aria-label={`Copy student number ${student.studentNumber}`} onClick={() => void copyStudentNumber(student.studentNumber)}><Copy size={12} /></button></span></td>
           <td><strong>{studentName(student)}</strong></td>
           <td>{student.email}</td>
           <td>{programmeNames.get(student.programmeId) ?? 'Programme unavailable'}</td>

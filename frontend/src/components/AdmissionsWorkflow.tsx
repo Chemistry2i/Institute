@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
+import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Copy, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
@@ -12,7 +13,8 @@ import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoo
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
-import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { confirmAction } from '../lib/alerts'
 import { ModalShell } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
@@ -943,6 +945,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const runBulkReview = async () => {
     const recordIds = selectedApplications.map((app) => app.recordId).filter((id): id is string => Boolean(id))
     if (recordIds.length === 0) return
+    if (bulkReviewStage === 'Rejected') {
+      const ok = await confirmAction({
+        title: `Reject ${recordIds.length} application${recordIds.length === 1 ? '' : 's'}?`,
+        text: 'Selected applications will be moved to Rejected and applicants will be notified.',
+        confirmText: 'Reject selected',
+        tone: 'danger',
+      })
+      if (!ok) return
+    }
     setBulkReviewing(true)
     try {
       const res = await admissionsApi.bulkReviewApplications(
@@ -965,17 +976,45 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     }
   }
 
+  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
+  const copyApplicationId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id)
+      toast.success(`Copied ${id}`)
+    } catch {
+      toast.error('Could not copy application ID.')
+    }
+  }
+
   return <>
+    {headerActionSlot && createPortal(
+      <>
+        {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
+        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaModalOpen(true)}><ShieldCheck size={14} />Eligibility rules</Button>}
+        {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
+        {path === '/admissions/offers-decisions' && <>
+          <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setBatchOfferModalOpen(true)}><BadgeCheck size={14} />Batch issue offers</Button>
+        </>}
+        {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
+        {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/admissions/online-application')}><Plus size={14} />Open applicant portal</Button>}
+      </>,
+      headerActionSlot,
+    )}
     <section className="stats-grid student-kpi-grid" aria-label={`${heading.title} metrics`} aria-busy={loading}>
       {loading ? <><span className="visually-hidden" role="status">Loading {heading.title} metrics</span>{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</> : <>
-        <KpiCard label="Matching applications" value={`${totalElements}`} detail="Total matching server records" tone="blue" icon={UsersRound} />
-        <KpiCard label="Needs action" value={`${needsAction}`} detail="On this page" tone="amber" icon={CalendarDays} />
-        <KpiCard label="Documents verified" value={`${filtered.filter((app) => app.documents.filter((doc) => doc.required).every((doc) => doc.status === 'Verified')).length}`} detail="On this page" tone="teal" icon={BadgeCheck} />
-        <KpiCard label="Enrolled" value={`${filtered.filter((app) => app.stage === 'Enrolled').length}`} detail="On this page" tone="purple" icon={GraduationCap} />
+        <KpiCard label="Matching applications" value={`${totalElements}`} detail="Show all matching records" tone="blue" icon={UsersRound}
+          active={stageFilter === 'All'} onClick={() => { setStageFilter('All'); setPage(0) }} />
+        <KpiCard label="Needs action" value={`${needsAction}`} detail="Filter to screening queue" tone="amber" icon={CalendarDays}
+          active={stageFilter === 'Screening'} onClick={() => { setStageFilter((cur) => cur === 'Screening' ? 'All' : 'Screening'); setPage(0) }} />
+        <KpiCard label="Documents verified" value={`${filtered.filter((app) => app.documents.filter((doc) => doc.required).every((doc) => doc.status === 'Verified')).length}`} detail="Filter to approved queue" tone="teal" icon={BadgeCheck}
+          active={stageFilter === 'Approved'} onClick={() => { setStageFilter((cur) => cur === 'Approved' ? 'All' : 'Approved'); setPage(0) }} />
+        <KpiCard label="Enrolled" value={`${filtered.filter((app) => app.stage === 'Enrolled').length}`} detail="Filter to enrolled students" tone="purple" icon={GraduationCap}
+          active={stageFilter === 'Enrolled'} onClick={() => { setStageFilter((cur) => cur === 'Enrolled' ? 'All' : 'Enrolled'); setPage(0) }} />
       </>}
     </section>
     <div className="module-toolbar student-toolbar admissions-workflow-toolbar">
-      <label className="toolbar-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search applicants, references, programmes" aria-label="Search applications" /></label>
+      <ToolbarSearch value={search} onChange={setSearch} placeholder="Search applicants, references, programmes" ariaLabel="Search applications" />
       <div className="application-pipeline-filters">
         <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><Filter size={14} /></span><select value={stageFilter} onChange={(event) => { setStageFilter(event.target.value as ApplicationStage | 'All'); setPage(0) }} aria-label="Filter applications by stage"><option value="All">All stages</option>{availableStages.map((stage) => <option key={stage}>{stage}</option>)}</select></label>
         <label className="application-pipeline-filter"><span className="application-pipeline-filter-icon"><CalendarDays size={14} /></span><select value={intakeFilter} onChange={(event) => { setIntakeFilter(event.target.value); setPage(0) }} aria-label="Filter applications by intake"><option value="All">All intakes</option>{intakes.map((intake) => <option key={intake}>{intake}</option>)}</select></label>
@@ -984,17 +1023,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         {(stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) }}><X size={13} />Clear</Button>}
       </div>
       <div className="toolbar-actions">
-        {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
-        {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
-        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaModalOpen(true)}><ShieldCheck size={14} />Eligibility rules</Button>}
-        {path === '/admissions/offers-decisions' && <>
-          <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setBatchOfferModalOpen(true)}><BadgeCheck size={14} />Batch issue offers</Button>
-        </>}
-        {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('csv')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching CSV (${totalElements})`}</Button>
-        <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={loading || exporting || totalElements === 0} onClick={() => void exportApplications('json')}><Download size={14} /> {exporting ? 'Exporting…' : `Export matching JSON (${totalElements})`}</Button>
-        {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/admissions/online-application')}><Plus size={14} /> Open applicant portal</Button>}
+        <ExportMenu label={`Export (${totalElements})`} disabled={loading || totalElements === 0} loading={exporting} onExport={(format) => void exportApplications(format)} />
       </div>
     </div>
     {catalogError && <Card className="permission-empty" role="alert"><h2>Programme and intake filters unavailable</h2><p>{catalogError}</p><Button type="button" variant="outline" onClick={() => setCatalogReloadKey((current) => current + 1)}>Retry filters</Button></Card>}
@@ -1007,15 +1036,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             <div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div>
             <div>
               <h2>Applications</h2>
-              <p>Showing {filtered.length} on this page · {totalElements} total server matches · Server order: Newest first · Page sort: {sortKey} ({sortDirection})</p>
+              <p>Showing {filtered.length} on this page · {totalElements} total server matches · Order: Newest first</p>
             </div>
           </div>
-        </div>
-        <div className="student-profile-tabs" role="group" aria-label="Quick stage filter">
-          <button type="button" className={stageFilter === 'All' ? 'active' : ''} onClick={() => { setStageFilter('All'); setPage(0) }}>All</button>
-          {availableStages.slice(0, 5).map((st) => (
-            <button key={st} type="button" className={stageFilter === st ? 'active' : ''} onClick={() => { setStageFilter(st); setPage(0) }}>{st}</button>
-          ))}
         </div>
       </div>
       {selectedApplications.length > 0 && <div className="bulk-selection-toolbar" aria-live="polite">
@@ -1032,26 +1055,39 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             <ClipboardCheck size={14} />{bulkReviewing ? 'Applying…' : `Apply to selected (${selectedApplications.length})`}
           </Button>
         </>}
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={exporting}
-          onClick={() => void exportApplications('csv', true)}><Download size={14} />Export selected CSV ({selectedApplications.length})</Button>
-        <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={exporting}
-          onClick={() => void exportApplications('json', true)}><Download size={14} />Export selected JSON ({selectedApplications.length})</Button>
+        <ExportMenu label={`Export selected (${selectedApplications.length})`} loading={exporting} onExport={(format) => void exportApplications(format, true)} />
         <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedApplicationIds([])}>Clear</Button>
       </div>}
       <div className="table-responsive" role="region" aria-label={`${heading.title} records`} tabIndex={0}><table className="data-table student-table">
         <caption className="visually-hidden">{heading.title} records, sorted by {sortKey} {sortDirection}</caption>
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageApplicationsSelected} onChange={togglePageSelection} aria-label={`Select applications on page ${page + 1}`} /></th><th scope="col">Avatar</th><SortableTableHeader label="Application" sortKey="id" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} className="table-key-column" /><SortableTableHeader label="Applicant" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Programme" sortKey="programme" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Intake" sortKey="intake" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Documents</th><SortableTableHeader label="Stage" sortKey="stage" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th scope="col">Actions</th></tr></thead>
-        <tbody>{sortedApplications.length > 0 ? sortedApplications.map((app) => <tr key={app.id}>
-          <td className="bulk-select-cell"><input type="checkbox" checked={selectedApplicationIds.includes(app.id)} onChange={() => toggleApplicationSelection(app.id)} aria-label={`Select application ${app.id}`} /></td><td><img className="table-user-avatar" src={defaultAvatar} alt={app.name} /></td><td className="reference-code table-key-column">{app.id}</td><td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email} · {app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}{app.duplicateFlagged ? ' · Duplicate flagged' : ''}</small></div></div></td><td>{app.programme}</td><td>{app.intake}</td><td>{app.documents.filter((doc) => doc.required && doc.status === 'Verified').length}/{app.documents.filter((doc) => doc.required).length} verified</td><td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
+        <tbody>{sortedApplications.length > 0 ? sortedApplications.map((app) => {
+          const requiredDocs = app.documents.filter((doc) => doc.required)
+          const verifiedDocsCount = requiredDocs.filter((doc) => doc.status === 'Verified').length
+          const allDocsVerified = requiredDocs.length > 0 && verifiedDocsCount === requiredDocs.length
+          return <tr key={app.id}>
+          <td className="bulk-select-cell"><input type="checkbox" checked={selectedApplicationIds.includes(app.id)} onChange={() => toggleApplicationSelection(app.id)} aria-label={`Select application ${app.id}`} /></td>
+          <td><img className="table-user-avatar" src={defaultAvatar} alt={app.name} /></td>
+          <td className="reference-code table-key-column">
+            <span className="copyable-id">
+              <span>{app.id}</span>
+              <button type="button" className="copyable-id-btn" title={`Copy ${app.id}`} aria-label={`Copy application ID ${app.id}`} onClick={() => void copyApplicationId(app.id)}><Copy size={12} /></button>
+            </span>
+          </td>
+          <td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}><Badge tone={app.applicationFeeVerified ? 'success' : 'warning'}>{app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}</Badge>{app.duplicateFlagged && <Badge tone="danger">Duplicate flagged</Badge>}</div></div></div></td>
+          <td>{app.programme}</td>
+          <td>{app.intake}</td>
+          <td><Badge tone={allDocsVerified ? 'success' : verifiedDocsCount > 0 ? 'info' : 'warning'}>{verifiedDocsCount}/{requiredDocs.length} verified</Badge></td>
+          <td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
           <td><div className="student-row-actions">
-            <button type="button" className="student-action-button" onClick={() => setSelected(app)}><Eye size={12} />Details</button>
-            <button type="button" className="student-action-button" onClick={() => void downloadStaffApplicationPdf(app)}><Download size={12} />Form PDF</button>
-            {path === '/admissions/applicant-review' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><ClipboardCheck size={12} />Review</button>}
-            {path === '/admissions/document-verification' && <button type="button" className="student-action-button" onClick={() => setDocumentsOpen(app)}><FileText size={12} />Verify</button>}
-            {path === '/admissions/offers-decisions' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><BadgeCheck size={12} />Decision</button>}
-            {path === '/admissions/matriculation' && app.stage !== 'Enrolled' && <button type="button" className="student-action-button" onClick={() => setSelected(app)}><GraduationCap size={12} />Clearance</button>}
+            {path === '/admissions/applicant-review' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setSelected(app)}><ClipboardCheck size={12} />Review</button>}
+            {path === '/admissions/document-verification' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setDocumentsOpen(app)}><FileText size={12} />Verify</button>}
+            {path === '/admissions/offers-decisions' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setSelected(app)}><BadgeCheck size={12} />Decision</button>}
+            {path === '/admissions/matriculation' && app.stage !== 'Enrolled' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setSelected(app)}><GraduationCap size={12} />Clearance</button>}
+            <button type="button" className="student-action-button" title="View details" aria-label={`View details for ${app.name}`} onClick={() => setSelected(app)}><Eye size={13} /></button>
+            <button type="button" className="student-action-button" title="Download Form PDF" aria-label={`Download Form PDF for ${app.name}`} onClick={() => void downloadStaffApplicationPdf(app)}><Download size={13} /></button>
           </div></td>
-        </tr>) : <TableEmptyRow colSpan={9} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
+        </tr>}) : <TableEmptyRow colSpan={9} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
           description={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
           actionLabel="Clear filters" onAction={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) } : undefined} />}</tbody>
       </table></div>
@@ -2200,7 +2236,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
     ['application-history', 'History'],
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  return <ModalShell className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} />Download Form PDF</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
+  return <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} />Download Form PDF</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
     <div className="application-details">
       <section className="application-details-hero">
         <span className="application-details-avatar">{initials || <UserRound size={20} />}</span>
@@ -2294,7 +2330,7 @@ function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMis
   }
 
   return <>
-  <ModalShell title="Verify applicant documents" description={`${application.name} · ${application.id}`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Cancel</Button><Button type="button" variant="outline" disabled={!filesMissing} onClick={() => onRequestMissing(documents.map((document) => document.required && !document.fileName ? { ...document, status: 'Missing' } : document))}><Mail size={14} />Flag missing documents</Button><Button type="button" onClick={() => onSave(documents)}><Check size={14} />Save verification</Button></>}>
+  <ModalShell variant="drawer" title="Verify applicant documents" description={`${application.name} · ${application.id}`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Cancel</Button><Button type="button" variant="outline" disabled={!filesMissing} onClick={() => onRequestMissing(documents.map((document) => document.required && !document.fileName ? { ...document, status: 'Missing' } : document))}><Mail size={14} />Flag missing documents</Button><Button type="button" onClick={() => onSave(documents)}><Check size={14} />Save verification</Button></>}>
     <div className="admissions-document-list">{documents.map((doc, index) => <div className="admissions-document-row" key={doc.name}>
       <div className="admissions-document-copy"><FileText size={16} /><span><strong>{doc.name}{doc.required && <small>Required</small>}</strong><small>{doc.fileName || 'No file attached'}</small></span></div>
       {doc.id && doc.fileName && <><Button type="button" variant="outline" size="sm" onClick={() => void onPreview(doc.id!).then((file) => setPreview({ fileName: doc.fileName!, file })).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'The document preview could not be loaded.'))}><Eye size={12} />Preview</Button><Button type="button" variant="outline" size="sm" onClick={() => void onDownload(doc.id!, doc.fileName!)}><Download size={12} />Download</Button></>}

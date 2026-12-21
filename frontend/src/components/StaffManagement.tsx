@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Pencil, Power, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, Copy, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Pencil, Power, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiAcademicCourse,
@@ -26,7 +28,7 @@ import {
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { ModalShell } from './ModuleWorkspace'
-import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { Check5OperationsModule } from './check5/Check5OperationsModule'
@@ -391,10 +393,17 @@ export function StaffManagement() {
   const refresh = () => setReloadKey((current) => current + 1)
   const toggleStaffStatus = async (staff: ApiStaff) => {
     const target = staff.employmentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
-    const reason = window.prompt(`Reason to ${target === 'ACTIVE' ? 'activate' : 'deactivate'} ${staff.firstName} ${staff.lastName}:`)
-    if (!reason?.trim()) return
+    const reason = await promptInput({
+      title: `${target === 'ACTIVE' ? 'Activate' : 'Deactivate'} ${staff.firstName} ${staff.lastName}`,
+      label: 'Reason for status change',
+      placeholder: 'e.g. Returned from leave / Contract ended',
+      confirmText: target === 'ACTIVE' ? 'Activate' : 'Deactivate',
+      tone: target === 'ACTIVE' ? 'primary' : 'warning',
+      multiline: true,
+    })
+    if (!reason) return
     try {
-      await admissionsApi.changeStaffStatus(staff.id, target, reason.trim())
+      await admissionsApi.changeStaffStatus(staff.id, target, reason)
       toast.success(`Staff ${target === 'ACTIVE' ? 'activated' : 'deactivated'}.`)
       refresh()
     } catch (error) {
@@ -501,10 +510,28 @@ export function StaffManagement() {
     }
   }
 
+  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
+  const copyEmployeeNumber = async (employeeNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(employeeNumber)
+      toast.success(`Copied ${employeeNumber}`)
+    } catch {
+      toast.error('Could not copy employee number.')
+    }
+  }
+
   return <div className="staff-hr-workspace">
+    {headerActionSlot && can('staff.manage') && createPortal(
+      <>
+        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}><Plus size={14} />Add staff</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setImportModalOpen(true)}><Upload size={14} />Import CSV</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>{importHistoryOpen ? 'Hide import history' : 'Import history'}</Button>
+      </>,
+      headerActionSlot,
+    )}
     <StaffWorkspaceNav active="directory" />
     <div className="staff-directory-controls">
-      <label className="toolbar-search"><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search name, email, employee #, or title" aria-label="Search staff" /></label>
+      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search name, email, employee #, or title" ariaLabel="Search staff" />
       <select className="live-field" value={unitFilter} onChange={(event) => { setUnitFilter(event.target.value); setPage(0) }} aria-label="Filter by academic unit"><option value="">All units</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select>
       <select className="live-field" value={employmentTypeFilter} onChange={(event) => { setEmploymentTypeFilter(event.target.value); setPage(0) }} aria-label="Filter by employment type"><option value="">All types</option><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="ADJUNCT">Adjunct</option><option value="CONTRACT">Contract</option><option value="VISITING">Visiting</option></select>
       <select className="live-field" value={employmentStatusFilter} onChange={(event) => { setEmploymentStatusFilter(event.target.value); setPage(0) }} aria-label="Filter by employment status"><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select>
@@ -512,11 +539,6 @@ export function StaffManagement() {
       {hasFilters && <Button type="button" size="sm" variant="ghost" onClick={() => { setQuery(''); setUnitFilter(''); setEmploymentTypeFilter(''); setEmploymentStatusFilter(''); setRoleFilter(''); setPage(0) }}>Clear filters</Button>}
       <div className="staff-directory-actions">
         <Button type="button" size="sm" variant="outline" exportFormat="csv" onClick={() => void exportStaff()}><Download size={14} /> Export CSV ({total})</Button>
-        {can('staff.manage') && <>
-          <Button type="button" size="sm" variant="outline" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import CSV</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>{importHistoryOpen ? 'Hide import history' : 'Import history'}</Button>
-          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}><Plus size={14} />Add staff</Button>
-        </>}
       </div>
     </div>
     <Card className="module-table-card student-directory-card staff-hr-table-card">
@@ -528,7 +550,7 @@ export function StaffManagement() {
           <tbody>{rows.length ? rows.map((staff) => <tr key={staff.id}>
             <td className="bulk-select-cell"><input type="checkbox" checked={selectedStaffIds.includes(staff.id)} onChange={() => toggleStaffSelection(staff.id)} aria-label={`Select ${staff.firstName} ${staff.lastName}`} /></td>
             <td><img className="table-user-avatar" src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} /></td>
-            <td className="reference-code">{staff.employeeNumber}</td>
+            <td className="reference-code"><span className="copyable-id"><span>{staff.employeeNumber}</span><button type="button" className="copyable-id-btn" title={`Copy ${staff.employeeNumber}`} aria-label={`Copy employee number ${staff.employeeNumber}`} onClick={() => void copyEmployeeNumber(staff.employeeNumber)}><Copy size={12} /></button></span></td>
             <td><strong>{staff.firstName} {staff.lastName}</strong><small>{staff.email}</small></td>
             <td>{staff.jobTitle}</td>
             <td>{staff.primaryAcademicUnitName ?? staff.department ?? '—'}</td>
@@ -874,10 +896,10 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
     </Card>}
     {profileOpen&&<Modal title="Edit staff profile and roles" description="Update employment details and system access roles. Privileged role changes require separate approval." onClose={()=>setProfileOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setProfileOpen(false)}>Cancel</Button><Button type="submit" form="edit-staff-profile" loading={saving} disabled={referencesLoading||!referencesReady}>Save profile</Button></>}>
       <form id="edit-staff-profile" className="modal-form-grid" onSubmit={(event)=>void saveProfile(event)}>
-        <label>Job title<input name="jobTitle" defaultValue={staff.jobTitle} maxLength={100} required/></label>
+        <label>Job title<input name="jobTitle" defaultValue={staff.jobTitle} maxLength={100} placeholder="e.g. Senior Lecturer" required/></label>
         <label>Academic unit<select name="primaryAcademicUnitId" defaultValue={staff.primaryAcademicUnitId??''} disabled={referencesLoading||!referencesReady}><option value="">Not assigned</option>{units.map((unit)=><option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
         <label>Employment type<select name="employmentType" defaultValue={staff.employmentType}>{!['FULL_TIME','PART_TIME','CONTRACT','TEMPORARY'].includes(staff.employmentType)&&<option value={staff.employmentType}>{staff.employmentType.replace(/_/g,' ')}</option>}<option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
-        <label>Phone<input name="phone" defaultValue={staff.phone??''} maxLength={40}/></label>
+        <label>Phone<input name="phone" defaultValue={staff.phone??''} maxLength={40} placeholder="e.g. +256 700 123 456"/></label>
         <fieldset className="staff-role-picker modal-form-wide" aria-required="true">
           <legend>System access roles</legend>
           <p>Select one or more roles (permissions are combined across all selected roles). Changing roles requires a reason below.</p>
@@ -894,7 +916,7 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
     {statusOpen&&<Modal title="Change employment status" description="Every status change is recorded with its reason." onClose={()=>setStatusOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setStatusOpen(false)}>Cancel</Button><Button type="button" loading={saving} onClick={()=>void changeStatus()}>Apply status change</Button></>}>
       <div className="modal-form-grid">
         <label>New status<select value={status} onChange={(event)=>setStatus(event.target.value as ApiStaffEmploymentStatus)}><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select></label>
-        <label className="modal-form-wide">Reason<textarea value={statusReason} onChange={(event)=>setStatusReason(event.target.value)} maxLength={1000} rows={3} required/></label>
+        <label className="modal-form-wide">Reason<textarea value={statusReason} onChange={(event)=>setStatusReason(event.target.value)} maxLength={1000} rows={3} placeholder="e.g. Approved annual leave or end of fixed-term contract" required/></label>
       </div>
     </Modal>}
   </div>
@@ -1006,7 +1028,7 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
         </label>}
         <label>Starts on<input name="startsOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
         <label>Appointment reference<input name="appointmentReference" maxLength={100} placeholder="Optional letter or minute reference" /></label>
-        <label className="modal-form-wide">Appointment reason<textarea name="appointmentReason" rows={2} maxLength={500} required /></label>
+        <label className="modal-form-wide">Appointment reason<textarea name="appointmentReason" rows={2} maxLength={500} placeholder="e.g. Senate appointment for 2026–2028 term" required /></label>
         <label className="modal-form-wide settings-toggle-row"><span><strong>Acting appointment</strong><small>Mark when the appointment is temporary or acting.</small></span><input name="acting" type="checkbox" /></label>
       </form>
     </Modal>}
@@ -1017,7 +1039,7 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
         <Button type="submit" form="end-leadership-appointment" loading={ending}>Save end date</Button></>}>
       <form id="end-leadership-appointment" className="modal-form-grid" onSubmit={(event) => void endAppointment(event)}>
         <label>Ends on<input name="endsOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
-        <label className="modal-form-wide">Reason<textarea name="reason" rows={3} maxLength={500} required /></label>
+        <label className="modal-form-wide">Reason<textarea name="reason" rows={3} maxLength={500} placeholder="e.g. End of scheduled term" required /></label>
       </form>
     </Modal>}
   </div>
@@ -1065,10 +1087,10 @@ function ContractsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDe
     {contractOpen&&<Modal title="Record contract or renewal" description="Keep previous contracts for a complete employment history." onClose={()=>setContractOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setContractOpen(false)}>Cancel</Button><Button type="submit" form="record-staff-contract" loading={saving}>Save contract</Button></>}>
       <form id="record-staff-contract" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
         <label>Contract type<input name="contractType" maxLength={30} required placeholder="Permanent, fixed-term…"/></label>
-        <label>Reference<input name="reference" maxLength={80} required/></label>
+        <label>Reference<input name="reference" maxLength={80} placeholder="e.g. HR-CNT-2026-014" required/></label>
         <label>Starts on<input name="startsOn" type="date" required/></label>
         <label>Ends on<input name="endsOn" type="date"/></label>
-        <label className="modal-form-wide">Notes<textarea name="notes" rows={2} maxLength={1000}/></label>
+        <label className="modal-form-wide">Notes<textarea name="notes" rows={2} maxLength={1000} placeholder="Optional renewal terms or probation notes"/></label>
       </form>
     </Modal>}
   </div>
@@ -1113,15 +1135,15 @@ function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaff
         {detail.qualifications.map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
           {canManage && credential.verificationStatus === 'PENDING' && <TableRowActions actions={[
             { label: 'Verify qualification', icon: Check, tone: 'success', onClick: () => void decide(credential.id, 'VERIFIED', 'Verified by authorized staff') },
-            { label: 'Reject qualification', icon: X, tone: 'danger', onClick: () => { const note = window.prompt('Reason for rejecting this credential:'); if (note?.trim()) void decide(credential.id, 'REJECTED', note.trim()) } },
+            { label: 'Reject qualification', icon: X, tone: 'danger', onClick: () => { void promptInput({ title: 'Reject qualification', label: 'Rejection reason', placeholder: 'e.g. Certificate scan is illegible or expired', confirmText: 'Reject credential', tone: 'danger' }).then((note) => { if (note) void decide(credential.id, 'REJECTED', note) }) } },
           ]} />}
         </td></tr>)}</tbody></table></div> : <Empty>No qualifications recorded yet.</Empty>}
     </Card>
     {credentialOpen&&<Modal title="Add qualification" description="Credentials remain pending until an authorized reviewer verifies them." onClose={()=>setCredentialOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setCredentialOpen(false)}>Cancel</Button><Button type="submit" form="add-staff-qualification" loading={saving}>Add credential</Button></>}>
       <form id="add-staff-qualification" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
         <label>Credential<input name="credential" maxLength={150} required placeholder="Degree, license, certificate"/></label>
-        <label>Awarding body<input name="awardingBody" maxLength={150} required/></label>
-        <label>Credential reference<input name="credentialReference" maxLength={100}/></label>
+        <label>Awarding body<input name="awardingBody" maxLength={150} placeholder="e.g. Makerere University" required/></label>
+        <label>Credential reference<input name="credentialReference" maxLength={100} placeholder="e.g. CERT-2021-8842"/></label>
         <label>Awarded on<input name="awardedOn" type="date"/></label>
         <label>Expires on<input name="expiresOn" type="date"/></label>
       </form>
@@ -1208,10 +1230,10 @@ function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffD
     {requestOpen&&<Modal title="Submit leave request" description="Requests are validated for dates, overlap, and configured balance." onClose={()=>setRequestOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setRequestOpen(false)}>Cancel</Button><Button type="submit" form="submit-staff-leave-request" loading={saving}>Submit request</Button></>}>
       <form id="submit-staff-leave-request" className="modal-form-grid" onSubmit={(event)=>void submitRequest(event)}>
         <label>Leave category<select name="leaveType"><option value="ANNUAL">Annual</option><option value="SICK">Sick</option><option value="MATERNITY">Maternity</option><option value="PATERNITY">Paternity</option><option value="COMPASSIONATE">Compassionate</option><option value="OTHER">Other</option></select></label>
-        <label>Requested days<input name="requestedDays" type="number" min="0.5" step="0.5" required/></label>
+        <label>Requested days<input name="requestedDays" type="number" min="0.5" step="0.5" placeholder="e.g. 5" required/></label>
         <label>Starts on<input name="startsOn" type="date" required/></label>
         <label>Ends on<input name="endsOn" type="date" required/></label>
-        <label className="modal-form-wide">Reason<textarea name="reason" maxLength={1000} rows={2} required/></label>
+        <label className="modal-form-wide">Reason<textarea name="reason" maxLength={1000} rows={2} placeholder="e.g. Annual family leave" required/></label>
       </form>
     </Modal>}
   </div>
@@ -1268,12 +1290,12 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
     </Card>
     {assignmentOpen&&<Modal title="Plan workload" description="Choose an existing academic unit or course and period; assignments are linked to those records." onClose={()=>setAssignmentOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setAssignmentOpen(false)}>Cancel</Button><Button type="submit" form="add-staff-workload" loading={saving} disabled={!referencesReady||referencesLoading}>Add assignment</Button></>}>
       <form id="add-staff-workload" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
-        <label>Assignment title<input name="assignmentTitle" maxLength={120} required /></label>
+        <label>Assignment title<input name="assignmentTitle" maxLength={120} placeholder="e.g. CSC 2101 Data Structures Lecture" required /></label>
         <label>Workload type<select value={targetType} onChange={(event) => setTargetType(event.target.value as 'unit' | 'course')}><option value="unit">Academic unit / service</option><option value="course">Course teaching</option></select></label>
         {targetType === 'unit' ? <label>Academic unit<select name="academicUnitId" required disabled={!referencesReady || referencesLoading}><option value="">Select unit</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label> :
           <label>Course<select name="courseUnitId" required disabled={!referencesReady || referencesLoading}><option value="">Select course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
         <label>Academic period<select name="academicPeriodId" defaultValue="" disabled={!referencesReady || referencesLoading}><option value="">Not period-specific</option>{periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ').toLowerCase()}</option>)}</select></label>
-        <label>Hours<input name="workloadHours" type="number" min="0.01" step="0.25" required /></label>
+        <label>Hours<input name="workloadHours" type="number" min="0.01" step="0.25" placeholder="e.g. 6" required /></label>
         <label>Starts on<input name="startsOn" type="date" required /></label>
         <label>Ends on<input name="endsOn" type="date" /></label>
       </form>
@@ -1412,7 +1434,7 @@ function StaffRecordSubmodule({ section, rows, loading, error, query, page, page
     <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
         <div><h2>Staff records</h2><p>{total} staff members</p></div>
-        <label className="toolbar-search"><input type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search name, email, employee #, or title" aria-label="Search staff records" /></label>
+        <ToolbarSearch value={query} onChange={onQueryChange} placeholder="Search name, email, employee #, or title" ariaLabel="Search staff records" />
       </div>
       {loading ? <TableSkeleton rows={5} columns={5} label={`Loading ${title.toLowerCase()}`} /> : error
         ? <div className="application-details-empty"><p>{error}</p><Button type="button" variant="outline" onClick={onRetry}>Retry</Button></div>
@@ -1587,16 +1609,16 @@ function StaffHrOperationsView({ canManage, section, units }: {
               }).catch((err) => toast.error(err instanceof Error ? err.message : 'No payslip found for your account in this run.')) },
               ...(canManage && r.status === 'DRAFT' ? [{ label: 'Approve payroll run', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.updatePayrollRunStatus(r.id, 'APPROVED').then(() => { toast.success('Payroll approved.'); refresh() }) }] : []),
               ...(canManage && r.status === 'APPROVED' ? [{ label: 'Record payroll settlement', icon: CreditCard, tone: 'success' as const, onClick: () => {
-                const paymentReference = window.prompt('Enter the payment or bank transfer reference')
-                if (!paymentReference?.trim()) return
-                const settlementNote = window.prompt('Optional settlement note') ?? ''
-                void admissionsApi.settlePayrollRun(r.id, {
-                  paymentReference: paymentReference.trim(),
-                  idempotencyKey: crypto.randomUUID(),
-                  amount: r.totalNet,
-                  settlementNote: settlementNote.trim(),
-                }).then(() => { toast.success('Payroll settlement recorded.'); refresh() })
-                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payroll settlement.'))
+                void promptInput({ title: 'Record payroll settlement', label: 'Payment or bank transfer reference', placeholder: 'e.g. EFT-2026-12-001', confirmText: 'Record settlement' }).then((paymentReference) => {
+                  if (!paymentReference) return
+                  return admissionsApi.settlePayrollRun(r.id, {
+                    paymentReference,
+                    idempotencyKey: crypto.randomUUID(),
+                    amount: r.totalNet,
+                    settlementNote: '',
+                  }).then(() => { toast.success('Payroll settlement recorded.'); refresh() })
+                    .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payroll settlement.'))
+                })
               } }] : []),
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
@@ -1615,9 +1637,10 @@ function StaffHrOperationsView({ canManage, section, units }: {
               ...(period.status === 'DRAFT' ? [{ label: 'Mark period calculated', icon: Calculator, tone: 'info' as const, onClick: () => void admissionsApi.changePayrollPeriodStatus(period.id, 'CALCULATED').then(() => { toast.success('Payroll period marked as calculated.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Status change failed.')) }] : []),
               ...(period.status === 'CALCULATED' ? [{ label: 'Approve payroll period', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.changePayrollPeriodStatus(period.id, 'APPROVED').then(() => { toast.success('Payroll period approved.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.')) }] : []),
               ...(period.status === 'APPROVED' ? [{ label: 'Disburse payroll period', icon: Send, tone: 'success' as const, onClick: () => {
-                const reference = window.prompt('Enter the bank payment / disbursement reference')
-                if (!reference?.trim()) return
-                void admissionsApi.disbursePayrollPeriod(period.id, reference.trim()).then(() => { toast.success('Payroll period disbursed.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Disbursement failed.'))
+                void promptInput({ title: 'Disburse payroll period', label: 'Bank payment / disbursement reference', placeholder: 'e.g. BANK-DISB-2026-12', confirmText: 'Disburse' }).then((reference) => {
+                  if (!reference) return
+                  return admissionsApi.disbursePayrollPeriod(period.id, reference).then(() => { toast.success('Payroll period disbursed.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Disbursement failed.'))
+                })
               } }] : []),
             ]} /> : '—'}</td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll periods have been created." />}</tbody>
@@ -1645,7 +1668,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
       {payslipOpen&&selectedRunId&&<Modal title="Add payslip item" description="Add earnings and deductions for a staff member in the selected payroll run." onClose={()=>setPayslipOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayslipOpen(false)}>Cancel</Button><Button type="submit" form="add-payslip-item">Add payslip item</Button></>}>
         <form id="add-payslip-item" className="modal-form-grid" onSubmit={(event)=>void createPayslipItem(event)}>
           <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((staff)=><option key={staff.accountId} value={staff.accountId}>{staff.employeeNumber} · {staff.firstName} {staff.lastName}</option>)}</select></label>
-          <label>Basic salary<input name="basicSalary" type="number" step="0.01" min="0" required/></label>
+          <label>Basic salary<input name="basicSalary" type="number" step="0.01" min="0" placeholder="e.g. 2500000" required/></label>
           <label>Allowances<input name="allowances" type="number" step="0.01" min="0" defaultValue="0"/></label>
           <label>Deductions<input name="deductions" type="number" step="0.01" min="0" defaultValue="0"/></label>
         </form>
@@ -1695,7 +1718,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
         <label>Review period<input name="reviewPeriod" required defaultValue="2026 Annual"/></label>
         <label>Score (0-100)<input name="score" type="number" min="0" max="100" defaultValue="85" required/></label>
         <label>Rating<select name="rating"><option value="EXCEEDS_EXPECTATIONS">Exceeds expectations</option><option value="MEETS_EXPECTATIONS">Meets expectations</option><option value="NEEDS_IMPROVEMENT">Needs improvement</option></select></label>
-        <label className="modal-form-wide">Objectives summary<input name="objectivesSummary" required maxLength={1000}/></label>
+        <label className="modal-form-wide">Objectives summary<input name="objectivesSummary" required maxLength={1000} placeholder="e.g. Completed syllabus delivery, supervised 4 research projects"/></label>
       </form>
     </Modal>}
     {movementOpen&&<Modal title="Submit staff promotion or transfer" description="Record the staff member, current and target role or unit, and reason for review." onClose={()=>setMovementOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setMovementOpen(false)}>Cancel</Button><Button type="submit" form="submit-staff-movement">Submit movement request</Button></>}>
@@ -1706,10 +1729,10 @@ function StaffHrOperationsView({ canManage, section, units }: {
           <label>Current academic unit<select name="currentAcademicUnitId" required disabled={!activeUnits.length}><option value="">Select unit</option>{activeUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.code} · {unit.name}</option>)}</select></label>
           <label>Target academic unit<select name="targetAcademicUnitId" required disabled={!activeUnits.length}><option value="">Select unit</option>{activeUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.code} · {unit.name}</option>)}</select></label>
         </> : <>
-          <label>Current role<input name="currentRoleOrUnit" required/></label>
-          <label>Target role<input name="targetRoleOrUnit" required/></label>
+          <label>Current role<input name="currentRoleOrUnit" placeholder="e.g. Lecturer" required/></label>
+          <label>Target role<input name="targetRoleOrUnit" placeholder="e.g. Senior Lecturer" required/></label>
         </>}
-        <label className="modal-form-wide">Reason<input name="reason" required maxLength={600}/></label>
+        <label className="modal-form-wide">Reason<input name="reason" required maxLength={600} placeholder="e.g. Promoted following annual academic board review"/></label>
       </form>
     </Modal>}
     </>}
