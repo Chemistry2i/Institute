@@ -722,7 +722,7 @@ public class AdmissionsService {
             AdmissionProgrammeChoice choice = application.getChoices().stream()
                 .filter(candidate -> candidate.getId().equals(request.programmeChoiceId())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The selected programme is not an applicant choice"));
-            if (request.conditional() && (request.conditions() == null || request.conditions().isBlank())) {
+            if (Boolean.TRUE.equals(request.conditional()) && (request.conditions() == null || request.conditions().isBlank())) {
                 throw new IllegalArgumentException("Conditional offers must specify outstanding conditions");
             }
             var existingApproval = approvalInstances == null ? null
