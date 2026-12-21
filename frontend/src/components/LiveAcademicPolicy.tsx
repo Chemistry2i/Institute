@@ -108,6 +108,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
           code: String(form.get('code')).trim(),
           name: String(form.get('name')).trim(),
           location: String(form.get('location')).trim() || undefined,
+          active: editingCampus.active,
         })
       } else {
         await admissionsApi.createCampus({
@@ -188,7 +189,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
         <div><h2>Campuses</h2><p>{visible.length} matching · {campuses.length} total</p></div>
         <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+          <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
           <Button size="sm" onClick={() => { setEditingCampus(null); setError(''); setCreateOpen(true) }}><Plus size={14} />Add campus</Button>
         </div>
       </div>

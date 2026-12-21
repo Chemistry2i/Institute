@@ -232,7 +232,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
         <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
           <div><h2>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</h2><p>{visibleRows.length} matching · {rows.length} total</p></div>
           <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
             <Button size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
           </div>
         </div>
@@ -350,7 +350,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
         <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
           <div><h2>Programmes</h2><p>{visibleProgrammes.length} matching · {programmes.length} total</p></div>
           <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
             <Button size="sm" onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add programme</Button>
           </div>
         </div>
@@ -501,7 +501,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
         <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
           <div><h2>Course units</h2><p>{visibleCourses.length} matching · {courses.length} total</p></div>
           <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
             <Button size="sm" onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add course unit</Button>
           </div>
         </div>
@@ -614,7 +614,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
         <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
           <div><h2>Academic calendar</h2><p>{visiblePeriods.length} matching · {periods.length} total</p></div>
           <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+            <Button variant="outline" size="sm" onClick={onChanged}><RefreshCw size={14} /> Refresh</Button>
             <Button size="sm" onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} />Add academic period</Button>
           </div>
         </div>
@@ -705,7 +705,7 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
     ]
   }
 
-  return <ModalShell title={title} description={`View details for ${record.name ?? record.title ?? record.code}`} icon={icon} onClose={closeModal} footer={<Button type="button" variant="ghost" onClose={closeModal}>Close</Button>}>
+  return <ModalShell title={title} description={`View details for ${record.name ?? record.title ?? record.code}`} icon={icon} onClose={closeModal} footer={<Button type="button" variant="ghost" onClick={closeModal}>Close</Button>}>
     <div className="view-modal-grid">
       {details.map((item, index) => <div key={index} className="view-modal-row"><span className="view-modal-label">{item.label}</span><span className="view-modal-value">{item.value}</span></div>)}
     </div>
