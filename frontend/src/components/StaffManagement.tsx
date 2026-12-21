@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Pencil, Power, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -389,6 +389,18 @@ export function StaffManagement() {
   }
 
   const refresh = () => setReloadKey((current) => current + 1)
+  const toggleStaffStatus = async (staff: ApiStaff) => {
+    const target = staff.employmentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
+    const reason = window.prompt(`Reason to ${target === 'ACTIVE' ? 'activate' : 'deactivate'} ${staff.firstName} ${staff.lastName}:`)
+    if (!reason?.trim()) return
+    try {
+      await admissionsApi.changeStaffStatus(staff.id, target, reason.trim(), target === 'TERMINATED' ? new Date().toISOString().slice(0, 10) : undefined)
+      toast.success(`Staff ${target === 'ACTIVE' ? 'activated' : 'deactivated'}.`)
+      refresh()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff status could not be updated.'))
+    }
+  }
   const downloadBlob = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
@@ -527,7 +539,11 @@ export function StaffManagement() {
               {staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}
             </Badge></td>
             <td>{staff.roles.join(', ') || '—'}</td>
-            <td><Button type="button" size="sm" variant="outline" onClick={() => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`)}>Open profile</Button></td>
+            <td><TableRowActions actions={[
+              { label: 'View staff profile', icon: Eye, onClick: () => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`) },
+              { label: 'Edit staff profile', icon: Pencil, tone: 'info', onClick: () => navigate(`/staff/profile/${encodeURIComponent(staff.id)}?tab=profile`) },
+              { label: staff.employmentStatus === 'ACTIVE' ? 'Deactivate staff' : 'Activate staff', icon: Power, tone: 'warning', onClick: () => void toggleStaffStatus(staff) },
+            ]} /></td>
           </tr>) : <TableEmptyRow colSpan={10} message="No staff records found."
             description="Try another search or filter, or add a staff profile." />}</tbody>
         </table></div>}
