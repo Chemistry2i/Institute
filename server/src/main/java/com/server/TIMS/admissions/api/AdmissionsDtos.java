@@ -259,4 +259,27 @@ public final class AdmissionsDtos {
                                   long documentsAwaitingVerification, long requiredDocumentsMissing,
                                   long offersAwaitingResponse, long clearancesOutstanding,
                                   long applicationsAwaitingMatriculation) {}
+    public record ApplicationUpdateRequest(
+        @Size(max = 100) String firstName,
+        @Size(max = 100) String middleName,
+        @Size(max = 100) String lastName,
+        @Size(max = 200) String email,
+        @Size(max = 30) String phone,
+        @Size(max = 100) String gender,
+        @Size(max = 100) String nationality,
+        @Size(max = 100) String district,
+        @Size(max = 100) String location,
+        @Size(max = 100) String kinFirstName,
+        @Size(max = 100) String kinMiddleName,
+        @Size(max = 100) String kinLastName,
+        @Size(max = 100) String kinRelationship,
+        @Size(max = 30) String kinPhone,
+        @Size(max = 200) String kinEmail,
+        @Size(max = 100) String previousInstitution,
+        @Size(max = 100) String qualification,
+        @jakarta.validation.constraints.Min(1900) Integer completionYear,
+        @Size(max = 80) String intake,
+        @Size(max = 50) String studyMode,
+        Boolean hasDisability,
+        @Size(max = 500) String disabilityDetails) {}
 }

@@ -193,6 +193,8 @@ export function StaffManagement() {
   const [referencesLoading, setReferencesLoading] = useState(false)
   const [referencesReady, setReferencesReady] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [quickViewStaffId, setQuickViewStaffId] = useState<string | null>(null)
+  const [quickEditStaff, setQuickEditStaff] = useState<ApiStaff | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [page, setPage] = useState(0)
@@ -560,8 +562,8 @@ export function StaffManagement() {
             </Badge></td>
             <td>{staff.roles.join(', ') || '—'}</td>
             <td><TableRowActions actions={[
-              { label: 'View staff profile', icon: Eye, onClick: () => navigate(`/staff/profile/${encodeURIComponent(staff.id)}`) },
-              { label: 'Edit staff profile', icon: Pencil, tone: 'info', onClick: () => navigate(`/staff/profile/${encodeURIComponent(staff.id)}?tab=profile`) },
+              { label: 'View staff profile', icon: Eye, onClick: () => setQuickViewStaffId(staff.id) },
+              { label: 'Edit staff profile', icon: Pencil, tone: 'info', onClick: () => setQuickEditStaff(staff) },
               { label: 'Send email', icon: Send, tone: 'info' as const, onClick: () => { window.location.href = `mailto:${staff.email}`; } },
               { label: staff.employmentStatus === 'ACTIVE' ? 'Deactivate staff' : 'Activate staff', icon: Power, tone: 'warning', onClick: () => void toggleStaffStatus(staff) },
             ]} /></td>
@@ -589,6 +591,22 @@ export function StaffManagement() {
       unitsLoading={referencesLoading}
       onClose={() => setCreateOpen(false)}
       onCreated={() => { setCreateOpen(false); refresh() }}
+    />}
+    {quickViewStaffId && <StaffQuickViewDrawer
+      staffId={quickViewStaffId}
+      canManage={can('staff.manage')}
+      onClose={() => setQuickViewStaffId(null)}
+      onEdit={(staff) => { setQuickViewStaffId(null); setQuickEditStaff(staff) }}
+      onOpenFullWorkspace={(staffId) => { setQuickViewStaffId(null); navigate(`/staff/profile/${encodeURIComponent(staffId)}`) }}
+    />}
+    {quickEditStaff && <StaffEditDrawer
+      staff={quickEditStaff}
+      units={units}
+      accessRoles={accessRoles}
+      referencesReady={referencesReady}
+      referencesLoading={referencesLoading}
+      onClose={() => setQuickEditStaff(null)}
+      onSaved={() => { setQuickEditStaff(null); refresh() }}
     />}
     {importModalOpen&&<Modal title="Import staff from CSV" description="Download the staff template, fill in each employee’s details and system role names, then upload it for row-by-row validation." onClose={()=>{if(!importSubmitting){setImportModalOpen(false);setImportFile(null);setImportProgress(null)}}} footer={<><Button type="button" variant="ghost" disabled={importSubmitting} onClick={()=>{setImportModalOpen(false);setImportFile(null);setImportProgress(null)}}>Cancel</Button><Button type="button" loading={importSubmitting} disabled={!importFile||importSubmitting} onClick={()=>importFile&&void previewImport(importFile)}>Validate file</Button></>}>
       <ImportFilePicker accept=".csv,text/csv" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
@@ -722,6 +740,194 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
       </fieldset>
     </form>
   </Modal>
+}
+
+function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullWorkspace }: {
+  staffId: string; canManage: boolean; onClose: () => void
+  onEdit: (staff: ApiStaff) => void; onOpenFullWorkspace: (staffId: string) => void
+}) {
+  const [detail, setDetail] = useState<ApiStaffDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.staffDetail(staffId).then((res) => {
+      if (active) setDetail(res)
+    }).catch((err) => {
+      if (active) setError(errorMessage(err, 'Staff details could not be loaded.'))
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [staffId])
+
+  const staff = detail?.profile
+  return <ModalShell
+    variant="drawer"
+    className="staff-details-drawer"
+    title={staff ? `${staff.firstName} ${staff.lastName}` : 'Staff profile'}
+    description={staff ? `${staff.employeeNumber} · ${staff.jobTitle}` : 'Loading staff HR & access record'}
+    icon={<UserRound size={20} />}
+    onClose={onClose}
+    footer={<>
+      <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+      <Button type="button" variant="outline" onClick={() => onOpenFullWorkspace(staffId)}>Open full HR workspace</Button>
+      {canManage && staff && <Button type="button" onClick={() => onEdit(staff)}><Pencil size={14} />Edit staff</Button>}
+    </>}
+  >
+    {loading ? <OverviewSkeleton label="Loading staff profile" /> : error ? <ErrorState title="Could not load staff" description={error} /> : detail && staff && (
+      <div className="application-details">
+        <section className="application-details-hero">
+          <img className="table-user-avatar" style={{ width: 52, height: 52 }} src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} />
+          <div className="application-details-hero-copy">
+            <h3>{staff.firstName} {staff.lastName}</h3>
+            <span>{staff.email}{staff.phone ? ` · ${staff.phone}` : ''}</span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+              <Badge tone={staff.employmentStatus === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge>
+              <Badge tone={staff.accountInvitationStatus === 'ACTIVE' ? 'success' : staff.accountInvitationStatus === 'INVITATION_PENDING' ? 'warning' : 'neutral'}>
+                {staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}
+              </Badge>
+              <span className="application-details-reference">{staff.employeeNumber}</span>
+            </div>
+          </div>
+        </section>
+
+        <section className="application-details-section">
+          <div className="student-section-heading"><BriefcaseBusiness size={15} /><h3>Identity &amp; employment</h3></div>
+          <dl className="application-details-grid">
+            <div className="application-detail-field"><dt>Employee number</dt><dd>{staff.employeeNumber}</dd></div>
+            <div className="application-detail-field"><dt>Job title</dt><dd>{staff.jobTitle}</dd></div>
+            <div className="application-detail-field"><dt>Academic unit</dt><dd>{staff.primaryAcademicUnitName ?? staff.department ?? 'Not assigned'}</dd></div>
+            <div className="application-detail-field"><dt>Employment type</dt><dd>{staff.employmentType.replace(/_/g, ' ').toLowerCase()}</dd></div>
+            <div className="application-detail-field"><dt>Start date</dt><dd>{formatDate(staff.startDate)}</dd></div>
+            <div className="application-detail-field"><dt>End date</dt><dd>{formatDate(staff.endDate)}</dd></div>
+            <div className="application-detail-field"><dt>Phone</dt><dd>{staff.phone || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Email verified</dt><dd>{staff.emailVerified ? 'Verified' : 'Pending verification'}</dd></div>
+          </dl>
+        </section>
+
+        <section className="application-details-section">
+          <div className="student-section-heading"><ShieldCheck size={15} /><h3>System access roles ({staff.roles.length})</h3></div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {staff.roles.length ? staff.roles.map((r) => <Badge key={r} tone="info">{r}</Badge>) : <span className="text-muted">No roles assigned</span>}
+          </div>
+        </section>
+
+        <section className="application-details-section">
+          <div className="student-section-heading"><ListTree size={15} /><h3>HR &amp; workload summary</h3></div>
+          <dl className="application-details-grid">
+            <div className="application-detail-field"><dt>Leadership appointments</dt><dd>{detail.leadershipAppointments.filter((a) => a.active).length} active · {detail.leadershipAppointments.length} total</dd></div>
+            <div className="application-detail-field"><dt>Contracts</dt><dd>{detail.contracts.filter((c) => c.status === 'ACTIVE').length} active · {detail.contracts.length} total</dd></div>
+            <div className="application-detail-field"><dt>Qualifications</dt><dd>{detail.qualifications.filter((q) => q.verificationStatus === 'VERIFIED').length} verified · {detail.qualifications.length} total</dd></div>
+            <div className="application-detail-field"><dt>Planned workload</dt><dd>{detail.workloadSummary.totalPlannedHours} hrs ({detail.workloadSummary.activeCourseOfferingCount} active courses)</dd></div>
+          </dl>
+        </section>
+      </div>
+    )}
+  </ModalShell>
+}
+
+function StaffEditDrawer({ staff, units, accessRoles, referencesReady, referencesLoading, onClose, onSaved }: {
+  staff: ApiStaff; units: ApiAcademicUnit[]; accessRoles: ApiStaffAccessRole[]
+  referencesReady: boolean; referencesLoading: boolean; onClose: () => void; onSaved: () => void
+}) {
+  const [saving, setSaving] = useState(false)
+  const [roleReason, setRoleReason] = useState('')
+  const [selectedUnitId, setSelectedUnitId] = useState(staff.primaryAcademicUnitId ?? '')
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const roleNames = form.getAll('roleName').map(String).filter(Boolean)
+    const rolesChanged = roleNames.slice().sort().join(',') !== staff.roles.slice().sort().join(',')
+    if (rolesChanged && !roleReason.trim()) {
+      toast.error('Enter a role change reason when modifying system access roles.')
+      return
+    }
+    setSaving(true)
+    try {
+      await admissionsApi.updateStaff(staff.id, {
+        firstName: String(form.get('firstName')).trim() || undefined,
+        lastName: String(form.get('lastName')).trim() || undefined,
+        employeeNumber: String(form.get('employeeNumber')).trim() || undefined,
+        jobTitle: String(form.get('jobTitle')).trim(),
+        department: String(form.get('department')).trim() || undefined,
+        employmentType: String(form.get('employmentType')),
+        startDate: String(form.get('startDate')) || undefined,
+        endDate: String(form.get('endDate')) || undefined,
+        phone: String(form.get('phone')).trim() || undefined,
+        primaryAcademicUnitId: selectedUnitId || undefined,
+        roleNames,
+        roleChangeReason: roleReason.trim() || undefined,
+      })
+      toast.success('Staff profile updated.')
+      onSaved()
+    } catch (error) {
+      toast.error(errorMessage(error, 'Staff profile could not be updated.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <ModalShell
+    variant="drawer"
+    className="staff-details-drawer"
+    title={`Edit ${staff.firstName} ${staff.lastName}`}
+    description={`${staff.employeeNumber} · Update identity, employment details, department, and system access roles.`}
+    icon={<Pencil size={20} />}
+    onClose={onClose}
+    footer={<>
+      <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="edit-staff-drawer-form" loading={saving} disabled={referencesLoading || !referencesReady}>Save changes</Button>
+    </>}
+  >
+    <form id="edit-staff-drawer-form" className="modal-form-grid" onSubmit={(event) => void saveProfile(event)}>
+      <div className="modal-form-wide" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+        <strong>Identity &amp; contact</strong>
+      </div>
+      <label>First name<input name="firstName" defaultValue={staff.firstName} maxLength={80} placeholder="e.g. Grace" required /></label>
+      <label>Last name<input name="lastName" defaultValue={staff.lastName} maxLength={80} placeholder="e.g. Namukasa" required /></label>
+      <label>Employee number<input name="employeeNumber" defaultValue={staff.employeeNumber} maxLength={30} placeholder="e.g. COM001" required /></label>
+      <label>Phone<input name="phone" defaultValue={staff.phone ?? ''} maxLength={40} placeholder="e.g. +256 700 123 456" /></label>
+      <label className="modal-form-wide">Institutional email<input value={staff.email} readOnly disabled /></label>
+
+      <div className="modal-form-wide" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 6, marginTop: 6 }}>
+        <strong>Position &amp; employment</strong>
+      </div>
+      <label>Job title<input name="jobTitle" defaultValue={staff.jobTitle} maxLength={100} placeholder="e.g. Senior Lecturer" required /></label>
+      <label>Employment type<select name="employmentType" defaultValue={staff.employmentType}>
+        {!['FULL_TIME', 'PART_TIME', 'CONTRACT', 'TEMPORARY', 'ADJUNCT', 'VISITING'].includes(staff.employmentType) && <option value={staff.employmentType}>{staff.employmentType.replace(/_/g, ' ')}</option>}
+        <option value="FULL_TIME">Full time</option>
+        <option value="PART_TIME">Part time</option>
+        <option value="CONTRACT">Contract</option>
+        <option value="TEMPORARY">Temporary</option>
+        <option value="ADJUNCT">Adjunct</option>
+        <option value="VISITING">Visiting</option>
+      </select></label>
+      <label>School / department<select name="primaryAcademicUnitId" value={selectedUnitId} onChange={(e) => setSelectedUnitId(e.target.value)} disabled={referencesLoading || !referencesReady}>
+        <option value="">Not assigned</option>
+        {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}
+      </select></label>
+      <label>Department label<input name="department" defaultValue={staff.department ?? ''} maxLength={100} placeholder="e.g. Computing & Informatics" disabled={Boolean(selectedUnitId)} /></label>
+      <label>Start date<input name="startDate" type="date" defaultValue={staff.startDate?.slice(0, 10) ?? ''} required /></label>
+      <label>End date (optional)<input name="endDate" type="date" defaultValue={staff.endDate?.slice(0, 10) ?? ''} /></label>
+
+      <fieldset className="staff-role-picker modal-form-wide" aria-required="true" style={{ marginTop: 6 }}>
+        <legend>System access roles</legend>
+        <p>Select one or more roles (permissions are combined across all selected roles). Changing roles requires a reason below.</p>
+        {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role) => <label className="staff-role-option" key={role.name}>
+          <input type="checkbox" name="roleName" value={role.name} defaultChecked={staff.roles.includes(role.name)} />
+          <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
+        </label>)}</div> : <p className="staff-role-empty">No roles loaded.</p>}
+      </fieldset>
+      {staff.roles.filter((roleName) => !accessRoles.some((role) => role.name === roleName)).map((roleName) =>
+        <input key={roleName} type="hidden" name="roleName" value={roleName} />)}
+      <label className="modal-form-wide">Role change reason<textarea value={roleReason} onChange={(event) => setRoleReason(event.target.value)} maxLength={500} rows={2} placeholder="Required when changing assigned roles (e.g. Promoted to Head of Department)" /></label>
+    </form>
+  </ModalShell>
 }
 
 function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, periods, referencesReady, referencesLoading, canManage, initialSection, onBack }: {
@@ -894,25 +1100,15 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
     {canManage && <Card>
       <div className="table-card-head"><div><h3>Employment status</h3><p>Current status: {statusLabel(staff.employmentStatus)}. Every change is recorded with its reason.</p></div><Button type="button" variant="outline" onClick={()=>setStatusOpen(true)}>Change status</Button></div>
     </Card>}
-    {profileOpen&&<Modal title="Edit staff profile and roles" description="Update employment details and system access roles. Privileged role changes require separate approval." onClose={()=>setProfileOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setProfileOpen(false)}>Cancel</Button><Button type="submit" form="edit-staff-profile" loading={saving} disabled={referencesLoading||!referencesReady}>Save profile</Button></>}>
-      <form id="edit-staff-profile" className="modal-form-grid" onSubmit={(event)=>void saveProfile(event)}>
-        <label>Job title<input name="jobTitle" defaultValue={staff.jobTitle} maxLength={100} placeholder="e.g. Senior Lecturer" required/></label>
-        <label>Academic unit<select name="primaryAcademicUnitId" defaultValue={staff.primaryAcademicUnitId??''} disabled={referencesLoading||!referencesReady}><option value="">Not assigned</option>{units.map((unit)=><option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
-        <label>Employment type<select name="employmentType" defaultValue={staff.employmentType}>{!['FULL_TIME','PART_TIME','CONTRACT','TEMPORARY'].includes(staff.employmentType)&&<option value={staff.employmentType}>{staff.employmentType.replace(/_/g,' ')}</option>}<option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
-        <label>Phone<input name="phone" defaultValue={staff.phone??''} maxLength={40} placeholder="e.g. +256 700 123 456"/></label>
-        <fieldset className="staff-role-picker modal-form-wide" aria-required="true">
-          <legend>System access roles</legend>
-          <p>Select one or more roles (permissions are combined across all selected roles). Changing roles requires a reason below.</p>
-          {accessRoles.length ? <div className="staff-role-options">{accessRoles.map((role)=><label className="staff-role-option" key={role.name}>
-            <input type="checkbox" name="roleName" value={role.name} defaultChecked={staff.roles.includes(role.name)} />
-            <span><strong>{role.displayName}</strong><small>{role.name}{role.privileged ? ' · Privileged' : ''}</small></span>
-          </label>)}</div> : <p className="staff-role-empty">No roles loaded.</p>}
-        </fieldset>
-        {staff.roles.filter((roleName)=>!accessRoles.some((role)=>role.name===roleName)).map((roleName)=>
-          <input key={roleName} type="hidden" name="roleName" value={roleName}/>)}
-        <label className="modal-form-wide">Role change reason<textarea value={roleReason} onChange={(event)=>setRoleReason(event.target.value)} maxLength={500} rows={2} placeholder="Required when changing assigned roles"/></label>
-      </form>
-    </Modal>}
+    {profileOpen && <StaffEditDrawer
+      staff={staff}
+      units={units}
+      accessRoles={accessRoles}
+      referencesReady={referencesReady}
+      referencesLoading={referencesLoading}
+      onClose={() => setProfileOpen(false)}
+      onSaved={() => { setProfileOpen(false); onRefresh() }}
+    />}
     {statusOpen&&<Modal title="Change employment status" description="Every status change is recorded with its reason." onClose={()=>setStatusOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setStatusOpen(false)}>Cancel</Button><Button type="button" loading={saving} onClick={()=>void changeStatus()}>Apply status change</Button></>}>
       <div className="modal-form-grid">
         <label>New status<select value={status} onChange={(event)=>setStatus(event.target.value as ApiStaffEmploymentStatus)}><option value="ACTIVE">Active</option><option value="ON_LEAVE">On leave</option><option value="SUSPENDED">Suspended</option><option value="TERMINATED">Terminated</option></select></label>

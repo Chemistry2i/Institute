@@ -768,6 +768,17 @@ button.settings-role-row { cursor: pointer; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgba(8, 24, 42, .45); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .modal-backdrop.drawer-backdrop { display: flex; justify-content: flex-end; align-items: stretch; padding: 0; }
 .workflow-drawer { display: flex; width: min(100vw, 680px); height: 100vh; height: 100dvh; flex-direction: column; overflow: hidden; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -18px 0 60px rgba(9, 28, 48, .22); outline: none; }
+.workflow-drawer.application-details-modal { width: min(100vw, 1020px); }
+.workflow-drawer.staff-details-drawer { width: min(100vw, 840px); }
+.workflow-drawer.application-details-modal .workflow-modal-foot { flex-wrap: nowrap; justify-content: flex-end; gap: 8px; overflow-x: auto; }
+.workflow-drawer.application-details-modal .application-detail-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.workflow-drawer.application-details-modal .workflow-modal-foot .ui-button { white-space: nowrap; flex-shrink: 0; }
+.workflow-drawer.application-details-modal .application-offer-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+@media (max-width: 768px) {
+  .workflow-drawer.application-details-modal .workflow-modal-foot,
+  .workflow-drawer.application-details-modal .application-detail-actions,
+  .workflow-drawer.application-details-modal .application-offer-controls { flex-wrap: wrap; }
+}
 .workflow-modal { display: flex; width: min(100%, 570px); max-height: min(820px, calc(100vh - 40px)); flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 80px rgba(9, 28, 48, .27); outline: none; }
 .workflow-modal.application-details-modal { width: min(100%, 900px); max-height: calc(100vh - 40px); }
 .workflow-modal-head { position: sticky; z-index: 3; top: 0; display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 14px; padding: 20px 23px 18px; border-bottom: 1px solid color-mix(in srgb, #fff 20%, var(--primary)); background: var(--primary); color: #fff; }

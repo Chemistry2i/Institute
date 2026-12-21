@@ -141,4 +141,9 @@ public class UserAccount extends BaseEntity {
         this.mfaTotpEnabled = enabled;
         if (!enabled) this.totpSecret = null;
     }
+
+    public void updateName(String firstName, String lastName) {
+        if (firstName != null && !firstName.isBlank()) this.firstName = firstName.trim();
+        if (lastName != null && !lastName.isBlank()) this.lastName = lastName.trim();
+    }
 }

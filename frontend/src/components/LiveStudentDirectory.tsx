@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { Copy, Download, FileSpreadsheet, Plus, Search, ShieldCheck, UsersRound } from 'lucide-react'
+import { Copy, Download, Eye, FileSpreadsheet, Link2, Pencil, Plus, Search, ShieldCheck, Unlink, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../lib/alerts'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
-import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentStatus } from '../admissions-api'
+import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentProfile, type ApiStudentStatus, type ApiStudentStatusHistory } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Button, Card, ContentSkeleton, EmptyNotice, ExportMenu, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
@@ -70,6 +70,8 @@ export function LiveStudentDirectory() {
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [linkingStudent, setLinkingStudent] = useState<ApiStudent | null>(null)
+  const [quickViewStudent, setQuickViewStudent] = useState<ApiStudent | null>(null)
+  const [quickEditStudent, setQuickEditStudent] = useState<ApiStudent | null>(null)
   const [accountCandidate, setAccountCandidate] = useState<ApiStudentAccountCandidate | null>(null)
   const [accountCandidateLoading, setAccountCandidateLoading] = useState(false)
   const [accountCandidateError, setAccountCandidateError] = useState('')
@@ -452,7 +454,7 @@ export function LiveStudentDirectory() {
     </div>}
 
     {loadError && <Card className="permission-empty" role="alert"><h2>Student records unavailable</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
-    {loading && <TableSkeleton rows={6} columns={can('student:account:link') ? 9 : 8} label="Loading live student records" />}
+    {loading && <TableSkeleton rows={6} columns={9} label="Loading live student records" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{total} matching server records</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
       <div className="table-responsive" role="region" aria-label="Live student directory" tabIndex={0}><table className="data-table student-table">
@@ -465,7 +467,7 @@ export function LiveStudentDirectory() {
           <th scope="col">Email</th><th scope="col">Programme</th>
           <SortableTableHeader label="Admission year" sortKey="admissionYear" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
           <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
-          {can('student:account:link') && <th scope="col">Account access</th>}
+          <th scope="col">Actions</th>
         </tr></thead>
         <tbody>{students.length ? students.map((student) => <tr key={student.id}>
           <td className="bulk-select-cell"><input type="checkbox" checked={selectedIds.includes(student.id)} onChange={() => toggleStudent(student.id)} aria-label={`Select ${studentName(student)}`} /></td>
@@ -476,14 +478,35 @@ export function LiveStudentDirectory() {
           <td>{programmeNames.get(student.programmeId) ?? 'Programme unavailable'}</td>
           <td>{student.admissionYear}</td>
           <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
-          {can('student:account:link') && <td>{student.accountLinked
-            ? <Button type="button" size="sm" variant="outline" onClick={() => void unlinkStudentAccount(student)}>Unlink account</Button>
-            : <Button type="button" size="sm" variant="outline" onClick={() => void openAccountLink(student)}>Link account</Button>}</td>}
-        </tr>) : <TableEmptyRow colSpan={can('student:account:link') ? 9 : 8}
+          <td><TableRowActions actions={[
+            { label: 'View student profile', icon: Eye, onClick: () => setQuickViewStudent(student) },
+            ...(can('students.manage') ? [{ label: 'Edit student profile', icon: Pencil, tone: 'info' as const, onClick: () => setQuickEditStudent(student) }] : []),
+            ...(can('student:account:link') ? [
+              student.accountLinked
+                ? { label: 'Unlink account', icon: Unlink, tone: 'warning' as const, onClick: () => void unlinkStudentAccount(student) }
+                : { label: 'Link account', icon: Link2, tone: 'success' as const, onClick: () => void openAccountLink(student) },
+            ] : []),
+          ]} /></td>
+        </tr>) : <TableEmptyRow colSpan={9}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={(nextPage) => { setPage(nextPage); setSelectedIds([]) }} onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }} label="Student directory pages" />}
     </Card>}
+
+    {quickViewStudent && <StudentQuickViewDrawer
+      student={quickViewStudent}
+      programmeName={programmeNames.get(quickViewStudent.programmeId) ?? 'Programme unavailable'}
+      campusName={campuses.find((c) => c.id === quickViewStudent.campusId)?.name ?? 'Not assigned'}
+      canManage={can('students.manage')}
+      onClose={() => setQuickViewStudent(null)}
+      onEdit={() => { const s = quickViewStudent; setQuickViewStudent(null); setQuickEditStudent(s) }}
+    />}
+    {quickEditStudent && <StudentEditDrawer
+      student={quickEditStudent}
+      campuses={campuses}
+      onClose={() => setQuickEditStudent(null)}
+      onSaved={() => { setQuickEditStudent(null); refresh() }}
+    />}
 
     {linkingStudent && <ModalShell title="Link student account" description="Only an active, verified account in this institution with the exact student email can be linked." onClose={() => !linkingAccount && setLinkingStudent(null)} footer={<><Button type="button" variant="ghost" disabled={linkingAccount} onClick={() => setLinkingStudent(null)}>Cancel</Button>{accountCandidate && <Button type="submit" form="student-account-link-form" loading={linkingAccount} disabled={linkingAccount}>{linkingAccount ? 'Linking…' : 'Confirm account link'}</Button>}</>}>
       <p><strong>{studentName(linkingStudent)}</strong> · {linkingStudent.studentNumber} · {linkingStudent.email}</p>
@@ -531,4 +554,199 @@ export function LiveStudentDirectory() {
       {importHistory.length > 0 && <div className="settings-muted-copy"><strong>Recent import batches</strong><ul>{importHistory.slice(0, 5).map((batch) => <li key={batch.id}>{batch.sourceFileName}: {batch.status.toLowerCase()} — {batch.createdRows} created, {batch.rejectedRows} rejected, {batch.failedRows} failed</li>)}</ul></div>}
     </ModalShell>}
   </>
+}
+
+function StudentQuickViewDrawer({ student, programmeName, campusName, canManage, onClose, onEdit }: {
+  student: ApiStudent
+  programmeName: string
+  campusName: string
+  canManage: boolean
+  onClose: () => void
+  onEdit: () => void
+}) {
+  const [profile, setProfile] = useState<ApiStudentProfile | null>(null)
+  const [history, setHistory] = useState<ApiStudentStatusHistory[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void Promise.all([
+      admissionsApi.studentProfile(student.id),
+      admissionsApi.studentStatusHistory(student.id).catch(() => [] as ApiStudentStatusHistory[]),
+    ]).then(([p, h]) => {
+      if (!active) return
+      setProfile(p)
+      setHistory(h)
+    }).catch((err) => {
+      if (active) setError(err instanceof Error ? err.message : 'Student profile could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [student.id])
+
+  const fullName = `${student.firstName} ${student.lastName}`.trim()
+  return <ModalShell
+    variant="drawer"
+    className="staff-details-drawer"
+    title={fullName}
+    description={`${student.studentNumber} · ${programmeName}`}
+    icon={<UserRound size={20} />}
+    onClose={onClose}
+    footer={<>
+      <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+      {canManage && <Button type="button" onClick={onEdit}><Pencil size={14} />Edit student</Button>}
+    </>}
+  >
+    {loading ? <OverviewSkeleton label="Loading student profile" /> : error ? <Card className="permission-empty"><p>{error}</p></Card> : (
+      <div className="application-details">
+        <section className="application-details-hero">
+          <img className="table-user-avatar" style={{ width: 52, height: 52 }} src={defaultAvatar} alt={fullName} />
+          <div className="application-details-hero-copy">
+            <h3>{fullName}</h3>
+            <span>{student.email}{profile?.phone ? ` · ${profile.phone}` : ''}</span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+              <Badge tone={student.status === 'ACTIVE' ? 'success' : student.status === 'ON_HOLD' ? 'warning' : 'neutral'}>{statusLabel(student.status)}</Badge>
+              <Badge tone={student.accountLinked ? 'success' : 'neutral'}>{student.accountLinked ? 'Account linked' : 'No linked account'}</Badge>
+              <span className="application-details-reference">{student.studentNumber}</span>
+            </div>
+          </div>
+        </section>
+
+        <section className="application-details-section">
+          <div className="student-section-heading"><UsersRound size={15} /><h3>Academic &amp; personal details</h3></div>
+          <dl className="application-details-grid">
+            <div className="application-detail-field"><dt>Student number</dt><dd>{student.studentNumber}</dd></div>
+            <div className="application-detail-field"><dt>Programme</dt><dd>{programmeName}</dd></div>
+            <div className="application-detail-field"><dt>Campus</dt><dd>{campusName}</dd></div>
+            <div className="application-detail-field"><dt>Admission year</dt><dd>{student.admissionYear}</dd></div>
+            <div className="application-detail-field"><dt>Phone</dt><dd>{profile?.phone || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Date of birth</dt><dd>{profile?.dateOfBirth || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Gender</dt><dd>{profile?.gender || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Address</dt><dd>{profile?.address || 'Not provided'}</dd></div>
+          </dl>
+        </section>
+
+        <section className="application-details-section">
+          <div className="student-section-heading"><ShieldCheck size={15} /><h3>Next of kin / emergency contact</h3></div>
+          <dl className="application-details-grid">
+            <div className="application-detail-field"><dt>Name</dt><dd>{profile?.nextOfKinName || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Relationship</dt><dd>{profile?.nextOfKinRelationship || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Phone</dt><dd>{profile?.nextOfKinPhone || 'Not provided'}</dd></div>
+            <div className="application-detail-field"><dt>Email</dt><dd>{profile?.nextOfKinEmail || 'Not provided'}</dd></div>
+          </dl>
+        </section>
+
+        {history.length > 0 && (
+          <section className="application-details-section">
+            <div className="student-section-heading"><FileSpreadsheet size={15} /><h3>Status history ({history.length})</h3></div>
+            <ol className="admissions-history">
+              {history.slice(0, 6).map((h) => (
+                <li key={h.id}><strong>{h.newStatus}</strong> — {h.reason} <small>({new Date(h.changedAt).toLocaleDateString()})</small></li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    )}
+  </ModalShell>
+}
+
+function StudentEditDrawer({ student, campuses, onClose, onSaved }: {
+  student: ApiStudent
+  campuses: ApiCampus[]
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [profile, setProfile] = useState<ApiStudentProfile | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [campusId, setCampusId] = useState(student.campusId ?? '')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    void admissionsApi.studentProfile(student.id).then((res) => {
+      if (active) setProfile(res)
+    }).catch((err) => {
+      toast.error(err instanceof Error ? err.message : 'Student profile could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [student.id])
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await admissionsApi.updateStudentProfile(student.id, {
+        phone: String(form.get('phone')).trim() || null,
+        dateOfBirth: String(form.get('dateOfBirth')) || null,
+        gender: String(form.get('gender')).trim() || null,
+        address: String(form.get('address')).trim() || null,
+        nextOfKinName: String(form.get('nextOfKinName')).trim() || null,
+        nextOfKinRelationship: String(form.get('nextOfKinRelationship')).trim() || null,
+        nextOfKinPhone: String(form.get('nextOfKinPhone')).trim() || null,
+        nextOfKinEmail: String(form.get('nextOfKinEmail')).trim() || null,
+      })
+      if (campusId !== (student.campusId ?? '')) {
+        await admissionsApi.updateStudentPlacement(student.id, { campusId: campusId || null })
+      }
+      toast.success('Student profile updated.')
+      onSaved()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Student profile could not be updated.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <ModalShell
+    variant="drawer"
+    className="staff-details-drawer"
+    title={`Edit ${studentName(student)}`}
+    description={`${student.studentNumber} · Update contact, personal, campus placement, and next-of-kin details.`}
+    icon={<Pencil size={20} />}
+    onClose={onClose}
+    footer={<>
+      <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form="edit-student-drawer-form" loading={saving} disabled={loading}>Save changes</Button>
+    </>}
+  >
+    {loading ? <ContentSkeleton label="Loading student profile" /> : (
+      <form id="edit-student-drawer-form" className="modal-form-grid" onSubmit={(event) => void save(event)}>
+        <div className="modal-form-wide" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+          <strong>Personal &amp; contact</strong>
+        </div>
+        <label>Student number<input value={student.studentNumber} readOnly disabled /></label>
+        <label>Institutional email<input value={student.email} readOnly disabled /></label>
+        <label>Phone<input name="phone" defaultValue={profile?.phone ?? ''} maxLength={40} placeholder="e.g. +256 700 123 456" /></label>
+        <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={profile?.dateOfBirth ?? ''} /></label>
+        <label>Gender<select name="gender" defaultValue={profile?.gender ?? ''}>
+          <option value="">Not specified</option>
+          <option value="Female">Female</option>
+          <option value="Male">Male</option>
+          <option value="Other">Other</option>
+        </select></label>
+        <label>Campus placement<select value={campusId} onChange={(e) => setCampusId(e.target.value)}>
+          <option value="">Not assigned</option>
+          {campuses.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+        </select></label>
+        <label className="modal-form-wide">Address<input name="address" defaultValue={profile?.address ?? ''} maxLength={250} placeholder="e.g. Plot 14, Makerere Hill Road, Kampala" /></label>
+
+        <div className="modal-form-wide" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 6, marginTop: 6 }}>
+          <strong>Next of kin / emergency contact</strong>
+        </div>
+        <label>Full name<input name="nextOfKinName" defaultValue={profile?.nextOfKinName ?? ''} maxLength={120} placeholder="e.g. Sarah Namukasa" /></label>
+        <label>Relationship<input name="nextOfKinRelationship" defaultValue={profile?.nextOfKinRelationship ?? ''} maxLength={60} placeholder="e.g. Mother / Guardian" /></label>
+        <label>Phone<input name="nextOfKinPhone" defaultValue={profile?.nextOfKinPhone ?? ''} maxLength={40} placeholder="e.g. +256 700 987 654" /></label>
+        <label>Email<input name="nextOfKinEmail" type="email" defaultValue={profile?.nextOfKinEmail ?? ''} maxLength={180} placeholder="e.g. sarah.namukasa@example.com" /></label>
+      </form>
+    )}
+  </ModalShell>
 }

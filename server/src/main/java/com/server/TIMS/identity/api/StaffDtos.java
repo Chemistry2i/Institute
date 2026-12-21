@@ -38,7 +38,12 @@ public final class StaffDtos {
                                 @Size(max = 40) String phone,
                                 @Size(max = 50) List<String> roleNames,
                                 UUID primaryAcademicUnitId,
-                                @Size(max = 500) String roleChangeReason) {}
+                                @Size(max = 500) String roleChangeReason,
+                                @Size(max = 80) String firstName,
+                                @Size(max = 80) String lastName,
+                                @Size(max = 30) String employeeNumber,
+                                LocalDate startDate,
+                                LocalDate endDate) {}
 
     public record AccountStatusRequest(@NotNull StaffEmploymentStatus status,
                                        @Size(min = 1, max = 1000) String reason,

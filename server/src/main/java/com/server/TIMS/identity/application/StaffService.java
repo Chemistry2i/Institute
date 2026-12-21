@@ -216,13 +216,34 @@ public class StaffService {
         UUID actorId = actorId();
         UserAccount user = users.findByIdAndInstitutionIdForUpdate(accountId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Staff account not found"));
-        StaffProfile profile = profiles.findByAccountIdAndInstitutionIdForUpdate(accountId, institutionId)
-            .orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
         AcademicUnit primaryUnit = findPrimaryUnit(request.primaryAcademicUnitId(), institutionId);
-        profile.update(request.jobTitle().trim(), primaryUnit == null ? clean(request.department()) : primaryUnit.getName(),
-            request.employmentType().trim(), profile.getEndDate(), clean(request.phone()));
-        profile.assignAcademicUnit(primaryUnit == null ? null : primaryUnit.getId(),
-            primaryUnit == null ? clean(request.department()) : primaryUnit.getName());
+        String resolvedDepartment = primaryUnit == null ? clean(request.department()) : primaryUnit.getName();
+        StaffProfile profile = profiles.findByAccountIdAndInstitutionIdForUpdate(accountId, institutionId)
+            .orElseGet(() -> {
+                String empNum = clean(request.employeeNumber());
+                if (empNum == null) empNum = "STF-" + accountId.toString().substring(0, 6).toUpperCase();
+                StaffProfile created = new StaffProfile(
+                    accountId,
+                    empNum,
+                    request.jobTitle().trim(),
+                    resolvedDepartment == null ? "General" : resolvedDepartment,
+                    request.employmentType().trim(),
+                    request.startDate() != null ? request.startDate() : java.time.LocalDate.now(),
+                    clean(request.phone()));
+                created.assignInstitutionId(institutionId);
+                return profiles.save(created);
+            });
+        user.updateName(request.firstName(), request.lastName());
+        String requestedEmpNum = clean(request.employeeNumber());
+        if (requestedEmpNum != null && !requestedEmpNum.equalsIgnoreCase(profile.getEmployeeNumber())) {
+            if (profiles.findByEmployeeNumberIgnoreCaseAndInstitutionId(requestedEmpNum, institutionId).isPresent()) {
+                throw new IllegalArgumentException("Employee number is already in use");
+            }
+        }
+        profile.updateIdentity(requestedEmpNum, request.startDate());
+        profile.update(request.jobTitle().trim(), resolvedDepartment,
+            request.employmentType().trim(), request.endDate() != null ? request.endDate() : profile.getEndDate(), clean(request.phone()));
+        profile.assignAcademicUnit(primaryUnit == null ? null : primaryUnit.getId(), resolvedDepartment);
         if (request.roleNames() != null) {
             List<String> before = user.getRoles().stream().map(role -> role.getName()).sorted().toList();
             List<String> after = replaceRoles(user, request.roleNames(), institutionId);

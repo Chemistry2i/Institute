@@ -1077,14 +1077,14 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           <td>{app.intake}</td>
           <td><Badge tone={allDocsVerified ? 'success' : verifiedDocsCount > 0 ? 'info' : 'warning'}>{verifiedDocsCount}/{requiredDocs.length} verified</Badge></td>
           <td>{isPipeline ? <select className="application-pipeline-row-stage" aria-label={`Change stage for ${app.name}`} title="Available stages follow the admissions workflow. Every change is added to application history." value={app.stage} disabled={allowedStageChanges(app.stage).length === 1} onChange={(event) => changePipelineStage(app, event.target.value as ApplicationStage)}>{allowedStageChanges(app.stage).map((stage) => <option key={stage}>{stage}</option>)}</select> : <Badge tone={stageTone(app.stage)}>{app.stage}</Badge>}</td>
-          <td><div className="student-row-actions">
-            {path === '/admissions/applicant-review' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setSelected(app)}><ClipboardCheck size={12} />Review</button>}
-            {path === '/admissions/document-verification' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setDocumentsOpen(app)}><FileText size={12} />Verify</button>}
-            {path === '/admissions/offers-decisions' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setSelected(app)}><BadgeCheck size={12} />Decision</button>}
-            {path === '/admissions/matriculation' && app.stage !== 'Enrolled' && <button type="button" className="student-action-button student-action-button-primary" onClick={() => setSelected(app)}><GraduationCap size={12} />Clearance</button>}
-            <button type="button" className="student-action-button" title="View details" aria-label={`View details for ${app.name}`} onClick={() => setSelected(app)}><Eye size={13} /></button>
-            <button type="button" className="student-action-button" title="Download Form PDF" aria-label={`Download Form PDF for ${app.name}`} onClick={() => void downloadStaffApplicationPdf(app)}><Download size={13} /></button>
-          </div></td>
+          <td><TableRowActions actions={[
+            ...(path === '/admissions/applicant-review' ? [{ label: 'Review application', icon: ClipboardCheck, tone: 'info' as const, onClick: () => setSelected(app) }] : []),
+            ...(path === '/admissions/document-verification' ? [{ label: 'Verify documents', icon: FileText, tone: 'info' as const, onClick: () => setDocumentsOpen(app) }] : []),
+            ...(path === '/admissions/offers-decisions' ? [{ label: 'Process decision', icon: BadgeCheck, tone: 'info' as const, onClick: () => setSelected(app) }] : []),
+            ...(path === '/admissions/matriculation' && app.stage !== 'Enrolled' ? [{ label: 'Open clearance', icon: GraduationCap, tone: 'success' as const, onClick: () => setSelected(app) }] : []),
+            { label: 'View details', icon: Eye, onClick: () => setSelected(app) },
+            { label: 'Download Form PDF', icon: Download, onClick: () => void downloadStaffApplicationPdf(app) },
+          ]} /></td>
         </tr>}) : <TableEmptyRow colSpan={9} message={isPipeline ? 'No matching applications found.' : 'No applications found in this queue.'}
           description={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
           actionLabel="Clear filters" onAction={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) } : undefined} />}</tbody>

@@ -160,6 +160,13 @@ public class AdmissionsController {
         return admissionsService.application(id);
     }
 
+    @PatchMapping("/applications/{id}")
+    @PreAuthorize("hasAuthority('admissions:review')")
+    public AdmissionsDtos.ApplicationResponse updateApplication(@PathVariable UUID id,
+        @Valid @RequestBody AdmissionsDtos.ApplicationUpdateRequest request, java.security.Principal principal) {
+        return admissionsService.updateApplication(id, request, principal.getName());
+    }
+
     @PostMapping("/applications/{id}/form-download")
     @PreAuthorize("hasAuthority('admissions:read')")
     public AdmissionsDtos.ApplicationResponse staffFormDownload(@PathVariable UUID id, java.security.Principal principal) {

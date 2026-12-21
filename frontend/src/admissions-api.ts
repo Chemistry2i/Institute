@@ -2493,6 +2493,7 @@ export const admissionsApi = {
   updateStaff(id: string, payload: {
     jobTitle:string; department?:string; employmentType:string; phone?:string; roleNames?:string[]
     primaryAcademicUnitId?:string; roleChangeReason?:string
+    firstName?:string; lastName?:string; employeeNumber?:string; startDate?:string; endDate?:string
   }) {
     return request<ApiStaff>(`/staff/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
   },

@@ -89,6 +89,11 @@ public class StaffProfile extends InstitutionScopedEntity {
         this.phone = phone;
     }
 
+    public void updateIdentity(String employeeNumber, LocalDate startDate) {
+        if (employeeNumber != null && !employeeNumber.isBlank()) this.employeeNumber = employeeNumber.trim();
+        if (startDate != null) this.startDate = startDate;
+    }
+
     public void linkPerson(UUID personId) {
         this.personId = java.util.Objects.requireNonNull(personId, "personId");
     }
