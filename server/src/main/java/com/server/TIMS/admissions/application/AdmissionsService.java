@@ -602,11 +602,15 @@ public class AdmissionsService {
         }
         application.changeStage(request.stage());
         application.record(noteOrDefault(request.note(), "Application moved to " + request.stage()), "STAFF", actorId(actorEmail));
+        if (request.stage() == AdmissionStage.FACULTY_REVIEW) {
+            try {
+                trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
+            } catch (Exception ignored) {
+                // Approval engine submission failure must not block review advancement or mark the transaction rollback-only
+            }
+        }
         applications.save(application);
         auditService.record(actorId(actorEmail), "REVIEW", "ADMISSION_APPLICATION", id.toString(), request.stage().name());
-        if (request.stage() == AdmissionStage.FACULTY_REVIEW) {
-            trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
-        }
         return toResponse(application);
     }
 
