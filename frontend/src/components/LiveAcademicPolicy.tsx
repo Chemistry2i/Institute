@@ -167,7 +167,6 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       {(status !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatus('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
-        <Button type="button" size="sm" onClick={() => { setEditingCampus(null); setError(''); setCreateOpen(true) }}><Plus size={14} />Add campus</Button>
       </div>
     </div>
     {createOpen && <ModalShell title="Add campus" description="Create an institution campus for academic and student operations." icon={<Building2 size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-campus-form" loading={busy} disabled={busy}>{editingCampus ? 'Save changes' : 'Create campus'}</Button></>}>
@@ -186,8 +185,12 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
     </ModalShell>}
     {viewCampusId && <AcademicRecordViewModal recordType="campus" record={campuses.find((c) => c.id === viewCampusId)!} onClose={closeView} />}
     {loading ? <TableSkeleton rows={4} columns={5} label="Loading campuses" /> : <Card className="live-table-card">
-      <div className="table-card-head">
+      <div className="table-card-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 12 }}>
         <div><h2>Campuses</h2><p>{visible.length} matching · {campuses.length} total</p></div>
+        <div className="table-card-head-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+          <Button size="sm" onClick={() => { setEditingCampus(null); setError(''); setCreateOpen(true) }}><Plus size={14} />Add campus</Button>
+        </div>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><th>Campus</th><th>Location</th><th>Status</th><th>Action</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${campus.name}`} /></td><td>{campus.code}</td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCampusId(campus.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editCampus(campus) }, { label: campus.active ? 'Deactivate' : 'Activate', icon: Power, tone: campus.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${campus.active ? 'deactivate' : 'activate'} ${campus.name}?`, onClick: () => void changeCampusStatus(campus) }]} /></td></tr>)}</tbody></table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={filtered.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Campuses pages" />
