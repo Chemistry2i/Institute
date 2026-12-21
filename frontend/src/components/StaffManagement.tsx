@@ -35,8 +35,8 @@ import { StaffPromotionTransfersPanel } from './StaffPromotionTransfersPanel'
 import { StaffDisciplinaryPanel } from './StaffDisciplinaryPanel'
 
 type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training' | 'disciplinary'
-type StaffProfileTab = 'profile' | 'contracts' | 'credentials' | 'history'
-type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'profile' | 'credentials' | 'history' }
+type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
+type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'workload' }
 
 const staffNavigation: Array<{ section: StaffSection; label: string; href: string; icon: LucideIcon }> = [
   { section: 'directory', label: 'Staff directory', href: '/staff/directory', icon: UsersRound },
@@ -57,7 +57,7 @@ function routeFromPath(path: string, search: string): StaffRoute {
     return {
       staffId: decodeURIComponent(detail[1]),
       section: 'directory',
-      profileTab: tab === 'contracts' ? tab : undefined,
+      profileTab: tab === 'contracts' || tab === 'workload' ? tab : undefined,
     }
   }
   const section = path.match(/^\/staff\/(directory|contracts|leave|workload|hiring|payroll|appraisals|training|disciplinary|hr-operations)\/?$/)?.[1]
@@ -745,11 +745,15 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
 
   const refresh = () => setReloadKey((key) => key + 1)
   const staff = detail.profile
-  const backLabel = initialSection === 'contracts' ? 'Contracts & credentials' : 'Staff directory'
+  const backLabel = initialSection === 'contracts' ? 'Contracts & credentials'
+    : initialSection === 'workload' ? 'Workload planning' : 'Staff directory'
   const tabs = [
     { key: 'profile' as const, label: 'Profile', icon: UserRound },
+    { key: 'leadership' as const, label: 'Leadership appointments', icon: ShieldCheck },
     { key: 'contracts' as const, label: 'Contracts', icon: FileText },
     { key: 'credentials' as const, label: 'Credentials', icon: Award },
+    { key: 'leave' as const, label: 'Leave', icon: CalendarDays },
+    { key: 'workload' as const, label: 'Workload', icon: BriefcaseBusiness },
     { key: 'history' as const, label: 'History', icon: History },
   ]
 
@@ -773,8 +777,11 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
       {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}><Icon size={15} />{label}</button>)}
     </nav>
     {section === 'profile' && <ProfileSection detail={detail} units={units} accessRoles={accessRoles} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
+    {section === 'leadership' && <LeadershipSection detail={detail} units={units} campuses={campuses} canManage={canManage} onRefresh={refresh} />}
     {section === 'contracts' && <ContractsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
     {section === 'credentials' && <CredentialsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
+    {section === 'leave' && <StaffLeaveSection detail={detail} canManage={canManage} onRefresh={refresh} />}
+    {section === 'workload' && <WorkloadSection detail={detail} units={units} courses={courses} periods={periods} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
     {section === 'history' && <HistorySection detail={detail} />}
   </div>
 }
