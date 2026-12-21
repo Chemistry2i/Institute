@@ -563,6 +563,45 @@ public class AdmissionsService {
     }
 
     @Transactional
+    public AdmissionsDtos.ApplicationResponse updateApplication(UUID id, AdmissionsDtos.ApplicationUpdateRequest request, String actorEmail) {
+        AdmissionApplication application = findApplication(id);
+        application.updateApplicantDetails(
+            request.firstName() == null ? application.getFirstName() : request.firstName(),
+            request.middleName() == null ? application.getMiddleName() : request.middleName(),
+            request.lastName() == null ? application.getLastName() : request.lastName(),
+            request.email() == null ? application.getEmail() : request.email(),
+            request.phone() == null ? application.getPhone() : request.phone(),
+            request.gender() == null ? application.getGender() : request.gender(),
+            request.nationality() == null ? application.getNationality() : request.nationality(),
+            request.district() == null ? application.getDistrict() : request.district(),
+            request.location() == null ? application.getLocation() : request.location()
+        );
+        application.updateKinDetails(
+            request.kinFirstName() == null ? application.getKinFirstName() : request.kinFirstName(),
+            request.kinMiddleName() == null ? application.getKinMiddleName() : request.kinMiddleName(),
+            request.kinLastName() == null ? application.getKinLastName() : request.kinLastName(),
+            request.kinRelationship() == null ? application.getKinRelationship() : request.kinRelationship(),
+            request.kinPhone() == null ? application.getKinPhone() : request.kinPhone(),
+            request.kinEmail() == null ? application.getKinEmail() : request.kinEmail()
+        );
+        application.updateEducationDetails(
+            request.previousInstitution() == null ? application.getPreviousInstitution() : request.previousInstitution(),
+            request.qualification() == null ? application.getQualification() : request.qualification(),
+            request.completionYear() == null ? application.getCompletionYear() : request.completionYear(),
+            request.intake() == null ? application.getIntake() : request.intake(),
+            request.studyMode() == null ? application.getStudyMode() : request.studyMode()
+        );
+        if (request.hasDisability() != null) {
+            application.setDisabilityInformation(request.hasDisability(),
+                request.disabilityDetails() == null ? application.getDisabilityDetails() : request.disabilityDetails());
+        }
+        applications.save(application);
+        auditService.record(actorId(actorEmail), "UPDATE_APPLICATION", "ADMISSION_APPLICATION", id.toString(),
+            application.getReference());
+        return toResponse(application);
+    }
+
+    @Transactional
     public AdmissionsDtos.ApplicationResponse recordStaffFormDownload(UUID id, String actorEmail) {
         AdmissionApplication application = findApplication(id);
         UUID actor = actorId(actorEmail);

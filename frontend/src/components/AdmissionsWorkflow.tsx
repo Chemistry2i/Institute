@@ -625,6 +625,8 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [sortKey, setSortKey] = useState<ApplicationSortKey>('name')
   const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [reloadKey, setReloadKey] = useState(0)
+  const [kpiFilter, setKpiFilter] = useState<'all' | 'needs-action' | 'documents-verified' | 'enrolled' | null>(null)
+  const [editDrawerOpen, setEditDrawerOpen] = useState<Application | null>(null)
   const [catalogProgrammes, setCatalogProgrammes] = useState<ApiProgramme[]>([])
   const [catalogIntakes, setCatalogIntakes] = useState<ApiIntake[]>([])
   const [catalogError, setCatalogError] = useState('')
@@ -1082,6 +1084,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             ...(path === '/admissions/document-verification' ? [{ label: 'Verify documents', icon: FileText, tone: 'info' as const, onClick: () => setDocumentsOpen(app) }] : []),
             ...(path === '/admissions/offers-decisions' ? [{ label: 'Process decision', icon: BadgeCheck, tone: 'info' as const, onClick: () => setSelected(app) }] : []),
             ...(path === '/admissions/matriculation' && app.stage !== 'Enrolled' ? [{ label: 'Open clearance', icon: GraduationCap, tone: 'success' as const, onClick: () => setSelected(app) }] : []),
+            { label: 'Edit application', icon: Pencil, tone: 'info' as const, onClick: () => { setEditDrawerOpen(app); setSelected(null); } },
             { label: 'View details', icon: Eye, onClick: () => setSelected(app) },
             { label: 'Download Form PDF', icon: Download, onClick: () => void downloadStaffApplicationPdf(app) },
           ]} /></td>
@@ -1093,6 +1096,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     </Card>}
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} />}
+    {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={(updated) => { setApplications((current) => current.map((app) => app.id === updated.id ? updated : app)) }; setEditDrawerOpen(null); }} />
     {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake and programme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
       <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
         e.preventDefault()
@@ -2279,6 +2283,79 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       <section id="application-history" className="application-details-section"><div className="student-section-heading"><CalendarDays size={15} /><h3>Application history</h3></div>{application.history.length > 0 ? <ol className="admissions-history">{application.history.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ol> : <EmptyNotice>No history entries are recorded.</EmptyNotice>}</section>
     </div>
   </ModalShell>
+}
+
+function EditApplicationDrawer({ application, onClose, onSave }: {
+  application: Application
+  onClose: () => void
+  onSave: (updated: Application) => void
+}) {
+  const [form, setForm] = useState({
+    firstName: application.firstName, middleName: application.middleName, lastName: application.lastName,
+    email: application.email, phone: application.phone, gender: application.gender,
+    nationality: application.nationality, district: application.district, location: application.location,
+    kinFirstName: application.kinFirstName ?? '', kinMiddleName: application.kinMiddleName ?? '',
+    kinLastName: application.kinLastName ?? '', kinRelationship: application.kinRelationship ?? '',
+    kinPhone: application.kinPhone ?? '', kinEmail: application.kinEmail ?? '',
+    previousInstitution: application.previousInstitution ?? '', qualification: application.qualification ?? '',
+    completionYear: application.completionYear || '', intake: application.intake, studyMode: application.studyMode,
+    hasDisability: application.hasDisability, disabilityDetails: application.disabilityDetails ?? '',
+  })
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      const payload: Record<string, unknown> = {}
+      Object.entries(form).forEach(([key, value]) => {
+        if (value !== '' && value !== null && value !== undefined) payload[key] = value
+      })
+      const updated = await admissionsApi.updateApplication(application.id, payload)
+      setSaving(false)
+      onSave(updated)
+      onClose()
+    } catch (error) {
+      setSaving(false)
+      toast.error(error instanceof Error ? error.message : 'Application update failed.')
+    }
+  }
+  return <SlideOver title="Edit application" description={`${application.name} · ${application.id}`} onClose={onClose}
+    footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Cancel</Button>
+    <Button type="submit" form="edit-application-form" loading={saving} disabled={saving}><Check size={14} />Save changes</Button></>}>
+    <form id="edit-application-form" className="modal-form-grid" onSubmit={submit}>
+      <div className="edit-application-grid">
+        <label>First name<input name="firstName" defaultValue={form.firstName} onChange={(e) => setForm((c) => ({ ...c, firstName: e.target.value }))} required /></label>
+        <label>Middle name<input name="middleName" defaultValue={form.middleName} onChange={(e) => setForm((c) => ({ ...c, middleName: e.target.value }))} /></label>
+        <label>Last name<input name="lastName" defaultValue={form.lastName} onChange={(e) => setForm((c) => ({ ...c, lastName: e.target.value }))} required /></label>
+        <label>Email<input name="email" type="email" defaultValue={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} required /></label>
+        <label>Phone<input name="phone" defaultValue={form.phone} onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))} required /></label>
+        <label>Gender<select name="gender" defaultValue={form.gender} onChange={(e) => setForm((c) => ({ ...c, gender: e.target.value }))} required>
+          <option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+        </select></label>
+        <label>Nationality<input name="nationality" defaultValue={form.nationality} onChange={(e) => setForm((c) => ({ ...c, nationality: e.target.value }))} required /></label>
+        <label>District<input name="district" defaultValue={form.district} onChange={(e) => setForm((c) => ({ ...c, district: e.target.value }))} /></label>
+        <label>Location<input name="location" defaultValue={form.location} onChange={(e) => setForm((c) => ({ ...c, location: e.target.value }))} required /></label>
+      </div>
+      <div className="edit-application-grid">
+        <label>Kin first name<input name="kinFirstName" defaultValue={form.kinFirstName} onChange={(e) => setForm((c) => ({ ...c, kinFirstName: e.target.value }))} /></label>
+        <label>Kin middle name<input name="kinMiddleName" defaultValue={form.kinMiddleName} onChange={(e) => setForm((c) => ({ ...c, kinMiddleName: e.target.value }))} /></label>
+        <label>Kin last name<input name="kinLastName" defaultValue={form.kinLastName} onChange={(e) => setForm((c) => ({ ...c, kinLastName: e.target.value }))} /></label>
+        <label>Kin relationship<select name="kinRelationship" defaultValue={form.kinRelationship} onChange={(e) => setForm((c) => ({ ...c, kinRelationship: e.target.value }))}>
+          <option value="">Select relationship</option><option value="Parent">Parent</option><option value="Guardian">Guardian</option><option value="Spouse">Spouse</option><option value="Sibling">Sibling</option><option value="Other">Other</option>
+        </select></label>
+        <label>Kin phone<input name="kinPhone" defaultValue={form.kinPhone} onChange={(e) => setForm((c) => ({ ...c, kinPhone: e.target.value }))} /></label>
+        <label>Kin email<input name="kinEmail" type="email" defaultValue={form.kinEmail} onChange={(e) => setForm((c) => ({ ...c, kinEmail: e.target.value }))} /></label>
+        <label>Previous institution<input name="previousInstitution" defaultValue={form.previousInstitution} onChange={(e) => setForm((c) => ({ ...c, previousInstitution: e.target.value }))} /></label>
+        <label>Qualification<input name="qualification" defaultValue={form.qualification} onChange={(e) => setForm((c) => ({ ...c, qualification: e.target.value }))} /></label>
+        <label>Completion year<input name="completionYear" type="number" min="1900" max="2100" defaultValue={form.completionYear} onChange={(e) => setForm((c) => ({ ...c, completionYear: e.target.value }))} /></label>
+        <label>Study mode<select name="studyMode" defaultValue={form.studyMode} onChange={(e) => setForm((c) => ({ ...c, studyMode: e.target.value }))} required>
+          <option value="">Select study mode</option><option value="Full-time">Full-time</option><option value="Part-time">Part-time</option><option value="Distance">Distance</option>
+        </select></label>
+        <label className="edit-application-checkbox"><input name="hasDisability" type="checkbox" defaultChecked={form.hasDisability} onChange={(e) => setForm((c) => ({ ...c, hasDisability: e.target.checked }))} /> Has disability / accessibility needs</label>
+        <label>Disability details<textarea name="disabilityDetails" defaultValue={form.disabilityDetails} onChange={(e) => setForm((c) => ({ ...c, disabilityDetails: e.target.value }))} /></label>
+      </div>
+    </form>
+  </SlideOver>
 }
 
 function ApplicationDetailField({ label, children }: { label: string; children: ReactNode }) {

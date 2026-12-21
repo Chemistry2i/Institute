@@ -2956,6 +2956,18 @@ export const admissionsApi = {
       body: JSON.stringify({ identityVerified, feesCleared, note }),
     })
   },
+  updateApplication(id: string, payload: Partial<{
+    firstName: string; middleName: string; lastName: string; email: string; phone: string; gender: string;
+    nationality: string; district: string; location: string; kinFirstName: string; kinMiddleName: string;
+    kinLastName: string; kinRelationship: string; kinPhone: string; kinEmail: string; previousInstitution: string;
+    qualification: string; completionYear: number; intake: string; studyMode: string; hasDisability: boolean;
+    disabilityDetails: string;
+  }>) {
+    return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
   matriculate(id: string) {
     return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}/matriculate`, { method: 'POST' })
   },

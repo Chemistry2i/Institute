@@ -250,6 +250,42 @@ public class AdmissionApplication extends InstitutionScopedEntity {
         this.updatedAt = Instant.now();
     }
 
+    public void updateApplicantDetails(String firstName, String middleName, String lastName,
+                                       String email, String phone, String gender,
+                                       String nationality, String district, String location) {
+        this.firstName = firstName;
+        this.middleName = middleName;
+        this.lastName = lastName;
+        this.email = email;
+        this.phone = phone;
+        this.gender = gender;
+        this.nationality = nationality;
+        this.district = district;
+        this.location = location;
+        this.updatedAt = Instant.now();
+    }
+
+    public void updateKinDetails(String kinFirstName, String kinMiddleName, String kinLastName,
+                                 String kinRelationship, String kinPhone, String kinEmail) {
+        this.kinFirstName = kinFirstName;
+        this.kinMiddleName = kinMiddleName;
+        this.kinLastName = kinLastName;
+        this.kinRelationship = kinRelationship;
+        this.kinPhone = kinPhone;
+        this.kinEmail = kinEmail;
+        this.updatedAt = Instant.now();
+    }
+
+    public void updateEducationDetails(String previousInstitution, String qualification, Integer completionYear,
+                                       String intake, String studyMode) {
+        this.previousInstitution = previousInstitution;
+        this.qualification = qualification;
+        if (completionYear != null) this.completionYear = completionYear;
+        this.intake = intake;
+        this.studyMode = studyMode;
+        this.updatedAt = Instant.now();
+    }
+
     public void verifyApplicationFee() {
         this.applicationFeeVerified = true;
         if (stage == AdmissionStage.PENDING_PAYMENT) {

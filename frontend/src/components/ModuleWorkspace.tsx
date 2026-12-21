@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { ClipboardList, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ClipboardList, X } from 'lucide-react'
 import { motion } from 'framer-motion'
 
 // Shared modal shell + accessibility hook used across workspaces.
@@ -81,4 +81,12 @@ export function useModalAccessibility<T extends HTMLElement>(dialogRef: { curren
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [dialogRef])
+}
+
+export function SlideOver({ title, description, children, onClose, footer, className = '', icon, width = 480 }: { title: string; description: string; children: ReactNode; onClose: () => void; footer: ReactNode; className?: string; icon?: ReactNode; width?: number }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+  useModalAccessibility(dialogRef, onClose)
+  return <motion.div className="slideover-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><motion.div ref={dialogRef} tabIndex={-1} className={`slideover-panel ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} style={{ width }} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ duration: 0.25, ease: 'easeOut' }}><div className="slideover-head"><span className="slideover-head-icon" aria-hidden="true">{icon ?? <ClipboardList size={20} />}</span><div className="slideover-head-copy"><div className="eyebrow">TIMS workspace</div><h2 id={titleId}>{title}</h2><p id={descriptionId} className="modal-header-description-sr-only">{description}</p></div><button className="slideover-close" onClick={onClose} aria-label="Close drawer"><X size={18} /></button></div><div className="slideover-body">{children}</div><div className="slideover-foot">{footer}</div></motion.div></motion.div>
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, Clock3, ExternalLink, Minus, MoreHorizontal, PanelLeft, Plus, X, type LucideIcon } from 'lucide-react'
+import { ChevronRight, ExternalLink, Minus, MoreHorizontal, PanelLeft, Plus, X, type LucideIcon } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import { admissionsApi } from '../admissions-api'
 import {
@@ -13,10 +13,8 @@ import {
   examinationItems,
   financeItems,
   genericOperationalGroups,
-  moduleIcons,
   notificationItems,
   navigationItems,
-  pageMeta,
   registrationItems,
   sponsorSelfServiceItems,
   studentSelfServiceItems,
