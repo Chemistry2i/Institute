@@ -47,6 +47,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import com.server.TIMS.notifications.application.NotificationService;
@@ -117,6 +120,7 @@ public class AdmissionsService {
     private com.server.TIMS.governance.repository.ApprovalInstanceRepository approvalInstances;
     private QrCodeRenderingService qrCodeRendering;
     private ApplicantAccountService applicantAccountService;
+    private TransactionTemplate requiresNewTemplate;
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdmissionsService(AdmissionApplicationRepository applications, AdmissionDocumentRepository documents,
@@ -182,6 +186,13 @@ public class AdmissionsService {
     @org.springframework.beans.factory.annotation.Autowired
     public void setApplicantAccountService(ApplicantAccountService applicantAccountService) {
         this.applicantAccountService = applicantAccountService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPlatformTransactionManager(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewTemplate = template;
     }
 
     @Transactional(readOnly = true)
@@ -604,7 +615,14 @@ public class AdmissionsService {
         application.record(noteOrDefault(request.note(), "Application moved to " + request.stage()), "STAFF", actorId(actorEmail));
         if (request.stage() == AdmissionStage.FACULTY_REVIEW) {
             try {
-                trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
+                if (requiresNewTemplate != null) {
+                    requiresNewTemplate.execute(status -> {
+                        trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
+                        return null;
+                    });
+                } else {
+                    trySubmitApprovalEngine(application, "ADMISSION_REVIEW", "Review application " + application.getReference());
+                }
             } catch (Exception ignored) {
                 // Approval engine submission failure must not block review advancement or mark the transaction rollback-only
             }

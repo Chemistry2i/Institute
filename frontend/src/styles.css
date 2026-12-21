@@ -1372,7 +1372,8 @@ button.settings-role-row { cursor: pointer; }
 .staff-hr-table-card > .table-card-head > .toolbar-search { width: min(100%, 360px); }
 .staff-directory-controls { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; margin-bottom: 10px; }
 .staff-directory-controls > .toolbar-search { max-width: none; min-width: 0; flex: 1 1 260px; }
-.staff-directory-controls > select { max-width: 220px; min-width: 0; flex: 0 0 auto; font-size: 11px; padding: 8px 10px; }
+.staff-directory-controls > .live-field { min-width: 0; flex: 0 0 auto; max-width: 220px; }
+.staff-directory-controls > .live-field > span { display: none; }
 .staff-directory-actions, .staff-hr-action-row { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
 .staff-directory-actions { margin-left: auto; }
 .staff-filter-row { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)) auto; align-items: end; gap: 10px; min-width: 0; overflow-x: auto; }
