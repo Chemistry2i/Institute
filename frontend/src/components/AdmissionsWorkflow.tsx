@@ -624,10 +624,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [criteriaUcePasses, setCriteriaUcePasses] = useState('5')
   const [criteriaUacePasses, setCriteriaUacePasses] = useState('2')
   const [criteriaSameSitting, setCriteriaSameSitting] = useState(true)
-  const [criteriaEssential, setCriteriaEssential] = useState('')
-  const [criteriaRelevant, setCriteriaRelevant] = useState('')
-  const [criteriaDesirable, setCriteriaDesirable] = useState('')
-  const [criteriaSubsidiary, setCriteriaSubsidiary] = useState('General Paper, Subsidiary Mathematics, Computer Studies')
+  const [criteriaEssential, setCriteriaEssential] = useState<string[]>([])
+  const [criteriaRelevant, setCriteriaRelevant] = useState<string[]>([])
+  const [criteriaDesirable, setCriteriaDesirable] = useState<string[]>([])
+  const [criteriaSubsidiary, setCriteriaSubsidiary] = useState<string[]>(['General Paper', 'Subsidiary Mathematics', 'Computer Studies'])
   const [criteriaAvailablePlaces, setCriteriaAvailablePlaces] = useState('50')
   const [criteriaSelectionMethod, setCriteriaSelectionMethod] = useState('MERIT_RANKING')
   const [criteriaLoading, setCriteriaLoading] = useState(false)
@@ -719,10 +719,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         setCriteriaUcePasses(String(criteria.minimumUcePasses ?? 5))
         setCriteriaUacePasses(String(criteria.minimumUacePrincipalPasses ?? 2))
         setCriteriaSameSitting(criteria.sameSittingRequired ?? true)
-        setCriteriaEssential((criteria.essentialSubjects ?? []).join(', '))
-        setCriteriaRelevant((criteria.relevantSubjects ?? []).join(', '))
-        setCriteriaDesirable((criteria.desirableSubjects ?? []).join(', '))
-        setCriteriaSubsidiary((criteria.subsidiarySubjects ?? []).join(', '))
+        setCriteriaEssential(criteria.essentialSubjects ?? [])
+        setCriteriaRelevant(criteria.relevantSubjects ?? [])
+        setCriteriaDesirable(criteria.desirableSubjects ?? [])
+        setCriteriaSubsidiary(criteria.subsidiarySubjects ?? [])
         setCriteriaAvailablePlaces(String(criteria.availablePlaces ?? 0))
         setCriteriaSelectionMethod(criteria.selectionMethod ?? 'MERIT_RANKING')
       })
@@ -1154,10 +1154,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           minimumUcePasses: Number(criteriaUcePasses),
           minimumUacePrincipalPasses: Number(criteriaUacePasses),
           sameSittingRequired: criteriaSameSitting,
-          essentialSubjects: criteriaEssential.split(',').map(s => s.trim()).filter(Boolean),
-          relevantSubjects: criteriaRelevant.split(',').map(s => s.trim()).filter(Boolean),
-          desirableSubjects: criteriaDesirable.split(',').map(s => s.trim()).filter(Boolean),
-          subsidiarySubjects: criteriaSubsidiary.split(',').map(s => s.trim()).filter(Boolean),
+          essentialSubjects: criteriaEssential,
+          relevantSubjects: criteriaRelevant,
+          desirableSubjects: criteriaDesirable,
+          subsidiarySubjects: criteriaSubsidiary,
           availablePlaces: Number(criteriaAvailablePlaces),
           selectionMethod: criteriaSelectionMethod,
         }).then(() => { toast.success('Eligibility criteria saved.'); setCriteriaModalOpen(false) })
@@ -1171,10 +1171,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         <label>Minimum UCE passes<input name="minimumUcePasses" type="number" min="1" max="12" required value={criteriaUcePasses} onChange={(event) => setCriteriaUcePasses(event.target.value)} /></label>
         <label>Minimum UACE principal passes<input name="minimumUacePrincipalPasses" type="number" min="1" max="5" required value={criteriaUacePasses} onChange={(event) => setCriteriaUacePasses(event.target.value)} /></label>
         <label className="modal-checkbox"><input type="checkbox" checked={criteriaSameSitting} onChange={(event) => setCriteriaSameSitting(event.target.checked)} /> Same sitting required</label>
-        <label>Essential subjects (comma separated)<input value={criteriaEssential} onChange={(event) => setCriteriaEssential(event.target.value)} placeholder="Biology, Chemistry" /></label>
-        <label>Relevant subjects (comma separated)<input value={criteriaRelevant} onChange={(event) => setCriteriaRelevant(event.target.value)} placeholder="Mathematics, Physics" /></label>
-        <label>Desirable subjects (comma separated)<input value={criteriaDesirable} onChange={(event) => setCriteriaDesirable(event.target.value)} placeholder="General Paper" /></label>
-        <label>Subsidiary subjects (comma separated)<input value={criteriaSubsidiary} onChange={(event) => setCriteriaSubsidiary(event.target.value)} /></label>
+        <label>Essential subjects<select multiple value={criteriaEssential} onChange={(event) => setCriteriaEssential(Array.from(event.target.selectedOptions, (o) => o.value))}>{ugandanSecondarySubjects.UACE.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
+        <label>Relevant subjects<select multiple value={criteriaRelevant} onChange={(event) => setCriteriaRelevant(Array.from(event.target.selectedOptions, (o) => o.value))}>{ugandanSecondarySubjects.UACE.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
+        <label>Desirable subjects<select multiple value={criteriaDesirable} onChange={(event) => setCriteriaDesirable(Array.from(event.target.selectedOptions, (o) => o.value))}>{ugandanSecondarySubjects.UACE.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
+        <label>Subsidiary subjects<select multiple value={criteriaSubsidiary} onChange={(event) => setCriteriaSubsidiary(Array.from(event.target.selectedOptions, (o) => o.value))}>{ugandanSecondarySubjects.UACE.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
         <label>Available places<input type="number" min="0" value={criteriaAvailablePlaces} onChange={(event) => setCriteriaAvailablePlaces(event.target.value)} /></label>
         <label>Selection method<select value={criteriaSelectionMethod} onChange={(event) => setCriteriaSelectionMethod(event.target.value)}><option value="MERIT_RANKING">Merit ranking</option><option value="FIRST_COME">First come</option></select></label>
         {criteriaLoading && <p className="modal-info">Loading saved eligibility rules…</p>}
