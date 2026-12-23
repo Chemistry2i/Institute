@@ -1,0 +1,611 @@
+1.2 Diploma Holders Entry
+Who applies: Applicants who completed a relevant diploma from a recognized institution and want to join a bachelor's programme.
+
+Ugandan universities commonly require a relevant diploma with at least a Credit or Second-Class classification, although the exact classification and programme relevance requirements vary. Muni University+2
+
+
+Application information:
+- Personal details.
+- Previous institution.
+- Diploma awarding institution.
+- Diploma title.
+- Programme or field of study.
+- Year of admission.
+- Year of completion.
+- Diploma classification.
+- Registration or student number at the previous institution.
+- Diploma certificate.
+- Academic transcript.
+- Relevant professional registration, where applicable.
+- Work experience, if required by the programme.
+- Programme choices.
+Evaluation criteria:
+Criterion	What the system checks
+Institution recognition	Whether the awarding institution is recognized
+Qualification relevance	Whether the diploma relates to the selected degree
+Qualification level	Whether it meets the required diploma level
+Classification	Whether the applicant achieved the required Credit or Second Class
+Academic performance	Diploma results and any required subject performance
+Programme requirements	Additional requirements for the selected degree
+Professional requirements	Registration or licensing where applicable
+Work experience	Whether the programme requires relevant experience
+Scoring approach:
+
+Do not automatically calculate this applicant's score using UACE points.
+
+Instead, provide configurable evaluation methods:
+- Minimum classification eligibility.
+- Diploma subject performance.
+- Programme relevance assessment.
+- Departmental academic assessment.
+- Interview or assessment, where required.
+- Approved credit transfer or exemption assessment, where applicable.
+Example:
+
+An applicant applies for a Bachelor of Information Systems using a Diploma in Information Technology.
+
+The system should check:
+1. Is the diploma from a recognized institution?
+2. Is Information Technology considered relevant to Information Systems?
+3. Does the applicant meet the required diploma classification?
+4. Are there programme-specific requirements?
+5. Does the department recommend the applicant?
+6. Does the authorized admissions body approve the application?
+Possible outcomes:
+- Eligible.
+- Ineligible.
+- Awaiting document verification.
+- Awaiting departmental assessment.
+- Awaiting interview.
+- Recommended for admission.
+- Provisionally selected.
+- Admitted.
+- Rejected.
+Additional capability: Some programmes may expressly allow qualifying diploma holders to join the second year. The 2026 regulations provide for this possibility where the relevant degree programme expressly allows it. Your system should therefore support an approved entry year or level rather than always assigning every applicant to Year One. media.ulii.org+1
+
+1.3 Mature Age Entry
+Who applies: Applicants who qualify through an approved mature-age examination route rather than the ordinary UACE or diploma route.
+
+This is a separate admissions process. The applicant may first need to apply for and sit a mature-age examination before being considered for admission.
+
+Application information:
+- Personal details.
+- Date of birth.
+- Nationality.
+- National identification or other accepted identity document.
+- Previous education history.
+- Examination application details.
+- Preferred programme.
+- Supporting documents.
+- Examination centre or session, where applicable.
+Evaluation criteria:
+Criterion	What the system checks
+Age	Meets the applicable minimum age
+Identity	Identity and date of birth are verified
+Examination eligibility	Meets the institution's examination requirements
+Examination result	Obtains the required pass mark
+Examination validity	Certificate is within the permitted validity period
+Programme relevance	Meets the selected programme's requirements
+Document verification	Supporting documents are authentic and complete
+Important age-rule distinction: The 2026 Ugandan regulations specify that a mature-age entry examination certificate for bachelor's admission must be obtained within the preceding two years and that the candidate must not be below 22 years of age. However, individual university advertisements may impose a higher age threshold, such as 25. Therefore, configure the applicable age rule by institution, programme, admission year and scheme instead of hardcoding 25 or 22 for every university. media.ulii.org+2
+
+
+Scoring approach:
+
+The system should use the approved mature-age examination result and any additional programme-specific assessment.
+
+For example:
+- Minimum examination pass mark.
+- Subject-specific examination requirements.
+- Interview result, if applicable.
+- Programme-specific assessment.
+- Final admissions recommendation.
+Do not calculate a mature-age applicant's admission score using the ordinary UACE weighting formula.
+
+Recommended process:
+Applicant registers
+        |
+        v
+Submits mature-age examination application
+        |
+        v
+Age and identity verification
+        |
+        v
+Examination application review
+        |
+        v
+Examination invitation
+        |
+        v
+Mature-age examination
+        |
+        v
+Examination result recorded
+        |
+        v
+Applicant meets required pass mark?
+        |
+        v
+Programme admission assessment
+        |
+        v
+Final admission decision
+Makerere and Gulu provide examples of universities advertising mature-age examination applications separately. See the Makerere mature-age examination notice and Gulu University mature-age examination notice.
+1.4 Higher Education Certificate (HEC) Entry
+Who applies: Applicants who completed an accredited Higher Education Certificate or an approved equivalent qualification.
+
+This is particularly important because an HEC can provide an alternative pathway for applicants who do not qualify through ordinary UACE Direct Entry.
+
+The 2026 regulations provide for admission to a bachelor's programme using a Higher Education Certificate with at least a Credit, subject to the applicable requirements. media.ulii.org+1
+
+
+Application information:
+- Personal details.
+- Previous institution.
+- Higher Education Certificate awarding institution.
+- Certificate programme or field.
+- Year of completion.
+- Certificate classification.
+- Academic transcript.
+- Certificate copy.
+- Programme choices.
+Evaluation criteria:
+Criterion	What the system checks
+Accreditation	Whether the institution/programme is recognized
+Qualification	Whether the applicant holds an accepted HEC
+Classification	Whether the applicant achieved the required Credit or higher
+Relevance	Whether the certificate is relevant to the degree
+Programme conditions	Additional requirements for the selected programme
+Document verification	Whether the certificate and transcript are verified
+Scoring approach:
+
+Use classification-based eligibility and programme-specific assessment.
+
+For example:
+- Credit or higher: meets the general classification threshold where applicable.
+- Pass: does not meet the general bachelor's threshold under the cited 2026 regulation.
+- Programme relevance: requires assessment.
+- Special conditions: apply where the institution's approved policy provides them.
+Do not use UACE subject weighting for HEC applicants.
+1.5 International / Equivalent Qualifications Entry
+Who applies: Applicants who studied outside Uganda or hold academic qualifications issued under another country's education system.
+
+Examples include applicants with:
+- Cambridge International qualifications.
+- International Baccalaureate.
+- Kenya Certificate of Secondary Education and relevant advanced qualifications.
+- Other recognized national secondary-school qualifications.
+- Other recognized foreign tertiary qualifications.
+These examples are not automatically equivalent to UACE. The appropriate authority must assess or recognize the qualification.
+
+Application information:
+- Personal details.
+- Nationality.
+- Country of education.
+- Previous institution.
+- Qualification system.
+- Qualification name.
+- Examination or award year.
+- Subject names.
+- Grades or scores.
+- Academic transcripts.
+- Certificates.
+- Passport or accepted identity document.
+- Official equivalence or recognition documents, where required.
+- English proficiency evidence, where required by the institution.
+- Programme choices.
+Evaluation criteria:
+Criterion	What the system checks
+Country of qualification	Where the applicant studied
+Awarding authority	Whether the examining body is recognized
+Qualification recognition	Whether the qualification is accepted
+Equivalence	Whether it meets the applicable Ugandan entry level
+Subject requirements	Whether required subjects were studied
+Grade requirements	Whether grades meet the programme threshold
+Document authentication	Whether documents are verified
+Additional requirements	English proficiency or other programme conditions
+Scoring approach:
+
+Create a qualification equivalence assessment.
+
+For example:
+Foreign qualification submitted
+             |
+             v
+Qualification and awarding body identified
+             |
+             v
+Recognition / equivalence verification
+             |
+             v
+Ugandan qualification equivalent established
+             |
+             v
+Programme requirements checked
+             |
+             v
+Departmental assessment if required
+             |
+             v
+Admission recommendation
+             |
+             v
+Final decision
+Important: Do not create a universal conversion table that automatically converts every foreign grade into UACE points. The equivalence must be based on an approved assessment or recognized qualification framework.
+
+For example, IUEA's international admissions guidelines explain how foreign qualifications and equivalence are handled by the institution.
+1.6 Degree Holders Entry
+Who applies: Applicants who already hold a recognized bachelor's degree and want to apply for another undergraduate programme, or for a postgraduate programme where the institution provides that route.
+
+These are two different cases and should not be mixed in your database.
+A. Degree holder applying for another bachelor's degree
+Application information:
+- Previous university.
+- Degree title.
+- Field of study.
+- Graduation year.
+- Degree classification.
+- Academic transcript.
+- Certificate.
+- Professional registration, where applicable.
+- Programme choices.
+Evaluation criteria:
+- Recognition of the awarding university.
+- Recognition of the degree.
+- Degree relevance to the intended programme.
+- Classification requirements.
+- Programme-specific conditions.
+- Possible credit transfer or exemptions, where approved.
+Makerere's admissions policy recognizes Degree Holders Entry as one of its admission avenues. Makerere University Policies+1
+
+B. Degree holder applying for postgraduate studies
+This should be handled by a separate postgraduate admissions configuration.
+
+Possible criteria include:
+- Relevant bachelor's degree.
+- Required degree classification.
+- Relevant academic background.
+- Research proposal, where applicable.
+- Professional experience, where required.
+- References.
+- Interview.
+- Departmental and graduate-school review.
+Do not assume the undergraduate UACE admission rules apply to postgraduate admissions.
+1.7 Special Entry / Other Approved Schemes
+Some institutions have special admission arrangements.
+
+Examples may include:
+- District quota.
+- Persons with disabilities.
+- Talented sports persons.
+- Other institution-approved affirmative-action schemes.
+- Special entry examinations for particular programmes.
+These schemes may have their own eligibility conditions, supporting evidence and selection arrangements.
+
+For example, Makerere's published admissions policy describes several special entry schemes. Makerere University Policies
+
+
+Application information:
+- Normal applicant information.
+- Admission scheme selected.
+- Special scheme category.
+- Supporting evidence.
+- Programme choices.
+- Additional assessment information, if required.
+Evaluation criteria:
+- General academic eligibility, where required.
+- Special scheme eligibility.
+- Supporting evidence.
+- Programme requirements.
+- Available places or scheme allocation.
+- Authorized approval.
+Important: Keep special scheme eligibility separate from ordinary academic scoring. A special scheme should not automatically add points to every applicant's score. Only apply a score adjustment where an approved policy explicitly provides one.
+2. How applicants should apply in the IMS
+Rather than creating seven completely different application systems, create one admissions portal with multiple admission routes.
+
+The applicant starts by selecting the programme and admission route. The system then displays the appropriate form.
+2.1 Recommended applicant journey
+             Applicant opens portal
+                      |
+                      v
+                Create account
+                      |
+                      v
+             Verify email / phone
+                      |
+                      v
+             Select admission level
+                      |
+             +--------+---------+
+             |                  |
+        Undergraduate       Postgraduate
+             |                  |
+             v                  v
+       Select programme    Select programme
+             |
+             v
+       Select admission route
+             |
+     +-------+-------+-------+-------+
+     |       |       |       |       |
+    UACE  Diploma  Mature   HEC  International
+             |                  |
+             v                  v
+       Route-specific application form
+                      |
+                      v
+             Upload supporting documents
+                      |
+                      v
+              Pay application fee
+               (if applicable)
+                      |
+                      v
+              Submit application
+                      |
+                      v
+              Initial validation
+                      |
+                      v
+              Admissions review
+                      |
+                      v
+             Academic assessment
+                      |
+                      v
+              Final decision
+                      |
+             +--------+---------+
+             |                  |
+          Approved            Rejected
+             |                  |
+             v                  v
+       Admission offer     Notification
+             |
+             v
+       Applicant accepts
+             |
+             v
+       Enrolment process
+An applicant should be able to save an incomplete application and return to it before submission.
+2.2 Application form sections
+These sections should be shared wherever possible.
+Section	Information
+Personal information	Names, date of birth, gender, nationality
+Contact information	Email, telephone, address
+Identification	National ID, passport or accepted identification
+Programme selection	Programme, campus, study mode
+Admission route	UACE, Diploma, Mature Age, HEC, etc.
+Academic qualifications	Route-specific qualifications
+Supporting documents	Certificates, transcripts and other evidence
+Sponsorship	Government, private or other approved category
+Declaration	Applicant confirms information is accurate
+Application payment	Payment status, where applicable
+The academic qualification section must change according to the selected admission route.
+
+For example, a diploma applicant should see fields for the diploma-awarding institution, diploma classification and transcript, rather than being forced to enter UACE subjects.
+3. How to structure the admission criteria engine
+This is the most important backend change.
+
+Currently, you have something similar to:
+Admission
+    |
+    +-- UACE qualification
+    +-- UCE qualification
+    +-- Subject requirements
+    +-- Subject weights
+    +-- Combined score
+    +-- Cut-off point
+Expand it to:
+Admissions Engine
+       |
+       +-- UACE Direct Entry Evaluator
+       |
+       +-- Diploma Entry Evaluator
+       |
+       +-- Mature Age Entry Evaluator
+       |
+       +-- HEC Entry Evaluator
+       |
+       +-- International Qualification Evaluator
+       |
+       +-- Degree Holders Evaluator
+       |
+       +-- Special Entry Evaluator
+       |
+       +-- Common Eligibility and Decision Engine
+Each evaluator handles its own academic rules, but all evaluators should return a common result format.
+3.1 Common evaluation result
+For example:
+{
+  "applicationId": "APP-2027-00125",
+  "admissionScheme": "DIPLOMA_ENTRY",
+  "programmeId": "BIS",
+  "eligibilityStatus": "ELIGIBLE",
+  "evaluationStatus": "COMPLETED",
+  "selectionStatus": "PENDING",
+  "score": null,
+  "scoreType": "CLASSIFICATION_BASED",
+  "criteriaVersion": "DIP-2027-V1",
+  "checks": [
+    {
+      "rule": "RECOGNIZED_INSTITUTION",
+      "status": "PASSED"
+    },
+    {
+      "rule": "RELEVANT_DIPLOMA",
+      "status": "PASSED"
+    },
+    {
+      "rule": "MINIMUM_CLASSIFICATION",
+      "status": "PASSED"
+    }
+  ],
+  "requiresManualReview": false,
+  "finalDecision": "PENDING"
+}
+Notice that score can be null. Not every admission scheme needs a numerical score.
+
+This prevents your system from forcing every applicant into a UACE-style scoring model.
+3.2 Recommended criteria configuration structure
+Create an admission criteria record for each:
+- Institution.
+- Academic year.
+- Intake.
+- Admission level.
+- Programme.
+- Admission route.
+For example:
+{
+  "institutionId": "INST-001",
+  "academicYear": "2027/2028",
+  "intake": "AUGUST",
+  "admissionLevel": "UNDERGRADUATE",
+  "programmeId": "BIS",
+  "admissionScheme": "DIPLOMA_ENTRY",
+  "status": "APPROVED",
+  "effectiveFrom": "2027-01-01",
+  "effectiveTo": "2027-12-31",
+  "requirements": {
+    "recognizedInstitution": true,
+    "minimumClassification": "CREDIT",
+    "relevantFieldRequired": true,
+    "transcriptRequired": true,
+    "certificateRequired": true
+  },
+  "evaluation": {
+    "method": "CLASSIFICATION_AND_SUBJECT_REVIEW",
+    "manualDepartmentReview": true,
+    "interviewRequired": false
+  },
+  "selection": {
+    "method": "MERIT_OR_AUTHORIZED_REVIEW",
+    "capacity": 30
+  }
+}
+The values above are examples for illustrating the configuration structure, not a universal Ugandan diploma-entry policy.
+4. How the criteria management interface should look
+The Admissions Administrator should have a page called Admission Criteria Management.
+Admission Criteria Management
+
+Illustrative interface structure
+Academic year2027/2028
+ProgrammeBachelor of Information Systems
+Admission routeDiploma Holders Entry
+Minimum academic requirements
+Minimum diploma classificationCredit / Second Class
+Relevant diploma requiredYes
+Academic transcript requiredYes
+Interview requiredNo
+Evaluation method
+Classification and departmental assessment
+Department review: Required
+Available places: 30
+Configuration must be submitted for approval before becoming active.
+The actual interface should use editable fields, and the values must be loaded from the database rather than hardcoded.
+5. Versioning and approval of admission criteria
+You also mentioned effective dates and approval workflows. These are essential.
+
+Admission requirements can change from one academic year to another.
+
+For example:
+
+| Academic year | Scheme | Minimum classification | Status |
+|---|---|---|---|
+| 2026/2027 | Diploma Entry | Credit | Archived |
+| 2027/2028 | Diploma Entry | Credit | Approved |
+| 2028/2029 | Diploma Entry | Pending approval |
+
+The system should preserve historical configurations.
+
+Recommended workflow:
+Admissions Officer creates criteria
+              |
+              v
+Dean / Faculty reviews requirements
+              |
+              v
+Academic Registrar reviews
+              |
+              v
+Authorized committee / authority approves
+              |
+              v
+Criteria become active on effective date
+              |
+              v
+Applications use the approved version
+The exact approvers should be configurable.
+
+Once applications have been evaluated using a particular criteria version, preserve that version against the evaluation record. If the institution later changes its criteria, do not silently recalculate old decisions using the new rules.
+6. Recommended database design
+Rather than putting all qualification fields inside one huge application document, separate the major concepts.
+Collection / table	Purpose
+applications	Main application details
+admission_schemes	Available admission routes
+academic_qualifications	Qualifications submitted by applicants
+qualification_subjects	Individual subjects and grades
+qualification_institutions	Previous schools, colleges and universities
+qualification_equivalencies	Verified qualification equivalence records
+admission_criteria	Programme and route requirements
+criteria_versions	Historical criteria configurations
+criteria_approvals	Criteria review and approval history
+application_evaluations	Results of eligibility evaluation
+evaluation_rule_results	Individual rule outcomes
+application_documents	Uploaded supporting evidence
+admission_decisions	Final admission decisions
+programme_capacity	Available places by programme and intake
+admission_offers	Formal admission offers
+You can also add interview_assessments and credit_transfer_assessments for routes that need them.
+7. What should you implement first?
+Since you already have UACE Direct Entry, I would implement the remaining routes in this order:
+Priority	Admission route	Main work required
+1	Diploma Entry	Diploma information, classification and relevance evaluation
+2	HEC Entry	Certificate recognition and classification
+3	Mature Age Entry	Examination application and result processing
+4	International Entry	Qualification equivalence and manual verification
+5	Degree Holders Entry	Previous degree assessment
+6	Special Entry	Configurable scheme-specific eligibility and approval
+This is an implementation priority, not a statement of national admissions preference.
+8. Important Uganda-specific references
+These sources are useful when preparing your actual institutional criteria:
+- Uganda's 2026 higher education admission regulations — includes minimum entry requirements for bachelor's, diploma and higher diploma programmes.
+- Makerere University Academic Policies Manual — explains its undergraduate admission avenues and special schemes.
+- Muni University Admission Requirements — examples of direct, diploma, certificate and mature-age entry.
+- Lira University Admission Requirements — examples of direct, diploma and mature-age entry.
+- IUEA Admission Guidelines — examples of international, mature-age and higher education certificate pathways.
+Remember that these are examples and references, not one combined national rulebook. Your institution should approve its actual programme-specific requirements.
+9. My final recommendation for your current backend
+Do not replace your existing UACE Direct Entry implementation. Keep it as one evaluator and introduce an admission-scheme abstraction around it.
+
+Your architecture should eventually look like this:
+                  APPLICATION PORTAL
+                          |
+                          v
+                  ADMISSION SCHEME
+                          |
+       +------------------+------------------+
+       |                  |                  |
+   UACE Direct         Diploma             Mature Age
+       |                  |                  |
+   UACE Evaluator     Diploma Evaluator   Mature Evaluator
+       |                  |                  |
+       +------------------+------------------+
+                          |
+                Common Evaluation Result
+                          |
+                          v
+                 Admissions Review
+                          |
+                          v
+                 Authorized Approval
+                          |
+                          v
+                  Admission Decision
+                          |
+                          v
+                    Student Enrolment
+The key design decision: Your IMS should support multiple admission routes, each with its own qualification data, criteria, evaluation logic and review process, but all of them should produce a consistent application record and feed into the same student enrolment process.
+
+That way, you can add new Ugandan admission schemes in the future without rebuilding your entire admissions module.

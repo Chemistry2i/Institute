@@ -145,6 +145,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private String eligibilityStatus = "NOT_EVALUATED";
     @Column(name = "admission_route", nullable = false, length = 40)
     private String admissionRoute = "UACE_DIRECT";
+    @Column(name = "diploma_institution", length = 200)
+    private String diplomaInstitution;
+    @Column(name = "diploma_title", length = 200)
+    private String diplomaTitle;
+    @Column(name = "diploma_classification", length = 80)
+    private String diplomaClassification;
+    @Column(name = "diploma_completion_year")
+    private Integer diplomaCompletionYear;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -478,6 +486,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public String getApplicationFeeCurrency() { return applicationFeeCurrency; }
     public boolean isDuplicateFlagged() { return duplicateFlagged; }
     public java.math.BigDecimal getEligibilityScore() { return eligibilityScore; }
+    public String getDiplomaInstitution() { return diplomaInstitution; }
+    public void setDiplomaInstitution(String v) { this.diplomaInstitution = v; }
+    public String getDiplomaTitle() { return diplomaTitle; }
+    public void setDiplomaTitle(String v) { this.diplomaTitle = v; }
+    public String getDiplomaClassification() { return diplomaClassification; }
+    public void setDiplomaClassification(String v) { this.diplomaClassification = v; }
+    public Integer getDiplomaCompletionYear() { return diplomaCompletionYear; }
+    public void setDiplomaCompletionYear(Integer v) { this.diplomaCompletionYear = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }

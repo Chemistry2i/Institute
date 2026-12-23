@@ -1292,6 +1292,14 @@ public class AdmissionsService {
     private void evaluateEligibility(AdmissionApplication application, UUID institutionId) {
         // Non-UACE direct-entry routes are not scored with the UACE weighting engine.
         if (application.getAdmissionRoute() != null && !"UACE_DIRECT".equalsIgnoreCase(application.getAdmissionRoute())) {
+            if ("DIPLOMA_ENTRY".equalsIgnoreCase(application.getAdmissionRoute())) {
+                String cls = application.getDiplomaClassification();
+                boolean ok = cls != null && (cls.toLowerCase().contains("credit") || cls.toLowerCase().contains("second"));
+                application.setUceStatus(ok ? "ELIGIBLE" : "INELIGIBLE");
+                application.setUaceStatus("NOT_APPLICABLE");
+                application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
+                return;
+            }
             application.setUceStatus("UNDER_REVIEW");
             application.setUaceStatus("UNDER_REVIEW");
             application.setEligibility(application.getEligibilityScore(), "UNDER_REVIEW");
@@ -1728,7 +1736,8 @@ public class AdmissionsService {
             application.isFeesCleared(), application.isApplicationFeeVerified(), application.isDuplicateFlagged(),
             application.getEligibilityScore(),
             application.getEligibilityStatus(), application.getUceStatus(), application.getUaceStatus(),
-            application.getAdmissionRoute(),
+            application.getAdmissionRoute(), application.getDiplomaInstitution(), application.getDiplomaTitle(),
+            application.getDiplomaClassification(), application.getDiplomaCompletionYear(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),

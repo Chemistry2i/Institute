@@ -81,6 +81,10 @@ type Application = {
   uceStatus?: string
   uaceStatus?: string
   admissionRoute?: string
+  diplomaInstitution?: string
+  diplomaTitle?: string
+  diplomaClassification?: string
+  diplomaCompletionYear?: number | null
   selectionStatus?: string
   programmeRank?: number | null
   createdAt?: string
@@ -187,6 +191,10 @@ function applicationFromApi(application: ApiApplication): Application {
     uceStatus: application.uceStatus ?? 'NOT_EVALUATED',
     uaceStatus: application.uaceStatus ?? 'NOT_EVALUATED',
     admissionRoute: application.admissionRoute ?? 'UACE_DIRECT',
+    diplomaInstitution: application.diplomaInstitution ?? '',
+    diplomaTitle: application.diplomaTitle ?? '',
+    diplomaClassification: application.diplomaClassification ?? '',
+    diplomaCompletionYear: application.diplomaCompletionYear ?? null,
     selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
     programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
