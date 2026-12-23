@@ -748,7 +748,7 @@ public class AdmissionsService {
             if (occupied >= capacity.getSeatCapacity()) {
                 throw new IllegalArgumentException("No seats remaining for this programme");
             }
-            application.issueOffer(choice, request.expiresOn(), request.conditional(), trimToNull(request.conditions()));
+            application.issueOffer(choice, request.expiresOn(), Boolean.TRUE.equals(request.conditional()), trimToNull(request.conditions()));
             attachAdmissionLetter(application);
         } else if (request.stage() == AdmissionStage.WAITLISTED && current == AdmissionStage.APPROVED) {
             application.changeStage(AdmissionStage.WAITLISTED);
