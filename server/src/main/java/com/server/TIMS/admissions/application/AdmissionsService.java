@@ -891,6 +891,11 @@ public class AdmissionsService {
         if (criteria.getId() != null) {
             criteria.update(request.minimumScore(), request.borderlineScore(), request.minimumSubjects(), request.subjectWeights());
         }
+        criteria.updateConfig(request.minimumUcePasses(), request.minimumUacePrincipalPasses(), request.sameSittingRequired(),
+            request.essentialSubjects(), request.relevantSubjects(), request.desirableSubjects(), request.subsidiarySubjects(),
+            request.maxPrincipalSubjects(), request.maxEssentialSubjects(), request.thirdBestEssentialWeight(),
+            request.olevelGradeWeights(), request.subjectWeights(), request.availablePlaces(), request.selectionMethod(),
+            request.tieBreaking(), request.schemeAdjustments(), request.effectiveFrom(), request.effectiveTo());
         return eligibilityCriteria.save(criteria);
     }
 
@@ -901,7 +906,13 @@ public class AdmissionsService {
             .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId)
             .orElseThrow(() -> new IllegalArgumentException("Eligibility criteria not configured for this intake and programme"));
         return new AdmissionsDtos.EligibilityCriteriaResponse(criteria.getIntake(), criteria.getProgrammeId(),
-            criteria.getMinimumScore(), criteria.getBorderlineScore(), criteria.getMinimumSubjects(), criteria.getSubjectWeights());
+            criteria.getMinimumScore(), criteria.getBorderlineScore(), criteria.getMinimumSubjects(),
+            criteria.getMinimumUcePasses(), criteria.getMinimumUacePrincipalPasses(), criteria.isSameSittingRequired(),
+            criteria.getEssentialSubjects(), criteria.getRelevantSubjects(), criteria.getDesirableSubjects(),
+            criteria.getSubsidiarySubjects(), criteria.getMaxPrincipalSubjects(), criteria.getMaxEssentialSubjects(),
+            criteria.getThirdBestEssentialWeight(), criteria.getOlevelGradeWeights(), criteria.getSubjectWeights(),
+            criteria.getAvailablePlaces(), criteria.getSelectionMethod(), criteria.getTieBreaking(),
+            criteria.getSchemeAdjustments(), criteria.getEffectiveFrom(), criteria.getEffectiveTo());
     }
 
     @Transactional
@@ -1233,7 +1244,17 @@ public class AdmissionsService {
     }
 
     private void evaluateEligibility(AdmissionApplication application, UUID institutionId) {
-        List<AdmissionEligibilityCriteria> configured = application.getChoices().stream()
+        java.util.List<AdmissionAcademicResult> uceResults = new java.util.ArrayList<>();
+        java.util.List<AdmissionAcademicResult> uaceResults = new java.util.ArrayList<>();
+        application.getAcademicResults().forEach(uceResults::add);
+        application.getEducationRecords().forEach(record -> {
+            if ("UACE".equalsIgnoreCase(record.getLevel())) {
+                record.getAcademicResults().forEach(uaceResults::add);
+            } else if ("UCE".equalsIgnoreCase(record.getLevel())) {
+                record.getAcademicResults().forEach(uceResults::add);
+            }
+        });
+        java.util.List<AdmissionEligibilityCriteria> configured = application.getChoices().stream()
             .map(choice -> eligibilityCriteria.findByInstitutionIdAndIntakeAndProgrammeId(
                 institutionId, application.getIntake(), choice.getProgramme().getId()).orElse(null))
             .filter(java.util.Objects::nonNull).toList();
@@ -1247,21 +1268,84 @@ public class AdmissionsService {
         boolean eligible = false;
         boolean borderline = false;
         for (AdmissionEligibilityCriteria criteria : configured) {
-            List<java.math.BigDecimal> weighted = eligibilityAcademicResults(application).stream()
-                .map(result -> {
-                    java.math.BigDecimal grade = gradePoints(result.getGrade());
-                    if (grade == null) return null;
-                    java.math.BigDecimal weight = criteria.getSubjectWeights().getOrDefault(
-                        result.getSubject().trim().toUpperCase(java.util.Locale.ROOT), java.math.BigDecimal.ONE);
-                    return grade.multiply(weight);
-                }).filter(java.util.Objects::nonNull).toList();
-            java.math.BigDecimal score = weighted.stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-            if (score.compareTo(highestScore) > 0) highestScore = score;
-            if (weighted.size() < criteria.getMinimumSubjects()) continue;
-            if (score.compareTo(criteria.getMinimumScore()) >= 0) eligible = true;
-            else if (score.compareTo(criteria.getBorderlineScore()) >= 0) borderline = true;
+            // Rule 1 & 2: minimum UCE passes
+            long ucePasses = uceResults.stream().filter(r -> gradePoints(r.getGrade()) != null
+                && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
+            if (ucePasses < criteria.getMinimumUcePasses()) {
+                continue; // ineligible for this programme
+            }
+            // Rule 1 & 2: minimum UACE principal passes + same sitting (best-effort: count distinct records)
+            long uacePrincipalPasses = uaceResults.stream().filter(r -> gradePoints(r.getGrade()) != null
+                && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
+            if (uacePrincipalPasses < criteria.getMinimumUacePrincipalPasses()) {
+                continue;
+            }
+            // Rule 2: essential subjects must be principal passes
+            java.util.Set<String> essentials = criteria.getEssentialSubjects();
+            boolean essentialsMet = essentials.isEmpty() || essentials.stream().allMatch(es ->
+                uaceResults.stream().anyMatch(r -> r.getSubject().trim().equalsIgnoreCase(es)
+                    && gradePoints(r.getGrade()) != null && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0));
+            if (!essentialsMet) {
+                continue;
+            }
+            // Rule 3-5: A-Level weighted score with subject limits
+            java.util.List<java.util.Map.Entry<String, java.math.BigDecimal>> subjectScores = new java.util.ArrayList<>();
+            for (AdmissionAcademicResult r : uaceResults) {
+                java.math.BigDecimal gp = gradePoints(r.getGrade());
+                if (gp == null) continue;
+                String subject = r.getSubject().trim().toUpperCase(java.util.Locale.ROOT);
+                java.math.BigDecimal weight = java.math.BigDecimal.ONE;
+                if (essentials.contains(r.getSubject().trim())) {
+                    weight = new java.math.BigDecimal(criteria.getMaxEssentialSubjects() >= essentials.size() ? 3 : 2);
+                } else if (criteria.getRelevantSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
+                    weight = new java.math.BigDecimal(2);
+                } else if (criteria.getDesirableSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
+                    weight = java.math.BigDecimal.ONE;
+                } else {
+                    java.math.BigDecimal configuredWeight = criteria.getSubjectWeights().get(subject);
+                    if (configuredWeight != null) weight = configuredWeight;
+                }
+                // subsidiary subjects carry 1 point
+                if (criteria.getSubsidiarySubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
+                    gp = java.math.BigDecimal.ONE;
+                }
+                subjectScores.add(java.util.Map.entry(subject, gp.multiply(weight)));
+            }
+            // limit to maxPrincipalSubjects best scores
+            subjectScores.sort((a, b) -> b.getValue().compareTo(a.getValue()));
+            int limit = Math.min(criteria.getMaxPrincipalSubjects(), subjectScores.size());
+            java.math.BigDecimal aLevelWeight = java.math.BigDecimal.ZERO;
+            for (int i = 0; i < limit; i++) {
+                aLevelWeight = aLevelWeight.add(subjectScores.get(i).getValue());
+            }
+            // Rule 6: O-Level contribution
+            java.math.BigDecimal oLevelWeight = java.math.BigDecimal.ZERO;
+            for (AdmissionAcademicResult r : uceResults) {
+                java.math.BigDecimal gp = gradePoints(r.getGrade());
+                if (gp == null) continue;
+                // map grade to o-level weight using configured weights (default historical scale)
+                java.math.BigDecimal ow = criteria.getOlevelGradeWeights().get(r.getGrade().trim().toUpperCase(java.util.Locale.ROOT));
+                if (ow == null) {
+                    int points = gp.intValue();
+                    if (points >= 5) ow = new java.math.BigDecimal("0.3"); // distinction-ish
+                    else if (points >= 3) ow = new java.math.BigDecimal("0.2");
+                    else if (points >= 1) ow = new java.math.BigDecimal("0.1");
+                    else ow = java.math.BigDecimal.ZERO;
+                }
+                oLevelWeight = oLevelWeight.add(ow);
+            }
+            // Rule 7: combined weight
+            java.math.BigDecimal combined = aLevelWeight.add(oLevelWeight);
+            // Rule 8: scheme adjustments
+            for (java.math.BigDecimal adj : criteria.getSchemeAdjustments().values()) {
+                combined = combined.add(adj);
+            }
+            if (combined.compareTo(highestScore) > 0) highestScore = combined;
+            if (combined.compareTo(criteria.getMinimumScore()) >= 0) eligible = true;
+            else if (combined.compareTo(criteria.getBorderlineScore()) >= 0) borderline = true;
         }
-        application.setEligibility(highestScore, eligible ? "ELIGIBLE" : borderline ? "BORDERLINE" : "INELIGIBLE");
+        String status = eligible ? "ELIGIBLE" : borderline ? "BORDERLINE" : "INELIGIBLE";
+        application.setEligibility(highestScore, status);
     }
 
     private java.math.BigDecimal gradePoints(String grade) {

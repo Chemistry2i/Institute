@@ -1,0 +1,262 @@
+For your IMS, the safer approach is to make the cut-off rules configurable, while providing Uganda's common UACE and UCE admission requirements as the starting point. The system should distinguish minimum eligibility from competitive selection: meeting the minimum requirements does not automatically guarantee admission.
+1. The Ugandan admission rules your backend should support
+The official Ministry of Education and Sports notes for the 2027/2028 public-university admissions cycle provide a useful current reference. They describe the general direct-entry requirements, subject weighting, combined candidate score, merit selection and affirmative admission arrangements. 
+Makerere University
+
+Rule 1 — Minimum academic eligibility
+For general direct entry to a first-degree programme, the published requirements include:
+- At least five UCE subjects passed, or an equivalent qualification.
+- At least two UACE Principal Passes in approved subjects, obtained at the same sitting, or an equivalent qualification.
+- Any additional requirements specified by the programme, faculty or school.
+A candidate who fails a mandatory requirement should be marked Ineligible, even if their calculated score is high. 
+Makerere University+1
+
+Rule 2 — Programme-specific essential subjects
+Each programme must define its required subjects.
+
+For example, a programme may specify:
+- Essential: Biology and Chemistry.
+- Relevant: Mathematics or Physics.
+- Desirable: General Paper or another approved subject.
+Essential subjects must have Principal Passes. A subject passed at subsidiary level cannot satisfy an essential-subject requirement, although it may count as relevant where the programme rules allow it. 
+Makerere University+1
+
+Rule 3 — A-Level grade points
+The published public-university weighting reference uses this UACE grade-point conversion:
+UACE grade	Points
+A	6
+B	5
+C	4
+D	3
+E	2
+O	1
+F	0
+The system should store the original grade and its corresponding numerical points separately. 
+Makerere University+1
+
+Rule 4 — Subject category weights
+The programme assigns a weight to each relevant subject:
+Subject category	Weight
+Essential	×3
+Relevant	×2
+Desirable	×1
+The A-Level subject contribution is:
+\[
+\text{Subject contribution} =
+\text{Grade points} \times \text{Subject weight}
+\]
+
+For example, an A in Biology designated as essential gives:
+\[
+6 \times 3 = 18
+\]
+
+
+Makerere University+1
+Rule 5 — Limits on subject weighting
+The public-university rules also specify:
+- No more than three Principal-level subjects carry the normal ×3, ×2 or ×1 weighting.
+- No more than two subjects are designated essential.
+- Where a programme has three or more essential subjects, the best two performances from the essential set receive ×3, while the third-best receives ×2.
+- A qualifying subsidiary pass in subjects such as General Paper, Subsidiary Mathematics or Computer Studies carries one point under the stated rules.
+- Special programme requirements must also be considered.
+These are important because your backend must not simply multiply every subject by a weight without checking the programme's subject rules. 
+Makerere University
+
+Rule 6 — O-Level contribution
+The combined admission weight also includes an O-Level contribution.
+
+The published system uses the candidate's O-Level results and the applicable grade weights. Historical public-university guidance describes the familiar weighting as:
+O-Level result	Weight
+Distinction 1–2	0.3
+Credit 3–6	0.2
+Pass 7–8	0.1
+Fail 9	0.0
+However, your application should make the O-Level grading configuration versioned and configurable. Do not assume this historical scale automatically applies to every qualification or grading scheme under the newer lower-secondary curriculum. 
+Makerere University Business School+1
+
+Rule 7 — Combined candidate weight
+The candidate's combined weight is calculated by adding the applicable A-Level and O-Level contributions.
+\[
+\text{Combined Weight} =
+\text{A-Level Weight} + \text{O-Level Weight}
+\]
+
+The system should calculate this separately for every programme because the essential, relevant and desirable subjects differ between programmes. 
+Makerere University+1
+
+Rule 8 — Merit selection, capacity and admission schemes
+A candidate's combined weight is not automatically the final admission decision.
+
+Selection also considers:
+- The programme applied for.
+- The candidate's programme choice order.
+- The candidate's ranking against other applicants.
+- Approved programme intake capacity.
+- The applicable sponsorship or admission scheme.
+- Special programme requirements.
+- Applicable affirmative admission arrangements.
+The 2027/2028 public-university notes describe national merit, district quota, talented sports persons and persons with disabilities schemes. They also describe the 1.5-point affirmative-action arrangement for female candidates, with specific institutional and programme provisions. These arrangements should only be applied where the relevant scheme and institutional rules authorize them. 
+Makerere University
+
+2. How the actual cut-off point is determined
+This is the most important distinction for your implementation.
+
+A cut-off point is not necessarily a fixed score entered before applications open. In competitive admissions, it can emerge from ranking eligible applicants against available places.
+
+For example, imagine a programme has 50 available places:
+Applicant	Combined weight	Rank
+Applicant A	52.4	1
+Applicant B	50.8	2
+Applicant C	49.6	3
+...	...	...
+Applicant AX	38.2	50
+Applicant AY	37.9	51
+If selection is strictly by merit and all other conditions are satisfied, the last selected candidate's score becomes the effective cut-off for that selection exercise.
+
+Therefore:
+- Minimum entry requirement: The academic conditions a candidate must satisfy to be considered.
+- Computed eligibility score: The candidate's programme-specific weighted score.
+- Cut-off point: The score at the selection boundary for a particular programme, intake and admission scheme.
+- Admission decision: The final decision after considering eligibility, ranking, capacity and applicable admission policies.
+Cut-offs can change between intakes and institutions. 
+muni.ac.ug+1
+
+3. How I recommend implementing this in your IMS
+Do not hardcode the eight rules into your backend as permanent conditions. Create an Admissions Criteria and Weighting Configuration module.
+
+Each programme should have its own configuration.
+
+For example:
+{
+  "programme": "Bachelor of Science in Computer Science",
+  "admissionScheme": "DIRECT_ENTRY",
+  "academicYear": "2027/2028",
+  "qualification": "UACE",
+  "minimumRequirements": {
+    "minimumUCEPasses": 5,
+    "minimumPrincipalPasses": 2,
+    "sameSittingRequired": true
+  },
+  "subjectRequirements": {
+    "essential": ["Mathematics", "Physics"],
+    "relevant": ["Chemistry", "Economics"],
+    "desirable": ["General Paper"]
+  },
+  "subjectWeights": {
+    "essential": 3,
+    "relevant": 2,
+    "desirable": 1
+  },
+  "selection": {
+    "method": "MERIT_RANKING",
+    "availablePlaces": 50
+  }
+}
+
+
+This is an illustrative configuration, not an official Computer Science admission specification. The institution must provide the approved subject requirements.
+Recommended backend evaluation process
+Applicant submits application
+            |
+            v
+Validate academic qualifications
+            |
+            v
+Check minimum UCE requirements
+            |
+            v
+Check minimum UACE requirements
+            |
+            v
+Check programme essential subjects
+            |
+            v
+Calculate A-Level weighted score
+            |
+            v
+Calculate O-Level contribution
+            |
+            v
+Apply authorized additional scheme rules
+            |
+            v
+Calculate combined weight
+            |
+            v
+Rank eligible applicants
+            |
+            v
+Apply programme capacity and selection rules
+            |
+            v
+Generate provisional selection list
+            |
+            v
+Authorized admissions review
+            |
+            v
+Final admission decision
+
+
+4. What should appear in your applicant review table?
+I recommend separating eligibility from selection.
+Field	Example
+Applicant	Applicant A
+Programme	BSc Computer Science
+UCE status	Eligible
+UACE status	Eligible
+Essential subjects	Passed
+A-Level weight	42.00
+O-Level weight	2.40
+Additional scheme points	0.00
+Combined weight	44.40
+Programme rank	18
+Programme capacity	50
+Eligibility status	Eligible
+Selection status	Provisionally selected
+Final decision	Pending approval
+Use separate statuses:
+- INELIGIBLE — failed a mandatory requirement.
+- ELIGIBLE — satisfies minimum requirements.
+- UNDER_REVIEW — requires manual verification.
+- PROVISIONALLY_SELECTED — falls within the current selection capacity.
+- WAITLISTED — eligible but currently outside the available places.
+- ADMITTED — formally approved.
+- REJECTED — formally declined by the authorized admissions authority.
+Avoid treating BORDERLINE as an official national admission category. It can be an internal warning label if your institution wants it.
+5. What should the criteria configuration modal contain?
+The modal should load and save the actual configuration for the selected programme and academic year.
+
+I recommend these sections:
+1. Admission information: Programme, academic year, intake and admission scheme.
+2. Minimum requirements: UCE passes, UACE Principal Passes and sitting requirements.
+3. Essential subjects: Required subjects and minimum grades.
+4. Relevant subjects: Subjects receiving the relevant weight.
+5. Desirable subjects: Subjects receiving the desirable weight.
+6. Grade conversion: A-Level and O-Level grade-point scales.
+7. Weighting rules: Essential ×3, relevant ×2, desirable ×1 and applicable subject limits.
+8. Additional requirements: Programme-specific conditions and authorized scheme adjustments.
+9. Selection configuration: Available places, ranking method, tie-breaking rules and cut-off calculation.
+10. Effective dates and version: Academic year, approval status and configuration history.
+6. Important implementation warning
+Do not assume all admission routes use this exact calculation.
+
+Your IMS should distinguish at least:
+- UACE direct entry.
+- Diploma entry.
+- Mature-age entry, where offered.
+- International or equivalent qualifications.
+- Government sponsorship.
+- Private sponsorship.
+- Other institution-approved admission schemes.
+Each route may have different eligibility checks, scoring methods and selection procedures.
+
+For example, a diploma applicant should not be evaluated using the UACE weighting algorithm simply because the application belongs to an undergraduate programme.
+7. Official reference documents
+The most useful starting point is the current public-university admissions guidance:
+- Ministry of Education and Sports — Public Universities Admissions Notes, 2027/2028
+- Makerere University — Weighting System
+- Makerere University — Undergraduate Admission Requirements
+- Muni University — Cut-off Points and Minimum Requirements
+My recommendation for your developer: Implement the eight rules as a configurable Uganda admissions evaluation engine, not as eight hardcoded if statements. Keep eligibility calculation, score calculation, ranking and final admission approval as separate backend services. That will make your IMS usable by different Ugandan universities and admission schemes without rewriting the admissions logic every year.

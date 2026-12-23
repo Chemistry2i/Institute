@@ -1,0 +1,1718 @@
+University Institution Management System (TIMS)
+User Roles, Responsibilities, Dashboards and Permissions
+Document type: Functional and Role-Based Access Control Specification
+System: University/Institution Management System
+Target environment: Universities and tertiary institutions
+Architecture approach: Modular, role-based, permission-driven and workflow-oriented
+1. Introduction
+The University/Institution Management System (TIMS) is designed to manage the operations of a higher education institution from student application and admission to academic registration, teaching, examinations, graduation and alumni management.
+
+The system will also manage institutional administration, finance, human resources, research, student services, document management, communication and reporting.
+
+The system must provide different interfaces and permissions depending on the responsibilities of each user.
+
+For example:
+- A student should see their academic records, fees, registration status and examination permits.
+- A lecturer should see assigned courses, student lists, attendance and marksheets.
+- A Head of Department (HOD) should manage departmental academic activities and review departmental submissions.
+- A Dean should oversee faculty operations and review matters escalated from departments.
+- An Academic Registrar should oversee central academic administration.
+- A Bursar should oversee institutional financial operations.
+The system must not give every user unrestricted access to all institutional information.
+1.1 Main objectives
+The system should:
+1. Digitize institutional administrative processes.
+2. Manage the complete student lifecycle.
+3. Provide centralized and accurate student records.
+4. Support academic and departmental management.
+5. Automate admissions, registration and examination workflows.
+6. Manage student financial accounts and payments.
+7. Support staff and institutional administration.
+8. Provide controlled document generation and verification.
+9. Improve communication between students, departments and institutional offices.
+10. Provide accurate reports for management and decision-making.
+11. Maintain accountability through approval workflows and audit trails.
+12. Support multiple faculties, departments, programmes and campuses.
+2. Core System Design Principles
+Before defining individual roles, the system should follow several architectural principles.
+2.1 One user account, multiple roles
+A person should have one account even if they perform several institutional responsibilities.
+
+For example, a lecturer may also be a:
+- Head of Department.
+- Programme Coordinator.
+- Examination Committee Member.
+The system should assign multiple roles to the same account instead of creating separate accounts.
+2.2 Role-based access control
+The system should use Role-Based Access Control (RBAC).
+
+RBAC determines which actions a user can perform based on their assigned role.
+
+Examples:
+Role	Permission
+Student	View personal academic records
+Lecturer	Enter marks for assigned courses
+HOD	Review departmental results
+Dean	Review faculty-level results
+Examinations Officer	Verify examination records
+Academic Registrar	Perform authorized academic approvals
+2.3 Organizational scope
+Permissions should also depend on the organizational unit a user belongs to.
+
+For example:
+- An HOD should normally access their own department.
+- A Dean should access their assigned faculty or school.
+- A Lecturer should access courses assigned to them.
+- A Faculty Administrator should access records belonging to their faculty.
+- An Academic Registrar may access institution-wide academic records within their authority.
+This means the system should consider both the user's role and their organizational scope.
+2.4 Separate responsibilities and approval authority
+A job title should not automatically grant permission to approve every operation.
+
+For example, a Dean may review and recommend an application, while final admission approval belongs to a designated admissions authority.
+
+The system should distinguish:
+1. Responsibility: What the user is expected to manage.
+2. Permission: What the user is allowed to do.
+3. Approval authority: What decisions the user is authorized to approve.
+4. Organizational scope: Which records the user can access.
+Approval authority should be configurable according to institutional statutes and policies.
+2.5 Shared workflow engine
+The system should have a common workflow engine for operations that require reviews and approvals.
+
+Examples include:
+- Student admission.
+- Course registration.
+- Results approval.
+- Financial adjustments.
+- Student deferment.
+- Programme transfers.
+- Graduation clearance.
+- Staff leave applications.
+Instead of implementing a different approval system for every module, these operations should use a shared workflow mechanism.
+3. Institutional Organizational Structure
+The system should support a configurable institutional hierarchy.
+
+A typical university structure may look like this:
+Governing Council / University Council
+                  |
+          Vice Chancellor
+                  |
+     +------------+-------------+
+     |            |             |
+Deputy VC     University    Academic
+Academic      Secretary     Registrar
+     |            |             |
+     |       Central Registry   |
+     |                          |
+ Faculties / Schools / Colleges |
+     |                          |
+    Dean                        |
+     |                          |
+ Departments                    |
+     |                          |
+    HOD                         |
+     |                          |
+ Programme Coordinators         |
+     |                          |
+ Lecturers                      |
+     |                          |
+ Students ----------------------+
+
+
+This is a conceptual example, not a mandatory organizational chart.
+
+Each institution should be able to configure:
+- Campuses.
+- Faculties.
+- Schools.
+- Colleges.
+- Departments.
+- Academic programmes.
+- Administrative offices.
+- Organizational reporting relationships.
+- Approval authorities.
+Important: The system should not assume that every institution uses the same structure or job titles.
+4. User Categories
+The system users should be grouped into the following categories.
+Category	Examples
+Institutional Leadership	Vice Chancellor, Deputy Vice Chancellor
+Governance and Administration	University Secretary
+Academic Administration	Academic Registrar
+Central Registry and Admissions	Registry Officer, Admissions Officer
+Faculty Administration	Dean, Faculty Administrator
+Department Administration	HOD, Department Administrator
+Academic Coordination	Programme Coordinator
+Teaching Staff	Lecturer
+Examination Administration	Examinations Officer
+Quality Assurance	Quality Assurance Officer
+Finance	Bursar, Finance Officer
+Human Resources	HR Director, HR Officer
+Institutional Operations	Procurement, Stores, ICT
+Student Services	Librarian, Accommodation Officer, Student Welfare Officer
+External Academic Users	Applicant, Student, Alumni
+External Supporting Users	Parent, Guardian or Sponsor
+5. Detailed User Roles and Responsibilities
+5.1 Institutional Leadership
+5.1.1 Vice Chancellor / Principal
+Purpose: Provides overall institutional leadership and strategic oversight.
+
+Dashboard should display:
+- Total student population.
+- Total staff population.
+- Admissions statistics.
+- Student enrolment trends.
+- Academic performance summaries.
+- Financial performance summaries.
+- Faculty and departmental performance.
+- Graduation statistics.
+- Institutional operational reports.
+- Pending high-level approvals.
+- Important institutional notifications.
+What the user can do:
+- View institution-wide performance reports.
+- Monitor academic and administrative activities.
+- Review strategic institutional reports.
+- Monitor institutional projects.
+- Review authorized financial summaries.
+- Review reports from Deputy Vice Chancellors.
+- Approve matters specifically assigned to the office.
+- Monitor institutional performance indicators.
+What the user should not automatically do:
+- Edit individual student marks.
+- Change student fee transactions.
+- Directly alter departmental academic records.
+- Access confidential personal information without authorization.
+The Vice Chancellor should mainly have oversight and assigned approval permissions rather than unrestricted access to every operational function.
+5.1.2 Deputy Vice Chancellor
+The institution may have different Deputy Vice Chancellors depending on its structure.
+
+Examples:
+- Deputy Vice Chancellor Academic Affairs.
+- Deputy Vice Chancellor Finance and Administration.
+Dashboard should display:
+- Information relevant to their portfolio.
+- Department and faculty performance.
+- Pending decisions.
+- Relevant institutional reports.
+- Operational performance indicators.
+What the user can do:
+- Monitor assigned institutional divisions.
+- Review reports from subordinate offices.
+- Coordinate institutional activities.
+- Review assigned proposals.
+- Approve matters within delegated authority.
+- Escalate important matters to the Vice Chancellor.
+Permissions should depend on the specific portfolio.
+5.1.3 University Secretary
+Purpose: Manages institutional governance, official administration and related responsibilities.
+
+Dashboard should display:
+- Council and committee meetings.
+- Pending minutes.
+- Meeting agendas.
+- Institutional resolutions.
+- Official correspondence.
+- Governance documents.
+- Policies and administrative circulars.
+- Pending governance-related actions.
+What the user can do:
+- Manage official institutional correspondence.
+- Coordinate Council and committee meetings.
+- Maintain meeting records and minutes.
+- Record institutional resolutions.
+- Manage governance documents.
+- Track implementation of resolutions.
+- Manage assigned administrative approvals.
+- Coordinate official communication.
+Important distinction: The University Secretary, Central Registry and Academic Registrar are separate institutional responsibilities even where an institution combines some of their functions.
+6. Academic Administration
+6.1 Academic Registrar
+Purpose: Oversees central academic administration and the official academic records of students.
+
+The Academic Registrar is one of the most important users in the IMS.
+
+Dashboard should display:
+- Total applicants.
+- Admissions progress.
+- Newly admitted students.
+- Enrolled students.
+- Matriculation statistics.
+- Academic registration statistics.
+- Students with incomplete registration.
+- Examination eligibility summaries.
+- Pending results approvals.
+- Academic progression reports.
+- Graduation candidates.
+- Pending academic requests.
+Modules accessible:
+- Admissions Management.
+- Student Lifecycle Management.
+- Student Records.
+- Academic Registration.
+- Programme and Curriculum Management.
+- Examination Management.
+- Results Management.
+- Graduation Management.
+- Document Management.
+- Academic Reporting.
+What the user can do:
+- Oversee student admission processes.
+- Coordinate enrolment and matriculation.
+- Manage official student academic records.
+- Oversee academic registration.
+- Monitor course registration.
+- Manage authorized academic status changes.
+- Coordinate examination administration.
+- Review examination and results reports.
+- Coordinate graduation verification.
+- Generate official academic documents.
+- Manage authorized academic approvals.
+- Produce institution-wide academic reports.
+Restrictions:
+- Should not directly modify financial transactions.
+- Should not silently change approved examination results.
+- Should not approve matters outside their delegated authority.
+6.2 Central Registry Officer
+Purpose: Manages institutional records, official correspondence and document movement according to the institution's registry structure.
+
+Dashboard should display:
+- Incoming correspondence.
+- Outgoing correspondence.
+- Documents awaiting registration.
+- Documents awaiting routing.
+- Pending document reviews.
+- Records awaiting retrieval.
+- Documents awaiting dispatch.
+- Correspondence tracking status.
+Modules accessible:
+- Central Registry.
+- Document Management.
+- Correspondence Management.
+- Records Management.
+- Workflow Management.
+What the user can do:
+- Receive official documents.
+- Register incoming correspondence.
+- Generate reference numbers.
+- Classify documents.
+- Assign documents to relevant offices.
+- Route correspondence.
+- Track document movement.
+- Record document dispatch.
+- Maintain document archives.
+- Retrieve authorized institutional records.
+- Generate registry reports.
+Restrictions:
+- Receiving an application does not mean approving admission.
+- Routing a document does not mean approving its contents.
+- Access to confidential records must be controlled.
+6.3 Admissions Officer
+Purpose: Manages the operational processing of student applications.
+
+Dashboard should display:
+- Total applications.
+- New applications.
+- Applications awaiting verification.
+- Incomplete applications.
+- Applications awaiting departmental review.
+- Applications awaiting faculty review.
+- Applications awaiting final decisions.
+- Accepted offers.
+- Rejected applications.
+- Admission statistics.
+Modules accessible:
+- Admissions Management.
+- Applicant Management.
+- Document Verification.
+- Programme Management.
+- Correspondence Management.
+- Admission Reporting.
+What the user can do:
+- Create admission application cycles.
+- Configure application periods.
+- Receive applications.
+- Review applicant information.
+- Verify uploaded documents.
+- Check application completeness.
+- Route applications to departments.
+- Track departmental recommendations.
+- Prepare admission lists.
+- Generate admission letters after authorized decisions.
+- Communicate application outcomes.
+- Generate admissions reports.
+Restrictions:
+
+The Admissions Officer should not automatically have final admission approval authority unless the institution explicitly delegates it.
+6.4 Faculty Administrator
+Purpose: Provides administrative support to a faculty, school or college.
+
+Dashboard should display:
+- Faculty student population.
+- Faculty programmes.
+- Departments.
+- Academic staff.
+- Applications awaiting faculty action.
+- Pending departmental submissions.
+- Faculty registration statistics.
+- Examination reports.
+- Faculty correspondence.
+- Pending administrative tasks.
+Modules accessible:
+- Faculty Management.
+- Student Records.
+- Admissions Review.
+- Academic Management.
+- Examination Management.
+- Document Management.
+- Faculty Reporting.
+What the user can do:
+- Manage faculty administrative records.
+- View faculty student lists.
+- Maintain faculty correspondence.
+- Manage faculty academic calendars and administrative schedules.
+- Receive departmental submissions.
+- Route documents to the Dean.
+- Prepare faculty reports.
+- Coordinate faculty meetings.
+- Track pending faculty tasks.
+Restrictions:
+
+The Faculty Administrator should not automatically make academic decisions reserved for the Dean, HOD or another authorized academic authority.
+7. Faculty and Department Management
+7.1 Dean of Faculty / School
+Purpose: Provides academic and administrative leadership within a faculty, school or college.
+
+Dashboard should display:
+- Total faculty students.
+- Total departments.
+- Faculty programmes.
+- Academic staff.
+- Admissions awaiting faculty review.
+- Departmental performance.
+- Student progression statistics.
+- Examination results summaries.
+- Pending faculty approvals.
+- Faculty financial summaries, where authorized.
+- Faculty reports.
+Modules accessible:
+- Faculty Management.
+- Admissions Review.
+- Department Management.
+- Academic Management.
+- Examination Management.
+- Staff Management.
+- Faculty Reporting.
+- Workflow and Approvals.
+What the user can do:
+- Oversee faculty operations.
+- Supervise HODs.
+- Review departmental reports.
+- Review applications referred by departments.
+- Submit admission recommendations.
+- Monitor student academic progression.
+- Review faculty examination reports.
+- Review departmental results where required.
+- Monitor faculty staff workload.
+- Review faculty academic plans.
+- Coordinate faculty activities.
+- Submit faculty reports to institutional leadership.
+Restrictions:
+
+A Dean should only approve decisions assigned to the office under institutional policy.
+7.2 Head of Department (HOD)
+Purpose: Manages academic and administrative operations within a department.
+
+Dashboard should display:
+- Department student population.
+- Department programmes.
+- Department courses.
+- Assigned lecturers.
+- Applications awaiting departmental review.
+- Course registration statistics.
+- Students with academic difficulties.
+- Examination submissions.
+- Results awaiting verification.
+- Departmental workload.
+- Pending departmental tasks.
+Modules accessible:
+- Department Management.
+- Student Records.
+- Admissions Review.
+- Programme Management.
+- Course Management.
+- Course Registration.
+- Examination Management.
+- Results Review.
+- Department Reporting.
+What the user can do:
+- Manage departmental academic activities.
+- View departmental students.
+- Manage departmental programmes.
+- Assign lecturers to courses, subject to authority.
+- Coordinate course delivery.
+- Review student academic progression.
+- Review applications referred to the department.
+- Submit admission recommendations.
+- Verify departmental results.
+- Review course registration issues.
+- Monitor teaching workload.
+- Prepare departmental reports.
+- Recommend academic decisions to the Dean or relevant office.
+Restrictions:
+- Cannot access unrelated departments by default.
+- Cannot change approved results without an authorized amendment workflow.
+- Cannot automatically approve institution-wide academic decisions.
+7.3 Department Administrator
+Purpose: Supports the HOD with departmental administration.
+
+Dashboard should display:
+- Department students.
+- Department staff.
+- Course lists.
+- Department correspondence.
+- Pending student requests.
+- Pending departmental submissions.
+- Department schedules.
+- Administrative tasks.
+What the user can do:
+- Maintain departmental records.
+- Manage correspondence.
+- Prepare departmental reports.
+- Coordinate departmental meetings.
+- Maintain course and staff records within assigned permissions.
+- Track student administrative requests.
+- Route documents to the HOD.
+Restrictions:
+
+This role should not automatically have the academic approval authority of an HOD.
+7.4 Programme Coordinator
+Purpose: Coordinates a specific academic programme.
+
+A department may have several programmes, each with a designated coordinator.
+
+Dashboard should display:
+- Assigned programme.
+- Programme students.
+- Curriculum structure.
+- Course units.
+- Course registration statistics.
+- Student progression.
+- Programme completion status.
+- Retakes and supplementary cases.
+- Pending programme reviews.
+Modules accessible:
+- Programme Management.
+- Curriculum Management.
+- Student Academic Records.
+- Course Registration.
+- Academic Progression.
+- Programme Reporting.
+What the user can do:
+- Coordinate programme delivery.
+- Monitor programme curriculum.
+- Review course registration.
+- Monitor students' academic progression.
+- Identify students with missing course units.
+- Coordinate programme reviews.
+- Recommend curriculum changes.
+- Monitor programme completion.
+- Prepare programme performance reports.
+Restrictions:
+
+The coordinator should not automatically change official student results or approve final graduation lists.
+8. Teaching and Examination Users
+8.1 Lecturer
+Purpose: Manages teaching and learning activities for assigned courses.
+
+Dashboard should display:
+- Assigned courses.
+- Course enrolment lists.
+- Class timetables.
+- Student attendance.
+- Coursework submissions.
+- Continuous assessment records.
+- Examination marksheets.
+- Pending marks submissions.
+- Course announcements.
+Modules accessible:
+- Teaching and Learning.
+- Course Management.
+- Attendance Management.
+- Coursework Management.
+- Examination and Marks Entry.
+- Learning Materials.
+- Communication.
+What the user can do:
+- View assigned courses.
+- View registered students.
+- Access course timetables.
+- Record attendance.
+- Upload learning materials.
+- Create coursework.
+- Record continuous assessment marks.
+- Enter examination marks.
+- Submit marks for departmental verification.
+- Communicate with students.
+- Monitor course performance.
+Restrictions:
+- Cannot access every student in the institution.
+- Cannot edit marks for courses they are not assigned to.
+- Cannot directly publish final results unless explicitly authorized.
+- Cannot silently modify approved or published results.
+8.2 Examinations Officer
+Purpose: Coordinates examination administration and results processing.
+
+Dashboard should display:
+- Examination schedules.
+- Examination venues.
+- Examination eligibility.
+- Students without examination permits.
+- Pending marks submissions.
+- Results awaiting verification.
+- Results awaiting approval.
+- Examination irregularity records.
+- Examination reports.
+Modules accessible:
+- Examination Management.
+- Examination Timetabling.
+- Examination Eligibility.
+- Examination Permit Management.
+- Results Management.
+- Academic Reporting.
+What the user can do:
+- Prepare examination schedules.
+- Coordinate examination venues.
+- Manage examination registration information.
+- Check examination eligibility.
+- Generate examination permits.
+- Receive submitted marks.
+- Verify marksheet completeness.
+- Coordinate results processing.
+- Manage authorized results publication.
+- Maintain examination records.
+- Generate examination reports.
+Restrictions:
+
+The Examinations Officer should not independently alter lecturers' marks or bypass the approved results process.
+8.3 Quality Assurance Officer
+Purpose: Monitors academic quality, institutional standards and continuous improvement.
+
+Dashboard should display:
+- Programme review status.
+- Course evaluation statistics.
+- Student feedback.
+- Academic performance indicators.
+- Quality assurance reports.
+- Accreditation requirements.
+- Pending corrective actions.
+- Compliance findings.
+Modules accessible:
+- Quality Assurance.
+- Programme Review.
+- Course Evaluation.
+- Institutional Reporting.
+- Document Management.
+- Accreditation Management.
+What the user can do:
+- Coordinate programme reviews.
+- Monitor academic standards.
+- Collect course evaluations.
+- Review academic performance.
+- Prepare quality assurance reports.
+- Track corrective actions.
+- Maintain accreditation documentation.
+- Monitor compliance with institutional standards.
+Restrictions:
+
+The Quality Assurance Officer should normally review and report on academic quality rather than directly modify academic records.
+9. Finance Department
+9.1 Bursar / Finance Director
+Purpose: Oversees institutional financial operations.
+
+Dashboard should display:
+- Total institutional revenue.
+- Total expenditure.
+- Student fee collections.
+- Outstanding student balances.
+- Budget performance.
+- Departmental financial summaries.
+- Payment reconciliation statistics.
+- Financial adjustments awaiting approval.
+- Financial reports.
+- Cash flow summaries.
+Modules accessible:
+- Finance Management.
+- Student Accounts.
+- Fee Structure Management.
+- Payment Management.
+- Budget Management.
+- Accounting.
+- Financial Reporting.
+- Procurement Finance, where authorized.
+What the user can do:
+- Oversee financial operations.
+- Review student fee collections.
+- Monitor outstanding balances.
+- Review budgets.
+- Monitor institutional expenditure.
+- Review financial reports.
+- Supervise finance officers.
+- Approve authorized financial adjustments.
+- Monitor payment reconciliation.
+- Coordinate financial planning.
+Restrictions:
+
+The Bursar should not automatically modify academic results or approve academic decisions.
+9.2 Finance Officer / Accountant
+Purpose: Manages operational student and institutional financial transactions.
+
+Dashboard should display:
+- Student fee accounts.
+- Outstanding balances.
+- Recent payments.
+- Unallocated payments.
+- Payment verification tasks.
+- Pending refunds.
+- Financial adjustments.
+- Daily collections.
+- Reconciliation tasks.
+Modules accessible:
+- Student Finance.
+- Fee Assessment.
+- Payment Management.
+- Receipts and Invoices.
+- Financial Reconciliation.
+- Financial Reporting.
+What the user can do:
+- Assess student fees.
+- Generate invoices.
+- Verify payment information.
+- Record authorized payments.
+- Allocate payments to student accounts.
+- Generate receipts.
+- Manage outstanding balances.
+- Process authorized adjustments.
+- Prepare refund requests.
+- Reconcile transactions.
+- Generate student account statements.
+Restrictions:
+- Should not delete financial transactions.
+- Should not approve their own sensitive adjustments where separation of duties is required.
+- Should not modify academic records.
+9.3 Finance workflow example
+Student receives fee assessment
+             |
+       Invoice generated
+             |
+      Student makes payment
+             |
+       Payment received
+             |
+    Payment verification
+             |
+     Payment allocation
+             |
+       Receipt generated
+             |
+      Student account updated
+             |
+      Financial reports updated
+
+
+Payments should be recorded in an auditable ledger. Reversals and corrections should use controlled transactions rather than deleting historical records.
+10. Human Resources Department
+10.1 HR Director
+Purpose: Oversees institutional human resource management.
+
+Dashboard should display:
+- Total employees.
+- Staff distribution.
+- Staff recruitment.
+- Contracts awaiting renewal.
+- Leave statistics.
+- Staff attendance summaries.
+- Payroll summaries.
+- Staff performance reports.
+- Pending HR approvals.
+Modules accessible:
+- Human Resource Management.
+- Staff Records.
+- Recruitment.
+- Contracts.
+- Leave Management.
+- Staff Performance.
+- Training and Development.
+- HR Reporting.
+What the user can do:
+- Oversee staff recruitment.
+- Monitor staff records.
+- Review staff contracts.
+- Manage staff performance processes.
+- Review leave requests.
+- Coordinate staff training.
+- Monitor workforce distribution.
+- Review HR reports.
+- Approve assigned HR matters.
+10.2 HR Officer
+Purpose: Handles day-to-day HR administration.
+
+Dashboard should display:
+- Staff records.
+- New employee onboarding.
+- Leave applications.
+- Contract information.
+- Staff transfers.
+- Staff promotions.
+- Recruitment applications.
+- Pending HR tasks.
+What the user can do:
+- Register staff records.
+- Update authorized employee information.
+- Process recruitment documentation.
+- Manage onboarding.
+- Process leave applications.
+- Maintain staff contracts.
+- Record staff transfers.
+- Prepare HR reports.
+- Coordinate staff communication.
+Restrictions:
+
+Sensitive staff information should only be visible to authorized HR users.
+11. Institutional Operations and Support Users
+These roles provide services that support the day-to-day operations of the institution.
+11.1 Procurement Officer
+Dashboard should display:
+- Procurement requests.
+- Purchase requisitions.
+- Pending approvals.
+- Supplier information.
+- Purchase orders.
+- Procurement progress.
+- Delivery status.
+What the user can do:
+- Receive procurement requests.
+- Prepare procurement plans.
+- Manage supplier records.
+- Coordinate quotations.
+- Prepare purchase orders.
+- Track deliveries.
+- Prepare procurement reports.
+11.2 Stores / Inventory Officer
+Dashboard should display:
+- Available stock.
+- Low-stock alerts.
+- Stock requests.
+- Issued items.
+- Returned items.
+- Inventory movements.
+- Stock valuation summaries.
+What the user can do:
+- Register inventory items.
+- Receive stock.
+- Issue items.
+- Track inventory movements.
+- Manage stock requests.
+- Record damaged or lost items.
+- Generate inventory reports.
+11.3 Librarian
+Dashboard should display:
+- Total registered library users.
+- Borrowed books.
+- Overdue books.
+- Book reservations.
+- Pending returns.
+- Library fines.
+- Clearance requests.
+What the user can do:
+- Manage library materials.
+- Register library users.
+- Issue books.
+- Process returns.
+- Manage reservations.
+- Record fines.
+- Manage library clearance.
+- Generate library reports.
+11.4 Accommodation Officer / Warden
+Dashboard should display:
+- Available rooms.
+- Occupied rooms.
+- Accommodation applications.
+- Pending room allocations.
+- Student accommodation lists.
+- Accommodation payments, where authorized.
+- Check-in and check-out records.
+What the user can do:
+- Manage accommodation applications.
+- Allocate rooms.
+- Manage hostel records.
+- Record check-ins and check-outs.
+- Monitor room occupancy.
+- Report accommodation issues.
+- Generate accommodation reports.
+11.5 Student Welfare Officer
+Dashboard should display:
+- Student welfare cases.
+- Counselling appointments.
+- Student complaints.
+- Disciplinary referrals.
+- Special assistance requests.
+- Pending student support cases.
+What the user can do:
+- Receive student welfare requests.
+- Manage authorized welfare cases.
+- Coordinate counselling referrals.
+- Track student support services.
+- Record follow-up actions.
+- Prepare confidential welfare reports.
+Restrictions:
+
+Welfare and counselling information must have strict confidentiality controls. It should not be generally accessible to academic or administrative staff.
+11.6 ICT Administrator
+Dashboard should display:
+- System health.
+- User account statistics.
+- Login activity.
+- Failed login attempts.
+- System errors.
+- Integration status.
+- Backup status.
+- Pending technical support requests.
+Modules accessible:
+- User Management.
+- Role and Permission Management.
+- System Configuration.
+- Audit Logs.
+- Integration Management.
+- Technical Support.
+What the user can do:
+- Create and manage user accounts.
+- Assign approved roles.
+- Manage permissions within delegated authority.
+- Configure system settings.
+- Monitor system performance.
+- Manage integrations.
+- Investigate technical issues.
+- Manage backups and system maintenance.
+- Review audit logs where authorized.
+Important security restriction:
+
+An ICT Administrator should not automatically have authority to approve student admissions, modify financial transactions or change examination results simply because they administer the technical system.
+
+Technical administration and institutional decision-making must remain separate.
+12. External Users
+These are users who interact with the institution through portals rather than internal administrative dashboards.
+12.1 Applicant
+Purpose: A prospective student applying to join the institution.
+
+Dashboard should display:
+- Available programmes.
+- Admission requirements.
+- Application periods.
+- Application progress.
+- Submitted documents.
+- Missing documents.
+- Application reference number.
+- Admission decision.
+- Admission letter, when issued.
+- Important notifications.
+What the applicant can do:
+- Create an applicant account.
+- Browse programmes.
+- Review admission requirements.
+- Submit an application.
+- Upload supporting documents.
+- Pay application fees where applicable.
+- Track application progress.
+- Respond to document requests.
+- Accept or decline an admission offer.
+- Download authorized admission documents.
+Restrictions:
+
+Applicants should only access their own applications and documents.
+12.2 Student
+Purpose: Provides students with a portal to manage their academic and administrative activities.
+
+The student portal should be one of the most comprehensive external interfaces in the system.
+
+Dashboard should display:
+- Student number.
+- Full name.
+- Programme.
+- Faculty and department.
+- Current academic year.
+- Semester.
+- Academic registration status.
+- Financial balance.
+- Registered courses.
+- Class timetable.
+- Attendance summaries.
+- Examination permit status.
+- Results.
+- Pending academic requests.
+- Notifications.
+Modules accessible:
+- Student Profile.
+- Academic Registration.
+- Course Registration.
+- Student Finance.
+- Timetable.
+- Attendance.
+- Examination Management.
+- Results.
+- Document Requests.
+- Student Services.
+- Communication.
+What the student can do:
+- View and update permitted profile information.
+- Complete enrolment requirements.
+- View matriculation information.
+- Register for an academic period.
+- Register for course units.
+- View registered courses.
+- View timetables.
+- View attendance records.
+- View fee assessments.
+- View payment history.
+- Make payments through supported channels.
+- Download receipts.
+- Request official documents.
+- View examination eligibility.
+- Download examination permits.
+- View published results.
+- Submit authorized academic requests.
+- Apply for deferment.
+- Request programme transfers.
+- Submit results appeals.
+- Access student announcements.
+Restrictions:
+- A student cannot change their own marks.
+- A student cannot edit verified payment records.
+- A student cannot access another student's academic information.
+- A student cannot approve their own academic requests.
+12.3 Alumni
+Purpose: Provides services to former students who have completed their studies.
+
+Dashboard should display:
+- Graduation details.
+- Programme completed.
+- Graduation year.
+- Alumni profile.
+- Alumni announcements.
+- Events.
+- Mentorship opportunities.
+- Employment or tracer study updates.
+What the user can do:
+- Maintain alumni contact information.
+- Update employment information where appropriate.
+- Participate in alumni events.
+- Join mentorship programmes.
+- Access permitted alumni services.
+- Request authorized academic documents.
+Important: The system should preserve the original student academic record after graduation.
+12.4 Parent / Guardian / Sponsor
+This role is optional and should be introduced only if the institution requires it.
+
+Dashboard should display, depending on authorization:
+- Student registration status.
+- Fee assessment.
+- Payment history.
+- Outstanding balance.
+- Selected academic progress information.
+- Important student notifications.
+What the user can do:
+- View permitted student information.
+- Make fee payments.
+- Download authorized receipts.
+- Receive financial notifications.
+- Communicate with designated offices.
+Restrictions:
+
+A parent or sponsor should not automatically access all student academic, personal or welfare information.
+
+Access must be based on student consent and institutional policy.
+13. Summary of User Roles and Responsibilities
+The following table gives a simplified overview of the roles.
+User role	Main responsibility	Organizational scope
+Vice Chancellor	Overall institutional leadership	Institution
+Deputy Vice Chancellor	Assigned institutional portfolio	Institution/division
+University Secretary	Governance and official administration	Institution
+Academic Registrar	Academic administration and student records	Institution
+Central Registry Officer	Records and correspondence	Assigned registry
+Admissions Officer	Application processing	Institution/admissions
+Faculty Administrator	Faculty administration	Assigned faculty
+Dean	Faculty leadership	Assigned faculty
+HOD	Department management	Assigned department
+Department Administrator	Department administration	Assigned department
+Programme Coordinator	Programme coordination	Assigned programme
+Lecturer	Teaching and assessment	Assigned courses
+Examinations Officer	Examination administration	Assigned institution/campus
+Quality Assurance Officer	Academic quality	Assigned scope
+Bursar	Financial oversight	Institution
+Finance Officer	Financial operations	Assigned finance scope
+HR Director	HR oversight	Institution
+HR Officer	Staff administration	Assigned HR scope
+Procurement Officer	Procurement	Assigned procurement unit
+Stores Officer	Inventory	Assigned stores
+Librarian	Library services	Assigned library
+Accommodation Officer	Accommodation	Assigned campus/hostel
+Student Welfare Officer	Student support	Assigned welfare unit
+ICT Administrator	Technical administration	Assigned system scope
+Applicant	Admission application	Own application
+Student	Academic and administrative activities	Own student record
+Alumni	Alumni services	Own alumni profile
+Parent/Sponsor	Authorized student support	Consented student scope
+14. Role-Based Dashboard Design
+The system should not use one dashboard for everyone.
+
+Instead, the dashboard should be generated dynamically according to the logged-in user's roles and permissions.
+14.1 Recommended dashboard structure
+Every internal dashboard can share a common layout:
++----------------------------------------------------------+
+| Institution Logo     Search       Notifications   Profile|
++----------------------------------------------------------+
+|                                                          |
+| Sidebar                                                  |
+|                                                          |
+| Dashboard                                                |
+|                                                          |
+| Overview Cards                                           |
+|                                                          |
+| Relevant Statistics                                      |
+|                                                          |
+| Pending Tasks                                             |
+|                                                          |
+| Recent Activities                                         |
+|                                                          |
+| Reports and Charts                                        |
+|                                                          |
++----------------------------------------------------------+
+
+
+14.2 Example dashboards
+User	Main dashboard focus
+Vice Chancellor	Institutional performance
+Academic Registrar	Admissions, registration, examinations and graduation
+University Secretary	Governance, correspondence and resolutions
+Dean	Faculty performance and pending reviews
+HOD	Departmental academic activities
+Lecturer	Assigned courses, attendance and marks
+Examinations Officer	Examinations, permits and results
+Bursar	Financial performance and collections
+Finance Officer	Student accounts and transactions
+HR Director	Staff and workforce management
+Admissions Officer	Application processing
+Student	Personal academic and financial information
+Applicant	Application progress
+15. Recommended System Modules
+The system should be divided into modules based on institutional functions, not individual job titles.
+
+This is important because multiple roles may use the same module but have different permissions.
+No.	Module	Main users
+1	Institutional Administration	Leadership, University Secretary
+2	User and Access Management	ICT Administrator, authorized administrators
+3	Admissions Management	Admissions Officer, Dean, HOD, Academic Registrar
+4	Central Registry	Registry Officers, authorized administrators
+5	Student Lifecycle Management	Academic Registrar, Registry, students
+6	Academic Management	Dean, HOD, Programme Coordinator, Lecturer
+7	Academic Registration	Academic Registrar, students, authorized faculty staff
+8	Course Management	HOD, Programme Coordinator, Lecturer
+9	Examination Management	Examinations Officer, Lecturers, HOD
+10	Results Management	Lecturer, HOD, Dean, Examinations Officer, authorized academic authorities
+11	Finance and Accounting	Bursar, Finance Officers, students
+12	Human Resource Management	HR Director, HR Officers
+13	Research Management	Research Coordinators, academic staff
+14	Student Services	Student Welfare, Accommodation, Library
+15	Library Management	Librarians, students
+16	Accommodation Management	Accommodation Officers, students
+17	Procurement and Inventory	Procurement and Stores Officers
+18	Quality Assurance	Quality Assurance Officers, academic leadership
+19	Graduation and Alumni	Academic Registrar, students, alumni
+20	Document Management	Registry, authorized institutional users
+21	Communication Management	Authorized institutional users
+22	Reporting and Analytics	Leadership and authorized department users
+23	System Administration	ICT Administrators
+These are functional modules. They should not necessarily be separate applications.
+16. Permission Structure
+The system should use granular permissions rather than relying only on role names.
+
+For example, simply giving someone the HOD role should not automatically grant every permission related to the department.
+
+A permission should describe a specific action on a particular resource.
+16.1 Permission naming convention
+Recommended format:
+module.resource.action
+
+
+Examples:
+admissions.application.view
+admissions.application.review
+admissions.application.recommend
+admissions.application.approve
+
+students.profile.view
+students.profile.update
+
+academics.course.view
+academics.course.assign
+
+examinations.marks.enter
+examinations.marks.submit
+examinations.results.verify
+examinations.results.publish
+
+finance.payment.view
+finance.payment.record
+finance.payment.verify
+finance.adjustment.approve
+
+hr.staff.view
+hr.staff.create
+hr.leave.review
+hr.leave.approve
+
+
+16.2 Common permission actions
+Action	Meaning
+View	Read information
+Create	Create a new record
+Update	Modify permitted information
+Delete	Remove a record where policy allows
+Submit	Submit information for review
+Review	Examine a submission
+Recommend	Provide a recommendation
+Verify	Confirm information or evidence
+Approve	Authorize an operation
+Reject	Decline a submission
+Publish	Make approved information available
+Export	Export permitted records
+Assign	Assign a task or resource
+Configure	Change module settings
+Important: Do not treat delete as a normal permission for sensitive records. Financial, academic and official institutional records should generally use archival, cancellation, reversal or amendment workflows.
+17. Role and Permission Matrix
+This is an illustrative high-level matrix. Actual permissions should be configured according to institutional policies.
+Role	View	Create	Update	Review	Recommend	Approve
+Vice Chancellor	Institution-wide reports	Assigned records	Assigned records	Assigned matters	Assigned matters	Delegated matters
+Academic Registrar	Academic records	Academic records	Authorized records	Academic matters	Academic matters	Delegated academic matters
+University Secretary	Governance records	Governance records	Governance records	Governance matters	Governance matters	Delegated matters
+Registry Officer	Assigned records	Registry records	Registry records	Completeness	No automatic authority	No automatic authority
+Admissions Officer	Applications	Applications	Application processing	Applications	Assigned recommendations	Delegated only
+Dean	Faculty records	Faculty records	Authorized faculty records	Faculty matters	Faculty recommendations	Delegated faculty matters
+HOD	Department records	Department records	Authorized departmental records	Department matters	Department recommendations	Delegated departmental matters
+Programme Coordinator	Programme records	Programme records	Programme records	Programme matters	Programme recommendations	Delegated only
+Lecturer	Assigned courses	Attendance and marks	Assigned records	Course submissions	No general authority	No general authority
+Examinations Officer	Examination records	Examination records	Authorized records	Examination submissions	Assigned recommendations	Delegated only
+Bursar	Financial records	Financial records	Authorized records	Financial matters	Financial recommendations	Delegated financial matters
+Finance Officer	Assigned accounts	Transactions	Authorized transactions	Payment verification	Refund requests	Delegated only
+HR Director	HR records	HR records	Authorized records	HR matters	HR recommendations	Delegated HR matters
+HR Officer	Assigned HR records	HR records	Authorized records	Assigned requests	Assigned recommendations	Delegated only
+Student	Own records	Own requests	Permitted profile fields	No institutional review	No	No
+Applicant	Own application	Own application	Own application before submission/where allowed	No	No	No
+Alumni	Own alumni profile	Own profile	Own profile	No	No	No
+The table is a starting point, not a hardcoded authorization policy.
+18. Approval Workflows
+The IMS should use configurable workflows.
+
+A typical workflow might look like this:
+User submits request
+        |
+        v
+Initial validation
+        |
+        v
+Assigned office review
+        |
+        v
+Departmental review
+        |
+        v
+Faculty review
+        |
+        v
+Central office review
+        |
+        v
+Authorized decision-maker
+        |
+        v
+Approved / Rejected
+        |
+        v
+Notification sent
+        |
+        v
+Record updated
+
+
+Not every process requires every stage.
+
+For example, a student profile correction may only require verification by the Registry, while an admission decision may require several academic reviews and a final authorized decision.
+18.1 Admission approval workflow
+Applicant submits application
+             |
+             v
+Admissions Officer checks completeness
+             |
+             v
+Department reviews application
+             |
+             v
+HOD submits recommendation
+             |
+             v
+Dean reviews recommendation
+             |
+             v
+Central admissions authority
+             |
+             v
+Final admission decision
+             |
+       +-----+-----+
+       |           |
+    Approved    Rejected
+       |           |
+       v           v
+Admission       Applicant
+letter          notified
+generated
+
+
+The institution should determine who has final authority to approve admissions.
+18.2 Examination results workflow
+Lecturer enters marks
+          |
+          v
+Lecturer submits marks
+          |
+          v
+HOD verifies departmental results
+          |
+          v
+Faculty review (if required)
+          |
+          v
+Examinations Office verification
+          |
+          v
+Authorized academic approval
+          |
+          v
+Results published
+          |
+          v
+Students view results
+
+
+Published results should not be edited directly. Corrections must go through an approved amendment process with an audit trail.
+18.3 Financial adjustment workflow
+Finance Officer requests adjustment
+                |
+                v
+Supporting evidence attached
+                |
+                v
+Authorized finance reviewer
+                |
+                v
+Bursar / delegated approver
+                |
+                v
+Approved or rejected
+                |
+                v
+Student account updated
+                |
+                v
+Audit record created
+
+
+19. Student Lifecycle and Responsible Users
+This section connects the user roles to the full student journey.
+Student lifecycle stage	Main responsible users
+Programme selection	Applicant, Admissions Officer
+Application submission	Applicant
+Application completeness check	Admissions Officer
+Document registration and routing	Registry Officer, where applicable
+Departmental assessment	HOD, Department Review Committee
+Faculty assessment	Dean, Faculty Committee
+Final admission decision	Authorized Admissions Authority
+Admission letter	Admissions Office
+Offer acceptance	Applicant
+Enrolment and verification	Registry / Academic Registrar
+Student number generation	Authorized central student administration
+Matriculation	Academic Registrar / designated office
+Academic registration	Academic Registrar / Registration Office
+Course registration	Student, Department, Programme Coordinator
+Teaching and learning	Lecturer
+Attendance	Lecturer
+Coursework and assessment	Lecturer
+Examination eligibility	Examinations Office
+Examination permit	Authorized Examination Administration
+Examination	Student, Lecturer, Examination Office
+Results submission	Lecturer
+Results verification	HOD, Examinations Office
+Results approval	Authorized academic authority
+Results publication	Authorized Examinations Office
+Academic progression	Programme Coordinator, HOD, Academic Registrar
+Programme completion	Department, Faculty, Academic Registrar
+Financial clearance	Finance Department
+Library clearance	Library
+Other institutional clearance	Relevant offices
+Graduation approval	Authorized institutional authority
+Certificate and transcript	Authorized academic records office
+Alumni registration	Alumni Office / designated administrator
+20. Multi-Role User Management
+The system must support users with multiple roles.
+
+For example, a lecturer may also be an HOD.
+
+Their account should have:
+User Account
+    |
+    +-- Lecturer Role
+    |      |
+    |      +-- Access assigned courses
+    |      +-- Record attendance
+    |      +-- Enter marks
+    |
+    +-- HOD Role
+           |
+           +-- Access department records
+           +-- Review departmental results
+           +-- Manage departmental activities
+
+
+When the user logs in, the system should combine their authorized permissions while preserving the correct organizational scope.
+20.1 Recommended role assignment structure
+A user role assignment should include:
+- User ID.
+- Role ID.
+- Institution ID.
+- Campus ID, if applicable.
+- Faculty ID, if applicable.
+- Department ID, if applicable.
+- Programme ID, if applicable.
+- Assigned by.
+- Assignment start date.
+- Assignment end date.
+- Assignment status.
+This allows the same person to have different responsibilities in different organizational units.
+21. Suggested Database Entities for Access Control
+A practical RBAC database design can use the following entities.
+Entity	Purpose
+users	Stores user login accounts
+persons	Stores shared personal identity information
+roles	Defines system roles
+permissions	Defines individual system permissions
+role_permissions	Connects roles to permissions
+user_role_assignments	Assigns roles to users
+organizational_units	Stores faculties, departments and offices
+organizational_memberships	Links users to organizational units
+approval_workflows	Defines approval processes
+workflow_steps	Defines individual workflow stages
+workflow_instances	Stores active workflow processes
+workflow_actions	Records decisions and actions
+audit_logs	Records important system activity
+21.1 Example relationship
+users
+  |
+  | 1
+  |
+  | *
+user_role_assignments
+  |
+  | *
+  |
+  | 1
+roles
+  |
+  | *
+  |
+  | *
+role_permissions
+  |
+  | *
+  |
+  | 1
+permissions
+
+
+Organizational scope should be evaluated alongside role permissions.
+
+For example, an HOD may have students.profile.view, but the system must still check whether the student belongs to that HOD's department.
+22. Security and Accountability Requirements
+The IMS will store sensitive institutional information. Security must be included from the beginning.
+
+The system should implement:
+1. Secure authentication.
+2. Role-based access control.
+3. Permission-level authorization.
+4. Organizational scope restrictions.
+5. Multi-factor authentication for privileged accounts where appropriate.
+6. Password hashing.
+7. Secure session management.
+8. Login activity monitoring.
+9. Audit trails.
+10. Controlled approval workflows.
+11. Document access restrictions.
+12. Secure payment processing.
+13. Data backups.
+14. Protection against unauthorized record modification.
+15. Appropriate data retention policies.
+16. User account suspension and deactivation.
+17. Separation of duties for sensitive operations.
+22.1 Audit log example
+Every important operation should record:
+- User who performed the action.
+- Action performed.
+- Resource affected.
+- Previous value, where appropriate.
+- New value, where appropriate.
+- Date and time.
+- IP or session metadata, where appropriate.
+- Reason for sensitive changes.
+- Related approval reference.
+For example, when an examination mark is amended, the system should preserve the original value and record the approved correction.
+23. Recommended Frontend Navigation
+The frontend should generate navigation according to the logged-in user's permissions.
+
+Example:
+Dashboard
+|
++-- Institutional Management
+|     +-- Campuses
+|     +-- Faculties
+|     +-- Departments
+|     +-- Programmes
+|
++-- Admissions
+|     +-- Applications
+|     +-- Application Review
+|     +-- Admission Lists
+|
++-- Students
+|     +-- Student Directory
+|     +-- Student Profiles
+|     +-- Enrolment
+|     +-- Matriculation
+|     +-- Registration
+|
++-- Academics
+|     +-- Academic Years
+|     +-- Semesters
+|     +-- Courses
+|     +-- Curriculum
+|     +-- Course Registration
+|
++-- Examinations
+|     +-- Examination Timetable
+|     +-- Eligibility
+|     +-- Examination Permits
+|     +-- Marksheets
+|     +-- Results
+|
++-- Finance
+|     +-- Fee Structures
+|     +-- Student Accounts
+|     +-- Payments
+|     +-- Receipts
+|     +-- Reconciliation
+|
++-- Human Resources
+|     +-- Staff
+|     +-- Recruitment
+|     +-- Contracts
+|     +-- Leave
+|
++-- Student Services
+|     +-- Library
+|     +-- Accommodation
+|     +-- Welfare
+|
++-- Reports
+|
++-- Documents
+|
++-- Communications
+|
++-- System Administration
+      +-- Users
+      +-- Roles
+      +-- Permissions
+      +-- Audit Logs
+      +-- Settings
+
+
+A user should only see navigation items for modules and actions they are authorized to access.
+24. Recommended System Implementation Strategy
+Because this is a large system, do not attempt to implement all roles and modules simultaneously.
+
+Build the foundation first.
+Phase 1: Core institutional structure and access control
+Implement:
+- Institution setup.
+- Campus management.
+- Faculty management.
+- Department management.
+- Programme management.
+- User accounts.
+- Role management.
+- Permission management.
+- Organizational scope.
+- Audit logs.
+Goal: Establish who uses the system and what they are allowed to do.
+Phase 2: Admissions and student management
+Implement:
+- Applicant portal.
+- Application management.
+- Application document verification.
+- Departmental and faculty reviews.
+- Admission decisions.
+- Admission letters.
+- Enrolment.
+- Student number generation.
+- Student profiles.
+- Matriculation.
+Goal: Establish the official student record.
+Phase 3: Academic management
+Implement:
+- Academic years.
+- Semesters.
+- Programmes.
+- Curriculum.
+- Course units.
+- Lecturer assignments.
+- Student academic registration.
+- Course registration.
+- Timetables.
+- Attendance.
+Goal: Manage teaching and academic participation.
+Phase 4: Finance management
+Implement:
+- Fee structures.
+- Student fee assessment.
+- Student accounts.
+- Payment recording and verification.
+- Payment allocation.
+- Receipts.
+- Financial reports.
+- Financial clearance.
+Goal: Manage student financial obligations and institutional collections.
+Phase 5: Examination management
+Implement:
+- Examination timetables.
+- Examination eligibility.
+- Examination permits.
+- Marks entry.
+- Results verification.
+- Results approval.
+- Results publication.
+- Academic progression.
+Goal: Manage the complete examination cycle.
+Phase 6: Completion, graduation and alumni
+Implement:
+- Programme completion verification.
+- Financial clearance.
+- Library clearance.
+- Institutional clearance.
+- Graduation lists.
+- Certificates.
+- Transcripts.
+- Alumni profiles.
+Goal: Complete the student lifecycle.
+Phase 7: Other institutional modules
+Implement:
+- HR.
+- Procurement.
+- Inventory.
+- Library.
+- Accommodation.
+- Student welfare.
+- Research.
+- Quality assurance.
+- Governance.
+- Communication.
+- Reporting and analytics.
+Goal: Expand the system into a complete institutional management platform.
+25. Final Architectural Recommendations
+To prevent the project from becoming confusing, follow these principles throughout implementation.
+1. Do not create a separate application for every role
+Create one IMS application with role-specific dashboards and navigation.
+2. Do not make roles equal to modules
+A role represents a user's responsibility. A module represents a system function.
+
+For example, the HOD, Dean and Academic Registrar can all use Admissions Management, but they should have different permissions and scopes.
+3. Separate identity from institutional responsibility
+One person should have one account and can be assigned several roles.
+4. Keep organizational hierarchy configurable
+Do not hardcode one university's hierarchy into the backend.
+5. Make approval workflows configurable
+Do not assume every admission, financial adjustment or academic decision follows the same approval process.
+6. Protect academic and financial records
+Sensitive records should have controlled modification, approval and audit processes.
+7. Use one source of truth for student information
+A student should have one permanent student identity and one central student record. Admissions, finance, academics, examinations and student services should reference that record rather than creating unrelated student records.
+8. Build shared services
+The following should be reusable across modules:
+- Authentication.
+- Authorization.
+- Notifications.
+- Document generation.
+- File management.
+- Workflow and approvals.
+- Audit logging.
+- Reporting.
+- Reference number generation.
+26. The Simplified Mental Model of the Entire IMS
+If the system still feels confusing, think about it in these five layers:
+Layer 1 — People and access
+
+Users, roles, permissions, organizational units and authentication.
+
+Layer 2 — Institutional structure
+
+Campuses, faculties, departments, programmes, offices and staff assignments.
+
+Layer 3 — Core institutional operations
+
+Admissions, students, academics, examinations, finance, HR and student services.
+
+Layer 4 — Shared processes
+
+Approvals, notifications, documents, audit logs and reporting.
+
+Layer 5 — User interfaces
+
+Leadership dashboard, administrative dashboard, faculty dashboard, lecturer dashboard, finance dashboard and student portal.
+
+
+The overall system can therefore be understood as:
+                 UNIVERSITY IMS
+                       |
+       +---------------+----------------+
+       |               |                |
+    People          Institution      Shared Services
+       |               |                |
+    Users           Campuses         Workflows
+    Roles           Faculties        Notifications
+    Permissions     Departments      Documents
+    Access          Programmes       Audit Logs
+       |               |                |
+       +---------------+----------------+
+                       |
+               Functional Modules
+                       |
+       +---------------+----------------+
+       |               |                |
+   Admissions       Academics        Finance
+   Students         Examinations     HR
+   Registration     Results         Student Services
+   Graduation       Alumni          Operations
+                       |
+                 User Dashboards
+                       |
+          Authorized Role-Based Access
+
+
+My recommendation: Treat this document as the functional reference for your IMS. Before building all the dashboards, implement the institutional structure, user-role assignments, permissions and organizational scope. Those four foundations will make the rest of the system much easier to organize and prevent the roles from becoming mixed up.

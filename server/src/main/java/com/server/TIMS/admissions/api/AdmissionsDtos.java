@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
@@ -237,15 +238,27 @@ public final class AdmissionsDtos {
         @NotNull UUID programmeId, @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal minimumScore,
         @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal borderlineScore,
         @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(30) int minimumSubjects,
-        Map<@NotBlank @Size(max = 100) String,
-            @jakarta.validation.constraints.DecimalMin(value = "0.00", inclusive = false) BigDecimal> subjectWeights) {
+        int minimumUcePasses, int minimumUacePrincipalPasses, boolean sameSittingRequired,
+        Set<String> essentialSubjects, Set<String> relevantSubjects, Set<String> desirableSubjects,
+        Set<String> subsidiarySubjects, int maxPrincipalSubjects, int maxEssentialSubjects,
+        int thirdBestEssentialWeight, Map<String, BigDecimal> olevelGradeWeights,
+        Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod,
+        String tieBreaking, Map<String, BigDecimal> schemeAdjustments,
+        java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo) {
         public EligibilityCriteriaRequest(String intake, UUID programmeId, BigDecimal minimumScore,
                 BigDecimal borderlineScore, int minimumSubjects) {
-            this(intake, programmeId, minimumScore, borderlineScore, minimumSubjects, null);
+            this(intake, programmeId, minimumScore, borderlineScore, minimumSubjects, 5, 2, true,
+                java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), 3, 2, 2,
+                java.util.Map.of(), null, 0, "MERIT_RANKING", null, java.util.Map.of(), null, null);
         }
     }
     public record EligibilityCriteriaResponse(String intake, UUID programmeId, BigDecimal minimumScore,
-        BigDecimal borderlineScore, int minimumSubjects, Map<String, BigDecimal> subjectWeights) {}
+        BigDecimal borderlineScore, int minimumSubjects, int minimumUcePasses, int minimumUacePrincipalPasses,
+        boolean sameSittingRequired, Set<String> essentialSubjects, Set<String> relevantSubjects,
+        Set<String> desirableSubjects, Set<String> subsidiarySubjects, int maxPrincipalSubjects,
+        int maxEssentialSubjects, int thirdBestEssentialWeight, Map<String, BigDecimal> olevelGradeWeights,
+        Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod, String tieBreaking,
+        Map<String, BigDecimal> schemeAdjustments, java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo) {}
     public record FeeVerificationRequest(@NotBlank @Size(max = 100) String paymentReference,
         @NotNull @jakarta.validation.constraints.DecimalMin(value = "0.01") BigDecimal amount,
         @NotBlank @Size(min = 3, max = 3) String currency) {}
