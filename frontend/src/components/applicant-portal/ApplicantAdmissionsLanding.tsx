@@ -282,10 +282,10 @@ export function ApplicantAdmissionsLanding({
             <Button type="button" variant="ghost" size="sm" className="admissions-landing-desktop-only" onClick={onTrackApplication}>
               <FileText size={14} /> Track
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={onLogin}>
+            <Button type="button" variant="outline" size="sm" className="admissions-landing-auth-desktop" onClick={onLogin}>
               <LogIn size={14} /> Login
             </Button>
-            <Button type="button" size="sm" onClick={onRegister}>
+            <Button type="button" size="sm" className="admissions-landing-auth-desktop" onClick={onRegister}>
               <UserPlus size={14} /> Register
             </Button>
             <button
@@ -308,6 +308,8 @@ export function ApplicantAdmissionsLanding({
             <a href="#support" onClick={() => setMobileMenuOpen(false)}><Headphones size={15} /> Message Staff</a>
             <button type="button" onClick={() => { setMobileMenuOpen(false); onTrackApplication() }}><FileText size={15} /> Track Application</button>
             <button type="button" onClick={() => { setMobileMenuOpen(false); setVerifyOpen(true) }}><ShieldCheck size={15} /> Verify Document</button>
+            <button type="button" onClick={() => { setMobileMenuOpen(false); onLogin() }}><LogIn size={15} /> Applicant Login</button>
+            <button type="button" onClick={() => { setMobileMenuOpen(false); onRegister() }}><UserPlus size={15} /> Register</button>
           </nav>
         )}
       </header>

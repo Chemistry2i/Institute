@@ -3422,3 +3422,11 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) {
   .topbar { position: sticky; top: 0; z-index: 40; }
 }
+/* Mobile: hide header auth (kept in drawer), hide auto-filled token input, tighten header text. */
+@media (max-width: 640px) {
+  .admissions-landing-auth-desktop { display: none; }
+  .admissions-track-token-field { display: none; }
+  .admissions-landing-header h1 { font-size: 17px; }
+  .admissions-landing-header > div > div small { font-size: 9px; }
+  .topbar .breadcrumb, .topbar .header-profile-name, .topbar .header-profile-summary { font-size: 10px; }
+}

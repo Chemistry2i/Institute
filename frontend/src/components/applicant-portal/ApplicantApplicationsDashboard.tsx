@@ -1,10 +1,20 @@
 import { useState, type FormEvent } from 'react'
-import { CheckCircle2, Clock3, ClipboardList, CreditCard, ExternalLink, Plus, Search, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, Clock3, ClipboardList, Copy, CreditCard, ExternalLink, Plus, Search, ShieldCheck } from 'lucide-react'
+import toast from 'react-hot-toast'
 import type { ApiApplication } from '../../admissions-api'
 import { Badge, Button, Card, EmptyNotice, KpiCard, Skeleton } from '../ui'
 
 const formatApplicationFee = (amount: number, currency: string) =>
   `${currency} ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 2 }).format(amount)}`
+
+async function copyReference(reference: string) {
+  try {
+    await navigator.clipboard.writeText(reference)
+    toast.success('Application reference copied.')
+  } catch {
+    toast.error('Could not copy the application reference.')
+  }
+}
 
 const PIPELINE_STEPS: Array<{ key: string; label: string }> = [
   { key: 'PENDING_PAYMENT', label: 'Payment' },
@@ -109,9 +119,9 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
           const progress = stageProgressIndex(application.stage)
           const pct = Math.round(((progress.index + 1) / PIPELINE_STEPS.length) * 100)
           return (
-            <button type="button" className="applicant-account-application" key={application.id} onClick={() => onOpen(application.reference)}>
+            <div type="button" role="button" tabIndex={0} className="applicant-account-application" key={application.id} onClick={() => onOpen(application.reference)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(application.reference) } }}>
               <span className="applicant-account-application-copy" style={{ width: '100%' }}>
-                <strong>{application.reference}</strong>
+                <strong><span className="copyable-id"><span>{application.reference}</span><button type="button" className="copyable-id-btn" title={`Copy ${application.reference}`} aria-label={`Copy ${application.reference}`} onClick={(event) => { event.stopPropagation(); void copyReference(application.reference) }}><Copy size={12} /></button></span></strong>
                 <small>{application.programmeChoices[0]?.name ?? 'Programme not selected'} · {application.intake}</small>
                 <small>{application.applicationFeeAmount > 0
                   ? `Application fee ${application.applicationFeeVerified ? 'paid' : 'pending'} · ${formatApplicationFee(application.applicationFeeAmount, application.applicationFeeCurrency)}`
@@ -138,7 +148,7 @@ export function ApplicantApplicationsDashboard({ account, applications, loading,
                 <Badge>{stageLabels[application.stage] ?? application.stage}</Badge>
                 <ExternalLink size={16} aria-hidden="true" />
               </span>
-            </button>
+            </div>
           )
         })}
     </section>
