@@ -142,6 +142,7 @@ public final class AdmissionsDtos {
         String eligibilityStatus,
         String uceStatus,
         String uaceStatus,
+        String admissionRoute,
         String selectionStatus,
         Integer programmeRank,
         boolean offerConditional,

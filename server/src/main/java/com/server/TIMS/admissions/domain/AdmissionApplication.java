@@ -143,6 +143,8 @@ public class AdmissionApplication extends InstitutionScopedEntity {
 
     @Column(name = "eligibility_status", nullable = false, length = 30)
     private String eligibilityStatus = "NOT_EVALUATED";
+    @Column(name = "admission_route", nullable = false, length = 40)
+    private String admissionRoute = "UACE_DIRECT";
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -477,6 +479,8 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public boolean isDuplicateFlagged() { return duplicateFlagged; }
     public java.math.BigDecimal getEligibilityScore() { return eligibilityScore; }
     public String getEligibilityStatus() { return eligibilityStatus; }
+    public String getAdmissionRoute() { return admissionRoute; }
+    public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }
     public String getUceStatus() { return uceStatus; }
     public void setUceStatus(String uceStatus) { this.uceStatus = uceStatus == null ? "NOT_EVALUATED" : uceStatus; }
     public String getUaceStatus() { return uaceStatus; }

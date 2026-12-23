@@ -80,6 +80,7 @@ type Application = {
   eligibilityStatus?: string
   uceStatus?: string
   uaceStatus?: string
+  admissionRoute?: string
   selectionStatus?: string
   programmeRank?: number | null
   createdAt?: string
@@ -185,6 +186,7 @@ function applicationFromApi(application: ApiApplication): Application {
     eligibilityStatus: application.eligibilityStatus ?? 'NOT_EVALUATED',
     uceStatus: application.uceStatus ?? 'NOT_EVALUATED',
     uaceStatus: application.uaceStatus ?? 'NOT_EVALUATED',
+    admissionRoute: application.admissionRoute ?? 'UACE_DIRECT',
     selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
     programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),

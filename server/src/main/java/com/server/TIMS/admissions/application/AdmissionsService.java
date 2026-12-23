@@ -1301,7 +1301,10 @@ public class AdmissionsService {
         boolean borderline = false;
         boolean uceMet = true;
         boolean uaceMet = true;
+        java.time.LocalDate today = java.time.LocalDate.now();
         for (AdmissionEligibilityCriteria criteria : configured) {
+            if (criteria.getEffectiveFrom() != null && today.isBefore(criteria.getEffectiveFrom())) continue;
+            if (criteria.getEffectiveTo() != null && today.isAfter(criteria.getEffectiveTo())) continue;
             // Rule 1 & 2: minimum UCE passes
             long ucePasses = uceResults.stream().filter(r -> gradePoints(r.getGrade()) != null
                 && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
@@ -1324,7 +1327,31 @@ public class AdmissionsService {
             if (!essentialsMet) {
                 continue;
             }
-            // Rule 3-5: A-Level weighted score with subject limits
+            // Rule 3-5: A-Level weighted score with subject limits (third-best essential -> x2)
+            // determine essential weights: top 2 essentials x3, third+ x2 when 3+ essentials
+            java.util.List<java.math.BigDecimal> essentialGps = new java.util.ArrayList<>();
+            for (AdmissionAcademicResult r : uaceResults) {
+                if (essentials.contains(r.getSubject().trim())) {
+                    java.math.BigDecimal gp = gradePoints(r.getGrade());
+                    if (gp != null) essentialGps.add(gp);
+                }
+            }
+            essentialGps.sort(java.util.Comparator.reverseOrder());
+            java.util.Set<String> thirdBestEssentials = new java.util.HashSet<>();
+            if (essentials.size() >= 3) {
+                // mark all essentials beyond the top 2 grade values as third-best
+                java.math.BigDecimal threshold = essentialGps.size() >= 3 ? essentialGps.get(2) : java.math.BigDecimal.ZERO;
+                int seen = 0;
+                for (AdmissionAcademicResult r : uaceResults) {
+                    if (essentials.contains(r.getSubject().trim())) {
+                        java.math.BigDecimal gp = gradePoints(r.getGrade());
+                        if (gp != null && gp.compareTo(threshold) <= 0) {
+                            seen++;
+                            if (seen > 2) thirdBestEssentials.add(r.getSubject().trim());
+                        }
+                    }
+                }
+            }
             java.util.List<java.util.Map.Entry<String, java.math.BigDecimal>> subjectScores = new java.util.ArrayList<>();
             for (AdmissionAcademicResult r : uaceResults) {
                 java.math.BigDecimal gp = gradePoints(r.getGrade());
@@ -1332,7 +1359,9 @@ public class AdmissionsService {
                 String subject = r.getSubject().trim().toUpperCase(java.util.Locale.ROOT);
                 java.math.BigDecimal weight = java.math.BigDecimal.ONE;
                 if (essentials.contains(r.getSubject().trim())) {
-                    weight = new java.math.BigDecimal(criteria.getMaxEssentialSubjects() >= essentials.size() ? 3 : 2);
+                    weight = thirdBestEssentials.contains(r.getSubject().trim())
+                        ? new java.math.BigDecimal(criteria.getThirdBestEssentialWeight())
+                        : new java.math.BigDecimal(3);
                 } else if (criteria.getRelevantSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
                     weight = new java.math.BigDecimal(2);
                 } else if (criteria.getDesirableSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
@@ -1676,6 +1705,7 @@ public class AdmissionsService {
             application.isFeesCleared(), application.isApplicationFeeVerified(), application.isDuplicateFlagged(),
             application.getEligibilityScore(),
             application.getEligibilityStatus(), application.getUceStatus(), application.getUaceStatus(),
+            application.getAdmissionRoute(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),
