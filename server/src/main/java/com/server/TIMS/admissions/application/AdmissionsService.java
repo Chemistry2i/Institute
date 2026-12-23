@@ -1290,6 +1290,13 @@ public class AdmissionsService {
     }
 
     private void evaluateEligibility(AdmissionApplication application, UUID institutionId) {
+        // Non-UACE direct-entry routes are not scored with the UACE weighting engine.
+        if (application.getAdmissionRoute() != null && !"UACE_DIRECT".equalsIgnoreCase(application.getAdmissionRoute())) {
+            application.setUceStatus("UNDER_REVIEW");
+            application.setUaceStatus("UNDER_REVIEW");
+            application.setEligibility(application.getEligibilityScore(), "UNDER_REVIEW");
+            return;
+        }
         java.util.List<AdmissionAcademicResult> uceResults = new java.util.ArrayList<>();
         java.util.List<AdmissionAcademicResult> uaceResults = new java.util.ArrayList<>();
         application.getAcademicResults().forEach(uceResults::add);
