@@ -176,6 +176,7 @@ function AppRouteTransitions() {
 function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { setRole } = useAppContext()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
   const [busy, setBusy] = useState(false)
