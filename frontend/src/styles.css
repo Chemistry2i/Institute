@@ -1005,6 +1005,7 @@ button.settings-role-row { cursor: pointer; }
 .admissions-upload-button input, .online-applicant-document input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 .online-application-wrap { display: grid; width: 100%; min-width: 0; }
 .online-application-card { width: 100%; min-width: 0; padding: 24px; }
+.online-application-card > .ui-button:first-child { margin-bottom: 12px; }
 .applicant-portal-layout { display: block; width: 100%; max-width: none; margin: 0 auto; }
 .applicant-portal-main { min-width: 0; }
 .applicant-portal-sidebar { position: fixed; z-index: 100; inset: 0 auto 0 0; display: flex; width: 286px; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; padding: 22px 14px 14px; background: var(--sidebar); color: #fff; }
@@ -1144,9 +1145,9 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-claim > .ui-button { min-height: 42px; justify-self: end; }
 .applicant-account-claim > div { grid-column: 1 / -1; }
 .applicant-account-claim p { margin: 5px 0 0; }
-.online-application-brand { display: flex; align-items: flex-start; gap: 13px; padding-bottom: 18px; }
+.online-application-brand { display: flex; align-items: center; gap: 13px; padding-bottom: 18px; }
 .online-application-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; color: var(--muted); }
-.online-application-brand h2 { margin: 0; color: var(--ink); font-size: 16px; }
+.online-application-brand h2 { margin: 0; color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .online-application-brand p { margin: 5px 0 0; color: var(--muted); font-size: 9px; }
 .online-application-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 18px; padding-top: 18px; }
 .online-application-form > label, .online-track-form > label, .application-result-row label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
@@ -3456,7 +3457,7 @@ button.settings-role-row { cursor: pointer; }
 /* Phone: shrink the applicant portal brand heading and keep content from overflowing. */
 @media (max-width: 640px) {
   .applicant-portal-main .online-application-brand { gap: 10px; padding-bottom: 12px; }
-  .applicant-portal-main .online-application-brand h2 { font-size: 17px; line-height: 1.25; }
+  .applicant-portal-main .online-application-brand h2 { font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .applicant-portal-main .online-application-brand p { font-size: 11px; line-height: 1.4; }
   .applicant-portal-main .online-application-brand .eyebrow { font-size: 9px; }
   .online-track-result { padding: 12px; }
