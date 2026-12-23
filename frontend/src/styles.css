@@ -1293,7 +1293,6 @@ button.settings-role-row { cursor: pointer; }
   .applicant-account-welcome-actions { position: absolute; top: 14px; right: 16px; justify-items: end; width: auto; }
   .applicant-account-welcome h1 { font-size: 18px; letter-spacing: -.5px; }
   .applicant-account-welcome p, .applicant-account-welcome small { font-size: 10px; }
-  .applicant-account-welcome-actions { justify-items: start; width: 100%; }
   .applicant-account-dashboard-actions { justify-content: flex-start; flex-wrap: nowrap; gap: 6px; }
   .applicant-account-verified { margin-left: 0; }
   .applicant-account-welcome-copy { align-items: flex-start; }
@@ -3497,5 +3496,5 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) {
   .page-intro-dashboard { position: relative; }
   .page-intro-dashboard .page-intro-actions { position: absolute; top: 16px; right: 16px; justify-content: flex-end; width: auto; }
-  .page-intro-dashboard > div:first-child { padding-right: 110px; }
+  .page-intro-dashboard > div:first-child { padding-right: 100px; }
 }
