@@ -191,6 +191,18 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private String degreeClassification;
     @Column(name = "special_scheme_category", length = 120)
     private String specialSchemeCategory;
+    @Column(name = "masters_university", length = 200)
+    private String mastersUniversity;
+    @Column(name = "masters_degree_title", length = 200)
+    private String mastersDegreeTitle;
+    @Column(name = "masters_field", length = 200)
+    private String mastersField;
+    @Column(name = "masters_graduation_year")
+    private Integer mastersGraduationYear;
+    @Column(name = "masters_classification", length = 80)
+    private String mastersClassification;
+    @Column(name = "masters_cgpa", precision = 5, scale = 2)
+    private java.math.BigDecimal mastersCgpa;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -570,6 +582,18 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public void setDegreeClassification(String v) { this.degreeClassification = v; }
     public String getSpecialSchemeCategory() { return specialSchemeCategory; }
     public void setSpecialSchemeCategory(String v) { this.specialSchemeCategory = v; }
+    public String getMastersUniversity() { return mastersUniversity; }
+    public void setMastersUniversity(String v) { this.mastersUniversity = v; }
+    public String getMastersDegreeTitle() { return mastersDegreeTitle; }
+    public void setMastersDegreeTitle(String v) { this.mastersDegreeTitle = v; }
+    public String getMastersField() { return mastersField; }
+    public void setMastersField(String v) { this.mastersField = v; }
+    public Integer getMastersGraduationYear() { return mastersGraduationYear; }
+    public void setMastersGraduationYear(Integer v) { this.mastersGraduationYear = v; }
+    public String getMastersClassification() { return mastersClassification; }
+    public void setMastersClassification(String v) { this.mastersClassification = v; }
+    public java.math.BigDecimal getMastersCgpa() { return mastersCgpa; }
+    public void setMastersCgpa(java.math.BigDecimal v) { this.mastersCgpa = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }

@@ -331,6 +331,12 @@ public class AdmissionsService {
         application.setDegreeGraduationYear(request.degreeGraduationYear());
         application.setDegreeClassification(trimToNull(request.degreeClassification()));
         application.setSpecialSchemeCategory(trimToNull(request.specialSchemeCategory()));
+        application.setMastersUniversity(trimToNull(request.mastersUniversity()));
+        application.setMastersDegreeTitle(trimToNull(request.mastersDegreeTitle()));
+        application.setMastersField(trimToNull(request.mastersField()));
+        application.setMastersGraduationYear(request.mastersGraduationYear());
+        application.setMastersClassification(trimToNull(request.mastersClassification()));
+        application.setMastersCgpa(request.mastersCgpa());
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
@@ -1345,6 +1351,15 @@ public class AdmissionsService {
                 application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
                 return;
             }
+            if ("MASTERS_ENTRY".equalsIgnoreCase(application.getAdmissionRoute())) {
+                boolean ok = application.getMastersClassification() != null
+                    && !application.getMastersClassification().isBlank()
+                    && application.getMastersUniversity() != null && !application.getMastersUniversity().isBlank();
+                application.setUceStatus(ok ? "ELIGIBLE" : "INELIGIBLE");
+                application.setUaceStatus("NOT_APPLICABLE");
+                application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
+                return;
+            }
             application.setUceStatus("UNDER_REVIEW");
             application.setUaceStatus("UNDER_REVIEW");
             application.setEligibility(application.getEligibilityScore(), "UNDER_REVIEW");
@@ -1789,7 +1804,9 @@ public class AdmissionsService {
             application.getIntlQualificationSystem(), application.getIntlQualificationName(),
             application.getIntlAwardingBody(), application.getIntlExaminationYear(), application.getDegreeUniversity(),
             application.getDegreeTitle(), application.getDegreeField(), application.getDegreeGraduationYear(),
-            application.getDegreeClassification(), application.getSpecialSchemeCategory(),
+            application.getDegreeClassification(), application.getSpecialSchemeCategory(), application.getMastersUniversity(),
+            application.getMastersDegreeTitle(), application.getMastersField(), application.getMastersGraduationYear(),
+            application.getMastersClassification(), application.getMastersCgpa(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),

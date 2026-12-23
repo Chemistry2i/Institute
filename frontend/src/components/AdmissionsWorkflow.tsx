@@ -104,6 +104,12 @@ type Application = {
   degreeGraduationYear?: number | null
   degreeClassification?: string
   specialSchemeCategory?: string
+  mastersUniversity?: string
+  mastersDegreeTitle?: string
+  mastersField?: string
+  mastersGraduationYear?: number | null
+  mastersClassification?: string
+  mastersCgpa?: number | null
   selectionStatus?: string
   programmeRank?: number | null
   createdAt?: string
@@ -159,6 +165,12 @@ type ApplicationDraft = Pick<Application, 'email' | 'intake'> & {
   degreeGraduationYear: string
   degreeClassification: string
   specialSchemeCategory: string
+  mastersUniversity: string
+  mastersDegreeTitle: string
+  mastersField: string
+  mastersGraduationYear: string
+  mastersClassification: string
+  mastersCgpa: string
   documents: ApplicationDocument[]
 }
 
@@ -257,6 +269,12 @@ function applicationFromApi(application: ApiApplication): Application {
     degreeGraduationYear: application.degreeGraduationYear ?? null,
     degreeClassification: application.degreeClassification ?? '',
     specialSchemeCategory: application.specialSchemeCategory ?? '',
+    mastersUniversity: application.mastersUniversity ?? '',
+    mastersDegreeTitle: application.mastersDegreeTitle ?? '',
+    mastersField: application.mastersField ?? '',
+    mastersGraduationYear: application.mastersGraduationYear ?? null,
+    mastersClassification: application.mastersClassification ?? '',
+    mastersCgpa: application.mastersCgpa ?? null,
     selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
     programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
@@ -1838,6 +1856,12 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
         degreeGraduationYear: draft.degreeGraduationYear ? Number(draft.degreeGraduationYear) : null,
         degreeClassification: draft.degreeClassification.trim() || null,
         specialSchemeCategory: draft.specialSchemeCategory.trim() || null,
+        mastersUniversity: draft.mastersUniversity.trim() || null,
+        mastersDegreeTitle: draft.mastersDegreeTitle.trim() || null,
+        mastersField: draft.mastersField.trim() || null,
+        mastersGraduationYear: draft.mastersGraduationYear ? Number(draft.mastersGraduationYear) : null,
+        mastersClassification: draft.mastersClassification.trim() || null,
+        mastersCgpa: draft.mastersCgpa ? Number(draft.mastersCgpa) : null,
         programmeChoices: draft.programmeChoices.filter(Boolean),
         academicResults: [],
         educationRecords: draft.educationRecords.map((record) => ({
@@ -2117,6 +2141,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
     matureExamBody: '', matureExamYear: '', matureExamScore: '', maturePassMark: '',
     intlCountry: '', intlQualificationSystem: '', intlQualificationName: '', intlAwardingBody: '', intlExaminationYear: '',
     degreeUniversity: '', degreeTitle: '', degreeField: '', degreeGraduationYear: '', degreeClassification: '', specialSchemeCategory: '',
+    mastersUniversity: '', mastersDegreeTitle: '', mastersField: '', mastersGraduationYear: '', mastersClassification: '', mastersCgpa: '',
     documents: [...requiredDocuments.map((name) => ({ name, status: 'Missing' as const, fileName: '', required: true })), { name: 'Passport photo', status: 'Missing', fileName: '', required: false }],
   })
   useEffect(() => {
@@ -2239,7 +2264,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           ? <select autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} required><option value="">Select district</option>{ugandanDistricts.map((district) => <option key={district}>{district}</option>)}</select>
           : <input autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} />}</ApplicationField>
         <ApplicationField label="Location (village, town or area)" icon={MapPin}><input autoComplete="address-level2" value={draft.location} onChange={(event) => update('location', event.target.value)} required /></ApplicationField>
-        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><Option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option><option value="MATURE_AGE_ENTRY">Mature Age Entry</option><option value="INTERNATIONAL_ENTRY">International Entry</option><option value="DEGREE_HOLDERS_ENTRY">Degree Holders Entry</option><option value="SPECIAL_ENTRY">Special Entry</option></select></ApplicationField>
+        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><Option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option><option value="MATURE_AGE_ENTRY">Mature Age Entry</option><option value="INTERNATIONAL_ENTRY">International Entry</option><option value="DEGREE_HOLDERS_ENTRY">Degree Holders Entry</option><option value="SPECIAL_ENTRY">Special Entry</option><option value="MASTERS_ENTRY">Master's Entry</option></select></ApplicationField>
         {draft.admissionRoute === 'DIPLOMA_ENTRY' && <>
           <ApplicationField label="Diploma awarding institution" icon={Building2}><input value={draft.diplomaInstitution} onChange={(event) => update('diplomaInstitution', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Diploma title" icon={GraduationCap}><input value={draft.diplomaTitle} onChange={(event) => update('diplomaTitle', event.target.value)} required /></ApplicationField>
@@ -2274,6 +2299,14 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         </>}
         {draft.admissionRoute === 'SPECIAL_ENTRY' && <>
           <ApplicationField label="Special scheme category" icon={ShieldCheck}><input value={draft.specialSchemeCategory} onChange={(event) => update('specialSchemeCategory', event.target.value)} required /></ApplicationField>
+        </>}
+        {draft.admissionRoute === 'MASTERS_ENTRY' && <>
+          <ApplicationField label="Previous university" icon={Building2}><input value={draft.mastersUniversity} onChange={(event) => update('mastersUniversity', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Bachelor's degree title" icon={GraduationCap}><input value={draft.mastersDegreeTitle} onChange={(event) => update('mastersDegreeTitle', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Field of study" icon={GraduationCap}><input value={draft.mastersField} onChange={(event) => update('mastersField', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Graduation year" icon={CalendarDays}><input type="number" min="1990" max="2100" value={draft.mastersGraduationYear} onChange={(event) => update('mastersGraduationYear', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Degree classification" icon={BadgeCheck}><input value={draft.mastersClassification} onChange={(event) => update('mastersClassification', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="CGPA (optional)" icon={BadgeCheck}><input type="number" step="0.01" value={draft.mastersCgpa} onChange={(event) => update('mastersCgpa', event.target.value)} /></ApplicationField>
         </>}
         <div className="application-subsection-heading"><h4>Next of kin / emergency contact</h4></div>
         <ApplicationField label="First name" icon={UsersRound}><input value={draft.nextOfKin.firstName} onChange={(event) => updateNextOfKin('firstName', event.target.value)} required /></ApplicationField>
