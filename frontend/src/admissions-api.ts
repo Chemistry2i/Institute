@@ -449,6 +449,8 @@ export type ApiApplication = {
   applicationFeeAmount: number
   applicationFeeCurrency: string
   duplicateFlagged: boolean
+  eligibilityScore: number | null
+  eligibilityStatus: string
   applicantProfileConfirmedAt: string | null
   offerConditional: boolean
   offerConditions: string | null

@@ -76,6 +76,8 @@ type Application = {
   offerExpiresOn?: string | null
   applicantProfileConfirmedAt?: string | null
   duplicateFlagged?: boolean
+  eligibilityScore?: number | null
+  eligibilityStatus?: string
   createdAt?: string
   updatedAt?: string
 }
@@ -175,6 +177,8 @@ function applicationFromApi(application: ApiApplication): Application {
     offerExpiresOn: application.offerExpiresOn,
     applicantProfileConfirmedAt: application.applicantProfileConfirmedAt,
     duplicateFlagged: application.duplicateFlagged,
+    eligibilityScore: application.eligibilityScore ?? null,
+    eligibilityStatus: application.eligibilityStatus ?? 'NOT_EVALUATED',
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
     dateOfBirth: application.dateOfBirth,
     gender: application.gender,
@@ -1078,7 +1082,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
               <button type="button" className="copyable-id-btn" title={`Copy ${app.id}`} aria-label={`Copy application ID ${app.id}`} onClick={() => void copyApplicationId(app.id)}><Copy size={12} /></button>
             </span>
           </td>
-          <td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}><Badge tone={app.applicationFeeVerified ? 'success' : 'warning'}>{app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}</Badge>{app.duplicateFlagged && <Badge tone="danger">Duplicate flagged</Badge>}</div></div></div></td>
+          <td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}><Badge tone={app.applicationFeeVerified ? 'success' : 'warning'}>{app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}</Badge>{app.duplicateFlagged && <Badge tone="danger">Duplicate flagged</Badge>}{app.eligibilityStatus && app.eligibilityStatus !== 'NOT_EVALUATED' && <Badge tone={app.eligibilityStatus === 'ELIGIBLE' ? 'success' : app.eligibilityStatus === 'BORDERLINE' ? 'warning' : 'danger'}>{app.eligibilityStatus === 'ELIGIBLE' ? 'Eligible' : app.eligibilityStatus === 'BORDERLINE' ? 'Borderline' : 'Ineligible'}{app.eligibilityScore != null ? ` · ${app.eligibilityScore}` : ''}</Badge>}</div></div></div></td>
           <td>{app.programme}</td>
           <td>{app.intake}</td>
           <td><Badge tone={allDocsVerified ? 'success' : verifiedDocsCount > 0 ? 'info' : 'warning'}>{verifiedDocsCount}/{requiredDocs.length} verified</Badge></td>
