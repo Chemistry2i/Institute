@@ -143,6 +143,10 @@ public class AdmissionApplication extends InstitutionScopedEntity {
 
     @Column(name = "eligibility_status", nullable = false, length = 30)
     private String eligibilityStatus = "NOT_EVALUATED";
+    @Column(name = "uce_status", nullable = false, length = 20)
+    private String uceStatus = "NOT_EVALUATED";
+    @Column(name = "uace_status", nullable = false, length = 20)
+    private String uaceStatus = "NOT_EVALUATED";
     @Column(name = "selection_status", nullable = false, length = 30)
     private String selectionStatus = "NOT_SELECTED";
     @Column(name = "programme_rank")
@@ -473,6 +477,10 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public boolean isDuplicateFlagged() { return duplicateFlagged; }
     public java.math.BigDecimal getEligibilityScore() { return eligibilityScore; }
     public String getEligibilityStatus() { return eligibilityStatus; }
+    public String getUceStatus() { return uceStatus; }
+    public void setUceStatus(String uceStatus) { this.uceStatus = uceStatus == null ? "NOT_EVALUATED" : uceStatus; }
+    public String getUaceStatus() { return uaceStatus; }
+    public void setUaceStatus(String uaceStatus) { this.uaceStatus = uaceStatus == null ? "NOT_EVALUATED" : uaceStatus; }
     public String getSelectionStatus() { return selectionStatus; }
     public void setSelectionStatus(String selectionStatus) { this.selectionStatus = selectionStatus == null ? "NOT_SELECTED" : selectionStatus; }
     public Integer getProgrammeRank() { return programmeRank; }

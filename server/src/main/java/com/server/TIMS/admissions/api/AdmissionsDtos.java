@@ -140,6 +140,8 @@ public final class AdmissionsDtos {
         boolean duplicateFlagged,
         java.math.BigDecimal eligibilityScore,
         String eligibilityStatus,
+        String uceStatus,
+        String uaceStatus,
         String selectionStatus,
         Integer programmeRank,
         boolean offerConditional,

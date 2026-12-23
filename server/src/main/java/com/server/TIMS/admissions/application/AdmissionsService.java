@@ -1292,22 +1292,28 @@ public class AdmissionsService {
             java.math.BigDecimal score = eligibilityAcademicResults(application).stream().map(result -> gradePoints(result.getGrade()))
                 .filter(java.util.Objects::nonNull).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
             application.setEligibility(score, "NOT_CONFIGURED");
+            application.setUceStatus("NOT_CONFIGURED");
+            application.setUaceStatus("NOT_CONFIGURED");
             return;
         }
         java.math.BigDecimal highestScore = java.math.BigDecimal.ZERO;
         boolean eligible = false;
         boolean borderline = false;
+        boolean uceMet = true;
+        boolean uaceMet = true;
         for (AdmissionEligibilityCriteria criteria : configured) {
             // Rule 1 & 2: minimum UCE passes
             long ucePasses = uceResults.stream().filter(r -> gradePoints(r.getGrade()) != null
                 && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
             if (ucePasses < criteria.getMinimumUcePasses()) {
+                uceMet = false;
                 continue; // ineligible for this programme
             }
             // Rule 1 & 2: minimum UACE principal passes + same sitting (best-effort: count distinct records)
             long uacePrincipalPasses = uaceResults.stream().filter(r -> gradePoints(r.getGrade()) != null
                 && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
             if (uacePrincipalPasses < criteria.getMinimumUacePrincipalPasses()) {
+                uaceMet = false;
                 continue;
             }
             // Rule 2: essential subjects must be principal passes
@@ -1375,6 +1381,8 @@ public class AdmissionsService {
             else if (combined.compareTo(criteria.getBorderlineScore()) >= 0) borderline = true;
         }
         String status = eligible ? "ELIGIBLE" : borderline ? "BORDERLINE" : "INELIGIBLE";
+        application.setUceStatus(uceMet ? "ELIGIBLE" : "INELIGIBLE");
+        application.setUaceStatus(uaceMet ? "ELIGIBLE" : "INELIGIBLE");
         application.setEligibility(highestScore, status);
     }
 
@@ -1667,7 +1675,8 @@ public class AdmissionsService {
             application.getIntake(), application.getStudyMode(), application.getStage(), application.isIdentityVerified(),
             application.isFeesCleared(), application.isApplicationFeeVerified(), application.isDuplicateFlagged(),
             application.getEligibilityScore(),
-            application.getEligibilityStatus(), application.getSelectionStatus(), application.getProgrammeRank(),
+            application.getEligibilityStatus(), application.getUceStatus(), application.getUaceStatus(),
+            application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),
             application.getOfferedChoice() == null ? null : application.getOfferedChoice().getId(),
