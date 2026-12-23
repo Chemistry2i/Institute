@@ -39,10 +39,10 @@ export function ApplicantContactVerificationForm({ email, onEmailChange, disable
       <span className="applicant-account-field-label">Choose a contact to verify</span>
       <div className="student-profile-tabs applicant-account-channel-tabs" role="group" aria-label="Choose a contact to verify">
         <button type="button" aria-pressed={purpose === 'EMAIL_VERIFICATION'} className={purpose === 'EMAIL_VERIFICATION' ? 'active' : ''} disabled={disabled || status?.emailVerified} onClick={() => changePurpose('EMAIL_VERIFICATION')}>
-          <Mail size={14} />Email {status?.emailVerified && <span>Verified</span>}
+          <Mail size={14} />Email
         </button>
         <button type="button" aria-pressed={purpose === 'PHONE_VERIFICATION'} className={purpose === 'PHONE_VERIFICATION' ? 'active' : ''} disabled={disabled || status?.phoneVerified} onClick={() => changePurpose('PHONE_VERIFICATION')}>
-          <Phone size={14} />Phone (SMS) {status?.phoneVerified && <span>Verified</span>}
+          <Phone size={14} />Phone (SMS)
         </button>
       </div>
     </div>

@@ -1515,6 +1515,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
     if (accountToken) {
       sessionStorage.setItem(applicantTokenKey, accountToken)
       setAccessToken(accountToken)
+      setTrackToken(accountToken)
       if (initialReference) {
         sessionStorage.setItem('tims-applicant-reference', initialReference)
         setReference(initialReference)
@@ -1698,6 +1699,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       sessionStorage.setItem('tims-applicant-reference', submittedReference)
       setReference(submittedReference)
       setAccessToken(submittedToken)
+      setTrackToken(submittedToken)
       setCreatedAccessToken(accountToken ? '' : submittedToken)
       let response = await admissionsApi.applicantApplication(submittedReference, submittedToken)
       for (const [name, file] of documentFiles) {
