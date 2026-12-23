@@ -3467,3 +3467,11 @@ button.settings-role-row { cursor: pointer; }
   .ui-button:has(svg) > .button-label,
   .student-action-button:has(svg) > .button-label { display: none; }
 }
+
+/* Phone: tighten KPI/stat card text sizes. */
+@media (max-width: 640px) {
+  .stat-label { font-size: 9px; }
+  .stat-value-row strong { font-size: 16px; letter-spacing: -.5px; }
+  .stat-detail { font-size: 8px; }
+  .stat-change { font-size: 8px; padding: 4px 5px; }
+}
