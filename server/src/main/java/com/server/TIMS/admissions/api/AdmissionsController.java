@@ -244,9 +244,12 @@ public class AdmissionsController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/eligibility/rank")
-    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage', 'admissions:offer')")
-    public ResponseEntity<Void> rankEligibleApplicants(@RequestParam String intake, @RequestParam UUID programmeId) {
+    @PostMapping("/eligibility/approve")
+    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
+    public ResponseEntity<Void> approveEligibilityCriteria(@RequestParam String intake, @RequestParam UUID programmeId) {
+        admissionsService.approveEligibilityCriteria(intake, programmeId);
+        return ResponseEntity.noContent().build();
+    }
         admissionsService.rankEligibleApplicants(intake, programmeId);
         return ResponseEntity.noContent().build();
     }

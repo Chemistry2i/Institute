@@ -263,7 +263,8 @@ public final class AdmissionsDtos {
         Set<String> desirableSubjects, Set<String> subsidiarySubjects, int maxPrincipalSubjects,
         int maxEssentialSubjects, int thirdBestEssentialWeight, Map<String, BigDecimal> olevelGradeWeights,
         Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod, String tieBreaking,
-        Map<String, BigDecimal> schemeAdjustments, java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo) {}
+        Map<String, BigDecimal> schemeAdjustments, java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo,
+        boolean approved, int version) {}
     public record FeeVerificationRequest(@NotBlank @Size(max = 100) String paymentReference,
         @NotNull @jakarta.validation.constraints.DecimalMin(value = "0.01") BigDecimal amount,
         @NotBlank @Size(min = 3, max = 3) String currency) {}

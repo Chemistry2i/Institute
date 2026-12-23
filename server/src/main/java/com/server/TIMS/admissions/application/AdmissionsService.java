@@ -912,7 +912,8 @@ public class AdmissionsService {
             criteria.getSubsidiarySubjects(), criteria.getMaxPrincipalSubjects(), criteria.getMaxEssentialSubjects(),
             criteria.getThirdBestEssentialWeight(), criteria.getOlevelGradeWeights(), criteria.getSubjectWeights(),
             criteria.getAvailablePlaces(), criteria.getSelectionMethod(), criteria.getTieBreaking(),
-            criteria.getSchemeAdjustments(), criteria.getEffectiveFrom(), criteria.getEffectiveTo());
+            criteria.getSchemeAdjustments(), criteria.getEffectiveFrom(), criteria.getEffectiveTo(),
+            criteria.isApproved(), criteria.getVersion());
     }
 
     @Transactional
@@ -924,7 +925,20 @@ public class AdmissionsService {
     }
 
     @Transactional
-    public void rankEligibleApplicants(String intake, UUID programmeId) {
+    public void approveEligibilityCriteria(String intake, UUID programmeId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionEligibilityCriteria criteria = eligibilityCriteria
+            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId)
+            .orElseThrow(() -> new IllegalArgumentException("Eligibility criteria not configured"));
+        criteria.setApproved(true);
+        criteria.updateConfig(criteria.getMinimumUcePasses(), criteria.getMinimumUacePrincipalPasses(),
+            criteria.isSameSittingRequired(), criteria.getEssentialSubjects(), criteria.getRelevantSubjects(),
+            criteria.getDesirableSubjects(), criteria.getSubsidiarySubjects(), criteria.getMaxPrincipalSubjects(),
+            criteria.getMaxEssentialSubjects(), criteria.getThirdBestEssentialWeight(), criteria.getOlevelGradeWeights(),
+            criteria.getSubjectWeights(), criteria.getAvailablePlaces(), criteria.getSelectionMethod(),
+            criteria.getTieBreaking(), criteria.getSchemeAdjustments(), criteria.getEffectiveFrom(), criteria.getEffectiveTo());
+        eligibilityCriteria.save(criteria);
+    }
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionEligibilityCriteria criteria = eligibilityCriteria
             .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId).orElse(null);

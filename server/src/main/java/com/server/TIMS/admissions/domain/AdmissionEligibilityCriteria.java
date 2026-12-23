@@ -77,6 +77,10 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
     private LocalDate effectiveFrom;
     @Column(name = "effective_to")
     private LocalDate effectiveTo;
+    @Column(name = "approved", nullable = false)
+    private boolean approved = false;
+    @Column(name = "version", nullable = false)
+    private int version = 1;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
@@ -188,4 +192,7 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
     public Map<String, BigDecimal> getSchemeAdjustments() { return schemeAdjustments == null ? Map.of() : schemeAdjustments; }
     public LocalDate getEffectiveFrom() { return effectiveFrom; }
     public LocalDate getEffectiveTo() { return effectiveTo; }
+    public boolean isApproved() { return approved; }
+    public void setApproved(boolean approved) { this.approved = approved; }
+    public int getVersion() { return version; }
 }
