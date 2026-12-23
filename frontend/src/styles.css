@@ -3434,8 +3434,13 @@ button.settings-role-row { cursor: pointer; }
 .online-track-result-ref { min-width: 0; overflow: hidden; }
 .online-track-result-ref strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 
+/* Push tracking actions (badge + download) to the extreme right; download icon sits rightmost. */
+.online-track-result-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.online-track-result-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.online-download-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
 /* Access token field is always hidden (auto-populated; normal users don't need it). */
-.admissions-track-token-field { display: none; }
+.admissions-track-token-field { display: none !important; }
 
 /* Caption above the download icon button so its purpose is clear. */
 .online-download-caption { font-size: 8px; color: var(--muted); white-space: nowrap; margin-bottom: 1px; }
