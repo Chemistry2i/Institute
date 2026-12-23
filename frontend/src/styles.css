@@ -3430,3 +3430,12 @@ button.settings-role-row { cursor: pointer; }
   .admissions-landing-header > div > div small { font-size: 9px; }
   .topbar .breadcrumb, .topbar .header-profile-name, .topbar .header-profile-summary { font-size: 10px; }
 }
+
+/* Mobile: hide breadcrumb; icon-only buttons (label spans hidden when an icon is present).
+   Access token field is always hidden (auto-populated). */
+@media (max-width: 640px) {
+  .breadcrumb { display: none; }
+  .ui-button:has(svg) > .button-label,
+  .student-action-button:has(svg) > .button-label { display: none; }
+}
+.admissions-track-token-field { display: none; }

@@ -1788,6 +1788,29 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       event.target.value = ''
     }
   }
+  const uploadAllMissingDocuments = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!files.length || !tracked || !accessToken) return
+    const missing = tracked.documents.filter((doc) => !doc.fileName && doc.id)
+    if (missing.length === 0) {
+      toast.success('All documents are already uploaded.')
+      return
+    }
+    const pairs = files.slice(0, missing.length).map((file, index) => ({ document: missing[index], file }))
+    let failures = 0
+    for (const { document, file } of pairs) {
+      try {
+        await admissionsApi.uploadApplicantDocument(document.id!, accessToken, file)
+      } catch {
+        failures += 1
+      }
+    }
+    const response = await admissionsApi.applicantApplication(tracked.id, accessToken).catch(() => null)
+    if (response) setTracked(applicationFromApi(response))
+    if (failures > 0) toast.error(`${failures} of ${pairs.length} document(s) could not be uploaded.`)
+    else toast.success(`${pairs.length} document(s) uploaded securely.`)
+  }
   const respondToOffer = async (accepted: boolean) => {
     if (!tracked || !accessToken) return
     try {
@@ -1860,7 +1883,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
       {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label className="admissions-track-token-field">Applicant access token (needed to upload or replace documents)<input value={trackToken} onChange={(event) => setTrackToken(event.target.value)} placeholder="Paste your private access token" /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
-      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
+      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} /><span className="button-label">Download Application Form (PDF)</span></Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {(() => {
           const stages = ['Pending payment', 'Submitted', 'Screening', 'Faculty review', 'Approved', 'Offer issued', 'Accepted', 'Enrolled']
           const idx = stages.indexOf(tracked.stage)
@@ -1915,7 +1938,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             <label className="application-declaration application-field-wide"><input name="confirm" type="checkbox" required /> I have reviewed these details and confirm they are accurate to the best of my knowledge.</label>
             <div className="application-field-wide"><Button type="submit" disabled={profileSubmitting} loading={profileSubmitting}><Check size={14} />Confirm details</Button></div>
           </form>)}
-        {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} />{doc.fileName ? 'Replace' : 'Upload'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>{requiredTrackedDocuments.length === 0 ? 'No required documents are currently listed.' : `${uploadedRequiredDocuments}/${requiredTrackedDocuments.length} required documents uploaded. “Received” means uploaded and awaiting Admissions verification. Required documents must be verified; the application fee and other checks may also affect progression.`}</small></div>}
+        {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong><label className="student-action-button online-bulk-upload"><Upload size={14} /><span className="button-label">Upload all missing</span><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => void uploadAllMissingDocuments(event)} /></label>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} /><span className="button-label">{doc.fileName ? 'Replace' : 'Upload'}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>{requiredTrackedDocuments.length === 0 ? 'No required documents are currently listed.' : `${uploadedRequiredDocuments}/${requiredTrackedDocuments.length} required documents uploaded. “Received” means uploaded and awaiting Admissions verification. Required documents must be verified; the application fee and other checks may also affect progression.`}</small></div>}
         <ol>{tracked.history.slice(0, 5).map((entry, index) => <li key={`${entry}-${index}`}>{entry}</li>)}</ol><p className="online-track-contact"><Mail size={13} /> Updates to {tracked.email}</p></div>}
       {mode === 'apply' && !accountToken && <p className="online-demo-disclaimer">Your application data and uploaded files are sent to the institution's admissions service. Keep your private applicant token confidential.</p>}
     </Card>
@@ -2156,7 +2179,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         <div className="application-section-heading"><h3>Supporting documents</h3><p>Attach readable scans or photos. Required documents are marked and uploaded securely when you submit.</p></div>
         {draft.documents.map((document, index) => <div className="application-upload-row" key={document.name}>
           <div className="application-upload-label"><FileText size={17} /><span><strong>{document.name}{document.required && <em>Required</em>}{document.fileName && <span className="application-upload-check" role="status"><Check size={12} aria-hidden="true" /><span className="visually-hidden">Ready to upload</span></span>}</strong><small>{document.fileName || 'PDF, JPG or PNG · max 10 MB'}</small></span></div>
-          <label className="student-action-button application-file-picker"><Upload size={13} />{document.fileName ? 'Replace file' : 'Choose file'}<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => updateDocument(index, event)} /></label>
+          <label className="student-action-button application-file-picker"><Upload size={13} /><span className="button-label">{document.fileName ? 'Replace file' : 'Choose file'}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => updateDocument(index, event)} /></label>
         </div>)}
         <div className="online-application-info"><ShieldCheck size={14} /><span>Files are transmitted over the configured API and stored in private admissions storage.</span></div>
       </section>}
@@ -2243,7 +2266,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
     ['application-history', 'History'],
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  return <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} />Download Form PDF</Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
+  return <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} /><span className="button-label">Download Form PDF</span></Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
     <div className="application-details">
       <section className="application-details-hero">
         <span className="application-details-avatar">{initials || <UserRound size={20} />}</span>
@@ -2417,7 +2440,7 @@ function ApplicationDocumentsDialog({ application, onClose, onSave, onRequestMis
       <select aria-label={`${doc.name} verification status`} value={doc.status} onChange={(event) => update(index, { status: event.target.value as DocumentState })}>
         <option value="Missing">Missing</option><option value="Received">Received</option><option value="Verified" disabled={!doc.fileName}>Verified</option>
       </select>
-      <label className="student-action-button admissions-upload-button"><Upload size={12} />Upload<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => void upload(index, event)} /></label>
+      <label className="student-action-button admissions-upload-button"><Upload size={12} /><span className="button-label">Upload</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => void upload(index, event)} /></label>
     </div>)}<p className="modal-info"><ShieldCheck size={14} />Received means the file is uploaded. Review each file and mark it Verified; all required documents must be verified before an application can progress. The application fee and other checks may also affect its stage. Missing items are flagged on the application timeline. Email notifications are not configured.</p></div>
   </ModalShell>
   {preview && <DocumentPreviewModal title="Applicant document preview" fileName={preview.fileName}
