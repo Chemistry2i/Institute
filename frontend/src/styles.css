@@ -3439,5 +3439,3 @@ button.settings-role-row { cursor: pointer; }
   .student-action-button:has(svg) > .button-label { display: none; }
 }
 .admissions-track-token-field { display: none; }
-
-.applicant-account-application-copy strong { white-space: nowrap; }
