@@ -1069,16 +1069,16 @@ button.settings-role-row { cursor: pointer; }
 .admissions-landing-empty-card strong { display: block; color: var(--ink); margin-bottom: 4px; }
 .applicant-account-auth-card { padding: 32px; }
 .applicant-account-auth-card .login-card-heading { align-items: flex-start; margin-bottom: 18px; text-align: left; }
-.applicant-account-auth-card .login-card-heading h2 { font-size: 21px; line-height: 1.35; }
-.applicant-account-auth-card .login-card-heading p { font-size: 12px; line-height: 1.5; }
+.applicant-account-auth-card .login-card-heading h2 { font-size: 19px; line-height: 1.35; }
+.applicant-account-auth-card .login-card-heading p { font-size: 9px; line-height: 1.5; }
 .applicant-account-auth-tabs { margin: 0 0 12px; }
 .applicant-account-auth-tabs button { font-size: 11px; }
 .applicant-account-auth-error { margin: 0 0 10px; }
 .applicant-account-auth-note { margin-top: 16px; }
 .applicant-account-auth-card .login-form { gap: 18px; }
-.applicant-account-auth-card .login-form > label { gap: 8px; font-size: 11px; }
+.applicant-account-auth-card .login-form > label { gap: 8px; font-size: 9px; }
 .applicant-account-auth-card .login-input { height: 46px; }
-.applicant-account-auth-card .login-input input { font-size: 12px; }
+.applicant-account-auth-card .login-input input { font-size: 10px; }
 .applicant-account-auth-card .login-link, .applicant-account-auth-card .applicant-account-link { font-size: 10px; }
 .applicant-account-auth-card .login-demo-note { padding: 12px; font-size: 10px; }
 .applicant-account-form .login-input { width: 100%; }
