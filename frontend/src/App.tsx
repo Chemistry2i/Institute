@@ -505,8 +505,8 @@ function Shell() {
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           {!isPublicApplicantRoute && <HelpPopover />}
           {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>}
-          {isApplicantPortalRoute && <div id="applicant-header-actions" className="applicant-header-actions-slot" />}
           <button type="button" className="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={!isPublicApplicantRoute && themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+          {isApplicantPortalRoute && <div id="applicant-header-actions" className="applicant-header-actions-slot" />}
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
         </div>
       </header>

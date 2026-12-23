@@ -1,5 +1,4 @@
-import { GraduationCap, LayoutDashboard, LogOut, Moon, Plus, Search, Sun, X } from 'lucide-react'
-import { useAppContext } from '../../app-context'
+import { GraduationCap, LayoutDashboard, LogOut, Plus, Search, X } from 'lucide-react'
 
 type ApplicantSidebarAccount = { firstName: string; lastName: string; email: string }
 
@@ -15,7 +14,6 @@ export function ApplicantPortalSidebar({ account, activeView, working, mobileOpe
   onLegacyTracking: () => void
   onSignOut: () => void
 }) {
-  const { mode, setMode } = useAppContext()
   return <aside className={`applicant-portal-sidebar${mobileOpen ? ' applicant-portal-sidebar-open' : ''}`} aria-label="Applicant portal navigation">
     <div className="applicant-portal-sidebar-brand">
       <span><GraduationCap size={19} /></span>
@@ -44,7 +42,6 @@ export function ApplicantPortalSidebar({ account, activeView, working, mobileOpe
       </button>
     </nav>
     {account && <div className="applicant-portal-sidebar-footer">
-      <button type="button" className="applicant-portal-theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}>{mode === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
       <button type="button" onClick={() => { onSignOut(); onClose() }} disabled={working}><LogOut size={16} />Sign out</button>
     </div>}
   </aside>
