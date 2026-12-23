@@ -2009,6 +2009,15 @@ export const admissionsApi = {
   saveApplicationDeferment(id: string, payload: { reason: string; status?: string }) {
     return request<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/deferments`, { method: 'POST', body: JSON.stringify(payload) })
   },
+  staffStudyApplications(id: string) {
+    return request<Array<{ id: string; applicationId: string; staffNumber: string | null; jobTitle: string | null; department: string | null; requestsStudyLeave: boolean; requestsFinancialSupport: boolean; status: string; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/staff-study`)
+  },
+  saveStaffStudyApplication(id: string, payload: { staffNumber: string; jobTitle: string; department: string; requestsStudyLeave: boolean; requestsFinancialSupport: boolean }) {
+    return request<{ id: string; applicationId: string; staffNumber: string | null; jobTitle: string | null; department: string | null; requestsStudyLeave: boolean; requestsFinancialSupport: boolean; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/staff-study`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  decideStaffStudyApplication(id: string, studyId: string, payload: { status: string; note?: string }) {
+    return request<{ id: string; applicationId: string; staffNumber: string | null; jobTitle: string | null; department: string | null; requestsStudyLeave: boolean; requestsFinancialSupport: boolean; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/staff-study/${encodeURIComponent(studyId)}/decision`, { method: 'POST', body: JSON.stringify(payload) })
+  },
   rankEligibleApplicants(intake: string, programmeId: string) {
     return request<void>(`/admissions/eligibility/rank?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`, { method: 'POST' })
   },

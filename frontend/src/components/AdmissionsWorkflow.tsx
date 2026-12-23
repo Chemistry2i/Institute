@@ -1853,6 +1853,38 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
     setSubmitting(true)
     const uploadFailures: string[] = []
     try {
+      const usesSecondaryRoute = draft.admissionRoute === 'UACE_DIRECT' || draft.admissionRoute === 'SPECIAL_ENTRY'
+      const validEducationRecords = draft.educationRecords.filter((record) =>
+        record.schoolName.trim() && record.completionYear && record.academicResults.some((r) =>
+          (r.subject === otherSubjectOption ? r.subjectOther?.trim() : r.subject.trim()) && r.grade.trim()))
+      const routeInstitution =
+        draft.diplomaInstitution.trim()
+        || draft.hecInstitution.trim()
+        || draft.matureExamBody.trim()
+        || draft.intlAwardingBody.trim()
+        || draft.degreeUniversity.trim()
+        || draft.mastersUniversity.trim()
+        || validEducationRecords.map((record) => record.schoolName.trim()).join(' / ')
+        || 'Not specified'
+      const routeQualification =
+        draft.diplomaTitle.trim()
+        || draft.hecTitle.trim()
+        || draft.intlQualificationName.trim()
+        || draft.degreeTitle.trim()
+        || draft.mastersDegreeTitle.trim()
+        || draft.phdPreviousDegree.trim()
+        || (usesSecondaryRoute ? 'UCE and UACE' : draft.admissionRoute.replace(/_/g, ' '))
+      const routeCompletionYear = Number(
+        draft.diplomaCompletionYear
+        || draft.hecCompletionYear
+        || draft.matureExamYear
+        || draft.intlExaminationYear
+        || draft.degreeGraduationYear
+        || draft.mastersGraduationYear
+        || (validEducationRecords.length > 0
+          ? Math.max(...validEducationRecords.map((record) => Number(record.completionYear)))
+          : new Date().getFullYear()),
+      )
       const applicationPayload = {
         firstName: draft.firstName.trim(),
         middleName: draft.middleName.trim(),
@@ -1872,9 +1904,9 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
         kinRelationship: draft.nextOfKin.relationship,
         kinPhone: formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber),
         kinEmail: draft.nextOfKin.email.trim(),
-        previousInstitution: draft.educationRecords.map((record) => record.schoolName.trim()).join(' / '),
-        qualification: 'UCE and UACE',
-        completionYear: Math.max(...draft.educationRecords.map((record) => Number(record.completionYear))),
+        previousInstitution: routeInstitution,
+        qualification: routeQualification,
+        completionYear: routeCompletionYear,
         intake: draft.intake,
         studyMode: draft.studyMode,
         admissionRoute: draft.admissionRoute,
@@ -1913,7 +1945,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
         phdConceptSummary: draft.phdConceptSummary.trim() || null,
         programmeChoices: draft.programmeChoices.filter(Boolean),
         academicResults: [],
-        educationRecords: draft.educationRecords.map((record) => ({
+        educationRecords: validEducationRecords.map((record) => ({
           level: record.level,
           schoolName: record.schoolName.trim(),
           centreNumber: record.centreNumber.trim(),
@@ -2252,7 +2284,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         return
       }
     }
-    if (step === 1 && draft.educationRecords.some((record) =>
+    if (step === 1 && (draft.admissionRoute === 'UACE_DIRECT' || draft.admissionRoute === 'SPECIAL_ENTRY') && draft.educationRecords.some((record) =>
       !record.academicResults.some((result) =>
         (result.subject === otherSubjectOption ? result.subjectOther?.trim() : result.subject.trim()) && result.grade.trim()))) {
       toast.error('Add at least one subject and grade for both UCE and UACE.')
@@ -2314,7 +2346,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           ? <select autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} required><option value="">Select district</option>{ugandanDistricts.map((district) => <option key={district}>{district}</option>)}</select>
           : <input autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} />}</ApplicationField>
         <ApplicationField label="Location (village, town or area)" icon={MapPin}><input autoComplete="address-level2" value={draft.location} onChange={(event) => update('location', event.target.value)} required /></ApplicationField>
-        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><Option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option><option value="MATURE_AGE_ENTRY">Mature Age Entry</option><option value="INTERNATIONAL_ENTRY">International Entry</option><option value="DEGREE_HOLDERS_ENTRY">Degree Holders Entry</option><option value="SPECIAL_ENTRY">Special Entry</option><option value="MASTERS_ENTRY">Master's Entry</option><option value="PHD_ENTRY">PhD Entry</option><option value="POSTGRAD_CERT_ENTRY">Postgraduate Certificate</option><option value="POSTGRAD_DIPLOMA_ENTRY">Postgraduate Diploma</option><option value="STAFF_STUDY_ENTRY">Staff Study Application</option></select></ApplicationField>
+        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option><option value="MATURE_AGE_ENTRY">Mature Age Entry</option><option value="INTERNATIONAL_ENTRY">International Entry</option><option value="DEGREE_HOLDERS_ENTRY">Degree Holders Entry</option><option value="SPECIAL_ENTRY">Special Entry</option><option value="MASTERS_ENTRY">Master's Entry</option><option value="PHD_ENTRY">PhD Entry</option><option value="POSTGRAD_CERT_ENTRY">Postgraduate Certificate</option><option value="POSTGRAD_DIPLOMA_ENTRY">Postgraduate Diploma</option><option value="STAFF_STUDY_ENTRY">Staff Study Application</option></select></ApplicationField>
         {draft.admissionRoute === 'DIPLOMA_ENTRY' && <>
           <ApplicationField label="Diploma awarding institution" icon={Building2}><input value={draft.diplomaInstitution} onChange={(event) => update('diplomaInstitution', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Diploma title" icon={GraduationCap}><input value={draft.diplomaTitle} onChange={(event) => update('diplomaTitle', event.target.value)} required /></ApplicationField>
@@ -2373,6 +2405,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         <ApplicationField label="Email address" icon={Mail} optional><input type="email" value={draft.nextOfKin.email} onChange={(event) => updateNextOfKin('email', event.target.value)} /></ApplicationField>
       </section>}
       {step === 1 && <section className="application-step-content">
+        {(draft.admissionRoute === 'UACE_DIRECT' || draft.admissionRoute === 'SPECIAL_ENTRY') ? <>
         <div className="application-section-heading"><h3>O-Level and A-Level education</h3><p>Enter both UNEB examination records as printed on your results slips. Centre and candidate numbers together form your UNEB index number.</p></div>
         <datalist id="ugandan-secondary-schools">{ugandanSecondarySchoolOptions.map((school) => <option key={`${school.unebCentreNumber ?? 'other'}-${school.name}`} value={school.name}>{school.name} · {school.district}{school.unebCentreNumber ? ` · ${school.unebCentreNumber}` : ' · centre code not listed'}</option>)}</datalist>
         {draft.educationRecords.map((record, recordIndex) => <section className="application-education-record application-field-wide" key={record.level}>
@@ -2408,6 +2441,10 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           </div>)}
         </section>)}
         <div className="online-application-info application-field-wide"><ShieldCheck size={14} /><span>The shared school search includes UNEB centre codes from a <a href={unebCentreDirectorySource} target="_blank" rel="noreferrer">2014 centre list</a> and suggestions from the <a href={ugandanSchoolDirectorySource} target="_blank" rel="noreferrer">Ministry of Education and Sports register</a>. The UNEB list may be outdated or incomplete: verify the displayed centre number against your results slip. If your school is not listed, type its name and enter the centre number manually. Enter only your personal candidate number when the centre code is correct.</span></div>
+        </> : <div className="application-field-wide" style={{ display: 'grid', gap: 12 }}>
+          <div className="application-section-heading"><h3>Route qualification &amp; academic background</h3><p>Your application is configured for <strong>{draft.admissionRoute.replace(/_/g, ' ')}</strong>. UACE subject weighting does not apply to this route.</p></div>
+          <div className="online-application-info"><ShieldCheck size={14} /><span>Attach your relevant certificates, transcripts, and supporting evidence in the Documents step. Admissions will evaluate your qualification against the approved {draft.admissionRoute.replace(/_/g, ' ').toLowerCase()} rules.</span></div>
+        </div>}
       </section>}
       {step === 2 && <section className="application-step-content">
         <div className="application-section-heading"><h3>Programme and intake selection</h3><p>Rank up to six available programmes. Admissions reviews your first choice before considering lower preferences.</p></div>
@@ -2541,6 +2578,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const [hdReviews, setHdReviews] = useState<Awaited<ReturnType<typeof admissionsApi.higherDegreesReviews>>>([])
   const [appeals, setAppeals] = useState<Awaited<ReturnType<typeof admissionsApi.applicationAppeals>>>([])
   const [deferments, setDeferments] = useState<Awaited<ReturnType<typeof admissionsApi.applicationDeferments>>>([])
+  const [staffStudies, setStaffStudies] = useState<Awaited<ReturnType<typeof admissionsApi.staffStudyApplications>>>([])
   const [pgReload, setPgReload] = useState(0)
 
   useEffect(() => {
@@ -2555,7 +2593,8 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       admissionsApi.higherDegreesReviews(id).catch(() => []),
       admissionsApi.applicationAppeals(id).catch(() => []),
       admissionsApi.applicationDeferments(id).catch(() => []),
-    ]).then(([evalRows, propRows, supList, assignRows, hdRows, appealRows, deferRows]) => {
+      admissionsApi.staffStudyApplications(id).catch(() => []),
+    ]).then(([evalRows, propRows, supList, assignRows, hdRows, appealRows, deferRows, staffStudyRows]) => {
       if (!active) return
       setEvaluations(evalRows)
       setProposals(propRows)
@@ -2564,6 +2603,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       setHdReviews(hdRows)
       setAppeals(appealRows)
       setDeferments(deferRows)
+      setStaffStudies(staffStudyRows)
     })
     return () => { active = false }
   }, [application.recordId, pgReload])
@@ -2703,6 +2743,48 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
           <label className="modal-form-wide">Comments<input name="comments" placeholder="Committee recommendation or conditions" /></label>
           <div className="modal-form-wide"><Button type="submit" size="sm" variant="outline"><Plus size={13} />Log HDC decision</Button></div>
         </form>}
+
+        {staffStudies.length > 0 && <div className="application-details-document-list" style={{ marginTop: 12 }}>
+          {staffStudies.map((s) => <div className="application-details-document" key={s.id} style={{ flexWrap: 'wrap', gap: 8 }}>
+            <span className="application-details-document-copy">
+              <strong>Staff Study · {s.staffNumber ?? 'No staff #'} ({s.department ?? 'Department'})</strong>
+              <span>{s.jobTitle ?? 'Staff'} · Study leave: {s.requestsStudyLeave ? 'Yes' : 'No'} · Financial support: {s.requestsFinancialSupport ? 'Yes' : 'No'}</span>
+            </span>
+            <Badge tone={s.status === 'HR_APPROVED' || s.status === 'FINANCE_APPROVED' ? 'success' : s.status === 'REJECTED' ? 'danger' : 'info'}>{s.status}</Badge>
+            {application.recordId && s.status !== 'FINANCE_APPROVED' && s.status !== 'REJECTED' && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {s.status === 'SUBMITTED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffStudyApplication(application.recordId!, s.id, { status: 'HOD_RECOMMENDED' }).then(() => { toast.success('HOD recommendation recorded.'); setPgReload((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Failed'))}>HOD Recommend</Button>}
+                {(s.status === 'SUBMITTED' || s.status === 'HOD_RECOMMENDED') && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffStudyApplication(application.recordId!, s.id, { status: 'HR_APPROVED' }).then(() => { toast.success('HR approval recorded.'); setPgReload((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Failed'))}>HR Approve</Button>}
+                {s.status === 'HR_APPROVED' && <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.decideStaffStudyApplication(application.recordId!, s.id, { status: 'FINANCE_APPROVED' }).then(() => { toast.success('Finance sponsorship approved.'); setPgReload((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Failed'))}>Finance Approve</Button>}
+                <Button type="button" size="sm" variant="ghost" onClick={() => void admissionsApi.decideStaffStudyApplication(application.recordId!, s.id, { status: 'REJECTED' }).then(() => { toast.success('Staff study rejected.'); setPgReload((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Failed'))}>Reject</Button>
+              </div>
+            )}
+          </div>)}
+        </div>}
+        {application.recordId && application.admissionRoute === 'STAFF_STUDY_ENTRY' && staffStudies.length === 0 && (
+          <form className="modal-form-grid" style={{ marginTop: 10 }} onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            const el = e.currentTarget
+            void admissionsApi.saveStaffStudyApplication(application.recordId!, {
+              staffNumber: String(form.get('staffNumber')).trim(),
+              jobTitle: String(form.get('jobTitle')).trim(),
+              department: String(form.get('department')).trim(),
+              requestsStudyLeave: form.get('requestsStudyLeave') === 'on',
+              requestsFinancialSupport: form.get('requestsFinancialSupport') === 'on',
+            }).then(() => { toast.success('Staff study record saved.'); el.reset(); setPgReload((k) => k + 1) })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save staff study record.'))
+          }}>
+            <label>Staff number<input name="staffNumber" required placeholder="e.g. COM001" /></label>
+            <label>Job title<input name="jobTitle" required placeholder="e.g. Assistant Lecturer" /></label>
+            <label>Department<input name="department" required placeholder="e.g. Computer Science" /></label>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label className="modal-checkbox"><input type="checkbox" name="requestsStudyLeave" /> Requests study leave</label>
+              <label className="modal-checkbox"><input type="checkbox" name="requestsFinancialSupport" /> Requests sponsorship</label>
+            </div>
+            <div className="modal-form-wide"><Button type="submit" size="sm" variant="outline"><Plus size={13} />Record staff study details</Button></div>
+          </form>
+        )}
       </section>
 
       <section id="application-exceptions" className="application-details-section">

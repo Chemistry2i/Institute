@@ -335,6 +335,29 @@ public class AdmissionsController {
         java.security.Principal principal) {
         return admissionsService.saveApplicationDeferment(id, request, principal.getName());
     }
+
+    @GetMapping("/applications/{id}/staff-study")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'staff:read', 'administration:manage')")
+    public List<AdmissionsDtos.StaffStudyResponse> staffStudyApplications(@PathVariable UUID id) {
+        return admissionsService.staffStudyApplications(id);
+    }
+
+    @PostMapping("/applications/{id}/staff-study")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'staff:write', 'administration:manage')")
+    public AdmissionsDtos.StaffStudyResponse saveStaffStudyApplication(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.StaffStudyRequest request,
+        java.security.Principal principal) {
+        return admissionsService.saveStaffStudyApplication(id, request, principal.getName());
+    }
+
+    @PostMapping("/applications/{id}/staff-study/{studyId}/decision")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'staff:manage', 'administration:manage')")
+    public AdmissionsDtos.StaffStudyResponse decideStaffStudyApplication(
+        @PathVariable UUID id, @PathVariable UUID studyId,
+        @Valid @RequestBody AdmissionsDtos.StaffStudyDecisionRequest request,
+        java.security.Principal principal) {
+        return admissionsService.decideStaffStudyApplication(id, studyId, request, principal.getName());
+    }
     @PostMapping("/applications/{id}/withdraw")
     @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:intake:manage', 'administration:manage')")
     public AdmissionsDtos.ApplicationResponse withdrawApplication(@PathVariable UUID id,

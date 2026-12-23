@@ -327,6 +327,12 @@ public final class AdmissionsDtos {
     public record ApplicationAppealResponse(UUID id, UUID applicationId, String reason, String status, Instant createdAt) {}
     public record ApplicationDefermentRequest(@NotBlank @Size(max = 2000) String reason, @Size(max = 30) String status) {}
     public record ApplicationDefermentResponse(UUID id, UUID applicationId, String reason, String status, Instant createdAt) {}
+    public record StaffStudyRequest(@NotBlank @Size(max = 60) String staffNumber,
+        @NotBlank @Size(max = 120) String jobTitle, @NotBlank @Size(max = 120) String department,
+        boolean requestsStudyLeave, boolean requestsFinancialSupport) {}
+    public record StaffStudyDecisionRequest(@NotBlank @Size(max = 30) String status, @Size(max = 500) String note) {}
+    public record StaffStudyResponse(UUID id, UUID applicationId, String staffNumber, String jobTitle,
+        String department, boolean requestsStudyLeave, boolean requestsFinancialSupport, String status, Instant createdAt) {}
     public record FeeVerificationRequest(@NotBlank @Size(max = 100) String paymentReference,
         @NotNull @jakarta.validation.constraints.DecimalMin(value = "0.01") BigDecimal amount,
         @NotBlank @Size(min = 3, max = 3) String currency) {}

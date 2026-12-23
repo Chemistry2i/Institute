@@ -65,6 +65,7 @@ public class GraduationService {
     private final UserAccountRepository accounts;
     private final AuditService audit;
     private PersonIdentityLinkService personIdentityLinks;
+    private com.server.TIMS.studentworkflows.application.StudentWorkflowService studentWorkflowService;
 
     public GraduationService(GraduationCandidateRepository candidates,
                              GraduationCeremonyRepository ceremonies,
@@ -93,6 +94,12 @@ public class GraduationService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPersonIdentityLinks(PersonIdentityLinkService personIdentityLinks) {
         this.personIdentityLinks = personIdentityLinks;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStudentWorkflowService(
+            com.server.TIMS.studentworkflows.application.StudentWorkflowService studentWorkflowService) {
+        this.studentWorkflowService = studentWorkflowService;
     }
 
     @Transactional(readOnly = true)
@@ -552,6 +559,13 @@ public class GraduationService {
                                               UUID institutionId) {
         if (candidate.getGraduatedAt() != null) {
             throw new IllegalArgumentException("Candidate has already graduated");
+        }
+        if (studentWorkflowService != null) {
+            var degreeAudit = studentWorkflowService.degreeAudit(candidate.getStudentId(), false);
+            if (!degreeAudit.graduationEligible()) {
+                throw new IllegalArgumentException(
+                    "Curriculum completion requirements are not met (missing core courses or required credits)");
+            }
         }
         if (ceremony == null || ceremony.getStatus() != GraduationCeremonyStatus.COMPLETED) {
             throw new IllegalArgumentException("The assigned graduation ceremony must be completed first");

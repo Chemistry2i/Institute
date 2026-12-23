@@ -523,6 +523,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [viewPeriodId, setViewPeriodId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [sortKey, setSortKey] = useState<'academicYear' | 'semester' | 'startsOn' | 'endsOn'>('academicYear')
@@ -609,17 +610,18 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       <label className="live-checkbox"><input type="checkbox" name="active" defaultChecked /> Set this as the active academic period</label>
       {error && <p className="live-form-error" role="alert">{error}</p>}
     </form></ModalShell>}
+    {viewPeriodId && <AcademicRecordViewModal recordType="period" record={periods.find((p) => p.id === viewPeriodId)!} onClose={() => setViewPeriodId(null)} />}
     {error && !dialogOpen && <p className="live-form-error" role="alert">{error}</p>}
-    {loading ? <TableSkeleton rows={5} columns={5} label="Loading academic periods" /> :
+    {loading ? <TableSkeleton rows={5} columns={8} label="Loading academic periods" /> :
       <Card className="live-table-card">
         <div className="table-card-head">
           <div><h2>Academic calendar</h2><p>{visiblePeriods.length} matching · {periods.length} total</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
-        <tbody>{periods.length === 0 ? <TableEmptyRow colSpan={7} message="No academic periods have been configured." /> :
-          visiblePeriods.length === 0 ? <TableEmptyRow colSpan={7} message="No academic periods match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setSortKey('academicYear'); setSortDirection('ascending'); setPage(0) }} /> :
-          visiblePeriods.map((period) => <tr key={period.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${period.academicYear}`} /></td><td><strong>{period.academicYear}</strong></td><td>{semesterLabel(period.semester)}</td><td>{period.startsOn}</td><td>{period.endsOn}</td><td><Badge tone={period.active ? 'success' : 'neutral'}>{period.active ? 'Active' : 'Inactive'}</Badge></td><td>{!period.active && <Button size="sm" variant="outline" disabled={busy} onClick={() => void activate(period)}>Make active</Button>}</td></tr>)}</tbody>
+        <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Registration window</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{periods.length === 0 ? <TableEmptyRow colSpan={8} message="No academic periods have been configured." /> :
+          visiblePeriods.length === 0 ? <TableEmptyRow colSpan={8} message="No academic periods match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setSortKey('academicYear'); setSortDirection('ascending'); setPage(0) }} /> :
+          visiblePeriods.map((period) => <tr key={period.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${period.academicYear}`} /></td><td><strong>{period.academicYear}</strong></td><td>{semesterLabel(period.semester)}</td><td>{period.startsOn}</td><td>{period.endsOn}</td><td>{period.registrationOpensOn && period.registrationClosesOn ? `${period.registrationOpensOn} → ${period.registrationClosesOn}` : 'Uses period dates'}</td><td><Badge tone={period.active ? 'success' : 'neutral'}>{period.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View period', icon: Eye, onClick: () => setViewPeriodId(period.id) }, ...(!period.active ? [{ label: 'Make active', icon: Power, tone: 'success' as const, disabled: busy, confirmMessage: `Activate ${period.academicYear} ${semesterLabel(period.semester)}?`, onClick: () => void activate(period) }] : [])]} /></td></tr>)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedPeriods.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic periods pages" />
       </Card>}
@@ -635,7 +637,7 @@ function messageOf(reason: unknown) {
 }
 
 type AcademicRecordViewModalProps = {
-  recordType: 'unit' | 'department' | 'programme' | 'course' | 'campus'
+  recordType: 'unit' | 'department' | 'programme' | 'course' | 'campus' | 'period' | 'curriculum' | 'scale'
   record: any
   campuses?: ApiStaffLeadershipCampus[]
   units?: ApiAcademicUnit[]
@@ -644,67 +646,170 @@ type AcademicRecordViewModalProps = {
 }
 
 export function AcademicRecordViewModal({ recordType, record, campuses, units, programmes, onClose }: AcademicRecordViewModalProps) {
+  if (!record) return null
   const closeModal = () => onClose()
   let details: Array<{ label: string; value: string }> = []
   let title = ''
+  let subtitle = ''
+  let badgeText = record.active === false ? 'Inactive' : 'Active'
+  let badgeTone: 'success' | 'neutral' | 'info' | 'warning' = record.active === false ? 'neutral' : 'success'
   let icon: React.ReactNode = <Building2 size={20} />
 
   if (recordType === 'unit' || recordType === 'department') {
-    title = `${recordType === 'department' ? 'Department' : 'Academic Unit'} Details`
+    title = record.name ?? (recordType === 'department' ? 'Department' : 'Academic Unit')
+    subtitle = `${record.code} · ${record.type?.toLowerCase?.() ?? recordType}`
     icon = <Building2 size={20} />
     const campusName = campuses?.find((c) => c.id === record.campusId)?.name ?? 'All campuses'
     const parentName = record.parentName ?? 'None'
     const headName = recordType === 'department' ? record.hodName : record.deanName
     details = [
-      { label: 'Code', value: record.code },
-      { label: 'Name', value: record.name },
-      { label: 'Type', value: record.type.toLowerCase() },
-      { label: 'Parent', value: parentName },
+      { label: 'Unit code', value: record.code },
+      { label: 'Unit name', value: record.name },
+      { label: 'Unit type', value: record.type.toLowerCase() },
+      { label: 'Parent unit', value: parentName },
       { label: 'Campus', value: campusName },
-      { label: 'Head / Dean', value: headName ?? 'Unassigned' },
+      { label: recordType === 'department' ? 'Head of Department' : 'Dean', value: headName ?? 'Unassigned' },
       { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
     ]
   } else if (recordType === 'campus') {
-    title = 'Campus Details'
+    title = record.name ?? 'Campus'
+    subtitle = `${record.code} · Institution campus`
     icon = <Building2 size={20} />
     details = [
-      { label: 'Code', value: record.code },
-      { label: 'Name', value: record.name },
-      { label: 'Location', value: record.location ?? 'Not specified' },
+      { label: 'Campus code', value: record.code },
+      { label: 'Campus name', value: record.name },
+      { label: 'Location', value: record.location || 'Not specified' },
       { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
     ]
   } else if (recordType === 'programme') {
-    title = 'Programme Details'
+    title = record.name ?? 'Programme'
+    subtitle = `${record.code} · ${record.faculty}`
     icon = <GraduationCap size={20} />
     const deptName = units?.find((u) => u.id === record.departmentId)?.name ?? 'Unassigned'
     details = [
-      { label: 'Code', value: record.code },
-      { label: 'Name', value: record.name },
-      { label: 'Faculty', value: record.faculty },
+      { label: 'Programme code', value: record.code },
+      { label: 'Programme name', value: record.name },
+      { label: 'Faculty / School', value: record.faculty },
       { label: 'Department', value: deptName },
       { label: 'Duration', value: `${record.durationYears} years` },
       { label: 'Total credits', value: String(record.totalCredits) },
       { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
     ]
   } else if (recordType === 'course') {
-    title = 'Course Unit Details'
+    title = record.title ?? 'Course Unit'
+    subtitle = `${record.code} · ${record.creditUnits} credit units`
     icon = <BookOpenText size={20} />
     const programme = programmes?.find((p) => p.id === record.programmeId)
     const deptName = units?.find((u) => u.id === programme?.departmentId)?.name ?? 'Not assigned'
     details = [
-      { label: 'Code', value: record.code },
-      { label: 'Title', value: record.title },
-      { label: 'Programme', value: programme?.name ?? 'Unknown' },
-      { label: 'Faculty', value: programme?.faculty ?? 'Not assigned' },
+      { label: 'Course code', value: record.code },
+      { label: 'Course title', value: record.title },
+      { label: 'Programme', value: programme ? `${programme.code} · ${programme.name}` : 'Unknown' },
+      { label: 'Faculty / School', value: programme?.faculty ?? 'Not assigned' },
       { label: 'Department', value: deptName },
       { label: 'Credit units', value: String(record.creditUnits) },
       { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
     ]
+  } else if (recordType === 'period') {
+    title = `${record.academicYear} · ${semesterLabel(record.semester)}`
+    subtitle = `${record.startsOn} to ${record.endsOn}`
+    icon = <CalendarDays size={20} />
+    details = [
+      { label: 'Academic year', value: record.academicYear },
+      { label: 'Semester', value: semesterLabel(record.semester) },
+      { label: 'Starts on', value: record.startsOn },
+      { label: 'Ends on', value: record.endsOn },
+      { label: 'Registration opens', value: record.registrationOpensOn || 'Same as start date' },
+      { label: 'Registration closes', value: record.registrationClosesOn || 'Same as end date' },
+      { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
+    ]
+  } else if (recordType === 'curriculum') {
+    title = record.name ?? 'Curriculum'
+    subtitle = `${record.code} · ${record.programmeCode} (${record.academicYear})`
+    badgeText = record.status
+    badgeTone = record.status === 'PUBLISHED' ? 'success' : 'warning'
+    icon = <GraduationCap size={20} />
+    details = [
+      { label: 'Curriculum code', value: record.code },
+      { label: 'Curriculum name', value: record.name },
+      { label: 'Programme', value: `${record.programmeCode} · ${record.programmeName}` },
+      { label: 'Academic year', value: record.academicYear },
+      { label: 'Total credits', value: String(record.totalCredits) },
+      { label: 'Course units', value: String(record.items?.length ?? 0) },
+      { label: 'Status', value: record.status },
+      { label: 'Locked at', value: record.lockedAt ? new Date(record.lockedAt).toLocaleString() : 'Not locked' },
+    ]
+  } else if (recordType === 'scale') {
+    title = record.name ?? 'Grading Scale'
+    subtitle = `${record.code} · ${record.awardLevel} (${record.scaleType})`
+    icon = <GraduationCap size={20} />
+    details = [
+      { label: 'Scale code', value: record.code },
+      { label: 'Scale name', value: record.name },
+      { label: 'Award level', value: record.awardLevel },
+      { label: 'Scale type', value: record.scaleType },
+      { label: 'Score range', value: `${record.minimumScore} – ${record.maximumScore}` },
+      { label: 'Pass mark', value: String(record.passMark) },
+      { label: 'Effective from', value: record.effectiveFrom },
+      { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
+    ]
   }
 
-  return <ModalShell title={title} description={`View details for ${record.name ?? record.title ?? record.code}`} icon={icon} onClose={closeModal} footer={<Button type="button" variant="ghost" onClick={closeModal}>Close</Button>}>
-    <div className="view-modal-grid">
-      {details.map((item, index) => <div key={index} className="view-modal-row"><span className="view-modal-label">{item.label}</span><span className="view-modal-value">{item.value}</span></div>)}
+  return <ModalShell variant="drawer" className="staff-details-drawer" title={title} description={subtitle} icon={icon} onClose={closeModal} footer={<Button type="button" variant="ghost" onClick={closeModal}>Close</Button>}>
+    <div className="application-details">
+      <section className="application-details-hero">
+        <span className="application-details-avatar" style={{ background: 'color-mix(in srgb, var(--primary) 12%, var(--surface))', color: 'var(--primary)' }}>{icon}</span>
+        <div className="application-details-hero-copy">
+          <h3>{title}</h3>
+          <span>{subtitle}</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+            <Badge tone={badgeTone}>{badgeText}</Badge>
+            {record.code && <span className="application-details-reference">{record.code}</span>}
+          </div>
+        </div>
+      </section>
+
+      <section className="application-details-section">
+        <div className="student-section-heading">{icon}<h3>Configuration &amp; attributes</h3></div>
+        <dl className="application-details-grid">
+          {details.map((item, index) => <div key={index} className="application-detail-field"><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+        </dl>
+      </section>
+
+      {recordType === 'curriculum' && Array.isArray(record.items) && record.items.length > 0 && (
+        <section className="application-details-section">
+          <div className="student-section-heading"><BookOpenText size={15} /><h3>Curriculum course units ({record.items.length})</h3></div>
+          <div className="application-results-table-wrap" role="region" aria-label="Curriculum course units" tabIndex={0}>
+            <table className="application-results-table">
+              <thead><tr><th>Code</th><th>Course title</th><th>Credits</th><th>Year / Semester</th><th>Requirement</th></tr></thead>
+              <tbody>{record.items.map((item: any) => <tr key={item.id ?? item.courseCode}>
+                <td className="reference-code">{item.courseCode}</td>
+                <td>{item.courseTitle}</td>
+                <td>{item.creditUnits}</td>
+                <td>Year {item.yearLevel} · {String(item.semester ?? '').replace(/_/g, ' ')}</td>
+                <td><Badge tone={item.requirementType === 'REQUIRED' ? 'info' : 'neutral'}>{item.requirementType}</Badge></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {recordType === 'scale' && Array.isArray(record.bands) && record.bands.length > 0 && (
+        <section className="application-details-section">
+          <div className="student-section-heading"><GraduationCap size={15} /><h3>Grade bands ({record.bands.length})</h3></div>
+          <div className="application-results-table-wrap" role="region" aria-label="Grade bands" tabIndex={0}>
+            <table className="application-results-table">
+              <thead><tr><th>Grade</th><th>Score range</th><th>Grade points</th><th>Outcome</th></tr></thead>
+              <tbody>{record.bands.map((band: any, idx: number) => <tr key={band.id ?? idx}>
+                <td><strong>{band.grade}</strong></td>
+                <td>{band.minimumScore} – {band.maximumScore}</td>
+                <td>{band.gradePoints ?? '—'}</td>
+                <td><Badge tone={band.passGrade ? 'success' : 'danger'}>{band.passGrade ? 'Pass' : 'Fail'}</Badge></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   </ModalShell>
 }

@@ -986,11 +986,17 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
   return <div className="staff-profile-workspace module-workspace">
     <div className="staff-profile-back"><Button type="button" variant="ghost" onClick={onBack}>← {backLabel}</Button></div>
     <Card className="staff-profile-heading">
-      <div>
-        <span className="reference-code">{staff.employeeNumber}</span>
-        <h2>{staff.firstName} {staff.lastName}</h2>
-        <p>{staff.jobTitle} · {staff.primaryAcademicUnitName ?? staff.department ?? 'No academic unit assigned'}</p>
-        <p>{staff.email}{staff.phone ? ` · ${staff.phone}` : ''}</p>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, minWidth: 0 }}>
+        <img className="table-user-avatar" style={{ width: 58, height: 58, flexShrink: 0 }} src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} />
+        <div style={{ minWidth: 0 }}>
+          <span className="copyable-id">
+            <span className="reference-code">{staff.employeeNumber}</span>
+            <button type="button" className="copyable-id-btn" title={`Copy ${staff.employeeNumber}`} aria-label={`Copy ${staff.employeeNumber}`} onClick={() => { void navigator.clipboard.writeText(staff.employeeNumber); toast.success(`Copied ${staff.employeeNumber}`) }}><Copy size={12} /></button>
+          </span>
+          <h2>{staff.firstName} {staff.lastName}</h2>
+          <p>{staff.jobTitle} · {staff.primaryAcademicUnitName ?? staff.department ?? 'No academic unit assigned'}</p>
+          <p>{staff.email}{staff.phone ? ` · ${staff.phone}` : ''}</p>
+        </div>
       </div>
       <div className="staff-profile-badges">
         <Badge tone={staff.employmentStatus === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge>
@@ -999,6 +1005,12 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
         </Badge>
       </div>
     </Card>
+    <section className="stats-grid module-kpi-strip" aria-label="Staff profile summary">
+      <KpiCard label="Contracts" value={`${detail.contracts.filter((c) => c.status === 'ACTIVE').length}/${detail.contracts.length}`} detail="Active of total contracts" tone="blue" icon={FileText} />
+      <KpiCard label="Credentials" value={`${detail.qualifications.filter((q) => q.verificationStatus === 'VERIFIED').length}/${detail.qualifications.length}`} detail="Verified qualifications" tone="teal" icon={Award} />
+      <KpiCard label="Leave requests" value={`${detail.leaveRequests.length}`} detail={`${detail.leaveRequests.filter((l) => l.status === 'PENDING').length} pending approval`} tone="amber" icon={CalendarDays} />
+      <KpiCard label="Planned workload" value={`${detail.workloadSummary.totalPlannedHours} hrs`} detail={`${detail.workloadSummary.activeCourseOfferingCount} active offerings`} tone="purple" icon={BriefcaseBusiness} />
+    </section>
     <nav className="staff-profile-tabs" aria-label="Staff profile sections">
       {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}><Icon size={15} />{label}</button>)}
     </nav>

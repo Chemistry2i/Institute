@@ -23,6 +23,7 @@ import com.server.TIMS.admissions.domain.ApplicationDeferment;
 import com.server.TIMS.admissions.domain.ApplicationEvaluation;
 import com.server.TIMS.admissions.domain.HigherDegreesReview;
 import com.server.TIMS.admissions.domain.ResearchProposal;
+import com.server.TIMS.admissions.domain.StaffStudyApplication;
 import com.server.TIMS.admissions.domain.SupervisorAssignment;
 import com.server.TIMS.admissions.domain.SupervisorProfile;
 import com.server.TIMS.admissions.repository.AdmissionApplicationRepository;
@@ -35,6 +36,7 @@ import com.server.TIMS.admissions.repository.ApplicationDefermentRepository;
 import com.server.TIMS.admissions.repository.ApplicationEvaluationRepository;
 import com.server.TIMS.admissions.repository.HigherDegreesReviewRepository;
 import com.server.TIMS.admissions.repository.ResearchProposalRepository;
+import com.server.TIMS.admissions.repository.StaffStudyApplicationRepository;
 import com.server.TIMS.admissions.repository.SupervisorAssignmentRepository;
 import com.server.TIMS.admissions.repository.SupervisorProfileRepository;
 import com.server.TIMS.audit.application.AuditService;
@@ -142,6 +144,8 @@ public class AdmissionsService {
     private HigherDegreesReviewRepository higherDegreesReviews;
     private ApplicationAppealRepository applicationAppeals;
     private ApplicationDefermentRepository applicationDeferments;
+    private StaffStudyApplicationRepository staffStudyApplications;
+    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setWorkflowExtensionRepositories(
@@ -151,7 +155,8 @@ public class AdmissionsService {
             SupervisorAssignmentRepository supervisorAssignments,
             HigherDegreesReviewRepository higherDegreesReviews,
             ApplicationAppealRepository applicationAppeals,
-            ApplicationDefermentRepository applicationDeferments) {
+            ApplicationDefermentRepository applicationDeferments,
+            StaffStudyApplicationRepository staffStudyApplications) {
         this.applicationEvaluations = applicationEvaluations;
         this.researchProposals = researchProposals;
         this.supervisorProfiles = supervisorProfiles;
@@ -159,6 +164,12 @@ public class AdmissionsService {
         this.higherDegreesReviews = higherDegreesReviews;
         this.applicationAppeals = applicationAppeals;
         this.applicationDeferments = applicationDeferments;
+        this.staffStudyApplications = staffStudyApplications;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
+        this.scopeService = scopeService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -628,7 +639,26 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public AdmissionsDtos.ApplicationResponse application(UUID id) {
-        return toResponse(findApplication(id));
+        AdmissionApplication application = findApplication(id);
+        assertApplicationInScope(application);
+        return toResponse(application);
+    }
+
+    private void assertApplicationInScope(AdmissionApplication application) {
+        if (scopeService == null) return;
+        java.util.Optional<java.util.Set<UUID>> restrictedUnitIds = scopeService.scopedUnitIdsIfRestricted();
+        if (restrictedUnitIds.isEmpty()) return;
+        java.util.Set<UUID> allowedUnits = restrictedUnitIds.get();
+        boolean matchesOffered = application.getOfferedChoice() != null
+            && application.getOfferedChoice().getProgramme() != null
+            && application.getOfferedChoice().getProgramme().getDepartmentId() != null
+            && allowedUnits.contains(application.getOfferedChoice().getProgramme().getDepartmentId());
+        boolean matchesChoice = application.getChoices().stream()
+            .map(AdmissionProgrammeChoice::getProgramme)
+            .anyMatch(p -> p != null && p.getDepartmentId() != null && allowedUnits.contains(p.getDepartmentId()));
+        if (!matchesOffered && !matchesChoice) {
+            throw new AccessDeniedException("This application is outside your assigned faculty or department scope");
+        }
     }
 
     @Transactional
@@ -683,6 +713,7 @@ public class AdmissionsService {
     @Transactional
     public AdmissionsDtos.ApplicationResponse review(UUID id, AdmissionsDtos.ReviewRequest request, String actorEmail) {
         AdmissionApplication application = findApplication(id);
+        assertApplicationInScope(application);
         if (!reviewTransitions(application.getStage()).contains(request.stage())) {
             throw new IllegalArgumentException("That review transition is not available from the current stage");
         }
@@ -772,6 +803,7 @@ public class AdmissionsService {
     @Transactional
     public AdmissionsDtos.ApplicationResponse offerAction(UUID id, AdmissionsDtos.OfferRequest request, String actorEmail) {
         AdmissionApplication application = findApplication(id);
+        assertApplicationInScope(application);
         AdmissionStage current = application.getStage();
         if (request.stage() == AdmissionStage.OFFER_ISSUED) {
             if (current != AdmissionStage.APPROVED && current != AdmissionStage.WAITLISTED) {
@@ -1835,6 +1867,68 @@ public class AdmissionsService {
         app.record("Application deferment recorded (" + deferment.getStatus() + ")", "STAFF", actorId(actorEmail));
         applications.save(app);
         return new AdmissionsDtos.ApplicationDefermentResponse(deferment.getId(), deferment.getApplicationId(), deferment.getReason(), deferment.getStatus(), deferment.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.StaffStudyResponse> staffStudyApplications(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (staffStudyApplications == null) return List.of();
+        return staffStudyApplications.findByInstitutionIdAndApplicationId(institutionId, applicationId).stream()
+            .map(s -> new AdmissionsDtos.StaffStudyResponse(
+                s.getId(), s.getApplicationId(), s.getStaffNumber(), s.getJobTitle(),
+                s.getDepartment(), s.isRequestsStudyLeave(), s.isRequestsFinancialSupport(),
+                s.getStatus(), s.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.StaffStudyResponse saveStaffStudyApplication(
+            UUID applicationId, AdmissionsDtos.StaffStudyRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        assertApplicationInScope(app);
+        StaffStudyApplication study = new StaffStudyApplication(applicationId);
+        study.setStaffNumber(req.staffNumber().trim());
+        study.setJobTitle(req.jobTitle().trim());
+        study.setDepartment(req.department().trim());
+        study.setRequestsStudyLeave(req.requestsStudyLeave());
+        study.setRequestsFinancialSupport(req.requestsFinancialSupport());
+        study.setStatus("SUBMITTED");
+        study.assignInstitutionId(institutionId);
+        staffStudyApplications.save(study);
+        app.record("Staff study details recorded (" + study.getStaffNumber() + " · " + study.getDepartment() + ")",
+            "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.StaffStudyResponse(
+            study.getId(), study.getApplicationId(), study.getStaffNumber(), study.getJobTitle(),
+            study.getDepartment(), study.isRequestsStudyLeave(), study.isRequestsFinancialSupport(),
+            study.getStatus(), study.getCreatedAt());
+    }
+
+    @Transactional
+    public AdmissionsDtos.StaffStudyResponse decideStaffStudyApplication(
+            UUID applicationId, UUID staffStudyId, AdmissionsDtos.StaffStudyDecisionRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        assertApplicationInScope(app);
+        StaffStudyApplication study = staffStudyApplications.findById(staffStudyId)
+            .filter(s -> institutionId.equals(s.getInstitutionId()) && applicationId.equals(s.getApplicationId()))
+            .orElseThrow(() -> new IllegalArgumentException("Staff study application record not found"));
+        String nextStatus = req.status().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!List.of("HOD_RECOMMENDED", "HR_APPROVED", "FINANCE_APPROVED", "REJECTED").contains(nextStatus)) {
+            throw new IllegalArgumentException("Invalid staff study decision status");
+        }
+        study.setStatus(nextStatus);
+        staffStudyApplications.save(study);
+        String note = trimToNull(req.note());
+        app.record("Staff study status updated to " + nextStatus + (note == null ? "" : ": " + note),
+            "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.StaffStudyResponse(
+            study.getId(), study.getApplicationId(), study.getStaffNumber(), study.getJobTitle(),
+            study.getDepartment(), study.isRequestsStudyLeave(), study.isRequestsFinancialSupport(),
+            study.getStatus(), study.getCreatedAt());
     }
 
     private java.math.BigDecimal gradePoints(String grade) {
