@@ -3480,7 +3480,7 @@ button.settings-role-row { cursor: pointer; }
 
 /* Phone: keep applicant quick action buttons on one row. */
 @media (max-width: 640px) {
-  .applicant-quick-actions-bar { flex-wrap: nowrap; gap: 8px; padding: 10px 12px; }
+  .applicant-quick-actions-bar { flex-direction: column; align-items: stretch; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
   .applicant-quick-actions-copy { min-width: 0; }
   .applicant-quick-actions-copy strong { font-size: 11px; }
   .applicant-quick-actions-copy small { font-size: 9px; }
