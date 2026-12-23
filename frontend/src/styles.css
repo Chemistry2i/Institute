@@ -1288,9 +1288,11 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) {
   .applicant-portal-sidebar { width: min(286px, calc(100vw - 46px)); }
   .applicant-portal-sidebar-account { max-width: 100%; margin-left: 0; }
-  .applicant-account-welcome { align-items: flex-start; flex-direction: column; padding: 21px; }
+  .applicant-account-welcome { align-items: flex-start; flex-direction: column; padding: 14px 16px; min-height: auto; }
+  .applicant-account-welcome h1 { font-size: 18px; letter-spacing: -.5px; }
+  .applicant-account-welcome p, .applicant-account-welcome small { font-size: 10px; }
   .applicant-account-welcome-actions { justify-items: start; width: 100%; }
-  .applicant-account-dashboard-actions { justify-content: flex-start; }
+  .applicant-account-dashboard-actions { justify-content: flex-start; flex-wrap: nowrap; gap: 6px; }
   .applicant-account-verified { margin-left: 0; }
   .applicant-account-welcome-copy { align-items: flex-start; }
   .applicant-account-application-skeleton { align-items: flex-start; flex-direction: column; }
@@ -3484,6 +3486,7 @@ button.settings-role-row { cursor: pointer; }
   .applicant-quick-actions-copy small { font-size: 9px; }
   .applicant-quick-actions-bar .ui-button { flex: 0 0 auto; padding: 6px 8px; font-size: 9px; }
   /* Tracking result: keep download icon and applicant id on the same line. */
-  .online-track-result-head { flex-wrap: nowrap; gap: 6px; }
-  .online-track-result-ref { min-width: 0; flex: 1; }
+  .online-track-result-head { flex-wrap: nowrap; gap: 6px; justify-content: space-between; }
+  .online-track-result-ref { min-width: 0; flex: 1; overflow: hidden; }
+  .online-track-result-actions { flex-wrap: nowrap; white-space: nowrap; }
 }
