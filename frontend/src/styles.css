@@ -769,6 +769,7 @@ button.settings-role-row { cursor: pointer; }
 .modal-backdrop.drawer-backdrop { display: flex; justify-content: flex-end; align-items: stretch; padding: 0; }
 .workflow-drawer { display: flex; width: min(100vw, 680px); height: 100vh; height: 100dvh; flex-direction: column; overflow: hidden; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -18px 0 60px rgba(9, 28, 48, .22); outline: none; }
 .workflow-drawer.application-details-modal { width: min(100vw, 1020px); }
+.workflow-drawer.online-application-drawer { width: min(100vw, 1040px); }
 .workflow-drawer.staff-details-drawer { width: min(100vw, 840px); }
 .workflow-drawer.application-details-modal .workflow-modal-foot { flex-wrap: nowrap; justify-content: flex-end; gap: 8px; overflow-x: auto; }
 .workflow-drawer.application-details-modal .application-detail-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }

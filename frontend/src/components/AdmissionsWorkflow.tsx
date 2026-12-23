@@ -600,7 +600,6 @@ export function AdmissionsOverview() {
 export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const { can } = useAppContext()
   const location = useLocation()
-  const navigate = useNavigate()
   const [applications, setApplications] = useState<Application[]>([])
   const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
@@ -627,6 +626,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [kpiFilter, setKpiFilter] = useState<'all' | 'needs-action' | 'documents-verified' | 'enrolled' | null>(null)
   const [editDrawerOpen, setEditDrawerOpen] = useState<Application | null>(null)
+  const [onlineApplicationOpen, setOnlineApplicationOpen] = useState(false)
   const [catalogProgrammes, setCatalogProgrammes] = useState<ApiProgramme[]>([])
   const [catalogIntakes, setCatalogIntakes] = useState<ApiIntake[]>([])
   const [catalogError, setCatalogError] = useState('')
@@ -1003,7 +1003,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           <Button type="button" size="sm" variant="outline" onClick={() => setBatchOfferModalOpen(true)}><BadgeCheck size={14} />Batch issue offers</Button>
         </>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
-        {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/admissions/online-application')}><Plus size={14} />Open applicant portal</Button>}
+        {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => setOnlineApplicationOpen(true)}><Plus size={14} />Open applicant portal</Button>}
       </>,
       headerActionSlot,
     )}
@@ -1139,6 +1139,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         <label>Maximum offers<input name="maximumOffers" type="number" min="1" required defaultValue="50" /></label>
       </form>
     </ModalShell>}
+    {onlineApplicationOpen && <ModalShell variant="drawer" className="online-application-drawer" title="Applicant portal" description="Apply online or track an existing application." onClose={() => setOnlineApplicationOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setOnlineApplicationOpen(false)}><X size={14} />Close</Button></>}><OnlineApplicationPage /></ModalShell>}
     {documentsOpen && <ApplicationDocumentsDialog key={`documents-${documentsOpen.id}`} application={documentsOpen} onClose={() => setDocumentsOpen(null)} onSave={(documents) => {
       updateApplication(documentsOpen.id, { documents }, 'Document verification updated')
     }} onRequestMissing={(documents) => {
@@ -1486,6 +1487,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
   const [reference, setReference] = useState(initialReference ?? '')
+  const [trackToken, setTrackToken] = useState('')
   const [accessToken, setAccessToken] = useState(() => accountToken
     ?? (legacyTrackingOnly ? '' : sessionStorage.getItem(applicantTokenKey) ?? ''))
   const [createdAccessToken, setCreatedAccessToken] = useState('')
@@ -1740,9 +1742,11 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
   const track = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     try {
-      const application = await admissionsApi.applicantApplication(reference.trim(), accessToken.trim())
+      const token = trackToken.trim() || accessToken.trim()
+      const application = await admissionsApi.applicantApplication(reference.trim(), token)
       sessionStorage.setItem('tims-applicant-reference', reference.trim())
-      sessionStorage.setItem(applicantTokenKey, accessToken.trim())
+      if (token) sessionStorage.setItem(applicantTokenKey, token)
+      if (token) setAccessToken(token)
       const latest = applicationFromApi(application)
       setTracked(latest)
       setPaymentState(latest.applicationFeeVerified ? 'paid' : latest.stage === 'Pending payment' ? 'pending' : 'idle')
@@ -1854,7 +1858,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       <div className="online-application-brand"><span className="online-application-mark"><GraduationCap size={20} /></span><div><div className="eyebrow">Secure applicant portal</div><h2>Apply to Peculiar Metropolitan Institute</h2><p>{accountToken ? 'Your account securely manages your applications and applicant updates.' : 'Track an existing application using your application reference.'}</p></div></div>
       {!legacyTrackingOnly && <div className="student-profile-tabs" role="group" aria-label="Applicant portal actions"><button type="button" aria-pressed={mode === 'apply'} className={mode === 'apply' ? 'active' : ''} disabled={submitting} onClick={() => { setMode('apply'); setTracked(null); setPaymentMessage(''); setPaymentState('idle') }}><Plus size={13} />New application</button><button type="button" aria-pressed={mode === 'track'} className={mode === 'track' ? 'active' : ''} disabled={submitting} onClick={() => setMode('track')}><Search size={13} />Track application</button></div>}
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
-      {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
+      {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label>Applicant access token (needed to upload or replace documents)<input value={trackToken} onChange={(event) => setTrackToken(event.target.value)} placeholder="Paste your private access token" /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
       {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} />Download Application Form (PDF)</Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {(() => {
