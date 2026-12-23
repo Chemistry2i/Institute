@@ -1958,11 +1958,11 @@ export const admissionsApi = {
     return request<{ id: string; invoiceId: string; paymentId: string; sourceCurrency: string; sourceAmount: number; targetCurrency: string; targetAmount: number; conversionRate: number; realizedGainLossUgx: number; idempotencyKey: string; settledAt: string }>(
       '/finance/fx-settlements', { method: 'POST', body: JSON.stringify(payload) })
   },
-  saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number }) {
+  saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses?: number; minimumUacePrincipalPasses?: number; sameSittingRequired?: boolean; essentialSubjects?: string[]; relevantSubjects?: string[]; desirableSubjects?: string[]; subsidiarySubjects?: string[]; maxPrincipalSubjects?: number; maxEssentialSubjects?: number; thirdBestEssentialWeight?: number; olevelGradeWeights?: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces?: number; selectionMethod?: string; tieBreaking?: string; schemeAdjustments?: Record<string, number>; effectiveFrom?: string; effectiveTo?: string }) {
     return request<unknown>('/admissions/eligibility-criteria', { method: 'POST', body: JSON.stringify(payload) })
   }
   getEligibilityCriteria(intake: string, programmeId: string) {
-    return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; subjectWeights?: Record<string, number> }>(
+    return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses: number; minimumUacePrincipalPasses: number; sameSittingRequired: boolean; essentialSubjects: string[]; relevantSubjects: string[]; desirableSubjects: string[]; subsidiarySubjects: string[]; maxPrincipalSubjects: number; maxEssentialSubjects: number; thirdBestEssentialWeight: number; olevelGradeWeights: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces: number; selectionMethod: string; tieBreaking?: string; schemeAdjustments: Record<string, number>; effectiveFrom?: string; effectiveTo?: string }>(
       `/admissions/eligibility-criteria?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`)
   },
   batchIssueOffers(payload: { intake: string; programmeId: string; expiresOn: string; maximumOffers: number }) {

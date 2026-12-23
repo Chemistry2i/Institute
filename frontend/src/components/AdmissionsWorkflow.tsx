@@ -621,6 +621,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [criteriaMinimum, setCriteriaMinimum] = useState('60')
   const [criteriaBorderline, setCriteriaBorderline] = useState('45')
   const [criteriaSubjects, setCriteriaSubjects] = useState('5')
+  const [criteriaUcePasses, setCriteriaUcePasses] = useState('5')
+  const [criteriaUacePasses, setCriteriaUacePasses] = useState('2')
+  const [criteriaSameSitting, setCriteriaSameSitting] = useState(true)
+  const [criteriaEssential, setCriteriaEssential] = useState('')
+  const [criteriaRelevant, setCriteriaRelevant] = useState('')
+  const [criteriaDesirable, setCriteriaDesirable] = useState('')
+  const [criteriaSubsidiary, setCriteriaSubsidiary] = useState('General Paper, Subsidiary Mathematics, Computer Studies')
+  const [criteriaAvailablePlaces, setCriteriaAvailablePlaces] = useState('50')
+  const [criteriaSelectionMethod, setCriteriaSelectionMethod] = useState('MERIT_RANKING')
   const [criteriaLoading, setCriteriaLoading] = useState(false)
   const [batchOfferModalOpen, setBatchOfferModalOpen] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
@@ -707,6 +716,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         setCriteriaMinimum(String(criteria.minimumScore))
         setCriteriaBorderline(String(criteria.borderlineScore))
         setCriteriaSubjects(String(criteria.minimumSubjects))
+        setCriteriaUcePasses(String(criteria.minimumUcePasses ?? 5))
+        setCriteriaUacePasses(String(criteria.minimumUacePrincipalPasses ?? 2))
+        setCriteriaSameSitting(criteria.sameSittingRequired ?? true)
+        setCriteriaEssential((criteria.essentialSubjects ?? []).join(', '))
+        setCriteriaRelevant((criteria.relevantSubjects ?? []).join(', '))
+        setCriteriaDesirable((criteria.desirableSubjects ?? []).join(', '))
+        setCriteriaSubsidiary((criteria.subsidiarySubjects ?? []).join(', '))
+        setCriteriaAvailablePlaces(String(criteria.availablePlaces ?? 0))
+        setCriteriaSelectionMethod(criteria.selectionMethod ?? 'MERIT_RANKING')
       })
       .catch(() => { /* keep defaults when no criteria are configured */ })
       .finally(() => { if (active) setCriteriaLoading(false) })
@@ -1133,6 +1151,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           minimumScore: Number(criteriaMinimum),
           borderlineScore: Number(criteriaBorderline),
           minimumSubjects: Number(criteriaSubjects),
+          minimumUcePasses: Number(criteriaUcePasses),
+          minimumUacePrincipalPasses: Number(criteriaUacePasses),
+          sameSittingRequired: criteriaSameSitting,
+          essentialSubjects: criteriaEssential.split(',').map(s => s.trim()).filter(Boolean),
+          relevantSubjects: criteriaRelevant.split(',').map(s => s.trim()).filter(Boolean),
+          desirableSubjects: criteriaDesirable.split(',').map(s => s.trim()).filter(Boolean),
+          subsidiarySubjects: criteriaSubsidiary.split(',').map(s => s.trim()).filter(Boolean),
+          availablePlaces: Number(criteriaAvailablePlaces),
+          selectionMethod: criteriaSelectionMethod,
         }).then(() => { toast.success('Eligibility criteria saved.'); setCriteriaModalOpen(false) })
           .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save criteria.'))
       }}>
@@ -1141,6 +1168,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         <label>Minimum score<input name="minimumScore" type="number" step="0.01" min="0" required value={criteriaMinimum} onChange={(event) => setCriteriaMinimum(event.target.value)} /></label>
         <label>Borderline score<input name="borderlineScore" type="number" step="0.01" min="0" required value={criteriaBorderline} onChange={(event) => setCriteriaBorderline(event.target.value)} /></label>
         <label>Minimum subjects<input name="minimumSubjects" type="number" min="1" max="30" required value={criteriaSubjects} onChange={(event) => setCriteriaSubjects(event.target.value)} /></label>
+        <label>Minimum UCE passes<input name="minimumUcePasses" type="number" min="1" max="12" required value={criteriaUcePasses} onChange={(event) => setCriteriaUcePasses(event.target.value)} /></label>
+        <label>Minimum UACE principal passes<input name="minimumUacePrincipalPasses" type="number" min="1" max="5" required value={criteriaUacePasses} onChange={(event) => setCriteriaUacePasses(event.target.value)} /></label>
+        <label className="modal-checkbox"><input type="checkbox" checked={criteriaSameSitting} onChange={(event) => setCriteriaSameSitting(event.target.checked)} /> Same sitting required</label>
+        <label>Essential subjects (comma separated)<input value={criteriaEssential} onChange={(event) => setCriteriaEssential(event.target.value)} placeholder="Biology, Chemistry" /></label>
+        <label>Relevant subjects (comma separated)<input value={criteriaRelevant} onChange={(event) => setCriteriaRelevant(event.target.value)} placeholder="Mathematics, Physics" /></label>
+        <label>Desirable subjects (comma separated)<input value={criteriaDesirable} onChange={(event) => setCriteriaDesirable(event.target.value)} placeholder="General Paper" /></label>
+        <label>Subsidiary subjects (comma separated)<input value={criteriaSubsidiary} onChange={(event) => setCriteriaSubsidiary(event.target.value)} /></label>
+        <label>Available places<input type="number" min="0" value={criteriaAvailablePlaces} onChange={(event) => setCriteriaAvailablePlaces(event.target.value)} /></label>
+        <label>Selection method<select value={criteriaSelectionMethod} onChange={(event) => setCriteriaSelectionMethod(event.target.value)}><option value="MERIT_RANKING">Merit ranking</option><option value="FIRST_COME">First come</option></select></label>
         {criteriaLoading && <p className="modal-info">Loading saved eligibility rules…</p>}
       </form>
     </ModalShell>}
