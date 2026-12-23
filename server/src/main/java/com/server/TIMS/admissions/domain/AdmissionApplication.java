@@ -203,6 +203,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private String mastersClassification;
     @Column(name = "masters_cgpa", precision = 5, scale = 2)
     private java.math.BigDecimal mastersCgpa;
+    @Column(name = "phd_previous_degree", length = 200)
+    private String phdPreviousDegree;
+    @Column(name = "phd_research_title", length = 300)
+    private String phdResearchTitle;
+    @Column(name = "phd_research_area", length = 200)
+    private String phdResearchArea;
+    @Column(name = "phd_concept_summary", length = 2000)
+    private String phdConceptSummary;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -594,6 +602,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public void setMastersClassification(String v) { this.mastersClassification = v; }
     public java.math.BigDecimal getMastersCgpa() { return mastersCgpa; }
     public void setMastersCgpa(java.math.BigDecimal v) { this.mastersCgpa = v; }
+    public String getPhdPreviousDegree() { return phdPreviousDegree; }
+    public void setPhdPreviousDegree(String v) { this.phdPreviousDegree = v; }
+    public String getPhdResearchTitle() { return phdResearchTitle; }
+    public void setPhdResearchTitle(String v) { this.phdResearchTitle = v; }
+    public String getPhdResearchArea() { return phdResearchArea; }
+    public void setPhdResearchArea(String v) { this.phdResearchArea = v; }
+    public String getPhdConceptSummary() { return phdConceptSummary; }
+    public void setPhdConceptSummary(String v) { this.phdConceptSummary = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }

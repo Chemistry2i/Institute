@@ -337,6 +337,10 @@ public class AdmissionsService {
         application.setMastersGraduationYear(request.mastersGraduationYear());
         application.setMastersClassification(trimToNull(request.mastersClassification()));
         application.setMastersCgpa(request.mastersCgpa());
+        application.setPhdPreviousDegree(trimToNull(request.phdPreviousDegree()));
+        application.setPhdResearchTitle(trimToNull(request.phdResearchTitle()));
+        application.setPhdResearchArea(trimToNull(request.phdResearchArea()));
+        application.setPhdConceptSummary(trimToNull(request.phdConceptSummary()));
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
@@ -1806,7 +1810,8 @@ public class AdmissionsService {
             application.getDegreeTitle(), application.getDegreeField(), application.getDegreeGraduationYear(),
             application.getDegreeClassification(), application.getSpecialSchemeCategory(), application.getMastersUniversity(),
             application.getMastersDegreeTitle(), application.getMastersField(), application.getMastersGraduationYear(),
-            application.getMastersClassification(), application.getMastersCgpa(),
+            application.getMastersClassification(), application.getMastersCgpa(), application.getPhdPreviousDegree(),
+            application.getPhdResearchTitle(), application.getPhdResearchArea(), application.getPhdConceptSummary(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),
