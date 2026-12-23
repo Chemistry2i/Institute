@@ -3425,10 +3425,28 @@ button.settings-role-row { cursor: pointer; }
 /* Mobile: hide header auth (kept in drawer), hide auto-filled token input, tighten header text. */
 @media (max-width: 640px) {
   .admissions-landing-auth-desktop { display: none; }
-  .admissions-track-token-field { display: none; }
   .admissions-landing-header h1 { font-size: 17px; }
   .admissions-landing-header > div > div small { font-size: 9px; }
   .topbar .breadcrumb, .topbar .header-profile-name, .topbar .header-profile-summary { font-size: 10px; }
+}
+
+/* Tracking result: reference id stays on one row without breaking. */
+.online-track-result-ref { min-width: 0; overflow: hidden; }
+.online-track-result-ref strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+/* Access token field is always hidden (auto-populated; normal users don't need it). */
+.admissions-track-token-field { display: none; }
+
+/* Caption above the download icon button so its purpose is clear. */
+.online-download-caption { font-size: 8px; color: var(--muted); white-space: nowrap; margin-bottom: 1px; }
+
+/* Phone: shrink the applicant portal brand heading and keep content from overflowing. */
+@media (max-width: 640px) {
+  .applicant-portal-main .online-application-brand { gap: 10px; padding-bottom: 12px; }
+  .applicant-portal-main .online-application-brand h2 { font-size: 17px; line-height: 1.25; }
+  .applicant-portal-main .online-application-brand p { font-size: 11px; line-height: 1.4; }
+  .applicant-portal-main .online-application-brand .eyebrow { font-size: 9px; }
+  .online-track-result { padding: 12px; }
 }
 
 /* Mobile: hide breadcrumb; icon-only buttons (label spans hidden when an icon is present).
@@ -3438,4 +3456,3 @@ button.settings-role-row { cursor: pointer; }
   .ui-button:has(svg) > .button-label,
   .student-action-button:has(svg) > .button-label { display: none; }
 }
-.admissions-track-token-field { display: none; }
