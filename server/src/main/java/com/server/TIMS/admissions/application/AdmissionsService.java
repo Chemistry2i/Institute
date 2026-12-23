@@ -894,6 +894,16 @@ public class AdmissionsService {
         return eligibilityCriteria.save(criteria);
     }
 
+    @Transactional(readOnly = true)
+    public AdmissionsDtos.EligibilityCriteriaResponse getEligibilityCriteria(String intake, UUID programmeId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionEligibilityCriteria criteria = eligibilityCriteria
+            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId)
+            .orElseThrow(() -> new IllegalArgumentException("Eligibility criteria not configured for this intake and programme"));
+        return new AdmissionsDtos.EligibilityCriteriaResponse(criteria.getIntake(), criteria.getProgrammeId(),
+            criteria.getMinimumScore(), criteria.getBorderlineScore(), criteria.getMinimumSubjects(), criteria.getSubjectWeights());
+    }
+
     @Transactional
     public AdmissionsDtos.ApplicationResponse evaluateApplicantEligibility(UUID id) {
         AdmissionApplication application = findApplication(id);

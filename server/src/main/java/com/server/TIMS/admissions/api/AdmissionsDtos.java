@@ -244,6 +244,8 @@ public final class AdmissionsDtos {
             this(intake, programmeId, minimumScore, borderlineScore, minimumSubjects, null);
         }
     }
+    public record EligibilityCriteriaResponse(String intake, UUID programmeId, BigDecimal minimumScore,
+        BigDecimal borderlineScore, int minimumSubjects, Map<String, BigDecimal> subjectWeights) {}
     public record FeeVerificationRequest(@NotBlank @Size(max = 100) String paymentReference,
         @NotNull @jakarta.validation.constraints.DecimalMin(value = "0.01") BigDecimal amount,
         @NotBlank @Size(min = 3, max = 3) String currency) {}

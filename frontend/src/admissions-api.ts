@@ -1960,6 +1960,10 @@ export const admissionsApi = {
   },
   saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number }) {
     return request<unknown>('/admissions/eligibility-criteria', { method: 'POST', body: JSON.stringify(payload) })
+  }
+  getEligibilityCriteria(intake: string, programmeId: string) {
+    return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; subjectWeights?: Record<string, number> }>(
+      `/admissions/eligibility-criteria?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`)
   },
   batchIssueOffers(payload: { intake: string; programmeId: string; expiresOn: string; maximumOffers: number }) {
     return request<{ offersIssued: number; waitlisted: number; approvalPending: number; applicationIds: string[] }>(

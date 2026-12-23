@@ -616,6 +616,12 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [bulkReviewStage, setBulkReviewStage] = useState<ApplicationStage>('Faculty review')
   const [bulkReviewing, setBulkReviewing] = useState(false)
   const [criteriaModalOpen, setCriteriaModalOpen] = useState(false)
+  const [criteriaIntake, setCriteriaIntake] = useState('')
+  const [criteriaProgrammeId, setCriteriaProgrammeId] = useState('')
+  const [criteriaMinimum, setCriteriaMinimum] = useState('60')
+  const [criteriaBorderline, setCriteriaBorderline] = useState('45')
+  const [criteriaSubjects, setCriteriaSubjects] = useState('5')
+  const [criteriaLoading, setCriteriaLoading] = useState(false)
   const [batchOfferModalOpen, setBatchOfferModalOpen] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
@@ -690,6 +696,22 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     })
     return () => { active = false }
   }, [catalogProgrammes, intakeFilter, isPipeline, page, pageSize, path, programmeFilter, reloadKey, searchTerm, stageFilter])
+
+  useEffect(() => {
+    if (!criteriaModalOpen || !criteriaIntake || !criteriaProgrammeId) return
+    let active = true
+    setCriteriaLoading(true)
+    void admissionsApi.getEligibilityCriteria(criteriaIntake, criteriaProgrammeId)
+      .then((criteria) => {
+        if (!active) return
+        setCriteriaMinimum(String(criteria.minimumScore))
+        setCriteriaBorderline(String(criteria.borderlineScore))
+        setCriteriaSubjects(String(criteria.minimumSubjects))
+      })
+      .catch(() => { /* keep defaults when no criteria are configured */ })
+      .finally(() => { if (active) setCriteriaLoading(false) })
+    return () => { active = false }
+  }, [criteriaModalOpen, criteriaIntake, criteriaProgrammeId])
 
   useEffect(() => {
     setCatalogError('')
@@ -1000,7 +1022,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     {headerActionSlot && createPortal(
       <>
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
-        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaModalOpen(true)}><ShieldCheck size={14} />Eligibility rules</Button>}
+        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => { setCriteriaIntake(''); setCriteriaProgrammeId(''); setCriteriaMinimum('60'); setCriteriaBorderline('45'); setCriteriaSubjects('5'); setCriteriaModalOpen(true) }}><ShieldCheck size={14} />Eligibility rules</Button>}
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
         {path === '/admissions/offers-decisions' && <>
           <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>
@@ -1105,21 +1127,21 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake and programme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
       <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
         e.preventDefault()
-        const form = new FormData(e.currentTarget)
         void admissionsApi.saveEligibilityCriteria({
-          intake: String(form.get('intake')),
-          programmeId: String(form.get('programmeId')),
-          minimumScore: Number(form.get('minimumScore')),
-          borderlineScore: Number(form.get('borderlineScore')),
-          minimumSubjects: Number(form.get('minimumSubjects')),
+          intake: criteriaIntake,
+          programmeId: criteriaProgrammeId,
+          minimumScore: Number(criteriaMinimum),
+          borderlineScore: Number(criteriaBorderline),
+          minimumSubjects: Number(criteriaSubjects),
         }).then(() => { toast.success('Eligibility criteria saved.'); setCriteriaModalOpen(false) })
           .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save criteria.'))
       }}>
-        <label>Intake<select name="intake" required defaultValue=""><option value="" disabled>Select intake</option>{catalogIntakes.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}</select></label>
-        <label>Programme<select name="programmeId" required defaultValue=""><option value="" disabled>Select programme</option>{catalogProgrammes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
-        <label>Minimum score<input name="minimumScore" type="number" step="0.01" min="0" required defaultValue="60" /></label>
-        <label>Borderline score<input name="borderlineScore" type="number" step="0.01" min="0" required defaultValue="45" /></label>
-        <label>Minimum subjects<input name="minimumSubjects" type="number" min="1" max="30" required defaultValue="5" /></label>
+        <label>Intake<select name="intake" required value={criteriaIntake} onChange={(event) => setCriteriaIntake(event.target.value)}><option value="" disabled>Select intake</option>{catalogIntakes.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}</select></label>
+        <label>Programme<select name="programmeId" required value={criteriaProgrammeId} onChange={(event) => setCriteriaProgrammeId(event.target.value)}><option value="" disabled>Select programme</option>{catalogProgrammes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+        <label>Minimum score<input name="minimumScore" type="number" step="0.01" min="0" required value={criteriaMinimum} onChange={(event) => setCriteriaMinimum(event.target.value)} /></label>
+        <label>Borderline score<input name="borderlineScore" type="number" step="0.01" min="0" required value={criteriaBorderline} onChange={(event) => setCriteriaBorderline(event.target.value)} /></label>
+        <label>Minimum subjects<input name="minimumSubjects" type="number" min="1" max="30" required value={criteriaSubjects} onChange={(event) => setCriteriaSubjects(event.target.value)} /></label>
+        {criteriaLoading && <p className="modal-info">Loading saved eligibility rules…</p>}
       </form>
     </ModalShell>}
     {batchOfferModalOpen && <ModalShell title="Batch issue admission offers" description="Automatically issue offers to top-ranked approved applicants up to the seat limit." onClose={() => setBatchOfferModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setBatchOfferModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-batch-offer-form">Issue batch offers</Button></>}>

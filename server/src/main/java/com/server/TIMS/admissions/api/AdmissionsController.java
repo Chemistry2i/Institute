@@ -229,6 +229,13 @@ public class AdmissionsController {
         return admissionsService.convertConditionalOffer(id, request.note(), principal.getName());
     }
 
+    @GetMapping("/eligibility-criteria")
+    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
+    public AdmissionsDtos.EligibilityCriteriaResponse getEligibilityCriteria(
+        @RequestParam String intake, @RequestParam UUID programmeId) {
+        return admissionsService.getEligibilityCriteria(intake, programmeId);
+    }
+
     @PostMapping("/eligibility-criteria")
     @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
     public ResponseEntity<Void> setEligibilityCriteria(
