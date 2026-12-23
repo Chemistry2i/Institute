@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Copy, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
@@ -1788,29 +1788,6 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       event.target.value = ''
     }
   }
-  const uploadAllMissingDocuments = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = ''
-    if (!files.length || !tracked || !accessToken) return
-    const missing = tracked.documents.filter((doc) => !doc.fileName && doc.id)
-    if (missing.length === 0) {
-      toast.success('All documents are already uploaded.')
-      return
-    }
-    const pairs = files.slice(0, missing.length).map((file, index) => ({ document: missing[index], file }))
-    let failures = 0
-    for (const { document, file } of pairs) {
-      try {
-        await admissionsApi.uploadApplicantDocument(document.id!, accessToken, file)
-      } catch {
-        failures += 1
-      }
-    }
-    const response = await admissionsApi.applicantApplication(tracked.id, accessToken).catch(() => null)
-    if (response) setTracked(applicationFromApi(response))
-    if (failures > 0) toast.error(`${failures} of ${pairs.length} document(s) could not be uploaded.`)
-    else toast.success(`${pairs.length} document(s) uploaded securely.`)
-  }
   const respondToOffer = async (accepted: boolean) => {
     if (!tracked || !accessToken) return
     try {
@@ -1883,7 +1860,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       {catalogError && <p className="modal-info" role="alert">{catalogError}</p>}
       {mode === 'apply' ? <OnlineApplicationWizard programmes={catalog.programmes} intakes={catalog.intakes} catalogLoading={catalogLoading} submitting={submitting} onSubmit={submitApplication} /> : <form className="online-track-form" onSubmit={track}><label>Application reference<input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. APP-2026-A1B2C3D4E5F6" required /></label><label className="admissions-track-token-field">Applicant access token (needed to upload or replace documents)<input value={trackToken} onChange={(event) => setTrackToken(event.target.value)} placeholder="Paste your private access token" /></label><Button type="submit"><Search size={14} />Find application</Button></form>}
       {paymentMessage && <p className="modal-info" role="status">{paymentMessage}</p>}
-      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()}><Download size={13} /><span className="button-label">Download Application Form (PDF)</span></Button><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
+      {tracked && <div className="online-track-result" role="status"><div className="online-track-result-head"><div><small>APPLICATION REFERENCE</small><strong>{tracked.id}</strong></div><div className="online-track-result-actions"><Badge tone={stageTone(tracked.stage)}>{tracked.stage}</Badge><div className="online-download-control"><span className="online-download-label">Download PDF</span><Button type="button" variant="outline" size="sm" onClick={() => void downloadApplicantApplicationPdf()} aria-label="Download application form PDF"><Download size={13} /></Button></div></div></div><p>{tracked.name} · {tracked.programme} · {tracked.intake}</p>
         {(() => {
           const stages = ['Pending payment', 'Submitted', 'Screening', 'Faculty review', 'Approved', 'Offer issued', 'Accepted', 'Enrolled']
           const idx = stages.indexOf(tracked.stage)
@@ -1938,7 +1915,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             <label className="application-declaration application-field-wide"><input name="confirm" type="checkbox" required /> I have reviewed these details and confirm they are accurate to the best of my knowledge.</label>
             <div className="application-field-wide"><Button type="submit" disabled={profileSubmitting} loading={profileSubmitting}><Check size={14} />Confirm details</Button></div>
           </form>)}
-        {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong><label className="student-action-button online-bulk-upload"><Upload size={14} /><span className="button-label">Upload all missing</span><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => void uploadAllMissingDocuments(event)} /></label>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} /><span className="button-label">{doc.fileName ? 'Replace' : 'Upload'}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>{requiredTrackedDocuments.length === 0 ? 'No required documents are currently listed.' : `${uploadedRequiredDocuments}/${requiredTrackedDocuments.length} required documents uploaded. “Received” means uploaded and awaiting Admissions verification. Required documents must be verified; the application fee and other checks may also affect progression.`}</small></div>}
+        {!['Accepted', 'Declined', 'Rejected', 'Enrolled'].includes(tracked.stage) && <div className="online-applicant-documents"><strong>Supporting documents</strong>{tracked.documents.map((doc) => <div className="online-applicant-document" key={doc.name}><span><FileText size={14} />{doc.name}<small>{doc.fileName || doc.status}</small></span>{doc.fileName && <div className="online-applicant-uploaded" role="status"><Check size={14} aria-hidden="true" /><span className="visually-hidden">Uploaded</span></div>}<label className="student-action-button"><Upload size={12} /><span className="button-label">{doc.fileName ? 'Replace' : 'Upload'}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => uploadApplicantDocument(doc, event)} /></label></div>)}<small>{requiredTrackedDocuments.length === 0 ? 'No required documents are currently listed.' : `${uploadedRequiredDocuments}/${requiredTrackedDocuments.length} required documents uploaded. “Received” means uploaded and awaiting Admissions verification. Required documents must be verified; the application fee and other checks may also affect progression.`}</small></div>}
         <ol>{tracked.history.slice(0, 5).map((entry, index) => <li key={`${entry}-${index}`}>{entry}</li>)}</ol><p className="online-track-contact"><Mail size={13} /> Updates to {tracked.email}</p></div>}
       {mode === 'apply' && !accountToken && <p className="online-demo-disclaimer">Your application data and uploaded files are sent to the institution's admissions service. Keep your private applicant token confidential.</p>}
     </Card>
