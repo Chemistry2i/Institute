@@ -62,7 +62,12 @@ public final class AdmissionsDtos {
         @Size(max = 80) String passportNumber,
         @Size(max = 2) List<@NotNull @Valid EducationRecordRequest> educationRecords,
         Boolean hasDisability,
-        @Size(max = 1000) String disabilityDetails
+        @Size(max = 1000) String disabilityDetails,
+        @Size(max = 40) String admissionRoute,
+        @Size(max = 200) String diplomaInstitution,
+        @Size(max = 200) String diplomaTitle,
+        @Size(max = 80) String diplomaClassification,
+        Integer diplomaCompletionYear
     ) {
         public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
                 String phone, LocalDate dateOfBirth, String gender, String nationality, String district,
@@ -73,7 +78,7 @@ public final class AdmissionsDtos {
             this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
                 location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
                 previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
-                academicResults, null, null, null);
+                academicResults, null, null, null, null, null, null, null, null);
         }
 
         public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
@@ -86,7 +91,7 @@ public final class AdmissionsDtos {
             this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
                 location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
                 previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
-                academicResults, nationalId, passportNumber, educationRecords, null, null);
+                academicResults, nationalId, passportNumber, educationRecords, null, null, null, null, null, null, null);
         }
     }
 

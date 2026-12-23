@@ -311,6 +311,11 @@ public class AdmissionsService {
             request.intake().trim(), request.studyMode().trim()
         );
         application.setDisabilityInformation(hasDisability, disabilityDetails);
+        application.setAdmissionRoute(request.admissionRoute());
+        application.setDiplomaInstitution(trimToNull(request.diplomaInstitution()));
+        application.setDiplomaTitle(trimToNull(request.diplomaTitle()));
+        application.setDiplomaClassification(trimToNull(request.diplomaClassification()));
+        application.setDiplomaCompletionYear(request.diplomaCompletionYear());
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
