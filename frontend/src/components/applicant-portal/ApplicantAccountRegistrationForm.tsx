@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Eye, EyeOff, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react'
+import { Mail, Phone, UserRound } from 'lucide-react'
 import { Button } from '../ui'
+import { PasswordField } from './auth-shared'
 
 export function ApplicantAccountRegistrationForm({ email, onEmailChange, disabled, onSubmit, onBack }: {
   email: string
@@ -48,20 +49,12 @@ export function ApplicantAccountRegistrationForm({ email, onEmailChange, disable
       </span>
       <small id="applicant-phone-help">Include your country code in international format for SMS verification.</small>
     </label>
-    <label className="applicant-account-wide">Password
-      <span className="login-input"><LockKeyhole size={16} aria-hidden="true" />
-        <input type={showPasswords ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 12 characters" value={password} onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} aria-describedby="applicant-password-help" disabled={disabled} />
-        <button type="button" aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'} onClick={() => setShowPasswords((value) => !value)} disabled={disabled}>
-          {showPasswords ? <EyeOff size={16} /> : <Eye size={16} />}
-        </button>
-      </span>
-      <small id="applicant-password-help">Use 12–128 characters. You’ll need this password to sign in.</small>
-    </label>
-    <label className="applicant-account-wide">Confirm password
-      <span className="login-input"><LockKeyhole size={16} aria-hidden="true" />
-        <input type={showPasswords ? 'text' : 'password'} autoComplete="new-password" placeholder="Enter the same password again" value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} disabled={disabled} />
-      </span>
-    </label>
+    <PasswordField label="Password" autoComplete="new-password" placeholder="At least 12 characters" value={password}
+      onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128}
+      show={showPasswords} onShowChange={setShowPasswords} helpId="applicant-password-help" aria-describedby="applicant-password-help" help={<>Use 12–128 characters. You’ll need this password to sign in.</>} />
+    <PasswordField label="Confirm password" autoComplete="new-password" placeholder="Enter the same password again" value={confirmPassword}
+      onChange={(event) => setConfirmPassword(event.target.value)} required minLength={12} maxLength={128} show={showPasswords}
+      onShowChange={setShowPasswords} showToggle={false} />
     {passwordError && <p className="applicant-account-field-error applicant-account-wide" role="alert">{passwordError}</p>}
     <div className="applicant-account-actions applicant-account-registration-actions applicant-account-wide">
       <Button type="submit" disabled={disabled}>{disabled ? 'Creating account…' : 'Create account'}</Button>

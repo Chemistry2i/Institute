@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Eye, EyeOff, KeyRound, LockKeyhole, Mail } from 'lucide-react'
+import { KeyRound, Mail } from 'lucide-react'
 import { Button } from '../ui'
+import { PasswordField } from './auth-shared'
 
 export function ApplicantPasswordResetForm({ email, onEmailChange, disabled, onRequest, onReset, onBack }: {
   email: string
@@ -52,21 +53,12 @@ export function ApplicantPasswordResetForm({ email, onEmailChange, disabled, onR
         </span>
         <small>Enter the six-digit code sent to your email address.</small>
       </label>
-      <label>New password
-        <span className="login-input"><LockKeyhole size={16} aria-hidden="true" />
-          <input type={showPasswords ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 12 characters"
-            value={password} onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} disabled={disabled} />
-          <button type="button" aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'} onClick={() => setShowPasswords((value) => !value)} disabled={disabled}>
-            {showPasswords ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </span>
-      </label>
-      <label>Confirm new password
-        <span className="login-input"><LockKeyhole size={16} aria-hidden="true" />
-          <input type={showPasswords ? 'text' : 'password'} autoComplete="new-password" placeholder="Enter the same password again"
-            value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} disabled={disabled} />
-        </span>
-      </label>
+      <PasswordField label="New password" autoComplete="new-password" placeholder="At least 12 characters" value={password}
+        onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} className=""
+        show={showPasswords} onShowChange={setShowPasswords} />
+      <PasswordField label="Confirm new password" autoComplete="new-password" placeholder="Enter the same password again"
+        value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} className=""
+        show={showPasswords} onShowChange={setShowPasswords} showToggle={false} />
       {passwordError && <p className="applicant-account-field-error applicant-account-wide" role="alert">{passwordError}</p>}
     </>}
     <div className="applicant-account-actions applicant-account-wide">
