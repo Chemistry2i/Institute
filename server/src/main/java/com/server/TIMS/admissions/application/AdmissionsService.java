@@ -1411,24 +1411,20 @@ public class AdmissionsService {
                     try {
                         approvalEngine.submit(req);
                         return true;
-                    } catch (IllegalArgumentException exception) {
-                        if (isNonFatalApprovalError(exception)) return false;
-                        throw exception;
+                    } catch (Exception exception) {
+                        // Approval submission is best-effort: any failure here must not
+                        // mark the outer transaction rollback-only or block the offer.
+                        return false;
                     }
                 });
             }
             approvalEngine.submit(req);
             return true;
-        } catch (IllegalArgumentException exception) {
-            if (isNonFatalApprovalError(exception)) return false;
-            throw exception;
+        } catch (Exception exception) {
+            // Never propagate: rollback-only marking would surface as
+            // UnexpectedRollbackException and corrupt the outer transaction.
+            return false;
         }
-    }
-
-    private boolean isNonFatalApprovalError(IllegalArgumentException exception) {
-        return exception.getMessage() != null && (
-            exception.getMessage().startsWith("Approval workflow not found:")
-            || exception.getMessage().startsWith("Approval workflow is inactive"));
     }
 
     private void trySubmitApprovalEngine(AdmissionApplication application, String workflowCode, String title) {
