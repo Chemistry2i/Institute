@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Copy } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -10,6 +11,15 @@ import {
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, TableSkeleton } from './ui'
+
+async function copyToClipboard(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success(`Copied ${label}`)
+  } catch {
+    toast.error(`Could not copy ${label}.`)
+  }
+}
 
 const checkLabels: Record<string, string> = {
   'document-storage': 'Document storage configuration',
@@ -211,7 +221,7 @@ export function ConfigurationBaselinePage() {
         {policies.length > 0 && <div className="table-responsive"><table className="data-table">
           <thead><tr><th>Code</th><th>Title</th><th>Category</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{policies.map((p) => <tr key={p.id}>
-            <td className="reference-code">{p.policyCode}</td><td><strong>{p.title}</strong></td><td>{p.category}</td><td>v{p.versionNumber}</td>
+            <td className="reference-code"><span className="copyable-id"><span>{p.policyCode}</span><button type="button" className="copyable-id-btn" title={`Copy ${p.policyCode}`} aria-label={`Copy ${p.policyCode}`} onClick={() => void copyToClipboard(p.policyCode, p.policyCode)}><Copy size={12} /></button></span></td><td><strong>{p.title}</strong></td><td>{p.category}</td><td>v{p.versionNumber}</td>
             <td><Badge tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'ARCHIVED' ? 'neutral' : 'warning'}>{p.status}</Badge></td>
             <td>{p.status !== 'PUBLISHED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateInstitutionalPolicyStatus(p.id, 'PUBLISHED').then(() => { toast.success('Policy published.'); setReloadKey((k) => k + 1) })}>Publish</Button>}</td>
           </tr>)}</tbody>
@@ -286,7 +296,7 @@ export function ConfigurationBaselinePage() {
         {policies.length > 0 && <div className="table-responsive"><table className="data-table">
           <thead><tr><th>Code</th><th>Title</th><th>Category</th><th>Version</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{policies.map((p) => <tr key={p.id}>
-            <td className="reference-code">{p.policyCode}</td><td><strong>{p.title}</strong></td><td>{p.category}</td><td>v{p.versionNumber}</td>
+            <td className="reference-code"><span className="copyable-id"><span>{p.policyCode}</span><button type="button" className="copyable-id-btn" title={`Copy ${p.policyCode}`} aria-label={`Copy ${p.policyCode}`} onClick={() => void copyToClipboard(p.policyCode, p.policyCode)}><Copy size={12} /></button></span></td><td><strong>{p.title}</strong></td><td>{p.category}</td><td>v{p.versionNumber}</td>
             <td><Badge tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'ARCHIVED' ? 'neutral' : 'warning'}>{p.status}</Badge></td>
             <td>{p.status !== 'PUBLISHED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateInstitutionalPolicyStatus(p.id, 'PUBLISHED').then(() => { toast.success('Policy published.'); setReloadKey((k) => k + 1) })}>Publish</Button>}</td>
           </tr>)}</tbody>

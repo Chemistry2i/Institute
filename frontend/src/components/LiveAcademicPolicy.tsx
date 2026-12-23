@@ -1,7 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Building2, Download, Eye, ListTree, Plus, Pencil, Power, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
+
+async function copyToClipboard(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success(`Copied ${label}`)
+  } catch {
+    toast.error(`Could not copy ${label}.`)
+  }
+}
+import { Building2, Copy, Download, Eye, ListTree, Plus, Pencil, Power, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -190,7 +199,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       <div className="table-card-head">
         <div><h2>Campuses</h2><p>{visible.length} matching · {campuses.length} total</p></div>
       </div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><th>Campus</th><th>Location</th><th>Status</th><th>Action</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${campus.name}`} /></td><td>{campus.code}</td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCampusId(campus.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editCampus(campus) }, { label: campus.active ? 'Deactivate' : 'Activate', icon: Power, tone: campus.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${campus.active ? 'deactivate' : 'activate'} ${campus.name}?`, onClick: () => void changeCampusStatus(campus) }]} /></td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><th>Campus</th><th>Location</th><th>Status</th><th>Action</th></tr></thead><tbody>{campuses.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses have been configured." /> : visible.length === 0 ? <TableEmptyRow colSpan={6} message="No campuses match these filters." /> : visible.map((campus) => <tr key={campus.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${campus.name}`} /></td><td><span className="copyable-id"><span>{campus.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${campus.code}`} aria-label={`Copy ${campus.code}`} onClick={() => void copyToClipboard(campus.code, campus.code)}><Copy size={12} /></button></span></td><td>{campus.name}</td><td>{campus.location || '—'}</td><td><Badge tone={campus.active ? 'success' : 'neutral'}>{campus.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCampusId(campus.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editCampus(campus) }, { label: campus.active ? 'Deactivate' : 'Activate', icon: Power, tone: campus.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${campus.active ? 'deactivate' : 'activate'} ${campus.name}?`, onClick: () => void changeCampusStatus(campus) }]} /></td></tr>)}</tbody></table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={filtered.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Campuses pages" />
       </Card>}
   </>

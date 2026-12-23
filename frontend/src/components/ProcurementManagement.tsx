@@ -1,7 +1,16 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, CreditCard, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
+import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, Copy, CreditCard, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
+
+async function copyToClipboard(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success(`Copied ${label}`)
+  } catch {
+    toast.error(`Could not copy ${label}.`)
+  }
+}
 import {
   admissionsApi,
   type ApiAssetAssignment,
@@ -284,7 +293,7 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
       <SectionCard title="Action queue">
         <div className="table-responsive"><table className="data-table"><thead><tr><th>Work item</th><th>Reference</th><th>Owner / department</th><th>Status</th><th>Action</th></tr></thead><tbody>
           {requisitions.filter((row) => row.status === 'SUBMITTED' || row.status === 'APPROVED').slice(0, 6).map((row) =>
-            <tr key={row.id}><td>{row.purpose}</td><td className="reference-code">{row.requisitionNumber}</td><td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}</td><td><StatusBadge status={row.status} /></td>
+            <tr key={row.id}><td>{row.purpose}</td><td className="reference-code"><span className="copyable-id"><span>{row.requisitionNumber}</span><button type="button" className="copyable-id-btn" title={`Copy ${row.requisitionNumber}`} aria-label={`Copy ${row.requisitionNumber}`} onClick={() => void copyToClipboard(row.requisitionNumber, row.requisitionNumber)}><Copy size={12} /></button></span></td><td>{departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department'}</td><td><StatusBadge status={row.status} /></td>
               <td><Button type="button" variant="ghost" size="sm" onClick={() => onNavigate('/procurement/requisitions')}>Open</Button></td></tr>)}
           {suppliers.filter((row) => row.status === 'PENDING_REVIEW').slice(0, 3).map((row) =>
             <tr key={row.id}><td>{row.name}</td><td className="reference-code">Supplier review</td><td>{row.contactName}</td><td><StatusBadge status={row.status} /></td>
@@ -308,7 +317,7 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
             const expectedDate = new Date(`${row.expectedOn}T00:00:00Z`)
             const todayDate = new Date(`${today}T00:00:00Z`)
             const daysOverdue = Math.max(1, Math.floor((todayDate.getTime() - expectedDate.getTime()) / 86400000))
-            return <tr key={row.id}><td className="reference-code">{row.orderNumber}</td><td>{row.expectedOn}</td>
+            return <tr key={row.id}><td className="reference-code"><span className="copyable-id"><span>{row.orderNumber}</span><button type="button" className="copyable-id-btn" title={`Copy ${row.orderNumber}`} aria-label={`Copy ${row.orderNumber}`} onClick={() => void copyToClipboard(row.orderNumber, row.orderNumber)}><Copy size={12} /></button></span></td><td>{row.expectedOn}</td>
               <td>{suppliers.find((supplier) => supplier.id === row.supplierId)?.name ?? 'Supplier'}</td>
               <td>{daysOverdue}</td><td><StatusBadge status={row.status} /></td></tr>
           })}

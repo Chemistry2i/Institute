@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { BookOpenText, Building2, CalendarDays, Download, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, Search, X } from 'lucide-react'
+import { BookOpenText, Building2, CalendarDays, Copy, Download, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, Search, X } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import {
   admissionsApi,
@@ -16,6 +16,15 @@ import { Badge, Button, Card, ErrorState, ExportMenu, SortableTableHeader, Table
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
 import type { ImportProgress } from './ImportFilePicker'
+
+async function copyToClipboard(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success(`Copied ${label}`)
+  } catch {
+    toast.error(`Could not copy ${label}.`)
+  }
+}
 
 const academicTabs = [
   { label: 'Faculties & schools', href: '/academics/faculties', icon: Building2 },
@@ -237,7 +246,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
         <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={9} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
           visibleRows.length === 0 ? <TableEmptyRow colSpan={9} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleRows.map((unit) => <tr key={unit.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${unit.name}`} /></td><td>{unit.code}</td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewUnitId(unit.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
+          visibleRows.map((unit) => <tr key={unit.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${unit.name}`} /></td><td><span className="copyable-id"><span>{unit.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${unit.code}`} aria-label={`Copy ${unit.code}`} onClick={() => void copyToClipboard(unit.code, unit.code)}><Copy size={12} /></button></span></td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewUnitId(unit.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
       </Card>}
@@ -384,7 +393,7 @@ function ProgrammeRow({ programme, departments, onChanged, onEdit, onStatus, onV
   }
   return <tr>
     <td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${programme.name}`} /></td>
-    <td>{programme.code}</td>
+    <td><span className="copyable-id"><span>{programme.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${programme.code}`} aria-label={`Copy ${programme.code}`} onClick={() => void copyToClipboard(programme.code, programme.code)}><Copy size={12} /></button></span></td>
     <td>{programme.name}</td>
     <td>{programme.faculty}</td>
     <td><div className="academic-assignment-control"><select aria-label={`Department for ${programme.code}`} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}><option value="">Select department</option>{departments.map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select>{departmentId !== programme.departmentId && <Button size="sm" variant="outline" loading={busy} onClick={() => void assign()}>Save</Button>}</div>{error && <small className="live-form-error">{error}</small>}</td>
@@ -502,7 +511,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
           visibleCourses.length === 0 ? <TableEmptyRow colSpan={10} message="No course units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setProgrammeFilter(''); setStatusFilter('ALL'); setPage(0) }} /> :
           visibleCourses.map((course) => {
             const programme = programmeForCourse(course.programmeId)
-            return <tr key={course.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${course.title}`} /></td><td>{course.code}</td><td>{course.title}</td><td>{programme?.code ?? '—'}</td><td>{programme?.name ?? 'Unknown programme'}</td><td>{programme?.faculty || 'Not assigned'}</td><td>{departmentName(programme?.departmentId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCourseId(course.id) } }, { label: 'Edit course unit', icon: Pencil, tone: 'info', onClick: () => editCourse(course) }, { label: course.active ? 'Deactivate' : 'Activate', icon: Power, tone: course.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${course.active ? 'deactivate' : 'activate'} ${course.title}?`, onClick: () => void changeCourseStatus(course) }]} /></td></tr>
+            return <tr key={course.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${course.title}`} /></td><td><span className="copyable-id"><span>{course.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${course.code}`} aria-label={`Copy ${course.code}`} onClick={() => void copyToClipboard(course.code, course.code)}><Copy size={12} /></button></span></td><td>{course.title}</td><td>{programme?.code ?? '—'}</td><td>{programme?.name ?? 'Unknown programme'}</td><td>{programme?.faculty || 'Not assigned'}</td><td>{departmentName(programme?.departmentId)}</td><td>{course.creditUnits}</td><td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewCourseId(course.id) } }, { label: 'Edit course unit', icon: Pencil, tone: 'info', onClick: () => editCourse(course) }, { label: course.active ? 'Deactivate' : 'Activate', icon: Power, tone: course.active ? 'warning' : 'success', confirmMessage: `Are you sure you want to ${course.active ? 'deactivate' : 'activate'} ${course.title}?`, onClick: () => void changeCourseStatus(course) }]} /></td></tr>
           })}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedCourses.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Course units pages" />
