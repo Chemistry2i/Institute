@@ -1147,7 +1147,7 @@ button.settings-role-row { cursor: pointer; }
 .applicant-account-claim p { margin: 5px 0 0; }
 .online-application-brand { display: flex; align-items: center; gap: 13px; padding-bottom: 18px; }
 .online-application-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; color: var(--muted); }
-.online-application-brand h2 { margin: 0; color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.online-application-brand h2 { margin: 0; color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
 .online-application-brand p { margin: 5px 0 0; color: var(--muted); font-size: 9px; }
 .online-application-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 18px; padding-top: 18px; }
 .online-application-form > label, .online-track-form > label, .application-result-row label { display: grid; gap: 6px; color: var(--muted); font-size: 9px; }
@@ -1289,7 +1289,8 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) {
   .applicant-portal-sidebar { width: min(286px, calc(100vw - 46px)); }
   .applicant-portal-sidebar-account { max-width: 100%; margin-left: 0; }
-  .applicant-account-welcome { align-items: flex-start; flex-direction: column; padding: 14px 16px; min-height: auto; }
+  .applicant-account-welcome { align-items: flex-start; flex-direction: column; padding: 14px 16px; min-height: auto; position: relative; }
+  .applicant-account-welcome-actions { position: absolute; top: 14px; right: 16px; justify-items: end; width: auto; }
   .applicant-account-welcome h1 { font-size: 18px; letter-spacing: -.5px; }
   .applicant-account-welcome p, .applicant-account-welcome small { font-size: 10px; }
   .applicant-account-welcome-actions { justify-items: start; width: 100%; }
