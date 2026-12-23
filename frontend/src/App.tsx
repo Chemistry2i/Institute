@@ -458,6 +458,7 @@ function Shell() {
     })
     if (!result.isConfirmed) return
     clearStaffToken()
+    try { localStorage.removeItem('tims-frontend-role') } catch { /* ignore */ }
     setCurrentUser(null)
     toast.success('You have been logged out successfully.')
     navigate('/login', { replace: true })

@@ -33,6 +33,7 @@ export function useAppContext() {
 
 const THEME_COLORS_STORAGE_KEY = 'tims-theme-colors'
 const THEME_MODE_STORAGE_KEY = 'tims-theme-mode'
+const ROLE_STORAGE_KEY = 'tims-frontend-role'
 
 function readStoredColors(): ThemeColors {
   try {
@@ -53,8 +54,18 @@ function readStoredMode(): ThemeMode {
   }
 }
 
+function readStoredRole(): RoleName | null {
+  try {
+    const raw = localStorage.getItem(ROLE_STORAGE_KEY)
+    if (!raw) return null
+    return raw as RoleName
+  } catch {
+    return null
+  }
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<RoleName | null>(null)
+  const [role, setRole] = useState<RoleName | null>(readStoredRole())
   const [mode, setModeState] = useState<ThemeMode>(readStoredMode)
   const [colors, setColorsState] = useState<ThemeColors>(readStoredColors)
 
@@ -66,6 +77,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setColors = useCallback((nextColors: ThemeColors) => {
     setColorsState(nextColors)
     try { localStorage.setItem(THEME_COLORS_STORAGE_KEY, JSON.stringify(nextColors)) } catch { /* ignore */ }
+  }, [])
+
+  const setRolePersisted = useCallback((nextRole: RoleName) => {
+    setRole(nextRole)
+    try { localStorage.setItem(ROLE_STORAGE_KEY, nextRole) } catch { /* ignore */ }
   }, [])
 
   useEffect(() => {
@@ -81,13 +97,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const currentRole = role ? roles.find((item) => item.name === role) : null
   const value = useMemo<AppContextValue>(() => ({
     role,
-    setRole,
+    setRole: setRolePersisted,
     colors,
     setColors,
     mode,
     setMode,
     can: (permission) => role === 'Super Administrator' || (currentRole?.permissions.includes(permission) ?? false),
-  }), [colors, currentRole?.permissions, mode, role, setColors, setMode])
+  }), [colors, currentRole?.permissions, mode, role, setColors, setMode, setRolePersisted])
   const rootStyle = { '--primary': colors.primary, '--secondary': colors.secondary, '--success': colors.success, '--warning': colors.warning, '--danger': colors.danger, '--info': colors.info } as CSSProperties
 
   return <AppContext.Provider value={value}><div className={`app-root ${mode === 'dark' ? 'theme-dark' : ''}`} style={rootStyle}>{children}</div></AppContext.Provider>
