@@ -3418,3 +3418,7 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) {
   .stats-grid, .student-kpi-grid, .module-kpi-strip, .scholarship-kpis, .accommodation-kpis, .library-stat-grid, .applicant-account-stats, .staff-workload-summary, .learning-kpis, .internship-metrics, .graduation-metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
 }
+/* Fixed header on phones (sticky stays in flow; main-panel does not clip). */
+@media (max-width: 640px) {
+  .topbar { position: sticky; top: 0; z-index: 40; }
+}

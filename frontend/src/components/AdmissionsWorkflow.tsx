@@ -1487,7 +1487,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
   const [reference, setReference] = useState(initialReference ?? '')
-  const [trackToken, setTrackToken] = useState('')
+  const [trackToken, setTrackToken] = useState(() => accountToken ?? sessionStorage.getItem(applicantTokenKey) ?? '')
   const [accessToken, setAccessToken] = useState(() => accountToken
     ?? (legacyTrackingOnly ? '' : sessionStorage.getItem(applicantTokenKey) ?? ''))
   const [createdAccessToken, setCreatedAccessToken] = useState('')
