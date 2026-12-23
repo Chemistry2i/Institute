@@ -773,7 +773,12 @@ button.settings-role-row { cursor: pointer; }
 .workflow-drawer.application-details-modal .workflow-modal-foot { flex-wrap: nowrap; justify-content: flex-end; gap: 8px; overflow-x: auto; }
 .workflow-drawer.application-details-modal .application-detail-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .workflow-drawer.application-details-modal .workflow-modal-foot .ui-button { white-space: nowrap; flex-shrink: 0; }
-.workflow-drawer.application-details-modal .application-offer-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.workflow-drawer.application-details-modal .application-offer-controls { display: inline-flex; align-items: flex-end; gap: 10px; flex-wrap: nowrap; }
+.workflow-drawer.application-details-modal .application-offer-controls > label { display: grid; gap: 5px; color: var(--muted); font-size: 9px; font-weight: 600; white-space: nowrap; }
+.workflow-drawer.application-details-modal .application-offer-controls select,
+.workflow-drawer.application-details-modal .application-offer-controls input[type="date"] { min-height: 36px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; outline: none; color: var(--ink); background: var(--surface); font: inherit; font-size: 11px; }
+.workflow-drawer.application-details-modal .application-offer-controls select:focus,
+.workflow-drawer.application-details-modal .application-offer-controls input[type="date"]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(23, 74, 132, .12); }
 @media (max-width: 768px) {
   .workflow-drawer.application-details-modal .workflow-modal-foot,
   .workflow-drawer.application-details-modal .application-detail-actions,
