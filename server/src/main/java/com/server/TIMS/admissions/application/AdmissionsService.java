@@ -937,7 +937,8 @@ public class AdmissionsService {
             .filter(AdmissionApplication::isApplicationFeeVerified)
             .sorted(java.util.Comparator.comparing(AdmissionApplication::getEligibilityScore,
                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
-                .thenComparing(AdmissionApplication::getCreatedAt))
+                .thenComparing(app -> "OLDEST_FIRST".equalsIgnoreCase(criteria.getTieBreaking())
+                    ? app.getCreatedAt() : app.getCreatedAt(), java.util.Comparator.naturalOrder()))
             .toList();
         int rank = 0;
         for (AdmissionApplication app : eligible) {
@@ -1016,7 +1017,8 @@ public class AdmissionsService {
             .filter(app -> app.getChoices().stream().anyMatch(choice -> choice.getProgramme().getId().equals(request.programmeId())))
             .sorted(java.util.Comparator.comparing(AdmissionApplication::getEligibilityScore,
                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
-                .thenComparing(AdmissionApplication::getCreatedAt))
+                .thenComparing(app -> "OLDEST_FIRST".equalsIgnoreCase(criteria.getTieBreaking())
+                    ? app.getCreatedAt() : app.getCreatedAt(), java.util.Comparator.naturalOrder()))
             .toList();
         int issued = 0;
         int waitlisted = 0;
