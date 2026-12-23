@@ -199,6 +199,11 @@ function LoginPage() {
       }
       if (!response.accessToken) throw new Error('Sign-in did not return an access token.')
       saveStaffToken(response.accessToken, remember)
+      try {
+        const user = await admissionsApi.currentUser()
+        const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
+        if (backendRole) setRole(backendRole.name)
+      } catch { /* fall back to the existing currentUser effect */ }
       finishSignIn(navigate, location.state)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Sign-in failed. Please try again.')
@@ -213,6 +218,11 @@ function LoginPage() {
       const response = await admissionsApi.verifyMfa(challengeToken, mfaMethod, mfaCode)
       if (!response.accessToken) throw new Error('Verification did not return an access token.')
       saveStaffToken(response.accessToken, remember)
+      try {
+        const user = await admissionsApi.currentUser()
+        const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
+        if (backendRole) setRole(backendRole.name)
+      } catch { /* fall back to the existing currentUser effect */ }
       finishSignIn(navigate, location.state)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not verify the code.')
