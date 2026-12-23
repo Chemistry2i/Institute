@@ -316,6 +316,10 @@ public class AdmissionsService {
         application.setDiplomaTitle(trimToNull(request.diplomaTitle()));
         application.setDiplomaClassification(trimToNull(request.diplomaClassification()));
         application.setDiplomaCompletionYear(request.diplomaCompletionYear());
+        application.setMatureExamBody(trimToNull(request.matureExamBody()));
+        application.setMatureExamYear(request.matureExamYear());
+        application.setMatureExamScore(request.matureExamScore());
+        application.setMaturePassMark(request.maturePassMark());
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
@@ -1313,6 +1317,15 @@ public class AdmissionsService {
                 application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
                 return;
             }
+            if ("MATURE_AGE_ENTRY".equalsIgnoreCase(application.getAdmissionRoute())) {
+                java.math.BigDecimal score = application.getMatureExamScore();
+                java.math.BigDecimal pass = application.getMaturePassMark();
+                boolean ok = score != null && pass != null && score.compareTo(pass) >= 0;
+                application.setUceStatus(ok ? "ELIGIBLE" : "INELIGIBLE");
+                application.setUaceStatus("NOT_APPLICABLE");
+                application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
+                return;
+            }
             application.setUceStatus("UNDER_REVIEW");
             application.setUaceStatus("UNDER_REVIEW");
             application.setEligibility(application.getEligibilityScore(), "UNDER_REVIEW");
@@ -1752,7 +1765,8 @@ public class AdmissionsService {
             application.getAdmissionRoute(), application.getDiplomaInstitution(), application.getDiplomaTitle(),
             application.getDiplomaClassification(), application.getDiplomaCompletionYear(),
             application.getHecInstitution(), application.getHecTitle(), application.getHecClassification(),
-            application.getHecCompletionYear(),
+            application.getHecCompletionYear(), application.getMatureExamBody(), application.getMatureExamYear(),
+            application.getMatureExamScore(), application.getMaturePassMark(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),

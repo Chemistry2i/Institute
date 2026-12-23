@@ -161,6 +161,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private String hecClassification;
     @Column(name = "hec_completion_year")
     private Integer hecCompletionYear;
+    @Column(name = "mature_exam_body", length = 120)
+    private String matureExamBody;
+    @Column(name = "mature_exam_year")
+    private Integer matureExamYear;
+    @Column(name = "mature_exam_score", precision = 8, scale = 2)
+    private java.math.BigDecimal matureExamScore;
+    @Column(name = "mature_pass_mark", precision = 8, scale = 2)
+    private java.math.BigDecimal maturePassMark;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -510,6 +518,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public void setHecClassification(String v) { this.hecClassification = v; }
     public Integer getHecCompletionYear() { return hecCompletionYear; }
     public void setHecCompletionYear(Integer v) { this.hecCompletionYear = v; }
+    public String getMatureExamBody() { return matureExamBody; }
+    public void setMatureExamBody(String v) { this.matureExamBody = v; }
+    public Integer getMatureExamYear() { return matureExamYear; }
+    public void setMatureExamYear(Integer v) { this.matureExamYear = v; }
+    public java.math.BigDecimal getMatureExamScore() { return matureExamScore; }
+    public void setMatureExamScore(java.math.BigDecimal v) { this.matureExamScore = v; }
+    public java.math.BigDecimal getMaturePassMark() { return maturePassMark; }
+    public void setMaturePassMark(java.math.BigDecimal v) { this.maturePassMark = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }
