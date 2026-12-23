@@ -3495,6 +3495,6 @@ button.settings-role-row { cursor: pointer; }
 /* Phone: live dashboard badge in top-right of page-intro-dashboard. */
 @media (max-width: 640px) {
   .page-intro-dashboard { position: relative; }
-  .page-intro-dashboard .page-intro-actions { position: absolute; top: 16px; right: 16px; justify-content: flex-end; width: auto; }
-  .page-intro-dashboard > div:first-child { padding-right: 100px; }
+  .page-intro-dashboard .live-chip { position: absolute; top: 16px; right: 16px; }
+  .page-intro-dashboard > div:first-child { padding-right: 130px; }
 }
