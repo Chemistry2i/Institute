@@ -1305,6 +1305,14 @@ public class AdmissionsService {
                 application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
                 return;
             }
+            if ("HEC_ENTRY".equalsIgnoreCase(application.getAdmissionRoute())) {
+                String cls = application.getHecClassification();
+                boolean ok = cls != null && cls.toLowerCase().contains("credit");
+                application.setUceStatus(ok ? "ELIGIBLE" : "INELIGIBLE");
+                application.setUaceStatus("NOT_APPLICABLE");
+                application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
+                return;
+            }
             application.setUceStatus("UNDER_REVIEW");
             application.setUaceStatus("UNDER_REVIEW");
             application.setEligibility(application.getEligibilityScore(), "UNDER_REVIEW");
@@ -1743,6 +1751,8 @@ public class AdmissionsService {
             application.getEligibilityStatus(), application.getUceStatus(), application.getUaceStatus(),
             application.getAdmissionRoute(), application.getDiplomaInstitution(), application.getDiplomaTitle(),
             application.getDiplomaClassification(), application.getDiplomaCompletionYear(),
+            application.getHecInstitution(), application.getHecTitle(), application.getHecClassification(),
+            application.getHecCompletionYear(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),

@@ -85,6 +85,10 @@ type Application = {
   diplomaTitle?: string
   diplomaClassification?: string
   diplomaCompletionYear?: number | null
+  hecInstitution?: string
+  hecTitle?: string
+  hecClassification?: string
+  hecCompletionYear?: number | null
   selectionStatus?: string
   programmeRank?: number | null
   createdAt?: string
@@ -121,6 +125,10 @@ type ApplicationDraft = Pick<Application, 'email' | 'intake'> & {
   diplomaTitle: string
   diplomaClassification: string
   diplomaCompletionYear: string
+  hecInstitution: string
+  hecTitle: string
+  hecClassification: string
+  hecCompletionYear: string
   documents: ApplicationDocument[]
 }
 
@@ -200,6 +208,10 @@ function applicationFromApi(application: ApiApplication): Application {
     diplomaTitle: application.diplomaTitle ?? '',
     diplomaClassification: application.diplomaClassification ?? '',
     diplomaCompletionYear: application.diplomaCompletionYear ?? null,
+    hecInstitution: application.hecInstitution ?? '',
+    hecTitle: application.hecTitle ?? '',
+    hecClassification: application.hecClassification ?? '',
+    hecCompletionYear: application.hecCompletionYear ?? null,
     selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
     programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
@@ -1762,6 +1774,10 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
         diplomaTitle: draft.diplomaTitle.trim() || null,
         diplomaClassification: draft.diplomaClassification.trim() || null,
         diplomaCompletionYear: draft.diplomaCompletionYear ? Number(draft.diplomaCompletionYear) : null,
+        hecInstitution: draft.hecInstitution.trim() || null,
+        hecTitle: draft.hecTitle.trim() || null,
+        hecClassification: draft.hecClassification.trim() || null,
+        hecCompletionYear: draft.hecCompletionYear ? Number(draft.hecCompletionYear) : null,
         programmeChoices: draft.programmeChoices.filter(Boolean),
         academicResults: [],
         educationRecords: draft.educationRecords.map((record) => ({
@@ -2037,6 +2053,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
     ],
     programmeChoices: [''], studyMode: 'Day', admissionRoute: 'UACE_DIRECT',
     diplomaInstitution: '', diplomaTitle: '', diplomaClassification: '', diplomaCompletionYear: '',
+    hecInstitution: '', hecTitle: '', hecClassification: '', hecCompletionYear: '',
     documents: [...requiredDocuments.map((name) => ({ name, status: 'Missing' as const, fileName: '', required: true })), { name: 'Passport photo', status: 'Missing', fileName: '', required: false }],
   })
   useEffect(() => {
@@ -2159,12 +2176,18 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           ? <select autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} required><option value="">Select district</option>{ugandanDistricts.map((district) => <option key={district}>{district}</option>)}</select>
           : <input autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} />}</ApplicationField>
         <ApplicationField label="Location (village, town or area)" icon={MapPin}><input autoComplete="address-level2" value={draft.location} onChange={(event) => update('location', event.target.value)} required /></ApplicationField>
-        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option></select></ApplicationField>
+        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><Option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option></select></ApplicationField>
         {draft.admissionRoute === 'DIPLOMA_ENTRY' && <>
           <ApplicationField label="Diploma awarding institution" icon={Building2}><input value={draft.diplomaInstitution} onChange={(event) => update('diplomaInstitution', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Diploma title" icon={GraduationCap}><input value={draft.diplomaTitle} onChange={(event) => update('diplomaTitle', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Diploma classification" icon={BadgeCheck}><select value={draft.diplomaClassification} onChange={(event) => update('diplomaClassification', event.target.value)} required><option value="">Select classification</option><option>Credit</option><option>Second Class</option><option>Pass</option></select></ApplicationField>
           <ApplicationField label="Completion year" icon={CalendarDays}><input type="number" min="1990" max="2100" value={draft.diplomaCompletionYear} onChange={(event) => update('diplomaCompletionYear', event.target.value)} required /></ApplicationField>
+        </>}
+        {draft.admissionRoute === 'HEC_ENTRY' && <>
+          <ApplicationField label="HEC awarding institution" icon={Building2}><input value={draft.hecInstitution} onChange={(event) => update('hecInstitution', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="HEC title" icon={GraduationCap}><input value={draft.hecTitle} onChange={(event) => update('hecTitle', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="HEC classification" icon={BadgeCheck}><select value={draft.hecClassification} onChange={(event) => update('hecClassification', event.target.value)} required><option value="">Select classification</option><option>Credit</option><option>Pass</option></select></ApplicationField>
+          <ApplicationField label="Completion year" icon={CalendarDays}><input type="number" min="1990" max="2100" value={draft.hecCompletionYear} onChange={(event) => update('hecCompletionYear', event.target.value)} required /></ApplicationField>
         </>}
         <div className="application-subsection-heading"><h4>Next of kin / emergency contact</h4></div>
         <ApplicationField label="First name" icon={UsersRound}><input value={draft.nextOfKin.firstName} onChange={(event) => updateNextOfKin('firstName', event.target.value)} required /></ApplicationField>

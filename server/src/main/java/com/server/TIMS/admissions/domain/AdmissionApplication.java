@@ -153,6 +153,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private String diplomaClassification;
     @Column(name = "diploma_completion_year")
     private Integer diplomaCompletionYear;
+    @Column(name = "hec_institution", length = 200)
+    private String hecInstitution;
+    @Column(name = "hec_title", length = 200)
+    private String hecTitle;
+    @Column(name = "hec_classification", length = 80)
+    private String hecClassification;
+    @Column(name = "hec_completion_year")
+    private Integer hecCompletionYear;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -494,6 +502,14 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public void setDiplomaClassification(String v) { this.diplomaClassification = v; }
     public Integer getDiplomaCompletionYear() { return diplomaCompletionYear; }
     public void setDiplomaCompletionYear(Integer v) { this.diplomaCompletionYear = v; }
+    public String getHecInstitution() { return hecInstitution; }
+    public void setHecInstitution(String v) { this.hecInstitution = v; }
+    public String getHecTitle() { return hecTitle; }
+    public void setHecTitle(String v) { this.hecTitle = v; }
+    public String getHecClassification() { return hecClassification; }
+    public void setHecClassification(String v) { this.hecClassification = v; }
+    public Integer getHecCompletionYear() { return hecCompletionYear; }
+    public void setHecCompletionYear(Integer v) { this.hecCompletionYear = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }
