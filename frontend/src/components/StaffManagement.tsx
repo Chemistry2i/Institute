@@ -812,17 +812,17 @@ function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullW
         <section className="application-details-section">
           <div className="student-section-heading"><ShieldCheck size={15} /><h3>System access roles ({staff.roles.length})</h3></div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {staff.roles.length ? staff.roles.map((r) => <Badge key={r} tone="info">{r}</Badge>) : <span className="text-muted">No roles assigned</span>}
+            {(staff.roles ?? []).length ? (staff.roles ?? []).map((r) => <Badge key={r} tone="info">{r}</Badge>) : <span className="text-muted">No roles assigned</span>}
           </div>
         </section>
 
         <section className="application-details-section">
           <div className="student-section-heading"><ListTree size={15} /><h3>HR &amp; workload summary</h3></div>
           <dl className="application-details-grid">
-            <div className="application-detail-field"><dt>Leadership appointments</dt><dd>{detail.leadershipAppointments.filter((a) => a.active).length} active · {detail.leadershipAppointments.length} total</dd></div>
-            <div className="application-detail-field"><dt>Contracts</dt><dd>{detail.contracts.filter((c) => c.status === 'ACTIVE').length} active · {detail.contracts.length} total</dd></div>
-            <div className="application-detail-field"><dt>Qualifications</dt><dd>{detail.qualifications.filter((q) => q.verificationStatus === 'VERIFIED').length} verified · {detail.qualifications.length} total</dd></div>
-            <div className="application-detail-field"><dt>Planned workload</dt><dd>{detail.workloadSummary.totalPlannedHours} hrs ({detail.workloadSummary.activeCourseOfferingCount} active courses)</dd></div>
+            <div className="application-detail-field"><dt>Leadership appointments</dt><dd>{(detail.leadershipAppointments ?? []).filter((a) => a.active).length} active · {(detail.leadershipAppointments ?? []).length} total</dd></div>
+            <div className="application-detail-field"><dt>Contracts</dt><dd>{(detail.contracts ?? []).filter((c) => c.status === 'ACTIVE').length} active · {(detail.contracts ?? []).length} total</dd></div>
+            <div className="application-detail-field"><dt>Qualifications</dt><dd>{(detail.qualifications ?? []).filter((q) => q.verificationStatus === 'VERIFIED').length} verified · {(detail.qualifications ?? []).length} total</dd></div>
+            <div className="application-detail-field"><dt>Planned workload</dt><dd>{(detail.workloadSummary?.totalPlannedHours ?? 0)} hrs ({(detail.workloadSummary?.activeCourseOfferingCount ?? 0)} active courses)</dd></div>
           </dl>
         </section>
       </div>
@@ -1183,10 +1183,10 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
 
   return <div className="staff-profile-grid">
     <Card>
-      <div className="table-card-head"><div><h3>Appointment history</h3><p>{detail.leadershipAppointments.length} recorded appointments. Past records remain available for audit.</p></div>{canManage&&<Button type="button" onClick={()=>setAppointmentOpen(true)}><Plus size={14}/>Record appointment</Button>}</div>
-      {detail.leadershipAppointments.length ? <div className="table-responsive"><table className="data-table">
+      <div className="table-card-head"><div><h3>Appointment history</h3><p>{(detail.leadershipAppointments ?? []).length} recorded appointments. Past records remain available for audit.</p></div>{canManage&&<Button type="button" onClick={()=>setAppointmentOpen(true)}><Plus size={14}/>Record appointment</Button>}</div>
+      {(detail.leadershipAppointments ?? []).length ? <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Office and scope</th><th>Term</th><th>Status</th><th>Recorded by</th><th /></tr></thead>
-        <tbody>{detail.leadershipAppointments.map((appointment) => {
+        <tbody>{(detail.leadershipAppointments ?? []).map((appointment) => {
           const scope = appointment.scopeType === 'ACADEMIC_UNIT'
             ? `${appointment.academicUnitType?.toLowerCase()} · ${appointment.academicUnitName}`
             : appointment.scopeType === 'CAMPUS' ? `Campus · ${appointment.campusName}` : 'Whole institution'
@@ -1275,9 +1275,9 @@ function ContractsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDe
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Contract history</h3><p>{detail.contracts.length} recorded contracts and renewals</p></div>{canManage&&<Button type="button" onClick={()=>setContractOpen(true)}><Plus size={14}/>Record contract</Button>}</div>
-      {detail.contracts.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Contract</th><th>Reference</th><th>Period</th><th>Status</th><th /></tr></thead>
-        <tbody>{detail.contracts.map((contract) => <tr key={contract.id}><td>{contract.contractType}</td><td>{contract.reference}</td><td>{formatDate(contract.startsOn)} – {formatDate(contract.endsOn)}</td><td><Badge tone={contract.status === 'ACTIVE' ? 'success' : 'neutral'}>{contract.status.toLowerCase()}</Badge></td>
+    <Card><div className="table-card-head"><div><h3>Contract history</h3><p>{(detail.contracts ?? []).length} recorded contracts and renewals</p></div>{canManage&&<Button type="button" onClick={()=>setContractOpen(true)}><Plus size={14}/>Record contract</Button>}</div>
+      {(detail.contracts ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Contract</th><th>Reference</th><th>Period</th><th>Status</th><th /></tr></thead>
+        <tbody>{(detail.contracts ?? []).map((contract) => <tr key={contract.id}><td>{contract.contractType}</td><td>{contract.reference}</td><td>{formatDate(contract.startsOn)} – {formatDate(contract.endsOn)}</td><td><Badge tone={contract.status === 'ACTIVE' ? 'success' : 'neutral'}>{contract.status.toLowerCase()}</Badge></td>
           <td>{canManage && contract.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => void closeContract(contract.id)}>Close</Button>}</td></tr>)}</tbody></table></div> : <Empty>No contracts recorded yet.</Empty>}
     </Card>
     {contractOpen&&<Modal title="Record contract or renewal" description="Keep previous contracts for a complete employment history." onClose={()=>setContractOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setContractOpen(false)}>Cancel</Button><Button type="submit" form="record-staff-contract" loading={saving}>Save contract</Button></>}>
@@ -1326,9 +1326,9 @@ function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaff
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Qualifications and verification</h3><p>{detail.qualifications.length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>setCredentialOpen(true)}><Plus size={14}/>Add qualification</Button>}</div>
-      {detail.qualifications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Credential</th><th>Awarding body</th><th>Validity</th><th>Verification</th><th /></tr></thead><tbody>
-        {detail.qualifications.map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
+    <Card><div className="table-card-head"><div><h3>Qualifications and verification</h3><p>{(detail.qualifications ?? []).length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>setCredentialOpen(true)}><Plus size={14}/>Add qualification</Button>}</div>
+      {(detail.qualifications ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Credential</th><th>Awarding body</th><th>Validity</th><th>Verification</th><th /></tr></thead><tbody>
+        {(detail.qualifications ?? []).map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
           {canManage && credential.verificationStatus === 'PENDING' && <TableRowActions actions={[
             { label: 'Verify qualification', icon: Check, tone: 'success', onClick: () => void decide(credential.id, 'VERIFIED', 'Verified by authorized staff') },
             { label: 'Reject qualification', icon: X, tone: 'danger', onClick: () => { void promptInput({ title: 'Reject qualification', label: 'Rejection reason', placeholder: 'e.g. Certificate scan is illegible or expired', confirmText: 'Reject credential', tone: 'danger' }).then((note) => { if (note) void decide(credential.id, 'REJECTED', note) }) } },
@@ -1476,10 +1476,10 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
   return <div className="staff-profile-grid">
     <Card><div className="table-card-head"><div><h3>Planned workload</h3><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active · {detail.workloadAssignments.filter((assignment) => !assignment.active).length} ended · {detail.workloadAssignments.length} total assignments</p></div>{canManage&&<Button type="button" disabled={!referencesReady||referencesLoading} onClick={()=>setAssignmentOpen(true)}><Plus size={14}/>Plan workload</Button>}</div>
       <div className="staff-workload-summary" aria-label="Workload summary">
-        <div><span>Teaching hours</span><strong>{detail.workloadSummary.plannedTeachingHours}</strong></div>
-        <div><span>Service hours</span><strong>{detail.workloadSummary.plannedServiceHours}</strong></div>
-        <div><span>Total planned hours</span><strong>{detail.workloadSummary.totalPlannedHours}</strong></div>
-        <div><span>Active course offerings</span><strong>{detail.workloadSummary.activeCourseOfferingCount}</strong></div>
+        <div><span>Teaching hours</span><strong>{(detail.workloadSummary?.plannedTeachingHours ?? 0)}</strong></div>
+        <div><span>Service hours</span><strong>{(detail.workloadSummary?.plannedServiceHours ?? 0)}</strong></div>
+        <div><span>Total planned hours</span><strong>{(detail.workloadSummary?.totalPlannedHours ?? 0)}</strong></div>
+        <div><span>Active course offerings</span><strong>{(detail.workloadSummary?.activeCourseOfferingCount ?? 0)}</strong></div>
       </div>
       {detail.workloadAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Academic target</th><th>Period</th><th>Hours</th><th>Dates</th><th>Status</th><th /></tr></thead><tbody>
         {detail.workloadAssignments.map((assignment) => <tr key={assignment.id}><td>{assignment.assignmentTitle}</td><td>{assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : assignment.academicUnitName ?? '—'}</td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.workloadHours}</td><td>{formatDate(assignment.startsOn)} – {formatDate(assignment.endsOn)}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'ended'}</Badge></td><td>{canManage && assignment.active && <Button type="button" size="sm" variant="outline" onClick={() => void endAssignment(assignment.id)}>End</Button>}</td></tr>)}</tbody></table></div> : <Empty>No workload assignments planned.</Empty>}
