@@ -320,6 +320,11 @@ public class AdmissionsService {
         application.setMatureExamYear(request.matureExamYear());
         application.setMatureExamScore(request.matureExamScore());
         application.setMaturePassMark(request.maturePassMark());
+        application.setIntlCountry(trimToNull(request.intlCountry()));
+        application.setIntlQualificationSystem(trimToNull(request.intlQualificationSystem()));
+        application.setIntlQualificationName(trimToNull(request.intlQualificationName()));
+        application.setIntlAwardingBody(trimToNull(request.intlAwardingBody()));
+        application.setIntlExaminationYear(request.intlExaminationYear());
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
         application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
@@ -1766,7 +1771,9 @@ public class AdmissionsService {
             application.getDiplomaClassification(), application.getDiplomaCompletionYear(),
             application.getHecInstitution(), application.getHecTitle(), application.getHecClassification(),
             application.getHecCompletionYear(), application.getMatureExamBody(), application.getMatureExamYear(),
-            application.getMatureExamScore(), application.getMaturePassMark(),
+            application.getMatureExamScore(), application.getMaturePassMark(), application.getIntlCountry(),
+            application.getIntlQualificationSystem(), application.getIntlQualificationName(),
+            application.getIntlAwardingBody(), application.getIntlExaminationYear(),
             application.getSelectionStatus(), application.getProgrammeRank(),
             application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),

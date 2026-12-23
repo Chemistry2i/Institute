@@ -169,6 +169,16 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private java.math.BigDecimal matureExamScore;
     @Column(name = "mature_pass_mark", precision = 8, scale = 2)
     private java.math.BigDecimal maturePassMark;
+    @Column(name = "intl_country", length = 80)
+    private String intlCountry;
+    @Column(name = "intl_qualification_system", length = 120)
+    private String intlQualificationSystem;
+    @Column(name = "intl_qualification_name", length = 200)
+    private String intlQualificationName;
+    @Column(name = "intl_awarding_body", length = 200)
+    private String intlAwardingBody;
+    @Column(name = "intl_examination_year")
+    private Integer intlExaminationYear;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -526,6 +536,16 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public void setMatureExamScore(java.math.BigDecimal v) { this.matureExamScore = v; }
     public java.math.BigDecimal getMaturePassMark() { return maturePassMark; }
     public void setMaturePassMark(java.math.BigDecimal v) { this.maturePassMark = v; }
+    public String getIntlCountry() { return intlCountry; }
+    public void setIntlCountry(String v) { this.intlCountry = v; }
+    public String getIntlQualificationSystem() { return intlQualificationSystem; }
+    public void setIntlQualificationSystem(String v) { this.intlQualificationSystem = v; }
+    public String getIntlQualificationName() { return intlQualificationName; }
+    public void setIntlQualificationName(String v) { this.intlQualificationName = v; }
+    public String getIntlAwardingBody() { return intlAwardingBody; }
+    public void setIntlAwardingBody(String v) { this.intlAwardingBody = v; }
+    public Integer getIntlExaminationYear() { return intlExaminationYear; }
+    public void setIntlExaminationYear(Integer v) { this.intlExaminationYear = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }

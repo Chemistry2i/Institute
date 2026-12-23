@@ -93,6 +93,11 @@ type Application = {
   matureExamYear?: number | null
   matureExamScore?: number | null
   maturePassMark?: number | null
+  intlCountry?: string
+  intlQualificationSystem?: string
+  intlQualificationName?: string
+  intlAwardingBody?: string
+  intlExaminationYear?: number | null
   selectionStatus?: string
   programmeRank?: number | null
   createdAt?: string
@@ -137,6 +142,11 @@ type ApplicationDraft = Pick<Application, 'email' | 'intake'> & {
   matureExamYear: string
   matureExamScore: string
   maturePassMark: string
+  intlCountry: string
+  intlQualificationSystem: string
+  intlQualificationName: string
+  intlAwardingBody: string
+  intlExaminationYear: string
   documents: ApplicationDocument[]
 }
 
@@ -224,6 +234,11 @@ function applicationFromApi(application: ApiApplication): Application {
     matureExamYear: application.matureExamYear ?? null,
     matureExamScore: application.matureExamScore ?? null,
     maturePassMark: application.maturePassMark ?? null,
+    intlCountry: application.intlCountry ?? '',
+    intlQualificationSystem: application.intlQualificationSystem ?? '',
+    intlQualificationName: application.intlQualificationName ?? '',
+    intlAwardingBody: application.intlAwardingBody ?? '',
+    intlExaminationYear: application.intlExaminationYear ?? null,
     selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
     programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
@@ -1794,6 +1809,11 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
         matureExamYear: draft.matureExamYear ? Number(draft.matureExamYear) : null,
         matureExamScore: draft.matureExamScore ? Number(draft.matureExamScore) : null,
         maturePassMark: draft.maturePassMark ? Number(draft.maturePassMark) : null,
+        intlCountry: draft.intlCountry.trim() || null,
+        intlQualificationSystem: draft.intlQualificationSystem.trim() || null,
+        intlQualificationName: draft.intlQualificationName.trim() || null,
+        intlAwardingBody: draft.intlAwardingBody.trim() || null,
+        intlExaminationYear: draft.intlExaminationYear ? Number(draft.intlExaminationYear) : null,
         programmeChoices: draft.programmeChoices.filter(Boolean),
         academicResults: [],
         educationRecords: draft.educationRecords.map((record) => ({
@@ -2071,6 +2091,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
     diplomaInstitution: '', diplomaTitle: '', diplomaClassification: '', diplomaCompletionYear: '',
     hecInstitution: '', hecTitle: '', hecClassification: '', hecCompletionYear: '',
     matureExamBody: '', matureExamYear: '', matureExamScore: '', maturePassMark: '',
+    intlCountry: '', intlQualificationSystem: '', intlQualificationName: '', intlAwardingBody: '', intlExaminationYear: '',
     documents: [...requiredDocuments.map((name) => ({ name, status: 'Missing' as const, fileName: '', required: true })), { name: 'Passport photo', status: 'Missing', fileName: '', required: false }],
   })
   useEffect(() => {
@@ -2193,7 +2214,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           ? <select autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} required><option value="">Select district</option>{ugandanDistricts.map((district) => <option key={district}>{district}</option>)}</select>
           : <input autoComplete="address-level1" value={draft.district} onChange={(event) => update('district', event.target.value)} />}</ApplicationField>
         <ApplicationField label="Location (village, town or area)" icon={MapPin}><input autoComplete="address-level2" value={draft.location} onChange={(event) => update('location', event.target.value)} required /></ApplicationField>
-        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><Option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option><option value="MATURE_AGE_ENTRY">Mature Age Entry</option></select></ApplicationField>
+        <ApplicationField label="Admission route" icon={ShieldCheck}><select value={draft.admissionRoute} onChange={(event) => update('admissionRoute', event.target.value)} required><Option value="UACE_DIRECT">UACE Direct Entry</option><option value="DIPLOMA_ENTRY">Diploma Holders Entry</option><option value="HEC_ENTRY">Higher Education Certificate Entry</option><option value="MATURE_AGE_ENTRY">Mature Age Entry</option><option value="INTERNATIONAL_ENTRY">International Entry</option></select></ApplicationField>
         {draft.admissionRoute === 'DIPLOMA_ENTRY' && <>
           <ApplicationField label="Diploma awarding institution" icon={Building2}><input value={draft.diplomaInstitution} onChange={(event) => update('diplomaInstitution', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Diploma title" icon={GraduationCap}><input value={draft.diplomaTitle} onChange={(event) => update('diplomaTitle', event.target.value)} required /></ApplicationField>
@@ -2211,6 +2232,13 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
           <ApplicationField label="Examination year" icon={CalendarDays}><input type="number" min="1990" max="2100" value={draft.matureExamYear} onChange={(event) => update('matureExamYear', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Examination score" icon={BadgeCheck}><input type="number" step="0.01" value={draft.matureExamScore} onChange={(event) => update('matureExamScore', event.target.value)} required /></ApplicationField>
           <ApplicationField label="Required pass mark" icon={BadgeCheck}><input type="number" step="0.01" value={draft.maturePassMark} onChange={(event) => update('maturePassMark', event.target.value)} required /></ApplicationField>
+        </>}
+        {draft.admissionRoute === 'INTERNATIONAL_ENTRY' && <>
+          <ApplicationField label="Country of education" icon={Globe2}><input value={draft.intlCountry} onChange={(event) => update('intlCountry', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Qualification system" icon={GraduationCap}><input value={draft.intlQualificationSystem} onChange={(event) => update('intlQualificationSystem', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Qualification name" icon={GraduationCap}><input value={draft.intlQualificationName} onChange={(event) => update('intlQualificationName', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Awarding body" icon={Building2}><input value={draft.intlAwardingBody} onChange={(event) => update('intlAwardingBody', event.target.value)} required /></ApplicationField>
+          <ApplicationField label="Examination year" icon={CalendarDays}><input type="number" min="1990" max="2100" value={draft.intlExaminationYear} onChange={(event) => update('intlExaminationYear', event.target.value)} required /></ApplicationField>
         </>}
         <div className="application-subsection-heading"><h4>Next of kin / emergency contact</h4></div>
         <ApplicationField label="First name" icon={UsersRound}><input value={draft.nextOfKin.firstName} onChange={(event) => updateNextOfKin('firstName', event.target.value)} required /></ApplicationField>
