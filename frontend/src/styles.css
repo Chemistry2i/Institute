@@ -1298,7 +1298,13 @@ button.settings-role-row { cursor: pointer; }
   .applicant-account-applications, .applicant-account-claim { padding: 15px; }
   .applicant-account-application { align-items: flex-start; flex-direction: column; }
   .applicant-account-application-action { width: 100%; justify-content: space-between; }
-  .applicant-account-auth-card { padding: 22px; }
+  .applicant-account-auth-card { padding: 16px; }
+  .applicant-account-auth { padding: 12px 10px; }
+  .applicant-account-auth-error { margin: 0 0 8px; }
+  .applicant-account-auth-note { margin-top: 12px; }
+  .applicant-account-auth-card .login-form { gap: 14px; }
+  .applicant-account-auth-card .login-form > label { gap: 6px; font-size: 11px; }
+  .applicant-account-auth-card .login-input { height: 42px; }
   .applicant-portal-main .online-application-card { padding: 16px; }
   .applicant-portal-main .application-stepper button > small { font-size: 8px; }
   .applicant-account-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
