@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Phone } from 'lucide-react'
+import { ArrowRight, Mail, Phone } from 'lucide-react'
 import { Button } from '../ui'
+import { PasswordField } from './auth-shared'
 
 export function ApplicantAccountLoginForm({ identifier, onIdentifierChange, disabled, onSubmit, onCreateAccount, onVerify, onReset, onLegacyTracking }: {
   identifier: string
@@ -13,7 +14,6 @@ export function ApplicantAccountLoginForm({ identifier, onIdentifierChange, disa
   onLegacyTracking: () => void
 }) {
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     onSubmit(identifier.trim(), password)
@@ -25,14 +25,8 @@ export function ApplicantAccountLoginForm({ identifier, onIdentifierChange, disa
         <input type="text" autoComplete="username" placeholder="name@example.com or +256700123456" value={identifier} onChange={(event) => onIdentifierChange(event.target.value)} required disabled={disabled} />
       </span>
     </label>
-    <label className="applicant-account-wide">Password
-      <span className="login-input"><LockKeyhole size={16} aria-hidden="true" />
-        <input type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={disabled} />
-        <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((value) => !value)} disabled={disabled}>
-          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-        </button>
-      </span>
-    </label>
+    <PasswordField label="Password" autoComplete="current-password" placeholder="Enter your password" value={password}
+      onChange={(event) => setPassword(event.target.value)} required disabled={disabled} />
     <div className="login-options applicant-account-wide">
       <button type="button" className="login-link" onClick={onVerify} disabled={disabled}>Verify email or phone</button>
       <button type="button" className="login-link" onClick={onReset} disabled={disabled}>Forgot password?</button>
