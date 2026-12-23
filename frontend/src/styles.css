@@ -3492,3 +3492,10 @@ button.settings-role-row { cursor: pointer; }
   .online-track-result-ref { min-width: 0; flex: 1; overflow: hidden; }
   .online-track-result-actions { flex-wrap: nowrap; white-space: nowrap; }
 }
+
+/* Phone: live dashboard badge in top-right of page-intro-dashboard. */
+@media (max-width: 640px) {
+  .page-intro-dashboard { position: relative; }
+  .page-intro-dashboard .page-intro-actions { position: absolute; top: 16px; right: 16px; justify-content: flex-end; width: auto; }
+  .page-intro-dashboard > div:first-child { padding-right: 110px; }
+}
