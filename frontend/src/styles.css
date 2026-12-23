@@ -78,7 +78,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .shell-public-applicant:not(.shell-applicant-portal) .main-panel { width: 100%; margin-left: 0; }
 .shell-applicant-portal:has(.applicant-portal-layout-auth) .main-panel { width: 100%; margin-left: 0; }
 .shell-public-applicant .content-wrap { max-width: 1640px; margin: 0 auto; }
-.sidebar { width: 286px; background: var(--sidebar); color: #fff; padding: 22px 14px 14px; display: flex; flex-direction: column; flex-shrink: 0; position: fixed; inset: 0 auto 0 0; height: 100vh; overflow: hidden; transition: width .2s ease; z-index: 20; }
+.sidebar { width: 286px; background: var(--sidebar); color: #fff; padding: 22px 14px 14px; display: flex; flex-direction: column; flex-shrink: 0; position: fixed; inset: 0 auto 0 0; height: 100vh; overflow: hidden; transition: width .2s ease; z-index: 100; }
 .sidebar-collapsed { width: 92px; }
 .sidebar-brand { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 8px 22px; }
 .brand-mark { width: 34px; height: 34px; border-radius: 10px; background: var(--primary); display: grid; place-items: center; position: relative; flex-shrink: 0; box-shadow: 0 8px 18px rgba(9, 31, 57, .24); }
@@ -1007,7 +1007,7 @@ button.settings-role-row { cursor: pointer; }
 .online-application-card { width: 100%; min-width: 0; padding: 24px; }
 .applicant-portal-layout { display: block; width: 100%; max-width: none; margin: 0 auto; }
 .applicant-portal-main { min-width: 0; }
-.applicant-portal-sidebar { position: fixed; z-index: 20; inset: 0 auto 0 0; display: flex; width: 286px; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; padding: 22px 14px 14px; background: var(--sidebar); color: #fff; }
+.applicant-portal-sidebar { position: fixed; z-index: 100; inset: 0 auto 0 0; display: flex; width: 286px; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; padding: 22px 14px 14px; background: var(--sidebar); color: #fff; }
 .applicant-portal-sidebar-brand { position: relative; display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 0 8px 22px; }
 .applicant-portal-sidebar-brand > span { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: var(--primary); color: #fff; box-shadow: 0 8px 18px rgba(9, 31, 57, .24); }
 .applicant-portal-sidebar-brand > div, .applicant-portal-sidebar-account > span:last-child { display: grid; min-width: 0; gap: 3px; }
@@ -1277,7 +1277,7 @@ button.settings-role-row { cursor: pointer; }
 @media (max-width: 640px) { .applicant-account-form, .applicant-account-claim { grid-template-columns: 1fr; }.applicant-account-claim > .ui-button { width: 100%; justify-self: stretch; }.applicant-account-wide, .applicant-account-claim > div { grid-column: 1; }.applicant-account-application { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 900px) {
   .shell-applicant-portal .main-panel { width: 100%; margin-left: 0; }
-  .applicant-portal-sidebar { z-index: 62; transform: translateX(-100%); transition: transform .2s ease; }
+  .applicant-portal-sidebar { z-index: 100; transform: translateX(-100%); transition: transform .2s ease; }
   .applicant-portal-sidebar-open { transform: translateX(0); box-shadow: 12px 0 35px rgba(7, 27, 48, .22); }
   .applicant-portal-sidebar-close { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; margin-left: auto; border-radius: 7px; color: #aac0d6; background: transparent; }
   .applicant-portal-mobile-toggle { position: fixed; z-index: 61; top: 13px; left: 12px; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 7px; color: var(--ink); background: transparent; }
