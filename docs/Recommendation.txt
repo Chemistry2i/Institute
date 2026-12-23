@@ -1,0 +1,439 @@
+Now that you have undergraduate, Master’s, PhD and staff-related applications in scope, the next important task is to make sure the entire admissions system works as one controlled process—not just a collection of application forms.
+
+There are several areas you should take care of before considering Admissions Management production-ready. Some are easy to overlook, especially when designing a university system for different faculties, departments and admission schemes.
+1. Admission policy and configuration
+This should come first. Different programmes can have different admission requirements, and those requirements can change between academic years.
+
+Your system should support:
+- Multiple admission periods and intakes.
+- Multiple admission levels.
+- Different admission schemes.
+- Programme-specific requirements.
+- Faculty and department-specific requirements.
+- Different study modes: full-time, evening, weekend, distance and online.
+- Different campuses.
+- Different application deadlines.
+- Application fees and payment rules.
+- Configurable admission capacities.
+- Criteria versioning and approval.
+Important: An administrator should not be able to change approved admission criteria without creating a new version and following the required approval process.
+2. Application management
+Do not only consider the successful submission of an application. Consider the complete application lifecycle.
+
+Every application should have a clear status, responsible officer, history and next action.
+
+Suggested application statuses:
+DRAFT
+  ↓
+SUBMITTED
+  ↓
+PAYMENT_PENDING
+  ↓
+DOCUMENT_VERIFICATION
+  ↓
+DEPARTMENT_REVIEW
+  ↓
+FACULTY_REVIEW
+  ↓
+ADMISSIONS_REVIEW
+  ↓
+DECISION_PENDING
+  ↓
+OFFERED / WAITLISTED / REJECTED
+  ↓
+OFFER_ACCEPTED
+  ↓
+ENROLMENT_PENDING
+  ↓
+ENROLLED
+Not every application follows every stage. For example, some undergraduate applications may not require an interview, while a PhD application may require several research reviews.
+
+Also provide:
+- Save and continue later.
+- Edit application before submission.
+- Controlled correction of submitted applications.
+- Withdraw an application.
+- Apply to more than one programme where permitted.
+- Track application progress.
+- View outstanding requirements.
+- Download application acknowledgement.
+- View admission decisions.
+- Accept or decline offers.
+- Request an extension to accept an offer where policy allows.
+3. Document management and verification
+This is a major area in Ugandan admissions.
+
+The system should support documents such as:
+- UCE and UACE result slips.
+- Diploma certificates and transcripts.
+- Bachelor's degree certificates and transcripts.
+- Master's degree certificates and transcripts.
+- Research proposals.
+- National identification documents or passports.
+- Professional registration certificates.
+- Recommendation letters.
+- Employer recommendation letters.
+- Equivalence documents for foreign qualifications.
+- Passport photographs where required.
+- Other programme-specific documents.
+You should also implement:
+1. Document type configuration.
+2. Mandatory and optional document settings.
+3. File format and size restrictions.
+4. Document verification.
+5. Rejection with a reason.
+6. Request for replacement or additional documents.
+7. Verification officer assignment.
+8. Verification timestamps.
+9. Document version history.
+10. Secure document storage.
+Important: Uploading a certificate must not automatically mean that the qualification has been verified.
+
+For foreign qualifications, provide a process for checking the awarding institution and the required equivalence or recognition documentation.
+4. Application payments and financial management
+Your admissions system should integrate with the institution's finance module.
+
+Consider:
+- Application fee configuration.
+- Different fees for different admission schemes.
+- Payment references.
+- Bank payment verification.
+- Mobile money integration.
+- Payment gateway integration.
+- Payment reconciliation.
+- Duplicate payment detection.
+- Payment receipts.
+- Refund requests.
+- Sponsored or exempted applications.
+- Payment failure handling.
+For example:
+
+An applicant applies for a Master's programme and is required to pay an application fee.
+
+The system should:
+1. Generate an application payment reference.
+2. Receive or record the payment.
+3. Verify the transaction.
+4. Update the payment status.
+5. Generate a receipt.
+6. Allow the application to proceed once the configured payment condition is satisfied.
+Do not confuse an application fee with tuition fees. They are separate financial transactions.
+5. Academic evaluation and selection
+This is where the admission criteria engine becomes important.
+
+You should separate four things:
+Process	Meaning
+Eligibility	Does the applicant satisfy the minimum requirements?
+Evaluation	How well does the applicant satisfy the academic or programme criteria?
+Ranking	How does the applicant compare with other eligible applicants?
+Selection	Who is recommended or selected under the approved admission policy?
+Your system should support:
+- Automatic eligibility checks.
+- Manual academic assessment.
+- Departmental recommendations.
+- Faculty recommendations.
+- Interviews.
+- Research proposal assessment.
+- Supervisor availability checks.
+- Programme capacity.
+- Ranking and tie-breaking.
+- Waitlists.
+- Special admission schemes.
+- Final approval.
+For example, two applicants may both meet the minimum Master's admission requirements, but one programme may have limited spaces. The institution needs a configured selection method to determine how applications are considered.
+
+Never make the system automatically reject someone simply because they fall below an arbitrary score that was not approved for that programme and intake.
+6. Interviews, examinations and assessments
+Some programmes need more than certificate verification.
+
+Your system should support an assessment module for:
+- Mature Age admission examinations.
+- Postgraduate interviews.
+- PhD proposal presentations.
+- Practical assessments.
+- Portfolio assessments.
+- Professional qualification assessments.
+- Departmental admission interviews.
+Each assessment should have:
+- Assessment type.
+- Application reference.
+- Assessment date and venue or online meeting details.
+- Assessment panel.
+- Assessment criteria.
+- Individual assessor scores or comments.
+- Consolidated outcome.
+- Approval status.
+For PhD applications, also track the research proposal separately from the general academic eligibility assessment.
+7. Approval and workflow management
+This is one of the most important parts of your institution system.
+
+Different people should have different responsibilities.
+
+For example:
+
+APPLICANT
+   |
+   v
+ADMISSIONS OFFICER
+   |
+   | Checks completeness
+   v
+DEPARTMENT / HOD
+   |
+   | Academic assessment
+   v
+DEAN / FACULTY COMMITTEE
+   |
+   | Faculty recommendation
+   v
+ACADEMIC REGISTRAR / GRADUATE SCHOOL
+   |
+   | Central review
+   v
+AUTHORIZED APPROVAL BODY
+   |
+   | Final decision
+   v
+ADMISSION OFFER
+
+The exact process must be configurable.
+
+Take care of:
+- Approval delegation.
+- Acting officers.
+- Multiple approval levels.
+- Rejection and return for correction.
+- Comments and recommendations.
+- Approval deadlines.
+- Escalations for delayed decisions.
+- Conflict-of-interest declarations.
+- Approval history.
+- Reopening an application after a decision, with authorization.
+A Dean should not automatically have every approval permission just because they are a Dean. Permissions should be explicitly assigned.
+8. Admission offers and acceptance
+After an applicant is selected, the system needs to manage the offer.
+
+Consider:
+- Admission letter generation.
+- Offer expiry date.
+- Offer acceptance.
+- Offer rejection.
+- Conditional admission.
+- Provisional admission.
+- Deferred admission.
+- Programme change requests.
+- Offer withdrawal.
+- Replacement from the waitlist.
+- Re-admission or reapplication in a future intake.
+Your admission letter should contain:
+- Applicant's full name.
+- Application number.
+- Programme admitted to.
+- Faculty and department.
+- Admission scheme.
+- Academic year and intake.
+- Study mode.
+- Conditions of admission.
+- Reporting or registration instructions.
+- Offer acceptance deadline.
+- Official institution information and authorized signature.
+Make sure the system preserves the exact letter version issued to the applicant.
+9. Enrolment and transition into student records
+This is where Admissions connects to the Student Management module.
+
+A successful applicant should not remain only an admission record.
+
+The system should support:
+1. Applicant accepts the offer.
+2. Required documents are verified.
+3. Identity and personal details are confirmed.
+4. The student record is created.
+5. A permanent student number is generated.
+6. The student is linked to the correct programme and department.
+7. The student receives registration instructions.
+8. The student proceeds to academic and financial registration.
+Very important: Do not generate a new student number every time a student applies for another programme or intake. Maintain a permanent student identity and preserve separate application and admission records.
+10. Special cases and exceptions
+Real institutions have situations that do not fit the normal process.
+
+You should account for:
+Situation	Required handling
+Applicant submits incorrect results	Request correction and verify replacement
+Applicant has incomplete documents	Keep application pending and request missing documents
+Applicant applies twice	Detect possible duplicate applications
+Applicant changes programme	Reassess against the new programme's criteria
+Applicant misses an application deadline	Apply configured late application rules
+Applicant appeals rejection	Create an appeal workflow
+Applicant accepts but does not report	Mark as not reported after the applicable process
+Applicant requests deferment	Review and approve or reject deferment
+Applicant has foreign qualifications	Route for equivalence and recognition checks
+Applicant has a disability	Support appropriate application and assessment arrangements
+Applicant is sponsored	Record sponsor and applicable funding conditions
+Applicant is a current staff member	Connect to HR study approval where applicable
+11. Notifications and communication
+Admissions should have a proper communication system.
+
+Support:
+- Email notifications.
+- SMS notifications.
+- In-app notifications.
+- Application acknowledgement.
+- Missing-document notifications.
+- Interview invitations.
+- Payment confirmations.
+- Admission decisions.
+- Offer notifications.
+- Reporting instructions.
+- Deadline reminders.
+Create configurable message templates.
+
+For example:
+Subject: Application Received
+
+Dear {{applicant_name}},
+
+Your application for {{programme_name}} has been
+successfully received.
+
+Application Number: {{application_number}}
+Academic Year: {{academic_year}}
+Admission Scheme: {{admission_scheme}}
+
+You can use your application number to track
+your application status through the applicant portal.
+
+Thank you.
+{{institution_name}}
+Also record whether notifications were sent, delivered where delivery information is available, failed or retried.
+12. Security, privacy and accountability
+Admissions contains sensitive personal and academic information.
+
+You should implement:
+- Role-based access control.
+- Permission-based actions.
+- Faculty and department data scoping.
+- Secure authentication.
+- Multi-factor authentication for privileged users where appropriate.
+- Secure document access.
+- Audit logs.
+- Data encryption in transit and at rest.
+- Session management.
+- Account lockout and recovery controls.
+- Data retention policies.
+- Backup and disaster recovery.
+- Privacy and consent management.
+For example, a departmental officer should normally see applications assigned to their department, not necessarily all applications across the university.
+
+A lecturer should not automatically access applicant financial records or edit admission decisions.
+13. Reports and dashboards
+Different offices need different information.
+Admissions Officer dashboard
+- Applications received.
+- Applications awaiting document verification.
+- Incomplete applications.
+- Applications awaiting review.
+- Applications by admission scheme.
+- Applications by programme.
+HOD dashboard
+- Applications awaiting departmental assessment.
+- Applicants by programme.
+- Academic eligibility results.
+- Interview assessments.
+- Departmental recommendations.
+Dean dashboard
+- Faculty application statistics.
+- Department recommendations.
+- Applications awaiting faculty review.
+- Programme capacity and selection reports.
+Academic Registrar dashboard
+- Institution-wide applications.
+- Admission decisions.
+- Offers issued and accepted.
+- Admission statistics by faculty.
+- Enrolment conversion reports.
+- Outstanding approval tasks.
+Finance dashboard
+- Application fee collections.
+- Unverified payments.
+- Payment reconciliation.
+- Outstanding application fees.
+- Refunds and exemptions.
+Reports should be filterable by academic year, intake, faculty, department, programme, admission level and admission scheme.
+14. Important database and architecture considerations
+I would also make sure the following concepts are present in your backend:
+Entity	Responsibility
+persons	Common identity record
+applicant_profiles	Applicant-specific information
+applications	Individual programme applications
+admission_schemes	Available routes into programmes
+admission_criteria	Configured admission rules
+criteria_versions	Historical versions of rules
+academic_qualifications	Previous academic qualifications
+application_documents	Uploaded application documents
+application_evaluations	Evaluation results
+application_reviews	Departmental and faculty reviews
+interviews	Interview scheduling and results
+admission_decisions	Official admission decisions
+admission_offers	Offers issued to applicants
+application_payments	Application fee records
+application_appeals	Appeals and reconsideration
+application_audit_logs	Important application activity
+programme_capacity	Approved programme intake capacity
+supervisor_assignments	Postgraduate supervisor allocation
+research_proposals	Postgraduate research submissions
+staff_study_applications	Staff study requests
+You can extend this structure as the system develops. Avoid putting every field for every admission route into one enormous application table.
+15. Recommended implementation priorities
+I would not attempt to implement everything at once.
+Phase 1 — Core admissions
+Start here
+- Admission periods and intakes.
+- Programme and admission scheme configuration.
+- Undergraduate application routes.
+- Application forms.
+- Document management.
+- UACE criteria evaluator.
+- Application review and approval.
+- Admission letters.
+- Applicant portal.
+Phase 2 — Advanced undergraduate admissions
+- Diploma, HEC and Mature Age evaluators.
+- International qualification assessment.
+- Degree-holder and special-entry routes.
+- Ranking, capacity and waitlists.
+- Appeals and deferments.
+- Payment reconciliation.
+Phase 3 — Postgraduate admissions
+- Master's applications.
+- PhD applications.
+- Research proposals.
+- Referee recommendations.
+- Interviews and presentations.
+- Supervisor allocation.
+- Higher Degrees Committee reviews.
+Phase 4 — Staff and institutional integration
+- Staff study applications.
+- HR approval and study leave.
+- Staff sponsorship.
+- Finance integration.
+- Student record creation.
+- Registration and enrolment integration.
+Phase 5 — Production readiness
+- Security and permissions testing.
+- Audit and compliance checks.
+- Performance and load testing.
+- Backup and recovery testing.
+- Notification reliability.
+- Data migration and reconciliation.
+- User acceptance testing.
+16. My biggest recommendations
+Before writing more code, settle these six architectural decisions:
+1. One person, multiple applications: A person can apply more than once, across different programmes and academic years, without creating duplicate identities.
+2. Different evaluators: UACE, diploma, Master's and PhD must have different evaluation logic.
+3. Versioned criteria: Every application must be evaluated against the approved criteria applicable to its intake.
+4. Configurable workflows: Approval paths must be configurable instead of being hardcoded around particular job titles.
+5. Separate academic and financial decisions: Payment status must not be confused with academic eligibility or final admission.
+6. Controlled student conversion: An admitted applicant becomes a student through a controlled enrolment process, not merely by changing their application status.
+One final area I would not overlook: define what happens after admission. Admissions, enrolment, matriculation, academic registration, course registration, examination eligibility and graduation must connect to one another without duplicating student records or losing historical information.
+
+That connection is what will make your project a proper Institution Management System rather than just an online application portal.
