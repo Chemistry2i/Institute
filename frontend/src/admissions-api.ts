@@ -1965,6 +1965,9 @@ export const admissionsApi = {
     return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses: number; minimumUacePrincipalPasses: number; sameSittingRequired: boolean; essentialSubjects: string[]; relevantSubjects: string[]; desirableSubjects: string[]; subsidiarySubjects: string[]; maxPrincipalSubjects: number; maxEssentialSubjects: number; thirdBestEssentialWeight: number; olevelGradeWeights: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces: number; selectionMethod: string; tieBreaking?: string; schemeAdjustments: Record<string, number>; effectiveFrom?: string; effectiveTo?: string }>(
       `/admissions/eligibility-criteria?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`)
   },
+  rankEligibleApplicants(intake: string, programmeId: string) {
+    return request<void>(`/admissions/eligibility/rank?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`, { method: 'POST' })
+  },
   batchIssueOffers(payload: { intake: string; programmeId: string; expiresOn: string; maximumOffers: number }) {
     return request<{ offersIssued: number; waitlisted: number; approvalPending: number; applicationIds: string[] }>(
       '/admissions/offers/batch', { method: 'POST', body: JSON.stringify(payload) })

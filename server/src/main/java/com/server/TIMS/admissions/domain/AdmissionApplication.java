@@ -143,6 +143,10 @@ public class AdmissionApplication extends InstitutionScopedEntity {
 
     @Column(name = "eligibility_status", nullable = false, length = 30)
     private String eligibilityStatus = "NOT_EVALUATED";
+    @Column(name = "selection_status", nullable = false, length = 30)
+    private String selectionStatus = "NOT_SELECTED";
+    @Column(name = "programme_rank")
+    private Integer programmeRank;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "offered_choice_id")
@@ -469,6 +473,10 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public boolean isDuplicateFlagged() { return duplicateFlagged; }
     public java.math.BigDecimal getEligibilityScore() { return eligibilityScore; }
     public String getEligibilityStatus() { return eligibilityStatus; }
+    public String getSelectionStatus() { return selectionStatus; }
+    public void setSelectionStatus(String selectionStatus) { this.selectionStatus = selectionStatus == null ? "NOT_SELECTED" : selectionStatus; }
+    public Integer getProgrammeRank() { return programmeRank; }
+    public void setProgrammeRank(Integer programmeRank) { this.programmeRank = programmeRank; }
     public AdmissionProgrammeChoice getOfferedChoice() { return offeredChoice; }
     public LocalDate getOfferExpiresOn() { return offerExpiresOn; }
     public LocalDate getPaymentDeadline() { return paymentDeadline; }

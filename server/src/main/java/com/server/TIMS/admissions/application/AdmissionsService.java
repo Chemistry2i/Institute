@@ -923,6 +923,36 @@ public class AdmissionsService {
         return toResponse(application);
     }
 
+    @Transactional
+    public void rankEligibleApplicants(String intake, UUID programmeId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionEligibilityCriteria criteria = eligibilityCriteria
+            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId).orElse(null);
+        int capacity = criteria == null ? 0 : criteria.getAvailablePlaces();
+        List<AdmissionApplication> eligible = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
+            .filter(app -> app.getIntake().equalsIgnoreCase(intake))
+            .filter(app -> app.getChoices().stream().anyMatch(c -> c.getProgramme().getId().equals(programmeId)))
+            .filter(app -> !"INELIGIBLE".equals(app.getEligibilityStatus()))
+            .filter(app -> !app.isDuplicateFlagged())
+            .filter(AdmissionApplication::isApplicationFeeVerified)
+            .sorted(java.util.Comparator.comparing(AdmissionApplication::getEligibilityScore,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                .thenComparing(AdmissionApplication::getCreatedAt))
+            .toList();
+        int rank = 0;
+        for (AdmissionApplication app : eligible) {
+            rank++;
+            app.setProgrammeRank(rank);
+            if (capacity > 0 && rank <= capacity) {
+                app.setSelectionStatus("PROVISIONALLY_SELECTED");
+            } else {
+                app.setSelectionStatus("WAITLISTED");
+            }
+            evaluateEligibility(app, institutionId);
+            applications.save(app);
+        }
+    }
+
     @Transactional(readOnly = true)
     public AdmissionsDtos.AdmissionLetterVerificationResponse verifyAdmissionLetter(String verificationCode) {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -1637,7 +1667,8 @@ public class AdmissionsService {
             application.getIntake(), application.getStudyMode(), application.getStage(), application.isIdentityVerified(),
             application.isFeesCleared(), application.isApplicationFeeVerified(), application.isDuplicateFlagged(),
             application.getEligibilityScore(),
-            application.getEligibilityStatus(), application.isOfferConditional(), application.getOfferConditions(),
+            application.getEligibilityStatus(), application.getSelectionStatus(), application.getProgrammeRank(),
+            application.isOfferConditional(), application.getOfferConditions(),
             application.getPersonId(), application.getStudentId(),
             application.getOfferedChoice() == null ? null : application.getOfferedChoice().getId(),
             application.getOfferExpiresOn(), application.getCreatedAt(), application.getUpdatedAt(),

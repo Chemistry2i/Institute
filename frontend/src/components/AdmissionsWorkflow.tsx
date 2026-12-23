@@ -78,6 +78,8 @@ type Application = {
   duplicateFlagged?: boolean
   eligibilityScore?: number | null
   eligibilityStatus?: string
+  selectionStatus?: string
+  programmeRank?: number | null
   createdAt?: string
   updatedAt?: string
 }
@@ -179,6 +181,8 @@ function applicationFromApi(application: ApiApplication): Application {
     duplicateFlagged: application.duplicateFlagged,
     eligibilityScore: application.eligibilityScore ?? null,
     eligibilityStatus: application.eligibilityStatus ?? 'NOT_EVALUATED',
+    selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
+    programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
     dateOfBirth: application.dateOfBirth,
     gender: application.gender,
@@ -1041,6 +1045,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       <>
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => { setCriteriaIntake(''); setCriteriaProgrammeId(''); setCriteriaMinimum('60'); setCriteriaBorderline('45'); setCriteriaSubjects('5'); setCriteriaModalOpen(true) }}><ShieldCheck size={14} />Eligibility rules</Button>}
+        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => { const p = programmeFilter !== 'All' ? catalogProgrammes.find(x => x.name === programmeFilter)?.id : ''; const i = intakeFilter !== 'All' ? intakeFilter : ''; if (p && i) void admissionsApi.rankEligibleApplicants(i, p).then(() => { toast.success('Eligible applicants ranked.'); setReloadKey(k => k+1) }).catch(e => toast.error(e instanceof Error ? e.message : 'Ranking failed.')) }}><ShieldCheck size={14} />Rank eligible</Button>}
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
         {path === '/admissions/offers-decisions' && <>
           <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>
@@ -1122,7 +1127,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
               <button type="button" className="copyable-id-btn" title={`Copy ${app.id}`} aria-label={`Copy application ID ${app.id}`} onClick={() => void copyApplicationId(app.id)}><Copy size={12} /></button>
             </span>
           </td>
-          <td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}><Badge tone={app.applicationFeeVerified ? 'success' : 'warning'}>{app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}</Badge>{app.duplicateFlagged && <Badge tone="danger">Duplicate flagged</Badge>}{app.eligibilityStatus && app.eligibilityStatus !== 'NOT_EVALUATED' && <Badge tone={app.eligibilityStatus === 'ELIGIBLE' ? 'success' : app.eligibilityStatus === 'BORDERLINE' ? 'warning' : 'danger'}>{app.eligibilityStatus === 'ELIGIBLE' ? 'Eligible' : app.eligibilityStatus === 'BORDERLINE' ? 'Borderline' : 'Ineligible'}{app.eligibilityScore != null ? ` · ${app.eligibilityScore}` : ''}</Badge>}</div></div></div></td>
+          <td><div className="table-person"><div><strong>{app.name}</strong><small>{app.email}</small><div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}><Badge tone={app.applicationFeeVerified ? 'success' : 'warning'}>{app.applicationFeeVerified ? 'Fee verified' : 'Fee pending'}</Badge>{app.duplicateFlagged && <Badge tone="danger">Duplicate flagged</Badge>}{app.eligibilityStatus && app.eligibilityStatus !== 'NOT_EVALUATED' && <Badge tone={app.eligibilityStatus === 'ELIGIBLE' ? 'success' : app.eligibilityStatus === 'BORDERLINE' ? 'warning' : 'danger'}>{app.eligibilityStatus === 'ELIGIBLE' ? 'Eligible' : app.eligibilityStatus === 'BORDERLINE' ? 'Borderline' : 'Ineligible'}{app.eligibilityScore != null ? ` · ${app.eligibilityScore}` : ''}</Badge>}{app.selectionStatus && app.selectionStatus !== 'NOT_SELECTED' && <Badge tone={app.selectionStatus === 'PROVISIONALLY_SELECTED' ? 'success' : 'info'}>{app.selectionStatus === 'PROVISIONALLY_SELECTED' ? 'Provisionally selected' : 'Waitlisted'}{app.programmeRank != null ? ` · #${app.programmeRank}` : ''}</Badge>}</div></div></div></td>
           <td>{app.programme}</td>
           <td>{app.intake}</td>
           <td><Badge tone={allDocsVerified ? 'success' : verifiedDocsCount > 0 ? 'info' : 'warning'}>{verifiedDocsCount}/{requiredDocs.length} verified</Badge></td>

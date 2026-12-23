@@ -244,6 +244,13 @@ public class AdmissionsController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/eligibility/rank")
+    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage', 'admissions:offer')")
+    public ResponseEntity<Void> rankEligibleApplicants(@RequestParam String intake, @RequestParam UUID programmeId) {
+        admissionsService.rankEligibleApplicants(intake, programmeId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/offers/batch")
     @PreAuthorize("hasAuthority('admissions:offer')")
     public AdmissionsDtos.BatchOfferResponse batchIssueOffers(
