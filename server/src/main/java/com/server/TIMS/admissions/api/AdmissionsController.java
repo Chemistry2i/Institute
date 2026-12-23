@@ -232,8 +232,9 @@ public class AdmissionsController {
     @GetMapping("/eligibility-criteria")
     @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
     public AdmissionsDtos.EligibilityCriteriaResponse getEligibilityCriteria(
-        @RequestParam String intake, @RequestParam UUID programmeId) {
-        return admissionsService.getEligibilityCriteria(intake, programmeId);
+        @RequestParam String intake, @RequestParam UUID programmeId,
+        @RequestParam(required = false) String admissionScheme) {
+        return admissionsService.getEligibilityCriteria(intake, programmeId, admissionScheme);
     }
 
     @PostMapping("/eligibility-criteria")
@@ -246,9 +247,93 @@ public class AdmissionsController {
 
     @PostMapping("/eligibility/approve")
     @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
-    public ResponseEntity<Void> approveEligibilityCriteria(@RequestParam String intake, @RequestParam UUID programmeId) {
-        admissionsService.approveEligibilityCriteria(intake, programmeId);
+    public ResponseEntity<Void> approveEligibilityCriteria(
+        @RequestParam String intake, @RequestParam UUID programmeId,
+        @RequestParam(required = false) String admissionScheme) {
+        admissionsService.approveEligibilityCriteria(intake, programmeId, admissionScheme);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/applications/{id}/evaluations")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.ApplicationEvaluationResponse> applicationEvaluations(@PathVariable UUID id) {
+        return admissionsService.applicationEvaluations(id);
+    }
+
+    @GetMapping("/applications/{id}/proposals")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.ResearchProposalResponse> researchProposals(@PathVariable UUID id) {
+        return admissionsService.researchProposals(id);
+    }
+
+    @PostMapping("/applications/{id}/proposals")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'administration:manage')")
+    public AdmissionsDtos.ResearchProposalResponse saveResearchProposal(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.ResearchProposalRequest request,
+        java.security.Principal principal) {
+        return admissionsService.saveResearchProposal(id, request, principal.getName());
+    }
+
+    @GetMapping("/supervisors")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.SupervisorProfileResponse> supervisorProfiles() {
+        return admissionsService.supervisorProfiles();
+    }
+
+    @GetMapping("/applications/{id}/supervisors")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.SupervisorAssignmentResponse> supervisorAssignments(@PathVariable UUID id) {
+        return admissionsService.supervisorAssignments(id);
+    }
+
+    @PostMapping("/applications/{id}/supervisors")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'administration:manage')")
+    public AdmissionsDtos.SupervisorAssignmentResponse assignSupervisor(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.SupervisorAssignmentRequest request,
+        java.security.Principal principal) {
+        return admissionsService.assignSupervisor(id, request, principal.getName());
+    }
+
+    @GetMapping("/applications/{id}/higher-degrees-reviews")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.HigherDegreesReviewResponse> higherDegreesReviews(@PathVariable UUID id) {
+        return admissionsService.higherDegreesReviews(id);
+    }
+
+    @PostMapping("/applications/{id}/higher-degrees-reviews")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'administration:manage')")
+    public AdmissionsDtos.HigherDegreesReviewResponse addHigherDegreesReview(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.HigherDegreesReviewRequest request,
+        java.security.Principal principal) {
+        return admissionsService.addHigherDegreesReview(id, request, principal.getName());
+    }
+
+    @GetMapping("/applications/{id}/appeals")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.ApplicationAppealResponse> applicationAppeals(@PathVariable UUID id) {
+        return admissionsService.applicationAppeals(id);
+    }
+
+    @PostMapping("/applications/{id}/appeals")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'administration:manage')")
+    public AdmissionsDtos.ApplicationAppealResponse saveApplicationAppeal(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.ApplicationAppealRequest request,
+        java.security.Principal principal) {
+        return admissionsService.saveApplicationAppeal(id, request, principal.getName());
+    }
+
+    @GetMapping("/applications/{id}/deferments")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:review', 'admissions:offer', 'administration:manage')")
+    public List<AdmissionsDtos.ApplicationDefermentResponse> applicationDeferments(@PathVariable UUID id) {
+        return admissionsService.applicationDeferments(id);
+    }
+
+    @PostMapping("/applications/{id}/deferments")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:offer', 'administration:manage')")
+    public AdmissionsDtos.ApplicationDefermentResponse saveApplicationDeferment(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.ApplicationDefermentRequest request,
+        java.security.Principal principal) {
+        return admissionsService.saveApplicationDeferment(id, request, principal.getName());
     }
     @PostMapping("/applications/{id}/withdraw")
     @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:intake:manage', 'administration:manage')")

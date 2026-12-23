@@ -287,12 +287,14 @@ public final class AdmissionsDtos {
         int thirdBestEssentialWeight, Map<String, BigDecimal> olevelGradeWeights,
         Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod,
         String tieBreaking, Map<String, BigDecimal> schemeAdjustments,
-        java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo) {
+        java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo,
+        @Size(max = 60) String admissionScheme, Integer minimumMatureAge, Integer matureExamValidityYears) {
         public EligibilityCriteriaRequest(String intake, UUID programmeId, BigDecimal minimumScore,
                 BigDecimal borderlineScore, int minimumSubjects) {
             this(intake, programmeId, minimumScore, borderlineScore, minimumSubjects, 5, 2, true,
                 java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), 3, 2, 2,
-                java.util.Map.of(), null, 0, "MERIT_RANKING", null, java.util.Map.of(), null, null);
+                java.util.Map.of(), null, 0, "MERIT_RANKING", null, java.util.Map.of(), null, null,
+                "UACE_DIRECT", 22, 2);
         }
     }
     public record EligibilityCriteriaResponse(String intake, UUID programmeId, BigDecimal minimumScore,
@@ -302,7 +304,29 @@ public final class AdmissionsDtos {
         int maxEssentialSubjects, int thirdBestEssentialWeight, Map<String, BigDecimal> olevelGradeWeights,
         Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod, String tieBreaking,
         Map<String, BigDecimal> schemeAdjustments, java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo,
-        boolean approved, int version) {}
+        boolean approved, int version, String admissionScheme, int minimumMatureAge, int matureExamValidityYears) {}
+    public record ApplicationEvaluationResponse(UUID id, UUID programmeChoiceId, String programmeName,
+        String admissionScheme, String eligibilityStatus, BigDecimal score, String uceStatus, String uaceStatus,
+        boolean essentialsMet, BigDecimal aLevelWeight, BigDecimal oLevelWeight, BigDecimal schemeAdjustment,
+        Integer criteriaVersion, String summaryNote, Instant evaluatedAt) {}
+    public record ResearchProposalRequest(@NotBlank @Size(max = 300) String title,
+        @Size(max = 200) String researchArea, @Size(max = 4000) String conceptSummary,
+        @Size(max = 30) String status) {}
+    public record ResearchProposalResponse(UUID id, UUID applicationId, String title, String researchArea,
+        String conceptSummary, String status, Instant createdAt) {}
+    public record SupervisorProfileResponse(UUID id, UUID staffId, String name, String researchInterests,
+        int maxStudents) {}
+    public record SupervisorAssignmentRequest(@NotNull UUID supervisorId, @Size(max = 30) String status) {}
+    public record SupervisorAssignmentResponse(UUID id, UUID applicationId, UUID supervisorId,
+        String supervisorName, String status, Instant createdAt) {}
+    public record HigherDegreesReviewRequest(@NotBlank @Size(max = 120) String committee,
+        @NotBlank @Size(max = 40) String decision, @Size(max = 2000) String comments) {}
+    public record HigherDegreesReviewResponse(UUID id, UUID applicationId, String committee,
+        String decision, String comments, Instant createdAt) {}
+    public record ApplicationAppealRequest(@NotBlank @Size(max = 2000) String reason, @Size(max = 30) String status) {}
+    public record ApplicationAppealResponse(UUID id, UUID applicationId, String reason, String status, Instant createdAt) {}
+    public record ApplicationDefermentRequest(@NotBlank @Size(max = 2000) String reason, @Size(max = 30) String status) {}
+    public record ApplicationDefermentResponse(UUID id, UUID applicationId, String reason, String status, Instant createdAt) {}
     public record FeeVerificationRequest(@NotBlank @Size(max = 100) String paymentReference,
         @NotNull @jakarta.validation.constraints.DecimalMin(value = "0.01") BigDecimal amount,
         @NotBlank @Size(min = 3, max = 3) String currency) {}

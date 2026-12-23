@@ -740,6 +740,11 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [criteriaSubsidiary, setCriteriaSubsidiary] = useState<string[]>(['General Paper', 'Subsidiary Mathematics', 'Computer Studies'])
   const [criteriaAvailablePlaces, setCriteriaAvailablePlaces] = useState('50')
   const [criteriaSelectionMethod, setCriteriaSelectionMethod] = useState('MERIT_RANKING')
+  const [criteriaScheme, setCriteriaScheme] = useState('UACE_DIRECT')
+  const [criteriaMinimumMatureAge, setCriteriaMinimumMatureAge] = useState('22')
+  const [criteriaMatureExamValidityYears, setCriteriaMatureExamValidityYears] = useState('2')
+  const [criteriaVersion, setCriteriaVersion] = useState<number | null>(null)
+  const [criteriaApproved, setCriteriaApproved] = useState(false)
   const [criteriaLoading, setCriteriaLoading] = useState(false)
   const [batchOfferModalOpen, setBatchOfferModalOpen] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
@@ -820,7 +825,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     if (!criteriaModalOpen || !criteriaIntake || !criteriaProgrammeId) return
     let active = true
     setCriteriaLoading(true)
-    void admissionsApi.getEligibilityCriteria(criteriaIntake, criteriaProgrammeId)
+    void admissionsApi.getEligibilityCriteria(criteriaIntake, criteriaProgrammeId, criteriaScheme)
       .then((criteria) => {
         if (!active) return
         setCriteriaMinimum(String(criteria.minimumScore))
@@ -835,11 +840,19 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         setCriteriaSubsidiary(criteria.subsidiarySubjects ?? [])
         setCriteriaAvailablePlaces(String(criteria.availablePlaces ?? 0))
         setCriteriaSelectionMethod(criteria.selectionMethod ?? 'MERIT_RANKING')
+        setCriteriaMinimumMatureAge(String(criteria.minimumMatureAge ?? 22))
+        setCriteriaMatureExamValidityYears(String(criteria.matureExamValidityYears ?? 2))
+        setCriteriaVersion(criteria.version ?? 1)
+        setCriteriaApproved(Boolean(criteria.approved))
       })
-      .catch(() => { /* keep defaults when no criteria are configured */ })
+      .catch(() => {
+        if (!active) return
+        setCriteriaVersion(null)
+        setCriteriaApproved(false)
+      })
       .finally(() => { if (active) setCriteriaLoading(false) })
     return () => { active = false }
-  }, [criteriaModalOpen, criteriaIntake, criteriaProgrammeId])
+  }, [criteriaModalOpen, criteriaIntake, criteriaProgrammeId, criteriaScheme])
 
   useEffect(() => {
     setCatalogError('')
@@ -1254,12 +1267,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} />}
     {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={handleEditSave} />}
-    {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake and programme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
+    {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake, programme, and admission scheme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button>{criteriaIntake && criteriaProgrammeId && <><Button type="button" variant="outline" onClick={() => void admissionsApi.approveEligibilityCriteria(criteriaIntake, criteriaProgrammeId, criteriaScheme).then(() => { toast.success('Eligibility criteria approved.'); setCriteriaApproved(true); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.'))}><ShieldCheck size={14} />Approve rules</Button><Button type="button" variant="outline" onClick={() => void admissionsApi.rankEligibleApplicants(criteriaIntake, criteriaProgrammeId).then(() => { toast.success('Eligible applicants ranked against available places.'); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Ranking failed.'))}><Award size={14} />Rank applicants</Button></>}<Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
       <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
         e.preventDefault()
         void admissionsApi.saveEligibilityCriteria({
           intake: criteriaIntake,
           programmeId: criteriaProgrammeId,
+          admissionScheme: criteriaScheme,
+          minimumMatureAge: Number(criteriaMinimumMatureAge),
+          matureExamValidityYears: Number(criteriaMatureExamValidityYears),
           minimumScore: Number(criteriaMinimum),
           borderlineScore: Number(criteriaBorderline),
           minimumSubjects: Number(criteriaSubjects),
@@ -1272,11 +1288,28 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           subsidiarySubjects: criteriaSubsidiary,
           availablePlaces: Number(criteriaAvailablePlaces),
           selectionMethod: criteriaSelectionMethod,
-        }).then(() => { toast.success('Eligibility criteria saved.'); setCriteriaModalOpen(false) })
+        }).then(() => { toast.success('Eligibility criteria saved as draft. Approve to activate.'); setCriteriaModalOpen(false) })
           .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save criteria.'))
       }}>
         <label>Intake<select name="intake" required value={criteriaIntake} onChange={(event) => setCriteriaIntake(event.target.value)}><option value="" disabled>Select intake</option>{catalogIntakes.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}</select></label>
         <label>Programme<select name="programmeId" required value={criteriaProgrammeId} onChange={(event) => setCriteriaProgrammeId(event.target.value)}><option value="" disabled>Select programme</option>{catalogProgrammes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+        <label>Admission scheme<select value={criteriaScheme} onChange={(event) => setCriteriaScheme(event.target.value)}>
+          <option value="UACE_DIRECT">UACE Direct Entry</option>
+          <option value="DIPLOMA_ENTRY">Diploma Holders Entry</option>
+          <option value="HEC_ENTRY">Higher Education Certificate (HEC)</option>
+          <option value="MATURE_AGE_ENTRY">Mature Age Entry</option>
+          <option value="INTERNATIONAL_ENTRY">International / Equivalent</option>
+          <option value="DEGREE_HOLDERS_ENTRY">Degree Holders Entry</option>
+          <option value="MASTERS_ENTRY">Master's Entry</option>
+          <option value="PHD_ENTRY">PhD / Doctoral Entry</option>
+        </select></label>
+        {criteriaVersion !== null && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Badge tone={criteriaApproved ? 'success' : 'warning'}>Version {criteriaVersion} · {criteriaApproved ? 'Approved & active' : 'Draft awaiting approval'}</Badge>
+        </div>}
+        {criteriaScheme === 'MATURE_AGE_ENTRY' && <>
+          <label>Minimum mature age (years)<input type="number" min="16" max="80" value={criteriaMinimumMatureAge} onChange={(e) => setCriteriaMinimumMatureAge(e.target.value)} /></label>
+          <label>Exam validity (years)<input type="number" min="1" max="10" value={criteriaMatureExamValidityYears} onChange={(e) => setCriteriaMatureExamValidityYears(e.target.value)} /></label>
+        </>}
         <label>Minimum score<input name="minimumScore" type="number" step="0.01" min="0" required value={criteriaMinimum} onChange={(event) => setCriteriaMinimum(event.target.value)} /></label>
         <label>Borderline score<input name="borderlineScore" type="number" step="0.01" min="0" required value={criteriaBorderline} onChange={(event) => setCriteriaBorderline(event.target.value)} /></label>
         <label>Minimum subjects<input name="minimumSubjects" type="number" min="1" max="30" required value={criteriaSubjects} onChange={(event) => setCriteriaSubjects(event.target.value)} /></label>
@@ -2501,12 +2534,48 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const canStartCentralRegistration = application.stage === 'Accepted'
     && Boolean(application.applicantProfileConfirmedAt) && !application.studentId && !application.duplicateFlagged
   const initials = application.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+  const [evaluations, setEvaluations] = useState<Awaited<ReturnType<typeof admissionsApi.applicationEvaluations>>>([])
+  const [proposals, setProposals] = useState<Awaited<ReturnType<typeof admissionsApi.researchProposals>>>([])
+  const [supervisors, setSupervisors] = useState<Awaited<ReturnType<typeof admissionsApi.supervisorProfiles>>>([])
+  const [assignments, setAssignments] = useState<Awaited<ReturnType<typeof admissionsApi.supervisorAssignments>>>([])
+  const [hdReviews, setHdReviews] = useState<Awaited<ReturnType<typeof admissionsApi.higherDegreesReviews>>>([])
+  const [appeals, setAppeals] = useState<Awaited<ReturnType<typeof admissionsApi.applicationAppeals>>>([])
+  const [deferments, setDeferments] = useState<Awaited<ReturnType<typeof admissionsApi.applicationDeferments>>>([])
+  const [pgReload, setPgReload] = useState(0)
+
+  useEffect(() => {
+    if (!application.recordId) return
+    let active = true
+    const id = application.recordId
+    void Promise.all([
+      admissionsApi.applicationEvaluations(id).catch(() => []),
+      admissionsApi.researchProposals(id).catch(() => []),
+      admissionsApi.supervisorProfiles().catch(() => []),
+      admissionsApi.supervisorAssignments(id).catch(() => []),
+      admissionsApi.higherDegreesReviews(id).catch(() => []),
+      admissionsApi.applicationAppeals(id).catch(() => []),
+      admissionsApi.applicationDeferments(id).catch(() => []),
+    ]).then(([evalRows, propRows, supList, assignRows, hdRows, appealRows, deferRows]) => {
+      if (!active) return
+      setEvaluations(evalRows)
+      setProposals(propRows)
+      setSupervisors(supList)
+      setAssignments(assignRows)
+      setHdReviews(hdRows)
+      setAppeals(appealRows)
+      setDeferments(deferRows)
+    })
+    return () => { active = false }
+  }, [application.recordId, pgReload])
+
   const sectionLinks = [
     ['application-personal', 'Personal'],
     ['application-programme', 'Programme'],
     ['application-kin', 'Emergency contact'],
     ['application-education', 'Education & results'],
     ['application-documents', 'Documents'],
+    ['application-postgraduate', 'Postgraduate & research'],
+    ['application-exceptions', 'Appeals & deferments'],
     ['application-history', 'History'],
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -2533,7 +2602,20 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
         {application.offeredProgrammeChoiceId && <ApplicationDetailField label="Offered programme">{application.programmeChoices?.find((choice) => choice.id === application.offeredProgrammeChoiceId)?.name ?? 'Not provided'}</ApplicationDetailField>}
         {application.offerExpiresOn && <ApplicationDetailField label="Offer response deadline">{application.offerExpiresOn}</ApplicationDetailField>}
         <ApplicationDetailField label="Current stage"><Badge tone={stageTone(application.stage)}>{application.stage}</Badge></ApplicationDetailField>{application.studentId && <ApplicationDetailField label="Student ID">{application.studentId}</ApplicationDetailField>}
-        </dl></section>
+        </dl>
+        {evaluations.length > 0 && <div className="application-results-table-wrap" style={{ marginTop: 12 }} role="region" aria-label="Per-choice eligibility breakdown" tabIndex={0}>
+          <table className="application-results-table">
+            <thead><tr><th>Programme choice</th><th>Eligibility</th><th>Score</th><th>A-Level / O-Level / Scheme</th><th>Version &amp; note</th></tr></thead>
+            <tbody>{evaluations.map((ev) => <tr key={ev.id}>
+              <td>{ev.programmeName}</td>
+              <td><Badge tone={ev.eligibilityStatus === 'ELIGIBLE' ? 'success' : ev.eligibilityStatus === 'BORDERLINE' ? 'warning' : 'danger'}>{ev.eligibilityStatus}</Badge></td>
+              <td>{ev.score ?? '—'}</td>
+              <td>{ev.aLevelWeight ?? 0} / {ev.oLevelWeight ?? 0} / +{ev.schemeAdjustment ?? 0}</td>
+              <td>{ev.criteriaVersion ? `v${ev.criteriaVersion}` : '—'}{ev.summaryNote ? ` · ${ev.summaryNote}` : ''}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </section>
       <section id="application-kin" className="application-details-section"><div className="student-section-heading"><UsersRound size={15} /><h3>Next of kin / emergency contact</h3></div><dl className="application-details-grid">
         <ApplicationDetailField label="Name">{[application.nextOfKin?.firstName, application.nextOfKin?.middleName, application.nextOfKin?.lastName].filter(Boolean).join(' ') || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Relationship">{application.nextOfKin?.relationship || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.nextOfKin?.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.nextOfKin?.email || 'Not provided'}</ApplicationDetailField>
       </dl></section>
@@ -2552,6 +2634,121 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       {isMatriculation && <section id="application-clearance" className="student-profile-section"><div className="student-section-heading"><ShieldCheck size={15} /><h3>Central registration status</h3></div>{application.studentId
         ? <p className="modal-info"><GraduationCap size={14} />Pending Registry review · provisional student record {application.studentId}. Final activation and the ENROLLED admissions stage follow Registry and finance approval.</p>
         : <><div className="admissions-clearance-list"><span>Applicant profile: {application.applicantProfileConfirmedAt ? 'Confirmed' : 'Not yet confirmed'}</span><span>{documentsVerified}/{documentsRequired} required documents currently verified</span>{application.duplicateFlagged && <span>Potential duplicate: resolve the duplicate review before starting.</span>}</div><p className="modal-info"><GraduationCap size={14} />Starting registration creates a pending student record. Registry verifies the source documents and finance policy before activation.</p></>}</section>}
+      <section id="application-postgraduate" className="application-details-section">
+        <div className="student-section-heading"><GraduationCap size={15} /><h3>Postgraduate &amp; research workflow</h3></div>
+        {proposals.length > 0 ? <div className="application-details-document-list" style={{ marginBottom: 10 }}>
+          {proposals.map((p) => <div className="application-details-document" key={p.id}>
+            <span className="application-details-document-copy"><strong>{p.title}</strong><span>{p.researchArea || 'Research area not specified'}{p.conceptSummary ? ` — ${p.conceptSummary}` : ''}</span></span>
+            <Badge tone={p.status === 'APPROVED' ? 'success' : p.status === 'REJECTED' ? 'danger' : 'info'}>{p.status}</Badge>
+          </div>)}
+        </div> : <EmptyNotice>No research proposals recorded yet.</EmptyNotice>}
+        {application.recordId && <form className="modal-form-grid" style={{ marginTop: 10 }} onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          const el = e.currentTarget
+          void admissionsApi.saveResearchProposal(application.recordId!, {
+            title: String(form.get('title')).trim(),
+            researchArea: String(form.get('researchArea')).trim() || undefined,
+            conceptSummary: String(form.get('conceptSummary')).trim() || undefined,
+            status: String(form.get('status')),
+          }).then(() => { toast.success('Research proposal recorded.'); el.reset(); setPgReload((k) => k + 1) })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save proposal.'))
+        }}>
+          <label>Proposal title<input name="title" required placeholder="e.g. AI-driven crop disease detection" /></label>
+          <label>Status<select name="status" defaultValue="SUBMITTED"><option value="SUBMITTED">Submitted</option><option value="UNDER_REVIEW">Under review</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+          <label>Research area<input name="researchArea" placeholder="e.g. Computer Vision" /></label>
+          <label>Concept summary<input name="conceptSummary" placeholder="Brief problem & methodology summary" /></label>
+          <div className="modal-form-wide"><Button type="submit" size="sm" variant="outline"><Plus size={13} />Record proposal</Button></div>
+        </form>}
+
+        {assignments.length > 0 && <div className="application-details-document-list" style={{ marginTop: 12 }}>
+          {assignments.map((a) => <div className="application-details-document" key={a.id}>
+            <span className="application-details-document-copy"><strong>Supervisor: {a.supervisorName}</strong><span>Assigned {new Date(a.createdAt).toLocaleDateString()}</span></span>
+            <Badge tone={a.status === 'CONFIRMED' ? 'success' : 'info'}>{a.status}</Badge>
+          </div>)}
+        </div>}
+        {application.recordId && supervisors.length > 0 && <form className="modal-form-grid" style={{ marginTop: 10 }} onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.assignSupervisor(application.recordId!, {
+            supervisorId: String(form.get('supervisorId')),
+            status: String(form.get('status')),
+          }).then(() => { toast.success('Supervisor assigned.'); setPgReload((k) => k + 1) })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not assign supervisor.'))
+        }}>
+          <label>Assign supervisor<select name="supervisorId" required defaultValue=""><option value="" disabled>Select supervisor</option>{supervisors.map((s) => <option key={s.id} value={s.id}>{s.name} (max {s.maxStudents})</option>)}</select></label>
+          <label>Assignment status<select name="status" defaultValue="PROPOSED"><option value="PROPOSED">Proposed</option><option value="CONFIRMED">Confirmed</option></select></label>
+          <div className="modal-form-wide"><Button type="submit" size="sm" variant="outline"><Plus size={13} />Assign supervisor</Button></div>
+        </form>}
+
+        {hdReviews.length > 0 && <div className="application-details-document-list" style={{ marginTop: 12 }}>
+          {hdReviews.map((r) => <div className="application-details-document" key={r.id}>
+            <span className="application-details-document-copy"><strong>{r.committee}</strong><span>{r.comments || 'No committee comments'}</span></span>
+            <Badge tone={r.decision === 'APPROVED' || r.decision === 'RECOMMENDED' ? 'success' : 'warning'}>{r.decision}</Badge>
+          </div>)}
+        </div>}
+        {application.recordId && <form className="modal-form-grid" style={{ marginTop: 10 }} onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          const el = e.currentTarget
+          void admissionsApi.addHigherDegreesReview(application.recordId!, {
+            committee: String(form.get('committee')),
+            decision: String(form.get('decision')),
+            comments: String(form.get('comments')).trim() || undefined,
+          }).then(() => { toast.success('Committee review recorded.'); el.reset(); setPgReload((k) => k + 1) })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record review.'))
+        }}>
+          <label>Committee<select name="committee" defaultValue="FACULTY_HDC"><option value="DEPARTMENT_HDC">Department HDC</option><option value="FACULTY_HDC">Faculty HDC</option><option value="GRADUATE_SCHOOL">Graduate School</option><option value="SENATE">Senate</option></select></label>
+          <label>Decision<select name="decision" defaultValue="RECOMMENDED"><option value="RECOMMENDED">Recommended</option><option value="REVISIONS_REQUIRED">Revisions required</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+          <label className="modal-form-wide">Comments<input name="comments" placeholder="Committee recommendation or conditions" /></label>
+          <div className="modal-form-wide"><Button type="submit" size="sm" variant="outline"><Plus size={13} />Log HDC decision</Button></div>
+        </form>}
+      </section>
+
+      <section id="application-exceptions" className="application-details-section">
+        <div className="student-section-heading"><ShieldCheck size={15} /><h3>Appeals &amp; deferments</h3></div>
+        {(appeals.length > 0 || deferments.length > 0) ? <div className="application-details-document-list" style={{ marginBottom: 10 }}>
+          {appeals.map((a) => <div className="application-details-document" key={a.id}>
+            <span className="application-details-document-copy"><strong>Appeal</strong><span>{a.reason}</span></span>
+            <Badge tone={a.status === 'APPROVED' ? 'success' : a.status === 'REJECTED' ? 'danger' : 'warning'}>{a.status}</Badge>
+          </div>)}
+          {deferments.map((d) => <div className="application-details-document" key={d.id}>
+            <span className="application-details-document-copy"><strong>Deferment</strong><span>{d.reason}</span></span>
+            <Badge tone={d.status === 'APPROVED' ? 'success' : d.status === 'REJECTED' ? 'danger' : 'warning'}>{d.status}</Badge>
+          </div>)}
+        </div> : <EmptyNotice>No appeals or deferments recorded.</EmptyNotice>}
+        {application.recordId && <div className="modal-form-grid" style={{ marginTop: 10 }}>
+          <form onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            const el = e.currentTarget
+            void admissionsApi.saveApplicationAppeal(application.recordId!, {
+              reason: String(form.get('reason')).trim(),
+              status: String(form.get('status')),
+            }).then(() => { toast.success('Appeal recorded.'); el.reset(); setPgReload((k) => k + 1) })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record appeal.'))
+          }} style={{ display: 'grid', gap: 8 }}>
+            <label>Appeal reason<input name="reason" required placeholder="e.g. Grade remarking submitted" /></label>
+            <label>Status<select name="status" defaultValue="SUBMITTED"><option value="SUBMITTED">Submitted</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+            <Button type="submit" size="sm" variant="outline"><Plus size={13} />Record appeal</Button>
+          </form>
+          <form onSubmit={(e) => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            const el = e.currentTarget
+            void admissionsApi.saveApplicationDeferment(application.recordId!, {
+              reason: String(form.get('reason')).trim(),
+              status: String(form.get('status')),
+            }).then(() => { toast.success('Deferment recorded.'); el.reset(); setPgReload((k) => k + 1) })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record deferment.'))
+          }} style={{ display: 'grid', gap: 8 }}>
+            <label>Deferment reason<input name="reason" required placeholder="e.g. Deferring entry to next intake" /></label>
+            <label>Status<select name="status" defaultValue="SUBMITTED"><option value="SUBMITTED">Submitted</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
+            <Button type="submit" size="sm" variant="outline"><Plus size={13} />Record deferment</Button>
+          </form>
+        </div>}
+      </section>
+
       <section id="application-history" className="application-details-section"><div className="student-section-heading"><CalendarDays size={15} /><h3>Application history</h3></div>{application.history.length > 0 ? <ol className="admissions-history">{application.history.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ol> : <EmptyNotice>No history entries are recorded.</EmptyNotice>}</section>
     </div>
   </ModalShell>

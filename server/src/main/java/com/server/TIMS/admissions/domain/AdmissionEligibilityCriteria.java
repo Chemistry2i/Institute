@@ -21,13 +21,19 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "admission_eligibility_criteria", uniqueConstraints = @UniqueConstraint(
-    name = "uk_admission_criteria", columnNames = {"institution_id", "intake", "programme_id"}))
+    name = "uk_admission_criteria_scheme_ver", columnNames = {"institution_id", "intake", "programme_id", "admission_scheme", "version"}))
 public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
     @Column(nullable = false, length = 80)
     private String intake;
     @Column(name = "programme_id", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID programmeId;
+    @Column(name = "admission_scheme", nullable = false, length = 60)
+    private String admissionScheme = "UACE_DIRECT";
+    @Column(name = "minimum_mature_age", nullable = false)
+    private int minimumMatureAge = 22;
+    @Column(name = "mature_exam_validity_years", nullable = false)
+    private int matureExamValidityYears = 2;
     @Column(name = "minimum_score", nullable = false, precision = 8, scale = 2)
     private BigDecimal minimumScore;
     @Column(name = "borderline_score", nullable = false, precision = 8, scale = 2)
@@ -171,6 +177,22 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
 
     public String getIntake() { return intake; }
     public UUID getProgrammeId() { return programmeId; }
+    public String getAdmissionScheme() { return admissionScheme == null ? "UACE_DIRECT" : admissionScheme; }
+    public void setAdmissionScheme(String admissionScheme) {
+        this.admissionScheme = admissionScheme == null || admissionScheme.isBlank()
+            ? "UACE_DIRECT" : admissionScheme.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+    public int getMinimumMatureAge() { return minimumMatureAge; }
+    public void setMinimumMatureAge(int minimumMatureAge) {
+        if (minimumMatureAge < 16 || minimumMatureAge > 80) throw new IllegalArgumentException("Minimum mature age must be between 16 and 80");
+        this.minimumMatureAge = minimumMatureAge;
+    }
+    public int getMatureExamValidityYears() { return matureExamValidityYears; }
+    public void setMatureExamValidityYears(int matureExamValidityYears) {
+        if (matureExamValidityYears < 1 || matureExamValidityYears > 10) throw new IllegalArgumentException("Exam validity years must be between 1 and 10");
+        this.matureExamValidityYears = matureExamValidityYears;
+    }
+    public void setVersion(int version) { this.version = Math.max(1, version); }
     public BigDecimal getMinimumScore() { return minimumScore; }
     public BigDecimal getBorderlineScore() { return borderlineScore; }
     public int getMinimumSubjects() { return minimumSubjects; }

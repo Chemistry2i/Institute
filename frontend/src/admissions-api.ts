@@ -1958,18 +1958,56 @@ export const admissionsApi = {
     return request<{ id: string; invoiceId: string; paymentId: string; sourceCurrency: string; sourceAmount: number; targetCurrency: string; targetAmount: number; conversionRate: number; realizedGainLossUgx: number; idempotencyKey: string; settledAt: string }>(
       '/finance/fx-settlements', { method: 'POST', body: JSON.stringify(payload) })
   },
-  saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses?: number; minimumUacePrincipalPasses?: number; sameSittingRequired?: boolean; essentialSubjects?: string[]; relevantSubjects?: string[]; desirableSubjects?: string[]; subsidiarySubjects?: string[]; maxPrincipalSubjects?: number; maxEssentialSubjects?: number; thirdBestEssentialWeight?: number; olevelGradeWeights?: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces?: number; selectionMethod?: string; tieBreaking?: string; schemeAdjustments?: Record<string, number>; effectiveFrom?: string; effectiveTo?: string }) {
+  saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses?: number; minimumUacePrincipalPasses?: number; sameSittingRequired?: boolean; essentialSubjects?: string[]; relevantSubjects?: string[]; desirableSubjects?: string[]; subsidiarySubjects?: string[]; maxPrincipalSubjects?: number; maxEssentialSubjects?: number; thirdBestEssentialWeight?: number; olevelGradeWeights?: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces?: number; selectionMethod?: string; tieBreaking?: string; schemeAdjustments?: Record<string, number>; effectiveFrom?: string; effectiveTo?: string; admissionScheme?: string; minimumMatureAge?: number; matureExamValidityYears?: number }) {
     return request<unknown>('/admissions/eligibility-criteria', { method: 'POST', body: JSON.stringify(payload) })
-  }
+  },
   withdrawApplication(id: string, reason?: string) {
     return request<unknown>(`/admissions/applications/${id}/withdraw${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`, { method: 'POST' })
   },
-  getEligibilityCriteria(intake: string, programmeId: string) {
-    return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses: number; minimumUacePrincipalPasses: number; sameSittingRequired: boolean; essentialSubjects: string[]; relevantSubjects: string[]; desirableSubjects: string[]; subsidiarySubjects: string[]; maxPrincipalSubjects: number; maxEssentialSubjects: number; thirdBestEssentialWeight: number; olevelGradeWeights: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces: number; selectionMethod: string; tieBreaking?: string; schemeAdjustments: Record<string, number>; effectiveFrom?: string; effectiveTo?: string; approved: boolean; version: number }>(
-      `/admissions/eligibility-criteria?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`)
+  getEligibilityCriteria(intake: string, programmeId: string, admissionScheme?: string) {
+    const scheme = admissionScheme ? `&admissionScheme=${encodeURIComponent(admissionScheme)}` : ''
+    return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses: number; minimumUacePrincipalPasses: number; sameSittingRequired: boolean; essentialSubjects: string[]; relevantSubjects: string[]; desirableSubjects: string[]; subsidiarySubjects: string[]; maxPrincipalSubjects: number; maxEssentialSubjects: number; thirdBestEssentialWeight: number; olevelGradeWeights: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces: number; selectionMethod: string; tieBreaking?: string; schemeAdjustments: Record<string, number>; effectiveFrom?: string; effectiveTo?: string; approved: boolean; version: number; admissionScheme: string; minimumMatureAge: number; matureExamValidityYears: number }>(
+      `/admissions/eligibility-criteria?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}${scheme}`)
   },
-  approveEligibilityCriteria(intake: string, programmeId: string) {
-    return request<void>(`/admissions/eligibility/approve?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`, { method: 'POST' })
+  approveEligibilityCriteria(intake: string, programmeId: string, admissionScheme?: string) {
+    const scheme = admissionScheme ? `&admissionScheme=${encodeURIComponent(admissionScheme)}` : ''
+    return request<void>(`/admissions/eligibility/approve?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}${scheme}`, { method: 'POST' })
+  },
+  applicationEvaluations(id: string) {
+    return request<Array<{ id: string; programmeChoiceId: string; programmeName: string; admissionScheme: string; eligibilityStatus: string; score: number | null; uceStatus: string | null; uaceStatus: string | null; essentialsMet: boolean; aLevelWeight: number | null; oLevelWeight: number | null; schemeAdjustment: number | null; criteriaVersion: number | null; summaryNote: string | null; evaluatedAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/evaluations`)
+  },
+  researchProposals(id: string) {
+    return request<Array<{ id: string; applicationId: string; title: string; researchArea: string | null; conceptSummary: string | null; status: string; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/proposals`)
+  },
+  saveResearchProposal(id: string, payload: { title: string; researchArea?: string; conceptSummary?: string; status?: string }) {
+    return request<{ id: string; applicationId: string; title: string; researchArea: string | null; conceptSummary: string | null; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/proposals`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  supervisorProfiles() {
+    return request<Array<{ id: string; staffId: string | null; name: string; researchInterests: string | null; maxStudents: number }>>('/admissions/supervisors')
+  },
+  supervisorAssignments(id: string) {
+    return request<Array<{ id: string; applicationId: string; supervisorId: string; supervisorName: string; status: string; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/supervisors`)
+  },
+  assignSupervisor(id: string, payload: { supervisorId: string; status?: string }) {
+    return request<{ id: string; applicationId: string; supervisorId: string; supervisorName: string; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/supervisors`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  higherDegreesReviews(id: string) {
+    return request<Array<{ id: string; applicationId: string; committee: string; decision: string; comments: string | null; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/higher-degrees-reviews`)
+  },
+  addHigherDegreesReview(id: string, payload: { committee: string; decision: string; comments?: string }) {
+    return request<{ id: string; applicationId: string; committee: string; decision: string; comments: string | null; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/higher-degrees-reviews`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  applicationAppeals(id: string) {
+    return request<Array<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/appeals`)
+  },
+  saveApplicationAppeal(id: string, payload: { reason: string; status?: string }) {
+    return request<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/appeals`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  applicationDeferments(id: string) {
+    return request<Array<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/deferments`)
+  },
+  saveApplicationDeferment(id: string, payload: { reason: string; status?: string }) {
+    return request<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/deferments`, { method: 'POST', body: JSON.stringify(payload) })
   },
   rankEligibleApplicants(intake: string, programmeId: string) {
     return request<void>(`/admissions/eligibility/rank?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`, { method: 'POST' })

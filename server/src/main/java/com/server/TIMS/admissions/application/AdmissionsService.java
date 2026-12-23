@@ -18,11 +18,25 @@ import com.server.TIMS.admissions.domain.AdmissionIntake;
 import com.server.TIMS.admissions.domain.AdmissionIntakeCapacity;
 import com.server.TIMS.admissions.domain.AdmissionProgrammeChoice;
 import com.server.TIMS.admissions.domain.AdmissionStage;
+import com.server.TIMS.admissions.domain.ApplicationAppeal;
+import com.server.TIMS.admissions.domain.ApplicationDeferment;
+import com.server.TIMS.admissions.domain.ApplicationEvaluation;
+import com.server.TIMS.admissions.domain.HigherDegreesReview;
+import com.server.TIMS.admissions.domain.ResearchProposal;
+import com.server.TIMS.admissions.domain.SupervisorAssignment;
+import com.server.TIMS.admissions.domain.SupervisorProfile;
 import com.server.TIMS.admissions.repository.AdmissionApplicationRepository;
 import com.server.TIMS.admissions.repository.AdmissionDocumentRepository;
 import com.server.TIMS.admissions.repository.AdmissionEligibilityCriteriaRepository;
 import com.server.TIMS.admissions.repository.AdmissionFeePaymentRepository;
 import com.server.TIMS.admissions.repository.AdmissionIntakeRepository;
+import com.server.TIMS.admissions.repository.ApplicationAppealRepository;
+import com.server.TIMS.admissions.repository.ApplicationDefermentRepository;
+import com.server.TIMS.admissions.repository.ApplicationEvaluationRepository;
+import com.server.TIMS.admissions.repository.HigherDegreesReviewRepository;
+import com.server.TIMS.admissions.repository.ResearchProposalRepository;
+import com.server.TIMS.admissions.repository.SupervisorAssignmentRepository;
+import com.server.TIMS.admissions.repository.SupervisorProfileRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.documents.application.DocumentStorageService;
 import com.server.TIMS.documents.application.QrCodeRenderingService;
@@ -121,6 +135,31 @@ public class AdmissionsService {
     private QrCodeRenderingService qrCodeRendering;
     private ApplicantAccountService applicantAccountService;
     private TransactionTemplate requiresNewTemplate;
+    private ApplicationEvaluationRepository applicationEvaluations;
+    private ResearchProposalRepository researchProposals;
+    private SupervisorProfileRepository supervisorProfiles;
+    private SupervisorAssignmentRepository supervisorAssignments;
+    private HigherDegreesReviewRepository higherDegreesReviews;
+    private ApplicationAppealRepository applicationAppeals;
+    private ApplicationDefermentRepository applicationDeferments;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkflowExtensionRepositories(
+            ApplicationEvaluationRepository applicationEvaluations,
+            ResearchProposalRepository researchProposals,
+            SupervisorProfileRepository supervisorProfiles,
+            SupervisorAssignmentRepository supervisorAssignments,
+            HigherDegreesReviewRepository higherDegreesReviews,
+            ApplicationAppealRepository applicationAppeals,
+            ApplicationDefermentRepository applicationDeferments) {
+        this.applicationEvaluations = applicationEvaluations;
+        this.researchProposals = researchProposals;
+        this.supervisorProfiles = supervisorProfiles;
+        this.supervisorAssignments = supervisorAssignments;
+        this.higherDegreesReviews = higherDegreesReviews;
+        this.applicationAppeals = applicationAppeals;
+        this.applicationDeferments = applicationDeferments;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdmissionsService(AdmissionApplicationRepository applications, AdmissionDocumentRepository documents,
@@ -905,22 +944,37 @@ public class AdmissionsService {
     public AdmissionEligibilityCriteria setEligibilityCriteria(AdmissionsDtos.EligibilityCriteriaRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
         String intake = request.intake().trim();
+        String scheme = request.admissionScheme() == null || request.admissionScheme().isBlank()
+            ? "UACE_DIRECT" : request.admissionScheme().trim().toUpperCase(java.util.Locale.ROOT);
         if (intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, intake).isEmpty()) {
             throw new IllegalArgumentException("Admissions intake not found");
         }
         programmes.findByIdAndInstitutionId(request.programmeId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
-        AdmissionEligibilityCriteria criteria = eligibilityCriteria
-            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake, request.programmeId())
-            .orElseGet(() -> {
-                AdmissionEligibilityCriteria created = new AdmissionEligibilityCriteria(intake, request.programmeId(),
-                    request.minimumScore(), request.borderlineScore(), request.minimumSubjects(), request.subjectWeights());
-                created.assignInstitutionId(institutionId);
-                return created;
-            });
-        if (criteria.getId() != null) {
+        AdmissionEligibilityCriteria existing = eligibilityCriteria
+            .findFirstByInstitutionIdAndIntakeAndProgrammeIdAndAdmissionSchemeOrderByVersionDesc(
+                institutionId, intake, request.programmeId(), scheme)
+            .orElse(null);
+        AdmissionEligibilityCriteria criteria;
+        if (existing == null) {
+            criteria = new AdmissionEligibilityCriteria(intake, request.programmeId(),
+                request.minimumScore(), request.borderlineScore(), request.minimumSubjects(), request.subjectWeights());
+            criteria.setAdmissionScheme(scheme);
+            criteria.setVersion(1);
+            criteria.assignInstitutionId(institutionId);
+        } else if (existing.isApproved()) {
+            criteria = new AdmissionEligibilityCriteria(intake, request.programmeId(),
+                request.minimumScore(), request.borderlineScore(), request.minimumSubjects(), request.subjectWeights());
+            criteria.setAdmissionScheme(scheme);
+            criteria.setVersion(existing.getVersion() + 1);
+            criteria.setApproved(false);
+            criteria.assignInstitutionId(institutionId);
+        } else {
+            criteria = existing;
             criteria.update(request.minimumScore(), request.borderlineScore(), request.minimumSubjects(), request.subjectWeights());
         }
+        if (request.minimumMatureAge() != null) criteria.setMinimumMatureAge(request.minimumMatureAge());
+        if (request.matureExamValidityYears() != null) criteria.setMatureExamValidityYears(request.matureExamValidityYears());
         criteria.updateConfig(request.minimumUcePasses(), request.minimumUacePrincipalPasses(), request.sameSittingRequired(),
             request.essentialSubjects(), request.relevantSubjects(), request.desirableSubjects(), request.subsidiarySubjects(),
             request.maxPrincipalSubjects(), request.maxEssentialSubjects(), request.thirdBestEssentialWeight(),
@@ -931,9 +985,19 @@ public class AdmissionsService {
 
     @Transactional(readOnly = true)
     public AdmissionsDtos.EligibilityCriteriaResponse getEligibilityCriteria(String intake, UUID programmeId) {
+        return getEligibilityCriteria(intake, programmeId, "UACE_DIRECT");
+    }
+
+    @Transactional(readOnly = true)
+    public AdmissionsDtos.EligibilityCriteriaResponse getEligibilityCriteria(String intake, UUID programmeId, String admissionScheme) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        String scheme = admissionScheme == null || admissionScheme.isBlank()
+            ? "UACE_DIRECT" : admissionScheme.trim().toUpperCase(java.util.Locale.ROOT);
         AdmissionEligibilityCriteria criteria = eligibilityCriteria
-            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId)
+            .findFirstByInstitutionIdAndIntakeAndProgrammeIdAndAdmissionSchemeOrderByVersionDesc(
+                institutionId, intake.trim(), programmeId, scheme)
+            .or(() -> eligibilityCriteria.findFirstByInstitutionIdAndIntakeAndProgrammeIdOrderByVersionDesc(
+                institutionId, intake.trim(), programmeId))
             .orElseThrow(() -> new IllegalArgumentException("Eligibility criteria not configured for this intake and programme"));
         return new AdmissionsDtos.EligibilityCriteriaResponse(criteria.getIntake(), criteria.getProgrammeId(),
             criteria.getMinimumScore(), criteria.getBorderlineScore(), criteria.getMinimumSubjects(),
@@ -943,7 +1007,8 @@ public class AdmissionsService {
             criteria.getThirdBestEssentialWeight(), criteria.getOlevelGradeWeights(), criteria.getSubjectWeights(),
             criteria.getAvailablePlaces(), criteria.getSelectionMethod(), criteria.getTieBreaking(),
             criteria.getSchemeAdjustments(), criteria.getEffectiveFrom(), criteria.getEffectiveTo(),
-            criteria.isApproved(), criteria.getVersion());
+            criteria.isApproved(), criteria.getVersion(), criteria.getAdmissionScheme(),
+            criteria.getMinimumMatureAge(), criteria.getMatureExamValidityYears());
     }
 
     @Transactional
@@ -969,9 +1034,19 @@ public class AdmissionsService {
 
     @Transactional
     public void approveEligibilityCriteria(String intake, UUID programmeId) {
+        approveEligibilityCriteria(intake, programmeId, "UACE_DIRECT");
+    }
+
+    @Transactional
+    public void approveEligibilityCriteria(String intake, UUID programmeId, String admissionScheme) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        String scheme = admissionScheme == null || admissionScheme.isBlank()
+            ? "UACE_DIRECT" : admissionScheme.trim().toUpperCase(java.util.Locale.ROOT);
         AdmissionEligibilityCriteria criteria = eligibilityCriteria
-            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId)
+            .findFirstByInstitutionIdAndIntakeAndProgrammeIdAndAdmissionSchemeOrderByVersionDesc(
+                institutionId, intake.trim(), programmeId, scheme)
+            .or(() -> eligibilityCriteria.findFirstByInstitutionIdAndIntakeAndProgrammeIdOrderByVersionDesc(
+                institutionId, intake.trim(), programmeId))
             .orElseThrow(() -> new IllegalArgumentException("Eligibility criteria not configured"));
         criteria.setApproved(true);
         criteria.updateConfig(criteria.getMinimumUcePasses(), criteria.getMinimumUacePrincipalPasses(),
@@ -982,10 +1057,19 @@ public class AdmissionsService {
             criteria.getTieBreaking(), criteria.getSchemeAdjustments(), criteria.getEffectiveFrom(), criteria.getEffectiveTo());
         eligibilityCriteria.save(criteria);
     }
+
+    @Transactional
+    public void rankEligibleApplicants(String intake, UUID programmeId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionEligibilityCriteria criteria = eligibilityCriteria
-            .findByInstitutionIdAndIntakeAndProgrammeId(institutionId, intake.trim(), programmeId).orElse(null);
+            .findFirstByInstitutionIdAndIntakeAndProgrammeIdAndApprovedTrueOrderByVersionDesc(institutionId, intake.trim(), programmeId)
+            .or(() -> eligibilityCriteria.findFirstByInstitutionIdAndIntakeAndProgrammeIdOrderByVersionDesc(institutionId, intake.trim(), programmeId))
+            .orElse(null);
         int capacity = criteria == null ? 0 : criteria.getAvailablePlaces();
+        String tieBreaking = criteria == null ? null : criteria.getTieBreaking();
+        java.util.Comparator<AdmissionApplication> tieComparator = "NEWEST_FIRST".equalsIgnoreCase(tieBreaking)
+            ? java.util.Comparator.comparing(AdmissionApplication::getCreatedAt, java.util.Comparator.reverseOrder())
+            : java.util.Comparator.comparing(AdmissionApplication::getCreatedAt, java.util.Comparator.naturalOrder());
         List<AdmissionApplication> eligible = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
             .filter(app -> app.getIntake().equalsIgnoreCase(intake))
             .filter(app -> app.getChoices().stream().anyMatch(c -> c.getProgramme().getId().equals(programmeId)))
@@ -994,8 +1078,7 @@ public class AdmissionsService {
             .filter(AdmissionApplication::isApplicationFeeVerified)
             .sorted(java.util.Comparator.comparing(AdmissionApplication::getEligibilityScore,
                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
-                .thenComparing(app -> "OLDEST_FIRST".equalsIgnoreCase(criteria.getTieBreaking())
-                    ? app.getCreatedAt() : app.getCreatedAt(), java.util.Comparator.naturalOrder()))
+                .thenComparing(tieComparator))
             .toList();
         int rank = 0;
         for (AdmissionApplication app : eligible) {
@@ -1200,8 +1283,11 @@ public class AdmissionsService {
             throw new IllegalStateException("The entry academic period must start with a four-digit academic year");
         }
         int admissionYear = Integer.parseInt(academicPeriod.getAcademicYear().substring(0, 4));
-        String studentNumber = "STU-" + admissionYear + "-" + application.getReference().substring(application.getReference().length() - 12);
-        Student student = new Student(studentNumber, application.getFirstName(), application.getLastName(),
+        Student existingStudent = students.findByEmailIgnoreCaseAndInstitutionId(application.getEmail(), institutionId).orElse(null);
+        String studentNumber = existingStudent != null
+            ? existingStudent.getStudentNumber()
+            : "STU-" + admissionYear + "-" + application.getReference().substring(application.getReference().length() - 12);
+        Student student = existingStudent != null ? existingStudent : new Student(studentNumber, application.getFirstName(), application.getLastName(),
             application.getEmail(), application.getOfferedChoice().getProgramme().getId(), admissionYear);
         student.updateAdmissionProfile(application.getMiddleName(), application.getNationality(),
             application.getDistrict(), application.getStudyMode());
@@ -1352,9 +1438,21 @@ public class AdmissionsService {
                 return;
             }
             if ("MATURE_AGE_ENTRY".equalsIgnoreCase(application.getAdmissionRoute())) {
+                AdmissionEligibilityCriteria matureCriteria = application.getChoices().stream()
+                    .map(c -> eligibilityCriteria.findFirstByInstitutionIdAndIntakeAndProgrammeIdAndAdmissionSchemeAndApprovedTrueOrderByVersionDesc(
+                        institutionId, application.getIntake(), c.getProgramme().getId(), "MATURE_AGE_ENTRY").orElse(null))
+                    .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                int minAge = matureCriteria != null ? matureCriteria.getMinimumMatureAge() : 22;
+                int validityYears = matureCriteria != null ? matureCriteria.getMatureExamValidityYears() : 2;
                 java.math.BigDecimal score = application.getMatureExamScore();
                 java.math.BigDecimal pass = application.getMaturePassMark();
-                boolean ok = score != null && pass != null && score.compareTo(pass) >= 0;
+                boolean scoreOk = score != null && pass != null && score.compareTo(pass) >= 0;
+                java.time.LocalDate todayDate = localToday(institutionId);
+                boolean examValid = application.getMatureExamYear() == null
+                    || (todayDate.getYear() - application.getMatureExamYear()) <= validityYears;
+                boolean ageOk = application.getDateOfBirth() == null
+                    || java.time.Period.between(application.getDateOfBirth(), todayDate).getYears() >= minAge;
+                boolean ok = scoreOk && examValid && ageOk;
                 application.setUceStatus(ok ? "ELIGIBLE" : "INELIGIBLE");
                 application.setUaceStatus("NOT_APPLICABLE");
                 application.setEligibility(application.getEligibilityScore(), ok ? "ELIGIBLE" : "INELIGIBLE");
@@ -1392,11 +1490,21 @@ public class AdmissionsService {
                 record.getAcademicResults().forEach(uceResults::add);
             }
         });
-        java.util.List<AdmissionEligibilityCriteria> configured = application.getChoices().stream()
-            .map(choice -> eligibilityCriteria.findByInstitutionIdAndIntakeAndProgrammeId(
-                institutionId, application.getIntake(), choice.getProgramme().getId()).orElse(null))
-            .filter(java.util.Objects::nonNull).toList();
-        if (configured.isEmpty()) {
+        String scheme = application.getAdmissionRoute() == null || application.getAdmissionRoute().isBlank()
+            ? "UACE_DIRECT" : application.getAdmissionRoute().trim().toUpperCase(java.util.Locale.ROOT);
+        java.util.Map<AdmissionProgrammeChoice, AdmissionEligibilityCriteria> criteriaByChoice = new java.util.LinkedHashMap<>();
+        for (AdmissionProgrammeChoice choice : application.getChoices()) {
+            AdmissionEligibilityCriteria approvedCriteria = eligibilityCriteria
+                .findFirstByInstitutionIdAndIntakeAndProgrammeIdAndAdmissionSchemeAndApprovedTrueOrderByVersionDesc(
+                    institutionId, application.getIntake(), choice.getProgramme().getId(), scheme)
+                .or(() -> eligibilityCriteria.findFirstByInstitutionIdAndIntakeAndProgrammeIdAndApprovedTrueOrderByVersionDesc(
+                    institutionId, application.getIntake(), choice.getProgramme().getId()))
+                .orElse(null);
+            if (approvedCriteria != null) {
+                criteriaByChoice.put(choice, approvedCriteria);
+            }
+        }
+        if (criteriaByChoice.isEmpty()) {
             java.math.BigDecimal score = eligibilityAcademicResults(application).stream().map(result -> gradePoints(result.getGrade()))
                 .filter(java.util.Objects::nonNull).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
             application.setEligibility(score, "NOT_CONFIGURED");
@@ -1410,7 +1518,9 @@ public class AdmissionsService {
         boolean uceMet = true;
         boolean uaceMet = true;
         java.time.LocalDate today = java.time.LocalDate.now();
-        for (AdmissionEligibilityCriteria criteria : configured) {
+        for (java.util.Map.Entry<AdmissionProgrammeChoice, AdmissionEligibilityCriteria> entry : criteriaByChoice.entrySet()) {
+            AdmissionProgrammeChoice choice = entry.getKey();
+            AdmissionEligibilityCriteria criteria = entry.getValue();
             if (criteria.getEffectiveFrom() != null && today.isBefore(criteria.getEffectiveFrom())) continue;
             if (criteria.getEffectiveTo() != null && today.isAfter(criteria.getEffectiveTo())) continue;
             // Rule 1 & 2: minimum UCE passes
@@ -1418,47 +1528,62 @@ public class AdmissionsService {
                 && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
             if (ucePasses < criteria.getMinimumUcePasses()) {
                 uceMet = false;
+                saveChoiceEvaluation(application, choice, institutionId, "INELIGIBLE", java.math.BigDecimal.ZERO,
+                    "INELIGIBLE", "PENDING", false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO, criteria.getVersion(), "Below minimum UCE passes (" + criteria.getMinimumUcePasses() + ")");
                 continue; // ineligible for this programme
             }
-            // Rule 1 & 2: minimum UACE principal passes + same sitting (best-effort: count distinct records)
+            // Rule 1 & 2: minimum UACE principal passes + same sitting check
+            List<AdmissionEducationRecord> uaceRecords = application.getEducationRecords().stream()
+                .filter(rec -> "UACE".equalsIgnoreCase(rec.getLevel())).toList();
+            if (criteria.isSameSittingRequired() && uaceRecords.size() > 1) {
+                long distinctSittings = uaceRecords.stream()
+                    .map(rec -> rec.getCompletionYear() + "|" + (rec.getCentreNumber() == null ? "" : rec.getCentreNumber().trim().toUpperCase(java.util.Locale.ROOT)))
+                    .distinct().count();
+                if (distinctSittings > 1) {
+                    uaceMet = false;
+                    saveChoiceEvaluation(application, choice, institutionId, "INELIGIBLE", java.math.BigDecimal.ZERO,
+                        "ELIGIBLE", "INELIGIBLE", false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                        java.math.BigDecimal.ZERO, criteria.getVersion(), "UACE results must be from the same sitting");
+                    continue;
+                }
+            }
             long uacePrincipalPasses = uaceResults.stream().filter(r -> gradePoints(r.getGrade()) != null
                 && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0).count();
             if (uacePrincipalPasses < criteria.getMinimumUacePrincipalPasses()) {
                 uaceMet = false;
+                saveChoiceEvaluation(application, choice, institutionId, "INELIGIBLE", java.math.BigDecimal.ZERO,
+                    "ELIGIBLE", "INELIGIBLE", false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO, criteria.getVersion(), "Below minimum UACE principal passes (" + criteria.getMinimumUacePrincipalPasses() + ")");
                 continue;
             }
-            // Rule 2: essential subjects must be principal passes
-            java.util.Set<String> essentials = criteria.getEssentialSubjects();
+            // Rule 2: essential subjects must be principal passes (case-insensitive)
+            java.util.Set<String> essentials = criteria.getEssentialSubjects().stream()
+                .map(s -> s.trim().toUpperCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
             boolean essentialsMet = essentials.isEmpty() || essentials.stream().allMatch(es ->
                 uaceResults.stream().anyMatch(r -> r.getSubject().trim().equalsIgnoreCase(es)
                     && gradePoints(r.getGrade()) != null && gradePoints(r.getGrade()).compareTo(java.math.BigDecimal.ZERO) > 0));
             if (!essentialsMet) {
+                saveChoiceEvaluation(application, choice, institutionId, "INELIGIBLE", java.math.BigDecimal.ZERO,
+                    "ELIGIBLE", "ELIGIBLE", false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO, criteria.getVersion(), "Missing required essential subject pass");
                 continue;
             }
-            // Rule 3-5: A-Level weighted score with subject limits (third-best essential -> x2)
-            // determine essential weights: top 2 essentials x3, third+ x2 when 3+ essentials
-            java.util.List<java.math.BigDecimal> essentialGps = new java.util.ArrayList<>();
+            // Rule 3-5: A-Level weighted score with subject limits (top maxEssentialSubjects -> x3, 3rd+ -> thirdBestEssentialWeight)
+            java.util.List<java.util.Map.Entry<String, java.math.BigDecimal>> essentialEntries = new java.util.ArrayList<>();
             for (AdmissionAcademicResult r : uaceResults) {
-                if (essentials.contains(r.getSubject().trim())) {
+                String subj = r.getSubject().trim().toUpperCase(java.util.Locale.ROOT);
+                if (essentials.contains(subj)) {
                     java.math.BigDecimal gp = gradePoints(r.getGrade());
-                    if (gp != null) essentialGps.add(gp);
+                    if (gp != null) essentialEntries.add(java.util.Map.entry(subj, gp));
                 }
             }
-            essentialGps.sort(java.util.Comparator.reverseOrder());
+            essentialEntries.sort((a, b) -> b.getValue().compareTo(a.getValue()));
             java.util.Set<String> thirdBestEssentials = new java.util.HashSet<>();
-            if (essentials.size() >= 3) {
-                // mark all essentials beyond the top 2 grade values as third-best
-                java.math.BigDecimal threshold = essentialGps.size() >= 3 ? essentialGps.get(2) : java.math.BigDecimal.ZERO;
-                int seen = 0;
-                for (AdmissionAcademicResult r : uaceResults) {
-                    if (essentials.contains(r.getSubject().trim())) {
-                        java.math.BigDecimal gp = gradePoints(r.getGrade());
-                        if (gp != null && gp.compareTo(threshold) <= 0) {
-                            seen++;
-                            if (seen > 2) thirdBestEssentials.add(r.getSubject().trim());
-                        }
-                    }
-                }
+            int maxEss = Math.max(1, criteria.getMaxEssentialSubjects());
+            for (int i = maxEss; i < essentialEntries.size(); i++) {
+                thirdBestEssentials.add(essentialEntries.get(i).getKey());
             }
             java.util.List<java.util.Map.Entry<String, java.math.BigDecimal>> subjectScores = new java.util.ArrayList<>();
             for (AdmissionAcademicResult r : uaceResults) {
@@ -1466,20 +1591,20 @@ public class AdmissionsService {
                 if (gp == null) continue;
                 String subject = r.getSubject().trim().toUpperCase(java.util.Locale.ROOT);
                 java.math.BigDecimal weight = java.math.BigDecimal.ONE;
-                if (essentials.contains(r.getSubject().trim())) {
-                    weight = thirdBestEssentials.contains(r.getSubject().trim())
+                if (essentials.contains(subject)) {
+                    weight = thirdBestEssentials.contains(subject)
                         ? new java.math.BigDecimal(criteria.getThirdBestEssentialWeight())
                         : new java.math.BigDecimal(3);
-                } else if (criteria.getRelevantSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
+                } else if (criteria.getRelevantSubjects().stream().anyMatch(s -> s.trim().equalsIgnoreCase(subject))) {
                     weight = new java.math.BigDecimal(2);
-                } else if (criteria.getDesirableSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
+                } else if (criteria.getDesirableSubjects().stream().anyMatch(s -> s.trim().equalsIgnoreCase(subject))) {
                     weight = java.math.BigDecimal.ONE;
                 } else {
                     java.math.BigDecimal configuredWeight = criteria.getSubjectWeights().get(subject);
                     if (configuredWeight != null) weight = configuredWeight;
                 }
                 // subsidiary subjects carry 1 point
-                if (criteria.getSubsidiarySubjects().stream().anyMatch(s -> s.equalsIgnoreCase(r.getSubject().trim()))) {
+                if (criteria.getSubsidiarySubjects().stream().anyMatch(s -> s.trim().equalsIgnoreCase(subject))) {
                     gp = java.math.BigDecimal.ONE;
                 }
                 subjectScores.add(java.util.Map.entry(subject, gp.multiply(weight)));
@@ -1491,36 +1616,225 @@ public class AdmissionsService {
             for (int i = 0; i < limit; i++) {
                 aLevelWeight = aLevelWeight.add(subjectScores.get(i).getValue());
             }
-            // Rule 6: O-Level contribution
+            // Rule 6: O-Level contribution (Ugandan UCE scale: D1-D2=0.3, C3-C6=0.2, P7-P8=0.1, F9=0.0)
             java.math.BigDecimal oLevelWeight = java.math.BigDecimal.ZERO;
             for (AdmissionAcademicResult r : uceResults) {
-                java.math.BigDecimal gp = gradePoints(r.getGrade());
-                if (gp == null) continue;
-                // map grade to o-level weight using configured weights (default historical scale)
-                java.math.BigDecimal ow = criteria.getOlevelGradeWeights().get(r.getGrade().trim().toUpperCase(java.util.Locale.ROOT));
+                String rawGrade = r.getGrade() == null ? "" : r.getGrade().trim().toUpperCase(java.util.Locale.ROOT);
+                java.math.BigDecimal ow = criteria.getOlevelGradeWeights().get(rawGrade);
                 if (ow == null) {
-                    int points = gp.intValue();
-                    if (points >= 5) ow = new java.math.BigDecimal("0.3"); // distinction-ish
-                    else if (points >= 3) ow = new java.math.BigDecimal("0.2");
-                    else if (points >= 1) ow = new java.math.BigDecimal("0.1");
-                    else ow = java.math.BigDecimal.ZERO;
+                    ow = oLevelWeightForGrade(rawGrade);
                 }
                 oLevelWeight = oLevelWeight.add(ow);
             }
             // Rule 7: combined weight
             java.math.BigDecimal combined = aLevelWeight.add(oLevelWeight);
-            // Rule 8: scheme adjustments
-            for (java.math.BigDecimal adj : criteria.getSchemeAdjustments().values()) {
-                combined = combined.add(adj);
+            // Rule 8: scheme adjustments (only apply adjustments matching the applicant's scheme or gender)
+            java.math.BigDecimal schemeAdj = java.math.BigDecimal.ZERO;
+            String applicantScheme = application.getSpecialSchemeCategory() == null ? "" : application.getSpecialSchemeCategory().trim().toUpperCase(java.util.Locale.ROOT);
+            String applicantGender = application.getGender() == null ? "" : application.getGender().trim().toUpperCase(java.util.Locale.ROOT);
+            for (java.util.Map.Entry<String, java.math.BigDecimal> adj : criteria.getSchemeAdjustments().entrySet()) {
+                String key = adj.getKey() == null ? "" : adj.getKey().trim().toUpperCase(java.util.Locale.ROOT);
+                boolean matchesScheme = !applicantScheme.isEmpty() && key.equals(applicantScheme);
+                boolean matchesFemaleAffirmative = "FEMALE".equals(applicantGender)
+                    && (key.contains("FEMALE") || key.contains("AFFIRMATIVE"));
+                if (matchesScheme || matchesFemaleAffirmative) {
+                    schemeAdj = schemeAdj.add(adj.getValue());
+                    combined = combined.add(adj.getValue());
+                }
             }
+            String choiceStatus;
+            if (combined.compareTo(criteria.getMinimumScore()) >= 0) {
+                eligible = true;
+                choiceStatus = "ELIGIBLE";
+            } else if (combined.compareTo(criteria.getBorderlineScore()) >= 0) {
+                borderline = true;
+                choiceStatus = "BORDERLINE";
+            } else {
+                choiceStatus = "INELIGIBLE";
+            }
+            saveChoiceEvaluation(application, choice, institutionId, choiceStatus, combined,
+                "ELIGIBLE", "ELIGIBLE", true, aLevelWeight, oLevelWeight, schemeAdj,
+                criteria.getVersion(), "Evaluated under v" + criteria.getVersion());
             if (combined.compareTo(highestScore) > 0) highestScore = combined;
-            if (combined.compareTo(criteria.getMinimumScore()) >= 0) eligible = true;
-            else if (combined.compareTo(criteria.getBorderlineScore()) >= 0) borderline = true;
         }
         String status = eligible ? "ELIGIBLE" : borderline ? "BORDERLINE" : "INELIGIBLE";
         application.setUceStatus(uceMet ? "ELIGIBLE" : "INELIGIBLE");
         application.setUaceStatus(uaceMet ? "ELIGIBLE" : "INELIGIBLE");
         application.setEligibility(highestScore, status);
+    }
+
+    private void saveChoiceEvaluation(AdmissionApplication application, AdmissionProgrammeChoice choice, UUID institutionId,
+                                      String eligibilityStatus, java.math.BigDecimal score, String uceStatus, String uaceStatus,
+                                      boolean essentialsMet, java.math.BigDecimal aLevelWeight, java.math.BigDecimal oLevelWeight,
+                                      java.math.BigDecimal schemeAdjustment, Integer criteriaVersion, String summaryNote) {
+        if (applicationEvaluations == null || application.getId() == null || choice.getId() == null) return;
+        ApplicationEvaluation eval = applicationEvaluations
+            .findByInstitutionIdAndApplicationIdAndProgrammeChoiceId(institutionId, application.getId(), choice.getId())
+            .orElseGet(() -> {
+                ApplicationEvaluation created = new ApplicationEvaluation(application.getId(), choice.getId(),
+                    choice.getProgramme().getName(), application.getAdmissionRoute());
+                created.assignInstitutionId(institutionId);
+                return created;
+            });
+        eval.recordOutcome(eligibilityStatus, score, uceStatus, uaceStatus, essentialsMet,
+            aLevelWeight, oLevelWeight, schemeAdjustment, criteriaVersion, summaryNote);
+        applicationEvaluations.save(eval);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationEvaluationResponse> applicationEvaluations(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (applicationEvaluations == null) return List.of();
+        return applicationEvaluations.findAllByInstitutionIdAndApplicationIdOrderByEvaluatedAtDesc(institutionId, applicationId)
+            .stream().map(e -> new AdmissionsDtos.ApplicationEvaluationResponse(
+                e.getId(), e.getProgrammeChoiceId(), e.getProgrammeName(), e.getAdmissionScheme(),
+                e.getEligibilityStatus(), e.getScore(), e.getUceStatus(), e.getUaceStatus(),
+                e.isEssentialsMet(), e.getALevelWeight(), e.getOLevelWeight(), e.getSchemeAdjustment(),
+                e.getCriteriaVersion(), e.getSummaryNote(), e.getEvaluatedAt()))
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ResearchProposalResponse> researchProposals(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (researchProposals == null) return List.of();
+        return researchProposals.findByInstitutionIdAndApplicationId(institutionId, applicationId).stream()
+            .map(p -> new AdmissionsDtos.ResearchProposalResponse(
+                p.getId(), p.getApplicationId(), p.getTitle(), p.getResearchArea(),
+                p.getConceptSummary(), p.getStatus(), p.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.ResearchProposalResponse saveResearchProposal(UUID applicationId, AdmissionsDtos.ResearchProposalRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        ResearchProposal proposal = new ResearchProposal(applicationId, req.title().trim());
+        proposal.setResearchArea(trimToNull(req.researchArea()));
+        proposal.setConceptSummary(trimToNull(req.conceptSummary()));
+        if (req.status() != null && !req.status().isBlank()) proposal.setStatus(req.status().trim().toUpperCase(java.util.Locale.ROOT));
+        proposal.assignInstitutionId(institutionId);
+        researchProposals.save(proposal);
+        app.record("Research proposal recorded: " + proposal.getTitle(), "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.ResearchProposalResponse(
+            proposal.getId(), proposal.getApplicationId(), proposal.getTitle(), proposal.getResearchArea(),
+            proposal.getConceptSummary(), proposal.getStatus(), proposal.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.SupervisorProfileResponse> supervisorProfiles() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (supervisorProfiles == null) return List.of();
+        return supervisorProfiles.findByInstitutionId(institutionId).stream()
+            .map(s -> new AdmissionsDtos.SupervisorProfileResponse(s.getId(), s.getStaffId(), s.getName(), s.getResearchInterests(), s.getMaxStudents()))
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.SupervisorAssignmentResponse> supervisorAssignments(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (supervisorAssignments == null) return List.of();
+        java.util.Map<UUID, String> names = supervisorProfiles == null ? java.util.Map.of()
+            : supervisorProfiles.findByInstitutionId(institutionId).stream()
+                .collect(java.util.stream.Collectors.toMap(SupervisorProfile::getId, SupervisorProfile::getName));
+        return supervisorAssignments.findByInstitutionIdAndApplicationId(institutionId, applicationId).stream()
+            .map(a -> new AdmissionsDtos.SupervisorAssignmentResponse(
+                a.getId(), a.getApplicationId(), a.getSupervisorId(),
+                names.getOrDefault(a.getSupervisorId(), "Supervisor"), a.getStatus(), a.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.SupervisorAssignmentResponse assignSupervisor(UUID applicationId, AdmissionsDtos.SupervisorAssignmentRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        SupervisorProfile supervisor = supervisorProfiles.findByIdAndInstitutionId(req.supervisorId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Supervisor profile not found"));
+        SupervisorAssignment assignment = new SupervisorAssignment(applicationId, supervisor.getId());
+        if (req.status() != null && !req.status().isBlank()) assignment.setStatus(req.status().trim().toUpperCase(java.util.Locale.ROOT));
+        assignment.assignInstitutionId(institutionId);
+        supervisorAssignments.save(assignment);
+        app.record("Supervisor assigned: " + supervisor.getName(), "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.SupervisorAssignmentResponse(
+            assignment.getId(), assignment.getApplicationId(), assignment.getSupervisorId(),
+            supervisor.getName(), assignment.getStatus(), assignment.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.HigherDegreesReviewResponse> higherDegreesReviews(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (higherDegreesReviews == null) return List.of();
+        return higherDegreesReviews.findByInstitutionIdAndApplicationId(institutionId, applicationId).stream()
+            .map(r -> new AdmissionsDtos.HigherDegreesReviewResponse(
+                r.getId(), r.getApplicationId(), r.getCommittee(), r.getDecision(), r.getComments(), r.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.HigherDegreesReviewResponse addHigherDegreesReview(UUID applicationId, AdmissionsDtos.HigherDegreesReviewRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        HigherDegreesReview review = new HigherDegreesReview(applicationId, req.committee().trim());
+        review.setDecision(req.decision().trim().toUpperCase(java.util.Locale.ROOT));
+        review.setComments(trimToNull(req.comments()));
+        review.assignInstitutionId(institutionId);
+        higherDegreesReviews.save(review);
+        app.record("Higher Degrees Committee (" + review.getCommittee() + "): " + review.getDecision(), "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.HigherDegreesReviewResponse(
+            review.getId(), review.getApplicationId(), review.getCommittee(), review.getDecision(), review.getComments(), review.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationAppealResponse> applicationAppeals(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (applicationAppeals == null) return List.of();
+        return applicationAppeals.findByInstitutionIdAndApplicationId(institutionId, applicationId).stream()
+            .map(a -> new AdmissionsDtos.ApplicationAppealResponse(a.getId(), a.getApplicationId(), a.getReason(), a.getStatus(), a.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationAppealResponse saveApplicationAppeal(UUID applicationId, AdmissionsDtos.ApplicationAppealRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        ApplicationAppeal appeal = new ApplicationAppeal(applicationId, req.reason().trim());
+        if (req.status() != null && !req.status().isBlank()) appeal.setStatus(req.status().trim().toUpperCase(java.util.Locale.ROOT));
+        appeal.assignInstitutionId(institutionId);
+        applicationAppeals.save(appeal);
+        app.record("Application appeal recorded (" + appeal.getStatus() + ")", "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.ApplicationAppealResponse(appeal.getId(), appeal.getApplicationId(), appeal.getReason(), appeal.getStatus(), appeal.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationDefermentResponse> applicationDeferments(UUID applicationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        findApplication(applicationId);
+        if (applicationDeferments == null) return List.of();
+        return applicationDeferments.findByInstitutionIdAndApplicationId(institutionId, applicationId).stream()
+            .map(d -> new AdmissionsDtos.ApplicationDefermentResponse(d.getId(), d.getApplicationId(), d.getReason(), d.getStatus(), d.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationDefermentResponse saveApplicationDeferment(UUID applicationId, AdmissionsDtos.ApplicationDefermentRequest req, String actorEmail) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication app = findApplication(applicationId);
+        ApplicationDeferment deferment = new ApplicationDeferment(applicationId, req.reason().trim());
+        if (req.status() != null && !req.status().isBlank()) deferment.setStatus(req.status().trim().toUpperCase(java.util.Locale.ROOT));
+        deferment.assignInstitutionId(institutionId);
+        applicationDeferments.save(deferment);
+        app.record("Application deferment recorded (" + deferment.getStatus() + ")", "STAFF", actorId(actorEmail));
+        applications.save(app);
+        return new AdmissionsDtos.ApplicationDefermentResponse(deferment.getId(), deferment.getApplicationId(), deferment.getReason(), deferment.getStatus(), deferment.getCreatedAt());
     }
 
     private java.math.BigDecimal gradePoints(String grade) {
@@ -1536,6 +1850,26 @@ public class AdmissionsService {
             case "F", "FAIL" -> java.math.BigDecimal.ZERO;
             default -> numericGradePoints(normalized);
         };
+    }
+
+    private java.math.BigDecimal oLevelWeightForGrade(String rawGrade) {
+        if (rawGrade == null || rawGrade.isBlank()) return java.math.BigDecimal.ZERO;
+        String clean = rawGrade.replaceAll("^[DCFP]", "");
+        try {
+            int numeric = Integer.parseInt(clean);
+            if (numeric >= 1 && numeric <= 2) return new java.math.BigDecimal("0.3");
+            if (numeric >= 3 && numeric <= 6) return new java.math.BigDecimal("0.2");
+            if (numeric >= 7 && numeric <= 8) return new java.math.BigDecimal("0.1");
+            return java.math.BigDecimal.ZERO;
+        } catch (NumberFormatException ignored) {
+            java.math.BigDecimal gp = gradePoints(rawGrade);
+            if (gp == null) return java.math.BigDecimal.ZERO;
+            int points = gp.intValue();
+            if (points >= 5) return new java.math.BigDecimal("0.3");
+            if (points >= 3) return new java.math.BigDecimal("0.2");
+            if (points >= 1) return new java.math.BigDecimal("0.1");
+            return java.math.BigDecimal.ZERO;
+        }
     }
 
     private java.math.BigDecimal numericGradePoints(String grade) {
