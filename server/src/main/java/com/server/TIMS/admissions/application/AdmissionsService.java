@@ -955,6 +955,19 @@ public class AdmissionsService {
     }
 
     @Transactional
+    public AdmissionsDtos.ApplicationResponse withdrawApplication(UUID id, String reason) {
+        AdmissionApplication application = findApplication(id);
+        if (application.getStage() == AdmissionStage.ENROLLED || application.getStage() == AdmissionStage.OFFER_ISSUED
+            || application.getStage() == AdmissionStage.ACCEPTED) {
+            throw new IllegalArgumentException("Application cannot be withdrawn at this stage");
+        }
+        application.changeStage(AdmissionStage.WITHDRAWN);
+        application.record(reason == null || reason.isBlank() ? "Application withdrawn by applicant" : reason, "APPLICANT", null);
+        applications.save(application);
+        return toResponse(application);
+    }
+
+    @Transactional
     public void approveEligibilityCriteria(String intake, UUID programmeId) {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionEligibilityCriteria criteria = eligibilityCriteria

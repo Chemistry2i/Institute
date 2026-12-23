@@ -250,6 +250,16 @@ public class AdmissionsController {
         admissionsService.approveEligibilityCriteria(intake, programmeId);
         return ResponseEntity.noContent().build();
     }
+    @PostMapping("/applications/{id}/withdraw")
+    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:intake:manage', 'administration:manage')")
+    public AdmissionsDtos.ApplicationResponse withdrawApplication(@PathVariable UUID id,
+        @RequestParam(required = false) String reason) {
+        return admissionsService.withdrawApplication(id, reason);
+    }
+
+    @PostMapping("/eligibility/rank")
+    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage', 'admissions:offer')")
+    public ResponseEntity<Void> rankEligibleApplicants(@RequestParam String intake, @RequestParam UUID programmeId) {
         admissionsService.rankEligibleApplicants(intake, programmeId);
         return ResponseEntity.noContent().build();
     }
