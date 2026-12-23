@@ -179,6 +179,18 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     private String intlAwardingBody;
     @Column(name = "intl_examination_year")
     private Integer intlExaminationYear;
+    @Column(name = "degree_university", length = 200)
+    private String degreeUniversity;
+    @Column(name = "degree_title", length = 200)
+    private String degreeTitle;
+    @Column(name = "degree_field", length = 200)
+    private String degreeField;
+    @Column(name = "degree_graduation_year")
+    private Integer degreeGraduationYear;
+    @Column(name = "degree_classification", length = 80)
+    private String degreeClassification;
+    @Column(name = "special_scheme_category", length = 120)
+    private String specialSchemeCategory;
     @Column(name = "uce_status", nullable = false, length = 20)
     private String uceStatus = "NOT_EVALUATED";
     @Column(name = "uace_status", nullable = false, length = 20)
@@ -546,6 +558,18 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     public void setIntlAwardingBody(String v) { this.intlAwardingBody = v; }
     public Integer getIntlExaminationYear() { return intlExaminationYear; }
     public void setIntlExaminationYear(Integer v) { this.intlExaminationYear = v; }
+    public String getDegreeUniversity() { return degreeUniversity; }
+    public void setDegreeUniversity(String v) { this.degreeUniversity = v; }
+    public String getDegreeTitle() { return degreeTitle; }
+    public void setDegreeTitle(String v) { this.degreeTitle = v; }
+    public String getDegreeField() { return degreeField; }
+    public void setDegreeField(String v) { this.degreeField = v; }
+    public Integer getDegreeGraduationYear() { return degreeGraduationYear; }
+    public void setDegreeGraduationYear(Integer v) { this.degreeGraduationYear = v; }
+    public String getDegreeClassification() { return degreeClassification; }
+    public void setDegreeClassification(String v) { this.degreeClassification = v; }
+    public String getSpecialSchemeCategory() { return specialSchemeCategory; }
+    public void setSpecialSchemeCategory(String v) { this.specialSchemeCategory = v; }
     public String getEligibilityStatus() { return eligibilityStatus; }
     public String getAdmissionRoute() { return admissionRoute; }
     public void setAdmissionRoute(String admissionRoute) { this.admissionRoute = admissionRoute == null || admissionRoute.isBlank() ? "UACE_DIRECT" : admissionRoute; }

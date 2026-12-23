@@ -1,0 +1,193 @@
+For your Institution Management System, Master’s, PhD and Staff admissions should be handled separately from undergraduate admission routes.
+
+Your current UACE Direct Entry evaluator is for undergraduate admission. Postgraduate programmes have different academic requirements, documents, review processes and approval authorities. Staff admission or staff-sponsored study is another process again.
+
+I would organize them under one Admissions Management module, but give each its own admission category and evaluation workflow.
+1. Master’s degree admission
+A Master’s applicant normally applies using a previous Bachelor’s degree, not UACE results. The system should support different Master’s programme types:
+- Coursework and dissertation: taught courses followed by a research dissertation.
+- Coursework and project: taught courses followed by a project.
+- Research-only Master’s: admission is centred on the applicant’s research background and proposed research.
+For example, Makerere normally requires at least a second-class lower Bachelor’s degree or equivalent for Master’s admission, while its departments may consider other evidence of academic growth in certain cases. Kyambogo also publishes its own graduate admission requirements. These are examples, not universal rules for every institution. Makerere University+2
+
+
+Suggested application form fields
+Section	Information
+Personal details	Names, date of birth, nationality, contacts
+Programme	Master’s programme, department, study mode
+Previous education	University, Bachelor’s degree, field, graduation year
+Academic performance	Degree classification, CGPA or equivalent
+Documents	Degree certificate, transcript, identification
+Professional background	Employment history and professional qualifications, if required
+Research	Research interest, concept paper or proposal, if required
+References	Academic or professional referees, if required
+Sponsorship	Self-sponsored, employer-sponsored or scholarship-supported
+Evaluation workflow
+1. Admissions Office checks application completeness.
+2. Department checks whether the Bachelor’s degree is relevant.
+3. Department assesses academic performance and programme-specific requirements.
+4. Interview, qualifying examination or additional assessment is arranged if required.
+5. Faculty Higher Degrees Committee reviews and recommends.
+6. Graduate School or Directorate of Research and Graduate Training reviews.
+7. The authorized university body approves the admission.
+8. An admission offer is issued.
+Your system should allow each university to configure the actual review and approval chain.
+2. PhD admission
+PhD admission needs a more research-focused process. It should not simply be treated as another Master’s application with a higher qualification requirement.
+
+Common PhD admission categories include:
+- PhD by Research: research leading to a thesis.
+- PhD by Coursework and Research: coursework combined with research.
+- PhD by Publication: admission based on an eligible body of published research, where the institution offers and approves this route.
+- Joint MPhil/PhD or direct doctoral progression: where an institution has an approved pathway.
+A relevant Master’s degree is the usual entry qualification for a PhD, but some institutions provide other approved pathways. For instance, Kyambogo's doctoral guidelines describe additional routes involving a Bachelor’s degree and evidence of research ability, subject to its requirements and approvals. Directorate of Research & Graduate Training+2
+
+
+Suggested PhD application form
+Section	Information
+Personal details	Applicant identity and contact details
+Programme	PhD programme, department, research area
+Previous qualifications	Bachelor’s and Master’s degrees
+Academic performance	Classifications, CGPA or equivalent
+Research concept	Proposed title, background, problem, objectives and methodology
+Research experience	Previous research, publications and relevant projects
+Supervisory interests	Preferred research area or potential supervisor
+References	Academic referees and other required referees
+Documents	Certificates, transcripts, CV, concept paper and identification
+Funding	Self-sponsored, employer-sponsored or scholarship-supported
+PhD evaluation workflow
+1. Application completeness and qualification verification.
+2. Departmental assessment of academic and research suitability.
+3. Review of the concept paper or research proposal.
+4. Identification of possible supervisors.
+5. Supervisor availability and research-resource assessment.
+6. Interview or presentation, if required.
+7. Departmental Higher Degrees Committee recommendation.
+8. Faculty Higher Degrees Committee review.
+9. Graduate School/Graduate Committee review.
+10. Senate or other authorized approval, according to institutional regulations.
+11. Provisional or full admission, depending on the approved process.
+For example, Makerere describes provisional PhD admission followed by development and approval of a comprehensive research proposal. Kyambogo describes departmental and faculty Higher Degrees Committee review before recommendations proceed through its graduate approval process. Makerere University+1
+
+3. Staff: separate staff recruitment from staff study applications
+This is an important distinction in your system.
+
+Staff recruitment is not student admission. It belongs in the Human Resource Management module.
+
+However, staff members may also apply to study at the institution. That should be handled as a postgraduate or undergraduate application with an additional staff-related process.
+
+I recommend supporting these staff-related cases:
+Case	Where it belongs	What the system does
+External person applying for a job	HR Recruitment	Job application, shortlisting, interviews and appointment
+Existing staff member applying for a Master’s	Postgraduate Admissions + HR	Academic admission and staff-study approval
+Existing staff member applying for a PhD	Postgraduate Admissions + HR	Research admission, study approval and sponsorship
+Staff member seeking study leave	HR	Study-leave application and approval
+Staff member seeking tuition sponsorship	HR + Finance	Sponsorship assessment, approval and payment tracking
+For a staff member applying for postgraduate study, the system should capture:
+- Staff number and department.
+- Current job title and employment status.
+- Programme applied for.
+- Whether the programme relates to their current duties.
+- Whether they are requesting study leave.
+- Whether they are requesting financial support.
+- Supervisor or Head of Department recommendation.
+- HR recommendation and authorized approval.
+- Any sponsorship or study-bond agreement required by institutional policy.
+Do not automatically admit a staff member because they work at the institution. They must satisfy the academic admission requirements like other applicants.
+4. How I would organize all admission categories
+Rather than creating separate admissions systems, create one Admissions Management module with different admission levels and schemes.
+
+ADMISSIONS MANAGEMENT
+│
+├── UNDERGRADUATE ADMISSIONS
+│   ├── UACE Direct Entry
+│   ├── Diploma Holders Entry
+│   ├── Higher Education Certificate Entry
+│   ├── Mature Age Entry
+│   ├── International Qualifications
+│   ├── Degree Holders Entry
+│   └── Special Entry Schemes
+│
+├── POSTGRADUATE ADMISSIONS
+│   ├── Postgraduate Certificate
+│   ├── Postgraduate Diploma
+│   ├── Master's Degree
+│   │   ├── Coursework and Dissertation
+│   │   ├── Coursework and Project
+│   │   └── Research Only
+│   │
+│   └── Doctoral Programmes
+│       ├── PhD by Research
+│       ├── PhD by Coursework and Research
+│       ├── PhD by Publication
+│       └── Approved MPhil/PhD Pathways
+│
+└── SPECIAL APPLICANT CATEGORIES
+    ├── International Applicants
+    ├── Staff Applying for Study
+    ├── Sponsored Applicants
+    └── Other Institution-Approved Categories
+
+These categories should be configurable. Not every institution offers every programme or route.
+5. How the criteria engine should work
+You should not use the UACE scoring algorithm for Master’s and PhD applications.
+
+Each admission route should have its own evaluator.
+Evaluator	Main evaluation method
+UACE Direct Entry	Subject grades, weights and cut-off
+Diploma Entry	Diploma relevance, classification and programme requirements
+HEC Entry	Qualification recognition and classification
+Mature Age Entry	Age, examination and programme requirements
+International Entry	Qualification equivalence and programme requirements
+Degree Holders Entry	Previous degree and programme requirements
+Master’s Entry	Bachelor’s qualification, academic performance and programme suitability
+PhD Entry	Previous qualifications, research suitability, proposal and supervision capacity
+Staff Study Application	Staff eligibility, HR approval and sponsorship conditions
+For postgraduate admissions, the evaluation result could look like this:
+{
+  "applicationId": "APP-PG-2027-001",
+  "admissionLevel": "POSTGRADUATE",
+  "admissionScheme": "MASTERS_COURSEWORK_DISSERTATION",
+  "programmeId": "MSc-Information-Systems",
+  "eligibilityStatus": "ELIGIBLE",
+  "evaluationStatus": "DEPARTMENT_REVIEW",
+  "score": null,
+  "scoreType": "RULE_BASED",
+  "requiresInterview": true,
+  "requiresResearchProposal": false,
+  "requiresSupervisor": false,
+  "criteriaVersion": "2027-V1"
+}
+The PhD evaluator could return a similar result but include research and supervisor assessments.
+6. Additional postgraduate records your database needs
+I would add these entities to your existing admissions database:
+Entity	Purpose
+postgraduate_programme_requirements	Requirements for each postgraduate programme
+research_proposals	Stores research concepts and proposals
+research_proposal_reviews	Tracks proposal review and feedback
+academic_referees	Stores referee details and recommendations
+supervisor_profiles	Stores approved supervisors and research interests
+supervisor_assignments	Links candidates to approved supervisors
+higher_degrees_reviews	Departmental and faculty committee reviews
+postgraduate_interviews	Interview schedules, assessments and outcomes
+staff_study_applications	Staff requests to undertake further studies
+study_leave_requests	Staff study-leave requests
+staff_sponsorships	Tuition sponsorship and financial support
+admission_offers	Stores postgraduate and undergraduate offers
+Keep the application linked to a common applicant/person record. When an applicant is admitted and enrolled, they should proceed through the same central student-record process as other students.
+7. Recommended implementation order
+I would implement these in stages:
+1. Complete the undergraduate admission routes.
+2. Add Master's admission.
+3. Add PhD admission and research proposal reviews.
+4. Add supervisor assignment and postgraduate progression.
+5. Add staff study applications and HR approval integration.
+6. Add staff recruitment separately under HR.
+One important architectural decision: distinguish an admission decision from a research approval. A PhD applicant may satisfy the academic entry requirements but still need an approved research proposal and an available supervisor before full registration. Your system should be able to track those as separate stages.
+
+Useful Ugandan institutional references:
+- Kyambogo University postgraduate application and admission guidelines
+- Makerere University postgraduate admission requirements
+- Kyambogo University 2026/2027 graduate programmes
+- Uganda Higher Education Qualifications Framework
+My recommendation is to build Postgraduate Admissions as a dedicated submodule, not as an extension of UACE Direct Entry. That will keep your admissions logic understandable as the system grows.
