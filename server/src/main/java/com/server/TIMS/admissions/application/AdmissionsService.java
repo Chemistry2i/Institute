@@ -1286,10 +1286,23 @@ public class AdmissionsService {
         if (application.getStudentId() != null) {
             return toResponse(application);
         }
-        if (application.getStage() != AdmissionStage.ACCEPTED || application.isDuplicateFlagged()
-            || application.getApplicantProfileConfirmedAt() == null || application.getOfferedChoice() == null
-            || !application.isIdentityVerified() || !application.isFeesCleared()) {
-            throw new IllegalArgumentException("The applicant must accept the offer, confirm their registration profile, pass duplicate checks, and complete identity and fee clearance before central registration");
+        if (application.getStage() != AdmissionStage.ACCEPTED) {
+            throw new IllegalArgumentException("Central registration requires an accepted offer");
+        }
+        if (application.isDuplicateFlagged()) {
+            throw new IllegalArgumentException("Resolve the possible duplicate identity before central registration");
+        }
+        if (application.getOfferedChoice() == null) {
+            throw new IllegalArgumentException("No offered programme choice is recorded for this application");
+        }
+        if (application.getApplicantProfileConfirmedAt() == null) {
+            throw new IllegalArgumentException("The applicant must confirm their registration profile first");
+        }
+        if (!application.isIdentityVerified()) {
+            throw new IllegalArgumentException("Identity verification is required before central registration");
+        }
+        if (!application.isFeesCleared()) {
+            throw new IllegalArgumentException("Fee clearance is required before central registration");
         }
         if (academicPeriods == null || enrolmentVerifications == null || financeService == null) {
             throw new IllegalStateException("Central registration dependencies are unavailable");
