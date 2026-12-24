@@ -2855,6 +2855,7 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
     previousInstitution: application.previousEducation?.[0]?.institution ?? '', qualification: application.previousEducation?.[0]?.qualification ?? '',
     completionYear: application.previousEducation?.[0]?.completionYear ?? '', intake: application.intake, studyMode: application.studyMode ?? '',
     hasDisability: application.hasDisability, disabilityDetails: application.disabilityDetails ?? '',
+    identityVerified: application.identityVerified, feesCleared: application.feesCleared,
   })
   const [saving, setSaving] = useState(false)
   const submit = async (event: FormEvent) => {
@@ -2866,6 +2867,9 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
         if (value !== '' && value !== null && value !== undefined) payload[key] = value
       })
       const updated = await admissionsApi.updateApplication(application.id, payload)
+      if (form.identityVerified !== application.identityVerified || form.feesCleared !== application.feesCleared) {
+        await admissionsApi.updateClearance(application.id, form.identityVerified, form.feesCleared, 'Clearance updated')
+      }
       setSaving(false)
       onSave(applicationFromApi(updated))
       onClose()
@@ -2908,6 +2912,10 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
         </select></label>
         <label className="edit-application-checkbox"><input name="hasDisability" type="checkbox" defaultChecked={form.hasDisability} onChange={(e) => setForm((c) => ({ ...c, hasDisability: e.target.checked }))} /> Has disability / accessibility needs</label>
         <label>Disability details<textarea name="disabilityDetails" defaultValue={form.disabilityDetails} onChange={(e) => setForm((c) => ({ ...c, disabilityDetails: e.target.value }))} /></label>
+      </div>
+      <div className="edit-application-grid">
+        <label className="edit-application-checkbox"><input type="checkbox" defaultChecked={form.identityVerified} onChange={(e) => setForm((c) => ({ ...c, identityVerified: e.target.checked }))} /> Identity verified</label>
+        <label className="edit-application-checkbox"><input type="checkbox" defaultChecked={form.feesCleared} onChange={(e) => setForm((c) => ({ ...c, feesCleared: e.target.checked }))} /> Fees cleared</label>
       </div>
     </form>
   </SlideOver>
