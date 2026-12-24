@@ -1269,7 +1269,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       {totalElements > 0 && <TablePagination page={page} pageSize={pageSize} total={totalElements} pageCountOverride={totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
     </Card>}
     <AnimatePresence>
-    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} />}
+    {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} onClearanceChange={(updated) => setSelected(updated)} />}
     {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={handleEditSave} />}
     {criteriaModalOpen && <ModalShell title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake, programme, and admission scheme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button>{criteriaIntake && criteriaProgrammeId && <><Button type="button" variant="outline" onClick={() => void admissionsApi.approveEligibilityCriteria(criteriaIntake, criteriaProgrammeId, criteriaScheme).then(() => { toast.success('Eligibility criteria approved.'); setCriteriaApproved(true); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.'))}><ShieldCheck size={14} />Approve rules</Button><Button type="button" variant="outline" onClick={() => void admissionsApi.rankEligibleApplicants(criteriaIntake, criteriaProgrammeId).then(() => { toast.success('Eligible applicants ranked against available places.'); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Ranking failed.'))}><Award size={14} />Rank applicants</Button></>}<Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
       <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
@@ -2537,13 +2537,14 @@ function ApplicationField({ label, icon: Icon, children, className = '', optiona
   </label>
 }
 
-function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf, onStageChange, onMatriculate }: {
+function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf, onStageChange, onMatriculate, onClearanceChange }: {
   application: Application
   path: string
   onClose: () => void
   onDownloadFormPdf: () => void
   onStageChange: (stage: ApplicationStage, history: string, choiceId?: string, expiresOn?: string) => void
   onMatriculate: () => void
+  onClearanceChange: (updated: Application) => void
 }) {
   const isReview = path === '/admissions/applicant-review'
   const isOffer = path === '/admissions/offers-decisions'
@@ -2552,6 +2553,15 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const defaultDeadline = new Date()
   defaultDeadline.setDate(defaultDeadline.getDate() + 30)
   const [offerExpiresOn, setOfferExpiresOn] = useState(() => application.offerExpiresOn ?? defaultDeadline.toISOString().slice(0, 10))
+  const toggleClearance = async (identityVerified: boolean, feesCleared: boolean) => {
+    try {
+      const updated = applicationFromApi(await admissionsApi.updateClearance(application.recordId, identityVerified, feesCleared, 'Clearance updated'))
+      onClearanceChange(updated)
+      toast.success('Clearance updated.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Clearance update failed.')
+    }
+  }
   const nextStage = (stage: ApplicationStage, message: string, choiceId?: string, expiresOn?: string) => onStageChange(stage, message, choiceId, expiresOn)
   const issueOffer = () => {
     if (!offerChoiceId || !offerExpiresOn) {
@@ -2677,7 +2687,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       </div></section>
       {isMatriculation && <section id="application-clearance" className="student-profile-section"><div className="student-section-heading"><ShieldCheck size={15} /><h3>Central registration status</h3></div>{application.studentId
         ? <p className="modal-info"><GraduationCap size={14} />Pending Registry review · provisional student record {application.studentId}. Final activation and the ENROLLED admissions stage follow Registry and finance approval.</p>
-        : <><div className="admissions-clearance-list"><span>Applicant profile: {application.applicantProfileConfirmedAt ? 'Confirmed' : 'Not yet confirmed'}</span><span>{documentsVerified}/{documentsRequired} required documents currently verified</span>{application.duplicateFlagged && <span>Potential duplicate: resolve the duplicate review before starting.</span>}</div><p className="modal-info"><GraduationCap size={14} />Starting registration creates a pending student record. Registry verifies the source documents and finance policy before activation.</p></>}</section>}
+        : <><div className="admissions-clearance-list"><span>Applicant profile: {application.applicantProfileConfirmedAt ? 'Confirmed' : 'Not yet confirmed'}</span><span>{documentsVerified}/{documentsRequired} required documents currently verified</span>{application.duplicateFlagged && <span>Potential duplicate: resolve the duplicate review before starting.</span>}</div><div className="admissions-clearance-list" style={{ marginTop: 8 }}><label><input type="checkbox" checked={application.identityVerified} onChange={(event) => void toggleClearance(event.target.checked, application.feesCleared)} /> Identity verified</label><label><input type="checkbox" checked={application.feesCleared} onChange={(event) => void toggleClearance(application.identityVerified, event.target.checked)} /> Fees cleared</label></div><p className="modal-info"><GraduationCap size={14} />Starting registration creates a pending student record. Registry verifies the source documents and finance policy before activation.</p></>}</section>}
       <section id="application-postgraduate" className="application-details-section">
         <div className="student-section-heading"><GraduationCap size={15} /><h3>Postgraduate &amp; research workflow</h3></div>
         {proposals.length > 0 ? <div className="application-details-document-list" style={{ marginBottom: 10 }}>
@@ -2866,9 +2876,9 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
       Object.entries(form).forEach(([key, value]) => {
         if (value !== '' && value !== null && value !== undefined) payload[key] = value
       })
-      const updated = await admissionsApi.updateApplication(application.id, payload)
+      const updated = await admissionsApi.updateApplication(application.recordId, payload)
       if (form.identityVerified !== application.identityVerified || form.feesCleared !== application.feesCleared) {
-        await admissionsApi.updateClearance(application.id, form.identityVerified, form.feesCleared, 'Clearance updated')
+        await admissionsApi.updateClearance(application.recordId, form.identityVerified, form.feesCleared, 'Clearance updated')
       }
       setSaving(false)
       onSave(applicationFromApi(updated))
