@@ -67,7 +67,32 @@ public final class AdmissionsDtos {
         @Size(max = 200) String diplomaInstitution,
         @Size(max = 200) String diplomaTitle,
         @Size(max = 80) String diplomaClassification,
-        Integer diplomaCompletionYear
+        Integer diplomaCompletionYear,
+        @Size(max = 120) String matureExamBody,
+        Integer matureExamYear,
+        java.math.BigDecimal matureExamScore,
+        java.math.BigDecimal maturePassMark,
+        @Size(max = 80) String intlCountry,
+        @Size(max = 120) String intlQualificationSystem,
+        @Size(max = 160) String intlQualificationName,
+        @Size(max = 160) String intlAwardingBody,
+        Integer intlExaminationYear,
+        @Size(max = 200) String degreeUniversity,
+        @Size(max = 200) String degreeTitle,
+        @Size(max = 160) String degreeField,
+        Integer degreeGraduationYear,
+        @Size(max = 80) String degreeClassification,
+        @Size(max = 120) String specialSchemeCategory,
+        @Size(max = 200) String mastersUniversity,
+        @Size(max = 200) String mastersDegreeTitle,
+        @Size(max = 160) String mastersField,
+        Integer mastersGraduationYear,
+        @Size(max = 80) String mastersClassification,
+        java.math.BigDecimal mastersCgpa,
+        @Size(max = 200) String phdPreviousDegree,
+        @Size(max = 300) String phdResearchTitle,
+        @Size(max = 200) String phdResearchArea,
+        @Size(max = 4000) String phdConceptSummary
     ) {
         public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
                 String phone, LocalDate dateOfBirth, String gender, String nationality, String district,
@@ -78,7 +103,11 @@ public final class AdmissionsDtos {
             this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
                 location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
                 previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
-                academicResults, null, null, null, null, null, null, null, null);
+                academicResults,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null);
         }
 
         public ApplicationSubmissionRequest(String firstName, String middleName, String lastName, String email,
@@ -91,7 +120,11 @@ public final class AdmissionsDtos {
             this(firstName, middleName, lastName, email, phone, dateOfBirth, gender, nationality, district,
                 location, kinFirstName, kinMiddleName, kinLastName, kinRelationship, kinPhone, kinEmail,
                 previousInstitution, qualification, completionYear, intake, studyMode, programmeChoices,
-                academicResults, nationalId, passportNumber, educationRecords, null, null, null, null, null, null, null);
+                academicResults, nationalId, passportNumber, educationRecords,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null);
         }
     }
 

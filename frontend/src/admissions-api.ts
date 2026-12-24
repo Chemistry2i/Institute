@@ -451,6 +451,44 @@ export type ApiApplication = {
   duplicateFlagged: boolean
   eligibilityScore: number | null
   eligibilityStatus: string
+  uceStatus?: string | null
+  uaceStatus?: string | null
+  admissionRoute?: string | null
+  diplomaInstitution?: string | null
+  diplomaTitle?: string | null
+  diplomaClassification?: string | null
+  diplomaCompletionYear?: number | null
+  hecInstitution?: string | null
+  hecTitle?: string | null
+  hecClassification?: string | null
+  hecCompletionYear?: number | null
+  matureExamBody?: string | null
+  matureExamYear?: number | null
+  matureExamScore?: number | null
+  maturePassMark?: number | null
+  intlCountry?: string | null
+  intlQualificationSystem?: string | null
+  intlQualificationName?: string | null
+  intlAwardingBody?: string | null
+  intlExaminationYear?: number | null
+  degreeUniversity?: string | null
+  degreeTitle?: string | null
+  degreeField?: string | null
+  degreeGraduationYear?: number | null
+  degreeClassification?: string | null
+  specialSchemeCategory?: string | null
+  mastersUniversity?: string | null
+  mastersDegreeTitle?: string | null
+  mastersField?: string | null
+  mastersGraduationYear?: number | null
+  mastersClassification?: string | null
+  mastersCgpa?: number | null
+  phdPreviousDegree?: string | null
+  phdResearchTitle?: string | null
+  phdResearchArea?: string | null
+  phdConceptSummary?: string | null
+  selectionStatus?: string | null
+  programmeRank?: number | null
   applicantProfileConfirmedAt: string | null
   offerConditional: boolean
   offerConditions: string | null

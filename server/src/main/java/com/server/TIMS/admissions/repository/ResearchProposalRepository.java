@@ -8,5 +8,3 @@ import java.util.UUID;
 public interface ResearchProposalRepository extends JpaRepository<ResearchProposal, UUID> {
     List<ResearchProposal> findByInstitutionIdAndApplicationId(UUID institutionId, UUID applicationId);
 }
-EOF
-echo done

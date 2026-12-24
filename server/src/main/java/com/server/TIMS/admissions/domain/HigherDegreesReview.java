@@ -4,6 +4,7 @@ import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -17,6 +18,8 @@ public class HigherDegreesReview extends InstitutionScopedEntity {
     private String decision;
     @Column(name = "comments", length = 2000)
     private String comments;
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
 
     protected HigherDegreesReview() {}
 
@@ -33,4 +36,5 @@ public class HigherDegreesReview extends InstitutionScopedEntity {
     public void setDecision(String decision) { this.decision = decision; }
     public String getComments() { return comments; }
     public void setComments(String comments) { this.comments = comments; }
+    public Instant getCreatedAt() { return createdAt; }
 }

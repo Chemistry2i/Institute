@@ -1,7 +1,7 @@
 ALTER TABLE admission_eligibility_criteria
-  ADD COLUMN IF NOT EXISTS admission_scheme VARCHAR(60) NOT NULL DEFAULT 'UACE_DIRECT',
-  ADD COLUMN IF NOT EXISTS minimum_mature_age INT NOT NULL DEFAULT 22,
-  ADD COLUMN IF NOT EXISTS mature_exam_validity_years INT NOT NULL DEFAULT 2;
+  ADD COLUMN admission_scheme VARCHAR(60) NOT NULL DEFAULT 'UACE_DIRECT',
+  ADD COLUMN minimum_mature_age INT NOT NULL DEFAULT 22,
+  ADD COLUMN mature_exam_validity_years INT NOT NULL DEFAULT 2;
 
 SET @drop_idx = IF(
   (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'admission_eligibility_criteria' AND index_name = 'uk_admission_criteria') > 0,
@@ -22,10 +22,10 @@ EXECUTE stmt2;
 DEALLOCATE PREPARE stmt2;
 
 CREATE TABLE IF NOT EXISTS application_evaluations (
-  id UUID PRIMARY KEY,
-  institution_id UUID NOT NULL,
-  application_id UUID NOT NULL,
-  programme_choice_id UUID NOT NULL,
+  id CHAR(36) PRIMARY KEY,
+  institution_id CHAR(36) NOT NULL,
+  application_id CHAR(36) NOT NULL,
+  programme_choice_id CHAR(36) NOT NULL,
   programme_name VARCHAR(200) NOT NULL,
   admission_scheme VARCHAR(60) NOT NULL DEFAULT 'UACE_DIRECT',
   eligibility_status VARCHAR(40) NOT NULL,

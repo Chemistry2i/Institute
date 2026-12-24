@@ -1,3 +1,3 @@
 ALTER TABLE admission_application
-  ADD COLUMN IF NOT EXISTS selection_status VARCHAR(30) NOT NULL DEFAULT 'NOT_SELECTED',
-  ADD COLUMN IF NOT EXISTS programme_rank INT;
+  ADD COLUMN selection_status VARCHAR(30) NOT NULL DEFAULT 'NOT_SELECTED',
+  ADD COLUMN programme_rank INT;

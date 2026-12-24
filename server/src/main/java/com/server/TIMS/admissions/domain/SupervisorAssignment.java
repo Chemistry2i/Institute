@@ -4,6 +4,7 @@ import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -15,6 +16,8 @@ public class SupervisorAssignment extends InstitutionScopedEntity {
     private UUID supervisorId;
     @Column(name = "status", nullable = false, length = 30)
     private String status = "PROPOSED";
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
 
     protected SupervisorAssignment() {}
 
@@ -29,4 +32,5 @@ public class SupervisorAssignment extends InstitutionScopedEntity {
     public void setSupervisorId(UUID supervisorId) { this.supervisorId = supervisorId; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status == null ? "PROPOSED" : status; }
+    public Instant getCreatedAt() { return createdAt; }
 }

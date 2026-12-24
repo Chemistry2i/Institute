@@ -145,7 +145,6 @@ public class AdmissionsService {
     private ApplicationAppealRepository applicationAppeals;
     private ApplicationDefermentRepository applicationDeferments;
     private StaffStudyApplicationRepository staffStudyApplications;
-    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setWorkflowExtensionRepositories(
@@ -165,11 +164,6 @@ public class AdmissionsService {
         this.applicationAppeals = applicationAppeals;
         this.applicationDeferments = applicationDeferments;
         this.staffStudyApplications = staffStudyApplications;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
-        this.scopeService = scopeService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -1189,8 +1183,7 @@ public class AdmissionsService {
             .filter(app -> app.getChoices().stream().anyMatch(choice -> choice.getProgramme().getId().equals(request.programmeId())))
             .sorted(java.util.Comparator.comparing(AdmissionApplication::getEligibilityScore,
                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
-                .thenComparing(app -> "OLDEST_FIRST".equalsIgnoreCase(criteria.getTieBreaking())
-                    ? app.getCreatedAt() : app.getCreatedAt(), java.util.Comparator.naturalOrder()))
+                .thenComparing(AdmissionApplication::getCreatedAt))
             .toList();
         int issued = 0;
         int waitlisted = 0;

@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS application_appeals (
-    id UUID PRIMARY KEY,
-    institution_id UUID NOT NULL,
-    application_id UUID NOT NULL,
+    id CHAR(36) PRIMARY KEY,
+    institution_id CHAR(36) NOT NULL,
+    application_id CHAR(36) NOT NULL,
     reason VARCHAR(2000),
     status VARCHAR(30) NOT NULL DEFAULT 'SUBMITTED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

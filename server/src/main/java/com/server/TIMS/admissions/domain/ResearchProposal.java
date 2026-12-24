@@ -4,6 +4,7 @@ import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -19,6 +20,8 @@ public class ResearchProposal extends InstitutionScopedEntity {
     private String conceptSummary;
     @Column(name = "status", nullable = false, length = 30)
     private String status = "SUBMITTED";
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt = Instant.now();
 
     protected ResearchProposal() {}
 
@@ -37,4 +40,5 @@ public class ResearchProposal extends InstitutionScopedEntity {
     public void setConceptSummary(String conceptSummary) { this.conceptSummary = conceptSummary; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status == null ? "SUBMITTED" : status; }
+    public Instant getCreatedAt() { return createdAt; }
 }

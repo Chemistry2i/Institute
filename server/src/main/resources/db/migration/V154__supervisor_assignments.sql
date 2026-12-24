@@ -1,8 +1,8 @@
 CREATE TABLE IF NOT EXISTS supervisor_assignments (
-    id UUID PRIMARY KEY,
-    institution_id UUID NOT NULL,
-    application_id UUID NOT NULL,
-    supervisor_id UUID NOT NULL,
+    id CHAR(36) PRIMARY KEY,
+    institution_id CHAR(36) NOT NULL,
+    application_id CHAR(36) NOT NULL,
+    supervisor_id CHAR(36) NOT NULL,
     status VARCHAR(30) NOT NULL DEFAULT 'PROPOSED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP

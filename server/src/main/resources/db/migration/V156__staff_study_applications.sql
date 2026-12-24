@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS staff_study_applications (
-    id UUID PRIMARY KEY,
-    institution_id UUID NOT NULL,
-    application_id UUID NOT NULL,
+    id CHAR(36) PRIMARY KEY,
+    institution_id CHAR(36) NOT NULL,
+    application_id CHAR(36) NOT NULL,
     staff_number VARCHAR(60),
     job_title VARCHAR(120),
     department VARCHAR(120),
