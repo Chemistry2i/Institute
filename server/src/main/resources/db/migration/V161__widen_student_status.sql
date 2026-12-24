@@ -1,0 +1,1 @@
+ALTER TABLE students MODIFY status VARCHAR(32) NOT NULL;
