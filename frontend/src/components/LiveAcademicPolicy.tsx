@@ -37,7 +37,7 @@ const scoreOptions = [...new Set([
   ...Array.from({ length: 101 }, (_, score) => String(score)),
   ...Array.from({ length: 51 }, (_, index) => (index / 10).toFixed(1)),
 ])].sort((left, right) => Number(left) - Number(right))
-const gradingBandGrades = ['A', 'B', 'C', 'D', 'E', 'F', 'O', 'P', 'Pass', 'Fail', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+const gradingBandGrades = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'E', 'F', 'O', 'P', 'Pass', 'Fail', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 export function LiveAcademicPolicy({ path }: { path: string }) {
   const { can } = useAppContext()
@@ -477,9 +477,9 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       <section className="live-field live-field-full grading-band-editor" aria-label="Grade bands">
         <div className="grading-band-heading"><span><strong>Grade bands</strong><small>Add the score range and grade awarded for each band.</small></span><Button type="button" size="sm" variant="outline" onClick={() => { setBands((current) => [...current, { id: nextBandId, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId((id) => id + 1) }}><Plus size={13} />Add grade</Button></div>
         <div className="grading-band-list">{bands.map((band, index) => <div className="grading-band-row" key={band.id}>
-          <label className="live-field"><span>Grade</span><select value={band.grade} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, grade: event.target.value } : item))} required><option value="">Select grade</option>{gradingBandGrades.map((grade) => <option value={grade} key={grade}>{grade}</option>)}</select></label>
-          <label className="live-field"><span>Minimum score</span><select value={band.minimumScore} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, minimumScore: event.target.value } : item))} required><option value="">Select minimum</option>{scoreOptions.map((score) => <option value={score} key={score}>{score}</option>)}</select></label>
-          <label className="live-field"><span>Maximum score</span><select value={band.maximumScore} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, maximumScore: event.target.value } : item))} required><option value="">Select maximum</option>{scoreOptions.map((score) => <option value={score} key={score}>{score}</option>)}</select></label>
+           <label className="live-field"><span>Grade</span><select value={band.grade} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, grade: event.target.value } : item))} required><option value="">Select grade</option>{gradingBandGrades.map((grade) => <option value={grade} key={grade}>{grade}</option>)}</select></label>
+           <label className="live-field"><span>Minimum score</span><input type="number" min="0" step="0.001" value={band.minimumScore} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, minimumScore: event.target.value } : item))} required /></label>
+           <label className="live-field"><span>Maximum score</span><input type="number" min="0" step="0.001" value={band.maximumScore} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, maximumScore: event.target.value } : item))} required /></label>
           <label className="live-field"><span>Grade points (optional)</span><input type="number" min="0" step="0.001" value={band.gradePoints} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, gradePoints: event.target.value } : item))} /></label>
           <label className="grading-band-pass"><input type="checkbox" checked={band.passGrade} onChange={(event) => setBands((current) => current.map((item) => item.id === band.id ? { ...item, passGrade: event.target.checked } : item))} />Passing grade</label>
           <Button type="button" variant="ghost" size="sm" aria-label={`Remove grade band ${index + 1}`} disabled={bands.length === 1} onClick={() => setBands((current) => current.filter((item) => item.id !== band.id))}><Trash2 size={14} /></Button>
