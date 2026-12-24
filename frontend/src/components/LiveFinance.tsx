@@ -923,12 +923,12 @@ function GeneralLedgerAndFxPanel(){
           <option value="INCOME_STATEMENT">Income Statement</option>
           <option value="BALANCE_SHEET">Balance Sheet</option>
         </select>
-        <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!glReport?.rows.length} onClick={()=>{
+        <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!glReport?.rows?.length} onClick={()=>{
           if(!glReport)return
           downloadCsv(`gl-${reportType.toLowerCase()}.csv`,['Account Code','Account Name','Type','Debit','Credit','Net Balance'],glReport.rows.map(r=>[r.accountCode,r.accountName,r.accountType,r.debitTotal,r.creditTotal,r.netBalance]))
           toast.success('General ledger CSV exported.')
         }}><Download size={14}/> Export CSV</Button>
-        <Button type="button" size="sm" variant="outline" exportFormat="pdf" disabled={!glReport?.rows.length} onClick={()=>{
+        <Button type="button" size="sm" variant="outline" exportFormat="pdf" disabled={!glReport?.rows?.length} onClick={()=>{
           if(!glReport)return
           const {doc,startY,maxY,addBrandedPage,finalize}=createBrandedPdf({title:`GENERAL LEDGER · ${reportType.replace(/_/g,' ')}`,subtitle:glReport.balanced?'Balanced':'Out of balance'})
           let y=startY

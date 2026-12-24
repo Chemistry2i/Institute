@@ -219,6 +219,10 @@ const stageFromApi: Record<string, ApplicationStage> = {
 const stageToApi = Object.fromEntries(Object.entries(stageFromApi).map(([apiStage, label]) => [label, apiStage])) as Record<ApplicationStage, string>
 const documentStatusFromApi: Record<string, DocumentState> = { MISSING: 'Missing', RECEIVED: 'Received', VERIFIED: 'Verified' }
 
+function isPostgraduateRoute(route?: string) {
+  return route === "MASTERS_ENTRY" || route === "PHD_ENTRY" || route === "POSTGRAD_CERT_ENTRY" || route === "POSTGRAD_DIPLOMA_ENTRY"
+}
+
 function applicationFromApi(application: ApiApplication): Application {
   const choices = [...application.programmeChoices].sort((left, right) => left.priority - right.priority)
   return {
