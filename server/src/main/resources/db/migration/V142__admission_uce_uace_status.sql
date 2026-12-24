@@ -1,3 +1,3 @@
-ALTER TABLE admission_application
+ALTER TABLE admission_applications
   ADD COLUMN uce_status VARCHAR(20) NOT NULL DEFAULT 'NOT_EVALUATED',
   ADD COLUMN uace_status VARCHAR(20) NOT NULL DEFAULT 'NOT_EVALUATED';

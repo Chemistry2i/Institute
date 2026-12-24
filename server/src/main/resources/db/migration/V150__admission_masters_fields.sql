@@ -1,4 +1,4 @@
-ALTER TABLE admission_application
+ALTER TABLE admission_applications
   ADD COLUMN masters_university VARCHAR(200),
   ADD COLUMN masters_degree_title VARCHAR(200),
   ADD COLUMN masters_field VARCHAR(200),

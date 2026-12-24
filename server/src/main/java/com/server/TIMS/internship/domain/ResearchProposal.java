@@ -13,7 +13,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
+@Entity(name = "InternshipResearchProposal")
 @Table(name = "research_proposals")
 public class ResearchProposal extends InstitutionScopedEntity {
     @Column(name = "reference", nullable = false, length = 80)

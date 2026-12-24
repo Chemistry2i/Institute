@@ -3,6 +3,8 @@ package com.server.TIMS.admissions.domain;
 import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
@@ -11,8 +13,10 @@ import java.util.UUID;
 @Table(name = "supervisor_assignments")
 public class SupervisorAssignment extends InstitutionScopedEntity {
     @Column(name = "application_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID applicationId;
     @Column(name = "supervisor_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID supervisorId;
     @Column(name = "status", nullable = false, length = 30)
     private String status = "PROPOSED";

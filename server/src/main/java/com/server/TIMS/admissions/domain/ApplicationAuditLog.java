@@ -3,6 +3,8 @@ package com.server.TIMS.admissions.domain;
 import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import jakarta.persistence.Table;
 import java.util.UUID;
 
@@ -10,6 +12,7 @@ import java.util.UUID;
 @Table(name = "application_audit_logs")
 public class ApplicationAuditLog extends InstitutionScopedEntity {
     @Column(name = "application_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID applicationId;
     @Column(name = "action", nullable = false, length = 120)
     private String action;
