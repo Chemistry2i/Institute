@@ -1580,7 +1580,7 @@ export function AdmissionsIntakePlanningPage() {
                 const ratio = capacity?.seatCapacity ? Math.min(100, capacity.applications / capacity.seatCapacity * 100) : 0
                 return <tr key={`${intake.id}-${capacity?.programmeId ?? 'no-capacity'}`}>
                   {capacityIndex === 0 && <td className="bulk-select-cell" rowSpan={capacities.length}><input type="checkbox" checked={selectedIntakeIds.includes(intake.id)} onChange={(event) => setSelectedIntakeIds((selected) => event.target.checked ? [...selected, intake.id] : selected.filter((id) => id !== intake.id))} aria-label={`Select intake plan ${intake.name}`} /></td>}
-                  <td>{intake.name}</td>
+                  <td>{intake.name}{!intake.academicPeriodId && <Badge tone="warning" style={{ marginLeft: 6 }}>No entry period</Badge>}</td>
                   <td>{intake.opensOn} — {intake.closesOn}</td>
                   <td><Badge tone={intake.active ? 'success' : 'neutral'}>{intake.active ? 'Active' : 'Inactive'}</Badge></td>
                   {capacityIndex === 0 && <td rowSpan={capacities.length}>{intake.applicationFeeAmount > 0 ? formatApplicationFee(intake.applicationFeeAmount, 'UGX') : 'No fee'}</td>}

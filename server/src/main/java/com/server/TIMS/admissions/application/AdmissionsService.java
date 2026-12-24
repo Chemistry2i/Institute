@@ -1399,6 +1399,7 @@ public class AdmissionsService {
             request.applicationFeeAmount() == null ? intake.getApplicationFeeAmount() : request.applicationFeeAmount());
         intake.assignCampus(request.campusId());
         intake.assignAcademicPeriod(requireAcademicPeriod(request.academicPeriodId(), institutionId).getId());
+        intakes.saveAndFlush(intake);
         addIntakeCapacities(intake, request.programmeCapacities());
         auditService.record(actorId(actorEmail), "UPDATE", "ADMISSION_INTAKE", id.toString(), intake.getName());
         return toResponse(intake);
