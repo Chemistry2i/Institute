@@ -628,6 +628,7 @@ button.institution-switcher:hover { background: rgba(255,255,255,.1); }
 .admissions-workflow-toolbar .toolbar-search { flex: 1 1 230px; }
 .application-pipeline-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .admissions-workflow-toolbar .toolbar-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.no-entry-period-badge { margin-left: 6px; font-size: 8px; padding: 2px 6px; }
 .notification-workspace-actions { justify-content: flex-end; margin-bottom: 10px; }
 @media (max-width: 900px) {
   .global-search-mobile-trigger { display: inline-flex; }

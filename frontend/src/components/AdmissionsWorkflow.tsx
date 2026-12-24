@@ -1580,7 +1580,7 @@ export function AdmissionsIntakePlanningPage() {
                 const ratio = capacity?.seatCapacity ? Math.min(100, capacity.applications / capacity.seatCapacity * 100) : 0
                 return <tr key={`${intake.id}-${capacity?.programmeId ?? 'no-capacity'}`}>
                   {capacityIndex === 0 && <td className="bulk-select-cell" rowSpan={capacities.length}><input type="checkbox" checked={selectedIntakeIds.includes(intake.id)} onChange={(event) => setSelectedIntakeIds((selected) => event.target.checked ? [...selected, intake.id] : selected.filter((id) => id !== intake.id))} aria-label={`Select intake plan ${intake.name}`} /></td>}
-                  <td>{intake.name}{!intake.academicPeriodId && <Badge tone="warning" style={{ marginLeft: 6 }}>No entry period</Badge>}</td>
+                  <td>{intake.name}{!intake.academicPeriodId && <Badge tone="warning" className="no-entry-period-badge">No entry period</Badge>}</td>
                   <td>{intake.opensOn} — {intake.closesOn}</td>
                   <td><Badge tone={intake.active ? 'success' : 'neutral'}>{intake.active ? 'Active' : 'Inactive'}</Badge></td>
                   {capacityIndex === 0 && <td rowSpan={capacities.length}>{intake.applicationFeeAmount > 0 ? formatApplicationFee(intake.applicationFeeAmount, 'UGX') : 'No fee'}</td>}
@@ -2553,7 +2553,8 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const defaultDeadline = new Date()
   defaultDeadline.setDate(defaultDeadline.getDate() + 30)
   const [offerExpiresOn, setOfferExpiresOn] = useState(() => application.offerExpiresOn ?? defaultDeadline.toISOString().slice(0, 10))
-  const toggleClearance = async (identityVerified: boolean, feesCleared: boolean) => {
+      const toggleClearance = async (identityVerified: boolean, feesCleared: boolean) => {
+    if (!application.recordId) return
     try {
       const updated = applicationFromApi(await admissionsApi.updateClearance(application.recordId, identityVerified, feesCleared, 'Clearance updated'))
       onClearanceChange(updated)
@@ -2876,6 +2877,7 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
       Object.entries(form).forEach(([key, value]) => {
         if (value !== '' && value !== null && value !== undefined) payload[key] = value
       })
+      if (!application.recordId) return
       const updated = await admissionsApi.updateApplication(application.recordId, payload)
       if (form.identityVerified !== application.identityVerified || form.feesCleared !== application.feesCleared) {
         await admissionsApi.updateClearance(application.recordId, form.identityVerified, form.feesCleared, 'Clearance updated')
