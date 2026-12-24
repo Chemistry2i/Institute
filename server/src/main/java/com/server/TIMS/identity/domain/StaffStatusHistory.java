@@ -20,11 +20,11 @@ public class StaffStatusHistory extends InstitutionScopedEntity {
     private UUID accountId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "previous_status", length = 20)
+    @Column(name = "previous_status", length = 32)
     private StaffEmploymentStatus previousStatus;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "new_status", nullable = false, length = 20)
+    @Column(name = "new_status", nullable = false, length = 32)
     private StaffEmploymentStatus newStatus;
 
     @Column(nullable = false, length = 1000)

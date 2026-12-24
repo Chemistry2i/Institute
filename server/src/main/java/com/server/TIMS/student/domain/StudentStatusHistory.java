@@ -20,11 +20,11 @@ public class StudentStatusHistory extends InstitutionScopedEntity {
     private UUID studentId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "previous_status", length = 20)
+    @Column(name = "previous_status", length = 32)
     private StudentStatus previousStatus;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "new_status", nullable = false, length = 20)
+    @Column(name = "new_status", nullable = false, length = 32)
     private StudentStatus newStatus;
 
     @Column(nullable = false, length = 1000)
