@@ -1305,8 +1305,9 @@ public class LifecycleService {
         boolean holdBlocksClearance = hasHold && admissionPolicy.isRequireNoFinancialHold();
         boolean paymentThresholdMet = paidPercent.compareTo(admissionPolicy.getMinPaymentPercent()) >= 0;
         boolean planCoversClearance = admissionPolicy.isAllowApprovedPaymentPlan() && hasActivePlan;
+        boolean upfrontPaymentRequired = admissionPolicy.getMinPaymentPercent().signum() > 0;
         if (holdBlocksClearance || (outstanding.signum() > 0 && !paymentThresholdMet && !planCoversClearance)
-            || (paid.signum() <= 0 && !planCoversClearance)) {
+            || (upfrontPaymentRequired && paid.signum() <= 0 && !planCoversClearance)) {
             throw new IllegalArgumentException("Financial clearance is not satisfied for the entry academic period "
                 + "(assessed " + assessed + ", allocated payments " + paid + ", outstanding " + outstanding
                 + ", policy threshold " + admissionPolicy.getMinPaymentPercent() + "%)");
