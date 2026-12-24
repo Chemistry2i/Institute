@@ -505,7 +505,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
         <div className="table-card-head">
           <div><h2>Course units</h2><p>{visibleCourses.length} matching · {courses.length} total</p></div>
         </div>
-        <div className="table-responsive"><table className="data-table live-data-table">
+        <div className="table-responsive"><table className="data-table live-data-table course-unit-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><SortableTableHeader label="Course unit" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme code</th><th>Programme</th><th>Faculty</th><th>Department</th><SortableTableHeader label="Credits" sortKey="creditUnits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
         <tbody>{courses.length === 0 ? <TableEmptyRow colSpan={10} message="No course units have been created." /> :
           visibleCourses.length === 0 ? <TableEmptyRow colSpan={10} message="No course units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setProgrammeFilter(''); setStatusFilter('ALL'); setPage(0) }} /> :
