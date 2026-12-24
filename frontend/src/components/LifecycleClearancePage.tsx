@@ -46,10 +46,10 @@ import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableRowAction
 type LifecycleTab = 'policies' | 'assessments' | 'enrolment' | 'registration' | 'permits'
 
 function tabFromPath(pathname: string): LifecycleTab {
-  if (pathname.startsWith('/lifecycle-clearance/assessments')) return 'assessments'
-  if (pathname.startsWith('/lifecycle-clearance/enrolment')) return 'enrolment'
-  if (pathname.startsWith('/lifecycle-clearance/registration')) return 'registration'
-  if (pathname.startsWith('/lifecycle-clearance/permits')) return 'permits'
+  if (pathname.startsWith('/finance/clearance/assessments')) return 'assessments'
+  if (pathname.startsWith('/finance/clearance/enrolment')) return 'enrolment'
+  if (pathname.startsWith('/finance/clearance/registration')) return 'registration'
+  if (pathname.startsWith('/finance/clearance/permits')) return 'permits'
   return 'policies'
 }
 
@@ -273,11 +273,11 @@ export function LifecycleClearancePage() {
     })()}
 
     <nav className="staff-workspace-nav" aria-label="Lifecycle clearance sections">
-      <Link className={tab === 'policies' ? 'active' : ''} to="/lifecycle-clearance"><ShieldCheck size={15} />Clearance policies, holds & plans</Link>
-      <Link className={tab === 'assessments' ? 'active' : ''} to="/lifecycle-clearance/assessments"><CreditCard size={15} />Fee categories & assessments</Link>
-      <Link className={tab === 'enrolment' ? 'active' : ''} to="/lifecycle-clearance/enrolment"><FileCheck2 size={15} />Enrolment verification & proof</Link>
-      <Link className={tab === 'registration' ? 'active' : ''} to="/lifecycle-clearance/registration"><ClipboardCheck size={15} />Semester registration</Link>
-      <Link className={tab === 'permits' ? 'active' : ''} to="/lifecycle-clearance/permits"><GraduationCap size={15} />Exam sessions, permits & verify</Link>
+      <Link className={tab === 'policies' ? 'active' : ''} to="/finance/clearance"><ShieldCheck size={15} />Clearance policies, holds & plans</Link>
+      <Link className={tab === 'assessments' ? 'active' : ''} to="/finance/clearance/assessments"><CreditCard size={15} />Fee categories & assessments</Link>
+      <Link className={tab === 'enrolment' ? 'active' : ''} to="/finance/clearance/enrolment"><FileCheck2 size={15} />Enrolment verification & proof</Link>
+      <Link className={tab === 'registration' ? 'active' : ''} to="/finance/clearance/registration"><ClipboardCheck size={15} />Semester registration</Link>
+      <Link className={tab === 'permits' ? 'active' : ''} to="/finance/clearance/permits"><GraduationCap size={15} />Exam sessions, permits & verify</Link>
     </nav>
 
     {error && <ErrorState title="Lifecycle clearance unavailable" description={error} onRetry={refresh} />}

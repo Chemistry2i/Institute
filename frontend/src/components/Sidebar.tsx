@@ -186,8 +186,7 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
           }
           if (item.href === '/finance') {
             return <ModuleNavigationGroup key={item.href} item={item} items={financeItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
-          }
-          if (item.href === '/enterprise') {
+          }          if (item.href === '/enterprise') {
             return <ModuleNavigationGroup key={item.href} item={item} items={enterpriseItems} collapsed={collapsed} open={openGroup === item.href} onOpenChange={(open) => setOpenGroup(open ? item.href : null)} onNavigate={onMobileClose} />
           }
           if (item.href === '/timetabling') {

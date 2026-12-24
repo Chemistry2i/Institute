@@ -744,7 +744,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/graduation/*" element={<GraduationManagement />} />
     <Route path="/quality/*" element={<QualityManagement />} />
     <Route path="/governance/*" element={<AcademicGovernance />} />
-    <Route path="/lifecycle-clearance/*" element={<LifecycleClearancePage />} />
+    <Route path="/finance/clearance/*" element={<LifecycleClearancePage />} />
     <Route path="/academic/student-workflows/*" element={<StudentWorkflowsAdminPage />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
     <Route path="/check4/*" element={<Check4OperationsModule />} />
