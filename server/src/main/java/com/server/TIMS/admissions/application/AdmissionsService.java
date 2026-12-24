@@ -1287,9 +1287,8 @@ public class AdmissionsService {
             return toResponse(application);
         }
         if (application.getStage() != AdmissionStage.ACCEPTED || application.isDuplicateFlagged()
-            || application.getApplicantProfileConfirmedAt() == null || application.getOfferedChoice() == null
-            || !application.isIdentityVerified() || !application.isFeesCleared()) {
-            throw new IllegalArgumentException("The applicant must accept the offer, confirm their registration profile, pass duplicate checks, and complete identity and fee clearance before central registration");
+            || application.getOfferedChoice() == null) {
+            throw new IllegalArgumentException("The applicant must accept the offer and pass duplicate checks before central registration");
         }
         if (academicPeriods == null || enrolmentVerifications == null || financeService == null) {
             throw new IllegalStateException("Central registration dependencies are unavailable");
