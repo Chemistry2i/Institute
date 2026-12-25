@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiStaffPromotionTransfer } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, TableEmptyRow } from './ui'
@@ -68,7 +69,14 @@ export function StaffPromotionTransfersPanel() {
       if (action === 'approve') await admissionsApi.approveStaffPromotionTransfer(row.id)
       if (action === 'implement') await admissionsApi.implementStaffPromotionTransfer(row.id)
       if (action === 'reject') {
-        const notes = window.prompt(`Rejection reason for ${row.staffName} (optional)`)
+        const notes = await promptInput({
+          title: `Reject request for ${row.staffName}`,
+          label: 'Rejection reason (optional)',
+          placeholder: 'Provide context for the rejection',
+          confirmText: 'Reject request',
+          tone: 'danger',
+          multiline: true,
+        })
         if (notes === null) return
         await admissionsApi.rejectStaffPromotionTransfer(row.id, notes.trim() || undefined)
       }

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { ArrowDownToLine, Ban, BookOpen, CheckCircle2, FilePlus2, FileText, Library, Printer, RefreshCw, RotateCcw, Search, Settings2, ShieldCheck } from 'lucide-react'
 import { admissionsApi, type ApiDigitalLoan, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage, type ApiRepositoryItem } from '../admissions-api'
 import { downloadCsv } from '../csv'
+import { promptInput } from '../lib/alerts'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
 import { ModalShell } from './ModuleWorkspace'
@@ -590,8 +591,16 @@ function DigitalLoansPanel() {
 
   const refresh = () => setReloadKey((key) => key + 1)
 
-  const borrow = (item: ApiRepositoryItem) => {
-    const borrowerLabel = window.prompt(`Borrower label for "${item.title}" (optional — defaults to your account)`)?.trim() || undefined
+  const borrow = async (item: ApiRepositoryItem) => {
+    const input = await promptInput({
+      title: `Borrow "${item.title}"`,
+      label: 'Borrower label (optional — defaults to your account)',
+      placeholder: 'Leave blank to use your account name',
+      confirmText: 'Create 14-day loan',
+      tone: 'primary',
+    })
+    if (input === null) return
+    const borrowerLabel = input.trim() || undefined
     setBusyId(item.id)
     void admissionsApi.checkoutDigitalLoan(item.id, borrowerLabel)
       .then(() => { toast.success('Digital loan created — 14-day term.'); refresh() })

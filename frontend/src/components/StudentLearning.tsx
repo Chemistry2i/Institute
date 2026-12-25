@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, ClipboardList, FileText, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiLearningCourseSpace,
@@ -188,11 +189,21 @@ function LearningExtensionsPanel() {
       <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Title</th><th>Details</th><th>Action</th></tr></thead><tbody>
         {quizzes.map((q) => <tr key={`qz-${q.id}`}><td><Badge tone="info">QUIZ</Badge></td><td><strong>{q.title}</strong></td><td>{q.timeLimitMinutes} mins · Max {q.maxAttempts} attempts</td><td><Badge tone="success">{q.status}</Badge></td></tr>)}
         {forums.map((f) => <tr key={`fm-${f.id}`}><td><Badge tone="purple">FORUM</Badge></td><td><strong>{f.title}</strong></td><td>{f.description ?? `Opened ${new Date(f.createdAt).toLocaleDateString()}`}</td><td><Button type="button" size="sm" variant="outline" onClick={() => {
-          const msg = window.prompt(`Post a reply in "${f.title}"`)
-          if (!msg?.trim()) return
-          void admissionsApi.addDiscussionForumPost(f.id, msg.trim()).then(() => { toast.success('Reply posted to forum.'); load() })
+          void promptInput({
+            title: `Reply in "${f.title}"`,
+            label: 'Your message',
+            placeholder: 'Write your reply to the discussion...',
+            confirmText: 'Post reply',
+            tone: 'primary',
+            multiline: true,
+          }).then((msg) => {
+            if (!msg?.trim()) return
+            void admissionsApi.addDiscussionForumPost(f.id, msg.trim())
+              .then(() => { toast.success('Reply posted to forum.'); load() })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not post reply.'))
+          })
         }}>Post reply</Button></td></tr>)}
-        {integrations.map((i) => <tr key={`lti-${i.id}`}><td><Badge tone="info">{i.integrationType}</Badge></td><td><strong>{i.name}</strong></td><td>External learning tool</td><td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.launchStudentIntegration(i.id).then((res) => { if (res.launchUrl) window.open(res.launchUrl, '_blank'); toast.success('Learning tool launched.') })}>Launch</Button></td></tr>)}
+        {integrations.map((i) => <tr key={`lti-${i.id}`}><td><Badge tone="info">{i.integrationType}</Badge></td><td><strong>{i.name}</strong></td><td>External learning tool</td><td><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.launchStudentIntegration(i.id).then((res) => { if (res.launchUrl) window.open(res.launchUrl, '_blank', 'noopener,noreferrer'); toast.success('Learning tool launched.') }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not launch learning tool.'))}>Launch</Button></td></tr>)}
       </tbody></table></div>
     </Card>}
   </>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ClipboardCheck, Download, FileCheck2, Lock, RefreshCw, ShieldCheck } from 'lucide-react'
 import { createBrandedPdf } from '../pdf-branding'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import { admissionsApi, type ApiExamPermit, type ApiProofOfEnrolment, type ApiSemesterRegistration, type ApiStudentLifecycleSummary } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
 
@@ -137,7 +138,7 @@ export function StudentPermitsClearancePage() {
         <Button type="button" variant="outline" onClick={() => void admissionsApi.downloadMyStudentIdCardPdf().then((blob) => {
           const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'student-id-card.pdf'; a.click(); URL.revokeObjectURL(url); toast.success('Digital ID Card PDF downloaded.')
         }).catch((err) => toast.error(err instanceof Error ? err.message : 'ID card PDF unavailable.'))}><Download size={14} /> Print ID Card</Button>
-        <Button type="button" variant="outline" onClick={() => { if (window.confirm('Report your Student ID Card lost and issue a replacement?')) void admissionsApi.reportLostStudentIdCard().then(() => { toast.success('Replacement Student ID issued.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not replace ID card.')) }}>Replace lost ID</Button>
+        <Button type="button" variant="outline" onClick={() => { void confirmAction({ title: 'Replace lost Student ID Card?', text: 'This will mark your current Student ID Card as lost and issue a replacement.', confirmText: 'Issue replacement', tone: 'warning' }).then((ok) => { if (!ok) return; void admissionsApi.reportLostStudentIdCard().then(() => { toast.success('Replacement Student ID issued.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not replace ID card.')) }) }}>Replace lost ID</Button>
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
     </header>

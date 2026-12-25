@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Copy } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiConfigurationBaseline,
@@ -109,7 +110,15 @@ export function ConfigurationBaselinePage() {
       setError('Enter a reason for the baseline decision.')
       return
     }
-    if (approved && !window.confirm('Make this captured configuration snapshot the approved deployment baseline?')) return
+    if (approved) {
+      const ok = await confirmAction({
+        title: 'Approve configuration baseline?',
+        text: 'Make this captured configuration snapshot the approved deployment baseline?',
+        confirmText: 'Approve baseline',
+        tone: 'primary',
+      })
+      if (!ok) return
+    }
     setBusy(true)
     setError('')
     try {

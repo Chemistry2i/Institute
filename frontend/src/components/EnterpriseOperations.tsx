@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import { CalendarDays, Download, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   admissionsApi,
@@ -671,8 +672,14 @@ function RegulatoryTemplatesPanel({ canCreateRecord, onApplied }: { canCreateRec
     } finally { setBusyId('') }
   }
 
-  const deleteTemplate = (template: ApiRegulatoryExportTemplate) => {
-    if (!window.confirm(`Delete export template "${template.name}"?`)) return
+  const deleteTemplate = async (template: ApiRegulatoryExportTemplate) => {
+    const ok = await confirmAction({
+      title: `Delete export template "${template.name}"?`,
+      text: 'This action cannot be undone.',
+      confirmText: 'Delete template',
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusyId(template.id)
     void admissionsApi.deleteEnterpriseRegulatoryExportTemplate(template.id)
       .then(() => { toast.success('Export template deleted.'); refresh() })

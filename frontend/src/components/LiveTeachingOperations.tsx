@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import { Link } from 'react-router-dom'
 import { CalendarDays, MapPin, UserRound } from 'lucide-react'
 import { admissionsApi, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
@@ -457,13 +458,23 @@ export function LiveTimetabling({ path }: { path: string }) {
               <td>{w.contractualHours != null ? `${w.contractualHours} hrs` : 'Not set'}</td>
               <td><Badge tone={w.allocationStatus === 'OVERLOADED' ? 'danger' : w.allocationStatus === 'UNDERLOADED' ? 'warning' : 'success'}>{w.allocationStatus}</Badge></td>
               <td>{activePeriodId && <Button type="button" size="sm" variant="outline" onClick={() => {
-                const input = window.prompt('Enter contractual target hours', String(w.contractualHours ?? 12))
-                if (!input) return
-                const hours = Number(input)
-                if (!Number.isFinite(hours) || hours <= 0) return
-                void admissionsApi.setContractualWorkload({ academicPeriodId: activePeriodId, lecturerId: w.lecturerId, contractualHours: hours })
-                  .then(() => { toast.success('Contractual workload updated.'); setRefreshKey((v) => v + 1) })
-                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Update failed'))
+                void promptInput({
+                  title: 'Set contractual target hours',
+                  label: 'Target contact hours per period',
+                  defaultValue: String(w.contractualHours ?? 12),
+                  confirmText: 'Save target',
+                  tone: 'primary',
+                }).then((input) => {
+                  if (!input) return
+                  const hours = Number(input)
+                  if (!Number.isFinite(hours) || hours <= 0) {
+                    toast.error('Enter a valid positive number of hours.')
+                    return
+                  }
+                  void admissionsApi.setContractualWorkload({ academicPeriodId: activePeriodId, lecturerId: w.lecturerId, contractualHours: hours })
+                    .then(() => { toast.success('Contractual workload updated.'); setRefreshKey((v) => v + 1) })
+                    .catch((err) => toast.error(err instanceof Error ? err.message : 'Update failed'))
+                })
               }}>Set target</Button>}</td>
             </tr>
           })}
