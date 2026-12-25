@@ -681,7 +681,7 @@ public class AdmissionsService {
                     .map(c -> c.getProgramme().getName())
                     .findFirst().orElse("Programme");
                 return new AdmissionsDtos.ApplicationEvaluationResponse(e.getId(), e.getProgrammeChoiceId(), progName,
-                    e.getEligibilityStatus(), e.getEligibilityScore(), e.getUceStatus(), e.getUaceStatus(),
+                    e.getAdmissionScheme(), e.getEligibilityStatus(), e.getScore(), e.getUceStatus(), e.getUaceStatus(),
                     e.isEssentialsMet(), e.getALevelWeight(), e.getOLevelWeight(), e.getSchemeAdjustment(),
                     e.getCriteriaVersion(), e.getSummaryNote(), e.getEvaluatedAt());
             })

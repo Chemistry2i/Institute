@@ -506,7 +506,7 @@ export function LiveStudentDirectory() {
             ...(can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(student.status) ? [{
               label: 'Withdraw student',
               icon: Trash2,
-              tone: 'danger',
+              tone: 'danger' as const,
               onClick: () => {
                 void confirmAction({
                   title: `Withdraw ${studentName(student)}?`,
