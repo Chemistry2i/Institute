@@ -580,10 +580,13 @@ function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentU
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
-  const { can } = useAppContext()
+  const { role, setRole, can } = useAppContext()
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Loading profile…'
   const initials = currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'
   const roleName = currentUser?.roles.length ? currentUser.roles.map(displayRoleName).join(' · ') : 'Staff account'
+  const switchableRoles = currentUser
+    ? roles.filter((item) => currentUser.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
+    : []
 
   useEffect(() => {
     if (!open) return
@@ -608,6 +611,25 @@ function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentU
     <AnimatePresence>
     {open && <motion.div className="header-profile-menu" aria-label="Account options" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.14, ease: 'easeOut' }}>
       <div className="header-profile-summary"><span className="header-profile-avatar">{initials}</span><span><strong>{fullName}</strong><small>{currentUser?.email ?? 'Loading account details…'}</small><em>{roleName}</em></span></div>
+      {switchableRoles.length > 1 && <>
+        <div className="header-profile-divider" />
+        <div style={{ padding: '6px 12px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted, #64748b)' }}>Switch role</div>
+        {switchableRoles.map((candidate) => (
+          <button
+            key={candidate.name}
+            type="button"
+            aria-pressed={role === candidate.name}
+            style={role === candidate.name ? { fontWeight: 700, color: 'var(--primary)' } : undefined}
+            onClick={() => {
+              setRole(candidate.name)
+              setOpen(false)
+              toast.success(`Switched active role to ${candidate.name}.`)
+            }}
+          >
+            {role === candidate.name ? '✓ ' : ''}{candidate.name}
+          </button>
+        ))}
+      </>}
       <div className="header-profile-divider" />
       <button type="button" onClick={() => { setOpen(false); navigate('/profile') }}><UserRound size={15} />My profile</button>
       {can('settings.manage') && <button type="button" onClick={() => { setOpen(false); navigate('/settings') }}><Settings2 size={15} />Settings</button>}

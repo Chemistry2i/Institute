@@ -18,6 +18,7 @@ import { confirmAction } from '../lib/alerts'
 import { ModalShell, SlideOver } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
+import { AdmissionsImportModal } from './AdmissionsImportModal'
 
 type ApplicationStage = 'Pending payment' | 'Submitted' | 'Screening' | 'Faculty review' | 'Approved' | 'Documents pending' | 'Offer issued' | 'Accepted' | 'Waitlisted' | 'Declined' | 'Rejected' | 'Enrolled'
 type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
@@ -751,6 +752,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [criteriaApproved, setCriteriaApproved] = useState(false)
   const [criteriaLoading, setCriteriaLoading] = useState(false)
   const [batchOfferModalOpen, setBatchOfferModalOpen] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -1177,7 +1179,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         </>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
         {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => setOnlineApplicationOpen(true)}><Plus size={14} />Open applicant portal</Button>}
-        <Button type="button" variant="outline" size="sm" onClick={() => toast.info('Application CSV import requires a backend import endpoint — not yet configured.')}>Import applications</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>Import applications</Button>
       </>,
       headerActionSlot,
     )}
@@ -1330,6 +1332,12 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         {criteriaLoading && <p className="modal-info">Loading saved eligibility rules…</p>}
       </form>
     </ModalShell>}
+    {importModalOpen && (
+      <AdmissionsImportModal
+        onClose={() => setImportModalOpen(false)}
+        onImported={() => setReloadKey((k) => k + 1)}
+      />
+    )}
     {batchOfferModalOpen && <ModalShell title="Batch issue admission offers" description="Automatically issue offers to top-ranked approved applicants up to the seat limit." onClose={() => setBatchOfferModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setBatchOfferModalOpen(false)}>Cancel</Button><Button type="submit" form="admissions-batch-offer-form">Issue batch offers</Button></>}>
       <form id="admissions-batch-offer-form" className="modal-form-grid" onSubmit={(e) => {
         e.preventDefault()

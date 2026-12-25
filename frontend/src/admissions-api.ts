@@ -3094,6 +3094,16 @@ export const admissionsApi = {
       body: JSON.stringify({ payoutReference }),
     })
   },
+  importApplicationsCsv(file: File) {
+    const form = new FormData()
+    form.set('file', file)
+    return request<{
+      totalRows: number; importedCount: number; skippedCount: number; errors: string[]
+    }>('/admissions/applications/import', {
+      method: 'POST',
+      body: form,
+    })
+  },
   confirmApplicantRegistrationProfile(reference: string, token: string, payload: {
     firstName: string; middleName?: string; lastName: string; phone: string
     dateOfBirth: string; gender: string; nationality: string; district?: string; location: string
