@@ -35,6 +35,7 @@ import {
 export type Permission =
   | 'dashboard.view'
   | 'admissions.view'
+  | 'admissions.manage'
   | 'students.view'
   | 'students.manage'
   | 'student:account:link'
