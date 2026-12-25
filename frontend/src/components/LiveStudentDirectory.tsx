@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation } from 'react-router-dom'
-import { Copy, Download, Eye, FileSpreadsheet, FileText, Link2, Pencil, Plus, Search, ShieldCheck, Unlink, UserRound, UsersRound } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Copy, CreditCard, Download, Eye, FileSpreadsheet, FileText, History, KeyRound, Link2, Pencil, Plus, ShieldCheck, Trash2, Unlink, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../lib/alerts'
 import { useAppContext } from '../app-context'
@@ -48,6 +48,7 @@ function downloadJson(filename: string, value: unknown) {
 export function LiveStudentDirectory() {
   const { can } = useAppContext()
   const location = useLocation()
+  const navigate = useNavigate()
   const [students, setStudents] = useState<ApiStudent[]>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [campuses, setCampuses] = useState<ApiCampus[]>([])
@@ -479,7 +480,45 @@ export function LiveStudentDirectory() {
           <td>{student.admissionYear}</td>
           <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
           <td><TableRowActions actions={[
-           ]} /></td>
+            { label: 'View profile', icon: Eye, onSelect: () => setQuickViewStudent(student) },
+            ...(can('students.manage') ? [{ label: 'Edit profile', icon: Pencil, onSelect: () => setQuickEditStudent(student) }] : []),
+            ...(can('students.manage') ? [
+              student.accountLinked
+                ? { label: 'Unlink account', icon: Unlink, onSelect: () => void unlinkStudentAccount(student) }
+                : { label: 'Link account', icon: Link2, onSelect: () => void openAccountLink(student) },
+            ] : []),
+            ...(can('students.manage') && student.status !== 'ON_HOLD' && editableStudentStatuses.some((s) => s.value === student.status)
+              ? [{
+                  label: student.status === 'ACTIVE' ? 'Place on hold' : 'Set active',
+                  icon: History,
+                  onSelect: () => void updateStudentStatus(student, student.status === 'ACTIVE' ? 'ON_HOLD' : 'ACTIVE'),
+                }]
+              : []),
+            { label: 'Results & registrations', icon: FileText, onSelect: () => navigate(`/academic?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'Financial clearance', icon: CreditCard, onSelect: () => navigate(`/finance?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'View sponsors', icon: UsersRound, onSelect: () => navigate(`/students/sponsors?search=${encodeURIComponent(student.studentNumber)}`) },
+            ...(can('students.manage') ? [{
+              label: 'Reset password / credentials',
+              icon: KeyRound,
+              onSelect: () => navigate(`/settings?search=${encodeURIComponent(student.email)}`),
+            }] : []),
+            { label: 'Copy student number', icon: Copy, onSelect: () => void copyStudentNumber(student.studentNumber) },
+            ...(can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(student.status) ? [{
+              label: 'Withdraw student',
+              icon: Trash2,
+              danger: true,
+              onSelect: () => {
+                void confirmAction({
+                  title: `Withdraw ${studentName(student)}?`,
+                  text: 'Withdrawal is governed by an approved lifecycle request and creates an audit trail. Open the lifecycle requests workflow to proceed?',
+                  confirmText: 'Open lifecycle requests',
+                  tone: 'warning',
+                }).then((confirmed) => {
+                  if (confirmed) navigate(`/students/lifecycle?search=${encodeURIComponent(student.studentNumber)}`)
+                })
+              },
+            }] : []),
+          ]} /></td>
         </tr>) : <TableEmptyRow colSpan={9}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
@@ -687,8 +726,8 @@ function StudentEditDrawer({ student, campuses, onClose, onSaved }: {
         nextOfKinPhone: String(form.get('nextOfKinPhone')).trim() || null,
         nextOfKinEmail: String(form.get('nextOfKinEmail')).trim() || null,
       })
-      if (campusId !== (student.campusId ?? '')) {
-        // admissionsApi.updateStudentPlacement not yet implemented on the API
+      if (campusId !== (student.campusId ?? '') && campusId) {
+        await admissionsApi.assignStudentCampus(student.id, campusId)
       }
       toast.success('Student profile updated.')
       onSaved()

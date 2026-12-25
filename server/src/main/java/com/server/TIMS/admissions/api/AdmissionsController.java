@@ -139,6 +139,51 @@ public class AdmissionsController {
         return admissionsService.applicantOfferResponse(request, token);
     }
 
+    @PostMapping("/portal/application/withdraw")
+    public AdmissionsDtos.ApplicationResponse withdrawApplicantApplication(
+        @RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token,
+        @RequestParam(required = false) String reason) {
+        return admissionsService.applicantWithdraw(reference, token, reason);
+    }
+
+    @GetMapping("/portal/application/evaluations")
+    public List<AdmissionsDtos.ApplicationEvaluationResponse> applicantEvaluations(
+        @RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token) {
+        return admissionsService.applicantEvaluations(reference, token);
+    }
+
+    @GetMapping("/portal/application/appeals")
+    public List<AdmissionsDtos.ApplicationAppealResponse> applicantAppeals(
+        @RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token) {
+        return admissionsService.applicantAppeals(reference, token);
+    }
+
+    @PostMapping("/portal/application/appeals")
+    public AdmissionsDtos.ApplicationAppealResponse submitApplicantAppeal(
+        @RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token,
+        @Valid @RequestBody AdmissionsDtos.ApplicationAppealRequest request) {
+        return admissionsService.submitApplicantAppeal(reference, token, request.reason());
+    }
+
+    @GetMapping("/portal/application/deferments")
+    public List<AdmissionsDtos.ApplicationDefermentResponse> applicantDeferments(
+        @RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token) {
+        return admissionsService.applicantDeferments(reference, token);
+    }
+
+    @PostMapping("/portal/application/deferments")
+    public AdmissionsDtos.ApplicationDefermentResponse submitApplicantDeferment(
+        @RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token,
+        @Valid @RequestBody AdmissionsDtos.ApplicationDefermentRequest request) {
+        return admissionsService.submitApplicantDeferment(reference, token, request.reason());
+    }
+
     @GetMapping("/applications")
     @PreAuthorize("hasAuthority('admissions:read')")
     public Page<AdmissionsDtos.ApplicationResponse> search(

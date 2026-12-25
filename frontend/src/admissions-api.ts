@@ -2981,6 +2981,45 @@ export const admissionsApi = {
       body: JSON.stringify({ reference, accepted }),
     }, { applicantToken: token, omitStaffToken: true })
   },
+  withdrawApplicantApplication(reference: string, token: string, reason?: string) {
+    const query = new URLSearchParams({ reference })
+    if (reason && reason.trim()) query.set('reason', reason.trim())
+    return request<ApiApplication>(`/admissions/portal/application/withdraw?${query.toString()}`, {
+      method: 'POST',
+    }, { applicantToken: token, omitStaffToken: true })
+  },
+  applicantEvaluations(reference: string, token: string) {
+    return request<Array<{
+      id: string; programmeChoiceId: string; programmeName: string; eligibilityStatus: string
+      eligibilityScore: number | null; uceStatus: string | null; uaceStatus: string | null
+      essentialsMet: boolean; aLevelWeight: number | null; oLevelWeight: number | null
+      schemeAdjustment: number | null; criteriaVersion: number | null; summaryNote: string | null
+      evaluatedAt: string
+    }>>(`/admissions/portal/application/evaluations?reference=${encodeURIComponent(reference)}`,
+      {}, { applicantToken: token, omitStaffToken: true })
+  },
+  applicantAppeals(reference: string, token: string) {
+    return request<Array<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>>(
+      `/admissions/portal/application/appeals?reference=${encodeURIComponent(reference)}`,
+      {}, { applicantToken: token, omitStaffToken: true })
+  },
+  submitApplicantAppeal(reference: string, token: string, reason: string) {
+    return request<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>(
+      `/admissions/portal/application/appeals?reference=${encodeURIComponent(reference)}`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      { applicantToken: token, omitStaffToken: true })
+  },
+  applicantDeferments(reference: string, token: string) {
+    return request<Array<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>>(
+      `/admissions/portal/application/deferments?reference=${encodeURIComponent(reference)}`,
+      {}, { applicantToken: token, omitStaffToken: true })
+  },
+  submitApplicantDeferment(reference: string, token: string, reason: string) {
+    return request<{ id: string; applicationId: string; reason: string; status: string; createdAt: string }>(
+      `/admissions/portal/application/deferments?reference=${encodeURIComponent(reference)}`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      { applicantToken: token, omitStaffToken: true })
+  },
   confirmApplicantRegistrationProfile(reference: string, token: string, payload: {
     firstName: string; middleName?: string; lastName: string; phone: string
     dateOfBirth: string; gender: string; nationality: string; district?: string; location: string

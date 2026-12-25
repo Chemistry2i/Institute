@@ -597,9 +597,157 @@ public class AdmissionsService {
         application.record("Applicant " + (request.accepted() ? "accepted" : "declined") + " the offer", "APPLICANT", null);
         applications.save(application);
         auditService.record(null, "OFFER_RESPONSE", "ADMISSION_APPLICATION", application.getId().toString(), next.name());
+        queueApplicantEmailSafely(
+            TenantContext.requireInstitutionId(),
+            application,
+            request.accepted()
+                ? "Offer accepted — " + application.getReference()
+                : "Offer declined — " + application.getReference(),
+            request.accepted()
+                ? "Thank you for accepting your admission offer for "
+                    + (application.getOfferedChoice() != null ? application.getOfferedChoice().getProgramme().getName() : application.getIntake())
+                    + " (reference " + application.getReference() + "). "
+                    + "Please proceed to confirm your registration details and complete pre-enrolment clearance."
+                : "Your decision to decline the admission offer for reference " + application.getReference()
+                    + " has been recorded. If this was made in error, please contact Admissions.");
         if (!request.accepted()) promoteWaitlisted(application.getOfferedChoice() == null ? null
             : application.getOfferedChoice().getProgramme().getId(), application.getIntake());
         return toResponse(application);
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationResponse applicantWithdraw(String reference, String token, String reason) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (application.getStage() == AdmissionStage.ENROLLED
+            || application.getStage() == AdmissionStage.OFFER_ISSUED
+            || application.getStage() == AdmissionStage.ACCEPTED
+            || application.getStage() == AdmissionStage.WITHDRAWN
+            || application.getStage() == AdmissionStage.REJECTED
+            || application.getStage() == AdmissionStage.DECLINED
+            || application.getStage() == AdmissionStage.EXPIRED) {
+            throw new IllegalArgumentException("This application can no longer be withdrawn at stage " + application.getStage());
+        }
+        String note = reason == null || reason.isBlank()
+            ? "Application withdrawn by applicant"
+            : "Application withdrawn by applicant: " + reason.trim();
+        application.changeStage(AdmissionStage.WITHDRAWN);
+        application.record(note, "APPLICANT", null);
+        applications.save(application);
+        auditService.record(null, "APPLICANT_WITHDRAW", "ADMISSION_APPLICATION", application.getId().toString(), note);
+        queueApplicantEmailSafely(institutionId, application,
+            "Application withdrawn — " + application.getReference(),
+            "Your application " + application.getReference() + " for " + application.getIntake()
+                + " has been withdrawn as requested. Note: " + note);
+        return toResponse(application);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationEvaluationResponse> applicantEvaluations(String reference, String token) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (applicationEvaluations == null) return List.of();
+        return applicationEvaluations.findByInstitutionIdAndApplicationId(institutionId, application.getId()).stream()
+            .map(e -> {
+                String progName = application.getChoices().stream()
+                    .filter(c -> c.getId().equals(e.getProgrammeChoiceId()))
+                    .map(c -> c.getProgramme().getName())
+                    .findFirst().orElse("Programme");
+                return new AdmissionsDtos.ApplicationEvaluationResponse(e.getId(), e.getProgrammeChoiceId(), progName,
+                    e.getEligibilityStatus(), e.getEligibilityScore(), e.getUceStatus(), e.getUaceStatus(),
+                    e.isEssentialsMet(), e.getALevelWeight(), e.getOLevelWeight(), e.getSchemeAdjustment(),
+                    e.getCriteriaVersion(), e.getSummaryNote(), e.getEvaluatedAt());
+            })
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationAppealResponse> applicantAppeals(String reference, String token) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (applicationAppeals == null) return List.of();
+        return applicationAppeals.findByInstitutionIdAndApplicationId(institutionId, application.getId()).stream()
+            .map(a -> new AdmissionsDtos.ApplicationAppealResponse(a.getId(), a.getApplicationId(), a.getReason(), a.getStatus(), a.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationAppealResponse submitApplicantAppeal(String reference, String token, String reason) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Please provide a reason for your appeal");
+        }
+        if (applicationAppeals == null) {
+            throw new IllegalStateException("Appeals are not currently available");
+        }
+        ApplicationAppeal appeal = new ApplicationAppeal(application.getId(), reason.trim());
+        appeal.setStatus("SUBMITTED");
+        appeal.assignInstitutionId(institutionId);
+        applicationAppeals.save(appeal);
+        application.record("Applicant submitted an appeal", "APPLICANT", null);
+        applications.save(application);
+        auditService.record(null, "APPLICANT_APPEAL_SUBMITTED", "ADMISSION_APPLICATION", application.getId().toString(), appeal.getId().toString());
+        queueApplicantEmailSafely(institutionId, application,
+            "Appeal received — " + application.getReference(),
+            "We have received your appeal for application " + application.getReference()
+                + ". The Admissions Committee will review it and notify you of the outcome.");
+        return new AdmissionsDtos.ApplicationAppealResponse(appeal.getId(), appeal.getApplicationId(), appeal.getReason(), appeal.getStatus(), appeal.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionsDtos.ApplicationDefermentResponse> applicantDeferments(String reference, String token) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (applicationDeferments == null) return List.of();
+        return applicationDeferments.findByInstitutionIdAndApplicationId(institutionId, application.getId()).stream()
+            .map(d -> new AdmissionsDtos.ApplicationDefermentResponse(d.getId(), d.getApplicationId(), d.getReason(), d.getStatus(), d.getCreatedAt()))
+            .toList();
+    }
+
+    @Transactional
+    public AdmissionsDtos.ApplicationDefermentResponse submitApplicantDeferment(String reference, String token, String reason) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        AdmissionApplication application = applications.findByReferenceAndInstitutionId(reference, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
+        verifyApplicantToken(application, token);
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Please provide a reason for your deferment request");
+        }
+        if (applicationDeferments == null) {
+            throw new IllegalStateException("Deferment requests are not currently available");
+        }
+        ApplicationDeferment deferment = new ApplicationDeferment(application.getId(), reason.trim());
+        deferment.setStatus("SUBMITTED");
+        deferment.assignInstitutionId(institutionId);
+        applicationDeferments.save(deferment);
+        application.record("Applicant submitted a deferment request", "APPLICANT", null);
+        applications.save(application);
+        auditService.record(null, "APPLICANT_DEFERMENT_SUBMITTED", "ADMISSION_APPLICATION", application.getId().toString(), deferment.getId().toString());
+        queueApplicantEmailSafely(institutionId, application,
+            "Deferment request received — " + application.getReference(),
+            "We have received your deferment request for application " + application.getReference()
+                + ". Admissions will review your request and send you an update.");
+        return new AdmissionsDtos.ApplicationDefermentResponse(deferment.getId(), deferment.getApplicationId(), deferment.getReason(), deferment.getStatus(), deferment.getCreatedAt());
+    }
+
+    private void queueApplicantEmailSafely(UUID institutionId, AdmissionApplication application, String subject, String body) {
+        if (notifications == null || application == null || application.getEmail() == null || application.getEmail().isBlank()) return;
+        try {
+            notifications.queueSystemEmail(institutionId, null, application.getEmail(), subject, body);
+        } catch (RuntimeException ignored) {
+            // Email delivery queueing must not block core admissions transitions.
+        }
     }
 
     @Transactional(readOnly = true)
@@ -755,6 +903,28 @@ public class AdmissionsService {
         }
         applications.save(application);
         auditService.record(actorId(actorEmail), "REVIEW", "ADMISSION_APPLICATION", id.toString(), request.stage().name());
+        if (request.stage() == AdmissionStage.SCREENING || request.stage() == AdmissionStage.DOCUMENTS_PENDING
+            || request.stage() == AdmissionStage.APPROVED || request.stage() == AdmissionStage.WAITLISTED
+            || request.stage() == AdmissionStage.REJECTED) {
+            String notePart = request.note() != null && !request.note().isBlank() ? "\n\nNote: " + request.note().trim() : "";
+            String subject = switch (request.stage()) {
+                case SCREENING -> "Application in screening — " + application.getReference();
+                case DOCUMENTS_PENDING -> "Action required: documents pending — " + application.getReference();
+                case APPROVED -> "Application approved — " + application.getReference();
+                case WAITLISTED -> "Application waitlisted — " + application.getReference();
+                case REJECTED -> "Application update — " + application.getReference();
+                default -> "Application update — " + application.getReference();
+            };
+            String body = switch (request.stage()) {
+                case SCREENING -> "Your application " + application.getReference() + " for " + application.getIntake() + " is now being screened by Admissions." + notePart;
+                case DOCUMENTS_PENDING -> "Additional or corrected documents are required for your application " + application.getReference() + ". Please sign in to the applicant portal to upload them." + notePart;
+                case APPROVED -> "Good news! Your application " + application.getReference() + " has been approved and is awaiting offer issuance." + notePart;
+                case WAITLISTED -> "Your application " + application.getReference() + " has been placed on the waitlist for " + application.getIntake() + ". We will notify you if a seat becomes available." + notePart;
+                case REJECTED -> "Thank you for applying to " + application.getIntake() + ". We regret to inform you that application " + application.getReference() + " was not successful at this time." + notePart;
+                default -> "Your application " + application.getReference() + " moved to " + request.stage() + "." + notePart;
+            };
+            queueApplicantEmailSafely(TenantContext.requireInstitutionId(), application, subject, body);
+        }
         return toResponse(application);
     }
 
@@ -859,6 +1029,27 @@ public class AdmissionsService {
         application.record(noteOrDefault(request.note(), defaultMessage), "STAFF", actorId(actorEmail));
         applications.save(application);
         auditService.record(actorId(actorEmail), request.stage().name(), "ADMISSION_APPLICATION", id.toString(), request.stage().name());
+        if (request.stage() == AdmissionStage.OFFER_ISSUED) {
+            String progName = application.getOfferedChoice() != null
+                ? application.getOfferedChoice().getProgramme().getName()
+                : application.getIntake();
+            String condText = application.isOfferConditional() && application.getOfferConditions() != null
+                ? "\n\nConditions: " + application.getOfferConditions()
+                : "";
+            queueApplicantEmailSafely(TenantContext.requireInstitutionId(), application,
+                "Congratulations! Admission offer issued — " + application.getReference(),
+                "We are pleased to offer you admission to " + progName + " for " + application.getIntake()
+                    + " (reference " + application.getReference() + ").\n\nPlease sign in to the applicant portal to view and download your offer letter and respond by "
+                    + application.getOfferExpiresOn() + "." + condText);
+        } else if (request.stage() == AdmissionStage.WAITLISTED) {
+            queueApplicantEmailSafely(TenantContext.requireInstitutionId(), application,
+                "Application waitlisted — " + application.getReference(),
+                "Your application " + application.getReference() + " has been waitlisted for " + application.getIntake() + ". We will notify you if a seat opens.");
+        } else if (request.stage() == AdmissionStage.REJECTED) {
+            queueApplicantEmailSafely(TenantContext.requireInstitutionId(), application,
+                "Application decision — " + application.getReference(),
+                "Thank you for applying for " + application.getIntake() + ". Unfortunately, we are unable to offer you admission for application " + application.getReference() + " at this time.");
+        }
         return toResponse(application);
     }
 
@@ -1055,6 +1246,10 @@ public class AdmissionsService {
         application.changeStage(AdmissionStage.WITHDRAWN);
         application.record(reason == null || reason.isBlank() ? "Application withdrawn by applicant" : reason, "APPLICANT", null);
         applications.save(application);
+        auditService.record(null, "WITHDRAW", "ADMISSION_APPLICATION", id.toString(), reason == null ? "Withdrawn" : reason);
+        queueApplicantEmailSafely(TenantContext.requireInstitutionId(), application,
+            "Application withdrawn — " + application.getReference(),
+            "Your application " + application.getReference() + " for " + application.getIntake() + " has been withdrawn.");
         return toResponse(application);
     }
 
@@ -1240,6 +1435,26 @@ public class AdmissionsService {
                 sendOfferNotice(application, "Your application has expired",
                     "Your application for " + application.getIntake() + " expired because the application fee payment deadline of "
                         + application.getPaymentDeadline() + " has passed.");
+                continue;
+            }
+            long daysUntilFeeDeadline = java.time.temporal.ChronoUnit.DAYS.between(today, application.getPaymentDeadline());
+            if ((daysUntilFeeDeadline == 2 || daysUntilFeeDeadline == 1) && !today.equals(application.getLastOfferReminderOn())) {
+                if (sendOfferNotice(application, "Application fee payment reminder",
+                    "Your application fee for " + application.getReference() + " (" + application.getIntake()
+                        + ") is due by " + application.getPaymentDeadline() + ". Sign in to generate your PRN and complete payment.")) {
+                    application.recordOfferReminder(today);
+                }
+            }
+        }
+        List<AdmissionApplication> docsPending = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
+            .filter(app -> app.getStage() == AdmissionStage.DOCUMENTS_PENDING).toList();
+        for (AdmissionApplication application : docsPending) {
+            if (!today.equals(application.getLastOfferReminderOn()) && today.getDayOfWeek() == java.time.DayOfWeek.MONDAY) {
+                if (sendOfferNotice(application, "Pending documents reminder",
+                    "Your application " + application.getReference() + " for " + application.getIntake()
+                        + " is still waiting on required documents. Please sign in to the applicant portal to upload them.")) {
+                    application.recordOfferReminder(today);
+                }
             }
         }
         List<AdmissionApplication> offers = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
@@ -1369,6 +1584,11 @@ public class AdmissionsService {
         applications.save(application);
         auditService.record(actorId(actorEmail), "START_CENTRAL_REGISTRATION", "ADMISSION_APPLICATION",
             id.toString(), studentNumber);
+        queueApplicantEmailSafely(institutionId, application,
+            "Welcome! Central registration started — " + studentNumber,
+            "Your application " + application.getReference() + " has progressed to central registration for "
+                + application.getIntake() + ". Your provisional student number is " + studentNumber
+                + ". Sign in to your portal for next steps and fee settlement details.");
         return toResponse(application);
     }
 
