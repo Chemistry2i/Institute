@@ -47,6 +47,8 @@ import { setCachedInstitutionBranding } from './pdf-branding'
 import { Dashboard } from './components/Dashboard'
 import { StudentSelfProfilePage } from './components/StudentSelfProfile'
 import { UserProfilePage } from './components/UserProfilePage'
+import { PasswordReminderBanner } from './components/PasswordReminderBanner'
+import { CommandPalette } from './components/CommandPalette'
 import { StudentManagementOverview } from './components/StudentManagementOverview'
 import { StudentRegistrationsPage } from './components/StudentRegistrations'
 import { StudentResultsPage } from './components/StudentResults'
@@ -525,6 +527,8 @@ function Shell() {
       </header>
       <div className="content-wrap">
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
+        {currentUser && !isPublicApplicantRoute && <PasswordReminderBanner user={currentUser} />}
+        {currentUser && !isPublicApplicantRoute && <CommandPalette />}
         {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
           {(() => {
             const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)

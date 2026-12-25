@@ -51,6 +51,18 @@ public class UserAccount extends BaseEntity {
     @Column(name = "preferred_theme_mode", length = 5)
     private String preferredThemeMode;
 
+    @Column(name = "password_changed_at")
+    private java.time.Instant passwordChangedAt = java.time.Instant.now();
+
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts;
+
+    @Column(name = "locked_until")
+    private java.time.Instant lockedUntil;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_roles",
         joinColumns = @JoinColumn(name = "user_id"),
@@ -79,6 +91,10 @@ public class UserAccount extends BaseEntity {
     public boolean isMfaTotpEnabled() { return mfaTotpEnabled; }
     public String getTotpSecret() { return totpSecret; }
     public String getPreferredThemeMode() { return preferredThemeMode; }
+    public java.time.Instant getPasswordChangedAt() { return passwordChangedAt; }
+    public boolean isMustChangePassword() { return mustChangePassword; }
+    public int getFailedLoginAttempts() { return failedLoginAttempts; }
+    public java.time.Instant getLockedUntil() { return lockedUntil; }
     public Set<Role> getRoles() { return roles; }
 
     public void assignInstitutionId(java.util.UUID institutionId) {
@@ -102,6 +118,10 @@ public class UserAccount extends BaseEntity {
         this.passwordHash = encodedPassword;
         this.active = true;
         this.emailVerified = true;
+        this.passwordChangedAt = java.time.Instant.now();
+        this.mustChangePassword = false;
+        this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
     }
 
     public void deactivate() {
@@ -112,10 +132,38 @@ public class UserAccount extends BaseEntity {
         this.passwordHash = encodedPassword;
         this.active = true;
         this.emailVerified = true;
+        this.passwordChangedAt = java.time.Instant.now();
+        this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
     }
 
     public void changePassword(String encodedPassword) {
         this.passwordHash = encodedPassword;
+        this.passwordChangedAt = java.time.Instant.now();
+        this.mustChangePassword = false;
+        this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
+    }
+
+    public void requirePasswordChange() {
+        this.mustChangePassword = true;
+    }
+
+    public boolean isLocked(java.time.Instant now) {
+        return this.lockedUntil != null && this.lockedUntil.isAfter(now);
+    }
+
+    public void recordFailedLogin(java.time.Instant now, int maxAttempts, java.time.Duration lockoutDuration) {
+        this.failedLoginAttempts += 1;
+        if (this.failedLoginAttempts >= Math.max(1, maxAttempts)) {
+            this.lockedUntil = now.plus(lockoutDuration);
+            this.failedLoginAttempts = 0;
+        }
+    }
+
+    public void clearFailedLogins() {
+        this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
     }
 
     public void setMfaEmailEnabled(boolean enabled) {

@@ -544,6 +544,9 @@ export type ApiCurrentUser = {
   lastName: string
   roles: string[]
   institutionId: string | null
+  mustChangePassword?: boolean
+  passwordExpiringSoon?: boolean
+  passwordDaysRemaining?: number | null
 }
 export type ApiAccountPreferences = { themeMode: 'light' | 'dark' | null }
 export type ApiStudentStatus = 'PENDING_REGISTRATION' | 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'

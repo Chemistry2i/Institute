@@ -20,7 +20,13 @@ public final class AuthDtos {
             this(accessToken, tokenType, expiresInSeconds, false, null, Set.of());
         }
     }
-    public record CurrentUser(UUID id, String email, String firstName, String lastName, Set<String> roles, UUID institutionId) {}
+    public record CurrentUser(UUID id, String email, String firstName, String lastName, Set<String> roles,
+                              UUID institutionId, boolean mustChangePassword, boolean passwordExpiringSoon,
+                              Long passwordDaysRemaining) {
+        public CurrentUser(UUID id, String email, String firstName, String lastName, Set<String> roles, UUID institutionId) {
+            this(id, email, firstName, lastName, roles, institutionId, false, false, null);
+        }
+    }
     public record AccountPreferencesRequest(@Pattern(regexp = "(?i)light|dark") String themeMode) {}
     public record AccountPreferencesResponse(String themeMode) {}
     public record InviteRequest(@NotBlank @Email @Size(max = 180) String email,

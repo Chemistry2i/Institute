@@ -42,16 +42,33 @@ public class AuthService {
         this.sessions = sessions;
         this.tokenTtlSeconds = tokenTtl.toSeconds();
     }
+    private static final int MAX_FAILED_LOGINS = 5;
+    private static final java.time.Duration LOCKOUT_DURATION = java.time.Duration.ofMinutes(15);
+    private static final long PASSWORD_MAX_AGE_DAYS = 90L;
+    private static final long PASSWORD_WARN_DAYS = 14L;
+
     @Transactional
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
         String identifier = request.identifier().trim();
+        java.time.Instant now = java.time.Instant.now();
+        UserAccount existing = users.findByEmailIgnoreCase(identifier).orElse(null);
+        if (existing != null && existing.isLocked(now)) {
+            throw new org.springframework.security.authentication.LockedException(
+                "Account is temporarily locked due to repeated failed sign-in attempts. Please try again later.");
+        }
         try {
             authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(identifier, request.password()));
         } catch (AuthenticationException exception) {
+            if (existing != null) {
+                existing.recordFailedLogin(now, MAX_FAILED_LOGINS, LOCKOUT_DURATION);
+                users.save(existing);
+            }
             auditFailedLoginAttempt(identifier);
             throw exception;
         }
         UserAccount user = accountForIdentifier(identifier);
+        user.clearFailedLogins();
+        users.save(user);
         try {
             requireSelectedInstitution(user);
         } catch (AuthenticationException exception) {
@@ -119,8 +136,21 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthDtos.CurrentUser currentUser(String email) {
         UserAccount user = users.findByEmailIgnoreCase(email).orElseThrow();
-        return new AuthDtos.CurrentUser(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
-            user.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toUnmodifiableSet()), user.getInstitutionId());
+        Long daysRemaining = null;
+        boolean expiringSoon = false;
+        if (user.getPasswordChangedAt() != null) {
+            long ageDays = java.time.Duration.between(user.getPasswordChangedAt(), java.time.Instant.now()).toDays();
+            daysRemaining = Math.max(0L, PASSWORD_MAX_AGE_DAYS - ageDays);
+            expiringSoon = daysRemaining <= PASSWORD_WARN_DAYS;
+        }
+        return new AuthDtos.CurrentUser(
+            user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
+            user.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toUnmodifiableSet()),
+            user.getInstitutionId(),
+            user.isMustChangePassword() || (daysRemaining != null && daysRemaining == 0L),
+            expiringSoon,
+            daysRemaining
+        );
     }
 
     @Transactional(readOnly = true)
