@@ -346,6 +346,7 @@ export const admissionsItems = [
   { label: 'Offers & decisions', href: '/admissions/offers-decisions', icon: ShieldCheck, description: 'Issue offers, manage waitlists, acceptances, and release windows.' },
   { label: 'Enrollment & matriculation', href: '/admissions/matriculation', icon: GraduationCap, description: 'Convert accepted offers into verified, enrolled student records.' },
   { label: 'Intake planning', href: '/admissions/intake-planning', icon: CalendarDays, description: 'Align applicant volume, capacity, and enrolment planning by intake.' },
+  { label: 'Governance', href: '/admissions/governance', icon: Gavel, permission: 'admissions.manage', description: 'Configure district quotas, sponsorship schemes, and admission fee refunds.' },
   { label: 'Reports & trends', href: '/admissions/reports', icon: ChartNoAxesCombined, description: 'Measure conversion and performance across the admissions intake cycle.' },
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 

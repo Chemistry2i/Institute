@@ -74,6 +74,7 @@ import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from
 import { GuardianPortalPage } from './components/GuardianPortalPage'
 import { LegalPageView } from './components/LegalPages'
 import { LiveStudentDirectory } from './components/LiveStudentDirectory'
+import { AdmissionsGovernancePage } from './components/AdmissionsGovernancePage'
 import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
 import { ApplicantAccountPortal } from './components/ApplicantAccountPortal'
 import { CentralRegistrationPage } from './components/CentralRegistrationPage'
@@ -682,6 +683,7 @@ function AdmissionsRoute() {
   }
   if (!hasStaffToken()) return <Navigate to="/login" state={{ from: pathname }} replace />
   if (pathname === '/admissions') return <AdmissionsOverview />
+  if (pathname === '/admissions/governance') return <AdmissionsGovernancePage />
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
   if (pathname === '/admissions/reports') return <AdmissionsReportsPage />
   if (['/admissions/application-pipeline', '/admissions/applicant-review', '/admissions/document-verification', '/admissions/offers-decisions', '/admissions/matriculation'].includes(pathname)) return <AdmissionsWorkflowPage path={pathname} />
