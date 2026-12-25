@@ -1674,6 +1674,19 @@ export const admissionsApi = {
   }) {
     return request<ApiGradingScale>('/academics/grading-scales', { method: 'POST', body: JSON.stringify(payload) })
   },
+  updateGradingScale(id: string, payload: {
+    code: string
+    name: string
+    awardLevel: string
+    scaleType: string
+    minimumScore: number
+    maximumScore: number
+    passMark: number
+    effectiveFrom: string
+    bands: Array<{ grade: string; minimumScore: number; maximumScore: number; gradePoints: number | null; passGrade: boolean }>
+  }) {
+    return request<ApiGradingScale>(`/academics/grading-scales/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
   changeGradingScaleStatus(id: string, active: boolean) {
     return request<ApiGradingScale>(`/academics/grading-scales/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',

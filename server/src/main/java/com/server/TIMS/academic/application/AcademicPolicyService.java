@@ -291,6 +291,42 @@ public class AcademicPolicyService {
     }
 
     @Transactional
+    public AcademicDtos.GradingScaleResponse updateGradingScale(UUID id, AcademicDtos.CreateGradingScaleRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        GradingScale scale = gradingScales.findByIdAndInstitutionId(id, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Grading scale not found"));
+        if (request.maximumScore().compareTo(request.minimumScore()) <= 0 ||
+            request.passMark().compareTo(request.minimumScore()) < 0 ||
+            request.passMark().compareTo(request.maximumScore()) > 0) {
+            throw new IllegalArgumentException("Invalid grading score range");
+        }
+        if (request.bands() == null || request.bands().isEmpty()) throw new IllegalArgumentException("At least one grade band is required");
+
+        scale.setName(request.name().trim());
+        scale.setAwardLevel(request.awardLevel().trim());
+        scale.setScaleType(request.scaleType().trim());
+        scale.setMinimumScore(request.minimumScore());
+        scale.setMaximumScore(request.maximumScore());
+        scale.setPassMark(request.passMark());
+        scale.setEffectiveFrom(request.effectiveFrom());
+
+        gradeBands.deleteAllByInstitutionIdAndGradingScaleId(institutionId, id);
+        for (AcademicDtos.GradeBandRequest band : request.bands()) {
+            if (band.maximumScore().compareTo(band.minimumScore()) < 0 ||
+                band.minimumScore().compareTo(request.minimumScore()) < 0 ||
+                band.maximumScore().compareTo(request.maximumScore()) > 0) {
+                throw new IllegalArgumentException("Grade band is outside the configured score range");
+            }
+            GradeBand row = new GradeBand(id, band.grade().trim(), band.minimumScore(),
+                band.maximumScore(), band.gradePoints(), band.passGrade());
+            row.assignInstitutionId(institutionId);
+            gradeBands.save(row);
+        }
+        auditService.record(null, "UPDATE", "GRADING_SCALE", id.toString(), "Grading scale updated");
+        return toGradingScale(scale, institutionId);
+    }
+
+    @Transactional
     public AcademicDtos.GradingScaleResponse changeGradingScaleStatus(UUID id, boolean active) {
         UUID institutionId = TenantContext.requireInstitutionId();
         GradingScale scale = gradingScales.findByIdAndInstitutionId(id, institutionId)

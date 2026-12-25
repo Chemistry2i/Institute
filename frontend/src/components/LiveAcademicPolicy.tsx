@@ -357,6 +357,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingScale, setEditingScale] = useState<ApiGradingScale | null>(null)
   const [viewScaleId, setViewScaleId] = useState<string | null>(null)
   const [bands, setBands] = useState<GradeBandDraft[]>([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }])
   const [nextBandId, setNextBandId] = useState(1)
@@ -381,24 +382,40 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     }))
     setBusy(true); setError('')
     try {
-      await admissionsApi.createGradingScale({
-        code: String(form.get('code')).trim(),
-        name: String(form.get('name')).trim(),
-        awardLevel: String(form.get('awardLevel')),
-        scaleType: String(form.get('scaleType')),
-        minimumScore: Number(form.get('minimumScore')),
-        maximumScore: Number(form.get('maximumScore')),
-        passMark: Number(form.get('passMark')),
-        effectiveFrom: String(form.get('effectiveFrom')),
-        bands: gradeBands,
-      })
-      formElement.reset()
+      if (editingScale) {
+        await admissionsApi.updateGradingScale(editingScale.id, {
+          code: String(form.get('code')).trim(),
+          name: String(form.get('name')).trim(),
+          awardLevel: String(form.get('awardLevel')),
+          scaleType: String(form.get('scaleType')),
+          minimumScore: Number(form.get('minimumScore')),
+          maximumScore: Number(form.get('maximumScore')),
+          passMark: Number(form.get('passMark')),
+          effectiveFrom: String(form.get('effectiveFrom')),
+          bands: gradeBands,
+        })
+        toast.success('Grading scale updated.')
+      } else {
+        await admissionsApi.createGradingScale({
+          code: String(form.get('code')).trim(),
+          name: String(form.get('name')).trim(),
+          awardLevel: String(form.get('awardLevel')),
+          scaleType: String(form.get('scaleType')),
+          minimumScore: Number(form.get('minimumScore')),
+          maximumScore: Number(form.get('maximumScore')),
+          passMark: Number(form.get('passMark')),
+          effectiveFrom: String(form.get('effectiveFrom')),
+          bands: gradeBands,
+        })
+        formElement.reset()
+        toast.success('Grading scale created.')
+      }
       setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }])
       setNextBandId(1)
-      toast.success('Grading scale created.')
       setCreateOpen(false)
+      setEditingScale(null)
       onChanged()
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Grading scale could not be created.') }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Grading scale could not be saved.') }
     finally { setBusy(false) }
   }
   const filtered = scales.filter((scale) =>
@@ -460,20 +477,21 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
         <label className="live-field"><span>Search grading scales</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, award level, or scale type" /></label>
         <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </>}
-      createAction={<Button onClick={() => { setError(''); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>}
+      createAction={<Button onClick={() => { setError(''); setEditingScale(null); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>}
       onImport={importGradingScales}
       onImported={onChanged}
     />
-    {createOpen && <ModalShell title="Create grading scale" description="Define a grading scale and the score bands used by result calculations." icon={<ShieldCheck size={20} />} onClose={() => setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-grading-scale-form" loading={busy}>Create scale</Button></>}>
-      <form id="create-grading-scale-form" onSubmit={submit}><div className="live-form-grid">
-      <label className="live-field"><span>Code</span><input name="code" required maxLength={24} placeholder="e.g. GRS-001" /></label>
-      <label className="live-field"><span>Name</span><input name="name" required maxLength={150} placeholder="e.g. University Percentage Scale" /></label>
-      <label className="live-field"><span>Award level</span><select name="awardLevel"><option>Bachelor</option><option>Diploma</option><option>Certificate</option><option>Master</option><option>Doctorate</option></select></label>
-      <label className="live-field"><span>Scale type</span><select name="scaleType"><option>Percentage</option><option>Letter grade</option><option>Grade point average</option><option>Pass / fail</option></select></label>
-      <label className="live-field"><span>Minimum</span><input name="minimumScore" type="number" min="0" step="0.001" required placeholder="e.g. 0" /></label>
-      <label className="live-field"><span>Maximum</span><input name="maximumScore" type="number" min="0" step="0.001" required placeholder="e.g. 100" /></label>
-      <label className="live-field"><span>Pass mark</span><input name="passMark" type="number" min="0" step="0.001" required placeholder="e.g. 50" /></label>
-      <label className="live-field"><span>Effective from</span><input name="effectiveFrom" type="date" required placeholder="YYYY-MM-DD" /></label>
+    {createOpen && <ModalShell title={editingScale ? 'Edit grading scale' : 'Create grading scale'} description="Define a grading scale and the score bands used by result calculations." icon={<ShieldCheck size={20} />} onClose={() => { setCreateOpen(false); setEditingScale(null) }} footer={<><Button type="button" variant="ghost" onClick={() => { setCreateOpen(false); setEditingScale(null) }}>Cancel</Button><Button type="submit" form="create-grading-scale-form" loading={busy}>{editingScale ? 'Save changes' : 'Create scale'}</Button></>}>
+
+      <form id="create-grading-scale-form" onSubmit={submit} key={editingScale?.id ?? 'create'}><div className="live-form-grid">
+      <label className="live-field"><span>Code</span><input name="code" required maxLength={24} placeholder="e.g. GRS-001" defaultValue={editingScale?.code ?? ""} disabled={!!editingScale} /></label>
+      <label className="live-field"><span>Name</span><input name="name" required maxLength={150} placeholder="e.g. University Percentage Scale" defaultValue={editingScale?.name ?? ""} /></label>
+      <label className="live-field"><span>Award level</span><select name="awardLevel" defaultValue={editingScale?.awardLevel ?? "Bachelor"}><option>Bachelor</option><option>Diploma</option><option>Certificate</option><option>Master</option><option>Doctorate</option></select></label>
+      <label className="live-field"><span>Scale type</span><select name="scaleType" defaultValue={editingScale?.scaleType ?? "Percentage"}><option>Percentage</option><option>Letter grade</option><option>Grade point average</option><option>Pass / fail</option></select></label>
+      <label className="live-field"><span>Minimum</span><input name="minimumScore" type="number" min="0" step="0.001" required placeholder="e.g. 0" defaultValue={editingScale?.minimumScore ?? ""} /></label>
+      <label className="live-field"><span>Maximum</span><input name="maximumScore" type="number" min="0" step="0.001" required placeholder="e.g. 100" defaultValue={editingScale?.maximumScore ?? ""} /></label>
+      <label className="live-field"><span>Pass mark</span><input name="passMark" type="number" min="0" step="0.001" required placeholder="e.g. 50" defaultValue={editingScale?.passMark ?? ""} /></label>
+      <label className="live-field"><span>Effective from</span><input name="effectiveFrom" type="date" required placeholder="YYYY-MM-DD" defaultValue={editingScale?.effectiveFrom ?? ""} /></label>
       <section className="live-field live-field-full grading-band-editor" aria-label="Grade bands">
         <div className="grading-band-heading"><span><strong>Grade bands</strong><small>Add the score range and grade awarded for each band.</small></span><Button type="button" size="sm" variant="outline" onClick={() => { setBands((current) => [...current, { id: nextBandId, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId((id) => id + 1) }}><Plus size={13} />Add grade</Button></div>
         <div className="grading-band-list">{bands.map((band, index) => <div className="grading-band-row" key={band.id}>
@@ -490,7 +508,18 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     {viewScaleId && <AcademicRecordViewModal recordType="scale" record={scales.find((s) => s.id === viewScaleId)!} onClose={() => setViewScaleId(null)} />}
     {loading ? <TableSkeleton rows={5} columns={9} label="Loading grading scales" /> : <Card className="live-table-card">
       <div className="live-form-heading"><strong>Grading scales</strong><small>{filtered.length} matching · {scales.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td>{scale.name}</td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View grading scale', icon: Eye, onClick: () => setViewScaleId(scale.id) }]} /></td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td>{scale.name}</td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
+      { label: 'View grading scale', icon: Eye, onClick: () => setViewScaleId(scale.id) },
+      { label: 'Edit grading scale', icon: Pencil, tone: 'info', onClick: () => {
+        const s = scale
+        setBands(s.bands.map((band, index) => ({ id: index, grade: band.grade, minimumScore: String(band.minimumScore), maximumScore: String(band.maximumScore), gradePoints: band.gradePoints != null ? String(band.gradePoints) : '', passGrade: band.passGrade })))
+        setNextBandId(s.bands.length + 1)
+        setEditingScale(s)
+        setError('')
+        setCreateOpen(true)
+      } },
+      { label: scale.active ? 'Deactivate grading scale' : 'Activate grading scale', icon: scale.active ? Power : ShieldCheck, tone: scale.active ? 'warning' : 'success', onClick: () => void admissionsApi.changeGradingScaleStatus(scale.id, !scale.active).then(() => { toast.success(scale.active ? 'Grading scale deactivated.' : 'Grading scale activated.'); onChanged() }).catch((e) => toast.error(e instanceof Error ? e.message : 'Status change failed.')) },
+    ]} /></td></tr>)}</tbody></table></div>
       <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
     </Card>}
   </>

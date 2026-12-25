@@ -54,5 +54,12 @@ public class GradingScale extends InstitutionScopedEntity {
     public LocalDate getEffectiveFrom() { return effectiveFrom; }
     public LocalDate getEffectiveTo() { return effectiveTo; }
     public boolean isActive() { return active; }
+    public void setName(String name) { this.name = name; }
+    public void setAwardLevel(String awardLevel) { this.awardLevel = awardLevel; }
+    public void setScaleType(String scaleType) { this.scaleType = scaleType; }
+    public void setMinimumScore(BigDecimal minimumScore) { this.minimumScore = minimumScore; }
+    public void setMaximumScore(BigDecimal maximumScore) { this.maximumScore = maximumScore; }
+    public void setPassMark(BigDecimal passMark) { this.passMark = passMark; }
+    public void setEffectiveFrom(LocalDate effectiveFrom) { this.effectiveFrom = effectiveFrom; }
     public void setActive(boolean active) { this.active = active; }
 }

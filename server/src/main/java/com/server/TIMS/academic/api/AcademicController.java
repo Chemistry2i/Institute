@@ -199,6 +199,13 @@ public class AcademicController {
         return academicPolicyService.createGradingScale(request);
     }
 
+    @PutMapping("/grading-scales/{id}")
+    @PreAuthorize("hasAuthority('academic:write')")
+    public AcademicDtos.GradingScaleResponse updateGradingScale(@PathVariable UUID id,
+                                                                @Valid @RequestBody AcademicDtos.CreateGradingScaleRequest request) {
+        return academicPolicyService.updateGradingScale(id, request);
+    }
+
     @PatchMapping("/grading-scales/{id}/status")
     @PreAuthorize("hasAuthority('academic:write')")
     public AcademicDtos.GradingScaleResponse changeGradingScaleStatus(@PathVariable UUID id,
