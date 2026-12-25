@@ -372,6 +372,41 @@ public class AccountSecurityService {
         if (password == null || password.length() < 12 || password.length() > 128) {
             throw new IllegalArgumentException("Passwords must be between 12 and 128 characters");
         }
+        boolean hasUpper = password.chars().anyMatch(Character::isUpperCase);
+        boolean hasLower = password.chars().anyMatch(Character::isLowerCase);
+        boolean hasDigit = password.chars().anyMatch(Character::isDigit);
+        boolean hasSpecial = password.chars().anyMatch(ch -> !Character.isLetterOrDigit(ch) && !Character.isWhitespace(ch));
+        if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
+            throw new IllegalArgumentException(
+                "Password must include uppercase and lowercase letters, a number, and a special character");
+        }
+    }
+
+    @Transactional
+    public void changePassword(String email, AuthDtos.ChangePasswordRequest request) {
+        UserAccount user = users.findByEmailIgnoreCase(email)
+            .orElseThrow(() -> new IllegalArgumentException("Account not found"));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            auditService.record(user.getId(), "PASSWORD_CHANGE_FAILED", "USER_ACCOUNT",
+                user.getId().toString(), "Current password verification failed");
+            throw new IllegalArgumentException("Your current password is incorrect");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new IllegalArgumentException("New password must be different from your current password");
+        }
+        validatePassword(request.newPassword());
+        user.changePassword(passwordEncoder.encode(request.newPassword()));
+        users.save(user);
+        auditService.record(user.getId(), "PASSWORD_CHANGED", "USER_ACCOUNT",
+            user.getId().toString(), "User changed their account password");
+        try {
+            send(user.getEmail(), "Your password was changed",
+                "Hello " + user.getFirstName() + ",\n\n"
+                    + "This is a confirmation that your account password was just changed.\n\n"
+                    + "If you did not make this change, contact your institution administrator immediately.");
+        } catch (RuntimeException ignored) {
+            // Do not roll back a valid password change if SMTP is unavailable.
+        }
     }
 
     private void send(String recipient, String subject, String body) {

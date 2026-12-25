@@ -126,4 +126,12 @@ public class AuthController {
             @Valid @RequestBody AuthDtos.AccountPreferencesRequest request) {
         return authService.updateAccountPreferences(authentication.getName(), request);
     }
+
+    @PostMapping("/me/change-password")
+    public AuthDtos.ChangePasswordResponse changePassword(
+            Authentication authentication,
+            @Valid @RequestBody AuthDtos.ChangePasswordRequest request) {
+        accountSecurityService.changePassword(authentication.getName(), request);
+        return new AuthDtos.ChangePasswordResponse("Your password has been updated successfully.");
+    }
 }

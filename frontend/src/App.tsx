@@ -46,6 +46,7 @@ import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './a
 import { setCachedInstitutionBranding } from './pdf-branding'
 import { Dashboard } from './components/Dashboard'
 import { StudentSelfProfilePage } from './components/StudentSelfProfile'
+import { UserProfilePage } from './components/UserProfilePage'
 import { StudentManagementOverview } from './components/StudentManagementOverview'
 import { StudentRegistrationsPage } from './components/StudentRegistrations'
 import { StudentResultsPage } from './components/StudentResults'
@@ -795,7 +796,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications' && basePath !== '/scholarships' && basePath !== '/learning' && basePath !== '/accommodation' && basePath !== '/internship' && basePath !== '/welfare' && basePath !== '/graduation' && basePath !== '/quality' && basePath !== '/procurement')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
-    <Route path="/profile" element={<ProfilePage user={currentUser} error={profileError} />} />
+    <Route path="/profile" element={<UserProfilePage user={currentUser} error={profileError} />} />
     <Route path="/alumni/me" element={<AlumniSelfServicePage />} />
     <Route path="/settings/*" element={<SettingsWorkspace />} />
     <Route path="*" element={<Navigate to="/" replace />} />

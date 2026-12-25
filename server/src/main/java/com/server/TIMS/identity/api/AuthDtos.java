@@ -42,5 +42,8 @@ public final class AuthDtos {
     public record MfaStatusResponse(boolean emailVerified, boolean emailMfaEnabled, boolean totpMfaEnabled) {}
     public record TotpSetupResponse(String secret, String otpauthUri) {}
     public record RecoveryCodesResponse(java.util.List<String> codes) {}
+    public record ChangePasswordRequest(@NotBlank String currentPassword,
+                                        @NotBlank @Size(min = 12, max = 128) String newPassword) {}
+    public record ChangePasswordResponse(String message) {}
     public record InviteResponse(String message) {}
 }

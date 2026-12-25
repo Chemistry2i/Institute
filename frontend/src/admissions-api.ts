@@ -1536,6 +1536,12 @@ export const admissionsApi = {
       body: JSON.stringify(payload),
     })
   },
+  changeMyPassword(currentPassword: string, newPassword: string) {
+    return request<{ message: string }>('/auth/me/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+  },
   academicUnits(type?: ApiAcademicUnitType) {
     const params = new URLSearchParams()
     if (type) params.set('type', type)
