@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import { admissionsApi, type ApiMaintenanceNotice, type ApiMaintenanceWindow } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, TableSkeleton } from './ui'
@@ -74,7 +75,13 @@ export function MaintenanceWindowsPage() {
       setError('Enter a cancellation reason before cancelling a window.')
       return
     }
-    if (!window.confirm(`Cancel the maintenance window "${item.title}"?`)) return
+    const ok = await confirmAction({
+      title: `Cancel "${item.title}"?`,
+      text: 'This scheduled maintenance window will be cancelled.',
+      confirmText: 'Cancel window',
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError('')
     try {

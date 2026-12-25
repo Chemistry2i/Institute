@@ -18,6 +18,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiAcademicAdvisingCase,
@@ -264,7 +265,14 @@ export function AcademicGovernance() {
 
   const markCoverage = async (row: ApiCourseCoverageRecord, status: string) => {
     const reason = status === 'DELAYED' || status === 'SKIPPED'
-      ? window.prompt(status === 'DELAYED' ? 'Reason for delay:' : 'Reason topic was skipped:') ?? ''
+      ? await promptInput({
+          title: status === 'DELAYED' ? 'Delay coverage topic' : 'Skip coverage topic',
+          label: status === 'DELAYED' ? 'Reason for delay' : 'Reason topic was skipped',
+          placeholder: 'Provide a clear reason for the academic record',
+          confirmText: 'Update topic',
+          tone: 'warning',
+          multiline: true,
+        })
       : undefined
     if ((status === 'DELAYED' || status === 'SKIPPED') && !reason?.trim()) return
     try {

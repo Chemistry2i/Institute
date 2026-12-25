@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
+import { ModalShell } from './ModuleWorkspace'
 import { Activity, AlertTriangle, BookOpen, CalendarDays, Check, ClipboardList, CreditCard, DoorOpen, FileWarning, GraduationCap, RotateCcw, Send, UsersRound, X } from 'lucide-react'
 import { admissionsApi, type ApiAttendance, type ApiExaminationDashboardSummary, type ApiRegistrationDashboardSummary, type ApiTeachingSession } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
@@ -112,6 +114,8 @@ function ExaminationOverview() {
 }
 
 function Check5ExaminationOpsPanel() {
+  const [venueModalOpen, setVenueModalOpen] = useState(false)
+  const [savingVenue, setSavingVenue] = useState(false)
   const [papers, setPapers] = useState<Awaited<ReturnType<typeof admissionsApi.examPaperVersions>>>([])
   const [moderations, setModerations] = useState<Awaited<ReturnType<typeof admissionsApi.examModerations>>>([])
   const [invigilations, setInvigilations] = useState<Awaited<ReturnType<typeof admissionsApi.invigilationAssignments>>>([])
@@ -154,16 +158,7 @@ function Check5ExaminationOpsPanel() {
           <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!senatePeriodId} onClick={() => void admissionsApi.downloadSenatePackCsv(senatePeriodId).then((blob) => {
             const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'senate-pack.csv'; a.click(); URL.revokeObjectURL(url); toast.success('Senate marksheet pack CSV downloaded.')
           }).catch((err) => toast.error(err instanceof Error ? err.message : 'Senate pack download failed.'))}>Senate Pack CSV</Button>
-          <Button type="button" size="sm" onClick={() => {
-            const code = window.prompt('Venue code (e.g. HALL-A)')?.trim()
-            if (!code) return
-            const name = window.prompt('Venue name (e.g. Main Examination Hall)')?.trim()
-            if (!name) return
-            const cap = Number(window.prompt('Seating capacity', '150') ?? '150')
-            if (!Number.isFinite(cap) || cap < 1) return
-            void admissionsApi.createExamVenue({ code, name, seatingCapacity: cap }).then(() => { toast.success('Exam venue added.'); refresh() })
-              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add venue.'))
-          }}>Add exam venue</Button>
+          <Button type="button" size="sm" onClick={() => setVenueModalOpen(true)}>Add exam venue</Button>
         </div>
     </div>
     <Card className="module-table-card" style={{ marginTop: 16 }}>
@@ -260,14 +255,63 @@ function Check5ExaminationOpsPanel() {
               { label: 'Reject claim', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideInvigilationClaim(c.id, { approved: false }).then(() => { toast.success('Claim rejected.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Decision failed.')) },
             ] : []),
             ...(c.status === 'APPROVED' ? [{ label: 'Mark claim paid', icon: CreditCard, tone: 'success' as const, onClick: () => {
-              const reference = window.prompt('Payment/bank reference for this invigilation allowance')?.trim()
-              if (!reference) return
-              void admissionsApi.payInvigilationClaim(c.id, reference).then(() => { toast.success('Claim marked paid.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Payment failed.'))
+              void promptInput({
+                title: 'Record invigilation payout',
+                label: 'Payment or bank transfer reference',
+                placeholder: 'e.g. EFT-2026-00912',
+                confirmText: 'Mark paid',
+                tone: 'primary',
+              }).then((reference) => {
+                if (!reference?.trim()) return
+                void admissionsApi.payInvigilationClaim(c.id, reference.trim()).then(() => { toast.success('Claim marked paid.'); refresh() }).catch((err) => toast.error(err instanceof Error ? err.message : 'Payment failed.'))
+              })
             } }] : []),
           ]} /></td>
         </tr>)}</tbody>
       </table></div> : <p style={{ color: 'var(--muted)', padding: 16 }}>No invigilation allowance claims recorded yet.</p>}
     </Card>
+    {venueModalOpen && (
+      <ModalShell
+        title="Add examination venue"
+        description="Register an official examination hall with its seating capacity."
+        onClose={() => !savingVenue && setVenueModalOpen(false)}
+        footer={
+          <>
+            <Button type="button" variant="ghost" disabled={savingVenue} onClick={() => setVenueModalOpen(false)}>Cancel</Button>
+            <Button type="submit" form="add-exam-venue-form" loading={savingVenue}>Add venue</Button>
+          </>
+        }
+      >
+        <form
+          id="add-exam-venue-form"
+          className="modal-form-grid"
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault()
+            const form = new FormData(event.currentTarget)
+            const code = String(form.get('code') ?? '').trim()
+            const name = String(form.get('name') ?? '').trim()
+            const cap = Number(form.get('seatingCapacity') ?? 0)
+            if (!code || !name || !Number.isFinite(cap) || cap < 1) {
+              toast.error('Provide a valid code, name, and positive seating capacity.')
+              return
+            }
+            setSavingVenue(true)
+            void admissionsApi.createExamVenue({ code, name, seatingCapacity: cap })
+              .then(() => {
+                toast.success('Exam venue added.')
+                setVenueModalOpen(false)
+                refresh()
+              })
+              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not add venue.'))
+              .finally(() => setSavingVenue(false))
+          }}
+        >
+          <label>Venue code<input name="code" required maxLength={30} placeholder="e.g. HALL-A" /></label>
+          <label>Seating capacity<input name="seatingCapacity" type="number" min="1" defaultValue="150" required /></label>
+          <label className="modal-form-wide">Venue name<input name="name" required maxLength={150} placeholder="e.g. Main Examination Hall" /></label>
+        </form>
+      </ModalShell>
+    )}
   </>
 }
 

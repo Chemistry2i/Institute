@@ -139,22 +139,6 @@ export function ApplicantAccountPortal() {
   }
 
   const handleWithdraw = async (reference: string) => {
-    setWorking(true)
-    setAccountError('')
-    try {
-      const application = applications.find((item) => item.reference === reference)
-      if (application?.recordId) await admissionsApi.withdrawApplication(application.recordId, 'Applicant cancelled')
-      toast.success('Application cancelled.')
-      await refreshApplications(sessionToken)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'The application could not be cancelled.'
-      setAccountError(message)
-    } finally {
-      setWorking(false)
-    }
-  }
-
-  const handleWithdraw = async (reference: string) => {
     const ok = await confirmAction({
       title: `Cancel application ${reference}?`,
       text: 'This will withdraw your application before an offer is issued. You can still start a new application later.',

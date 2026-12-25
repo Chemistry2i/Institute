@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction } from 'react'
-import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZap, Settings2, ShieldCheck, SlidersHorizontal, Sun, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { confirmAction } from '../lib/alerts'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
 import { setCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton, ToolbarSearch } from './ui'
@@ -73,6 +74,7 @@ const settingsSections = [
 
 export function SettingsPage() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const { can } = useAppContext()
   const [dirtySections, setDirtySections] = useState<string[]>([])
   const sectionPath = pathname.split('/').pop() ?? ''
@@ -93,7 +95,17 @@ export function SettingsPage() {
   }, [dirtySections.length])
 
   const guardNavigation = (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    if (dirtySections.length > 0 && !window.confirm('Unsaved settings changes will be discarded. Leave this section?')) event.preventDefault()
+    if (dirtySections.length === 0) return
+    event.preventDefault()
+    const href = event.currentTarget.getAttribute('href')
+    void confirmAction({
+      title: 'Leave without saving?',
+      text: 'Unsaved settings changes will be discarded. Leave this section?',
+      confirmText: 'Leave section',
+      tone: 'warning',
+    }).then((ok) => {
+      if (ok && href) navigate(href)
+    })
   }
 
   if (!can('settings.manage')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to institution settings.</p></Card>

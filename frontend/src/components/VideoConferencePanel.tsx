@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ExternalLink, Film, RefreshCw, Video, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiLearningCourseSpace, type ApiVideoConferenceSession } from '../admissions-api'
 import { Badge, Button, Card, TableEmptyRow, TableRowActions } from './ui'
 
@@ -56,7 +57,13 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
   }
 
   const attachRecording = async (session: ApiVideoConferenceSession) => {
-    const url = window.prompt(`Recording URL for "${session.title}"`)
+    const url = await promptInput({
+      title: `Attach recording for "${session.title}"`,
+      label: 'Recording URL',
+      placeholder: 'https://...',
+      confirmText: 'Attach recording',
+      tone: 'primary',
+    })
     if (!url?.trim()) return
     try {
       await admissionsApi.attachVideoRecording(session.id, url.trim())

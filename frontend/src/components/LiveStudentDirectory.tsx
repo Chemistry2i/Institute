@@ -480,34 +480,34 @@ export function LiveStudentDirectory() {
           <td>{student.admissionYear}</td>
           <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
           <td><TableRowActions actions={[
-            { label: 'View profile', icon: Eye, onSelect: () => setQuickViewStudent(student) },
-            ...(can('students.manage') ? [{ label: 'Edit profile', icon: Pencil, onSelect: () => setQuickEditStudent(student) }] : []),
+            { label: 'View profile', icon: Eye, onClick: () => setQuickViewStudent(student) },
+            ...(can('students.manage') ? [{ label: 'Edit profile', icon: Pencil, onClick: () => setQuickEditStudent(student) }] : []),
             ...(can('students.manage') ? [
               student.accountLinked
-                ? { label: 'Unlink account', icon: Unlink, onSelect: () => void unlinkStudentAccount(student) }
-                : { label: 'Link account', icon: Link2, onSelect: () => void openAccountLink(student) },
+                ? { label: 'Unlink account', icon: Unlink, onClick: () => void unlinkStudentAccount(student) }
+                : { label: 'Link account', icon: Link2, onClick: () => void openAccountLink(student) },
             ] : []),
             ...(can('students.manage') && student.status !== 'ON_HOLD' && editableStudentStatuses.some((s) => s.value === student.status)
               ? [{
                   label: student.status === 'ACTIVE' ? 'Place on hold' : 'Set active',
                   icon: History,
-                  onSelect: () => void updateStudentStatus(student, student.status === 'ACTIVE' ? 'ON_HOLD' : 'ACTIVE'),
+                  onClick: () => void updateStudentStatus(student, student.status === 'ACTIVE' ? 'ON_HOLD' : 'ACTIVE'),
                 }]
               : []),
-            { label: 'Results & registrations', icon: FileText, onSelect: () => navigate(`/academic?search=${encodeURIComponent(student.studentNumber)}`) },
-            { label: 'Financial clearance', icon: CreditCard, onSelect: () => navigate(`/finance?search=${encodeURIComponent(student.studentNumber)}`) },
-            { label: 'View sponsors', icon: UsersRound, onSelect: () => navigate(`/students/sponsors?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'Results & registrations', icon: FileText, onClick: () => navigate(`/academic?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'Financial clearance', icon: CreditCard, onClick: () => navigate(`/finance?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'View sponsors', icon: UsersRound, onClick: () => navigate(`/students/sponsors?search=${encodeURIComponent(student.studentNumber)}`) },
             ...(can('students.manage') ? [{
               label: 'Reset password / credentials',
               icon: KeyRound,
-              onSelect: () => navigate(`/settings?search=${encodeURIComponent(student.email)}`),
+              onClick: () => navigate(`/settings?search=${encodeURIComponent(student.email)}`),
             }] : []),
-            { label: 'Copy student number', icon: Copy, onSelect: () => void copyStudentNumber(student.studentNumber) },
+            { label: 'Copy student number', icon: Copy, onClick: () => void copyStudentNumber(student.studentNumber) },
             ...(can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(student.status) ? [{
               label: 'Withdraw student',
               icon: Trash2,
-              danger: true,
-              onSelect: () => {
+              tone: 'danger',
+              onClick: () => {
                 void confirmAction({
                   title: `Withdraw ${studentName(student)}?`,
                   text: 'Withdrawal is governed by an approved lifecycle request and creates an audit trail. Open the lifecycle requests workflow to proceed?',

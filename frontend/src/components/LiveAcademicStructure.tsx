@@ -217,13 +217,13 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
       <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visible.length === 0} onClick={() => {
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visibleRows.length === 0} onClick={() => {
           downloadCsv(
             kind === 'department' ? 'departments.csv' : 'faculties-and-schools.csv',
             ['Code', 'Name', 'Type', 'Parent unit', 'Status'],
-            visible.map((u) => [u.code, u.name, u.type, u.parentName ?? '', u.active ? 'Active' : 'Inactive']),
+            visibleRows.map((u) => [u.code, u.name, u.type, u.parentName ?? '', u.active ? 'Active' : 'Inactive']),
           )
-          toast.success(`Exported ${visible.length} ${kind === 'department' ? 'department' : 'unit'} record(s).`)
+          toast.success(`Exported ${visibleRows.length} ${kind === 'department' ? 'department' : 'unit'} record(s).`)
         }}><Download size={14} /> Export CSV</Button>
         <Button type="button" size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
       </div>

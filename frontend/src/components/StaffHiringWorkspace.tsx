@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiAcademicUnit,
@@ -79,8 +80,19 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
   }
 
   const review = async (application: ApiStaffHiringApplication, decision: 'SHORTLISTED' | 'REJECTED') => {
-    const note = window.prompt(decision === 'REJECTED' ? 'Reason for rejection' : 'Review note') ?? ''
-    if (decision === 'REJECTED' && !note.trim()) return
+    const note = await promptInput({
+      title: decision === 'REJECTED' ? 'Reject candidate application' : 'Shortlist candidate',
+      label: decision === 'REJECTED' ? 'Reason for rejection' : 'Review note (optional)',
+      placeholder: decision === 'REJECTED' ? 'Explain why the candidate is not progressing' : 'Notes for the hiring panel',
+      confirmText: decision === 'REJECTED' ? 'Reject candidate' : 'Shortlist',
+      tone: decision === 'REJECTED' ? 'danger' : 'primary',
+      multiline: true,
+    })
+    if (note === null) return
+    if (decision === 'REJECTED' && !note.trim()) {
+      toast.error('A reason is required when rejecting an application.')
+      return
+    }
     try {
       await admissionsApi.reviewStaffHiringApplication(application.id, decision, note.trim())
       toast.success(decision === 'REJECTED' ? 'Application rejected.' : 'Candidate shortlisted.')
@@ -91,7 +103,15 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
   }
 
   const recordInterview = async (application: ApiStaffHiringApplication) => {
-    const note = window.prompt('Interview summary or decision note') ?? ''
+    const note = await promptInput({
+      title: 'Record interview outcome',
+      label: 'Interview summary or decision note',
+      placeholder: 'Summarize panel feedback and recommendation',
+      confirmText: 'Save interview note',
+      tone: 'primary',
+      multiline: true,
+    })
+    if (note === null) return
     try {
       await admissionsApi.recordStaffCandidateInterview(application.id, note.trim())
       toast.success('Interview stage recorded.')

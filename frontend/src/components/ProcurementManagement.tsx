@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, Copy, CreditCard, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 
 async function copyToClipboard(value: string, label: string) {
   try {
@@ -925,9 +926,18 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
             <td>{sp.amount.toLocaleString()} {sp.currency}</td>
             <td><Badge tone={sp.status === 'PAID' ? 'success' : 'warning'}>{sp.status}</Badge></td>
             <td>{canManage && sp.status !== 'PAID' && <Button type="button" size="sm" onClick={() => {
-              const ref = window.prompt('Enter bank/payment reference')
-              if (!ref?.trim()) return
-              void admissionsApi.paySupplierPayment(sp.id, ref.trim()).then(() => { toast.success('Supplier payment recorded.'); refresh() })
+              void promptInput({
+                title: 'Record supplier payment',
+                label: 'Bank or payment reference',
+                placeholder: 'e.g. EFT-2026-00419',
+                confirmText: 'Record payment',
+                tone: 'primary',
+              }).then((ref) => {
+                if (!ref?.trim()) return
+                void admissionsApi.paySupplierPayment(sp.id, ref.trim())
+                  .then(() => { toast.success('Supplier payment recorded.'); refresh() })
+                  .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not record payment.'))
+              })
             }}>Record payment</Button>}</td>
           </tr>)}
           {quotations.length === 0 && payments.length === 0 && <TableEmptyRow colSpan={5} message="No quotations or supplier payments recorded yet." />}
