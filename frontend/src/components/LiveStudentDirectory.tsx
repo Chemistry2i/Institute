@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { Copy, Download, Eye, FileSpreadsheet, Link2, Pencil, Plus, Search, ShieldCheck, Unlink, UserRound, UsersRound } from 'lucide-react'
+import { Copy, Download, Eye, FileSpreadsheet, FileText, Link2, Pencil, Plus, Search, ShieldCheck, Unlink, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../lib/alerts'
 import { useAppContext } from '../app-context'
@@ -479,14 +479,7 @@ export function LiveStudentDirectory() {
           <td>{student.admissionYear}</td>
           <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
           <td><TableRowActions actions={[
-            { label: 'View student profile', icon: Eye, onClick: () => setQuickViewStudent(student) },
-            ...(can('students.manage') ? [{ label: 'Edit student profile', icon: Pencil, tone: 'info' as const, onClick: () => setQuickEditStudent(student) }] : []),
-            ...(can('student:account:link') ? [
-              student.accountLinked
-                ? { label: 'Unlink account', icon: Unlink, tone: 'warning' as const, onClick: () => void unlinkStudentAccount(student) }
-                : { label: 'Link account', icon: Link2, tone: 'success' as const, onClick: () => void openAccountLink(student) },
-            ] : []),
-          ]} /></td>
+           ]} /></td>
         </tr>) : <TableEmptyRow colSpan={9}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
