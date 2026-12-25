@@ -49,6 +49,7 @@ import { StudentSelfProfilePage } from './components/StudentSelfProfile'
 import { UserProfilePage } from './components/UserProfilePage'
 import { PasswordReminderBanner } from './components/PasswordReminderBanner'
 import { CommandPalette } from './components/CommandPalette'
+import { HeaderNotificationsDrawer } from './components/HeaderNotificationsDrawer'
 import { StudentManagementOverview } from './components/StudentManagementOverview'
 import { StudentRegistrationsPage } from './components/StudentRegistrations'
 import { StudentResultsPage } from './components/StudentResults'
@@ -338,6 +339,7 @@ function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
 function Shell() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [profileError, setProfileError] = useState('')
   const [themeSaving, setThemeSaving] = useState(false)
@@ -519,7 +521,7 @@ function Shell() {
         <div className="topbar-actions">
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           {!isPublicApplicantRoute && <HelpPopover />}
-          {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" aria-label="Open notifications inbox" title="Notifications" onClick={() => navigate('/notifications/inbox')}><Bell size={19} /></button>}
+          {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" aria-label="Open notifications" title="Notifications" onClick={() => setNotificationsOpen(true)}><Bell size={19} /></button>}
           <button type="button" className="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={!isPublicApplicantRoute && themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {isApplicantPortalRoute && <div id="applicant-header-actions" className="applicant-header-actions-slot" />}
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
@@ -529,6 +531,7 @@ function Shell() {
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
         {currentUser && !isPublicApplicantRoute && <PasswordReminderBanner user={currentUser} />}
         {currentUser && !isPublicApplicantRoute && <CommandPalette />}
+        {notificationsOpen && !isPublicApplicantRoute && <HeaderNotificationsDrawer onClose={() => setNotificationsOpen(false)} />}
         {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
           {(() => {
             const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
