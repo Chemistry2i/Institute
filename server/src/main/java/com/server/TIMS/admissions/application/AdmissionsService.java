@@ -543,6 +543,15 @@ public class AdmissionsService {
             AdmissionStage.DOCUMENTS_PENDING, AdmissionStage.APPROVED).contains(application.getStage())) {
             throw new IllegalArgumentException("Documents cannot be uploaded at this application stage");
         }
+        if (upload == null || upload.isEmpty() || upload.getSize() > 10_000_000L) {
+            throw new IllegalArgumentException("Documents must be non-empty and no larger than 10 MB");
+        }
+        String declaredContentType = upload.getContentType();
+        if (declaredContentType != null && !declaredContentType.isBlank()
+            && !java.util.List.of("application/pdf", "image/jpeg", "image/jpg", "image/png", "application/octet-stream")
+                .contains(declaredContentType.toLowerCase(java.util.Locale.ROOT))) {
+            throw new IllegalArgumentException("Only PDF, JPG, and PNG documents are allowed");
+        }
         DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         String previousKey = document.getStorageKey();
         String previousPublicId = document.getCloudinaryPublicId();
@@ -568,6 +577,15 @@ public class AdmissionsService {
         AdmissionApplication application = findApplication(applicationId);
         AdmissionDocument document = documents.findByIdAndApplicationId(documentId, applicationId)
             .orElseThrow(() -> new IllegalArgumentException("Application document not found"));
+        if (upload == null || upload.isEmpty() || upload.getSize() > 10_000_000L) {
+            throw new IllegalArgumentException("Documents must be non-empty and no larger than 10 MB");
+        }
+        String declaredContentType = upload.getContentType();
+        if (declaredContentType != null && !declaredContentType.isBlank()
+            && !java.util.List.of("application/pdf", "image/jpeg", "image/jpg", "image/png", "application/octet-stream")
+                .contains(declaredContentType.toLowerCase(java.util.Locale.ROOT))) {
+            throw new IllegalArgumentException("Only PDF, JPG, and PNG documents are allowed");
+        }
         DocumentStorageService.StoredDocument stored = documentStorage.store(upload);
         String previousKey = document.getStorageKey();
         String previousPublicId = document.getCloudinaryPublicId();

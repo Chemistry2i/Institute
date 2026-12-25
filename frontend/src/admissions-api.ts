@@ -3038,6 +3038,62 @@ export const admissionsApi = {
       { method: 'DELETE' },
       { applicantToken: token, omitStaffToken: true })
   },
+  admissionDistrictQuotas(intake?: string, programmeId?: string) {
+    const params = new URLSearchParams()
+    if (intake) params.set('intake', intake)
+    if (programmeId) params.set('programmeId', programmeId)
+    const qs = params.toString()
+    return request<Array<{
+      id: string; intake: string; programmeId: string; district: string
+      sponsorshipScheme: string; seatQuota: number; scoreBonus: number; active: boolean
+    }>>(`/admissions/district-quotas${qs ? `?${qs}` : ''}`)
+  },
+  upsertAdmissionDistrictQuota(payload: {
+    intake: string; programmeId: string; district: string
+    sponsorshipScheme?: string; seatQuota: number; scoreBonus?: number; active?: boolean
+  }) {
+    return request<{
+      id: string; intake: string; programmeId: string; district: string
+      sponsorshipScheme: string; seatQuota: number; scoreBonus: number; active: boolean
+    }>('/admissions/district-quotas', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  admissionFeeRefunds(applicationId?: string) {
+    const qs = applicationId ? `?applicationId=${encodeURIComponent(applicationId)}` : ''
+    return request<Array<{
+      id: string; applicationId: string; paymentReference: string; amount: number
+      currency: string; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'PAID_OUT'
+      requestedBy: string | null; reviewedBy: string | null; decisionNote: string | null
+      payoutReference: string | null; requestedAt: string; reviewedAt: string | null; paidOutAt: string | null
+    }>>(`/admissions/refunds${qs}`)
+  },
+  requestAdmissionFeeRefund(applicationId: string, payload: { paymentReference: string; amount: number; reason: string }) {
+    return request<{
+      id: string; applicationId: string; paymentReference: string; amount: number
+      currency: string; reason: string; status: string
+    }>(`/admissions/applications/${encodeURIComponent(applicationId)}/refunds`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  decideAdmissionFeeRefund(refundId: string, approved: boolean, decisionNote?: string) {
+    return request<{
+      id: string; status: string; decisionNote: string | null
+    }>(`/admissions/refunds/${encodeURIComponent(refundId)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ approved, decisionNote }),
+    })
+  },
+  payoutAdmissionFeeRefund(refundId: string, payoutReference: string) {
+    return request<{
+      id: string; status: string; payoutReference: string | null
+    }>(`/admissions/refunds/${encodeURIComponent(refundId)}/payout`, {
+      method: 'POST',
+      body: JSON.stringify({ payoutReference }),
+    })
+  },
   confirmApplicantRegistrationProfile(reference: string, token: string, payload: {
     firstName: string; middleName?: string; lastName: string; phone: string
     dateOfBirth: string; gender: string; nationality: string; district?: string; location: string
