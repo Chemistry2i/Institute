@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi } from '../../admissions-api'
 import { ApplicantAccountLoginForm } from './ApplicantAccountLoginForm'
@@ -14,10 +13,10 @@ type AuthMode = 'login' | 'register' | 'verify' | 'reset'
 type ApplicantSession = Awaited<ReturnType<typeof admissionsApi.loginApplicantAccount>>
 
 const authCopy: Record<AuthMode, { title: string; description: string }> = {
-  login: { title: 'Sign in to your applicant account', description: 'Continue an application or check your admission progress.' },
-  register: { title: 'Create your applicant account', description: 'Use your own email and phone number to get started.' },
-  verify: { title: 'Verify a contact detail', description: 'Verify either your email address or phone number to activate sign-in.' },
-  reset: { title: 'Reset your password', description: 'We will send a one-time reset code to your registered email address.' },
+  login: { title: 'Applicant sign in', description: 'Continue your application or check your admission status.' },
+  register: { title: 'Create applicant account', description: 'Start a new application with your email and phone number.' },
+  verify: { title: 'Verify your contact', description: 'Confirm your email address or phone number to get started.' },
+  reset: { title: 'Reset your password', description: 'Enter your email to receive a one-time reset code.' },
 }
 
 export function ApplicantAccountAuth({
@@ -126,9 +125,6 @@ export function ApplicantAccountAuth({
           disabled={working} onRequest={(value) => execute(() => requestReset(value))}
           onReset={(value, code, password) => execute(() => resetPassword(value, code, password))}
           onBack={() => changeMode('login')} />}
-        {(mode === 'login' || mode === 'register') && <p className="login-demo-note applicant-account-auth-note">
-          <ShieldCheck size={15} /><span>Your applicant account is separate from staff sign-in. Verify either your email address or phone number before signing in.</span>
-        </p>}
         {onBackToLanding && (
           <button type="button" className="login-link auth-back-link" onClick={onBackToLanding} disabled={working}>
             Back to Admissions Home

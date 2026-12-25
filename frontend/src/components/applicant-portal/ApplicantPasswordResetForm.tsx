@@ -51,7 +51,6 @@ export function ApplicantPasswordResetForm({ email, onEmailChange, disabled, onR
           <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" placeholder="000000" value={code}
             onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required minLength={6} maxLength={6} disabled={disabled} />
         </span>
-        <small>Enter the six-digit code sent to your email address.</small>
       </label>
       <PasswordField label="New password" autoComplete="new-password" placeholder="At least 12 characters" value={password}
         onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128} className=""
@@ -72,10 +71,6 @@ export function ApplicantPasswordResetForm({ email, onEmailChange, disabled, onR
       }}>Resend code</Button>}
       <button type="button" className="applicant-account-link" onClick={onBack} disabled={disabled}>Back to sign in</button>
     </div>
-    <p className="applicant-account-field-help applicant-account-wide">
-      {requested
-        ? 'Reset codes expire after 10 minutes. If an account exists for the email, you should receive a code shortly.'
-        : 'For your security, we will not reveal whether an account exists for this email address.'}
-    </p>
+    {requested && <p className="applicant-account-field-help applicant-account-wide">Codes expire after 10 minutes.</p>}
   </form>
 }

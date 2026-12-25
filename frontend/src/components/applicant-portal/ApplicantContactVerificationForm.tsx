@@ -36,7 +36,6 @@ export function ApplicantContactVerificationForm({ email, onEmailChange, disable
       <span>Phone <Badge tone={status.phoneVerified ? 'success' : 'warning'}>{status.phoneVerified ? 'Verified' : 'Not verified'}</Badge></span>
     </div>}
     <div className="applicant-account-wide">
-      <span className="applicant-account-field-label">Choose a contact to verify</span>
       <div className="student-profile-tabs applicant-account-channel-tabs" role="group" aria-label="Choose a contact to verify">
         <button type="button" aria-pressed={purpose === 'EMAIL_VERIFICATION'} className={purpose === 'EMAIL_VERIFICATION' ? 'active' : ''} disabled={disabled || status?.emailVerified} onClick={() => changePurpose('EMAIL_VERIFICATION')}>
           <Mail size={14} />Email
@@ -62,6 +61,6 @@ export function ApplicantContactVerificationForm({ email, onEmailChange, disable
       <Button type="button" variant="outline" disabled={disabled || verified} onClick={() => void onResend(purpose)}>Resend code</Button>
       <button type="button" className="applicant-account-link" onClick={onBack} disabled={disabled}>Back to sign in</button>
     </div>
-    <p className="applicant-account-field-help applicant-account-wide">Codes expire after 10 minutes. Verify either email or phone to enable sign-in; verifying both is optional.</p>
+    <p className="applicant-account-field-help applicant-account-wide">Codes expire after 10 minutes.</p>
   </form>
 }

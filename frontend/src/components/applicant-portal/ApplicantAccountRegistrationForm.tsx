@@ -47,18 +47,17 @@ export function ApplicantAccountRegistrationForm({ email, onEmailChange, disable
       <span className="login-input"><Phone size={16} aria-hidden="true" />
         <input type="tel" autoComplete="tel" inputMode="tel" placeholder="+256700123456" value={phone} onChange={(event) => setPhone(event.target.value)} required pattern="[+][1-9][0-9]{7,14}" title="Enter your number in international format, for example +256700123456." maxLength={16} aria-describedby="applicant-phone-help" disabled={disabled} />
       </span>
-      <small id="applicant-phone-help">Include your country code in international format for SMS verification.</small>
+      <small id="applicant-phone-help">Include your country code (e.g. +256).</small>
     </label>
     <PasswordField label="Password" autoComplete="new-password" placeholder="At least 12 characters" value={password}
       onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128}
-      show={showPasswords} onShowChange={setShowPasswords} helpId="applicant-password-help" aria-describedby="applicant-password-help" help={<>Use 12–128 characters. You’ll need this password to sign in.</>} />
+      show={showPasswords} onShowChange={setShowPasswords} />
     <PasswordField label="Confirm password" autoComplete="new-password" placeholder="Enter the same password again" value={confirmPassword}
       onChange={(event) => setConfirmPassword(event.target.value)} required minLength={12} maxLength={128} show={showPasswords}
       onShowChange={setShowPasswords} showToggle={false} />
     {passwordError && <p className="applicant-account-field-error applicant-account-wide" role="alert">{passwordError}</p>}
     <div className="applicant-account-actions applicant-account-registration-actions applicant-account-wide">
       <Button type="submit" disabled={disabled}>{disabled ? 'Creating account…' : 'Create account'}</Button>
-      <button type="button" className="applicant-account-link" onClick={onBack} disabled={disabled}>Already have an account? Sign in</button>
     </div>
   </form>
 }

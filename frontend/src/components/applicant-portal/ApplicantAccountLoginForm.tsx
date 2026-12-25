@@ -35,10 +35,7 @@ export function ApplicantAccountLoginForm({ identifier, onIdentifierChange, disa
       {disabled ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}
     </Button>
     <button type="button" className="applicant-account-link applicant-account-wide" onClick={onLegacyTracking} disabled={disabled}>
-      Track an older application with its reference and access token
-    </button>
-    <button type="button" className="applicant-account-link applicant-account-wide" onClick={onCreateAccount} disabled={disabled}>
-      New applicant? Create an account
+      Track an application by reference
     </button>
   </form>
 }
