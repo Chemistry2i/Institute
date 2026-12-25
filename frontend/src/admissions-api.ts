@@ -1560,6 +1560,33 @@ export const admissionsApi = {
       method: 'POST',
     })
   },
+  getPasswordPolicy() {
+    return request<{
+      rotationEnabled: boolean
+      privilegedMaxAgeDays: number
+      warnDaysBeforeExpiry: number
+      maxFailedAttempts: number
+      lockoutMinutes: number
+    }>('/auth/password-policy')
+  },
+  updatePasswordPolicy(payload: {
+    rotationEnabled: boolean
+    privilegedMaxAgeDays: number
+    warnDaysBeforeExpiry: number
+    maxFailedAttempts: number
+    lockoutMinutes: number
+  }) {
+    return request<{
+      rotationEnabled: boolean
+      privilegedMaxAgeDays: number
+      warnDaysBeforeExpiry: number
+      maxFailedAttempts: number
+      lockoutMinutes: number
+    }>('/auth/password-policy', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
   academicUnits(type?: ApiAcademicUnitType) {
     const params = new URLSearchParams()
     if (type) params.set('type', type)

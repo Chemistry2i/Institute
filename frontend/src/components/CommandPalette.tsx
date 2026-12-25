@@ -60,6 +60,7 @@ export function CommandPalette() {
       description="Jump to any workspace (Ctrl+K / Cmd+K)."
       icon={<Search size={18} />}
       onClose={() => setOpen(false)}
+      footer={<Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close</Button>}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <input

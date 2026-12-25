@@ -340,6 +340,7 @@ function Shell() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
   const [profileError, setProfileError] = useState('')
   const [themeSaving, setThemeSaving] = useState(false)
@@ -422,6 +423,15 @@ function Shell() {
     })
     return () => { active = false }
   }, [navigate, setRole])
+
+  useEffect(() => {
+    if (!currentUser || isPublicApplicantRoute) return
+    let active = true
+    void admissionsApi.myUnreadNotificationCount()
+      .then((count) => { if (active && typeof count === 'number') setUnreadCount(count) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [currentUser?.id, isPublicApplicantRoute])
 
   useEffect(() => {
     if (!currentUser || isPublicApplicantRoute) return
@@ -521,7 +531,7 @@ function Shell() {
         <div className="topbar-actions">
           {currentUser && !isPublicApplicantRoute && <GlobalSearch />}
           {!isPublicApplicantRoute && <HelpPopover />}
-          {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" aria-label="Open notifications" title="Notifications" onClick={() => setNotificationsOpen(true)}><Bell size={19} /></button>}
+          {!isPublicApplicantRoute && <button type="button" className="icon-button notification-button" style={{ position: 'relative' }} aria-label={`Open notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`} title="Notifications" onClick={() => setNotificationsOpen(true)}><Bell size={19} />{unreadCount > 0 && <span style={{ position: 'absolute', top: 2, right: 2, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999, background: '#b91c1c', color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{unreadCount > 99 ? '99+' : unreadCount}</span>}</button>}
           <button type="button" className="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode" onClick={() => void toggleThemeMode()} disabled={!isPublicApplicantRoute && themeSaving}>{mode === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
           {isApplicantPortalRoute && <div id="applicant-header-actions" className="applicant-header-actions-slot" />}
           {!isPublicApplicantRoute && <HeaderProfileMenu currentUser={currentUser} onLogout={() => void logout()} />}
@@ -531,7 +541,7 @@ function Shell() {
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
         {currentUser && !isPublicApplicantRoute && <PasswordReminderBanner user={currentUser} />}
         {currentUser && !isPublicApplicantRoute && <CommandPalette />}
-        {notificationsOpen && !isPublicApplicantRoute && <HeaderNotificationsDrawer onClose={() => setNotificationsOpen(false)} />}
+        {notificationsOpen && !isPublicApplicantRoute && <HeaderNotificationsDrawer onClose={() => setNotificationsOpen(false)} onCountChanged={setUnreadCount} />}
         {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
           {(() => {
             const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
