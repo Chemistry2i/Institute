@@ -42,10 +42,41 @@ public class AuthService {
         this.sessions = sessions;
         this.tokenTtlSeconds = tokenTtl.toSeconds();
     }
-    private static final int MAX_FAILED_LOGINS = 5;
-    private static final java.time.Duration LOCKOUT_DURATION = java.time.Duration.ofMinutes(15);
-    private static final long PASSWORD_MAX_AGE_DAYS = 90L;
-    private static final long PASSWORD_WARN_DAYS = 14L;
+    private static final java.util.Set<String> PRIVILEGED_ROLES = java.util.Set.of(
+        "SUPER_ADMINISTRATOR", "ICT_ADMINISTRATOR", "ADMIN", "ADMINISTRATOR",
+        "REGISTRAR", "FINANCE_OFFICER", "BURSAR", "ADMISSIONS_OFFICER",
+        "DEAN", "DEAN_OF_FACULTY", "HEAD_OF_DEPARTMENT", "EXAMINATIONS_OFFICER"
+    );
+
+    private volatile boolean rotationEnabled = true;
+    private volatile int privilegedMaxAgeDays = 90;
+    private volatile int warnDaysBeforeExpiry = 14;
+    private volatile int maxFailedAttempts = 5;
+    private volatile int lockoutMinutes = 15;
+
+    public PasswordPolicyResponse getPasswordPolicy() {
+        return new PasswordPolicyResponse(
+            rotationEnabled, privilegedMaxAgeDays, warnDaysBeforeExpiry, maxFailedAttempts, lockoutMinutes);
+    }
+
+    public PasswordPolicyResponse updatePasswordPolicy(boolean rotationEnabled, int privilegedMaxAgeDays,
+                                                       int warnDaysBeforeExpiry, int maxFailedAttempts,
+                                                       int lockoutMinutes) {
+        this.rotationEnabled = rotationEnabled;
+        this.privilegedMaxAgeDays = Math.max(7, Math.min(365, privilegedMaxAgeDays));
+        this.warnDaysBeforeExpiry = Math.max(1, Math.min(60, warnDaysBeforeExpiry));
+        this.maxFailedAttempts = Math.max(3, Math.min(20, maxFailedAttempts));
+        this.lockoutMinutes = Math.max(1, Math.min(1440, lockoutMinutes));
+        return getPasswordPolicy();
+    }
+
+    public record PasswordPolicyResponse(
+        boolean rotationEnabled,
+        int privilegedMaxAgeDays,
+        int warnDaysBeforeExpiry,
+        int maxFailedAttempts,
+        int lockoutMinutes
+    ) {}
 
     @Transactional
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest request) {
@@ -60,7 +91,7 @@ public class AuthService {
             authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(identifier, request.password()));
         } catch (AuthenticationException exception) {
             if (existing != null) {
-                existing.recordFailedLogin(now, MAX_FAILED_LOGINS, LOCKOUT_DURATION);
+                existing.recordFailedLogin(now, maxFailedAttempts, java.time.Duration.ofMinutes(lockoutMinutes));
                 users.save(existing);
             }
             auditFailedLoginAttempt(identifier);
@@ -136,18 +167,25 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthDtos.CurrentUser currentUser(String email) {
         UserAccount user = users.findByEmailIgnoreCase(email).orElseThrow();
+        var roleNames = user.getRoles().stream()
+            .map(role -> role.getName())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        boolean isPrivileged = roleNames.stream()
+            .anyMatch(name -> PRIVILEGED_ROLES.contains(name.toUpperCase(java.util.Locale.ROOT)));
         Long daysRemaining = null;
         boolean expiringSoon = false;
-        if (user.getPasswordChangedAt() != null) {
+        boolean expired = false;
+        if (rotationEnabled && isPrivileged && user.getPasswordChangedAt() != null) {
             long ageDays = java.time.Duration.between(user.getPasswordChangedAt(), java.time.Instant.now()).toDays();
-            daysRemaining = Math.max(0L, PASSWORD_MAX_AGE_DAYS - ageDays);
-            expiringSoon = daysRemaining <= PASSWORD_WARN_DAYS;
+            daysRemaining = Math.max(0L, privilegedMaxAgeDays - ageDays);
+            expiringSoon = daysRemaining <= warnDaysBeforeExpiry;
+            expired = daysRemaining == 0L;
         }
         return new AuthDtos.CurrentUser(
             user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
-            user.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toUnmodifiableSet()),
+            roleNames,
             user.getInstitutionId(),
-            user.isMustChangePassword() || (daysRemaining != null && daysRemaining == 0L),
+            user.isMustChangePassword() || expired,
             expiringSoon,
             daysRemaining
         );
