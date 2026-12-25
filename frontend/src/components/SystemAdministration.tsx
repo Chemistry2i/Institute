@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowRight, Database, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, ArrowRight, Database, FileSpreadsheet, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiAuditEvent, type ApiBackgroundJob, type ApiInstitutionReport, type ApiIntegrationProbe, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../admissions-api'
@@ -552,7 +552,7 @@ export function SystemDataOperationsWorkspace() {
       <div><FileSpreadsheet size={22} /><span><strong>Student CSV import</strong><small>Up to 500 records per batch; rows are validated before they are created.</small></span></div>
       <div className="system-admin-import-actions">
         <Link className="system-admin-link" to="/students">Student records & exports <ArrowRight size={14} /></Link>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => setImportModalOpen(true)}>Import CSV</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import CSV</Button>
       </div>
     </Card>}
     {!canRead && <Card className="permission-empty" role="alert"><h2>Read permission required</h2>

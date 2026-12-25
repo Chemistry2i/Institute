@@ -2921,6 +2921,74 @@ button.settings-role-row { cursor: pointer; }
   color: var(--primary);
 }
 
+.ui-row-actions-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.ui-row-actions-trigger.ui-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.ui-row-actions-trigger.ui-button:hover:not(:disabled) {
+  background: var(--surface-muted);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.ui-row-actions-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 210px;
+  display: grid;
+  padding: 5px;
+  background: color-mix(in srgb, var(--surface-muted) 55%, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 42, 69, .14);
+}
+
+.ui-row-actions-dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-row-actions-dropdown button:hover {
+  background: var(--surface-muted);
+  color: var(--primary);
+}
+
+.ui-row-actions-dropdown button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.ui-row-actions-dropdown-danger {
+  color: var(--danger);
+}
+
+.ui-row-actions-dropdown-danger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+
 .copyable-id {
   display: inline-flex;
   align-items: center;

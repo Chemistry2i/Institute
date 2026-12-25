@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Download, Printer } from 'lucide-react'
+import { Download, Printer, Upload } from 'lucide-react'
 import { createBrandedPdf } from '../pdf-branding'
 import toast from 'react-hot-toast'
 import { downloadCsv } from '../csv'
@@ -217,7 +217,7 @@ export function AcademicListToolbar<T>({
   return <div className="academic-module-toolbar">
     <div className="live-form-grid academic-list-filters">{filters}</div>
     <div className="academic-submodule-actions academic-data-actions">
-      <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => setImportModalOpen(true)}>Import</Button>
+      <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import</Button>
       <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={!records.length} aria-label={`Export ${label} as CSV`} onClick={exportCsv}><Download size={14} /> CSV</Button>
       <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={!records.length} aria-label={`Export ${label} as JSON`} onClick={exportJson}><Download size={14} /> JSON</Button>
       <Button type="button" variant="outline" size="sm" exportFormat="pdf" disabled={!records.length} aria-label={`Export ${label} as PDF`} onClick={exportPdf}><Download size={14} /> PDF</Button>

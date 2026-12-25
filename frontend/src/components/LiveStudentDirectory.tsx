@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Copy, CreditCard, Download, Eye, FileSpreadsheet, FileText, History, KeyRound, Link2, MoreHorizontal, Pencil, Plus, ShieldCheck, Trash2, Unlink, UserRound, UsersRound } from 'lucide-react'
+import { Copy, CreditCard, Download, Eye, FileSpreadsheet, FileText, GraduationCap, History, KeyRound, Link2, Pencil, Plus, Power, Receipt, ShieldCheck, Trash2, Unlink, Upload, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../lib/alerts'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentProfile, type ApiStudentStatus, type ApiStudentStatusHistory } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, RowActionsMenu, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
@@ -84,8 +84,6 @@ export function LiveStudentDirectory() {
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [moreActionsStudent, setMoreActionsStudent] = useState<ApiStudent | null>(null)
-  const [moreActionsOpen, setMoreActionsOpen] = useState(false)
 
   const programmeNames = useMemo(() => new Map(programmes.map((programme) => [programme.id, programme.name])), [programmes])
   const allSelected = students.length > 0 && students.every((student) => selectedIds.includes(student.id))
@@ -424,7 +422,7 @@ export function LiveStudentDirectory() {
   return <>
     {headerActionSlot && createPortal(
       <>
-        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>Import CSV</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import CSV</Button>
       </>,
       headerActionSlot,
     )}
@@ -489,7 +487,20 @@ export function LiveStudentDirectory() {
                 ? { label: 'Unlink account', icon: Unlink, onClick: () => void unlinkStudentAccount(student) }
                 : { label: 'Link account', icon: Link2, onClick: () => void openAccountLink(student) },
             ] : []),
-            { label: 'More actions', icon: MoreHorizontal, tone: 'info', onClick: () => { setMoreActionsStudent(student); setMoreActionsOpen(true) } },
+          ]} /><RowActionsMenu label="More actions" actions={[
+            ...(student.status !== 'ON_HOLD' && editableStudentStatuses.some((s) => s.value === student.status) && can('students.manage') ? [
+              { label: student.status === 'ACTIVE' ? 'Place on hold' : 'Set active', icon: Power, onClick: () => void updateStudentStatus(student, student.status === 'ACTIVE' ? 'ON_HOLD' : 'ACTIVE') },
+            ] : []),
+            { label: 'Results & registrations', icon: GraduationCap, onClick: () => void navigate(`/academic?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'Financial clearance', icon: Receipt, onClick: () => void navigate(`/finance?search=${encodeURIComponent(student.studentNumber)}`) },
+            { label: 'View sponsors', icon: UsersRound, onClick: () => void navigate(`/students/sponsors?search=${encodeURIComponent(student.studentNumber)}`) },
+            ...(can('students.manage') ? [
+              { label: 'Reset password / credentials', icon: KeyRound, onClick: () => void navigate(`/settings?search=${encodeURIComponent(student.email)}`) },
+            ] : []),
+            { label: 'Copy student number', icon: Copy, onClick: () => void copyStudentNumber(student.studentNumber) },
+            ...(can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(student.status) ? [
+              { label: 'Withdraw student', icon: Trash2, tone: 'danger' as const, confirmMessage: `Withdraw ${studentName(student)}? Withdrawal is governed by an approved lifecycle request and creates an audit trail. Open the lifecycle requests workflow to proceed?`, onClick: () => void navigate(`/students/lifecycle?search=${encodeURIComponent(student.studentNumber)}`) },
+            ] : []),
           ]} /></td>
         </tr>) : <TableEmptyRow colSpan={9}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
@@ -556,47 +567,6 @@ export function LiveStudentDirectory() {
       {importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 0 && <div className="table-responsive"><table className="data-table"><thead><tr><th>Row</th><th>Student number</th><th>Name</th><th>Email</th><th>Programme</th><th>Year</th><th>Status</th></tr></thead><tbody>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').slice(0, 8).map((item) => <tr key={item.id}><td>{item.rowNumber}</td><td>{item.studentNumber}</td><td>{item.firstName} {item.lastName}</td><td>{item.email}</td><td>{item.programmeCode}</td><td>{item.admissionYear}</td><td>{item.status.toLowerCase()}</td></tr>)}</tbody></table>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 8 && <small>Showing the first 8 processable rows.</small>}</div>}
       {importPreview.status === 'PREVIEWED' && <p className="settings-muted-copy">The importer requires studentNumber, firstName, lastName, email, programmeCode, and admissionYear columns. Use the downloadable CSV template.</p>}
       {importHistory.length > 0 && <div className="settings-muted-copy"><strong>Recent import batches</strong><ul>{importHistory.slice(0, 5).map((batch) => <li key={batch.id}>{batch.sourceFileName}: {batch.status.toLowerCase()} — {batch.createdRows} created, {batch.rejectedRows} rejected, {batch.failedRows} failed</li>)}</ul></div>}
-    </ModalShell>}
-
-    {moreActionsOpen && moreActionsStudent && <ModalShell title="More actions" description={`Additional actions for ${studentName(moreActionsStudent)}.`} icon={<MoreHorizontal size={20} />} onClose={() => { setMoreActionsOpen(false); setMoreActionsStudent(null) }} footer={<Button type="button" variant="ghost" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null) }}>Close</Button>}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {moreActionsStudent.status !== 'ON_HOLD' && editableStudentStatuses.some((s) => s.value === moreActionsStudent.status) && can('students.manage') && (
-          <Button type="button" size="sm" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null); void updateStudentStatus(moreActionsStudent, moreActionsStudent.status === 'ACTIVE' ? 'ON_HOLD' : 'ACTIVE') }}>
-            {moreActionsStudent.status === 'ACTIVE' ? 'Place on hold' : 'Set active'}
-          </Button>
-        )}
-        <Button type="button" size="sm" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null); void navigate(`/academic?search=${encodeURIComponent(moreActionsStudent.studentNumber)}`) }}>
-          Results & registrations
-        </Button>
-        <Button type="button" size="sm" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null); void navigate(`/finance?search=${encodeURIComponent(moreActionsStudent.studentNumber)}`) }}>
-          Financial clearance
-        </Button>
-        <Button type="button" size="sm" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null); void navigate(`/students/sponsors?search=${encodeURIComponent(moreActionsStudent.studentNumber)}`) }}>
-          View sponsors
-        </Button>
-        {can('students.manage') && (
-          <Button type="button" size="sm" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null); void navigate(`/settings?search=${encodeURIComponent(moreActionsStudent.email)}`) }}>
-            Reset password / credentials
-          </Button>
-        )}
-        <Button type="button" size="sm" onClick={() => { setMoreActionsOpen(false); setMoreActionsStudent(null); void copyStudentNumber(moreActionsStudent.studentNumber) }}>
-          Copy student number
-        </Button>
-        {can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(moreActionsStudent.status) && (
-          <Button type="button" size="sm" variant="outline" tone="danger" onClick={() => {
-            void confirmAction({
-              title: `Withdraw ${studentName(moreActionsStudent)}?`,
-              text: 'Withdrawal is governed by an approved lifecycle request and creates an audit trail. Open the lifecycle requests workflow to proceed?',
-              confirmText: 'Open lifecycle requests',
-              tone: 'warning',
-            }).then((confirmed) => {
-              if (confirmed) { setMoreActionsOpen(false); setMoreActionsStudent(null); void navigate(`/students/lifecycle?search=${encodeURIComponent(moreActionsStudent.studentNumber)}`) }
-            })
-          }}>
-            Withdraw student
-          </Button>
-        )}
-      </div>
     </ModalShell>}
   </>
 }

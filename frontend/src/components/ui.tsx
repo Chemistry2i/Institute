@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Download, Inbox, LoaderCircle, Search, X, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Download, Inbox, LoaderCircle, MoreHorizontal, Search, X, type LucideIcon } from 'lucide-react'
 import { confirmAction } from '../lib/alerts'
 
 export function Button({ className, variant = 'primary', size = 'md', exportFormat, loading = false, loadingLabel = 'Loading', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' | 'soft' | 'danger'; size?: 'sm' | 'md'; exportFormat?: 'csv' | 'json' | 'pdf' | 'excel' | 'other'; loading?: boolean; loadingLabel?: string }) {
@@ -291,6 +291,65 @@ export type TableRowAction = {
   confirmMessage?: string
   disabled?: boolean
   tone?: 'success' | 'warning' | 'danger' | 'info'
+}
+
+export function RowActionsMenu({ label = 'More actions', icon: TriggerIcon = MoreHorizontal, actions }: {
+  label?: string
+  icon?: LucideIcon
+  actions: TableRowAction[]
+}) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const run = (action: TableRowAction) => {
+    setOpen(false)
+    if (action.confirmMessage) {
+      void confirmAction({ title: action.label, text: action.confirmMessage, confirmText: 'Continue', tone: action.tone === 'danger' ? 'danger' : 'warning' }).then((ok) => { if (ok) action.onClick() })
+      return
+    }
+    action.onClick()
+  }
+
+  return <div className="ui-row-actions-menu" ref={menuRef}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="table-row-icon-action ui-row-actions-trigger"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label={label}
+      title={label}
+      data-tooltip={label}
+      onClick={() => setOpen((value) => !value)}
+    ><TriggerIcon size={15} aria-hidden="true" /></Button>
+    {open && <div className="ui-row-actions-dropdown" role="menu">
+      {actions.map((action) => <button
+        key={action.label}
+        type="button"
+        role="menuitem"
+        className={action.tone ? `ui-row-actions-dropdown-item ui-row-actions-dropdown-${action.tone}` : undefined}
+        disabled={action.disabled}
+        onClick={() => run(action)}
+      ><action.icon size={14} aria-hidden="true" /><span>{action.label}</span></button>)}
+    </div>}
+  </div>
 }
 
 export function TableRowActions({ actions, className }: { actions: TableRowAction[]; className?: string }) {

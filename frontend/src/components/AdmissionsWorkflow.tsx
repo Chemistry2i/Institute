@@ -1203,7 +1203,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       {(stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
         <ExportMenu label={`Export (${totalElements})`} disabled={loading || search.trim() !== searchTerm || totalElements === 0} loading={exporting} onExport={(format) => void exportApplications(format)} />
-        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>Import applications</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import applications</Button>
       </div>
     </div>
     {catalogError && <Card className="permission-empty" role="alert"><h2>Programme and intake filters unavailable</h2><p>{catalogError}</p><Button type="button" variant="outline" onClick={() => setCatalogReloadKey((current) => current + 1)}>Retry filters</Button></Card>}
