@@ -143,4 +143,46 @@ public class AuthService {
         return users.findByEmailIgnoreCaseAndInstitutionId(email, TenantContext.requireInstitutionId())
             .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
     }
+
+    @Transactional(readOnly = true)
+    public java.util.List<AuthDtos.UserSessionResponse> mySessions(String email) {
+        java.util.UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount user = currentInstitutionUser(email);
+        java.time.Instant now = java.time.Instant.now();
+        return sessions.findTop50ByInstitutionIdAndAccountIdOrderByIssuedAtDesc(institutionId, user.getId()).stream()
+            .map(s -> new AuthDtos.UserSessionResponse(
+                s.getId(), s.getIssuedAt(), s.getExpiresAt(), s.getRevokedAt(), s.isActive(now)))
+            .toList();
+    }
+
+    @Transactional
+    public void revokeMySession(String email, java.util.UUID sessionId) {
+        java.util.UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount user = currentInstitutionUser(email);
+        UserSession session = sessions.findByIdAndInstitutionIdAndAccountId(sessionId, institutionId, user.getId())
+            .orElseThrow(() -> new IllegalArgumentException("Session not found"));
+        if (session.getRevokedAt() != null) {
+            return;
+        }
+        session.revoke(user.getId(), "Revoked by account owner");
+        sessions.save(session);
+        auditService.record(user.getId(), "SESSION_REVOKED", "USER_SESSION",
+            session.getId().toString(), "User revoked an active session");
+    }
+
+    @Transactional
+    public int revokeAllMySessions(String email) {
+        java.util.UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount user = currentInstitutionUser(email);
+        java.time.Instant now = java.time.Instant.now();
+        var active = sessions.findAllByInstitutionIdAndAccountIdAndRevokedAtIsNullAndExpiresAtAfter(
+            institutionId, user.getId(), now);
+        for (UserSession session : active) {
+            session.revoke(user.getId(), "Revoked all sessions by account owner");
+        }
+        sessions.saveAll(active);
+        auditService.record(user.getId(), "ALL_SESSIONS_REVOKED", "USER_ACCOUNT",
+            user.getId().toString(), "Revoked " + active.size() + " active session(s)");
+        return active.size();
+    }
 }

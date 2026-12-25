@@ -45,5 +45,8 @@ public final class AuthDtos {
     public record ChangePasswordRequest(@NotBlank String currentPassword,
                                         @NotBlank @Size(min = 12, max = 128) String newPassword) {}
     public record ChangePasswordResponse(String message) {}
+    public record UserSessionResponse(UUID id, java.time.Instant issuedAt, java.time.Instant expiresAt,
+                                      java.time.Instant revokedAt, boolean active) {}
+    public record RevokeSessionsResponse(int revokedCount, String message) {}
     public record InviteResponse(String message) {}
 }

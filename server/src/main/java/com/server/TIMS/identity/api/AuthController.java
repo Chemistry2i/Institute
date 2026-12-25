@@ -134,4 +134,23 @@ public class AuthController {
         accountSecurityService.changePassword(authentication.getName(), request);
         return new AuthDtos.ChangePasswordResponse("Your password has been updated successfully.");
     }
+
+    @GetMapping("/me/sessions")
+    public java.util.List<AuthDtos.UserSessionResponse> mySessions(Authentication authentication) {
+        return authService.mySessions(authentication.getName());
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/me/sessions/{sessionId}")
+    public ResponseEntity<Void> revokeMySession(
+            Authentication authentication,
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID sessionId) {
+        authService.revokeMySession(authentication.getName(), sessionId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/me/sessions/revoke-all")
+    public AuthDtos.RevokeSessionsResponse revokeAllMySessions(Authentication authentication) {
+        int count = authService.revokeAllMySessions(authentication.getName());
+        return new AuthDtos.RevokeSessionsResponse(count, "Revoked " + count + " active session(s).");
+    }
 }

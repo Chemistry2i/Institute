@@ -6,7 +6,9 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  LogOut,
   Moon,
+  RefreshCw,
   ShieldCheck,
   Sun,
   UserRound,
@@ -15,17 +17,18 @@ import toast from 'react-hot-toast'
 import { admissionsApi, type ApiCurrentUser, type MfaStatus } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { roles } from '../data'
+import { confirmAction } from '../lib/alerts'
 import { Badge, Button, Card, Skeleton } from './ui'
 
 type ProfileTab = 'overview' | 'security' | 'password' | 'preferences'
+type SessionRow = { id: string; issuedAt: string; expiresAt: string; revokedAt: string | null; active: boolean }
 
-function displayRoleName(role: string) {
-  const known: Record<string, string> = {
-    SUPER_ADMINISTRATOR: 'Super Administrator',
-    ICT_ADMINISTRATOR: 'ICT Administrator',
-    ADMISSIONS_OFFICER: 'Admissions Officer',
-  }
-  return known[role] ?? role.split('_').map((part) => part[0] + part.slice(1).toLowerCase()).join(' ')
+function formatRoleLabel(roleName: string) {
+  return roleName
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ')
 }
 
 export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; error: string }) {
@@ -33,6 +36,10 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
   const [tab, setTab] = useState<ProfileTab>('overview')
   const [mfa, setMfa] = useState<MfaStatus | null>(null)
   const [mfaLoading, setMfaLoading] = useState(false)
+  const [sessions, setSessions] = useState<SessionRow[]>([])
+  const [sessionsLoading, setSessionsLoading] = useState(false)
+  const [revokingId, setRevokingId] = useState<string | null>(null)
+  const [revokingAll, setRevokingAll] = useState(false)
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('')
@@ -59,6 +66,53 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
       })
     return () => { active = false }
   }, [user?.id])
+
+  const loadSessions = () => {
+    if (!user) return
+    setSessionsLoading(true)
+    void admissionsApi
+      .mySessions()
+      .then((rows) => setSessions(rows))
+      .catch(() => setSessions([]))
+      .finally(() => setSessionsLoading(false))
+  }
+
+  useEffect(() => {
+    if (tab === 'security' && user) loadSessions()
+  }, [tab, user?.id])
+
+  const revokeSession = async (sessionId: string) => {
+    setRevokingId(sessionId)
+    try {
+      await admissionsApi.revokeMySession(sessionId)
+      toast.success('Session revoked.')
+      loadSessions()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not revoke session.')
+    } finally {
+      setRevokingId(null)
+    }
+  }
+
+  const revokeAll = async () => {
+    const ok = await confirmAction({
+      title: 'Sign out of all active sessions?',
+      text: 'This will revoke every active session on your account, including this device.',
+      confirmText: 'Revoke all sessions',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setRevokingAll(true)
+    try {
+      const res = await admissionsApi.revokeAllMySessions()
+      toast.success(res.message)
+      loadSessions()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not revoke sessions.')
+    } finally {
+      setRevokingAll(false)
+    }
+  }
 
   if (!user) {
     return (
@@ -146,7 +200,7 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {user.roles.map((r) => (
                 <Badge key={r} tone={role && r === role.toUpperCase().replace(/[ /]+/g, '_') ? 'success' : 'neutral'}>
-                  {displayRoleName(r)}
+                  {formatRoleLabel(r)}
                 </Badge>
               ))}
             </div>
@@ -274,6 +328,50 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
               Security status could not be loaded right now. Try refreshing the page.
             </p>
           )}
+
+          <div style={{ marginTop: 8, paddingTop: 16, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div>
+                <h4 style={{ margin: 0, fontSize: 15 }}>Active sessions</h4>
+                <small style={{ color: 'var(--text-muted, #64748b)' }}>Review recent sign-ins and revoke any session you don’t recognize.</small>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button type="button" size="sm" variant="outline" onClick={loadSessions} disabled={sessionsLoading}>
+                  <RefreshCw size={13} /> Refresh
+                </Button>
+                {sessions.some((s) => s.active) && (
+                  <Button type="button" size="sm" variant="outline" loading={revokingAll} onClick={() => void revokeAll()}>
+                    <LogOut size={13} /> Sign out everywhere
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {sessionsLoading ? <Skeleton className="skeleton-profile-line" /> : sessions.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted, #64748b)' }}>No session history found.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {sessions.slice(0, 10).map((s) => (
+                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Badge tone={s.active ? 'success' : 'neutral'}>{s.active ? 'Active' : s.revokedAt ? 'Revoked' : 'Expired'}</Badge>
+                        <small style={{ fontFamily: 'monospace', color: 'var(--text-muted, #64748b)' }}>{s.id.slice(0, 8)}…</small>
+                      </div>
+                      <small style={{ color: 'var(--text-muted, #64748b)' }}>
+                        Signed in {new Date(s.issuedAt).toLocaleString()} · Expires {new Date(s.expiresAt).toLocaleString()}
+                      </small>
+                    </div>
+                    {s.active && (
+                      <Button type="button" size="sm" variant="ghost" loading={revokingId === s.id} onClick={() => void revokeSession(s.id)}>
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </Card>
       )}
 

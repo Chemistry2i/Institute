@@ -1542,6 +1542,21 @@ export const admissionsApi = {
       body: JSON.stringify({ currentPassword, newPassword }),
     })
   },
+  mySessions() {
+    return request<Array<{
+      id: string; issuedAt: string; expiresAt: string; revokedAt: string | null; active: boolean
+    }>>('/auth/me/sessions')
+  },
+  revokeMySession(sessionId: string) {
+    return request<void>(`/auth/me/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    })
+  },
+  revokeAllMySessions() {
+    return request<{ revokedCount: number; message: string }>('/auth/me/sessions/revoke-all', {
+      method: 'POST',
+    })
+  },
   academicUnits(type?: ApiAcademicUnitType) {
     const params = new URLSearchParams()
     if (type) params.set('type', type)
