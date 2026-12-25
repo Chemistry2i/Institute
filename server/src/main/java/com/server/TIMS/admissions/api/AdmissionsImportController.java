@@ -39,7 +39,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admissions/applications")
 public class AdmissionsImportController {
-    private static final long MAX_CSV_SIZE = 2_000_000L;
+    private static final long MAX_CSV_SIZE = 10_000_000L;
     private static final int MAX_ROWS = 500;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final List<String> REQUIRED_COLUMNS = List.of(

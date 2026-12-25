@@ -3,6 +3,7 @@ package com.server.TIMS.identity.api;
 import com.server.TIMS.identity.application.AuthService;
 import com.server.TIMS.identity.application.AccountSecurityService;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
