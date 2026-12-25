@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi } from '../../admissions-api'
 import { ApplicantAccountLoginForm } from './ApplicantAccountLoginForm'
@@ -125,6 +126,9 @@ export function ApplicantAccountAuth({
           disabled={working} onRequest={(value) => execute(() => requestReset(value))}
           onReset={(value, code, password) => execute(() => resetPassword(value, code, password))}
           onBack={() => changeMode('login')} />}
+        {(mode === 'login' || mode === 'register') && <p className="login-demo-note applicant-account-auth-note">
+          <ShieldCheck size={15} /><span>First time here? Create an account, confirm your email or phone, and apply in minutes.</span>
+        </p>}
         {onBackToLanding && (
           <button type="button" className="login-link auth-back-link" onClick={onBackToLanding} disabled={working}>
             Back to Admissions Home
