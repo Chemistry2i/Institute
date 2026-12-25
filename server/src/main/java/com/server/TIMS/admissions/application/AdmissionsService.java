@@ -674,7 +674,7 @@ public class AdmissionsService {
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
         if (applicationEvaluations == null) return List.of();
-        return applicationEvaluations.findByInstitutionIdAndApplicationId(institutionId, application.getId()).stream()
+        return applicationEvaluations.findAllByInstitutionIdAndApplicationIdOrderByEvaluatedAtDesc(institutionId, application.getId()).stream()
             .map(e -> {
                 String progName = application.getChoices().stream()
                     .filter(c -> c.getId().equals(e.getProgrammeChoiceId()))
