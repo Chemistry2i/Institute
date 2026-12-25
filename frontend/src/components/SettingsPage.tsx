@@ -6,6 +6,7 @@ import { confirmAction } from '../lib/alerts'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
 import { setCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton, ToolbarSearch } from './ui'
+import { PasswordPolicySettingsCard } from './PasswordPolicySettingsCard'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCampus, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -604,9 +605,10 @@ function NotificationSettings() {
 }
 
 function SecuritySettings() {
-  return <SettingsPanel eyebrow="Access governance" scope="server" description="Configure account verification and multi-factor sign-in, alongside deployment-managed policy guidance.">
+  return <SettingsPanel eyebrow="Access governance" scope="server" description="Configure account verification, multi-factor sign-in, and password policy alongside deployment-managed policy guidance.">
     <AccountMfaSettings />
-    <div className="settings-footnote"><ShieldCheck size={15} /><span>Account MFA actions above use the TIMS identity API. Password rules, lockout thresholds, and session timeouts are deployment-managed and are not presented as editable tenant settings.</span></div>
+    <PasswordPolicySettingsCard />
+    <div className="settings-footnote"><ShieldCheck size={15} /><span>Account MFA actions above use the TIMS identity API. Password policy fields are server-persisted tenant settings.</span></div>
     <div className="settings-actions"><Link className="ui-button ui-button-outline" to="/administration/security"><ShieldCheck size={14} />Review security events</Link></div>
   </SettingsPanel>
 }
