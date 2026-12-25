@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Check, CreditCard, Download, Eye, FileText, ListTree, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { admissionsApi, type ApiAcademicUnit, type ApiAccountStatement, type ApiAdjustment, type ApiAcademicYearLookup, type ApiCampus, type ApiFeeSchedule, type ApiFinanceDashboardSummary, type ApiInstitutionalBudget, type ApiInvoice, type ApiPayment, type ApiPaymentAllocation, type ApiPaymentsReceivedTrend, type ApiProgrammeVersionLookup, type ApiRefund, type ApiRefundTransaction, type ApiReconciliationBatch, type ApiSemesterLookup } from '../admissions-api'
 import { downloadCsv } from '../csv'
+import { promptInput } from '../lib/alerts'
 import { createBrandedPdf } from '../pdf-branding'
 import { useAppContext } from '../app-context'
 import { financeItems } from '../data'
@@ -273,9 +274,16 @@ export function LiveFinance({ path }: { path: string }) {
     try{await admissionsApi.decideFinanceAdjustment(id,approved,adjustmentDecisionNote.trim());toast.success(approved?'Adjustment approved and posted':'Adjustment rejected');setAdjustmentDecisionNote('');refresh()}catch(reason){toast.error(reason instanceof Error?reason.message:'Adjustment decision failed')}
   }
   const reversePayment=async(payment:ApiPayment)=>{
-    const reason=window.prompt(`Reverse unapplied payment ${payment.paymentReference}. Enter the reason:`)?.trim()
-    if(!reason)return
-    try{await admissionsApi.reverseFinancePayment(payment.id,reason,crypto.randomUUID());toast.success('Payment reversal posted');refresh()}
+    const reason=await promptInput({
+      title:`Reverse payment ${payment.paymentReference}`,
+      label:'Reason for reversal',
+      placeholder:'e.g. Duplicate payment or misallocated receipt',
+      confirmText:'Reverse payment',
+      tone:'danger',
+      multiline:true,
+    })
+    if(!reason?.trim())return
+    try{await admissionsApi.reverseFinancePayment(payment.id,reason.trim(),crypto.randomUUID());toast.success('Payment reversal posted');refresh()}
     catch(error){toast.error(error instanceof Error?error.message:'Payment could not be reversed')}
   }
   const importReconciliation=async(event:FormEvent<HTMLFormElement>)=>{
@@ -648,7 +656,7 @@ export function LiveFinance({ path }: { path: string }) {
     {label:'Reject refund',icon:X,tone:'danger' as const,onClick:()=>void decideRefund(row.id,false)},
   ]:[]),
   ...(row.status==='APPROVED'&&can('finance.manage')?[
-    {label:'Record payout reference',icon:CreditCard,tone:'success' as const,onClick:()=>{const ref=window.prompt('Enter refund payout / bank transfer reference');if(!ref?.trim())return;void admissionsApi.recordFinanceRefundPayout(row.id,ref.trim()).then(()=>{toast.success('Refund payout recorded.');refresh()}).catch(err=>toast.error(err instanceof Error?err.message:'Payout failed'))}},
+    {label:'Record payout reference',icon:CreditCard,tone:'success' as const,onClick:()=>{void promptInput({title:'Record refund payout',label:'Bank transfer / payout reference',placeholder:'e.g. EFT-2026-00412',confirmText:'Record payout',tone:'primary'}).then(ref=>{if(!ref?.trim())return;void admissionsApi.recordFinanceRefundPayout(row.id,ref.trim()).then(()=>{toast.success('Refund payout recorded.');refresh()}).catch(err=>toast.error(err instanceof Error?err.message:'Payout failed'))})}},
   ]:[]),
   ...(row.status==='PAID_OUT'?[
     {label:'View payout transactions',icon:ListTree,tone:'info' as const,onClick:()=>void admissionsApi.financeRefundTransactions(row.id).then(rows=>{setRefundTxFor(row);setRefundTransactions(rows)}).catch(err=>toast.error(err instanceof Error?err.message:'Refund transactions could not be loaded'))},

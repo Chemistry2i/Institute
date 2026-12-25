@@ -12,6 +12,7 @@ async function copyToClipboard(value: string, label: string) {
 }
 import { Building2, Check, Copy, Download, Eye, ListTree, Plus, Pencil, Power, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useAppContext } from '../app-context'
+import { downloadCsv } from '../csv'
 import {
   admissionsApi,
   type ApiAcademicProgramme,
@@ -176,7 +177,14 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
       <select className="live-field" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(status !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatus('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visible.length === 0} onClick={() => {
+          downloadCsv(
+            'campuses.csv',
+            ['Code', 'Name', 'Location', 'Status'],
+            visible.map((c) => [c.code, c.name, c.location ?? '', c.active ? 'Active' : 'Inactive']),
+          )
+          toast.success(`Exported ${visible.length} campus record(s).`)
+        }}><Download size={14} /> Export CSV</Button>
         <Button type="button" size="sm" onClick={() => { setEditingCampus(null); setError(''); setCreateOpen(true) }}><Plus size={14} />Add campus</Button>
       </div>
     </div>

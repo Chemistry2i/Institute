@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { BookOpenText, Building2, CalendarDays, Copy, Download, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, Search, X } from 'lucide-react'
 import { useAppContext } from '../app-context'
+import { downloadCsv } from '../csv'
 import {
   admissionsApi,
   type ApiAcademicCourse,
@@ -216,7 +217,14 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
       <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visible.length === 0} onClick={() => {
+          downloadCsv(
+            kind === 'department' ? 'departments.csv' : 'faculties-and-schools.csv',
+            ['Code', 'Name', 'Type', 'Parent unit', 'Status'],
+            visible.map((u) => [u.code, u.name, u.type, u.parentName ?? '', u.active ? 'Active' : 'Inactive']),
+          )
+          toast.success(`Exported ${visible.length} ${kind === 'department' ? 'department' : 'unit'} record(s).`)
+        }}><Download size={14} /> Export CSV</Button>
         <Button type="button" size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
       </div>
     </div>
@@ -334,7 +342,14 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visibleProgrammes.length === 0} onClick={() => {
+          downloadCsv(
+            'programmes.csv',
+            ['Code', 'Name', 'Faculty', 'Duration (years)', 'Credits', 'Status'],
+            visibleProgrammes.map((p) => [p.code, p.name, p.faculty, p.durationYears, p.totalCredits, p.active ? 'Active' : 'Inactive']),
+          )
+          toast.success(`Exported ${visibleProgrammes.length} programme record(s).`)
+        }}><Download size={14} /> Export CSV</Button>
         <Button type="button" size="sm" onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add programme</Button>
       </div>
     </div>
@@ -483,7 +498,17 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
       <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(statusFilter !== 'ALL' || query || programmeFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setProgrammeFilter(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visibleCourses.length === 0} onClick={() => {
+          downloadCsv(
+            'course-units.csv',
+            ['Code', 'Title', 'Programme', 'Faculty', 'Credits', 'Status'],
+            visibleCourses.map((c) => {
+              const p = programmeForCourse(c.programmeId)
+              return [c.code, c.title, p ? `${p.code} · ${p.name}` : '', p?.faculty ?? '', c.creditUnits, c.active ? 'Active' : 'Inactive']
+            }),
+          )
+          toast.success(`Exported ${visibleCourses.length} course unit record(s).`)
+        }}><Download size={14} /> Export CSV</Button>
         <Button type="button" size="sm" onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add course unit</Button>
       </div>
     </div>
@@ -595,7 +620,14 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading} onClick={() => { toast.success('Export CSV not yet implemented for this view.') }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visiblePeriods.length === 0} onClick={() => {
+          downloadCsv(
+            'academic-periods.csv',
+            ['Academic year', 'Semester', 'Starts on', 'Ends on', 'Status'],
+            visiblePeriods.map((p) => [p.academicYear, p.semester, p.startsOn, p.endsOn, p.active ? 'Active' : 'Inactive']),
+          )
+          toast.success(`Exported ${visiblePeriods.length} academic period record(s).`)
+        }}><Download size={14} /> Export CSV</Button>
         <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} />Add academic period</Button>
       </div>
     </div>

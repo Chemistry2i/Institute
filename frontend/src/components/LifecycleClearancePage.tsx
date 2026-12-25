@@ -17,6 +17,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import {
   admissionsApi,
   type ApiAcademicPeriod,
@@ -85,9 +86,22 @@ export function LifecycleClearancePage() {
 
   const refresh = () => setReloadKey((k) => k + 1)
   const recordInstalmentPayment = async (instalment: ApiPaymentPlanInstalment) => {
-    const paymentReference = window.prompt('Enter the receipt or transaction reference')
+    const paymentReference = await promptInput({
+      title: 'Record instalment payment',
+      label: 'Receipt or transaction reference',
+      placeholder: 'e.g. RCP-2026-00918',
+      confirmText: 'Continue',
+      tone: 'primary',
+    })
     if (!paymentReference?.trim()) return
-    const paymentMethod = window.prompt('Enter the payment method', 'MANUAL')
+    const paymentMethod = await promptInput({
+      title: 'Payment method',
+      label: 'Enter payment method',
+      placeholder: 'e.g. MANUAL, BANK_TRANSFER, MOBILE_MONEY',
+      defaultValue: 'MANUAL',
+      confirmText: 'Record payment',
+      tone: 'primary',
+    })
     if (!paymentMethod?.trim()) return
     try {
       await admissionsApi.markInstalmentPaid(instalment.id, {

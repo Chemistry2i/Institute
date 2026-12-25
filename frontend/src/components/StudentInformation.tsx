@@ -6,6 +6,7 @@ import { admissionsApi, type ApiAcademicProgramme, type ApiCampus, type ApiStude
 import { useAppContext } from '../app-context'
 import { type StudentProfileData, type StudentRecord } from '../data'
 import { downloadCsv } from '../csv'
+import { promptInput } from '../lib/alerts'
 import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
@@ -312,7 +313,14 @@ export function StudentLifecyclePage() {
     }
   }
   const decideRequest = async (id: string, approved: boolean) => {
-    const decisionNote = window.prompt(approved ? 'Decision note (optional):' : 'Reason for rejection:')
+    const decisionNote = await promptInput({
+      title: approved ? 'Approve lifecycle request' : 'Reject lifecycle request',
+      label: approved ? 'Decision note (optional)' : 'Reason for rejection',
+      placeholder: approved ? 'Optional note for the student record' : 'Explain why this request is rejected',
+      confirmText: approved ? 'Approve' : 'Reject',
+      tone: approved ? 'primary' : 'danger',
+      multiline: true,
+    })
     if (decisionNote === null) return
     if (!approved && !decisionNote.trim()) {
       toast.error('A reason is required when rejecting a lifecycle request.')

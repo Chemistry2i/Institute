@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, CheckCircle2, CreditCard } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { promptInput } from '../lib/alerts'
 import { admissionsApi, type ApiProcurementPurchaseOrder, type ApiSupplierInvoice } from '../admissions-api'
 import { Badge, Button, Card, TableEmptyRow, TableRowActions } from './ui'
 
@@ -57,12 +58,32 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
     }
   }
 
-  const settle = (invoice: ApiSupplierInvoice) => {
-    const paymentReference = window.prompt('Enter the payment or bank transfer reference')
+  const settle = async (invoice: ApiSupplierInvoice) => {
+    const paymentReference = await promptInput({
+      title: `Settle invoice ${invoice.invoiceNumber}`,
+      label: 'Payment or bank transfer reference',
+      placeholder: 'e.g. EFT-2026-1024',
+      confirmText: 'Continue',
+      tone: 'primary',
+    })
     if (!paymentReference?.trim()) return
-    const paymentMethod = window.prompt('Enter the payment method', 'BANK_TRANSFER')
+    const paymentMethod = await promptInput({
+      title: 'Payment method',
+      label: 'Settlement method',
+      placeholder: 'BANK_TRANSFER, CHEQUE, MOBILE_MONEY',
+      defaultValue: 'BANK_TRANSFER',
+      confirmText: 'Continue',
+      tone: 'primary',
+    })
     if (!paymentMethod?.trim()) return
-    const settlementNote = window.prompt('Optional settlement note') ?? ''
+    const settlementNote = (await promptInput({
+      title: 'Settlement note (optional)',
+      label: 'Notes for the audit trail',
+      placeholder: 'Optional remittance details',
+      confirmText: 'Record settlement',
+      tone: 'primary',
+      multiline: true,
+    })) ?? ''
     void act(() => admissionsApi.settleProcurementSupplierInvoice(invoice.id, {
       paymentReference: paymentReference.trim(),
       paymentMethod: paymentMethod.trim(),
