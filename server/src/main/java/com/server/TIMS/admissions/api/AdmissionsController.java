@@ -404,7 +404,7 @@ public class AdmissionsController {
         return admissionsService.decideStaffStudyApplication(id, studyId, request, principal.getName());
     }
     @PostMapping("/applications/{id}/withdraw")
-    @PreAuthorize("hasAnyAuthority('admissions:view', 'admissions:intake:manage', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('admissions:review', 'admissions:intake:manage', 'administration:manage')")
     public AdmissionsDtos.ApplicationResponse withdrawApplication(@PathVariable UUID id,
         @RequestParam(required = false) String reason) {
         return admissionsService.withdrawApplication(id, reason);

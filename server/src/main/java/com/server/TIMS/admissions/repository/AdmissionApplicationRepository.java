@@ -127,4 +127,19 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
 
     @Query("select count(distinct application.id) from AdmissionApplication application join application.choices choice where application.institutionId = :institutionId and application.intake = :intake and choice.programme.id = :programmeId")
     long countByIntakeAndProgramme(@Param("institutionId") UUID institutionId, @Param("intake") String intake, @Param("programmeId") UUID programmeId);
+
+    @Query("""
+        select count(application.id) from AdmissionApplication application
+        where application.institutionId = :institutionId
+          and lower(application.intake) = lower(:intake)
+          and application.offeredChoice is not null
+          and application.offeredChoice.programme.id = :programmeId
+          and application.stage in (
+              com.server.TIMS.admissions.domain.AdmissionStage.OFFER_ISSUED,
+              com.server.TIMS.admissions.domain.AdmissionStage.ACCEPTED,
+              com.server.TIMS.admissions.domain.AdmissionStage.ENROLLED)
+        """)
+    long countOccupiedSeats(@Param("institutionId") UUID institutionId,
+                            @Param("intake") String intake,
+                            @Param("programmeId") UUID programmeId);
 }

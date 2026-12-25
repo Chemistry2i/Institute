@@ -331,12 +331,6 @@ public class AdmissionsService {
         List<AdmissionApplication> duplicates = applications.findDuplicateApplicants(
             institutionId, normalizedEmail, normalizedPhone, nationalId, passportNumber);
         if (!duplicates.isEmpty()) {
-            for (AdmissionApplication duplicate : duplicates) {
-                duplicate.flagPossibleDuplicate();
-                duplicate.record("Possible duplicate application blocked for submitted identity details", "SYSTEM", null);
-                auditService.record(null, "DUPLICATE_APPLICANT_BLOCKED", "ADMISSION_APPLICATION",
-                    duplicate.getId().toString(), "A duplicate identity attempt was blocked");
-            }
             throw new IllegalArgumentException("An application with matching email, phone, national ID, or passport already exists");
         }
 
@@ -387,7 +381,12 @@ public class AdmissionsService {
         application.setPhdConceptSummary(trimToNull(request.phdConceptSummary()));
         application.setIdentity(nationalId, passportNumber, personId);
         if (applicantAccountId != null) application.assignApplicantAccountId(applicantAccountId);
-        application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), "UGX");
+        String feeCurrency = (institutions != null ? institutions.findById(institutionId) : java.util.Optional.<com.server.TIMS.institution.domain.Institution>empty())
+            .map(com.server.TIMS.institution.domain.Institution::getCurrency)
+            .filter(c -> c != null && !c.isBlank())
+            .map(c -> c.trim().toUpperCase(java.util.Locale.ROOT))
+            .orElse("UGX");
+        application.setApplicationFee(selectedIntake.getApplicationFeeAmount(), feeCurrency);
         if (selectedIntake.getApplicationFeeAmount().signum() > 0) {
             application.setPaymentDeadline(localToday(institutionId).plusDays(14));
         }
@@ -551,12 +550,15 @@ public class AdmissionsService {
         document.attach(stored.fileName(), stored.key(), stored.secureUrl(), stored.publicId(),
             stored.resourceType(), stored.format(), stored.version(), stored.contentType(), stored.size());
         if (previousKey != null) documentStorage.delete(previousKey, previousPublicId, previousResourceType);
-        if (application.getStage() != AdmissionStage.PENDING_PAYMENT
-            && application.getStage() != AdmissionStage.DOCUMENTS_PENDING) {
+        if (document.isRequired()
+            && List.of(AdmissionStage.SUBMITTED, AdmissionStage.SCREENING, AdmissionStage.FACULTY_REVIEW)
+                .contains(application.getStage())) {
             application.changeStage(AdmissionStage.DOCUMENTS_PENDING);
         }
         application.addDocumentEvent("Applicant uploaded " + document.getName(), "APPLICANT", null);
         applications.save(application);
+        auditService.record(null, "APPLICANT_DOCUMENT_UPLOAD", "ADMISSION_APPLICATION",
+            application.getId().toString(), document.getName());
         return toDocumentResponse(document);
     }
 
@@ -589,6 +591,9 @@ public class AdmissionsService {
             .orElseThrow(() -> new IllegalArgumentException("Application reference or access token is invalid"));
         verifyApplicantToken(application, token);
         if (application.getStage() != AdmissionStage.OFFER_ISSUED) throw new IllegalArgumentException("There is no active offer to respond to");
+        if (request.accepted() && application.getOfferedChoice() == null) {
+            throw new IllegalArgumentException("No offered programme is attached to this application");
+        }
         if (application.getOfferExpiresOn() != null && application.getOfferExpiresOn().isBefore(localToday(TenantContext.requireInstitutionId()))) {
             throw new IllegalArgumentException("The offer response deadline has passed");
         }
@@ -1006,10 +1011,8 @@ public class AdmissionsService {
                 .filter(item -> item.getProgramme().getId().equals(choice.getProgramme().getId())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No seat capacity is configured for this programme"));
             List<AdmissionApplication> all = applications.findAllByInstitutionIdOrderByCreatedAtDesc(TenantContext.requireInstitutionId());
-            long occupied = all.stream().filter(app -> app.getIntake().equalsIgnoreCase(intake.getName()))
-                .filter(app -> app.getStage() == AdmissionStage.OFFER_ISSUED || app.getStage() == AdmissionStage.ACCEPTED)
-                .filter(app -> app.getOfferedChoice() != null
-                    && app.getOfferedChoice().getProgramme().getId().equals(choice.getProgramme().getId())).count();
+            long occupied = applications.countOccupiedSeats(
+                TenantContext.requireInstitutionId(), intake.getName(), choice.getProgramme().getId());
             if (occupied >= capacity.getSeatCapacity()) {
                 throw new IllegalArgumentException("No seats remaining for this programme");
             }
@@ -1358,10 +1361,7 @@ public class AdmissionsService {
             .filter(item -> item.getProgramme().getId().equals(request.programmeId())).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("No seat capacity is configured for this programme"));
         List<AdmissionApplication> all = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId);
-        long occupied = all.stream().filter(app -> app.getIntake().equalsIgnoreCase(intake.getName()))
-            .filter(app -> app.getStage() == AdmissionStage.OFFER_ISSUED || app.getStage() == AdmissionStage.ACCEPTED)
-            .filter(app -> app.getOfferedChoice() != null
-                && app.getOfferedChoice().getProgramme().getId().equals(request.programmeId())).count();
+        long occupied = applications.countOccupiedSeats(institutionId, intake.getName(), request.programmeId());
         int seatsRemaining = Math.max(0, capacity.getSeatCapacity() - (int) occupied);
         int offerLimit = Math.min(request.maximumOffers(), seatsRemaining);
         all.stream().filter(app -> app.getIntake().equalsIgnoreCase(intake.getName()))
@@ -1389,6 +1389,10 @@ public class AdmissionsService {
                 if (candidate.getStage() != AdmissionStage.WAITLISTED) {
                     candidate.changeStage(AdmissionStage.WAITLISTED);
                     candidate.record("Waitlisted by batch offer allocation", "STAFF", actorId(actorEmail));
+                    queueApplicantEmailSafely(institutionId, candidate,
+                        "Application waitlisted — " + candidate.getReference(),
+                        "Your application " + candidate.getReference() + " for " + candidate.getIntake()
+                            + " has been placed on the waitlist due to current seat capacity. We will notify you if a seat becomes available.");
                     affected.add(candidate.getId());
                 }
                 waitlisted++;
@@ -1413,6 +1417,14 @@ public class AdmissionsService {
             candidate.issueOffer(choice, request.expiresOn(), false, null);
             candidate.record("Batch offer issued for " + choice.getProgramme().getName(), "STAFF", actorId(actorEmail));
             attachAdmissionLetter(candidate);
+            queueApplicantEmailSafely(institutionId, candidate,
+                "Congratulations! Admission offer issued — " + candidate.getReference(),
+                "We are pleased to offer you admission to " + choice.getProgramme().getName()
+                    + " for " + candidate.getIntake() + " (reference " + candidate.getReference()
+                    + ").\n\nPlease sign in to the applicant portal to view and download your offer letter and respond by "
+                    + request.expiresOn() + ".");
+            auditService.record(actorId(actorEmail), "BATCH_OFFER_ISSUED", "ADMISSION_APPLICATION",
+                candidate.getId().toString(), choice.getProgramme().getName());
             issued++;
             affected.add(candidate.getId());
         }
@@ -1776,7 +1788,7 @@ public class AdmissionsService {
         boolean borderline = false;
         boolean uceMet = true;
         boolean uaceMet = true;
-        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDate today = localToday(institutionId);
         for (java.util.Map.Entry<AdmissionProgrammeChoice, AdmissionEligibilityCriteria> entry : criteriaByChoice.entrySet()) {
             AdmissionProgrammeChoice choice = entry.getKey();
             AdmissionEligibilityCriteria criteria = entry.getValue();
@@ -2064,12 +2076,21 @@ public class AdmissionsService {
     public AdmissionsDtos.ApplicationAppealResponse saveApplicationAppeal(UUID applicationId, AdmissionsDtos.ApplicationAppealRequest req, String actorEmail) {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionApplication app = findApplication(applicationId);
+        if (applicationAppeals == null) {
+            throw new IllegalStateException("Appeals are not currently available");
+        }
         ApplicationAppeal appeal = new ApplicationAppeal(applicationId, req.reason().trim());
         if (req.status() != null && !req.status().isBlank()) appeal.setStatus(req.status().trim().toUpperCase(java.util.Locale.ROOT));
         appeal.assignInstitutionId(institutionId);
         applicationAppeals.save(appeal);
         app.record("Application appeal recorded (" + appeal.getStatus() + ")", "STAFF", actorId(actorEmail));
         applications.save(app);
+        auditService.record(actorId(actorEmail), "APPEAL_UPDATED", "ADMISSION_APPLICATION",
+            applicationId.toString(), appeal.getStatus());
+        queueApplicantEmailSafely(institutionId, app,
+            "Appeal status update — " + app.getReference(),
+            "Your appeal for application " + app.getReference() + " has been updated to status: " + appeal.getStatus()
+                + ".\n\nDetails: " + appeal.getReason());
         return new AdmissionsDtos.ApplicationAppealResponse(appeal.getId(), appeal.getApplicationId(), appeal.getReason(), appeal.getStatus(), appeal.getCreatedAt());
     }
 
@@ -2087,12 +2108,21 @@ public class AdmissionsService {
     public AdmissionsDtos.ApplicationDefermentResponse saveApplicationDeferment(UUID applicationId, AdmissionsDtos.ApplicationDefermentRequest req, String actorEmail) {
         UUID institutionId = TenantContext.requireInstitutionId();
         AdmissionApplication app = findApplication(applicationId);
+        if (applicationDeferments == null) {
+            throw new IllegalStateException("Deferment requests are not currently available");
+        }
         ApplicationDeferment deferment = new ApplicationDeferment(applicationId, req.reason().trim());
         if (req.status() != null && !req.status().isBlank()) deferment.setStatus(req.status().trim().toUpperCase(java.util.Locale.ROOT));
         deferment.assignInstitutionId(institutionId);
         applicationDeferments.save(deferment);
         app.record("Application deferment recorded (" + deferment.getStatus() + ")", "STAFF", actorId(actorEmail));
         applications.save(app);
+        auditService.record(actorId(actorEmail), "DEFERMENT_UPDATED", "ADMISSION_APPLICATION",
+            applicationId.toString(), deferment.getStatus());
+        queueApplicantEmailSafely(institutionId, app,
+            "Deferment request update — " + app.getReference(),
+            "Your deferment request for application " + app.getReference() + " has been updated to status: " + deferment.getStatus()
+                + ".\n\nDetails: " + deferment.getReason());
         return new AdmissionsDtos.ApplicationDefermentResponse(deferment.getId(), deferment.getApplicationId(), deferment.getReason(), deferment.getStatus(), deferment.getCreatedAt());
     }
 
@@ -2263,11 +2293,7 @@ public class AdmissionsService {
             AdmissionIntakeCapacity capacity = capacityIntake.getProgrammeCapacities().stream()
                 .filter(item -> item.getProgramme().getId().equals(programmeId)).findFirst().orElse(null);
             if (capacity != null) {
-                long occupied = applications.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
-                    .filter(app -> app.getIntake().equalsIgnoreCase(intake))
-                    .filter(app -> app.getStage() == AdmissionStage.OFFER_ISSUED || app.getStage() == AdmissionStage.ACCEPTED)
-                    .filter(app -> app.getOfferedChoice() != null
-                        && app.getOfferedChoice().getProgramme().getId().equals(programmeId)).count();
+                long occupied = applications.countOccupiedSeats(institutionId, intake, programmeId);
                 if (occupied >= capacity.getSeatCapacity()) return;
             }
         }

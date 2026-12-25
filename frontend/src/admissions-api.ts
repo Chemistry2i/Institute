@@ -3020,6 +3020,24 @@ export const admissionsApi = {
       { method: 'POST', body: JSON.stringify({ reason }) },
       { applicantToken: token, omitStaffToken: true })
   },
+  getApplicantDraft(token: string) {
+    return request<{ intake: string | null; programmeName: string | null; currentStep: number; payloadJson: string; updatedAt: string } | null>(
+      '/admissions/portal/account/draft',
+      {},
+      { applicantToken: token, omitStaffToken: true })
+  },
+  saveApplicantDraft(token: string, payload: { intake?: string | null; programmeName?: string | null; currentStep?: number; payloadJson: string }) {
+    return request<{ intake: string | null; programmeName: string | null; currentStep: number; payloadJson: string; updatedAt: string }>(
+      '/admissions/portal/account/draft',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      { applicantToken: token, omitStaffToken: true })
+  },
+  deleteApplicantDraft(token: string) {
+    return request<void>(
+      '/admissions/portal/account/draft',
+      { method: 'DELETE' },
+      { applicantToken: token, omitStaffToken: true })
+  },
   confirmApplicantRegistrationProfile(reference: string, token: string, payload: {
     firstName: string; middleName?: string; lastName: string; phone: string
     dateOfBirth: string; gender: string; nationality: string; district?: string; location: string

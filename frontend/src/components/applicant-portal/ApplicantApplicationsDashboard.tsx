@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Bell, CheckCircle2, Clock3, ClipboardList, Copy, CreditCard, ExternalLink, Eye, Plus, Search, ShieldCheck, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
-import type { ApiApplication } from '../../admissions-api'
+import { admissionsApi, type ApiApplication } from '../../admissions-api'
 import { Badge, Button, Card, EmptyNotice, KpiCard, Skeleton } from '../ui'
 import { ApplicantApplicationOverviewModal } from './ApplicantApplicationOverviewModal'
 import { ApplicantDraftBanner, clearSavedApplicantDraft, loadSavedApplicantDraft } from './ApplicantDraftBanner'
@@ -83,6 +83,33 @@ export function ApplicantApplicationsDashboard({
   const [updatesOpen, setUpdatesOpen] = useState(false)
   const [savedDraft, setSavedDraft] = useState(() => loadSavedApplicantDraft())
 
+  useEffect(() => {
+    if (!sessionToken) return
+    let active = true
+    void admissionsApi.getApplicantDraft(sessionToken)
+      .then((serverDraft) => {
+        if (!active || !serverDraft) return
+        let payload: Record<string, unknown> = {}
+        try {
+          const parsed = JSON.parse(serverDraft.payloadJson) as Record<string, unknown>
+          if (parsed && typeof parsed === 'object') payload = parsed
+        } catch {
+          payload = {}
+        }
+        setSavedDraft({
+          savedAt: serverDraft.updatedAt,
+          intake: serverDraft.intake ?? undefined,
+          programmeName: serverDraft.programmeName ?? undefined,
+          step: serverDraft.currentStep,
+          payload,
+        })
+      })
+      .catch(() => {
+        // Keep local draft fallback if server draft endpoint returns 204/unavailable.
+      })
+    return () => { active = false }
+  }, [sessionToken])
+
   const submitClaim = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     void onClaim(reference.trim(), '').then((claimed) => {
@@ -143,6 +170,9 @@ export function ApplicantApplicationsDashboard({
         onDiscard={() => {
           clearSavedApplicantDraft()
           setSavedDraft(null)
+          if (sessionToken) {
+            void admissionsApi.deleteApplicantDraft(sessionToken).catch(() => undefined)
+          }
           toast.success('Saved draft discarded.')
         }}
       />
