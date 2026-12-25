@@ -348,7 +348,7 @@ export const admissionsItems = [
   { label: 'Intake planning', href: '/admissions/intake-planning', icon: CalendarDays, description: 'Align applicant volume, capacity, and enrolment planning by intake.' },
   { label: 'Governance', href: '/admissions/governance', icon: Gavel, permission: 'admissions.manage', description: 'Configure district quotas, sponsorship schemes, and admission fee refunds.' },
   { label: 'Reports & trends', href: '/admissions/reports', icon: ChartNoAxesCombined, description: 'Measure conversion and performance across the admissions intake cycle.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
 
 export const registrationItems = [
   { label: 'Overview', href: '/registration', icon: LayoutDashboard, description: 'Monitor registration progress, outstanding actions, and credit compliance.' },
