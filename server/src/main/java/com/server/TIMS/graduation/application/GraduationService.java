@@ -102,6 +102,22 @@ public class GraduationService {
         this.studentWorkflowService = studentWorkflowService;
     }
 
+    private com.server.TIMS.notifications.application.NotificationService notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotificationService(
+            com.server.TIMS.notifications.application.NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
+    private com.server.TIMS.enterprise.repository.AlumniProfileRepository enterpriseAlumniProfiles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEnterpriseAlumniProfileRepository(
+            com.server.TIMS.enterprise.repository.AlumniProfileRepository enterpriseAlumniProfiles) {
+        this.enterpriseAlumniProfiles = enterpriseAlumniProfiles;
+    }
+
     @Transactional(readOnly = true)
     public GraduationDtos.OverviewResponse overview() {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -141,6 +157,12 @@ public class GraduationService {
         candidates.save(candidate);
         audit.record(actorId, "CREATE", "GRADUATION_CANDIDATE", candidate.getId().toString(),
             "Graduation candidate record created");
+        queueStudentEmailSafely(institutionId, student,
+            "Graduation candidate list — Cohort " + request.cohortYear(),
+            "Hello " + student.getFirstName() + ",\n\n"
+                + "You have been added to the graduation candidate list for cohort " + request.cohortYear()
+                + " (reference " + candidate.getCandidateReference() + ", student number " + student.getStudentNumber() + ").\n\n"
+                + "Please ensure your academic, finance, library, accommodation, and laboratory clearances are completed ahead of the ceremony.");
         return candidateResponse(candidate, institutionId);
     }
 
@@ -158,6 +180,14 @@ public class GraduationService {
         candidate.updateAcademicClearance(request.status(), note);
         audit.record(actorId, "ACADEMIC_CLEARANCE_" + request.status().name(),
             "GRADUATION_CANDIDATE", candidateId.toString(), "Academic clearance updated");
+        students.findByIdAndInstitutionId(candidate.getStudentId(), institutionId)
+            .ifPresent(student -> queueStudentEmailSafely(institutionId, student,
+                request.status() == GraduationClearanceStatus.BLOCKED
+                    ? "Action required: academic clearance blocked — " + student.getStudentNumber()
+                    : "Graduation academic clearance update — " + student.getStudentNumber(),
+                "Hello " + student.getFirstName() + ",\n\n"
+                    + "Your academic graduation clearance status has been updated to " + request.status().name() + "."
+                    + (!note.isBlank() ? "\n\nNote: " + note : "")));
         return candidateResponse(candidate, institutionId);
     }
 
@@ -195,6 +225,15 @@ public class GraduationService {
         departmentClearances.save(clearance);
         audit.record(actorId, "DEPARTMENT_CLEARANCE_" + request.status().name(),
             "GRADUATION_CANDIDATE", candidateId.toString(), department + " clearance updated");
+        students.findByIdAndInstitutionId(candidate.getStudentId(), institutionId)
+            .ifPresent(student -> queueStudentEmailSafely(institutionId, student,
+                request.status() == GraduationClearanceStatus.BLOCKED
+                    ? "Action required: " + department.replace('_', ' ') + " clearance blocked"
+                    : "Graduation clearance update: " + department.replace('_', ' '),
+                "Hello " + student.getFirstName() + ",\n\n"
+                    + "Your " + department.toLowerCase(Locale.ROOT).replace('_', ' ')
+                    + " graduation clearance status is now " + request.status().name() + "."
+                    + (!note.isBlank() ? "\n\nNote: " + note : "")));
         return clearanceSnapshot(candidate, institutionId);
     }
 
@@ -225,6 +264,17 @@ public class GraduationService {
         candidate.assignCeremony(request.ceremonyId(), seatNumber.isBlank() ? null : seatNumber);
         audit.record(actorId, request.ceremonyId() == null ? "UNASSIGN_CEREMONY" : "ASSIGN_CEREMONY",
             "GRADUATION_CANDIDATE", candidateId.toString(), "Candidate ceremony assignment updated");
+        if (request.ceremonyId() != null) {
+            ceremonies.findByIdAndInstitutionId(request.ceremonyId(), institutionId).ifPresent(ceremony ->
+                students.findByIdAndInstitutionId(candidate.getStudentId(), institutionId).ifPresent(student ->
+                    queueStudentEmailSafely(institutionId, student,
+                        "Graduation ceremony assignment — " + ceremony.getName(),
+                        "Hello " + student.getFirstName() + ",\n\n"
+                            + "You have been assigned to " + ceremony.getName() + ".\n\n"
+                            + "Date: " + ceremony.getCeremonyDate() + "\n"
+                            + "Venue: " + ceremony.getVenue()
+                            + (!seatNumber.isBlank() ? "\nSeat: " + seatNumber : ""))));
+        }
         return candidateResponse(candidate, institutionId);
     }
 
@@ -294,12 +344,23 @@ public class GraduationService {
             student.getEmail(), student.getPhone());
         alumni.assignInstitutionId(institutionId);
         alumniProfiles.save(alumni);
+        syncEnterpriseAlumniProfile(institutionId, student, ceremony, alumni);
         if (personIdentityLinks != null && student.getPersonId() != null) {
             personIdentityLinks.link(institutionId, student.getPersonId(),
                 null, student.getId(), null, alumni.getId());
         }
         audit.record(actorId, "GRADUATE", "GRADUATION_CANDIDATE", candidate.getId().toString(),
             "Lifecycle request " + lifecycleRequestId + " approved; alumni profile created");
+        queueStudentEmailSafely(institutionId, student,
+            "Congratulations, graduate! Welcome to the Alumni Network — " + student.getStudentNumber(),
+            "Dear " + student.getFirstName() + ",\n\n"
+                + "Congratulations on your graduation! Your official graduation record has been finalized"
+                + (ceremony != null ? " for " + ceremony.getName() + " (" + ceremony.getCeremonyDate() + ")" : "")
+                + ".\n\n"
+                + "Student Number: " + student.getStudentNumber() + "\n"
+                + "Candidate Reference: " + candidate.getCandidateReference() + "\n"
+                + "Alumni Status: Active\n\n"
+                + "Your alumni profile has been automatically created and linked to your institutional identity. Sign in to the portal to keep your contact details, career outcomes, and mentorship preferences up to date.");
     }
 
     @Transactional(readOnly = true)
@@ -526,14 +587,12 @@ public class GraduationService {
         boolean financeCleared = balances.values().stream().noneMatch(balance -> balance.compareTo(BigDecimal.ZERO) > 0);
         int outstandingLoans = loansByStudent.getOrDefault(student.getId(), 0);
         boolean libraryCleared = outstandingLoans == 0;
-        boolean supportDepartmentsCleared = departmentClearances
+        var supportClearances = departmentClearances
             .findAllByInstitutionIdAndCandidateId(candidate.getInstitutionId(), candidate.getId()).stream()
             .filter(row -> List.of("ACCOMMODATION", "LAB_ASSETS").contains(row.getDepartmentCode()))
-            .count() == 2
-            && departmentClearances.findAllByInstitutionIdAndCandidateId(
-                candidate.getInstitutionId(), candidate.getId()).stream()
-                .filter(row -> List.of("ACCOMMODATION", "LAB_ASSETS").contains(row.getDepartmentCode()))
-                .allMatch(row -> row.getStatus() == GraduationClearanceStatus.CLEARED);
+            .toList();
+        boolean supportDepartmentsCleared = supportClearances.size() == 2
+            && supportClearances.stream().allMatch(row -> row.getStatus() == GraduationClearanceStatus.CLEARED);
         StudentLifecycleStatus graduationRequestStatus = lifecycleRequests
             .findTopByInstitutionIdAndStudentIdAndRequestTypeOrderByRequestedAtDesc(
                 candidate.getInstitutionId(), student.getId(), StudentLifecycleType.GRADUATION)
@@ -660,6 +719,38 @@ public class GraduationService {
     private String candidateReference() {
         return "GRAD-" + LocalDate.now().getYear() + "-"
             + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+    }
+
+    private void syncEnterpriseAlumniProfile(UUID institutionId, Student student,
+                                             GraduationCeremony ceremony, AlumniProfile graduationAlumni) {
+        if (enterpriseAlumniProfiles == null) return;
+        try {
+            if (enterpriseAlumniProfiles.findByInstitutionIdAndStudentId(institutionId, student.getId()).isPresent()) {
+                return;
+            }
+            String programmeName = programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
+                .map(Programme::getName)
+                .orElse("Programme");
+            int graduationYear = ceremony != null && ceremony.getCeremonyDate() != null
+                ? ceremony.getCeremonyDate().getYear()
+                : graduationAlumni.getGraduatedOn().getYear();
+            var enterpriseProfile = new com.server.TIMS.enterprise.domain.AlumniProfile(
+                student.getId(), graduationYear, programmeName, null,
+                null, null, student.getEmail(), student.getPhone(), false);
+            enterpriseProfile.assignInstitutionId(institutionId);
+            enterpriseAlumniProfiles.save(enterpriseProfile);
+        } catch (RuntimeException ignored) {
+            // Keep graduation transaction resilient if optional enterprise module is unavailable.
+        }
+    }
+
+    private void queueStudentEmailSafely(UUID institutionId, Student student, String subject, String body) {
+        if (notifications == null || student == null || student.getEmail() == null || student.getEmail().isBlank()) return;
+        try {
+            notifications.queueSystemEmail(institutionId, student.getAccountId(), student.getEmail(), subject, body);
+        } catch (RuntimeException ignored) {
+            // Email queueing must not block governed graduation transitions.
+        }
     }
 
     private String clean(String value) {

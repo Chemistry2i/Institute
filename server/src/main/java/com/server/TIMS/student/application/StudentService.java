@@ -75,6 +75,14 @@ public class StudentService {
         this.studentWorkflowService = studentWorkflowService;
     }
 
+    private com.server.TIMS.notifications.application.NotificationService notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotificationService(
+            com.server.TIMS.notifications.application.NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
     @Transactional
     public StudentDtos.Response create(StudentDtos.CreateRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -386,6 +394,15 @@ public class StudentService {
         }
         auditService.record(actorId, approved ? "APPROVE" : "REJECT", "STUDENT_LIFECYCLE", id.toString(),
             "Student lifecycle request " + (approved ? "approved" : "rejected"));
+        queueStudentEmailSafely(institutionId, student,
+            (approved ? "Approved: " : "Declined: ") + row.getRequestType().name().replace('_', ' ')
+                + " — " + student.getStudentNumber(),
+            "Hello " + student.getFirstName() + ",\n\n"
+                + "Your " + row.getRequestType().name().toLowerCase().replace('_', ' ')
+                + " request (" + student.getStudentNumber() + ") has been "
+                + (approved ? "approved" : "rejected") + "."
+                + (approved ? " Your current student status is now " + student.getStatus().name().replace('_', ' ') + "." : "")
+                + (decisionNote != null && !decisionNote.isBlank() ? "\n\nDecision note: " + decisionNote.trim() : ""));
         return lifecycleResponse(row, institutionId);
     }
 
@@ -486,6 +503,15 @@ public class StudentService {
         return new StudentDtos.Response(student.getId(), student.getStudentNumber(), student.getFirstName(),
             student.getLastName(), student.getEmail(), student.getProgrammeId(), student.getCampusId(), student.getAdmissionYear(),
             student.getStatus(), student.getAccountId() != null);
+    }
+
+    private void queueStudentEmailSafely(UUID institutionId, Student student, String subject, String body) {
+        if (notifications == null || student == null || student.getEmail() == null || student.getEmail().isBlank()) return;
+        try {
+            notifications.queueSystemEmail(institutionId, student.getAccountId(), student.getEmail(), subject, body);
+        } catch (RuntimeException ignored) {
+            // Email queueing must not block governed student lifecycle transitions.
+        }
     }
 
     private String clean(String value) {

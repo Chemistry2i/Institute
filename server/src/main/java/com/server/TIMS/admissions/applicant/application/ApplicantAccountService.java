@@ -197,14 +197,24 @@ public class ApplicantAccountService {
             .orElse(false);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${app.admissions.session.idle-timeout-minutes:30}")
+    private long idleTimeoutMinutes = 30L;
+
+    private java.time.Duration idleTimeout() {
+        return java.time.Duration.ofMinutes(Math.max(1L, idleTimeoutMinutes));
+    }
+
     private ApplicantPortalAccount requireAccountForSession(String token) {
         if (token == null || token.isBlank()) {
             throw new IllegalArgumentException("Applicant account session is required");
         }
         UUID institutionId = TenantContext.requireInstitutionId();
+        Instant now = Instant.now();
         ApplicantPortalSession session = sessions.findByInstitutionIdAndTokenHash(institutionId, hashToken(token))
-            .filter(value -> value.isActive(Instant.now()))
+            .filter(value -> value.isActive(now, idleTimeout()))
             .orElseThrow(() -> new IllegalArgumentException("Applicant account session has expired"));
+        session.touch(now);
+        sessions.save(session);
         return accounts.findById(session.getAccountId())
             .filter(account -> institutionId.equals(account.getInstitutionId()) && account.isVerified())
             .orElseThrow(() -> new IllegalArgumentException("Applicant account is unavailable"));

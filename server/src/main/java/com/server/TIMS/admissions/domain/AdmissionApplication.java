@@ -80,7 +80,8 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(name = "has_disability", nullable = false)
     private boolean hasDisability;
 
-    @Column(name = "disability_details", length = 1000)
+    @jakarta.persistence.Convert(converter = com.server.TIMS.security.PiiStringAttributeConverter.class)
+    @Column(name = "disability_details", columnDefinition = "TEXT")
     private String disabilityDetails;
 
     @Column(name = "kin_first_name", nullable = false, length = 80)
@@ -95,10 +96,12 @@ public class AdmissionApplication extends InstitutionScopedEntity {
     @Column(name = "kin_relationship", nullable = false, length = 40)
     private String kinRelationship;
 
-    @Column(name = "kin_phone", nullable = false, length = 40)
+    @jakarta.persistence.Convert(converter = com.server.TIMS.security.PiiStringAttributeConverter.class)
+    @Column(name = "kin_phone", nullable = false, length = 512)
     private String kinPhone;
 
-    @Column(name = "kin_email", length = 180)
+    @jakarta.persistence.Convert(converter = com.server.TIMS.security.PiiStringAttributeConverter.class)
+    @Column(name = "kin_email", length = 512)
     private String kinEmail;
 
     @Column(name = "previous_institution", nullable = false, length = 180)

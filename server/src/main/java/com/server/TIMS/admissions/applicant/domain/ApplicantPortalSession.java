@@ -23,6 +23,9 @@ public class ApplicantPortalSession extends InstitutionScopedEntity {
     @Column(name = "issued_at", nullable = false)
     private Instant issuedAt;
 
+    @Column(name = "last_activity_at")
+    private Instant lastActivityAt;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
@@ -35,16 +38,29 @@ public class ApplicantPortalSession extends InstitutionScopedEntity {
         this.accountId = accountId;
         this.tokenHash = tokenHash;
         this.issuedAt = issuedAt;
+        this.lastActivityAt = issuedAt;
         this.expiresAt = expiresAt;
     }
 
     public UUID getAccountId() { return accountId; }
     public String getTokenHash() { return tokenHash; }
+    public Instant getLastActivityAt() { return lastActivityAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getRevokedAt() { return revokedAt; }
 
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
+    }
+
+    public boolean isActive(Instant now, java.time.Duration idleTimeout) {
+        if (!isActive(now)) return false;
+        if (idleTimeout == null || idleTimeout.isZero() || idleTimeout.isNegative()) return true;
+        Instant reference = lastActivityAt != null ? lastActivityAt : issuedAt;
+        return reference == null || reference.plus(idleTimeout).isAfter(now);
+    }
+
+    public void touch(Instant now) {
+        this.lastActivityAt = now;
     }
 
     public void revoke(Instant now) {
