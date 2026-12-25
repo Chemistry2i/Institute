@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, Menu } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import Swal from 'sweetalert2'
+import { confirmAction, promptInput } from '../lib/alerts'
 import { admissionsApi, applicantTokenKey, type ApiApplication } from '../admissions-api'
 import { ApplicantAccountAuth } from './applicant-portal/ApplicantAccountAuth'
 import { ApplicantAdmissionsLanding } from './applicant-portal/ApplicantAdmissionsLanding'
@@ -137,6 +138,54 @@ export function ApplicantAccountPortal() {
     }
   }
 
+  const handleWithdraw = async (reference: string) => {
+    setWorking(true)
+    setAccountError('')
+    try {
+      const application = applications.find((item) => item.reference === reference)
+      if (application?.recordId) await admissionsApi.withdrawApplication(application.recordId, 'Applicant cancelled')
+      toast.success('Application cancelled.')
+      await refreshApplications(sessionToken)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The application could not be cancelled.'
+      setAccountError(message)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const handleWithdraw = async (reference: string) => {
+    const ok = await confirmAction({
+      title: `Cancel application ${reference}?`,
+      text: 'This will withdraw your application before an offer is issued. You can still start a new application later.',
+      confirmText: 'Withdraw application',
+      tone: 'danger',
+    })
+    if (!ok) return
+    const reason = await promptInput({
+      title: 'Reason for withdrawal (optional)',
+      label: 'Let Admissions know why you are withdrawing',
+      placeholder: 'e.g. Change of plans or applied to another intake',
+      confirmText: 'Confirm withdrawal',
+      tone: 'warning',
+      multiline: true,
+    })
+    if (reason === null) return
+    setWorking(true)
+    setAccountError('')
+    try {
+      await admissionsApi.withdrawApplicantApplication(reference, sessionToken, reason || undefined)
+      await refreshApplications(sessionToken)
+      toast.success(`Application ${reference} withdrawn.`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The application could not be withdrawn.'
+      toast.error(message)
+      setAccountError(message)
+    } finally {
+      setWorking(false)
+    }
+  }
+
   const returnToDashboard = () => {
     setWorkspace(null)
     setLegacyTracking(false)
@@ -229,16 +278,19 @@ export function ApplicantAccountPortal() {
                   sessionError={accountError}
                   onClearSessionError={() => setAccountError('')}
                 />
-            : <ApplicantApplicationsDashboard account={account} applications={applications} loading={loading}
+            : <ApplicantApplicationsDashboard account={account} applications={applications} sessionToken={sessionToken} loading={loading}
               working={working} error={accountError} stageLabels={{
                 PENDING_PAYMENT: 'Pending payment', SUBMITTED: 'Submitted', SCREENING: 'Screening',
                 FACULTY_REVIEW: 'Faculty review', APPROVED: 'Approved', DOCUMENTS_PENDING: 'Documents pending',
                 OFFER_ISSUED: 'Offer issued', ACCEPTED: 'Accepted', WAITLISTED: 'Waitlisted',
-                DECLINED: 'Declined', REJECTED: 'Rejected', ENROLLED: 'Enrolled',
+                DECLINED: 'Declined', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn', EXPIRED: 'Expired', ENROLLED: 'Enrolled',
               }}
               onOpen={(reference) => setWorkspace({ kind: 'application', reference })}
               onNewApplication={() => setWorkspace({ kind: 'new-application' })}
-              onLegacyTracking={() => setLegacyTracking(true)} onClaim={handleClaim} />}
+              onLegacyTracking={() => setLegacyTracking(true)}
+              onClaim={handleClaim}
+              onWithdraw={handleWithdraw}
+              onRefresh={() => { if (sessionToken) void refreshApplications(sessionToken) }} />}
     </main>
     </div>
   </>
