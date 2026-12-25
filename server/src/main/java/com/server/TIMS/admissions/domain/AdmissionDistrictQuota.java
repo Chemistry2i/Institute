@@ -4,6 +4,8 @@ import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +17,8 @@ public class AdmissionDistrictQuota extends InstitutionScopedEntity {
     @Column(nullable = false, length = 120)
     private String intake;
 
-    @Column(name = "programme_id", nullable = false)
+    @Column(name = "programme_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID programmeId;
 
     @Column(nullable = false, length = 120)

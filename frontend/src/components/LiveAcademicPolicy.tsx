@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 
@@ -21,7 +22,7 @@ import {
   type ApiCurriculum,
   type ApiGradingScale,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, ExportMenu, TableEmptyRow, TableRowActions, TableSkeleton, TablePagination, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ErrorState, ExportMenu, KpiCard, TableEmptyRow, TableRowActions, TableSkeleton, TablePagination, ToolbarSearch } from './ui'
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicRecordViewModal } from './LiveAcademicStructure'
@@ -464,31 +465,43 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       bands,
     }
   }, (payload) => admissionsApi.createGradingScale(payload), onProgress)
+  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
+  const activeScalesCount = scales.filter((scale) => scale.active).length
+  const inactiveScalesCount = scales.length - activeScalesCount
+  const totalBandsCount = scales.reduce((sum, scale) => sum + (scale.bands?.length ?? 0), 0)
   return <>
-    <AcademicListToolbar
-      label="Grading scales"
-      filename="academic-grading-scales"
-      records={filtered}
-      columns={[
-        { header: 'Code', value: (scale) => scale.code },
-        { header: 'Name', value: (scale) => scale.name },
-        { header: 'Award level', value: (scale) => scale.awardLevel },
-        { header: 'Scale type', value: (scale) => scale.scaleType },
-        { header: 'Minimum score', value: (scale) => scale.minimumScore },
-        { header: 'Maximum score', value: (scale) => scale.maximumScore },
-        { header: 'Pass mark', value: (scale) => scale.passMark },
-        { header: 'Effective from', value: (scale) => scale.effectiveFrom },
-        { header: 'Grade bands', value: (scale) => scale.bands },
-        { header: 'Status', value: (scale) => scale.active ? 'Active' : 'Inactive' },
-      ]}
-      filters={<>
-        <label className="live-field"><span>Search grading scales</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Name, code, award level, or scale type" /></label>
-        <label className="live-field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-      </>}
-      createAction={<Button onClick={() => { setError(''); setEditingScale(null); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}><Plus size={14} /> Create grading scale</Button>}
-      onImport={importGradingScales}
-      onImported={onChanged}
-    />
+    {headerActionSlot && createPortal(
+      <Button type="button" size="sm" onClick={() => { setError(''); setEditingScale(null); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}>
+        <Plus size={14} /> Create grading scale
+      </Button>,
+      headerActionSlot,
+    )}
+    <section className="stats-grid student-kpi-grid" aria-label="Grading scales summary">
+      <KpiCard label="Matching scales" value={`${filtered.length}`} detail={`${scales.length} total scales`} tone="blue" icon={ShieldCheck} />
+      <KpiCard label="Active scales" value={`${activeScalesCount}`} detail="Available for results" tone="teal" icon={Check} />
+      <KpiCard label="Inactive scales" value={`${inactiveScalesCount}`} detail="Archived or paused" tone="amber" icon={Power} />
+      <KpiCard label="Grade bands" value={`${totalBandsCount}`} detail="Configured across scales" tone="purple" icon={ListTree} />
+    </section>
+
+    <div className="staff-directory-controls">
+      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search name, code, award level, or scale type" ariaLabel="Search grading scales" />
+      <select className="live-field" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }} aria-label="Filter by status">
+        <option value="ALL">All statuses</option>
+        <option value="ACTIVE">Active</option>
+        <option value="INACTIVE">Inactive</option>
+      </select>
+      {(status !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatus('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
+      <div className="staff-directory-actions">
+        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || filtered.length === 0} onClick={() => {
+          downloadCsv(
+            'academic-grading-scales.csv',
+            ['Code', 'Name', 'Award level', 'Scale type', 'Minimum', 'Maximum', 'Pass mark', 'Effective from', 'Bands', 'Status'],
+            filtered.map((scale) => [scale.code, scale.name, scale.awardLevel, scale.scaleType, scale.minimumScore, scale.maximumScore, scale.passMark, scale.effectiveFrom, scale.bands?.length ?? 0, scale.active ? 'Active' : 'Inactive']),
+          )
+          toast.success(`Exported ${filtered.length} grading scale(s).`)
+        }}><Download size={14} /> Export CSV</Button>
+      </div>
+    </div>
     {createOpen && <ModalShell title={editingScale ? 'Edit grading scale' : 'Create grading scale'} description="Define a grading scale and the score bands used by result calculations." icon={<ShieldCheck size={20} />} onClose={() => { setCreateOpen(false); setEditingScale(null) }} footer={<><Button type="button" variant="ghost" onClick={() => { setCreateOpen(false); setEditingScale(null) }}>Cancel</Button><Button type="submit" form="create-grading-scale-form" loading={busy}>{editingScale ? 'Save changes' : 'Create scale'}</Button></>}>
 
       <form id="create-grading-scale-form" onSubmit={submit} key={editingScale?.id ?? 'create'}><div className="live-form-grid">
@@ -514,9 +527,15 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
     {viewScaleId && <AcademicRecordViewModal recordType="scale" record={scales.find((s) => s.id === viewScaleId)!} onClose={() => setViewScaleId(null)} />}
-    {loading ? <TableSkeleton rows={5} columns={9} label="Loading grading scales" /> : <Card className="live-table-card">
-      <div className="live-form-heading"><strong>Grading scales</strong><small>{filtered.length} matching · {scales.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td>{scale.name}</td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
+    {loading ? <TableSkeleton rows={5} columns={9} label="Loading grading scales" /> : <Card className="module-table-card student-directory-card">
+      <div className="table-card-head">
+        <div className="module-title">
+          <div className="module-title-icon module-icon-teal"><ShieldCheck size={19} /></div>
+          <div><h2>Grading scales</h2><p>{filtered.length} matching server records</p></div>
+        </div>
+        <span className="student-directory-hint">Connected to TIMS academic policy</span>
+      </div>
+      <div className="table-responsive" role="region" aria-label="Grading scales directory" tabIndex={0}><table className="data-table student-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td><strong>{scale.name}</strong></td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
       { label: 'View grading scale', icon: Eye, onClick: () => setViewScaleId(scale.id) },
       { label: 'Edit grading scale', icon: Pencil, tone: 'info', onClick: () => {
         const s = scale
@@ -528,7 +547,7 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       } },
       { label: scale.active ? 'Deactivate grading scale' : 'Activate grading scale', icon: scale.active ? Power : ShieldCheck, tone: scale.active ? 'warning' : 'success', onClick: () => void admissionsApi.changeGradingScaleStatus(scale.id, !scale.active).then(() => { toast.success(scale.active ? 'Grading scale deactivated.' : 'Grading scale activated.'); onChanged() }).catch((e) => toast.error(e instanceof Error ? e.message : 'Status change failed.')) },
     ]} /></td></tr>)}</tbody></table></div>
-      <ListNavigation count={filtered.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
+      {filtered.length > 0 && <TablePagination page={activePage} pageSize={pageSize} total={filtered.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Grading scales pages" />}
     </Card>}
   </>
 }

@@ -4,6 +4,8 @@ import com.server.TIMS.common.domain.InstitutionScopedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,7 +19,8 @@ public class AdmissionFeeRefund extends InstitutionScopedEntity {
     public static final String STATUS_REJECTED = "REJECTED";
     public static final String STATUS_PAID_OUT = "PAID_OUT";
 
-    @Column(name = "application_id", nullable = false)
+    @Column(name = "application_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID applicationId;
 
     @Column(name = "payment_reference", nullable = false, length = 100)
@@ -35,10 +38,12 @@ public class AdmissionFeeRefund extends InstitutionScopedEntity {
     @Column(nullable = false, length = 24)
     private String status = STATUS_PENDING;
 
-    @Column(name = "requested_by")
+    @Column(name = "requested_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID requestedBy;
 
-    @Column(name = "reviewed_by")
+    @Column(name = "reviewed_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID reviewedBy;
 
     @Column(name = "decision_note", length = 1000)

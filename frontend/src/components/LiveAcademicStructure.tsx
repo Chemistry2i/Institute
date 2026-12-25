@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { BookOpenText, Building2, CalendarDays, Copy, Download, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, Search, X } from 'lucide-react'
@@ -13,7 +14,7 @@ import {
   type ApiAcademicUnitType,
   type ApiStaffLeadershipCampus,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, ExportMenu, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, ErrorState, ExportMenu, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
 import type { ImportProgress } from './ImportFilePicker'
@@ -614,9 +615,26 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       ...(registrationClosesOn ? { registrationClosesOn } : {}),
     }
   }, (payload) => admissionsApi.createAcademicPeriod(payload), onProgress)
+  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
+  const activePeriodsCount = periods.filter((period) => period.active).length
+  const inactivePeriodsCount = periods.length - activePeriodsCount
+  const distinctYearsCount = new Set(periods.map((period) => period.academicYear)).size
   return <>
-    <div className="staff-directory-controls admissions-workflow-toolbar">
-      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Academic year or semester" ariaLabel="Search periods" />
+    {headerActionSlot && createPortal(
+      <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}>
+        <Plus size={14} /> Add academic period
+      </Button>,
+      headerActionSlot,
+    )}
+    <section className="stats-grid student-kpi-grid" aria-label="Academic calendar summary">
+      <KpiCard label="Matching periods" value={`${filteredPeriods.length}`} detail={`${periods.length} total periods`} tone="blue" icon={CalendarDays} />
+      <KpiCard label="Active periods" value={`${activePeriodsCount}`} detail="Currently open" tone="teal" icon={GraduationCap} />
+      <KpiCard label="Inactive periods" value={`${inactivePeriodsCount}`} detail="Upcoming or closed" tone="amber" icon={Power} />
+      <KpiCard label="Academic years" value={`${distinctYearsCount}`} detail={`Page ${activePage + 1} of ${Math.max(1, Math.ceil(sortedPeriods.length / pageSize))}`} tone="purple" icon={BookOpenText} />
+    </section>
+
+    <div className="staff-directory-controls">
+      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search academic year or semester" ariaLabel="Search periods" />
       <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
@@ -628,7 +646,6 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
           )
           toast.success(`Exported ${visiblePeriods.length} academic period record(s).`)
         }}><Download size={14} /> Export CSV</Button>
-        <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} />Add academic period</Button>
       </div>
     </div>
     {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
@@ -645,11 +662,15 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     {viewPeriodId && <AcademicRecordViewModal recordType="period" record={periods.find((p) => p.id === viewPeriodId)!} onClose={() => setViewPeriodId(null)} />}
     {error && !dialogOpen && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={8} label="Loading academic periods" /> :
-      <Card className="live-table-card">
+      <Card className="module-table-card student-directory-card">
         <div className="table-card-head">
-          <div><h2>Academic calendar</h2><p>{visiblePeriods.length} matching · {periods.length} total</p></div>
+          <div className="module-title">
+            <div className="module-title-icon module-icon-teal"><CalendarDays size={19} /></div>
+            <div><h2>Academic calendar</h2><p>{filteredPeriods.length} matching server records</p></div>
+          </div>
+          <span className="student-directory-hint">Connected to TIMS academic periods</span>
         </div>
-        <div className="table-responsive"><table className="data-table live-data-table">
+        <div className="table-responsive" role="region" aria-label="Academic calendar directory" tabIndex={0}><table className="data-table student-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Registration window</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{periods.length === 0 ? <TableEmptyRow colSpan={8} message="No academic periods have been configured." /> :
           visiblePeriods.length === 0 ? <TableEmptyRow colSpan={8} message="No academic periods match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setSortKey('academicYear'); setSortDirection('ascending'); setPage(0) }} /> :

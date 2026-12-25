@@ -6,6 +6,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -14,12 +16,16 @@ import java.util.UUID;
 @Table(name = "admission_application_drafts")
 public class AdmissionApplicationDraft {
     @Id
+    @Column(length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID id = UUID.randomUUID();
 
-    @Column(name = "institution_id", nullable = false)
+    @Column(name = "institution_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID institutionId;
 
-    @Column(name = "applicant_account_id", nullable = false)
+    @Column(name = "applicant_account_id", nullable = false, length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID applicantAccountId;
 
     @Column(name = "intake", length = 120)
