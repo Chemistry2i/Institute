@@ -465,17 +465,10 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       bands,
     }
   }, (payload) => admissionsApi.createGradingScale(payload), onProgress)
-  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
   const activeScalesCount = scales.filter((scale) => scale.active).length
   const inactiveScalesCount = scales.length - activeScalesCount
   const totalBandsCount = scales.reduce((sum, scale) => sum + (scale.bands?.length ?? 0), 0)
   return <>
-    {headerActionSlot && createPortal(
-      <Button type="button" size="sm" onClick={() => { setError(''); setEditingScale(null); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}>
-        <Plus size={14} /> Create grading scale
-      </Button>,
-      headerActionSlot,
-    )}
     <section className="stats-grid student-kpi-grid" aria-label="Grading scales summary">
       <KpiCard label="Matching scales" value={`${filtered.length}`} detail={`${scales.length} total scales`} tone="blue" icon={ShieldCheck} />
       <KpiCard label="Active scales" value={`${activeScalesCount}`} detail="Available for results" tone="teal" icon={Check} />
@@ -500,6 +493,9 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
           )
           toast.success(`Exported ${filtered.length} grading scale(s).`)
         }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" size="sm" onClick={() => { setError(''); setEditingScale(null); setBands([{ id: 0, grade: '', minimumScore: '', maximumScore: '', gradePoints: '', passGrade: true }]); setNextBandId(1); setCreateOpen(true) }}>
+          <Plus size={14} /> Create grading scale
+        </Button>
       </div>
     </div>
     {createOpen && <ModalShell title={editingScale ? 'Edit grading scale' : 'Create grading scale'} description="Define a grading scale and the score bands used by result calculations." icon={<ShieldCheck size={20} />} onClose={() => { setCreateOpen(false); setEditingScale(null) }} footer={<><Button type="button" variant="ghost" onClick={() => { setCreateOpen(false); setEditingScale(null) }}>Cancel</Button><Button type="submit" form="create-grading-scale-form" loading={busy}>{editingScale ? 'Save changes' : 'Create scale'}</Button></>}>

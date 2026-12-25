@@ -512,7 +512,6 @@ export function StaffManagement() {
     }
   }
 
-  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
   const copyEmployeeNumber = async (employeeNumber: string) => {
     try {
       await navigator.clipboard.writeText(employeeNumber)
@@ -523,14 +522,6 @@ export function StaffManagement() {
   }
 
   return <div className="staff-hr-workspace">
-    {headerActionSlot && can('staff.manage') && createPortal(
-      <>
-        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}><Plus size={14} />Add staff</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setImportModalOpen(true)}><Upload size={14} />Import CSV</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => void toggleImportHistory()}>{importHistoryOpen ? 'Hide import history' : 'Import history'}</Button>
-      </>,
-      headerActionSlot,
-    )}
     <StaffWorkspaceNav active="directory" />
     <div className="staff-directory-controls">
       <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search name, email, employee #, or title" ariaLabel="Search staff" />
@@ -540,7 +531,9 @@ export function StaffManagement() {
       <select className="live-field" value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setPage(0) }} aria-label="Filter by role"><option value="">All roles</option>{accessRoles.map((role) => <option key={role.name} value={role.name}>{role.displayName}</option>)}</select>
       {hasFilters && <Button type="button" size="sm" variant="ghost" onClick={() => { setQuery(''); setUnitFilter(''); setEmploymentTypeFilter(''); setEmploymentStatusFilter(''); setRoleFilter(''); setPage(0) }}>Clear filters</Button>}
       <div className="staff-directory-actions">
+        <Button type="button" size="sm" variant="outline" onClick={() => setImportModalOpen(true)}><Upload size={14} />Import CSV</Button>
         <Button type="button" size="sm" variant="outline" exportFormat="csv" onClick={() => void exportStaff()}><Download size={14} /> Export CSV ({total})</Button>
+        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}><Plus size={14} />Add staff</Button>
       </div>
     </div>
     <Card className="module-table-card student-directory-card staff-hr-table-card">

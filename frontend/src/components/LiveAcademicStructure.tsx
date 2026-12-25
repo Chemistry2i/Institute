@@ -615,17 +615,10 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       ...(registrationClosesOn ? { registrationClosesOn } : {}),
     }
   }, (payload) => admissionsApi.createAcademicPeriod(payload), onProgress)
-  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
   const activePeriodsCount = periods.filter((period) => period.active).length
   const inactivePeriodsCount = periods.length - activePeriodsCount
   const distinctYearsCount = new Set(periods.map((period) => period.academicYear)).size
   return <>
-    {headerActionSlot && createPortal(
-      <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}>
-        <Plus size={14} /> Add academic period
-      </Button>,
-      headerActionSlot,
-    )}
     <section className="stats-grid student-kpi-grid" aria-label="Academic calendar summary">
       <KpiCard label="Matching periods" value={`${filteredPeriods.length}`} detail={`${periods.length} total periods`} tone="blue" icon={CalendarDays} />
       <KpiCard label="Active periods" value={`${activePeriodsCount}`} detail="Currently open" tone="teal" icon={GraduationCap} />
@@ -646,6 +639,9 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
           )
           toast.success(`Exported ${visiblePeriods.length} academic period record(s).`)
         }}><Download size={14} /> Export CSV</Button>
+        <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}>
+          <Plus size={14} /> Add academic period
+        </Button>
       </div>
     </div>
     {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
