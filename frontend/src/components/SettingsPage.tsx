@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type ReactNode, type SetStateAction } from 'react'
-import { Link, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Building2, CalendarDays, CircleHelp, DatabaseBackup, Mail, Moon, PlugZap, Settings2, ShieldCheck, SlidersHorizontal, Sun, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction } from '../lib/alerts'
@@ -7,6 +7,7 @@ import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '
 import { setCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton, ToolbarSearch } from './ui'
 import { PasswordPolicySettingsCard } from './PasswordPolicySettingsCard'
+import { SafeNavigate } from './SafeNavigate'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCampus, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
 
 type SettingsSaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -110,8 +111,8 @@ export function SettingsPage() {
   }
 
   if (!can('settings.manage')) return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to institution settings.</p></Card>
-  if (pathname === '/settings') return <Navigate to="/settings/identity" replace />
-  if (!section) return <Navigate to="/settings/identity" replace />
+  if (pathname === '/settings') return <SafeNavigate to="/settings/identity" replace />
+  if (!section) return <SafeNavigate to="/settings/identity" replace />
 
   return <SettingsWorkflowContext.Provider value={reportDirty}><div className="settings-layout">
     <nav className="settings-nav" aria-label="Settings sections">

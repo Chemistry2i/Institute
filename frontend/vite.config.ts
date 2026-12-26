@@ -4,6 +4,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
   ssr: {
+    resolve: {
+      conditions: ['module-sync', 'module', 'node', 'development|production'],
+    },
     noExternal: ['react-router-dom', 'react-router'],
   },
   build: {

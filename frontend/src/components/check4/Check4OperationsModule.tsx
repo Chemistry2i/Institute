@@ -1,4 +1,5 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
+import { SafeNavigate } from '../SafeNavigate'
 import { TimetableSolverWorkspace } from './TimetableSolverWorkspace'
 import { PersonIdentityWorkspace } from './PersonIdentityWorkspace'
 import { AlumniOperationsWorkspace } from './AlumniOperationsWorkspace'
@@ -28,7 +29,7 @@ function sectionFor(pathname: string): Section {
 export function Check4OperationsModule() {
   const { pathname } = useLocation()
   const section = sectionFor(pathname)
-  if (section === 'bank') return <Navigate to="/finance/reconciliation?reconciliationTab=bank-statement" replace />
+  if (section === 'bank') return <SafeNavigate to="/finance/reconciliation?reconciliationTab=bank-statement" replace />
   return <div className="graduation-workspace module-workspace">
     <div className="module-toolbar"><h2>{sectionTitles[section]}</h2></div>
     {section === 'timetable' ? <TimetableSolverWorkspace /> :

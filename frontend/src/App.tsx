@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ComponentType } from 'react'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, StaticRouter, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, NavLink, Route, Routes, StaticRouter, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
@@ -47,6 +47,7 @@ import { setCachedInstitutionBranding } from './pdf-branding'
 import { UserProfilePage } from './components/UserProfilePage'
 import { PasswordReminderBanner } from './components/PasswordReminderBanner'
 import { Sidebar } from './components/Sidebar'
+import { SafeNavigate } from './components/SafeNavigate'
 import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffSession, type ApiAccountPreferences, type ApiCurrentUser, type ApiSessionBootstrap } from './admissions-api'
 import {
   admissionsItems,
@@ -223,7 +224,7 @@ function AppRouteTransitions() {
     >
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes location={location}>
-          <Route path="/login" element={staffSessionPresent ? <Navigate to="/" replace /> : <LoginPage />} />
+          <Route path="/login" element={staffSessionPresent ? <SafeNavigate to="/" replace /> : <LoginPage />} />
           <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
           <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
           <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
@@ -515,7 +516,7 @@ function Shell() {
   }, [accountPreferences?.themeMode, currentUser?.id, isPublicApplicantRoute, setColors, setMode])
 
   if (!staffSessionPresent && !isPublicApplicantRoute) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />
+    return <SafeNavigate to="/login" state={{ from: location.pathname }} replace />
   }
 
   const logout = async () => {
@@ -736,13 +737,13 @@ function AdmissionsRoute() {
   if (pathname === '/admissions/online-application') {
     return staffSessionPresent ? <OnlineApplicationPage /> : <ApplicantAccountPortal />
   }
-  if (!staffSessionPresent) return <Navigate to="/login" state={{ from: pathname }} replace />
+  if (!staffSessionPresent) return <SafeNavigate to="/login" state={{ from: pathname }} replace />
   if (pathname === '/admissions') return <AdmissionsOverview />
   if (pathname === '/admissions/governance') return <AdmissionsGovernancePage />
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
   if (pathname === '/admissions/reports') return <AdmissionsReportsPage />
   if (['/admissions/application-pipeline', '/admissions/applicant-review', '/admissions/document-verification', '/admissions/offers-decisions', '/admissions/matriculation'].includes(pathname)) return <AdmissionsWorkflowPage path={pathname} />
-  return <Navigate to="/admissions" replace />
+  return <SafeNavigate to="/admissions" replace />
 }
 
 function StudentManagementRoute() {
@@ -755,7 +756,7 @@ function StudentManagementRoute() {
   if (pathname === '/students/documents') return <StudentDocumentsPage />
   if (pathname === '/students/guardian') return <GuardianPortalPage />
 
-  return <Navigate to="/students" replace />
+  return <SafeNavigate to="/students" replace />
 }
 
 function AccountNotificationsRoute() {
@@ -799,14 +800,14 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/sponsor/students/:studentId/finance-summary" element={<SponsorStudentFinanceSummaryPage />} />
     <Route path="/sponsor/students/:studentId/sponsorship-ledger" element={<SponsorStudentContributionLedgerPage />} />
     <Route path="/student/profile" element={<StudentSelfProfilePage />} />
-    <Route path="/student/notifications" element={<Navigate to="/notifications/preferences" replace />} />
-    <Route path="/notifications" element={<Navigate to="/notifications/inbox" replace />} />
+    <Route path="/student/notifications" element={<SafeNavigate to="/notifications/preferences" replace />} />
+    <Route path="/notifications" element={<SafeNavigate to="/notifications/inbox" replace />} />
     <Route path="/notifications/inbox" element={<AccountNotificationsRoute />} />
     <Route path="/notifications/preferences" element={<AccountNotificationsRoute />} />
     <Route path="/communications/*" element={<NotificationsWorkspace />} />
     <Route path="/applicant-portal" element={<ApplicantAccountPortal />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
-    <Route path="/central-registration" element={staffSessionPresent ? <CentralRegistrationPage /> : <Navigate to="/login" replace />} />
+    <Route path="/central-registration" element={staffSessionPresent ? <CentralRegistrationPage /> : <SafeNavigate to="/login" replace />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
     <Route path="/reports/*" element={<LiveReportsOverview path={pathname} />} />
@@ -814,24 +815,24 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
       ? <OperationalModuleRoute basePath="/registration" items={registrationItems} />
       : ['/registration/course-registration', '/registration/approvals', '/registration/add-drop', '/registration/credit-load'].includes(pathname)
         ? <LiveRegistrationControls path={pathname} />
-        : <Navigate to="/registration" replace />} />
+        : <SafeNavigate to="/registration" replace />} />
     <Route path="/examinations/*" element={pathname === '/examinations'
       ? <OperationalModuleRoute basePath="/examinations" items={examinationItems} />
       : ['/examinations/assessment-setup', '/examinations/exam-papers', '/examinations/exam-timetable', '/examinations/marks-entry', '/examinations/moderation', '/examinations/publication'].includes(pathname)
         ? <LiveExaminations path={pathname} />
-        : <Navigate to="/examinations" replace />} />
+        : <SafeNavigate to="/examinations" replace />} />
     <Route path="/finance/*" element={<LiveFinance path={pathname} />} />
     <Route path="/enterprise/*" element={<EnterpriseOperations path={pathname} />} />
     <Route path="/timetabling/*" element={pathname === '/timetabling'
       ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} />
       : ['/timetabling/schedules', '/timetabling/venues', '/timetabling/lecturer-allocation', '/timetabling/conflicts'].includes(pathname)
         ? <LiveTimetabling path={pathname} />
-        : <Navigate to="/timetabling" replace />} />
+        : <SafeNavigate to="/timetabling" replace />} />
     <Route path="/attendance/*" element={pathname === '/attendance'
       ? <OperationalModuleRoute basePath="/attendance" items={attendanceItems} />
       : ['/attendance/sessions', '/attendance/alerts', '/attendance/corrections', '/attendance/reports'].includes(pathname)
         ? <LiveAttendance path={pathname} />
-        : <Navigate to="/attendance" replace />} />
+        : <SafeNavigate to="/attendance" replace />} />
     <Route path="/library/*" element={<LiveLibrary />} />
     <Route path="/learning/*" element={<LearningManagement />} />
     <Route path="/staff/*" element={<StaffManagement />} />
@@ -867,14 +868,14 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
                 ? <SystemDataOperationsWorkspace />
                 : location.pathname === '/administration'
                   ? <SystemAdministrationOverview />
-                  : <Navigate to="/administration" replace />} />
+                  : <SafeNavigate to="/administration" replace />} />
     {genericOperationalGroups.filter(({ basePath }) => basePath !== '/library' && basePath !== '/administration' && basePath !== '/staff' && basePath !== '/communications' && basePath !== '/scholarships' && basePath !== '/learning' && basePath !== '/accommodation' && basePath !== '/internship' && basePath !== '/welfare' && basePath !== '/graduation' && basePath !== '/quality' && basePath !== '/procurement')
       .map(({ basePath, items }) => <Route key={basePath} path={`${basePath}/*`} element={<OperationalModuleRoute basePath={basePath} items={items} />} />)}
     <Route path="/users" element={<UsersRolesPage />} />
     <Route path="/profile" element={<UserProfilePage user={currentUser} error={profileError} />} />
     <Route path="/alumni/me" element={<AlumniSelfServicePage />} />
     <Route path="/settings/*" element={<SettingsWorkspace />} />
-    <Route path="*" element={<Navigate to="/" replace />} />
+    <Route path="*" element={<SafeNavigate to="/" replace />} />
   </Routes></motion.div>
   </AnimatePresence>
 }

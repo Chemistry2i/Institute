@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { BookOpen, Building2, CalendarDays, ChevronRight, CircleHelp, GraduationCap, Minus, Plus, X } from 'lucide-react'
 import { admissionsApi, type ApiAcademicCourse, type ApiAcademicProgramme, type ApiAcademicUnit } from '../admissions-api'
 import { academicStructureItems, type NavigationItem } from '../data'
@@ -8,6 +8,7 @@ import { useAppContext } from '../app-context'
 import { Button, Card, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, ToolbarSearch } from './ui'
 import { LiveAcademicStructure } from './LiveAcademicStructure'
 import { LiveAcademicPolicy } from './LiveAcademicPolicy'
+import { SafeNavigate } from './SafeNavigate'
 
 const areaGroups = [
   { title: 'Institution & organisation', hrefs: ['/academics/institutions', '/academics/faculties', '/academics/departments'] },
@@ -60,7 +61,7 @@ export function AcademicStructureRoute() {
   if (['/academics/institutions', '/academics/curricula', '/academics/grading'].includes(pathname)) {
     return <LiveAcademicPolicy path={pathname} />
   }
-  return <Navigate to="/academics" replace />
+  return <SafeNavigate to="/academics" replace />
 }
 
 function AcademicStructureOverview() {
