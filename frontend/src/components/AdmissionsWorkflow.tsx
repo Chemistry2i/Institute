@@ -13,7 +13,7 @@ import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoo
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
-import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { confirmAction } from '../lib/alerts'
 import { ModalShell, SlideOver } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'

@@ -1,15 +1,18 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
+  ssr: {
+    noExternal: ['react-router-dom', 'react-router'],
+  },
   build: {
     target: 'es2020',
     sourcemap: false,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: {
+        manualChunks: isSsrBuild ? undefined : {
           charts: ['recharts'],
           documents: ['jspdf', 'xlsx'],
           motion: ['framer-motion'],
@@ -28,4 +31,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

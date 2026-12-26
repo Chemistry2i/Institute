@@ -113,6 +113,7 @@ const StudentPermitsClearancePage = lazyNamed(() => import('./components/Student
 const StudentSelfWorkflowsPage = lazyNamed(() => import('./components/StudentWorkflowsPage'), 'StudentSelfWorkflowsPage')
 const StudentWorkflowsAdminPage = lazyNamed(() => import('./components/StudentWorkflowsPage'), 'StudentWorkflowsAdminPage')
 const AuditLogPage = lazyNamed(() => import('./components/AuditLogPage'), 'AuditLogPage')
+const StudentManagementOverview = lazyNamed(() => import('./components/StudentManagementOverview'), 'StudentManagementOverview')
 const SystemAdministrationOverview = lazyNamed(() => import('./components/SystemAdministration'), 'SystemAdministrationOverview')
 const SystemDataOperationsWorkspace = lazyNamed(() => import('./components/SystemAdministration'), 'SystemDataOperationsWorkspace')
 const SystemHealthWorkspace = lazyNamed(() => import('./components/SystemAdministration'), 'SystemHealthWorkspace')

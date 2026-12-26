@@ -663,7 +663,7 @@ function StudentDirectoryActionModal({ student, action, onClose, onCompleted }: 
     setSendingReset(true)
     setError('')
     try {
-      const response = await admissionsApi.forgotPassword(student.email)
+      const response = await admissionsApi.requestPasswordReset(student.email)
       setResetMessage(response.message)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Password reset email could not be requested.')

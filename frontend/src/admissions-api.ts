@@ -3,6 +3,11 @@ const institutionCode = import.meta.env.VITE_INSTITUTION_CODE ?? 'MMI'
 const staffTokenKey = 'tims-auth-access-token'
 const staffSessionKey = 'tims-auth-session'
 let inMemoryStaffSession = false
+let staffSessionCacheScope = 'public'
+
+function currentStaffCacheScope() {
+  return inMemoryStaffSession ? staffSessionCacheScope : 'public'
+}
 export const applicantTokenKey = 'tims-applicant-access-token'
 export const applicantReferenceKey = 'tims-applicant-reference'
 
@@ -1707,7 +1712,7 @@ export const admissionsApi = {
     return request<ApiAcademicPeriod>(`/academics/periods/${encodeURIComponent(id)}/activate`, { method: 'POST' })
   },
   campuses() {
-    return cachedReferenceData(`institution-campuses:${getStaffToken() ?? 'public'}`, () => request<ApiCampus[]>('/institutions/campuses'))
+    return cachedReferenceData(`institution-campuses:${currentStaffCacheScope()}`, () => request<ApiCampus[]>('/institutions/campuses'))
   },
   currentInstitution() {
     return request<ApiInstitution>('/institutions/current')
@@ -1743,13 +1748,13 @@ export const admissionsApi = {
   },
   createCampus(payload: { code: string; name: string; location?: string; active: boolean }) {
     return request<ApiCampus>('/institutions/campuses', { method: 'POST', body: JSON.stringify(payload) }).then((campus) => {
-      invalidateReferenceData(`institution-campuses:${getStaffToken() ?? 'public'}`)
+      invalidateReferenceData(`institution-campuses:${currentStaffCacheScope()}`)
       return campus
     })
   },
   updateCampus(id: string, payload: { code: string; name: string; location?: string; active: boolean }) {
     return request<ApiCampus>(`/institutions/campuses/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }).then((campus) => {
-      invalidateReferenceData(`institution-campuses:${getStaffToken() ?? 'public'}`)
+      invalidateReferenceData(`institution-campuses:${currentStaffCacheScope()}`)
       return campus
     })
   },
@@ -2232,8 +2237,6 @@ export const admissionsApi = {
   },
   async downloadSenatePackCsv(academicPeriodId: string) {
     const headers = new Headers({ 'X-Institution-Code': institutionCode })
-    const staffToken = getStaffToken()
-    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
     const response = await fetchApi(`/examinations/senate-pack?academicPeriodId=${encodeURIComponent(academicPeriodId)}`, { headers })
     if (!response.ok) throw await responseError(response, '/examinations/senate-pack')
     return response.blob()
@@ -3335,8 +3338,6 @@ export const admissionsApi = {
   async downloadStaffDocument(id: string, documentId: string) {
     const headers = new Headers()
     headers.set('X-Institution-Code', institutionCode)
-    const staffToken = getStaffToken()
-    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
     const path = `/admissions/applications/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/file`
     const response = await fetchApi(
       path,
@@ -4644,8 +4645,6 @@ export const admissionsApi = {
   },
   async downloadIssuedDocument(id: string) {
     const headers = new Headers({ 'X-Institution-Code': institutionCode })
-    const staffToken = getStaffToken()
-    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
     const path = `/documents/issued/${encodeURIComponent(id)}/file`
     const response = await fetchApi(path, { headers })
     if (!response.ok) throw await responseError(response, path)
@@ -5062,8 +5061,6 @@ export const admissionsApi = {
   },
   async downloadBulkDocumentsCsv(payload: { documentType: string; academicPeriodId?: string; sessionId?: string }) {
     const headers = new Headers({ 'X-Institution-Code': institutionCode, 'Content-Type': 'application/json' })
-    const staffToken = getStaffToken()
-    if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
     const response = await fetchApi('/lifecycle/documents/bulk/csv', { method: 'POST', headers, body: JSON.stringify(payload) })
     if (!response.ok) throw await responseError(response, '/lifecycle/documents/bulk/csv')
     return response.blob()
@@ -5712,6 +5709,7 @@ export type ApiExamCheckInResponse = {
 export function saveStaffSession(remember = true) {
   clearStaffToken()
   inMemoryStaffSession = true
+  staffSessionCacheScope = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   if (typeof window === 'undefined') return
   try {
     const storage = remember ? window.localStorage : window.sessionStorage
@@ -5734,6 +5732,7 @@ export function hasStaffToken() {
 
 export function clearStaffToken() {
   inMemoryStaffSession = false
+  staffSessionCacheScope = 'public'
   if (typeof window === 'undefined') return
   try {
     window.localStorage.removeItem(staffTokenKey)
