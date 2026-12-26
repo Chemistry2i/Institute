@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { Copy, CreditCard, Download, Eye, FileSpreadsheet, FileText, GraduationCap, History, KeyRound, Link2, Pencil, Plus, Power, Receipt, ShieldCheck, Trash2, Unlink, Upload, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../lib/alerts'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
-import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentProfile, type ApiStudentStatus, type ApiStudentStatusHistory } from '../admissions-api'
+import { admissionsApi, type ApiAccountStatement, type ApiAcademicPeriod, type ApiCampus, type ApiCourseRegistration, type ApiInvoice, type ApiPayment, type ApiProgramme, type ApiSponsorRelationship, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentLifecycleType, type ApiStudentProfile, type ApiStudentStatus, type ApiStudentStatusHistory, type ApiTranscript } from '../admissions-api'
 import { downloadCsv } from '../csv'
 import { Badge, Button, Card, ContentSkeleton, CursorPagination, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, RowActionsMenu, TableEmptyRow, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -48,7 +48,6 @@ function downloadJson(filename: string, value: unknown) {
 export function LiveStudentDirectory() {
   const { can } = useAppContext()
   const location = useLocation()
-  const navigate = useNavigate()
   const [students, setStudents] = useState<ApiStudent[]>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [campuses, setCampuses] = useState<ApiCampus[]>([])
@@ -76,6 +75,10 @@ export function LiveStudentDirectory() {
   const [linkingStudent, setLinkingStudent] = useState<ApiStudent | null>(null)
   const [quickViewStudent, setQuickViewStudent] = useState<ApiStudent | null>(null)
   const [quickEditStudent, setQuickEditStudent] = useState<ApiStudent | null>(null)
+  const [studentAction, setStudentAction] = useState<{
+    student: ApiStudent
+    action: 'academics' | 'finance' | 'sponsors' | 'password' | 'withdraw'
+  } | null>(null)
   const [accountCandidate, setAccountCandidate] = useState<ApiStudentAccountCandidate | null>(null)
   const [accountCandidateLoading, setAccountCandidateLoading] = useState(false)
   const [accountCandidateError, setAccountCandidateError] = useState('')
@@ -486,15 +489,26 @@ export function LiveStudentDirectory() {
             ...(student.status !== 'ON_HOLD' && editableStudentStatuses.some((s) => s.value === student.status) && can('students.manage') ? [
               { label: student.status === 'ACTIVE' ? 'Place on hold' : 'Set active', icon: Power, onClick: () => void updateStudentStatus(student, student.status === 'ACTIVE' ? 'ON_HOLD' : 'ACTIVE') },
             ] : []),
-            { label: 'Results & registrations', icon: GraduationCap, onClick: () => void navigate(`/academic?search=${encodeURIComponent(student.studentNumber)}`) },
-            { label: 'Financial clearance', icon: Receipt, onClick: () => void navigate(`/finance?search=${encodeURIComponent(student.studentNumber)}`) },
-            { label: 'View sponsors', icon: UsersRound, onClick: () => void navigate(`/students/sponsors?search=${encodeURIComponent(student.studentNumber)}`) },
+            ...(can('examinations.view') && can('registration.view') ? [
+              { label: 'Results & registrations', icon: GraduationCap, onClick: () => setStudentAction({ student, action: 'academics' }) },
+            ] : []),
+            ...(can('finance.view') ? [
+              { label: 'Financial clearance', icon: Receipt, onClick: () => setStudentAction({ student, action: 'finance' }) },
+            ] : []),
+            ...(can('student:sponsor:manage') ? [
+              { label: 'View sponsors', icon: UsersRound, onClick: () => setStudentAction({ student, action: 'sponsors' }) },
+            ] : []),
             ...(can('students.manage') ? [
-              { label: 'Reset password / credentials', icon: KeyRound, onClick: () => void navigate(`/settings?search=${encodeURIComponent(student.email)}`) },
+              {
+                label: student.accountLinked ? 'Send password reset email' : 'Password reset (no linked account)',
+                icon: KeyRound,
+                disabled: !student.accountLinked,
+                onClick: () => setStudentAction({ student, action: 'password' }),
+              },
             ] : []),
             { label: 'Copy student number', icon: Copy, onClick: () => void copyStudentNumber(student.studentNumber) },
             ...(can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(student.status) ? [
-              { label: 'Withdraw student', icon: Trash2, tone: 'danger' as const, confirmMessage: `Withdraw ${studentName(student)}? Withdrawal is governed by an approved lifecycle request and creates an audit trail. Open the lifecycle requests workflow to proceed?`, onClick: () => void navigate(`/students/lifecycle?search=${encodeURIComponent(student.studentNumber)}`) },
+              { label: 'Request withdrawal', icon: Trash2, tone: 'danger' as const, onClick: () => setStudentAction({ student, action: 'withdraw' }) },
             ] : []),
           ]} /></div></td>
         </tr>) : <TableEmptyRow colSpan={9}
@@ -520,6 +534,13 @@ export function LiveStudentDirectory() {
       campuses={campuses}
       onClose={() => setQuickEditStudent(null)}
       onSaved={() => { setQuickEditStudent(null); refresh() }}
+    />}
+    {studentAction && <StudentDirectoryActionModal
+      key={`${studentAction.action}:${studentAction.student.id}`}
+      student={studentAction.student}
+      action={studentAction.action}
+      onClose={() => setStudentAction(null)}
+      onCompleted={refresh}
     />}
 
     {linkingStudent && <ModalShell title="Link student account" description="Only an active, verified account in this institution with the exact student email can be linked." onClose={() => !linkingAccount && setLinkingStudent(null)} footer={<><Button type="button" variant="ghost" disabled={linkingAccount} onClick={() => setLinkingStudent(null)}>Cancel</Button>{accountCandidate && <Button type="submit" form="student-account-link-form" loading={linkingAccount} disabled={linkingAccount}>{linkingAccount ? 'Linking…' : 'Confirm account link'}</Button>}</>}>
@@ -568,6 +589,226 @@ export function LiveStudentDirectory() {
       {importHistory.length > 0 && <div className="settings-muted-copy"><strong>Recent import batches</strong><ul>{importHistory.slice(0, 5).map((batch) => <li key={batch.id}>{batch.sourceFileName}: {batch.status.toLowerCase()} — {batch.createdRows} created, {batch.rejectedRows} rejected, {batch.failedRows} failed</li>)}</ul></div>}
     </ModalShell>}
   </>
+}
+
+type StudentDirectoryAction = 'academics' | 'finance' | 'sponsors' | 'password' | 'withdraw'
+
+function StudentDirectoryActionModal({ student, action, onClose, onCompleted }: {
+  student: ApiStudent
+  action: StudentDirectoryAction
+  onClose: () => void
+  onCompleted: () => void
+}) {
+  const [loading, setLoading] = useState(action === 'academics' || action === 'finance' || action === 'sponsors')
+  const [error, setError] = useState('')
+  const [transcript, setTranscript] = useState<ApiTranscript | null>(null)
+  const [period, setPeriod] = useState<ApiAcademicPeriod | null>(null)
+  const [registrations, setRegistrations] = useState<ApiCourseRegistration[]>([])
+  const [statement, setStatement] = useState<ApiAccountStatement | null>(null)
+  const [invoices, setInvoices] = useState<ApiInvoice[]>([])
+  const [payments, setPayments] = useState<ApiPayment[]>([])
+  const [sponsors, setSponsors] = useState<ApiSponsorRelationship[]>([])
+  const [sendingReset, setSendingReset] = useState(false)
+  const [resetMessage, setResetMessage] = useState('')
+  const [creatingWithdrawal, setCreatingWithdrawal] = useState(false)
+  const [withdrawalMessage, setWithdrawalMessage] = useState('')
+  const lifecycleType: ApiStudentLifecycleType = 'WITHDRAWAL'
+
+  useEffect(() => {
+    if (action !== 'academics' && action !== 'finance' && action !== 'sponsors') return
+    let active = true
+    setLoading(true)
+    setError('')
+    const load = async () => {
+      if (action === 'academics') {
+        const [studentTranscript, academicPeriods] = await Promise.all([
+          admissionsApi.studentTranscript(student.id),
+          admissionsApi.academicPeriods(),
+        ])
+        const currentPeriod = academicPeriods.find((item) => item.active) ?? null
+        const currentRegistrations = currentPeriod
+          ? await admissionsApi.studentRegistrations(student.id, currentPeriod.id)
+          : []
+        if (active) {
+          setTranscript(studentTranscript)
+          setPeriod(currentPeriod)
+          setRegistrations(currentRegistrations)
+        }
+      } else if (action === 'finance') {
+        const [accountStatement, outstandingInvoices, receipts] = await Promise.all([
+          admissionsApi.financeStatement(student.id, 'UGX'),
+          admissionsApi.financeInvoices(student.id),
+          admissionsApi.financePayments(student.id),
+        ])
+        if (active) {
+          setStatement(accountStatement)
+          setInvoices(outstandingInvoices)
+          setPayments(receipts)
+        }
+      } else {
+        const relationships = await admissionsApi.studentSponsorRelationships(student.id)
+        if (active) setSponsors(relationships)
+      }
+    }
+    void load().catch((failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : 'Student details could not be loaded.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [action, student.id])
+
+  const sendPasswordReset = async () => {
+    if (!student.accountLinked || sendingReset) return
+    setSendingReset(true)
+    setError('')
+    try {
+      const response = await admissionsApi.forgotPassword(student.email)
+      setResetMessage(response.message)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Password reset email could not be requested.')
+    } finally {
+      setSendingReset(false)
+    }
+  }
+
+  const requestWithdrawal = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (creatingWithdrawal) return
+    const form = new FormData(event.currentTarget)
+    const effectiveOn = String(form.get('effectiveOn') ?? '')
+    const reason = String(form.get('reason') ?? '').trim()
+    if (!effectiveOn || !reason) {
+      setError('Enter an effective date and a reason for the withdrawal request.')
+      return
+    }
+    setCreatingWithdrawal(true)
+    setError('')
+    try {
+      await admissionsApi.createStudentLifecycleRequest({
+        studentNumber: student.studentNumber,
+        type: lifecycleType,
+        effectiveOn,
+        reason,
+        idempotencyKey: crypto.randomUUID(),
+      })
+      setWithdrawalMessage('Withdrawal request submitted for the required approval workflow.')
+      onCompleted()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Withdrawal request could not be submitted.')
+    } finally {
+      setCreatingWithdrawal(false)
+    }
+  }
+
+  const titles: Record<StudentDirectoryAction, string> = {
+    academics: 'Results & registrations',
+    finance: 'Financial clearance',
+    sponsors: 'Sponsor relationships',
+    password: 'Send password reset email',
+    withdraw: 'Request student withdrawal',
+  }
+  const descriptions: Record<StudentDirectoryAction, string> = {
+    academics: `${student.firstName} ${student.lastName} · ${student.studentNumber}`,
+    finance: `Account balance, invoices, and payments for ${student.studentNumber}.`,
+    sponsors: `Sponsor access currently linked to ${student.firstName} ${student.lastName}.`,
+    password: `Send password reset instructions to the student's registered email address.`,
+    withdraw: 'Create a withdrawal request. Student status changes only after the required approval.',
+  }
+  const footer = <>
+    <Button type="button" variant="ghost" disabled={creatingWithdrawal || sendingReset} onClick={onClose}>Close</Button>
+    {action === 'password' && !resetMessage && <Button type="button" loading={sendingReset} disabled={!student.accountLinked || sendingReset} onClick={() => void sendPasswordReset()}>
+      {sendingReset ? 'Sending…' : 'Send reset email'}
+    </Button>}
+    {action === 'withdraw' && !withdrawalMessage && <Button type="submit" form="student-withdrawal-request-form" loading={creatingWithdrawal} disabled={creatingWithdrawal}>
+      {creatingWithdrawal ? 'Submitting…' : 'Submit withdrawal request'}
+    </Button>}
+  </>
+
+  return <ModalShell title={titles[action]} description={descriptions[action]} onClose={onClose} footer={footer}>
+    {loading && <ContentSkeleton compact label={`Loading ${titles[action].toLowerCase()}`} />}
+    {error && <p className="settings-form-message settings-form-error" role="alert">{error}</p>}
+
+    {action === 'academics' && !loading && !error && <>
+      {transcript && <section className="application-details-section">
+        <div className="student-section-heading"><GraduationCap size={15} /><h3>Published results</h3></div>
+        <dl className="application-details-grid">
+          <div className="application-detail-field"><dt>GPA</dt><dd>{transcript.gpa.toFixed(2)}</dd></div>
+          <div className="application-detail-field"><dt>CGPA</dt><dd>{transcript.cgpa.toFixed(2)}</dd></div>
+          <div className="application-detail-field"><dt>Progression</dt><dd>{transcript.progression}</dd></div>
+          <div className="application-detail-field"><dt>Published courses</dt><dd>{transcript.publishedResults.length}</dd></div>
+        </dl>
+        {transcript.publishedResults.length > 0 && <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Course</th><th>Grade</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody>{transcript.publishedResults.slice(0, 8).map((result) => <tr key={result.id}>
+            <td>{result.offeringId}</td><td>{result.grade}</td><td>{result.totalScore}</td><td>{result.status}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </section>}
+      <section className="application-details-section">
+        <div className="student-section-heading"><FileSpreadsheet size={15} /><h3>Current registrations</h3></div>
+        {period ? <p>{period.academicYear} · {period.semester.replace(/_/g, ' ').toLowerCase()}</p> : <EmptyNotice>No active academic period is configured.</EmptyNotice>}
+        {period && (registrations.length ? <ul className="admissions-history">
+          {registrations.slice(0, 10).map((registration) => <li key={registration.id}>
+            <strong>{registration.courseUnitId}</strong> — {registration.status.replace(/_/g, ' ').toLowerCase()}
+          </li>)}
+        </ul> : <EmptyNotice>No registrations found for the active period.</EmptyNotice>)}
+      </section>
+    </>}
+
+    {action === 'finance' && !loading && !error && statement && <>
+      <section className="application-details-section">
+        <div className="student-section-heading"><Receipt size={15} /><h3>Account summary</h3></div>
+        <dl className="application-details-grid">
+          <div className="application-detail-field"><dt>Balance</dt><dd>{statement.balance.toLocaleString()} {statement.currency}</dd></div>
+          <div className="application-detail-field"><dt>Outstanding invoices</dt><dd>{invoices.filter((invoice) => invoice.outstanding > 0).length}</dd></div>
+          <div className="application-detail-field"><dt>Payments recorded</dt><dd>{payments.length}</dd></div>
+        </dl>
+      </section>
+      {invoices.length > 0 && <section className="application-details-section">
+        <h3>Invoices</h3>
+        <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Invoice</th><th>Due</th><th>Outstanding</th><th>Status</th></tr></thead>
+          <tbody>{invoices.slice(0, 8).map((invoice) => <tr key={invoice.id}>
+            <td>{invoice.invoiceNumber}</td><td>{invoice.dueOn}</td><td>{invoice.outstanding.toLocaleString()} {invoice.currency}</td><td>{invoice.status}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>}
+      {payments.length > 0 && <section className="application-details-section">
+        <h3>Recent payments</h3>
+        <div className="table-responsive"><table className="data-table">
+          <thead><tr><th>Reference</th><th>Received</th><th>Amount</th><th>Method</th></tr></thead>
+          <tbody>{payments.slice(0, 8).map((payment) => <tr key={payment.id}>
+            <td>{payment.paymentReference}</td><td>{new Date(payment.receivedAt).toLocaleDateString()}</td>
+            <td>{payment.amount.toLocaleString()} {payment.currency}</td><td>{payment.paymentMethod}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>}
+    </>}
+
+    {action === 'sponsors' && !loading && !error && <>
+      {sponsors.length ? <div className="table-responsive"><table className="data-table">
+        <thead><tr><th>Sponsor</th><th>Email</th><th>Relationship</th><th>Access</th></tr></thead>
+        <tbody>{sponsors.map((relationship) => <tr key={relationship.id}>
+          <td>{relationship.sponsorName}</td><td>{relationship.sponsorEmail}</td>
+          <td>{relationship.relationshipType.toLowerCase()}</td><td>{relationship.status.toLowerCase()}</td>
+        </tr>)}</tbody>
+      </table></div> : <EmptyNotice>No sponsor relationships are recorded for this student.</EmptyNotice>}
+    </>}
+
+    {action === 'password' && <>
+      <div className="settings-muted-copy"><strong>{student.firstName} {student.lastName}</strong><p>{student.email}</p></div>
+      {!student.accountLinked && <EmptyNotice>This student does not have a linked account, so password reset instructions cannot be sent.</EmptyNotice>}
+      {resetMessage && <p className="settings-form-message" role="status">{resetMessage}</p>}
+    </>}
+
+    {action === 'withdraw' && <>
+      {withdrawalMessage ? <p className="settings-form-message" role="status">{withdrawalMessage}</p> : <form id="student-withdrawal-request-form" className="modal-form-grid" onSubmit={(event) => void requestWithdrawal(event)}>
+        <label>Effective date<input type="date" name="effectiveOn" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
+        <label className="modal-form-grid-wide">Reason for withdrawal<textarea name="reason" rows={4} maxLength={2000} required /></label>
+      </form>}
+    </>}
+  </ModalShell>
 }
 
 function StudentQuickViewDrawer({ student, programmeName, campusName, canManage, onClose, onEdit }: {

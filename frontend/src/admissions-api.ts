@@ -2948,6 +2948,9 @@ export const admissionsApi = {
   updateStudentProfile(id:string,payload:Omit<ApiStudentProfile,'studentId'|'studentNumber'|'firstName'|'lastName'|'email'>) {
     return request<ApiStudentProfile>(`/students/${encodeURIComponent(id)}/profile`,{method:'PUT',body:JSON.stringify(payload)})
   },
+  studentSponsorRelationships(id:string) {
+    return request<ApiSponsorRelationship[]>(`/students/${encodeURIComponent(id)}/sponsors`)
+  },
   studentStatusHistory(id:string) { return request<ApiStudentStatusHistory[]>(`/students/${encodeURIComponent(id)}/status-history`) },
   studentLifecycleRequests(status?:'PENDING'|'APPROVED'|'REJECTED') {
     const query=status?`?status=${status}`:''

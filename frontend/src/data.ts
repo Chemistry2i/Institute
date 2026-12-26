@@ -39,6 +39,7 @@ export type Permission =
   | 'students.view'
   | 'students.manage'
   | 'student:account:link'
+  | 'student:sponsor:manage'
   | 'student:self:profile:read'
   | 'student:self:profile:write'
   | 'student:self:read'
@@ -652,7 +653,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'SR',
     description: 'Manage student records, central registration, and lifecycle requests.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'students.view', 'students.manage', 'student:account:link', 'academics.view', 'registration.view', 'registration.manage', 'reports.view'],
+    permissions: ['dashboard.view', 'students.view', 'students.manage', 'student:account:link', 'student:sponsor:manage', 'academics.view', 'registration.view', 'registration.manage', 'reports.view'],
   },
   {
     name: 'Student Lifecycle Approver',
@@ -738,7 +739,7 @@ roles.push(
 roles.push(
   { name: 'Bursar', shortName: 'BU', description: 'Institutional finance oversight: fee structures, approvals, clearances, and finance reporting.', color: '#14532D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.manage', 'finance.approve', 'reports.view'] },
   { name: 'Finance Clearance Officer', shortName: 'FC', description: 'Finance clearance evaluation, holds, and student account verification for permits and graduation.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'finance.approve'] },
-  { name: 'Sponsorship Officer', shortName: 'SP', description: 'Sponsor-funded awards, sponsor allocations, and disbursement tracking.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve'] },
+  { name: 'Sponsorship Officer', shortName: 'SP', description: 'Sponsor-funded awards, sponsor allocations, and disbursement tracking.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'student:sponsor:manage', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve'] },
   { name: 'Enrolment Officer', shortName: 'EN', description: 'Matriculation of admitted applicants and student registration confirmation.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'admissions.view', 'registration.view', 'registration.manage'] },
   { name: 'Registry Officer', shortName: 'RO', description: 'Registry records, registration confirmation, and official document issuance.', color: '#5B21B6', permissions: ['dashboard.view', 'students.view', 'registration.view', 'registration.manage', 'documents:read', 'documents:write', 'graduation.view'] },
   { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard'] },
