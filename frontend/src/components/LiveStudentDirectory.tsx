@@ -8,7 +8,7 @@ import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { admissionsApi, type ApiCampus, type ApiProgramme, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentProfile, type ApiStudentStatus, type ApiStudentStatusHistory } from '../admissions-api'
 import { downloadCsv } from '../csv'
-import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, RowActionsMenu, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ContentSkeleton, CursorPagination, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, RowActionsMenu, TableEmptyRow, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 
@@ -58,11 +58,14 @@ export function LiveStudentDirectory() {
   const [programmeFilter, setProgrammeFilter] = useState('')
   const [campusFilter, setCampusFilter] = useState('')
   const [admissionYearFilter, setAdmissionYearFilter] = useState('')
-  const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(25)
-  const [total, setTotal] = useState(0)
-  const [sortKey, setSortKey] = useState('studentNumber')
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null])
+  const page = cursorStack.length - 1
+  const setPage = (nextPage: number) => {
+    setCursorStack((current) => current.slice(0, nextPage + 1))
+    setNextCursor(null)
+  }
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [bulkStatus, setBulkStatus] = useState<ApiStudentStatus | ''>('')
   const [loading, setLoading] = useState(true)
@@ -108,7 +111,7 @@ export function LiveStudentDirectory() {
     let active = true
     setLoading(true)
     setLoadError('')
-    admissionsApi.students(searchTerm, statusFilter, page, pageSize, `${sortKey},${sortDirection}`, {
+    admissionsApi.studentsCursor(searchTerm, statusFilter, pageSize, cursorStack[page] ?? null, {
       programmeId: programmeFilter || undefined,
       campusId: campusFilter || undefined,
       admissionYear: admissionYearFilter ? Number(admissionYearFilter) : undefined,
@@ -116,19 +119,19 @@ export function LiveStudentDirectory() {
       .then((response) => {
         if (!active) return
         setStudents(response.content)
-        setTotal(response.totalElements)
+        setNextCursor(response.nextCursor)
       })
       .catch((error: unknown) => {
         if (!active) return
         setStudents([])
-        setTotal(0)
+        setNextCursor(null)
         setLoadError(error instanceof Error ? error.message : 'Student records could not be loaded.')
       })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [admissionYearFilter, campusFilter, page, pageSize, programmeFilter, reloadKey, searchTerm, sortDirection, sortKey, statusFilter])
+  }, [admissionYearFilter, campusFilter, cursorStack, page, pageSize, programmeFilter, reloadKey, searchTerm, statusFilter])
 
   useEffect(() => {
     let active = true
@@ -159,17 +162,6 @@ export function LiveStudentDirectory() {
     ? current.filter((selectedId) => selectedId !== id)
     : [...current, id])
   const togglePage = () => setSelectedIds(allSelected ? [] : students.map((student) => student.id))
-  const sortBy = (key: string) => {
-    if (!['studentNumber', 'firstName', 'admissionYear', 'status'].includes(key)) return
-    setSelectedIds([])
-    if (sortKey === key) setSortDirection((current) => current === 'asc' ? 'desc' : 'asc')
-    else {
-      setSortKey(key)
-      setSortDirection('asc')
-    }
-    setPage(0)
-  }
-
   const exportStudents = async (format: 'csv' | 'json', selectedOnly = false) => {
     if (exporting) return
     setExporting(true)
@@ -181,11 +173,14 @@ export function LiveStudentDirectory() {
     try {
       let exported = students.filter((student) => !selectedOnly || selectedIds.includes(student.id))
       if (!selectedOnly) {
-        const firstPage = await admissionsApi.students(searchTerm, statusFilter, 0, 200, `${sortKey},${sortDirection}`, filters)
-        exported = [...firstPage.content]
-        for (let nextPage = 1; nextPage < firstPage.totalPages; nextPage += 1) {
-          const response = await admissionsApi.students(searchTerm, statusFilter, nextPage, 200, `${sortKey},${sortDirection}`, filters)
+        let cursor: string | null = null
+        let hasNext = true
+        exported = []
+        while (hasNext) {
+          const response = await admissionsApi.studentsCursor(searchTerm, statusFilter, 100, cursor, filters)
           exported.push(...response.content)
+          cursor = response.nextCursor
+          hasNext = response.hasNext
         }
       }
       const rows = exported.map((student) => ({
@@ -427,10 +422,10 @@ export function LiveStudentDirectory() {
       headerActionSlot,
     )}
     <section className="stats-grid student-kpi-grid" aria-label="Live student record summary">
-      <KpiCard label="Matching students" value={`${total}`} detail="Live server results" tone="blue" icon={UsersRound} />
+      <KpiCard label="Matching students" value="—" detail="Count not loaded for cursor search" tone="blue" icon={UsersRound} />
       <KpiCard label="Active on page" value={`${activeOnPage}`} detail="Current result page" tone="teal" icon={UsersRound} />
       <KpiCard label="On hold on page" value={`${holdOnPage}`} detail="Current result page" tone="amber" icon={ShieldCheck} />
-      <KpiCard label="Page" value={`${page + 1}`} detail={`of ${Math.max(1, Math.ceil(total / pageSize))}`} tone="purple" icon={FileSpreadsheet} />
+      <KpiCard label="Page" value={`${page + 1}`} detail={nextCursor ? 'More results available' : 'Cursor result set'} tone="purple" icon={FileSpreadsheet} />
     </section>
 
     <div className="staff-directory-controls">
@@ -441,7 +436,7 @@ export function LiveStudentDirectory() {
       <input className="live-field" type="number" min="1900" max={new Date().getFullYear() + 1} step="1" value={admissionYearFilter} onChange={(event) => { setAdmissionYearFilter(event.target.value); setPage(0); setSelectedIds([]) }} placeholder="Admission year" aria-label="Filter by admission year" />
       {(statusFilter || programmeFilter || campusFilter || admissionYearFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter(''); setProgrammeFilter(''); setCampusFilter(''); setAdmissionYearFilter(''); setPage(0); setSelectedIds([]) }}>Clear filters</Button>}
       <div className="staff-directory-actions">
-        <ExportMenu label={`Export (${total})`} disabled={loading || search.trim() !== searchTerm || total === 0} loading={exporting} onExport={(format) => void exportStudents(format)} />
+        <ExportMenu label="Export results" disabled={loading || search.trim() !== searchTerm || (students.length === 0 && !nextCursor)} loading={exporting} onExport={(format) => void exportStudents(format)} />
         <Button type="button" size="sm" disabled={!programmes.length} onClick={() => setCreateOpen(true)}><Plus size={14} />Add student</Button>
       </div>
     </div>
@@ -457,17 +452,17 @@ export function LiveStudentDirectory() {
     {loadError && <Card className="permission-empty" role="alert"><h2>Student records unavailable</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
     {loading && <TableSkeleton rows={6} columns={9} label="Loading live student records" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{total} matching server records</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
+      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{students.length} records on this page</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
       <div className="table-responsive" role="region" aria-label="Live student directory" tabIndex={0}><table className="data-table student-table">
         <caption className="visually-hidden">Live student directory</caption>
         <thead><tr>
           <th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allSelected} onChange={togglePage} aria-label="Select all students on this page" /></th>
           <th scope="col">Avatar</th>
-          <SortableTableHeader label="Student number" sortKey="studentNumber" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
-          <SortableTableHeader label="Student" sortKey="firstName" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
+          <th scope="col">Student number</th>
+          <th scope="col">Student</th>
           <th scope="col">Email</th><th scope="col">Programme</th>
-          <SortableTableHeader label="Admission year" sortKey="admissionYear" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
-          <SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection === 'asc' ? 'ascending' : 'descending'} onSort={sortBy} />
+          <th scope="col">Admission year</th>
+          <th scope="col">Status</th>
           <th scope="col">Actions</th>
         </tr></thead>
         <tbody>{students.length ? students.map((student) => <tr key={student.id}>
@@ -505,7 +500,11 @@ export function LiveStudentDirectory() {
         </tr>) : <TableEmptyRow colSpan={9}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
-      {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={(nextPage) => { setPage(nextPage); setSelectedIds([]) }} onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }} label="Student directory pages" />}
+      {(students.length > 0 || page > 0) && <CursorPagination page={page} pageSize={pageSize} hasNext={Boolean(nextCursor)}
+        onPrevious={() => { setPage(page - 1); setSelectedIds([]) }}
+        onNext={() => { if (nextCursor) { setCursorStack((current) => [...current, nextCursor]); setSelectedIds([]) } }}
+        onPageSizeChange={(size) => { setPageSize(size); setPage(0); setSelectedIds([]) }}
+        label="Student directory pages" />}
     </Card>}
 
     {quickViewStudent && <StudentQuickViewDrawer

@@ -13,7 +13,7 @@ import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoo
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
-import { Badge, Button, Card, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { confirmAction } from '../lib/alerts'
 import { ModalShell, SlideOver } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
@@ -757,10 +757,14 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [loadError, setLoadError] = useState('')
-  const [page, setPage] = useState(0)
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null])
+  const page = cursorStack.length - 1
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const setPage = (nextPage: number) => {
+    setCursorStack((current) => current.slice(0, nextPage + 1))
+    setNextCursor(null)
+  }
   const [pageSize, setPageSize] = useState(50)
-  const [totalPages, setTotalPages] = useState(0)
-  const [totalElements, setTotalElements] = useState(0)
   const [sortKey, setSortKey] = useState<ApplicationSortKey>('name')
   const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
   const [reloadKey, setReloadKey] = useState(0)
@@ -807,7 +811,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         : path === '/admissions/offers-decisions' ? 'OFFERS'
           : path === '/admissions/matriculation' ? 'MATRICULATION' : undefined
     const programmeId = catalogProgrammes.find((programme) => programme.name === programmeFilter)?.id
-    admissionsApi.searchApplications(searchTerm, page, pageSize, {
+    admissionsApi.searchApplicationsCursor(searchTerm, pageSize, cursorStack[page] ?? null, {
       stage: stageFilter !== 'All' ? stageToApi[stageFilter] : undefined,
       intake: intakeFilter !== 'All' ? intakeFilter : undefined,
       programmeId: programmeFilter !== 'All' ? programmeId : undefined,
@@ -815,17 +819,17 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     }).then((response) => {
       if (!active) return
       setApplications(response.content.map(applicationFromApi))
-      setTotalPages(response.totalPages)
-      setTotalElements(response.totalElements)
+      setNextCursor(response.nextCursor)
     }).catch((error: unknown) => {
       if (!active) return
       setLoadError(error instanceof Error ? error.message : 'Admissions applications could not be loaded.')
       setApplications([])
+      setNextCursor(null)
     }).finally(() => {
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [catalogProgrammes, intakeFilter, isPipeline, page, pageSize, path, programmeFilter, reloadKey, searchTerm, stageFilter])
+  }, [catalogProgrammes, cursorStack, intakeFilter, page, pageSize, path, programmeFilter, reloadKey, searchTerm, stageFilter])
 
   useEffect(() => {
     if (!criteriaModalOpen || !criteriaIntake || !criteriaProgrammeId) return
@@ -1043,11 +1047,14 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             : path === '/admissions/offers-decisions' ? 'OFFERS'
               : path === '/admissions/matriculation' ? 'MATRICULATION' : undefined,
       }
-      const firstPage = await admissionsApi.searchApplications(searchTerm, 0, 200, filters)
-      const allRecords = [...firstPage.content]
-      for (let nextPage = 1; nextPage < firstPage.totalPages; nextPage += 1) {
-        const response = await admissionsApi.searchApplications(searchTerm, nextPage, 200, filters)
+      let cursor: string | null = null
+      let hasNext = true
+      const allRecords: ApiApplication[] = []
+      while (hasNext) {
+        const response = await admissionsApi.searchApplicationsCursor(searchTerm, 100, cursor, filters)
         allRecords.push(...response.content)
+        cursor = response.nextCursor
+        hasNext = response.hasNext
       }
       const matchingApplications = allRecords.map(applicationFromApi).filter((app) => {
         if (!matchesPipelineSearch(app)) return false
@@ -1184,7 +1191,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     )}
     <section className="stats-grid student-kpi-grid" aria-label={`${heading.title} metrics`} aria-busy={loading}>
       {loading ? <><span className="visually-hidden" role="status">Loading {heading.title} metrics</span>{Array.from({ length: 4 }, (_, index) => <KpiSkeleton key={index} />)}</> : <>
-        <KpiCard label="Matching applications" value={`${totalElements}`} detail="Show all matching records" tone="blue" icon={UsersRound}
+        <KpiCard label="Matching applications" value="—" detail="Count not loaded for cursor search" tone="blue" icon={UsersRound}
           active={stageFilter === 'All'} onClick={() => { setStageFilter('All'); setPage(0) }} />
         <KpiCard label="Needs action" value={`${needsAction}`} detail="Filter to screening queue" tone="amber" icon={CalendarDays}
           active={stageFilter === 'Screening'} onClick={() => { setStageFilter((cur) => cur === 'Screening' ? 'All' : 'Screening'); setPage(0) }} />
@@ -1202,7 +1209,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       {path === '/admissions/matriculation' && <select className="live-field" value={clearanceFilter} onChange={(event) => { setClearanceFilter(event.target.value as typeof clearanceFilter); setPage(0) }} aria-label="Filter by clearance status"><option value="All">All clearance states</option><option value="READY">Ready for enrollment</option><option value="PENDING">Clearance pending</option><option value="ENROLLED">Enrolled</option></select>}
       {(stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
-        <ExportMenu label={`Export (${totalElements})`} disabled={loading || search.trim() !== searchTerm || totalElements === 0} loading={exporting} onExport={(format) => void exportApplications(format)} />
+        <ExportMenu label="Export results" disabled={loading || search.trim() !== searchTerm || (applications.length === 0 && !nextCursor)} loading={exporting} onExport={(format) => void exportApplications(format)} />
         <Button type="button" variant="outline" size="sm" onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import applications</Button>
       </div>
     </div>
@@ -1216,7 +1223,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
             <div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div>
             <div>
               <h2>Applications</h2>
-              <p>Showing {filtered.length} on this page · {totalElements} total server matches · Order: Newest first</p>
+              <p>Showing {filtered.length} on this cursor page · Order: Newest first</p>
             </div>
           </div>
         </div>
@@ -1269,7 +1276,11 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           description={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? 'Try another search or clear the selected filters.' : 'Applications for this workflow will appear here when available.'}
           actionLabel="Clear filters" onAction={stageFilter !== 'All' || intakeFilter !== 'All' || programmeFilter !== 'All' || clearanceFilter !== 'All' || search ? () => { setStageFilter('All'); setIntakeFilter('All'); setProgrammeFilter('All'); setClearanceFilter('All'); setSearch(''); setPage(0) } : undefined} />}</tbody>
       </table></div>
-      {totalElements > 0 && <TablePagination page={page} pageSize={pageSize} total={totalElements} pageCountOverride={totalPages} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
+      {(applications.length > 0 || page > 0) && <CursorPagination page={page} pageSize={pageSize} hasNext={Boolean(nextCursor)}
+        onPrevious={() => setPage(page - 1)}
+        onNext={() => { if (nextCursor) setCursorStack((current) => [...current, nextCursor]) }}
+        onPageSizeChange={(size) => { setPageSize(size); setPage(0) }}
+        pageSizeOptions={[10, 25, 50, 100]} label="Admissions result pages" />}
     </Card>}
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} onClearanceChange={(updated) => setSelected(updated)} />}
@@ -1708,8 +1719,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
   const [catalogError, setCatalogError] = useState('')
   const [reference, setReference] = useState(initialReference ?? '')
   const [trackToken, setTrackToken] = useState('')
-  const [accessToken, setAccessToken] = useState(() => accountToken
-    ?? (legacyTrackingOnly ? '' : sessionStorage.getItem(applicantTokenKey) ?? ''))
+  const [accessToken, setAccessToken] = useState(() => accountToken ?? '')
   const [createdAccessToken, setCreatedAccessToken] = useState('')
   const [tracked, setTracked] = useState<Application | null>(null)
   const [centralRegistrationStatus, setCentralRegistrationStatus] = useState<ApiApplicantCentralRegistrationStatus | null>(null)

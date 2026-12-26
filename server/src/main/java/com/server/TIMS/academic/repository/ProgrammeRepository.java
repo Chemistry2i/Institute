@@ -14,5 +14,13 @@ public interface ProgrammeRepository extends JpaRepository<Programme, UUID> {
     List<Programme> findAllByInstitutionId(UUID institutionId);
     List<Programme> findAllByInstitutionIdOrderByCodeAsc(UUID institutionId);
     List<Programme> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
+    @org.springframework.data.jpa.repository.Query("""
+        select programme.id from Programme programme
+        where programme.institutionId = :institutionId
+          and programme.departmentId in :departmentIds
+        """)
+    List<UUID> findIdsByInstitutionIdAndDepartmentIdIn(
+        @org.springframework.data.repository.query.Param("institutionId") UUID institutionId,
+        @org.springframework.data.repository.query.Param("departmentIds") java.util.Collection<UUID> departmentIds);
     boolean existsByInstitutionIdAndDepartmentIdAndActiveTrue(UUID institutionId, UUID departmentId);
 }

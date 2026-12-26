@@ -255,6 +255,31 @@ export function TablePagination({ page, pageSize, total, pageCountOverride, rang
   </div>
 }
 
+export function CursorPagination({ page, pageSize, hasNext, onPrevious, onNext, onPageSizeChange, pageSizeOptions = [10, 25, 50, 100], label = 'Result pages' }: {
+  page: number
+  pageSize: number
+  hasNext: boolean
+  onPrevious: () => void
+  onNext: () => void
+  onPageSizeChange?: (pageSize: number) => void
+  pageSizeOptions?: number[]
+  label?: string
+}) {
+  return <div className="table-footer">
+    <span aria-live="polite">Page {page + 1}{hasNext ? ' · more results available' : ''}</span>
+    <div className="table-footer-controls">
+      {onPageSizeChange && <label className="table-page-size"><span>Rows per page</span><select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} aria-label="Rows per page">
+        {pageSizeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select></label>}
+      <nav className="pagination" aria-label={label}>
+        <button type="button" aria-label="Previous page" disabled={page === 0} onClick={onPrevious}><ChevronLeft size={15} /></button>
+        <span aria-live="polite">Page {page + 1}</span>
+        <button type="button" aria-label="Next page" disabled={!hasNext} onClick={onNext}><ChevronRight size={15} /></button>
+      </nav>
+    </div>
+  </div>
+}
+
 export function EmptyState({ title, description, actionLabel = 'Refresh', onAction, icon: Icon = Search }: { title: string; description: string; actionLabel?: string; onAction?: () => void; icon?: LucideIcon }) {
   return <Card className="empty-state-panel">
     <div className="empty-state-icon"><Icon size={20} aria-hidden="true" /></div>

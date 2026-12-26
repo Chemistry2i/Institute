@@ -18,7 +18,7 @@ type ApplicantAccount = { id: string; firstName: string; lastName: string; email
 type ApplicantWorkspace = { kind: 'new-application' } | { kind: 'application'; reference: string }
 
 export function ApplicantAccountPortal() {
-  const [sessionToken, setSessionToken] = useState(() => sessionStorage.getItem(applicantAccountTokenKey) ?? '')
+  const [sessionToken, setSessionToken] = useState('')
   const [account, setAccount] = useState<ApplicantAccount | null>(null)
   const [applications, setApplications] = useState<ApiApplication[]>([])
   const [accountError, setAccountError] = useState('')
@@ -30,6 +30,10 @@ export function ApplicantAccountPortal() {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const profileMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setSessionToken(window.sessionStorage.getItem(applicantAccountTokenKey) ?? '')
+  }, [])
 
   useEffect(() => {
     if (!mobileNavigationOpen) return
@@ -179,7 +183,9 @@ export function ApplicantAccountPortal() {
   }
 
   const activeView = legacyTracking ? 'legacy-tracking' : workspace?.kind ?? 'dashboard'
-  const headerActionSlot = document.getElementById('applicant-header-actions')
+  const headerActionSlot = typeof document === 'undefined'
+    ? null
+    : document.getElementById('applicant-header-actions')
   const applicantName = account ? `${account.firstName} ${account.lastName}`.trim() : 'Applicant'
   const applicantInitials = account ? `${account.firstName.charAt(0)}${account.lastName.charAt(0)}`.toUpperCase() || 'AP' : 'AP'
 

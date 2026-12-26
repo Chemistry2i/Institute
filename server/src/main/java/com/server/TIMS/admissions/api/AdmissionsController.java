@@ -199,6 +199,19 @@ public class AdmissionsController {
             queue, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
     }
 
+    @GetMapping("/applications/cursor")
+    @PreAuthorize("hasAuthority('admissions:read')")
+    public com.server.TIMS.common.api.CursorPageResponse<AdmissionsDtos.ApplicationResponse> searchCursor(
+        @RequestParam(required = false) String query,
+        @RequestParam(required = false) AdmissionStage stage,
+        @RequestParam(required = false) String intake,
+        @RequestParam(required = false) UUID programmeId,
+        @RequestParam(required = false) String queue,
+        @RequestParam(required = false) String cursor,
+        @RequestParam(defaultValue = "50") int size) {
+        return admissionsService.searchCursor(query, stage, intake, programmeId, queue, cursor, size);
+    }
+
     @GetMapping("/applications/{id}")
     @PreAuthorize("hasAuthority('admissions:read')")
     public AdmissionsDtos.ApplicationResponse application(@PathVariable UUID id) {

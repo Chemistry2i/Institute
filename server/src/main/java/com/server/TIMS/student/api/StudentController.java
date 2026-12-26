@@ -42,7 +42,23 @@ public class StudentController {
                                              @RequestParam(required = false) UUID campusId,
                                              @RequestParam(required = false) Integer admissionYear,
                                              Pageable pageable) {
+        if (pageable.getPageSize() > 100) {
+            throw new IllegalArgumentException("Page size must not exceed 100");
+        }
         return studentService.search(query, status, programmeId, campusId, admissionYear, pageable);
+    }
+
+    @GetMapping("/cursor")
+    @PreAuthorize("hasAuthority('student:read')")
+    public com.server.TIMS.common.api.CursorPageResponse<StudentDtos.Response> searchCursor(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) StudentStatus status,
+            @RequestParam(required = false) UUID programmeId,
+            @RequestParam(required = false) UUID campusId,
+            @RequestParam(required = false) Integer admissionYear,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "25") int size) {
+        return studentService.searchCursor(query, status, programmeId, campusId, admissionYear, cursor, size);
     }
 
     @GetMapping("/overview")

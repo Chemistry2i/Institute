@@ -1,6 +1,8 @@
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
 const institutionCode = import.meta.env.VITE_INSTITUTION_CODE ?? 'MMI'
 const staffTokenKey = 'tims-auth-access-token'
+const staffSessionKey = 'tims-auth-session'
+let inMemoryStaffSession = false
 export const applicantTokenKey = 'tims-applicant-access-token'
 export const applicantReferenceKey = 'tims-applicant-reference'
 
@@ -517,6 +519,7 @@ export type ApiEducationRecord = {
 }
 
 export type ApiPage<T> = { content: T[]; totalElements: number; totalPages: number; number: number; size: number }
+export type ApiCursorPage<T> = { content: T[]; nextCursor: string | null; hasNext: boolean }
 export type ApiAdmissionsSummary = {
   totalApplications: number
   stages: Array<{ stage: string; count: number }>
@@ -549,6 +552,7 @@ export type ApiCurrentUser = {
   passwordDaysRemaining?: number | null
 }
 export type ApiAccountPreferences = { themeMode: 'light' | 'dark' | null }
+export type ApiSessionBootstrap = { user: ApiCurrentUser; preferences: ApiAccountPreferences }
 export type ApiStudentStatus = 'PENDING_REGISTRATION' | 'ACTIVE' | 'ON_HOLD' | 'GRADUATING' | 'GRADUATED' | 'WITHDRAWN'
 export type ApiStudentDocumentStatus = 'RECEIVED' | 'VERIFIED' | 'REJECTED'
 export type ApiStudentLifecycleType = 'DEFERMENT'|'LEAVE_OF_ABSENCE'|'PROGRAMME_TRANSFER'|'WITHDRAWAL'|'REINSTATEMENT'|'COMPLETION'|'GRADUATION'
@@ -1362,7 +1366,10 @@ function userFacingApiError(status: number, path: string, payload: ApiErrorPaylo
 
 async function fetchApi(path: string, init: RequestInit) {
   try {
-    return await fetch(`${apiBaseUrl}${path}`, init)
+    return await fetch(`${apiBaseUrl}${path}`, {
+      ...init,
+      credentials: init.credentials ?? 'include',
+    })
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error('The request was cancelled. Try again if you still need it.')
@@ -1371,19 +1378,44 @@ async function fetchApi(path: string, init: RequestInit) {
   }
 }
 
-function requestWithUploadProgress<T>(
+let csrfToken: string | null = null
+let csrfTokenRequest: Promise<string> | null = null
+
+async function getCsrfToken(): Promise<string> {
+  if (csrfToken) return csrfToken
+  if (!csrfTokenRequest) {
+    csrfTokenRequest = (async () => {
+      const response = await fetchApi('/auth/csrf', {
+        headers: { 'X-Institution-Code': institutionCode },
+      })
+      if (!response.ok) throw await responseError(response, '/auth/csrf')
+      const payload = await response.json() as { token?: unknown }
+      if (typeof payload.token !== 'string' || !payload.token) {
+        throw new Error('The server did not issue a CSRF token.')
+      }
+      csrfToken = payload.token
+      return payload.token
+    })().finally(() => {
+      csrfTokenRequest = null
+    })
+  }
+  return csrfTokenRequest
+}
+
+async function requestWithUploadProgress<T>(
   path: string,
   body: FormData | string,
   onProgress?: (percentage: number) => void,
   contentType?: string,
 ): Promise<T> {
+  const token = await getCsrfToken()
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${apiBaseUrl}${path}`)
+    xhr.withCredentials = true
     xhr.setRequestHeader('X-Institution-Code', institutionCode)
+    xhr.setRequestHeader('X-XSRF-TOKEN', token)
     if (contentType) xhr.setRequestHeader('Content-Type', contentType)
-    const staffToken = getStaffToken()
-    if (staffToken) xhr.setRequestHeader('Authorization', `Bearer ${staffToken}`)
     xhr.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable) onProgress?.(Math.min(95, Math.round((event.loaded / event.total) * 95)))
     })
@@ -1430,13 +1462,33 @@ function normalizePageResponse(value: unknown): unknown {
   return { ...response, ...(page as Record<string, unknown>) }
 }
 
+const referenceDataCache = new Map<string, { expiresAt: number; value: Promise<unknown> }>()
+
+function cachedReferenceData<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const cached = referenceDataCache.get(key)
+  if (cached && cached.expiresAt > Date.now()) return cached.value as Promise<T>
+
+  const value = load()
+  referenceDataCache.set(key, { expiresAt: Date.now() + 30_000, value })
+  void value.catch(() => {
+    if (referenceDataCache.get(key)?.value === value) referenceDataCache.delete(key)
+  })
+  return value
+}
+
+function invalidateReferenceData(key: string) {
+  referenceDataCache.delete(key)
+}
+
 async function request<T>(path: string, init: RequestInit = {}, options: { applicantToken?: string; omitStaffToken?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('X-Institution-Code', institutionCode)
   if (!(init.body instanceof FormData) && init.body !== undefined) headers.set('Content-Type', 'application/json')
   if (options.applicantToken) headers.set('X-Applicant-Token', options.applicantToken)
-  const staffToken = options.omitStaffToken ? null : getStaffToken()
-  if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
+  const method = (init.method ?? 'GET').toUpperCase()
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+    headers.set('X-XSRF-TOKEN', await getCsrfToken())
+  }
   const timeoutSignal = !init.signal && typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
     ? AbortSignal.timeout(30_000)
     : undefined
@@ -1448,25 +1500,26 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
 
 async function requestBlob(path: string): Promise<Blob> {
   const headers = new Headers({ 'X-Institution-Code': institutionCode })
-  const staffToken = getStaffToken()
-  if (staffToken) headers.set('Authorization', `Bearer ${staffToken}`)
   const response = await fetchApi(path, { headers })
   if (!response.ok) throw await responseError(response, path)
   return response.blob()
 }
 
 export const admissionsApi = {
-  login(identifier: string, password: string) {
-    return request<LoginResponse>('/auth/login', {
+  login(identifier: string, password: string, remember = true) {
+    return request<LoginResponse>(`/auth/login?remember=${remember}`, {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
-    }, { omitStaffToken: true })
+    })
   },
-  verifyMfa(challengeToken: string, method: 'EMAIL' | 'TOTP', code: string) {
-    return request<LoginResponse>('/auth/login/verify-mfa', {
+  verifyMfa(challengeToken: string, method: 'EMAIL' | 'TOTP', code: string, remember = true) {
+    return request<LoginResponse>(`/auth/login/verify-mfa?remember=${remember}`, {
       method: 'POST',
       body: JSON.stringify({ challengeToken, method, code }),
-    }, { omitStaffToken: true })
+    })
+  },
+  logout() {
+    return request<void>('/auth/logout', { method: 'POST' })
   },
   sendMfaEmailCode(challengeToken: string) {
     return request<{ message: string }>('/auth/login/email-code', {
@@ -1529,6 +1582,9 @@ export const admissionsApi = {
   },
   currentUser() {
     return request<ApiCurrentUser>('/auth/me')
+  },
+  sessionBootstrap() {
+    return request<ApiSessionBootstrap>('/auth/me/bootstrap')
   },
   accountPreferences() {
     return request<ApiAccountPreferences>('/auth/me/preferences')
@@ -1609,13 +1665,22 @@ export const admissionsApi = {
     return request<ApiProgramme[]>('/academics/programmes')
   },
   createAcademicProgramme(payload: { code: string; name: string; faculty?: string; departmentId: string; durationYears: number; totalCredits: number }) {
-    return request<ApiAcademicProgramme>('/academics/programmes', { method: 'POST', body: JSON.stringify(payload) })
+    return request<ApiAcademicProgramme>('/academics/programmes', { method: 'POST', body: JSON.stringify(payload) }).then((result) => {
+      invalidateReferenceData(`admissions-catalog:${institutionCode}`)
+      return result
+    })
   },
   updateAcademicProgramme(id: string, payload: { code: string; name: string; faculty?: string; departmentId: string; durationYears: number; totalCredits: number }) {
-    return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+    return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }).then((result) => {
+      invalidateReferenceData(`admissions-catalog:${institutionCode}`)
+      return result
+    })
   },
   changeAcademicProgrammeStatus(id: string, active: boolean) {
-    return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) })
+    return request<ApiAcademicProgramme>(`/academics/programmes/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }).then((result) => {
+      invalidateReferenceData(`admissions-catalog:${institutionCode}`)
+      return result
+    })
   },
   academicCourses() {
     return request<ApiAcademicCourse[]>('/academics/courses')
@@ -1642,7 +1707,7 @@ export const admissionsApi = {
     return request<ApiAcademicPeriod>(`/academics/periods/${encodeURIComponent(id)}/activate`, { method: 'POST' })
   },
   campuses() {
-    return request<ApiCampus[]>('/institutions/campuses')
+    return cachedReferenceData(`institution-campuses:${getStaffToken() ?? 'public'}`, () => request<ApiCampus[]>('/institutions/campuses'))
   },
   currentInstitution() {
     return request<ApiInstitution>('/institutions/current')
@@ -1677,10 +1742,16 @@ export const admissionsApi = {
     return request<void>('/institutions/current/logo', { method: 'DELETE' })
   },
   createCampus(payload: { code: string; name: string; location?: string; active: boolean }) {
-    return request<ApiCampus>('/institutions/campuses', { method: 'POST', body: JSON.stringify(payload) })
+    return request<ApiCampus>('/institutions/campuses', { method: 'POST', body: JSON.stringify(payload) }).then((campus) => {
+      invalidateReferenceData(`institution-campuses:${getStaffToken() ?? 'public'}`)
+      return campus
+    })
   },
   updateCampus(id: string, payload: { code: string; name: string; location?: string; active: boolean }) {
-    return request<ApiCampus>(`/institutions/campuses/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+    return request<ApiCampus>(`/institutions/campuses/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }).then((campus) => {
+      invalidateReferenceData(`institution-campuses:${getStaffToken() ?? 'public'}`)
+      return campus
+    })
   },
   curricula() {
     return request<ApiCurriculum[]>('/academics/curricula')
@@ -2452,6 +2523,7 @@ export const admissionsApi = {
     size = 25,
     sort = 'studentNumber,asc',
     filters: { programmeId?: string; campusId?: string; admissionYear?: number } = {},
+    signal?: AbortSignal,
   ) {
     const params = new URLSearchParams({ page: String(page), size: String(size), sort })
     if (query.trim()) params.set('query', query.trim())
@@ -2459,7 +2531,24 @@ export const admissionsApi = {
     if (filters.programmeId) params.set('programmeId', filters.programmeId)
     if (filters.campusId) params.set('campusId', filters.campusId)
     if (filters.admissionYear !== undefined) params.set('admissionYear', String(filters.admissionYear))
-    return request<ApiPage<ApiStudent>>(`/students?${params}`)
+    return request<ApiPage<ApiStudent>>(`/students?${params}`, { signal })
+  },
+  studentsCursor(
+    query = '',
+    status: ApiStudentStatus | '',
+    size = 25,
+    cursor: string | null = null,
+    filters: { programmeId?: string; campusId?: string; admissionYear?: number } = {},
+    signal?: AbortSignal,
+  ) {
+    const params = new URLSearchParams({ size: String(size) })
+    if (cursor) params.set('cursor', cursor)
+    if (query.trim()) params.set('query', query.trim())
+    if (status) params.set('status', status)
+    if (filters.programmeId) params.set('programmeId', filters.programmeId)
+    if (filters.campusId) params.set('campusId', filters.campusId)
+    if (filters.admissionYear !== undefined) params.set('admissionYear', String(filters.admissionYear))
+    return request<ApiCursorPage<ApiStudent>>(`/students/cursor?${params}`, { signal })
   },
   studentOverview() {
     return request<ApiStudentOverview>('/students/overview')
@@ -2509,6 +2598,7 @@ export const admissionsApi = {
     page = 0,
     size = 25,
     filters?: { academicUnitId?: string; employmentType?: string; employmentStatus?: string; roleName?: string },
+    signal?: AbortSignal,
   ) {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     if (query.trim()) params.set('query', query.trim())
@@ -2516,7 +2606,7 @@ export const admissionsApi = {
     if (filters?.employmentType) params.set('employmentType', filters.employmentType)
     if (filters?.employmentStatus) params.set('employmentStatus', filters.employmentStatus)
     if (filters?.roleName) params.set('roleName', filters.roleName)
-    return request<ApiPage<ApiStaff>>(`/staff?${params}`)
+    return request<ApiPage<ApiStaff>>(`/staff?${params}`, { signal })
   },
   staffAvailableRoles() {
     return request<ApiStaffAccessRole[]>('/staff/available-roles')
@@ -2907,11 +2997,11 @@ export const admissionsApi = {
     return requestBlob(`/students/documents/${encodeURIComponent(id)}/file`)
   },
   catalog() {
-    return Promise.all([
+    return cachedReferenceData(`admissions-catalog:${institutionCode}`, () => Promise.all([
       request<ApiProgramme[]>('/admissions/catalog/programmes', {}, { omitStaffToken: true }),
       request<ApiIntake[]>('/admissions/catalog/intakes', {}, { omitStaffToken: true }),
       request<ApiPublicInstitutionProfile>('/admissions/catalog/institution', {}, { omitStaffToken: true }).catch(() => null),
-    ]).then(([programmes, intakes, institution]) => ({ programmes, intakes, institution }))
+    ]).then(([programmes, intakes, institution]) => ({ programmes, intakes, institution })))
   },
   submitApplication(payload: Record<string, unknown>) {
     return request<{ reference: string; applicantAccessToken: string }>('/admissions/applications', {
@@ -3171,14 +3261,29 @@ export const admissionsApi = {
     intake?: string
     programmeId?: string
     queue?: string
-  } = {}) {
+  } = {}, signal?: AbortSignal) {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     if (query.trim()) params.set('query', query.trim())
     if (filters.stage) params.set('stage', filters.stage)
     if (filters.intake) params.set('intake', filters.intake)
     if (filters.programmeId) params.set('programmeId', filters.programmeId)
     if (filters.queue) params.set('queue', filters.queue)
-    return request<ApiPage<ApiApplication>>(`/admissions/applications?${params}`)
+    return request<ApiPage<ApiApplication>>(`/admissions/applications?${params}`, { signal })
+  },
+  searchApplicationsCursor(query = '', size = 50, cursor: string | null = null, filters: {
+    stage?: string
+    intake?: string
+    programmeId?: string
+    queue?: string
+  } = {}, signal?: AbortSignal) {
+    const params = new URLSearchParams({ size: String(size) })
+    if (cursor) params.set('cursor', cursor)
+    if (query.trim()) params.set('query', query.trim())
+    if (filters.stage) params.set('stage', filters.stage)
+    if (filters.intake) params.set('intake', filters.intake)
+    if (filters.programmeId) params.set('programmeId', filters.programmeId)
+    if (filters.queue) params.set('queue', filters.queue)
+    return request<ApiCursorPage<ApiApplication>>(`/admissions/applications/cursor?${params}`, { signal })
   },
   recordStaffFormDownload(id: string) {
     return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}/form-download`, {
@@ -3262,10 +3367,16 @@ export const admissionsApi = {
     return request<ApiIntake[]>('/admissions/intakes')
   },
   createIntake(intake: Omit<ApiIntake, 'id' | 'programmeCapacities'> & { programmeCapacities: Array<{ programmeId: string; seatCapacity: number }> }) {
-    return request<ApiIntake>('/admissions/intakes', { method: 'POST', body: JSON.stringify(intake) })
+    return request<ApiIntake>('/admissions/intakes', { method: 'POST', body: JSON.stringify(intake) }).then((result) => {
+      invalidateReferenceData(`admissions-catalog:${institutionCode}`)
+      return result
+    })
   },
   updateIntake(id: string, intake: Omit<ApiIntake, 'id' | 'programmeCapacities'> & { programmeCapacities: Array<{ programmeId: string; seatCapacity: number }> }) {
-    return request<ApiIntake>(`/admissions/intakes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(intake) })
+    return request<ApiIntake>(`/admissions/intakes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(intake) }).then((result) => {
+      invalidateReferenceData(`admissions-catalog:${institutionCode}`)
+      return result
+    })
   },
   changeIntakeStatus(id: string, active: boolean) {
     return request<ApiIntake>(`/admissions/intakes/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) })
@@ -5595,21 +5706,38 @@ export type ApiExamCheckInResponse = {
   status: string; message: string; checkedInAt: string | null
 }
 
-export function saveStaffToken(token: string, remember = true) {
+export function saveStaffSession(remember = true) {
   clearStaffToken()
-  if (remember) localStorage.setItem(staffTokenKey, token)
-  else sessionStorage.setItem(staffTokenKey, token)
+  inMemoryStaffSession = true
+  if (typeof window === 'undefined') return
+  try {
+    const storage = remember ? window.localStorage : window.sessionStorage
+    storage.setItem(staffSessionKey, '1')
+  } catch {
+    return
+  }
 }
 
 export function hasStaffToken() {
-  return Boolean(getStaffToken())
+  if (inMemoryStaffSession) return true
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(staffSessionKey) === '1'
+      || window.sessionStorage.getItem(staffSessionKey) === '1'
+  } catch {
+    return false
+  }
 }
 
 export function clearStaffToken() {
-  localStorage.removeItem(staffTokenKey)
-  sessionStorage.removeItem(staffTokenKey)
-}
-
-function getStaffToken() {
-  return localStorage.getItem(staffTokenKey) ?? sessionStorage.getItem(staffTokenKey)
+  inMemoryStaffSession = false
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(staffTokenKey)
+    window.sessionStorage.removeItem(staffTokenKey)
+    window.localStorage.removeItem(staffSessionKey)
+    window.sessionStorage.removeItem(staffSessionKey)
+  } catch {
+    return
+  }
 }

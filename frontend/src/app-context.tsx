@@ -64,10 +64,20 @@ function readStoredRole(): RoleName | null {
   }
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<RoleName | null>(readStoredRole())
-  const [mode, setModeState] = useState<ThemeMode>(readStoredMode)
-  const [colors, setColorsState] = useState<ThemeColors>(readStoredColors)
+export function AppProvider({ children, initialRole, initialMode }: {
+  children: ReactNode
+  initialRole?: RoleName | null
+  initialMode?: ThemeMode
+}) {
+  const [role, setRole] = useState<RoleName | null>(initialRole ?? null)
+  const [mode, setModeState] = useState<ThemeMode>(initialMode ?? 'light')
+  const [colors, setColorsState] = useState<ThemeColors>(defaultColors)
+
+  useEffect(() => {
+    if (initialRole === undefined) setRole(readStoredRole())
+    if (initialMode === undefined) setModeState(readStoredMode())
+    setColorsState(readStoredColors())
+  }, [initialMode, initialRole])
 
   const setMode = useCallback((nextMode: ThemeMode) => {
     setModeState(nextMode)

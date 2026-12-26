@@ -2,6 +2,7 @@ package com.server.TIMS.student.application;
 
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
+import com.server.TIMS.common.application.SearchDatabaseSupport;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.graduation.application.GraduationService;
 import com.server.TIMS.identity.domain.UserAccount;
@@ -25,6 +26,7 @@ import com.server.TIMS.student.repository.StudentLifecycleRequestRepository;
 import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -106,10 +109,16 @@ public class StudentService {
     }
 
     private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+    private SearchDatabaseSupport searchDatabaseSupport;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
         this.scopeService = scopeService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSearchDatabaseSupport(SearchDatabaseSupport searchDatabaseSupport) {
+        this.searchDatabaseSupport = searchDatabaseSupport;
     }
 
     @Transactional(readOnly = true)
@@ -117,14 +126,34 @@ public class StudentService {
                                              UUID campusId, Integer admissionYear, Pageable pageable) {
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        var scopedUnits = scopeService == null
+            ? java.util.Optional.<Set<UUID>>empty()
+            : scopeService.scopedUnitIdsIfRestricted();
+        boolean fullTextQuery = searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(normalizedQuery);
+        boolean supportedSort = pageable.getSort().isUnsorted()
+            || pageable.getSort().stream().allMatch(order ->
+                order.getProperty().equals("studentNumber") && order.isAscending());
+        if (fullTextQuery && supportedSort) {
+            boolean restricted = scopedUnits.isPresent();
+            List<UUID> allowedProgrammes = restricted
+                ? programmes.findIdsByInstitutionIdAndDepartmentIdIn(institutionId, scopedUnits.get())
+                : List.of(new UUID(0, 0));
+            if (restricted && allowedProgrammes.isEmpty()) return Page.empty(pageable);
+            List<String> allowedProgrammeIds = allowedProgrammes.stream().map(UUID::toString).toList();
+            Page<Student> result = students.searchFilteredFullText(
+                institutionId.toString(), normalizedQuery, status == null ? null : status.name(),
+                programmeId == null ? null : programmeId.toString(),
+                campusId == null ? null : campusId.toString(), admissionYear, restricted,
+                allowedProgrammeIds, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+            return result.map(this::toResponse);
+        }
         if (scopeService != null) {
-            var scopedUnits = scopeService.scopedUnitIdsIfRestricted();
             if (scopedUnits.isPresent()) {
                 java.util.Set<UUID> allowedUnits = scopedUnits.get();
-                List<UUID> allowedProgrammes = programmes.findAllByInstitutionIdOrderByCodeAsc(institutionId).stream()
-                    .filter(p -> p.getDepartmentId() != null && allowedUnits.contains(p.getDepartmentId()))
-                    .map(com.server.TIMS.academic.domain.Programme::getId)
-                    .toList();
+                if (allowedUnits.isEmpty()) {
+                    return Page.empty(pageable);
+                }
+                List<UUID> allowedProgrammes = programmes.findIdsByInstitutionIdAndDepartmentIdIn(institutionId, allowedUnits);
                 if (allowedProgrammes.isEmpty()) {
                     return Page.empty(pageable);
                 }
@@ -137,6 +166,91 @@ public class StudentService {
             institutionId, normalizedQuery, status, programmeId, campusId, admissionYear, pageable);
         return result.map(this::toResponse);
     }
+
+    @Transactional(readOnly = true)
+    public com.server.TIMS.common.api.CursorPageResponse<StudentDtos.Response> searchCursor(
+            String query, StudentStatus status, UUID programmeId, UUID campusId, Integer admissionYear,
+            String cursor, int size) {
+        if (size < 1 || size > 100) throw new IllegalArgumentException("Cursor page size must be between 1 and 100");
+        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        StudentCursor position = decodeCursor(cursor);
+        UUID institutionId = TenantContext.requireInstitutionId();
+        List<Student> result;
+        boolean fullTextQuery = searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(normalizedQuery);
+        if (scopeService != null) {
+            var scopedUnits = scopeService.scopedUnitIdsIfRestricted();
+            if (scopedUnits.isPresent()) {
+                Set<UUID> allowedUnits = scopedUnits.get();
+                if (allowedUnits.isEmpty()) return new com.server.TIMS.common.api.CursorPageResponse<>(List.of(), null, false);
+                List<UUID> allowedProgrammes = programmes.findIdsByInstitutionIdAndDepartmentIdIn(institutionId, allowedUnits);
+                if (allowedProgrammes.isEmpty()) return new com.server.TIMS.common.api.CursorPageResponse<>(List.of(), null, false);
+                if (fullTextQuery) {
+                    result = students.searchFilteredCursorFullText(
+                        institutionId.toString(), normalizedQuery, status == null ? null : status.name(),
+                        programmeId == null ? null : programmeId.toString(),
+                        campusId == null ? null : campusId.toString(), admissionYear, true,
+                        allowedProgrammes.stream().map(UUID::toString).toList(),
+                        position == null ? null : position.studentNumber(),
+                        position == null ? null : position.id().toString(), PageRequest.of(0, size + 1));
+                } else {
+                    result = students.searchFilteredScopedCursor(institutionId, allowedProgrammes, normalizedQuery,
+                        status, programmeId, campusId, admissionYear, position == null ? null : position.studentNumber(),
+                        position == null ? null : position.id(), PageRequest.of(0, size + 1));
+                }
+            } else {
+                if (fullTextQuery) {
+                    result = students.searchFilteredCursorFullText(
+                        institutionId.toString(), normalizedQuery, status == null ? null : status.name(),
+                        programmeId == null ? null : programmeId.toString(),
+                        campusId == null ? null : campusId.toString(), admissionYear, false,
+                        List.of(new UUID(0, 0).toString()), position == null ? null : position.studentNumber(),
+                        position == null ? null : position.id().toString(), PageRequest.of(0, size + 1));
+                } else {
+                    result = students.searchFilteredCursor(institutionId, normalizedQuery, status, programmeId, campusId,
+                        admissionYear, position == null ? null : position.studentNumber(),
+                        position == null ? null : position.id(), PageRequest.of(0, size + 1));
+                }
+            }
+        } else {
+            if (fullTextQuery) {
+                result = students.searchFilteredCursorFullText(
+                    institutionId.toString(), normalizedQuery, status == null ? null : status.name(),
+                    programmeId == null ? null : programmeId.toString(),
+                    campusId == null ? null : campusId.toString(), admissionYear, false,
+                    List.of(new UUID(0, 0).toString()), position == null ? null : position.studentNumber(),
+                    position == null ? null : position.id().toString(), PageRequest.of(0, size + 1));
+            } else {
+                result = students.searchFilteredCursor(institutionId, normalizedQuery, status, programmeId, campusId,
+                    admissionYear, position == null ? null : position.studentNumber(),
+                    position == null ? null : position.id(), PageRequest.of(0, size + 1));
+            }
+        }
+        boolean hasNext = result.size() > size;
+        List<Student> content = hasNext ? result.subList(0, size) : result;
+        String nextCursor = hasNext ? encodeCursor(content.get(content.size() - 1)) : null;
+        return new com.server.TIMS.common.api.CursorPageResponse<>(
+            content.stream().map(this::toResponse).toList(), nextCursor, hasNext);
+    }
+
+    private String encodeCursor(Student student) {
+        String value = student.getStudentNumber() + "\n" + student.getId();
+        return java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private StudentCursor decodeCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try {
+            String[] parts = new String(java.util.Base64.getUrlDecoder().decode(cursor),
+                java.nio.charset.StandardCharsets.UTF_8).split("\n", 2);
+            if (parts.length != 2 || parts[0].isBlank()) throw new IllegalArgumentException();
+            return new StudentCursor(parts[0], UUID.fromString(parts[1]));
+        } catch (RuntimeException error) {
+            throw new IllegalArgumentException("The student cursor is invalid.", error);
+        }
+    }
+
+    private record StudentCursor(String studentNumber, UUID id) {}
 
     @Transactional(readOnly = true)
     public StudentDtos.OverviewResponse overview() {

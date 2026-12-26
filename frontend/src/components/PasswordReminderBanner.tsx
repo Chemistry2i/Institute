@@ -8,13 +8,15 @@ const DISMISS_KEY = 'tims-pw-reminder-dismissed'
 
 export function PasswordReminderBanner({ user }: { user: ApiCurrentUser | null }) {
   const navigate = useNavigate()
-  const [dismissed, setDismissed] = useState(() => {
+  const [dismissed, setDismissed] = useState(false)
+
+  useEffect(() => {
     try {
-      return sessionStorage.getItem(DISMISS_KEY) === '1'
+      setDismissed(sessionStorage.getItem(DISMISS_KEY) === '1')
     } catch {
-      return false
+      setDismissed(false)
     }
-  })
+  }, [])
 
   if (!user || dismissed) return null
   const urgent = Boolean(user.mustChangePassword)

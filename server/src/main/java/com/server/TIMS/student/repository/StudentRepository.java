@@ -122,6 +122,92 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     @Query("""
         select student from Student student
         where student.institutionId = :institutionId
+          and (:query is null
+            or lower(student.studentNumber) like lower(concat('%', :query, '%'))
+            or lower(student.firstName) like lower(concat('%', :query, '%'))
+            or lower(student.lastName) like lower(concat('%', :query, '%'))
+            or lower(student.email) like lower(concat('%', :query, '%')))
+          and (:status is null or student.status = :status)
+          and (:programmeId is null or student.programmeId = :programmeId)
+          and (:campusId is null or student.campusId = :campusId)
+          and (:admissionYear is null or student.admissionYear = :admissionYear)
+          and (:cursorStudentNumber is null or student.studentNumber > :cursorStudentNumber
+            or (student.studentNumber = :cursorStudentNumber and student.id > :cursorId))
+        order by student.studentNumber asc, student.id asc
+        """)
+    List<Student> searchFilteredCursor(@Param("institutionId") UUID institutionId,
+                                       @Param("query") String query,
+                                       @Param("status") StudentStatus status,
+                                       @Param("programmeId") UUID programmeId,
+                                       @Param("campusId") UUID campusId,
+                                       @Param("admissionYear") Integer admissionYear,
+                                       @Param("cursorStudentNumber") String cursorStudentNumber,
+                                       @Param("cursorId") UUID cursorId,
+                                       Pageable pageable);
+
+    @Query(value = """
+        select student.* from students student
+        where student.institution_id = :institutionId
+          and (:query is null or match(student.student_number, student.first_name, student.last_name, student.email)
+            against (:query in natural language mode) > 0)
+          and (:status is null or student.status = :status)
+          and (:programmeId is null or student.programme_id = :programmeId)
+          and (:campusId is null or student.campus_id = :campusId)
+          and (:admissionYear is null or student.admission_year = :admissionYear)
+          and (:restricted = false or student.programme_id in (:allowedProgrammeIds))
+        order by student.student_number asc, student.id asc
+        """,
+        countQuery = """
+        select count(*) from students student
+        where student.institution_id = :institutionId
+          and (:query is null or match(student.student_number, student.first_name, student.last_name, student.email)
+            against (:query in natural language mode) > 0)
+          and (:status is null or student.status = :status)
+          and (:programmeId is null or student.programme_id = :programmeId)
+          and (:campusId is null or student.campus_id = :campusId)
+          and (:admissionYear is null or student.admission_year = :admissionYear)
+          and (:restricted = false or student.programme_id in (:allowedProgrammeIds))
+        """,
+        nativeQuery = true)
+    Page<Student> searchFilteredFullText(@Param("institutionId") String institutionId,
+                                         @Param("query") String query,
+                                         @Param("status") String status,
+                                         @Param("programmeId") String programmeId,
+                                         @Param("campusId") String campusId,
+                                         @Param("admissionYear") Integer admissionYear,
+                                         @Param("restricted") boolean restricted,
+                                         @Param("allowedProgrammeIds") java.util.Collection<String> allowedProgrammeIds,
+                                         Pageable pageable);
+
+    @Query(value = """
+        select student.* from students student
+        where student.institution_id = :institutionId
+          and match(student.student_number, student.first_name, student.last_name, student.email)
+            against (:query in natural language mode) > 0
+          and (:status is null or student.status = :status)
+          and (:programmeId is null or student.programme_id = :programmeId)
+          and (:campusId is null or student.campus_id = :campusId)
+          and (:admissionYear is null or student.admission_year = :admissionYear)
+          and (:restricted = false or student.programme_id in (:allowedProgrammeIds))
+          and (:cursorStudentNumber is null or student.student_number > :cursorStudentNumber
+            or (student.student_number = :cursorStudentNumber and student.id > :cursorId))
+        order by student.student_number asc, student.id asc
+        """, nativeQuery = true)
+    List<Student> searchFilteredCursorFullText(@Param("institutionId") String institutionId,
+                                               @Param("query") String query,
+                                               @Param("status") String status,
+                                               @Param("programmeId") String programmeId,
+                                               @Param("campusId") String campusId,
+                                               @Param("admissionYear") Integer admissionYear,
+                                               @Param("restricted") boolean restricted,
+                                               @Param("allowedProgrammeIds") java.util.Collection<String> allowedProgrammeIds,
+                                               @Param("cursorStudentNumber") String cursorStudentNumber,
+                                               @Param("cursorId") String cursorId,
+                                               Pageable pageable);
+
+    @Query("""
+        select student from Student student
+        where student.institutionId = :institutionId
           and student.programmeId in :allowedProgrammeIds
           and (:query is null
             or lower(student.studentNumber) like lower(concat('%', :query, '%'))
@@ -141,4 +227,32 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
                                        @Param("campusId") UUID campusId,
                                        @Param("admissionYear") Integer admissionYear,
                                        Pageable pageable);
+
+    @Query("""
+        select student from Student student
+        where student.institutionId = :institutionId
+          and student.programmeId in :allowedProgrammeIds
+          and (:query is null
+            or lower(student.studentNumber) like lower(concat('%', :query, '%'))
+            or lower(student.firstName) like lower(concat('%', :query, '%'))
+            or lower(student.lastName) like lower(concat('%', :query, '%'))
+            or lower(student.email) like lower(concat('%', :query, '%')))
+          and (:status is null or student.status = :status)
+          and (:programmeId is null or student.programmeId = :programmeId)
+          and (:campusId is null or student.campusId = :campusId)
+          and (:admissionYear is null or student.admissionYear = :admissionYear)
+          and (:cursorStudentNumber is null or student.studentNumber > :cursorStudentNumber
+            or (student.studentNumber = :cursorStudentNumber and student.id > :cursorId))
+        order by student.studentNumber asc, student.id asc
+        """)
+    List<Student> searchFilteredScopedCursor(@Param("institutionId") UUID institutionId,
+                                             @Param("allowedProgrammeIds") java.util.Collection<UUID> allowedProgrammeIds,
+                                             @Param("query") String query,
+                                             @Param("status") StudentStatus status,
+                                             @Param("programmeId") UUID programmeId,
+                                             @Param("campusId") UUID campusId,
+                                             @Param("admissionYear") Integer admissionYear,
+                                             @Param("cursorStudentNumber") String cursorStudentNumber,
+                                             @Param("cursorId") UUID cursorId,
+                                             Pageable pageable);
 }

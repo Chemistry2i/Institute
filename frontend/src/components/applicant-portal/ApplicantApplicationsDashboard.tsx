@@ -81,7 +81,11 @@ export function ApplicantApplicationsDashboard({
   const [reference, setReference] = useState('')
   const [detailApp, setDetailApp] = useState<ApiApplication | null>(null)
   const [updatesOpen, setUpdatesOpen] = useState(false)
-  const [savedDraft, setSavedDraft] = useState(() => loadSavedApplicantDraft())
+  const [savedDraft, setSavedDraft] = useState<ReturnType<typeof loadSavedApplicantDraft>>(null)
+
+  useEffect(() => {
+    setSavedDraft(loadSavedApplicantDraft())
+  }, [])
 
   useEffect(() => {
     if (!sessionToken) return

@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Cookie;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -34,9 +35,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         throws ServletException, IOException {
         try {
             String header = request.getHeader("Authorization");
-            if (header != null && header.startsWith("Bearer ") && SecurityContextHolder.getContext().getAuthentication() == null) {
+            String token = header != null && header.startsWith("Bearer ") ? header.substring(7) : cookieToken(request);
+            if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 try {
-                    String token = header.substring(7);
                     var userId = jwtService.userId(token);
                     var userDetails = userDetailsService.loadById(userId);
                     var sessionId = jwtService.sessionId(token);
@@ -67,5 +68,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    private String cookieToken(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie cookie : cookies) {
+            if ("TIMS_ACCESS_TOKEN".equals(cookie.getName())) return cookie.getValue();
+        }
+        return null;
     }
 }

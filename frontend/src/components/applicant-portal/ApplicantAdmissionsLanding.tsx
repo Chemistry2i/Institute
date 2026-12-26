@@ -40,8 +40,8 @@ import {
   type ApiProgramme,
   type ApiPublicInstitutionProfile,
 } from '../../admissions-api'
-import heroBgImg from '../../assets/admissions-hero-bg.jpg'
-import heroStudentImg from '../../assets/admissions-hero-student.jpg'
+import heroBgImg from '../../assets/admissions-hero-bg.webp'
+import heroStudentImg from '../../assets/admissions-hero-student.webp'
 import { LegalDocumentModal, type LegalDocKey } from '../LegalPages'
 import { ModalShell } from '../ModuleWorkspace'
 import { Button, Skeleton } from '../ui'
@@ -377,6 +377,9 @@ export function ApplicantAdmissionsLanding({
                 <img
                   src={heroStudentImg}
                   alt="Smiling student holding her smartphone while completing her online admission application"
+                  width={864}
+                  height={1152}
+                  fetchPriority="high"
                 />
               </div>
 

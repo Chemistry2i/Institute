@@ -16,6 +16,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 @Configuration
@@ -26,9 +27,21 @@ public class SecurityConfig {
             HttpSecurity http,
             JwtAuthenticationFilter jwtAuthenticationFilter,
             RateLimitingFilter rateLimitingFilter,
-            @Value("${app.security.expose-openapi:false}") boolean exposeOpenApi) throws Exception {
+            @Value("${app.security.expose-openapi:false}") boolean exposeOpenApi,
+            @Value("${app.security.cookie-secure:true}") boolean cookieSecure) throws Exception {
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie.path("/").secure(cookieSecure).sameSite("Lax"));
         return http
-            .csrf(csrf -> csrf.disable())
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(csrfTokenRepository)
+                .ignoringRequestMatchers(
+                    "/learning/lti/launch",
+                    "/admissions/payment-webhooks/flutterwave",
+                    "/notifications/providers/africastalking/delivery-report",
+                    "/finance/payment-provider-webhooks/**",
+                    "/learning/webhooks/plagiarism/**",
+                    "/learning/webhooks/integration-attendance/**",
+                    "/learning/webhooks/integration-launch/**"))
             .cors(cors -> {})
             .headers(headers -> headers
                 .contentTypeOptions(Customizer.withDefaults())
@@ -42,7 +55,8 @@ public class SecurityConfig {
                     "camera=(), microphone=(), geolocation=(), payment=()")))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> {
-                auth.requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
+                auth.requestMatchers(HttpMethod.GET, "/auth/csrf").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
                         "/auth/forgot-password", "/auth/reset-password", "/auth/activate").permitAll()
                     .requestMatchers("/actuator/health", "/admissions/catalog/**", "/admissions/portal/**",
                         "/students/id-cards/verify/**", "/documents/verify/**").permitAll()

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ComponentType } from 'react'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, StaticRouter, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
@@ -42,76 +42,12 @@ import {
 } from 'lucide-react'
 import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
 import { GlobalSearch } from './components/GlobalSearch'
-import { AppProvider, defaultColors, useAppContext, type ThemeColors } from './app-context'
+import { AppProvider, defaultColors, useAppContext, type ThemeColors, type ThemeMode } from './app-context'
 import { setCachedInstitutionBranding } from './pdf-branding'
-import { Dashboard } from './components/Dashboard'
-import { StudentSelfProfilePage } from './components/StudentSelfProfile'
 import { UserProfilePage } from './components/UserProfilePage'
 import { PasswordReminderBanner } from './components/PasswordReminderBanner'
-import { CommandPalette } from './components/CommandPalette'
-import { HeaderNotificationsDrawer } from './components/HeaderNotificationsDrawer'
-import { StudentManagementOverview } from './components/StudentManagementOverview'
-import { StudentRegistrationsPage } from './components/StudentRegistrations'
-import { StudentResultsPage } from './components/StudentResults'
-import { StudentFinancePage } from './components/StudentFinance'
-import { StudentOfficialDocumentsPage } from './components/StudentOfficialDocuments'
-import { StudentDocumentUploadsPage } from './components/StudentDocumentUploads'
-import { StudentNotificationPreferencesPage } from './components/StudentNotificationPreferences'
-import { NotificationInboxPage } from './components/NotificationInbox'
-import { NotificationsWorkspace } from './components/NotificationsWorkspace'
-import {
-  StudentSponsorRelationshipsPage,
-  SponsorStudentAcademicSummaryPage,
-  SponsorStudentContributionLedgerPage,
-  SponsorStudentFinanceSummaryPage,
-  SponsorStudentsPage,
-} from './components/StudentSponsors'
-import { AcademicStructureRoute } from './components/AcademicStructure'
-import { OperationalModuleRoute } from './components/OperationalModule'
 import { Sidebar } from './components/Sidebar'
-import { SettingsPage as SettingsWorkspace } from './components/SettingsPage'
-import { StudentDocumentsPage, StudentLifecyclePage, StudentPlacementPage } from './components/StudentInformation'
-import { GuardianPortalPage } from './components/GuardianPortalPage'
-import { LegalPageView } from './components/LegalPages'
-import { LiveStudentDirectory } from './components/LiveStudentDirectory'
-import { AdmissionsGovernancePage } from './components/AdmissionsGovernancePage'
-import { AdmissionsIntakePlanningPage, AdmissionsOverview, AdmissionsReportsPage, AdmissionsWorkflowPage, OnlineApplicationPage } from './components/AdmissionsWorkflow'
-import { ApplicantAccountPortal } from './components/ApplicantAccountPortal'
-import { CentralRegistrationPage } from './components/CentralRegistrationPage'
-import { UsersRolesPage } from './components/UsersRolesPage'
-import { LiveReportsOverview } from './components/LiveReportsOverview'
-import { AcademicGovernance } from './components/AcademicGovernance'
-import { LifecycleClearancePage } from './components/LifecycleClearancePage'
-import { StudentPermitsClearancePage } from './components/StudentPermitsClearance'
-import { StudentSelfWorkflowsPage, StudentWorkflowsAdminPage } from './components/StudentWorkflowsPage'
-import { AuditLogPage } from './components/AuditLogPage'
-import { SystemAdministrationOverview, SystemDataOperationsWorkspace, SystemHealthWorkspace, SystemJobsWorkspace } from './components/SystemAdministration'
-import { SecurityOperationsPage } from './components/SecurityOperationsPage'
-import { MaintenanceNoticeBanner, MaintenanceWindowsPage } from './components/MaintenanceWorkspaces'
-import { RetentionOperationsPage } from './components/RetentionOperationsPage'
-import { ConfigurationBaselinePage } from './components/ConfigurationBaselinePage'
-import { LiveAttendance, LiveRegistrationControls, LiveTimetabling } from './components/LiveTeachingOperations'
-import { StaffManagement } from './components/StaffManagement'
-import { StaffOfferAcceptancePage } from './components/StaffOfferAcceptancePage'
-import { StaffCareersPage } from './components/StaffCareersPage'
-import { ScholarshipManagement } from './components/ScholarshipManagement'
-import { LearningManagement } from './components/LearningManagement'
-import { StudentLearningPage } from './components/StudentLearning'
-import { AccommodationManagement, StudentAccommodationPage } from './components/AccommodationManagement'
-import { InternshipManagement, StudentInternshipPage } from './components/InternshipManagement'
-import { StudentWelfarePage, WelfareManagement } from './components/WelfareManagement'
-import { GraduationManagement } from './components/GraduationManagement'
-import { ProcurementManagement } from './components/ProcurementManagement'
-import { EnterpriseOperations } from './components/EnterpriseOperations'
-import { AlumniSelfServicePage } from './components/AlumniSelfServicePage'
-import { QualityManagement, StudentQualitySurveysPage } from './components/QualityManagement'
-import { LiveExaminations } from './components/LiveExaminations'
-import { LiveFinance } from './components/LiveFinance'
-import { LiveLibrary, OfficialDocumentTemplates } from './components/LiveLibrary'
-import { Check4OperationsModule } from './components/check4/Check4OperationsModule'
-import { Check5OperationsModule } from './components/check5/Check5OperationsModule'
-import { PublicDocumentVerification } from './components/PublicDocumentVerification'
-import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffToken, type ApiCurrentUser } from './admissions-api'
+import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffSession, type ApiAccountPreferences, type ApiCurrentUser, type ApiSessionBootstrap } from './admissions-api'
 import {
   admissionsItems,
   attendanceItems,
@@ -130,9 +66,101 @@ import {
 } from './data'
 import './styles.css'
 
+type NamedComponent<T, K extends keyof T> = T[K] extends ComponentType<infer Props> ? ComponentType<Props> : never
+
+const lazyNamed = <T extends object, K extends keyof T>(loader: () => Promise<T>, exportName: K) =>
+  lazy(async () => ({ default: (await loader())[exportName] as NamedComponent<T, K> }))
+
+const Dashboard = lazyNamed(() => import('./components/Dashboard'), 'Dashboard')
+const CommandPalette = lazyNamed(() => import('./components/CommandPalette'), 'CommandPalette')
+const HeaderNotificationsDrawer = lazyNamed(() => import('./components/HeaderNotificationsDrawer'), 'HeaderNotificationsDrawer')
+const StudentSelfProfilePage = lazyNamed(() => import('./components/StudentSelfProfile'), 'StudentSelfProfilePage')
+const StudentRegistrationsPage = lazyNamed(() => import('./components/StudentRegistrations'), 'StudentRegistrationsPage')
+const StudentResultsPage = lazyNamed(() => import('./components/StudentResults'), 'StudentResultsPage')
+const StudentFinancePage = lazyNamed(() => import('./components/StudentFinance'), 'StudentFinancePage')
+const StudentOfficialDocumentsPage = lazyNamed(() => import('./components/StudentOfficialDocuments'), 'StudentOfficialDocumentsPage')
+const StudentDocumentUploadsPage = lazyNamed(() => import('./components/StudentDocumentUploads'), 'StudentDocumentUploadsPage')
+const StudentNotificationPreferencesPage = lazyNamed(() => import('./components/StudentNotificationPreferences'), 'StudentNotificationPreferencesPage')
+const NotificationInboxPage = lazyNamed(() => import('./components/NotificationInbox'), 'NotificationInboxPage')
+const NotificationsWorkspace = lazyNamed(() => import('./components/NotificationsWorkspace'), 'NotificationsWorkspace')
+const StudentSponsorRelationshipsPage = lazyNamed(() => import('./components/StudentSponsors'), 'StudentSponsorRelationshipsPage')
+const SponsorStudentAcademicSummaryPage = lazyNamed(() => import('./components/StudentSponsors'), 'SponsorStudentAcademicSummaryPage')
+const SponsorStudentContributionLedgerPage = lazyNamed(() => import('./components/StudentSponsors'), 'SponsorStudentContributionLedgerPage')
+const SponsorStudentFinanceSummaryPage = lazyNamed(() => import('./components/StudentSponsors'), 'SponsorStudentFinanceSummaryPage')
+const SponsorStudentsPage = lazyNamed(() => import('./components/StudentSponsors'), 'SponsorStudentsPage')
+const AcademicStructureRoute = lazyNamed(() => import('./components/AcademicStructure'), 'AcademicStructureRoute')
+const OperationalModuleRoute = lazyNamed(() => import('./components/OperationalModule'), 'OperationalModuleRoute')
+const SettingsWorkspace = lazyNamed(() => import('./components/SettingsPage'), 'SettingsPage')
+const StudentDocumentsPage = lazyNamed(() => import('./components/StudentInformation'), 'StudentDocumentsPage')
+const StudentLifecyclePage = lazyNamed(() => import('./components/StudentInformation'), 'StudentLifecyclePage')
+const StudentPlacementPage = lazyNamed(() => import('./components/StudentInformation'), 'StudentPlacementPage')
+const GuardianPortalPage = lazyNamed(() => import('./components/GuardianPortalPage'), 'GuardianPortalPage')
+const LegalPageView = lazyNamed(() => import('./components/LegalPages'), 'LegalPageView')
+const LiveStudentDirectory = lazyNamed(() => import('./components/LiveStudentDirectory'), 'LiveStudentDirectory')
+const AdmissionsGovernancePage = lazyNamed(() => import('./components/AdmissionsGovernancePage'), 'AdmissionsGovernancePage')
+const AdmissionsIntakePlanningPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsIntakePlanningPage')
+const AdmissionsOverview = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsOverview')
+const AdmissionsReportsPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsReportsPage')
+const AdmissionsWorkflowPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsWorkflowPage')
+const OnlineApplicationPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'OnlineApplicationPage')
+const ApplicantAccountPortal = lazyNamed(() => import('./components/ApplicantAccountPortal'), 'ApplicantAccountPortal')
+const CentralRegistrationPage = lazyNamed(() => import('./components/CentralRegistrationPage'), 'CentralRegistrationPage')
+const UsersRolesPage = lazyNamed(() => import('./components/UsersRolesPage'), 'UsersRolesPage')
+const LiveReportsOverview = lazyNamed(() => import('./components/LiveReportsOverview'), 'LiveReportsOverview')
+const AcademicGovernance = lazyNamed(() => import('./components/AcademicGovernance'), 'AcademicGovernance')
+const LifecycleClearancePage = lazyNamed(() => import('./components/LifecycleClearancePage'), 'LifecycleClearancePage')
+const StudentPermitsClearancePage = lazyNamed(() => import('./components/StudentPermitsClearance'), 'StudentPermitsClearancePage')
+const StudentSelfWorkflowsPage = lazyNamed(() => import('./components/StudentWorkflowsPage'), 'StudentSelfWorkflowsPage')
+const StudentWorkflowsAdminPage = lazyNamed(() => import('./components/StudentWorkflowsPage'), 'StudentWorkflowsAdminPage')
+const AuditLogPage = lazyNamed(() => import('./components/AuditLogPage'), 'AuditLogPage')
+const SystemAdministrationOverview = lazyNamed(() => import('./components/SystemAdministration'), 'SystemAdministrationOverview')
+const SystemDataOperationsWorkspace = lazyNamed(() => import('./components/SystemAdministration'), 'SystemDataOperationsWorkspace')
+const SystemHealthWorkspace = lazyNamed(() => import('./components/SystemAdministration'), 'SystemHealthWorkspace')
+const SystemJobsWorkspace = lazyNamed(() => import('./components/SystemAdministration'), 'SystemJobsWorkspace')
+const SecurityOperationsPage = lazyNamed(() => import('./components/SecurityOperationsPage'), 'SecurityOperationsPage')
+const MaintenanceNoticeBanner = lazyNamed(() => import('./components/MaintenanceWorkspaces'), 'MaintenanceNoticeBanner')
+const MaintenanceWindowsPage = lazyNamed(() => import('./components/MaintenanceWorkspaces'), 'MaintenanceWindowsPage')
+const RetentionOperationsPage = lazyNamed(() => import('./components/RetentionOperationsPage'), 'RetentionOperationsPage')
+const ConfigurationBaselinePage = lazyNamed(() => import('./components/ConfigurationBaselinePage'), 'ConfigurationBaselinePage')
+const LiveAttendance = lazyNamed(() => import('./components/LiveTeachingOperations'), 'LiveAttendance')
+const LiveRegistrationControls = lazyNamed(() => import('./components/LiveTeachingOperations'), 'LiveRegistrationControls')
+const LiveTimetabling = lazyNamed(() => import('./components/LiveTeachingOperations'), 'LiveTimetabling')
+const StaffManagement = lazyNamed(() => import('./components/StaffManagement'), 'StaffManagement')
+const StaffOfferAcceptancePage = lazyNamed(() => import('./components/StaffOfferAcceptancePage'), 'StaffOfferAcceptancePage')
+const StaffCareersPage = lazyNamed(() => import('./components/StaffCareersPage'), 'StaffCareersPage')
+const ScholarshipManagement = lazyNamed(() => import('./components/ScholarshipManagement'), 'ScholarshipManagement')
+const LearningManagement = lazyNamed(() => import('./components/LearningManagement'), 'LearningManagement')
+const StudentLearningPage = lazyNamed(() => import('./components/StudentLearning'), 'StudentLearningPage')
+const AccommodationManagement = lazyNamed(() => import('./components/AccommodationManagement'), 'AccommodationManagement')
+const StudentAccommodationPage = lazyNamed(() => import('./components/AccommodationManagement'), 'StudentAccommodationPage')
+const InternshipManagement = lazyNamed(() => import('./components/InternshipManagement'), 'InternshipManagement')
+const StudentInternshipPage = lazyNamed(() => import('./components/InternshipManagement'), 'StudentInternshipPage')
+const StudentWelfarePage = lazyNamed(() => import('./components/WelfareManagement'), 'StudentWelfarePage')
+const WelfareManagement = lazyNamed(() => import('./components/WelfareManagement'), 'WelfareManagement')
+const GraduationManagement = lazyNamed(() => import('./components/GraduationManagement'), 'GraduationManagement')
+const ProcurementManagement = lazyNamed(() => import('./components/ProcurementManagement'), 'ProcurementManagement')
+const EnterpriseOperations = lazyNamed(() => import('./components/EnterpriseOperations'), 'EnterpriseOperations')
+const AlumniSelfServicePage = lazyNamed(() => import('./components/AlumniSelfServicePage'), 'AlumniSelfServicePage')
+const QualityManagement = lazyNamed(() => import('./components/QualityManagement'), 'QualityManagement')
+const StudentQualitySurveysPage = lazyNamed(() => import('./components/QualityManagement'), 'StudentQualitySurveysPage')
+const LiveExaminations = lazyNamed(() => import('./components/LiveExaminations'), 'LiveExaminations')
+const LiveFinance = lazyNamed(() => import('./components/LiveFinance'), 'LiveFinance')
+const LiveLibrary = lazyNamed(() => import('./components/LiveLibrary'), 'LiveLibrary')
+const OfficialDocumentTemplates = lazyNamed(() => import('./components/LiveLibrary'), 'OfficialDocumentTemplates')
+const Check4OperationsModule = lazyNamed(() => import('./components/check4/Check4OperationsModule'), 'Check4OperationsModule')
+const Check5OperationsModule = lazyNamed(() => import('./components/check5/Check5OperationsModule'), 'Check5OperationsModule')
+const PublicDocumentVerification = lazyNamed(() => import('./components/PublicDocumentVerification'), 'PublicDocumentVerification')
+
 const defaultInstitutionLogo = '/institution-logo.svg'
 const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInstitutionLogo
 const currentYear = new Date().getFullYear()
+const SessionBootstrapContext = createContext<ApiSessionBootstrap | null>(null)
+const ServerSessionContext = createContext<boolean | null>(null)
+
+function useStaffSessionPresent() {
+  const serverSession = useContext(ServerSessionContext)
+  return serverSession ?? hasStaffToken()
+}
 
 function BrandFooter({ compact = false }: { compact?: boolean }) {
   return <footer className={compact ? 'tims-brand-footer tims-brand-footer-compact' : 'tims-brand-footer'}>
@@ -141,17 +169,46 @@ function BrandFooter({ compact = false }: { compact?: boolean }) {
   </footer>
 }
 
-function App() {
-  return <BrowserRouter><AppProvider><MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="top-center" toastOptions={{
+function App({ location, initialBootstrap = null, authenticated }: {
+  location?: string
+  initialBootstrap?: ApiSessionBootstrap | null
+  authenticated?: boolean
+}) {
+  const role = initialBootstrap?.user.roles
+    .map((roleCode) => roles.find((item) => roleCode === item.name.toUpperCase().replace(/[ /]+/g, '_'))?.name)
+    .find((value): value is RoleName => Boolean(value))
+  const mode = initialBootstrap?.preferences.themeMode as ThemeMode | null | undefined
+  const application = <AppProvider initialRole={role ?? null} initialMode={mode ?? undefined}>
+    <MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="top-center" toastOptions={{
     duration: 3200,
     style: { fontFamily: 'Poppins, sans-serif', fontSize: '13px', borderRadius: '12px' },
     success: { icon: <CheckCircle2 size={18} aria-hidden="true" /> },
     error: { icon: <CircleAlert size={18} aria-hidden="true" /> },
-  }} /></AppProvider></BrowserRouter>
+  }} />
+  </AppProvider>
+  const router = location === undefined
+    ? <BrowserRouter>{application}</BrowserRouter>
+    : <StaticRouter location={location}>{application}</StaticRouter>
+  return <SessionBootstrapContext.Provider value={initialBootstrap}>
+    <ServerSessionContext.Provider value={typeof window === 'undefined' ? authenticated ?? Boolean(initialBootstrap) : null}>
+      {router}
+    </ServerSessionContext.Provider>
+  </SessionBootstrapContext.Provider>
+}
+
+function RouteLoadingFallback() {
+  return <div className="route-loading-fallback" role="status" aria-label="Loading page" aria-live="polite" aria-busy="true">
+    <div className="route-transition-card" aria-hidden="true">
+      <Skeleton className="route-transition-heading" />
+      <Skeleton className="route-transition-line" />
+      <Skeleton className="route-transition-line route-transition-line-short" />
+    </div>
+  </div>
 }
 
 function AppRouteTransitions() {
   const location = useLocation()
+  const staffSessionPresent = useStaffSessionPresent()
   const isAuthRoute = ['/login', '/forgot-password', '/reset-password', '/activate', '/staff-offer', '/careers'].includes(location.pathname)
   const routeKey = isAuthRoute ? location.pathname : 'workspace'
   return <AnimatePresence mode="wait" initial={false}>
@@ -163,17 +220,19 @@ function AppRouteTransitions() {
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.18, ease: 'easeOut' }}
     >
-      <Routes location={location}>
-        <Route path="/login" element={hasStaffToken() ? <Navigate to="/" replace /> : <LoginPage />} />
-        <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
-        <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
-        <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
-        <Route path="/staff-offer" element={<StaffOfferAcceptancePage />} />
-        <Route path="/careers" element={<StaffCareersPage />} />
-        <Route path="/verify/:type/:code" element={<PublicDocumentVerification />} />
-        <Route path="/legal/:slug" element={<LegalPageView />} />
-        <Route path="/*" element={<Shell />} />
-      </Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes location={location}>
+          <Route path="/login" element={staffSessionPresent ? <Navigate to="/" replace /> : <LoginPage />} />
+          <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
+          <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
+          <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
+          <Route path="/staff-offer" element={<StaffOfferAcceptancePage />} />
+          <Route path="/careers" element={<StaffCareersPage />} />
+          <Route path="/verify/:type/:code" element={<PublicDocumentVerification />} />
+          <Route path="/legal/:slug" element={<LegalPageView />} />
+          <Route path="/*" element={<Shell />} />
+        </Routes>
+      </Suspense>
     </motion.div>
   </AnimatePresence>
 }
@@ -181,7 +240,6 @@ function AppRouteTransitions() {
 function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { setRole } = useAppContext()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -196,20 +254,15 @@ function LoginPage() {
     const form = new FormData(event.currentTarget)
     setBusy(true)
     try {
-      const response = await admissionsApi.login(String(form.get('identifier')), String(form.get('password')))
+      const response = await admissionsApi.login(String(form.get('identifier')), String(form.get('password')), remember)
       if (response.mfaRequired && response.challengeToken) {
         setChallengeToken(response.challengeToken)
         setAvailableMethods(response.availableMethods)
         setMfaMethod(response.availableMethods.includes('EMAIL') ? 'EMAIL' : 'TOTP')
         return
       }
-      if (!response.accessToken) throw new Error('Sign-in did not return an access token.')
-      saveStaffToken(response.accessToken, remember)
-      try {
-        const user = await admissionsApi.currentUser()
-        const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
-        if (backendRole) setRole(backendRole.name)
-      } catch { /* fall back to the existing currentUser effect */ }
+      if (response.mfaRequired) throw new Error('Additional verification is required.')
+      saveStaffSession(remember)
       finishSignIn(navigate, location.state)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Sign-in failed. Please try again.')
@@ -221,14 +274,9 @@ function LoginPage() {
     event.preventDefault()
     setBusy(true)
     try {
-      const response = await admissionsApi.verifyMfa(challengeToken, mfaMethod, mfaCode)
-      if (!response.accessToken) throw new Error('Verification did not return an access token.')
-      saveStaffToken(response.accessToken, remember)
-      try {
-        const user = await admissionsApi.currentUser()
-        const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
-        if (backendRole) setRole(backendRole.name)
-      } catch { /* fall back to the existing currentUser effect */ }
+      const response = await admissionsApi.verifyMfa(challengeToken, mfaMethod, mfaCode, remember)
+      if (response.mfaRequired) throw new Error('Additional verification is still required.')
+      saveStaffSession(remember)
       finishSignIn(navigate, location.state)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not verify the code.')
@@ -338,11 +386,14 @@ function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
 }
 
 function Shell() {
+  const initialBootstrap = useContext(SessionBootstrapContext)
+  const staffSessionPresent = useStaffSessionPresent()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
-  const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(null)
+  const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(initialBootstrap?.user ?? null)
+  const [accountPreferences, setAccountPreferences] = useState<ApiAccountPreferences | null>(initialBootstrap?.preferences ?? null)
   const [profileError, setProfileError] = useState('')
   const [themeSaving, setThemeSaving] = useState(false)
   const { role, setRole, mode, setMode, setColors, can } = useAppContext()
@@ -404,11 +455,12 @@ function Shell() {
           ? pageMeta['/communications']
           : { eyebrow: 'Workspace', title: 'Workspace', description: 'Open an available workspace from the navigation.' })
   useEffect(() => {
-    if (!hasStaffToken()) return
+    if (initialBootstrap || !staffSessionPresent) return
     let active = true
-    admissionsApi.currentUser().then((user) => {
+    admissionsApi.sessionBootstrap().then(({ user, preferences }) => {
       if (!active) return
       setCurrentUser(user)
+      setAccountPreferences(preferences)
       setProfileError('')
       const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
       if (backendRole) setRole(backendRole.name)
@@ -423,7 +475,7 @@ function Shell() {
       }
     })
     return () => { active = false }
-  }, [navigate, setRole])
+  }, [initialBootstrap, navigate, setRole, staffSessionPresent])
 
   useEffect(() => {
     if (!currentUser || isPublicApplicantRoute) return
@@ -437,8 +489,8 @@ function Shell() {
   useEffect(() => {
     if (!currentUser || isPublicApplicantRoute) return
     let active = true
-    void Promise.allSettled([admissionsApi.institutionAppearance(), admissionsApi.accountPreferences(), admissionsApi.currentInstitution()])
-      .then(([appearanceResult, preferencesResult, institutionResult]) => {
+    void Promise.allSettled([admissionsApi.institutionAppearance(), admissionsApi.currentInstitution()])
+      .then(([appearanceResult, institutionResult]) => {
         if (!active) return
         if (institutionResult.status === 'fulfilled') {
           setCachedInstitutionBranding(institutionResult.value)
@@ -453,21 +505,15 @@ function Shell() {
             danger: appearance.dangerColor,
             info: appearance.infoColor,
           })
+          setMode(accountPreferences?.themeMode ?? appearance.mode)
         } else {
           toast.error(appearanceResult.reason instanceof Error ? appearanceResult.reason.message : 'Institution appearance could not be loaded.')
         }
-        if (preferencesResult.status === 'fulfilled') {
-          setMode(preferencesResult.value.themeMode
-            ?? (appearanceResult.status === 'fulfilled' ? appearanceResult.value.mode : 'light'))
-        } else {
-          if (appearanceResult.status === 'fulfilled') setMode(appearanceResult.value.mode)
-          toast.error(preferencesResult.reason instanceof Error ? preferencesResult.reason.message : 'Personal appearance preferences could not be loaded.')
-        }
       })
     return () => { active = false }
-  }, [currentUser?.id, isPublicApplicantRoute, setColors, setMode])
+  }, [accountPreferences?.themeMode, currentUser?.id, isPublicApplicantRoute, setColors, setMode])
 
-  if (!hasStaffToken() && !isPublicApplicantRoute) {
+  if (!staffSessionPresent && !isPublicApplicantRoute) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />
   }
 
@@ -484,6 +530,12 @@ function Shell() {
       focusCancel: true,
     })
     if (!result.isConfirmed) return
+    try {
+      await admissionsApi.logout()
+    } catch (error) {
+      toast.error(error instanceof Error ? `Could not securely log out: ${error.message}` : 'Could not securely log out. Please try again.')
+      return
+    }
     clearStaffToken()
     try { localStorage.removeItem('tims-frontend-role') } catch { /* ignore */ }
     setCurrentUser(null)
@@ -541,8 +593,8 @@ function Shell() {
       <div className="content-wrap">
         {currentUser && !isPublicApplicantRoute && <MaintenanceNoticeBanner />}
         {currentUser && !isPublicApplicantRoute && <PasswordReminderBanner user={currentUser} />}
-        {currentUser && !isPublicApplicantRoute && <CommandPalette />}
-        {notificationsOpen && !isPublicApplicantRoute && <HeaderNotificationsDrawer onClose={() => setNotificationsOpen(false)} onCountChanged={setUnreadCount} />}
+        {currentUser && !isPublicApplicantRoute && <Suspense fallback={null}><CommandPalette /></Suspense>}
+        {notificationsOpen && !isPublicApplicantRoute && <Suspense fallback={null}><HeaderNotificationsDrawer onClose={() => setNotificationsOpen(false)} onCountChanged={setUnreadCount} /></Suspense>}
         {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
           {(() => {
             const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
@@ -553,8 +605,9 @@ function Shell() {
             )
           })()}
         </AnimatePresence>}
-        {!isPublicApplicantRoute && <RouteTransitionLoader />}
-        <RoutesOutlet currentUser={currentUser} profileError={profileError} />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <RoutesOutlet currentUser={currentUser} profileError={profileError} />
+        </Suspense>
         <BrandFooter />
       </div>
     </main>
@@ -676,12 +729,13 @@ function getGreeting() {
 }
 
 function AdmissionsRoute() {
+  const staffSessionPresent = useStaffSessionPresent()
   const { pathname } = useLocation()
 
   if (pathname === '/admissions/online-application') {
-    return hasStaffToken() ? <OnlineApplicationPage /> : <ApplicantAccountPortal />
+    return staffSessionPresent ? <OnlineApplicationPage /> : <ApplicantAccountPortal />
   }
-  if (!hasStaffToken()) return <Navigate to="/login" state={{ from: pathname }} replace />
+  if (!staffSessionPresent) return <Navigate to="/login" state={{ from: pathname }} replace />
   if (pathname === '/admissions') return <AdmissionsOverview />
   if (pathname === '/admissions/governance') return <AdmissionsGovernancePage />
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
@@ -720,6 +774,7 @@ function AccountNotificationsRoute() {
 }
 
 function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUser | null; profileError: string }) {
+  const staffSessionPresent = useStaffSessionPresent()
   const location = useLocation()
   const pathname = location.pathname.replace(/\/+$/, '') || '/'
   return <AnimatePresence mode="wait">
@@ -750,7 +805,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/communications/*" element={<NotificationsWorkspace />} />
     <Route path="/applicant-portal" element={<ApplicantAccountPortal />} />
     <Route path="/admissions/*" element={<AdmissionsRoute />} />
-    <Route path="/central-registration" element={hasStaffToken() ? <CentralRegistrationPage /> : <Navigate to="/login" replace />} />
+    <Route path="/central-registration" element={staffSessionPresent ? <CentralRegistrationPage /> : <Navigate to="/login" replace />} />
     <Route path="/students/*" element={<StudentManagementRoute />} />
     <Route path="/academics/*" element={<AcademicStructureRoute />} />
     <Route path="/reports/*" element={<LiveReportsOverview path={pathname} />} />
@@ -840,26 +895,6 @@ function ProfilePage({ user, error }: { user: ApiCurrentUser | null; error: stri
   </Card>
 }
 
-function RouteTransitionLoader() {
-  const location = useLocation()
-  const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    setLoading(true)
-    const timer = window.setTimeout(() => setLoading(false), 260)
-    return () => window.clearTimeout(timer)
-  }, [location.pathname])
-
-  if (!loading) return null
-
-  return <div className="route-transition-loader" role="status" aria-label="Loading page" aria-live="polite" aria-busy="true">
-    <div className="route-transition-card" aria-hidden="true">
-      <Skeleton className="route-transition-heading" />
-      <Skeleton className="route-transition-line" />
-      <Skeleton className="route-transition-line route-transition-line-short" />
-    </div>
-  </div>
-}
 
 function UsersPage() {
   const { role, setRole, can } = useAppContext()

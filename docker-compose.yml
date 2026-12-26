@@ -1,14 +1,29 @@
-# TIMS web tier: nginx serves the frontend and proxies /api/v1 to the
+# TIMS web tier: nginx proxies the SSR frontend and /api/v1 to the
 # Spring Boot backend running on the host at port 8080.
 # Usage:  docker compose up -d --build
 # Host port override:  NGINX_PORT=8088 docker compose up -d --build
 
 services:
+  frontend-ssr:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.ssr
+    container_name: tims-frontend-ssr
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SSR_API_ORIGIN: http://host.docker.internal:8080/api/v1
+      VITE_INSTITUTION_CODE: ${VITE_INSTITUTION_CODE:-MMI}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
   nginx:
     build:
       context: .
       dockerfile: nginx/Dockerfile
     container_name: tims-nginx
+    depends_on:
+      - frontend-ssr
     ports:
       - "${NGINX_PORT:-80}:80"
     extra_hosts:

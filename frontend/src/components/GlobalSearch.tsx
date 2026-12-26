@@ -179,6 +179,7 @@ export function GlobalSearch() {
 
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
     const term = query.trim()
     setLiveResults([])
     setSearchError('')
@@ -192,17 +193,17 @@ export function GlobalSearch() {
       setLoading(true)
       const searches: Array<Promise<{ results: SearchResult[]; error: string }>> = []
       if (can('admissions.view')) {
-        searches.push(admissionsApi.searchApplications(term, 0, 5)
+        searches.push(admissionsApi.searchApplications(term, 0, 5, {}, controller.signal)
           .then((page) => ({ results: page.content.map((application) => applicationResult(application, term)), error: '' }))
           .catch((error: unknown) => ({ results: [], error: `Applications: ${error instanceof Error ? error.message : 'search unavailable'}` })))
       }
       if (can('students.view')) {
-        searches.push(admissionsApi.students(term, '', 0, 5)
+        searches.push(admissionsApi.students(term, '', 0, 5, undefined, undefined, controller.signal)
           .then((page) => ({ results: page.content.map((student) => studentResult(student, term)), error: '' }))
           .catch((error: unknown) => ({ results: [], error: `Students: ${error instanceof Error ? error.message : 'search unavailable'}` })))
       }
       if (can('staff.view')) {
-        searches.push(admissionsApi.staff(term, 0, 5)
+        searches.push(admissionsApi.staff(term, 0, 5, undefined, controller.signal)
           .then((page) => ({ results: page.content.map((staff) => staffResult(staff, term)), error: '' }))
           .catch((error: unknown) => ({ results: [], error: `Staff: ${error instanceof Error ? error.message : 'search unavailable'}` })))
       }
@@ -218,6 +219,7 @@ export function GlobalSearch() {
     return () => {
       active = false
       window.clearTimeout(timer)
+      controller.abort()
     }
   }, [can, open, query, role])
 

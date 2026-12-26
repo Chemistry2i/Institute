@@ -2,8 +2,16 @@ package com.server.TIMS.identity.api;
 
 import com.server.TIMS.identity.application.AuthService;
 import com.server.TIMS.identity.application.AccountSecurityService;
+import com.server.TIMS.security.JwtService;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,22 +20,37 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
+    private static final String ACCESS_COOKIE = "TIMS_ACCESS_TOKEN";
     private final AuthService authService;
     private final AccountSecurityService accountSecurityService;
+    private final JwtService jwtService;
+    private final boolean cookieSecure;
 
-    public AuthController(AuthService authService, AccountSecurityService accountSecurityService) {
+    public AuthController(AuthService authService, AccountSecurityService accountSecurityService,
+                          JwtService jwtService,
+                          @Value("${app.security.cookie-secure:true}") boolean cookieSecure) {
         this.authService = authService;
         this.accountSecurityService = accountSecurityService;
+        this.jwtService = jwtService;
+        this.cookieSecure = cookieSecure;
     }
 
     @PostMapping("/login")
-    public AuthDtos.LoginResponse login(@Valid @RequestBody AuthDtos.LoginRequest request) {
-        return authService.login(request);
+    public AuthDtos.LoginResponse login(@Valid @RequestBody AuthDtos.LoginRequest request,
+                                        @RequestParam(defaultValue = "true") boolean remember,
+                                        HttpServletResponse response) {
+        AuthDtos.LoginResponse result = authService.login(request);
+        if (result.accessToken() == null) return result;
+        setAccessCookie(response, result.accessToken(), result.expiresInSeconds(), remember);
+        return withoutAccessToken(result);
     }
 
     @PostMapping("/login/email-code")
@@ -37,8 +60,35 @@ public class AuthController {
     }
 
     @PostMapping("/login/verify-mfa")
-    public AuthDtos.LoginResponse verifyMfa(@Valid @RequestBody AuthDtos.MfaVerifyRequest request) {
-        return authService.verifyMfa(request);
+    public AuthDtos.LoginResponse verifyMfa(@Valid @RequestBody AuthDtos.MfaVerifyRequest request,
+                                            @RequestParam(defaultValue = "true") boolean remember,
+                                            HttpServletResponse response) {
+        AuthDtos.LoginResponse result = authService.verifyMfa(request);
+        if (result.accessToken() == null) return result;
+        setAccessCookie(response, result.accessToken(), result.expiresInSeconds(), remember);
+        return withoutAccessToken(result);
+    }
+
+    @GetMapping("/csrf")
+    public AuthDtos.CsrfTokenResponse csrfToken(CsrfToken csrfToken) {
+        return new AuthDtos.CsrfTokenResponse(csrfToken.getToken());
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(Authentication authentication, HttpServletRequest request,
+                                       HttpServletResponse response) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (ACCESS_COOKIE.equals(cookie.getName())) {
+                    java.util.UUID sessionId = jwtService.sessionId(cookie.getValue());
+                    if (sessionId != null) authService.revokeMySession(authentication.getName(), sessionId);
+                    break;
+                }
+            }
+        }
+        clearAccessCookie(response);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/forgot-password")
@@ -116,6 +166,14 @@ public class AuthController {
         return authService.currentUser(authentication.getName());
     }
 
+    @GetMapping("/me/bootstrap")
+    public AuthDtos.BootstrapResponse bootstrap(Authentication authentication) {
+        String email = authentication.getName();
+        return new AuthDtos.BootstrapResponse(
+            authService.currentUser(email),
+            authService.accountPreferences(email));
+    }
+
     @GetMapping("/me/preferences")
     public AuthDtos.AccountPreferencesResponse accountPreferences(Authentication authentication) {
         return authService.accountPreferences(authentication.getName());
@@ -153,5 +211,32 @@ public class AuthController {
     public AuthDtos.RevokeSessionsResponse revokeAllMySessions(Authentication authentication) {
         int count = authService.revokeAllMySessions(authentication.getName());
         return new AuthDtos.RevokeSessionsResponse(count, "Revoked " + count + " active session(s).");
+    }
+
+    private void setAccessCookie(HttpServletResponse response, String token, long expiresInSeconds,
+                                 boolean remember) {
+        ResponseCookie.ResponseCookieBuilder cookie = ResponseCookie.from(ACCESS_COOKIE, token)
+            .httpOnly(true)
+            .secure(cookieSecure)
+            .sameSite("Lax")
+            .path("/");
+        if (remember) cookie.maxAge(Duration.ofSeconds(expiresInSeconds));
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.build().toString());
+    }
+
+    private void clearAccessCookie(HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(ACCESS_COOKIE, "")
+            .httpOnly(true)
+            .secure(cookieSecure)
+            .sameSite("Lax")
+            .path("/")
+            .maxAge(Duration.ZERO)
+            .build()
+            .toString());
+    }
+
+    private AuthDtos.LoginResponse withoutAccessToken(AuthDtos.LoginResponse response) {
+        return new AuthDtos.LoginResponse(null, response.tokenType(), response.expiresInSeconds(),
+            response.mfaRequired(), response.challengeToken(), response.availableMethods());
     }
 }

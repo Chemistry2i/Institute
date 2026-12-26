@@ -4,6 +4,7 @@ import com.server.TIMS.academic.domain.Programme;
 import com.server.TIMS.academic.domain.AcademicPeriod;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
+import com.server.TIMS.common.application.SearchDatabaseSupport;
 import com.server.TIMS.admissions.api.AdmissionsDtos;
 import com.server.TIMS.admissions.applicant.application.ApplicantAccountService;
 import com.server.TIMS.admissions.domain.AdmissionAcademicResult;
@@ -60,6 +61,7 @@ import com.server.TIMS.student.repository.StudentStatusHistoryRepository;
 import com.server.TIMS.lifecycle.domain.EnrolmentVerification;
 import com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -94,6 +96,7 @@ public class AdmissionsService {
     private AcademicPeriodRepository academicPeriods;
     private EnrolmentVerificationRepository enrolmentVerifications;
     private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+    private SearchDatabaseSupport searchDatabaseSupport;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFinanceService(com.server.TIMS.finance.application.FinanceService financeService) {
@@ -103,6 +106,11 @@ public class AdmissionsService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setScopeService(com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
         this.scopeService = scopeService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSearchDatabaseSupport(SearchDatabaseSupport searchDatabaseSupport) {
+        this.searchDatabaseSupport = searchDatabaseSupport;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -776,11 +784,26 @@ public class AdmissionsService {
     @Transactional(readOnly = true)
     public Page<AdmissionsDtos.ApplicationResponse> search(String query, AdmissionStage stage, String intake,
                                                             UUID programmeId, String queue, Pageable pageable) {
-        Page<AdmissionApplication> page = applications.search(TenantContext.requireInstitutionId(), blankToNull(query), stage, blankToNull(intake), programmeId,
-            blankToNull(queue), AdmissionDocumentStatus.VERIFIED, pageable);
+        UUID institutionId = TenantContext.requireInstitutionId();
         java.util.Optional<java.util.Set<UUID>> restrictedUnitIds = scopeService == null
             ? java.util.Optional.empty()
             : scopeService.scopedUnitIdsIfRestricted();
+        String normalizedQuery = blankToNull(query);
+        if (searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(normalizedQuery)) {
+            boolean restricted = restrictedUnitIds.isPresent();
+            java.util.Set<UUID> allowedUnits = restrictedUnitIds.orElse(java.util.Set.of());
+            if (restricted && allowedUnits.isEmpty()) return Page.empty(pageable);
+            List<String> allowedDepartmentIds = (restricted ? allowedUnits : java.util.Set.of(new UUID(0, 0)))
+                .stream().map(UUID::toString).toList();
+            Page<AdmissionApplication> page = applications.searchFullText(
+                institutionId.toString(), normalizedQuery, stage == null ? null : stage.name(),
+                blankToNull(intake), programmeId == null ? null : programmeId.toString(), blankToNull(queue),
+                AdmissionDocumentStatus.VERIFIED.name(), restricted, allowedDepartmentIds,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+            return page.map(this::toResponse);
+        }
+        Page<AdmissionApplication> page = applications.search(institutionId, normalizedQuery, stage,
+            blankToNull(intake), programmeId, blankToNull(queue), AdmissionDocumentStatus.VERIFIED, pageable);
         if (restrictedUnitIds.isPresent()) {
             java.util.Set<UUID> allowedUnits = restrictedUnitIds.get();
             List<AdmissionsDtos.ApplicationResponse> filtered = page.getContent().stream()
@@ -801,6 +824,66 @@ public class AdmissionsService {
         }
         return page.map(this::toResponse);
     }
+
+    @Transactional(readOnly = true)
+    public com.server.TIMS.common.api.CursorPageResponse<AdmissionsDtos.ApplicationResponse> searchCursor(
+            String query, AdmissionStage stage, String intake, UUID programmeId, String queue,
+            String cursor, int size) {
+        if (size < 1 || size > 100) throw new IllegalArgumentException("Cursor page size must be between 1 and 100");
+        AdmissionCursor position = decodeCursor(cursor);
+        UUID institutionId = TenantContext.requireInstitutionId();
+        java.util.Optional<java.util.Set<UUID>> restrictedUnitIds = scopeService == null
+            ? java.util.Optional.empty()
+            : scopeService.scopedUnitIdsIfRestricted();
+        boolean restricted = restrictedUnitIds.isPresent();
+        java.util.Set<UUID> allowedUnits = restrictedUnitIds.orElse(java.util.Set.of());
+        if (restricted && allowedUnits.isEmpty()) {
+            return new com.server.TIMS.common.api.CursorPageResponse<>(List.of(), null, false);
+        }
+        java.util.Collection<UUID> queryUnits = restricted ? allowedUnits : List.of(new UUID(0, 0));
+        List<AdmissionApplication> result;
+        if (searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(blankToNull(query))) {
+            List<String> allowedDepartmentIds = (restricted ? allowedUnits : java.util.Set.of(new UUID(0, 0)))
+                .stream().map(UUID::toString).toList();
+            result = applications.searchCursorFullText(
+                institutionId.toString(), blankToNull(query), stage == null ? null : stage.name(),
+                blankToNull(intake), programmeId == null ? null : programmeId.toString(), blankToNull(queue),
+                AdmissionDocumentStatus.VERIFIED.name(), restricted, allowedDepartmentIds,
+                position == null ? null : position.createdAt(),
+                position == null ? null : position.id().toString(), PageRequest.of(0, size + 1));
+        } else {
+            result = applications.searchCursor(
+                institutionId, blankToNull(query), stage, blankToNull(intake), programmeId, blankToNull(queue),
+                AdmissionDocumentStatus.VERIFIED, restricted, queryUnits,
+                position == null ? null : position.createdAt(), position == null ? null : position.id(),
+                PageRequest.of(0, size + 1));
+        }
+        boolean hasNext = result.size() > size;
+        List<AdmissionApplication> content = hasNext ? result.subList(0, size) : result;
+        String nextCursor = hasNext ? encodeCursor(content.get(content.size() - 1)) : null;
+        return new com.server.TIMS.common.api.CursorPageResponse<>(
+            content.stream().map(this::toResponse).toList(), nextCursor, hasNext);
+    }
+
+    private String encodeCursor(AdmissionApplication application) {
+        String value = application.getCreatedAt() + "\n" + application.getId();
+        return java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private AdmissionCursor decodeCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try {
+            String[] parts = new String(java.util.Base64.getUrlDecoder().decode(cursor),
+                java.nio.charset.StandardCharsets.UTF_8).split("\n", 2);
+            if (parts.length != 2) throw new IllegalArgumentException();
+            return new AdmissionCursor(java.time.Instant.parse(parts[0]), UUID.fromString(parts[1]));
+        } catch (RuntimeException error) {
+            throw new IllegalArgumentException("The admissions cursor is invalid.", error);
+        }
+    }
+
+    private record AdmissionCursor(java.time.Instant createdAt, UUID id) {}
 
     @Transactional(readOnly = true)
     public AdmissionsDtos.ApplicationResponse application(UUID id) {
