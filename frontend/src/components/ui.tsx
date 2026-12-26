@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Download, Inbox, LoaderCircle, MoreHorizontal, Search, X, type LucideIcon } from 'lucide-react'
 import { confirmAction } from '../lib/alerts'
 
@@ -299,21 +300,34 @@ export function RowActionsMenu({ label = 'More actions', icon: TriggerIcon = Mor
   actions: TableRowAction[]
 }) {
   const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
+    const update = () => {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const next = { top: rect.bottom + 6, left: Math.max(8, rect.right - 210) }
+      setPosition((prev) => (prev && prev.top === next.top && prev.left === next.left ? prev : next))
+    }
+    update()
     const onDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setOpen(false)
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
+    document.addEventListener('scroll', update, true)
+    window.addEventListener('resize', update)
     return () => {
       document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', update)
     }
   }, [open])
 
@@ -326,29 +340,31 @@ export function RowActionsMenu({ label = 'More actions', icon: TriggerIcon = Mor
     action.onClick()
   }
 
-  return <div className="ui-row-actions-menu" ref={menuRef}>
-    <Button
+  return <div className="ui-row-actions-menu">
+    <button
+      ref={triggerRef}
       type="button"
-      variant="outline"
-      size="sm"
-      className="table-row-icon-action ui-row-actions-trigger"
+      className="ui-button ui-button-outline ui-button-sm table-row-icon-action ui-row-actions-trigger"
       aria-haspopup="menu"
       aria-expanded={open}
       aria-label={label}
       title={label}
       data-tooltip={label}
       onClick={() => setOpen((value) => !value)}
-    ><TriggerIcon size={15} aria-hidden="true" /></Button>
-    {open && <div className="ui-row-actions-dropdown" role="menu">
-      {actions.map((action) => <button
-        key={action.label}
-        type="button"
-        role="menuitem"
-        className={action.tone ? `ui-row-actions-dropdown-item ui-row-actions-dropdown-${action.tone}` : undefined}
-        disabled={action.disabled}
-        onClick={() => run(action)}
-      ><action.icon size={14} aria-hidden="true" /><span>{action.label}</span></button>)}
-    </div>}
+    ><TriggerIcon size={15} aria-hidden="true" /></button>
+    {open && typeof document !== 'undefined' && createPortal(
+      <div className="ui-row-actions-dropdown" ref={menuRef} role="menu" style={{ position: 'fixed', top: position?.top ?? 0, left: position?.left ?? 0 }}>
+        {actions.map((action) => <button
+          key={action.label}
+          type="button"
+          role="menuitem"
+          className={action.tone ? `ui-row-actions-dropdown-item ui-row-actions-dropdown-${action.tone}` : undefined}
+          disabled={action.disabled}
+          onClick={() => run(action)}
+        ><action.icon size={14} aria-hidden="true" /><span>{action.label}</span></button>)}
+      </div>,
+      document.body,
+    )}
   </div>
 }
 

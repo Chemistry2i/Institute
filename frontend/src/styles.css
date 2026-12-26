@@ -893,6 +893,8 @@ button.settings-role-row { cursor: pointer; }
 .student-directory-hint { color: var(--muted); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
 .student-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .table-action-cell { display: flex; align-items: center; gap: 8px; }
+.table-row-action-group { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+
 .table-row-icon-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; white-space: nowrap; }
 .table-row-icon-action.ui-button { position: relative; width: 32px; min-width: 32px; height: 32px; padding: 0; border-radius: 7px; color: var(--muted); }
 .table-row-icon-action.ui-button[data-tooltip]:hover::after,
@@ -2933,12 +2935,6 @@ button.settings-role-row { cursor: pointer; }
   padding: 0;
   background: var(--surface-muted);
   color: var(--muted);
-}
-
-.ui-row-actions-trigger.ui-button:hover:not(:disabled) {
-  background: var(--surface-muted);
-  color: var(--primary);
-  border-color: var(--primary);
 }
 
 .ui-row-actions-dropdown {

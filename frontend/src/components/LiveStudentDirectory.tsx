@@ -479,7 +479,7 @@ export function LiveStudentDirectory() {
           <td>{programmeNames.get(student.programmeId) ?? 'Programme unavailable'}</td>
           <td>{student.admissionYear}</td>
           <td><label className="live-student-status"><span className="visually-hidden">Status for {studentName(student)}</span><select value={student.status} disabled={student.status === 'ON_HOLD' || !editableStudentStatuses.some((status) => status.value === student.status)} onChange={(event) => void updateStudentStatus(student, event.target.value as ApiStudentStatus)}>{studentStatuses.map((status) => <option key={status.value} value={status.value} disabled={!editableStudentStatuses.some((editable) => editable.value === status.value) || (student.status === 'ON_HOLD' && status.value === 'ACTIVE')}>{status.label}</option>)}</select></label></td>
-          <td><TableRowActions actions={[
+          <td><div className="table-row-action-group"><TableRowActions actions={[
             { label: 'View profile', icon: Eye, onClick: () => setQuickViewStudent(student) },
             ...(can('students.manage') ? [{ label: 'Edit profile', icon: Pencil, onClick: () => setQuickEditStudent(student) }] : []),
             ...(can('students.manage') ? [
@@ -501,7 +501,7 @@ export function LiveStudentDirectory() {
             ...(can('students.manage') && !['WITHDRAWN', 'GRADUATED'].includes(student.status) ? [
               { label: 'Withdraw student', icon: Trash2, tone: 'danger' as const, confirmMessage: `Withdraw ${studentName(student)}? Withdrawal is governed by an approved lifecycle request and creates an audit trail. Open the lifecycle requests workflow to proceed?`, onClick: () => void navigate(`/students/lifecycle?search=${encodeURIComponent(student.studentNumber)}`) },
             ] : []),
-          ]} /></td>
+          ]} /></div></td>
         </tr>) : <TableEmptyRow colSpan={9}
           message="No student records found." description="Try another search or clear the status filter." />}</tbody>
       </table></div>
