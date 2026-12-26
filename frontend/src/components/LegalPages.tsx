@@ -1,5 +1,6 @@
-import { ArrowLeft, FileCheck2, Lock, Scale, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, CalendarDays, FileCheck2, Lock, Scale, ShieldCheck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
+import { institutionDefaults } from '../data'
 import { ModalShell } from './ModuleWorkspace'
 import { Button } from './ui'
 
@@ -9,7 +10,6 @@ export type LegalDocument = {
   key: LegalDocKey
   title: string
   subtitle: string
-  updatedOn: string
   sections: Array<{ heading: string; body: string }>
 }
 
@@ -17,87 +17,147 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
   privacy: {
     key: 'privacy',
     title: 'Privacy Policy',
-    subtitle: 'How the institution collects, uses, and protects applicant and student information.',
-    updatedOn: 'December 2026',
+    subtitle: 'How the institution handles information submitted through TIMS.',
     sections: [
       {
-        heading: '1. Information We Collect',
-        body: 'When you register an applicant account or submit an admission application, TIMS collects your legal name, date of birth, contact details (email and phone number), identification references, academic history, and uploaded supporting documents.',
+        heading: '1. Information processed',
+        body: 'Depending on how you use the portal, information may include your name, contact details, account identifiers, application and academic history, documents you submit, and records needed to verify an application or payment. The portal also processes technical information required to keep an account and session working.',
       },
       {
-        heading: '2. How Your Data Is Used',
-        body: 'Your information is used strictly for identity verification, academic eligibility screening, faculty admissions review, fee payment reconciliation, official document issuance (such as Admission Letters and Proofs of Enrolment), and statutory regulatory reporting.',
+        heading: '2. How information is used',
+        body: 'Information is used to create and maintain accounts, receive and assess applications, verify identity and supporting documents, administer admissions and enrolment, reconcile payments, provide requested services, communicate updates, and meet applicable institutional record-keeping requirements.',
       },
       {
-        heading: '3. Security & Confidentiality',
-        body: 'Access to applicant records is governed by role-based permissions, encrypted transport, and audited activity logs. Sensitive welfare and health disclosures are restricted to authorized personnel only.',
+        heading: '3. Access and disclosure',
+        body: 'Access to records is limited according to institutional roles and responsibilities. Information may be shared with authorized service providers that support portal operations, such as communications or payment processing, and with examination bodies or regulators where disclosure is required or otherwise permitted. Information is not used by TIMS for third-party advertising.',
       },
       {
-        heading: '4. Contact & Corrections',
-        body: 'You may request corrections to inaccurate personal details through your Applicant Portal or by contacting the Academic Registrar’s office.',
+        heading: '4. Safeguards',
+        body: 'The institution uses access controls and operational safeguards intended to protect information against unauthorized access, alteration, or disclosure. Users should protect their passwords and verification codes, sign out on shared devices, and report suspected account misuse promptly.',
+      },
+      {
+        heading: '5. Retention',
+        body: 'Information is retained in accordance with institutional record schedules and applicable requirements. Retention periods may differ for applications, financial records, and enrolled student records. Contact the institution if you need information about a particular record.',
+      },
+      {
+        heading: '6. Requests and corrections',
+        body: 'You may request access to or correction of information associated with your account through the relevant portal workflow or by contacting the institution. Requests may require identity verification and may be subject to applicable record-keeping obligations.',
+      },
+      {
+        heading: '7. Essential browser storage',
+        body: 'TIMS may use essential browser storage and authentication cookies to maintain sign-in state, protect sessions, and remember portal preferences. These technologies support core portal functions rather than advertising.',
       },
     ],
   },
   terms: {
     key: 'terms',
     title: 'Terms of Use',
-    subtitle: 'Rules governing use of the TIMS Admissions & Student Portal.',
-    updatedOn: 'December 2026',
+    subtitle: 'Conditions for accessing and using the institution’s TIMS portals.',
     sections: [
       {
-        heading: '1. Truthful & Accurate Declarations',
-        body: 'All information and academic credentials submitted through this portal must be genuine and belong to the applicant. Submitting forged or altered documents results in automatic disqualification and revocation of any offer issued.',
+        heading: '1. Accurate information',
+        body: 'Provide complete and accurate information when creating an account or submitting a form. You are responsible for ensuring that documents and declarations submitted through your account are genuine and relate to you. The institution may request clarification or supporting evidence.',
       },
       {
-        heading: '2. Account Responsibility',
-        body: 'You are responsible for safeguarding your login credentials and verification codes. Do not share your applicant account or payment references with unauthorized third parties.',
+        heading: '2. Account security',
+        body: 'Keep your password, verification codes, application references, and access links private. Notify the institution if you believe someone else has accessed your account. You are responsible for activity carried out through your account until the institution is notified of suspected misuse.',
       },
       {
-        heading: '3. Portal Availability & Updates',
-        body: 'Intake closing dates, programme seat capacities, and fee schedules displayed on the portal reflect the institution’s live configuration and may be updated by the Academic Registrar or Senate.',
+        heading: '3. Appropriate use',
+        body: 'Use the portal only for its intended institutional services. Do not attempt to bypass access controls, interfere with the service, upload malicious content, impersonate another person, or access records that are not assigned to you.',
+      },
+      {
+        heading: '4. Applications and decisions',
+        body: 'Submitting an application does not guarantee admission, an offer, or a particular outcome. Applications are assessed under the applicable institutional requirements and available capacity. Keep your contact details current so that you can receive requests and decisions.',
+      },
+      {
+        heading: '5. Fees and payments',
+        body: 'Review the amount, payment instructions, and any applicable fee conditions shown for the relevant service before paying. A payment is not treated as verified until it has been confirmed in the portal. Refunds or payment corrections are handled under the institution’s published fee rules.',
+      },
+      {
+        heading: '6. Availability and updates',
+        body: 'The institution may update portal content, workflows, deadlines, or service availability. The portal may occasionally be unavailable for maintenance or reasons outside the institution’s control. Important decisions and deadlines should be confirmed through official institutional communications.',
+      },
+      {
+        heading: '7. Questions',
+        body: 'If you have a question about these terms or need help using a portal, contact the institution using the published contact details or the relevant portal support channel.',
       },
     ],
   },
   'admissions-policy': {
     key: 'admissions-policy',
     title: 'Admissions & Fee Policy',
-    subtitle: 'Guidelines on application screening, offers, waitlists, and application fees.',
-    updatedOn: 'December 2026',
+    subtitle: 'An overview of application review, admissions decisions, and application fees.',
     sections: [
       {
-        heading: '1. Eligibility & Cut-Off Criteria',
-        body: 'Meeting minimum entry requirements does not guarantee admission where programme seat capacity is limited. Applications are reviewed in stages: Screening, Faculty Review, and Academic Approval.',
+        heading: '1. Entry requirements',
+        body: 'Applicants must meet the published entry requirements for the selected programme and intake. Meeting minimum requirements makes an application eligible for consideration but does not guarantee admission where places are limited.',
       },
       {
-        heading: '2. Conditional vs. Unconditional Offers',
-        body: 'Conditional offers require the applicant to satisfy stated academic or document conditions before the offer expiry date. Unconditional offers may be accepted immediately upon issuance.',
+        heading: '2. Application review',
+        body: 'Applications may be checked for completeness, payment status, identity, academic qualifications, and supporting documents. Applications can move through screening, faculty review, and approval stages. The portal displays the current recorded stage where available.',
       },
       {
-        heading: '3. Application & Tuition Fee Rules',
-        body: 'Application fees cover administrative processing and are generally non-refundable once an application enters screening. Duplicate or verified overpayments may be reviewed for credit or refund through the Bursary.',
+        heading: '3. Application fees and payment',
+        body: 'The applicable application fee and payment instructions are shown in the portal for the selected intake. Applicants should use the displayed reference and retain their receipt. Payment must be verified before an application can proceed where the intake requires a fee.',
+      },
+      {
+        heading: '4. Decisions and offers',
+        body: 'An offer may include conditions, required documents, an acceptance deadline, or other next steps. Read the offer carefully and respond through the applicant portal by the date shown. An offer is not confirmed until the required response is recorded.',
+      },
+      {
+        heading: '5. Waitlists, appeals, and deferrals',
+        body: 'Waitlist placement, an appeal, or a request to defer is not an admission guarantee. Where these options are available, submit the request through the portal and follow any stated requirements and timelines. The institution will communicate the recorded outcome.',
+      },
+      {
+        heading: '6. Changes and withdrawal',
+        body: 'Intake dates, programme availability, capacity, and fees may change. Applicants should rely on the current details shown in the portal and official notices. An applicant may request withdrawal through the portal where that function is available; fee treatment remains subject to the published fee rules.',
+      },
+      {
+        heading: '7. Official information',
+        body: 'This page summarizes admissions and fee information for portal users. If a portal display conflicts with a formal offer, fee schedule, or other official institutional notice, contact the institution for clarification before acting.',
       },
     ],
   },
   'data-protection': {
     key: 'data-protection',
     title: 'Data Protection & Retention Notice',
-    subtitle: 'Compliance with institutional data governance and statutory privacy standards.',
-    updatedOn: 'December 2026',
+    subtitle: 'How institutional records are handled, protected, and retained in TIMS.',
     sections: [
       {
-        heading: '1. Lawful Processing & Consent',
-        body: 'By creating an applicant account and submitting an application, you consent to the processing of your academic and identity records for admissions, enrolment, and regulatory verification purposes.',
+        heading: '1. Records covered',
+        body: 'This notice covers personal, identity, academic, application, document, communication, and transaction records processed through TIMS. The information handled depends on the service you use and the information required to complete that service.',
       },
       {
-        heading: '2. Retention & Archival Schedules',
-        body: 'Enrolled student academic records are retained permanently in accordance with higher-education regulations. Unsuccessful or abandoned application records are retained only for the configured institutional retention period before anonymization.',
+        heading: '2. Processing purposes',
+        body: 'Records support admissions, enrolment, student administration, identity and document verification, fee processing, communication, and institutional reporting. Where consent is required for a particular use, the institution will request it; other processing may be governed by applicable institutional duties and requirements.',
       },
       {
-        heading: '3. Third-Party Sharing',
-        body: 'Records are never sold or shared for commercial marketing. Disclosures occur only to accredited examination bodies, national higher-education regulators, or approved payment/sponsorship partners with consent.',
+        heading: '3. Access and disclosure',
+        body: 'Access is provided to personnel with relevant responsibilities and permissions. Information may be processed by service providers supporting the institution’s operations, or disclosed to examination bodies, regulators, or other parties where required or permitted for an institutional purpose.',
+      },
+      {
+        heading: '4. Retention and disposal',
+        body: 'The institution determines retention periods using its records schedules and applicable requirements. Some academic, financial, or administrative records may need to be retained after an application or account is closed. Records are disposed of or anonymized when retention is no longer required and the applicable process allows it.',
+      },
+      {
+        heading: '5. Security and accountability',
+        body: 'The institution applies access controls and other safeguards intended to protect records. Access and important actions may be recorded for operational accountability. Users should keep account credentials confidential and report suspected exposure or unauthorized access.',
+      },
+      {
+        heading: '6. Individual requests',
+        body: 'You may ask the institution about records associated with you, request correction of inaccurate information, or raise a concern about how information is handled. The institution may need to verify your identity and may be required to retain some records.',
+      },
+      {
+        heading: '7. Contact and updates',
+        body: 'Use the contact details published on the public portal to direct a data-protection question to the institution. This notice may be updated when portal practices, institutional requirements, or applicable obligations change.',
       },
     ],
   },
+}
+
+function legalSectionId(key: LegalDocKey, heading: string) {
+  return `${key}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 }
 
 const iconForDoc = (key: LegalDocKey) => {
@@ -114,7 +174,7 @@ export function LegalDocumentModal({ docKey, onClose }: { docKey: LegalDocKey; o
   return (
     <ModalShell
       title={doc.title}
-      description={`${doc.subtitle} (Updated ${doc.updatedOn})`}
+      description={`${doc.subtitle} Template copy for institutional review.`}
       icon={iconForDoc(docKey)}
       onClose={onClose}
       footer={<Button type="button" onClick={onClose}>Close</Button>}
@@ -137,36 +197,83 @@ export function LegalPageView() {
   const doc = LEGAL_DOCUMENTS[key]
 
   return (
-    <div className="legal-page-wrap">
-      <div className="legal-page-card">
-        <div className="legal-page-top">
-          <Link to="/admissions/online-application" className="legal-back-link">
-            <ArrowLeft size={15} /> Back to Admissions Portal
-          </Link>
-          <div className="legal-page-tabs" role="navigation" aria-label="Legal documents">
-            {(Object.keys(LEGAL_DOCUMENTS) as LegalDocKey[]).map((k) => (
-              <Link key={k} to={`/legal/${k}`} className={k === key ? 'active' : ''}>
-                {LEGAL_DOCUMENTS[k].title}
+    <main className="legal-page-wrap">
+      <header className="legal-site-header">
+        <Link to="/" className="legal-site-brand">
+          <span className="legal-site-brand-mark" aria-hidden="true">{institutionDefaults.shortName.slice(0, 1)}</span>
+          <span><strong>{institutionDefaults.name}</strong><small>Policies &amp; notices</small></span>
+        </Link>
+        <nav aria-label="Public portal navigation">
+          <Link to="/applicant-portal">Applicant portal</Link>
+          <Link to="/login" className="legal-sign-in-link">Sign in</Link>
+        </nav>
+      </header>
+
+      <div className="legal-content-layout">
+        <aside className="legal-sidebar">
+          <span className="legal-sidebar-eyebrow">POLICY TEMPLATES</span>
+          <h2>Documents</h2>
+          <p>Review the policies and notices that apply when you use the institution’s portals.</p>
+          <nav className="legal-document-nav" aria-label="Legal documents">
+            {(Object.keys(LEGAL_DOCUMENTS) as LegalDocKey[]).map((documentKey) => (
+              <Link key={documentKey} to={`/legal/${documentKey}`} className={documentKey === key ? 'active' : ''}>
+                <span className="legal-document-nav-icon">{iconForDoc(documentKey)}</span>
+                <span>{LEGAL_DOCUMENTS[documentKey].title}</span>
               </Link>
             ))}
+          </nav>
+          <div className="legal-sidebar-help">
+            <ShieldCheck size={18} />
+            <strong>Need clarification?</strong>
+            <p>Contact the institution using the details published on the public portal.</p>
+            <Link to="/">View public portal <ArrowLeft size={13} /></Link>
           </div>
-        </div>
-        <header className="legal-page-header">
-          <span className="legal-page-icon">{iconForDoc(key)}</span>
-          <div>
-            <h1>{doc.title}</h1>
-            <p>{doc.subtitle} · Last updated {doc.updatedOn}</p>
+        </aside>
+
+        <article className="legal-page-card">
+          <div className="legal-page-top">
+            <Link to="/" className="legal-back-link"><ArrowLeft size={15} /> Back to public portal</Link>
+            <span className="legal-page-updated"><CalendarDays size={14} /> Review date not published</span>
           </div>
-        </header>
-        <div className="legal-doc-sections">
-          {doc.sections.map((section) => (
-            <section key={section.heading} className="legal-doc-section">
-              <h2>{section.heading}</h2>
-              <p>{section.body}</p>
-            </section>
-          ))}
-        </div>
+          <header className="legal-page-header">
+            <span className="legal-page-icon">{iconForDoc(key)}</span>
+            <div>
+              <span className="legal-page-kicker">INSTITUTIONAL POLICY TEMPLATE</span>
+              <h1>{doc.title}</h1>
+              <p>{doc.subtitle}</p>
+            </div>
+          </header>
+          <div className="legal-policy-callout">
+            <ShieldCheck size={18} />
+            <p>Template copy only—not legal advice or approved institutional policy. The institution should review and complete this notice before publishing or relying on it.</p>
+          </div>
+          <div className="legal-reading-layout">
+            <nav className="legal-table-of-contents" aria-label="On this page">
+              <strong>On this page</strong>
+              {doc.sections.map((section) => (
+                <a key={section.heading} href={`#${legalSectionId(key, section.heading)}`}>{section.heading}</a>
+              ))}
+            </nav>
+            <div className="legal-doc-sections">
+              {doc.sections.map((section) => (
+                <section key={section.heading} id={legalSectionId(key, section.heading)} className="legal-doc-section">
+                  <h2>{section.heading}</h2>
+                  <p>{section.body}</p>
+                </section>
+              ))}
+            </div>
+          </div>
+          <div className="legal-page-document-footer">
+            <span>Template for review by {institutionDefaults.name}</span>
+            <Link to="/applicant-portal">Open applicant portal</Link>
+          </div>
+        </article>
       </div>
-    </div>
+
+      <footer className="legal-page-footer">
+        <span>© {new Date().getFullYear()} {institutionDefaults.name}</span>
+        <span>Policies and portal information</span>
+      </footer>
+    </main>
   )
 }

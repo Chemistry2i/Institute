@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { roles, type Permission, type RoleName } from './data'
 
 export type ThemeMode = 'light' | 'dark'
@@ -74,9 +74,14 @@ export function AppProvider({ children, initialRole, initialMode }: {
   const [colors, setColorsState] = useState<ThemeColors>(defaultColors)
 
   useEffect(() => {
-    if (initialRole === undefined) setRole(readStoredRole())
-    if (initialMode === undefined) setModeState(readStoredMode())
-    setColorsState(readStoredColors())
+    const storedRole = initialRole === undefined ? readStoredRole() : undefined
+    const storedMode = initialMode === undefined ? readStoredMode() : undefined
+    const storedColors = readStoredColors()
+    startTransition(() => {
+      if (storedRole !== undefined) setRole(storedRole)
+      if (storedMode !== undefined) setModeState(storedMode)
+      setColorsState(storedColors)
+    })
   }, [initialMode, initialRole])
 
   const setMode = useCallback((nextMode: ThemeMode) => {

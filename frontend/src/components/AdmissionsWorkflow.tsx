@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Copy, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
@@ -13,12 +13,13 @@ import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoo
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
-import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, RowActionsMenu, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { confirmAction } from '../lib/alerts'
 import { ModalShell, SlideOver } from './ModuleWorkspace'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 import { AdmissionsImportModal } from './AdmissionsImportModal'
+import { PageHeaderActionsContext } from '../page-header-actions'
 
 type ApplicationStage = 'Pending payment' | 'Submitted' | 'Screening' | 'Faculty review' | 'Approved' | 'Documents pending' | 'Offer issued' | 'Accepted' | 'Waitlisted' | 'Declined' | 'Rejected' | 'Enrolled'
 type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
@@ -717,8 +718,10 @@ export function AdmissionsOverview() {
 }
 
 export function AdmissionsWorkflowPage({ path }: { path: string }) {
+  const headerActionSlot = useContext(PageHeaderActionsContext)
   const { can } = useAppContext()
   const location = useLocation()
+  const navigate = useNavigate()
   const [applications, setApplications] = useState<Application[]>([])
   const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(location.search).get('search') ?? '')
@@ -770,7 +773,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [kpiFilter, setKpiFilter] = useState<'all' | 'needs-action' | 'documents-verified' | 'enrolled' | null>(null)
   const [editDrawerOpen, setEditDrawerOpen] = useState<Application | null>(null)
-  const [onlineApplicationOpen, setOnlineApplicationOpen] = useState(false)
   const [catalogProgrammes, setCatalogProgrammes] = useState<ApiProgramme[]>([])
   const [catalogIntakes, setCatalogIntakes] = useState<ApiIntake[]>([])
   const [catalogError, setCatalogError] = useState('')
@@ -1162,7 +1164,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     }
   }
 
-  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
   const copyApplicationId = async (id: string) => {
     try {
       await navigator.clipboard.writeText(id)
@@ -1171,21 +1172,47 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       toast.error('Could not copy application ID.')
     }
   }
+  const selectedCriteriaProgrammeId = programmeFilter !== 'All'
+    ? catalogProgrammes.find((programme) => programme.name === programmeFilter)?.id ?? ''
+    : ''
+  const criteriaIntakeId = intakeFilter !== 'All' ? intakeFilter : ''
+  const openEligibilityCriteria = () => {
+    setCriteriaIntake('')
+    setCriteriaProgrammeId('')
+    setCriteriaMinimum('60')
+    setCriteriaBorderline('45')
+    setCriteriaSubjects('5')
+    setCriteriaModalOpen(true)
+  }
+  const approveEligibilityCriteria = () => {
+    if (!selectedCriteriaProgrammeId || !criteriaIntakeId) return
+    void admissionsApi.approveEligibilityCriteria(criteriaIntakeId, selectedCriteriaProgrammeId)
+      .then(() => { toast.success('Eligibility criteria approved.'); setReloadKey((key) => key + 1) })
+      .catch((error) => toast.error(error instanceof Error ? error.message : 'Approval failed.'))
+  }
+  const rankEligibleApplicants = () => {
+    if (!selectedCriteriaProgrammeId || !criteriaIntakeId) return
+    void admissionsApi.rankEligibleApplicants(criteriaIntakeId, selectedCriteriaProgrammeId)
+      .then(() => { toast.success('Eligible applicants ranked.'); setReloadKey((key) => key + 1) })
+      .catch((error) => toast.error(error instanceof Error ? error.message : 'Ranking failed.'))
+  }
 
   return <>
     {headerActionSlot && createPortal(
       <>
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
-        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => { setCriteriaIntake(''); setCriteriaProgrammeId(''); setCriteriaMinimum('60'); setCriteriaBorderline('45'); setCriteriaSubjects('5'); setCriteriaModalOpen(true) }}><ShieldCheck size={14} />Eligibility rules</Button>}
-        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => { const p = programmeFilter !== 'All' ? catalogProgrammes.find(x => x.name === programmeFilter)?.id : ''; const i = intakeFilter !== 'All' ? intakeFilter : ''; if (p && i) void admissionsApi.approveEligibilityCriteria(i, p).then(() => { toast.success('Eligibility criteria approved.'); setReloadKey(k => k+1) }).catch(e => toast.error(e instanceof Error ? e.message : 'Approval failed.')) }}><ShieldCheck size={14} />Approve criteria</Button>}
-        {path === '/admissions/applicant-review' && <Button type="button" size="sm" variant="outline" onClick={() => { const p = programmeFilter !== 'All' ? catalogProgrammes.find(x => x.name === programmeFilter)?.id : ''; const i = intakeFilter !== 'All' ? intakeFilter : ''; if (p && i) void admissionsApi.rankEligibleApplicants(i, p).then(() => { toast.success('Eligible applicants ranked.'); setReloadKey(k => k+1) }).catch(e => toast.error(e instanceof Error ? e.message : 'Ranking failed.')) }}><ShieldCheck size={14} />Rank eligible</Button>}
+        {path === '/admissions/applicant-review' && <RowActionsMenu actions={[
+          { label: 'Eligibility rules', icon: ShieldCheck, onClick: openEligibilityCriteria },
+          { label: 'Approve criteria', icon: ShieldCheck, disabled: !selectedCriteriaProgrammeId || !criteriaIntakeId, onClick: approveEligibilityCriteria },
+          { label: 'Rank eligible applicants', icon: ShieldCheck, disabled: !selectedCriteriaProgrammeId || !criteriaIntakeId, onClick: rankEligibleApplicants },
+        ]} />}
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
         {path === '/admissions/offers-decisions' && <>
           <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><BadgeCheck size={14} />Process next decision</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => setBatchOfferModalOpen(true)}><BadgeCheck size={14} />Batch issue offers</Button>
         </>}
         {path === '/admissions/matriculation' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><GraduationCap size={14} />Open next clearance</Button>}
-        {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => setOnlineApplicationOpen(true)}><Plus size={14} />Open applicant portal</Button>}
+        {path === '/admissions/application-pipeline' && <Button type="button" size="sm" onClick={() => navigate('/applicant-portal')}><Plus size={14} />Open applicant portal</Button>}
       </>,
       headerActionSlot,
     )}
@@ -1370,7 +1397,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         <label>Maximum offers<input name="maximumOffers" type="number" min="1" required defaultValue="50" /></label>
       </form>
     </ModalShell>}
-    {onlineApplicationOpen && <ModalShell variant="drawer" className="online-application-drawer" title="Applicant portal" description="Apply online or track an existing application." onClose={() => setOnlineApplicationOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setOnlineApplicationOpen(false)}><X size={14} />Close</Button></>}><OnlineApplicationPage /></ModalShell>}
     {documentsOpen && <ApplicationDocumentsDialog key={`documents-${documentsOpen.id}`} application={documentsOpen} onClose={() => setDocumentsOpen(null)} onSave={(documents) => {
       updateApplication(documentsOpen.id, { documents }, 'Document verification updated')
     }} onRequestMissing={(documents) => {
@@ -1801,8 +1827,8 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       return
     }
     if (!savedReference || !savedToken) {
-      setPaymentState('failed')
-      setPaymentMessage('We could not verify this payment because the saved applicant session is missing. Track the application with its reference and access token.')
+      setPaymentState('pending')
+      setPaymentMessage('Payment returned in a separate tab. Return to the original applicant portal and refresh the payment status.')
       return
     }
     setReference(savedReference)
@@ -1835,11 +1861,19 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       setPaymentMessage('Enter your application reference and private access token before paying.')
       return
     }
+    const checkoutWindow = window.open('about:blank', '_blank')
+    if (!checkoutWindow) {
+      setPaymentState('failed')
+      setPaymentMessage('Allow pop-ups for this site to open secure payment checkout without leaving the portal.')
+      return
+    }
+    checkoutWindow.opener = null
     setPaymentState('starting')
     setPaymentMessage('Preparing secure Flutterwave checkout…')
     try {
       const checkout = await admissionsApi.startApplicantPayment(targetReference, targetToken)
       if (checkout.alreadyPaid) {
+        checkoutWindow.close()
         const application = await admissionsApi.applicantApplication(targetReference, targetToken)
         const latest = applicationFromApi(application)
         setTracked(latest)
@@ -1848,8 +1882,11 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
         return
       }
       if (!checkout.checkoutUrl) throw new Error('Flutterwave did not provide a checkout link. Please try again.')
-      window.location.assign(checkout.checkoutUrl)
+      checkoutWindow.location.replace(checkout.checkoutUrl)
+      setPaymentState('pending')
+      setPaymentMessage('Secure checkout opened in a new tab. Return here after paying and refresh the payment status.')
     } catch (error) {
+      if (!checkoutWindow.closed) checkoutWindow.close()
       setPaymentState('failed')
       setPaymentMessage(error instanceof Error ? error.message : 'Secure payment could not be started.')
       toast.error(error instanceof Error ? error.message : 'Secure payment could not be started.')
@@ -2441,7 +2478,7 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
                 schoolName,
                 centreNumber: school?.unebCentreNumber ?? '',
               })
-            }} autoComplete="off" required />
+            }} autoComplete="off" placeholder="e.g. Kololo High School" required />
           </ApplicationField>
           <ApplicationField label={findUgandanSecondarySchool(record.schoolName)?.unebCentreNumber ? `UNEB centre number (${findUgandanSecondarySchool(record.schoolName)?.sourceYear} list)` : 'UNEB centre number (check results slip)'} icon={Building2}>
             <input value={record.centreNumber} onChange={(event) => updateEducationRecord(recordIndex, { centreNumber: event.target.value.toUpperCase() })} placeholder="e.g. U2444" required />

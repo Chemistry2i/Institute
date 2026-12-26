@@ -8,6 +8,8 @@ import com.server.TIMS.identity.repository.UserSessionRepository;
 import com.server.TIMS.identity.domain.UserSession;
 import com.server.TIMS.security.JwtService;
 import com.server.TIMS.security.TenantContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -21,6 +23,7 @@ import java.util.Set;
 
 @Service
 public class AuthService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AuthService.class);
     private final AuthenticationManager authenticationManager;
     private final UserAccountRepository users;
     private final JwtService jwtService;
@@ -28,12 +31,14 @@ public class AuthService {
     private final AccountSecurityService accountSecurityService;
     private final UserSessionRepository sessions;
     private final long tokenTtlSeconds;
+    private final long sessionTtlSeconds;
 
     @org.springframework.beans.factory.annotation.Autowired
     public AuthService(AuthenticationManager authenticationManager, UserAccountRepository users, JwtService jwtService,
                        AuditService auditService, AccountSecurityService accountSecurityService,
                        UserSessionRepository sessions,
-                       @Value("${app.security.access-token-ttl:PT15M}") java.time.Duration tokenTtl) {
+                       @Value("${app.security.access-token-ttl:PT15M}") java.time.Duration tokenTtl,
+                       @Value("${app.security.session-ttl:P30D}") java.time.Duration sessionTtl) {
         this.authenticationManager = authenticationManager;
         this.users = users;
         this.jwtService = jwtService;
@@ -41,6 +46,7 @@ public class AuthService {
         this.accountSecurityService = accountSecurityService;
         this.sessions = sessions;
         this.tokenTtlSeconds = tokenTtl.toSeconds();
+        this.sessionTtlSeconds = sessionTtl.toSeconds();
     }
     private static final java.util.Set<String> PRIVILEGED_ROLES = java.util.Set.of(
         "SUPER_ADMINISTRATOR", "ICT_ADMINISTRATOR", "ADMIN", "ADMINISTRATOR",
@@ -84,6 +90,8 @@ public class AuthService {
         java.time.Instant now = java.time.Instant.now();
         UserAccount existing = users.findByEmailIgnoreCase(identifier).orElse(null);
         if (existing != null && existing.isLocked(now)) {
+            LOGGER.warn("Staff sign-in rejected: reason=account_locked accountId={} institutionId={}",
+                existing.getId(), TenantContext.currentInstitutionId().orElse(null));
             throw new org.springframework.security.authentication.LockedException(
                 "Account is temporarily locked due to repeated failed sign-in attempts. Please try again later.");
         }
@@ -94,6 +102,9 @@ public class AuthService {
                 existing.recordFailedLogin(now, maxFailedAttempts, java.time.Duration.ofMinutes(lockoutMinutes));
                 users.save(existing);
             }
+            LOGGER.warn("Staff sign-in rejected: reason=authentication_failed exceptionType={} accountId={} institutionId={}",
+                exception.getClass().getSimpleName(), existing == null ? "unknown" : existing.getId(),
+                TenantContext.currentInstitutionId().orElse(null));
             auditFailedLoginAttempt(identifier);
             throw exception;
         }
@@ -114,6 +125,8 @@ public class AuthService {
                 methods.add("TOTP");
                 methods.add("RECOVERY");
             }
+            LOGGER.info("Staff sign-in requires MFA: accountId={} institutionId={}",
+                user.getId(), user.getInstitutionId());
             auditService.record(user.getId(), "MFA_CHALLENGE", "USER_ACCOUNT", user.getId().toString(), "Password accepted; second factor required");
             return new AuthDtos.LoginResponse(null, null, 0, true, challengeToken, methods);
         }
@@ -122,13 +135,27 @@ public class AuthService {
 
     @Transactional
     public AuthDtos.LoginResponse verifyMfa(AuthDtos.MfaVerifyRequest request) {
-        UserAccount user = accountSecurityService.completeLoginMfa(request.challengeToken(), request.method(), request.code());
+        UserAccount user;
+        try {
+            user = accountSecurityService.completeLoginMfa(request.challengeToken(), request.method(), request.code());
+        } catch (AuthenticationException exception) {
+            LOGGER.warn("Staff MFA verification rejected: exceptionType={} institutionId={}",
+                exception.getClass().getSimpleName(), TenantContext.currentInstitutionId().orElse(null));
+            throw exception;
+        }
         requireSelectedInstitution(user);
         return authenticatedResponse(user);
     }
 
     private void requireSelectedInstitution(UserAccount user) {
-        if (!TenantContext.requireInstitutionId().equals(user.getInstitutionId())) {
+        java.util.UUID selectedInstitutionId = TenantContext.currentInstitutionId().orElse(null);
+        if (selectedInstitutionId == null) {
+            LOGGER.warn("Staff sign-in rejected: reason=institution_context_missing accountId={}", user.getId());
+            throw new BadCredentialsException("Invalid credentials");
+        }
+        if (!selectedInstitutionId.equals(user.getInstitutionId())) {
+            LOGGER.warn("Staff sign-in rejected: reason=institution_mismatch accountId={} selectedInstitutionId={} accountInstitutionId={}",
+                user.getId(), selectedInstitutionId, user.getInstitutionId());
             throw new BadCredentialsException("Invalid credentials");
         }
     }
@@ -155,13 +182,31 @@ public class AuthService {
     }
 
     private AuthDtos.LoginResponse authenticatedResponse(UserAccount user) {
+        LOGGER.info("Staff sign-in succeeded: accountId={} institutionId={}",
+            user.getId(), user.getInstitutionId());
         auditService.record(user.getId(), "LOGIN", "USER_ACCOUNT", user.getId().toString(), "Successful authentication");
         java.time.Instant issuedAt = java.time.Instant.now();
-        var session = new UserSession(user.getId(), issuedAt, issuedAt.plusSeconds(tokenTtlSeconds));
+        var session = new UserSession(user.getId(), issuedAt, issuedAt.plusSeconds(sessionTtlSeconds));
         session.assignInstitutionId(user.getInstitutionId());
         UserSession persistedSession = sessions.save(session);
         return new AuthDtos.LoginResponse(
             jwtService.issue(user.getId(), user.getEmail(), persistedSession.getId()), "Bearer", tokenTtlSeconds);
+    }
+
+    @Transactional
+    public AuthDtos.LoginResponse refreshSession(java.util.UUID accountId, java.util.UUID sessionId) {
+        java.util.UUID institutionId = TenantContext.requireInstitutionId();
+        UserAccount user = users.findByIdAndInstitutionId(accountId, institutionId)
+            .orElseThrow(() -> new BadCredentialsException("Session is missing or expired"));
+        if (!user.isActive()) throw new BadCredentialsException("Session is missing or expired");
+        UserSession session = sessions.findByIdAndInstitutionIdAndAccountId(sessionId, institutionId, user.getId())
+            .orElseThrow(() -> new BadCredentialsException("Session is missing or expired"));
+        java.time.Instant now = java.time.Instant.now();
+        if (!session.isActive(now)) throw new BadCredentialsException("Session is missing or expired");
+        session.renew(now.plusSeconds(sessionTtlSeconds));
+        sessions.save(session);
+        return new AuthDtos.LoginResponse(
+            jwtService.issue(user.getId(), user.getEmail(), session.getId()), "Bearer", tokenTtlSeconds);
     }
 
     @Transactional(readOnly = true)
@@ -236,6 +281,18 @@ public class AuthService {
         sessions.save(session);
         auditService.record(user.getId(), "SESSION_REVOKED", "USER_SESSION",
             session.getId().toString(), "User revoked an active session");
+    }
+
+    @Transactional
+    public void revokeMySessionByAccountId(java.util.UUID accountId, java.util.UUID sessionId) {
+        java.util.UUID institutionId = TenantContext.requireInstitutionId();
+        UserSession session = sessions.findByIdAndInstitutionIdAndAccountId(sessionId, institutionId, accountId)
+            .orElse(null);
+        if (session == null || session.getRevokedAt() != null) return;
+        session.revoke(accountId, "User logged out");
+        sessions.save(session);
+        auditService.record(accountId, "SESSION_REVOKED", "USER_SESSION",
+            session.getId().toString(), "User logged out");
     }
 
     @Transactional

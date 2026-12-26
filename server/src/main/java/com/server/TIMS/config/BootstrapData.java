@@ -24,14 +24,25 @@ public class BootstrapData {
                                    UserAccountRepository users, InstitutionRepository institutions,
                                    PasswordEncoder passwordEncoder,
                                    @Value("${app.bootstrap.admin-email:}") String adminEmail,
-                                   @Value("${app.bootstrap.admin-password:}") String adminPassword) {
-        return args -> seed(roles, permissions, users, institutions, passwordEncoder, adminEmail, adminPassword);
+                                   @Value("${app.bootstrap.admin-password:}") String adminPassword,
+                                   @Value("${app.bootstrap.allow-admin-password-reset:false}") boolean allowAdminPasswordReset) {
+        return args -> {
+            boolean resetAdminPassword = java.util.Arrays.asList(args).contains("--reset-bootstrap-admin-password");
+            if (resetAdminPassword && !allowAdminPasswordReset) {
+                throw new IllegalStateException("Bootstrap admin password reset is allowed only in the local profile.");
+            }
+            seed(roles, permissions, users, institutions, passwordEncoder, adminEmail, adminPassword,
+                resetAdminPassword);
+        };
     }
 
     @Transactional
     void seed(RoleRepository roles, PermissionRepository permissions, UserAccountRepository users,
               InstitutionRepository institutions, PasswordEncoder passwordEncoder, String adminEmail,
-              String adminPassword) {
+              String adminPassword, boolean resetAdminPassword) {
+        if (resetAdminPassword && (adminEmail.isBlank() || adminPassword.isBlank())) {
+            throw new IllegalStateException("Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD to reset the bootstrap admin password.");
+        }
         Map<String, String> permissionDefinitions = Map.ofEntries(
             Map.entry("institution:read", "Read institution configuration"),
             Map.entry("institution:write", "Manage institution configuration"),
@@ -357,13 +368,14 @@ public class BootstrapData {
             return institutions.save(new Institution("Peculiar Metropolitan Institute", "MMI",
                 "Africa/Kampala", "UGX"));
         });
-        if (!adminEmail.isBlank()) {
-            UserAccount admin = users.findByEmailIgnoreCase(adminEmail.trim())
-                .orElseGet(() -> new UserAccount(adminEmail.trim().toLowerCase(),
-                    passwordEncoder.encode(adminPassword), "System", "Administrator", institution.getId()));
-            admin.assignInstitutionId(institution.getId());
-            admin.getRoles().add(administrator);
-            users.save(admin);
+        var existingAdmin = users.findByEmailIgnoreCase(adminEmail.trim());
+        UserAccount admin = existingAdmin.orElseGet(() -> new UserAccount(adminEmail.trim().toLowerCase(),
+            passwordEncoder.encode(adminPassword), "System", "Administrator", institution.getId()));
+        if (resetAdminPassword && existingAdmin.isPresent()) {
+            admin.changePassword(passwordEncoder.encode(adminPassword));
         }
+        admin.assignInstitutionId(institution.getId());
+        admin.getRoles().add(administrator);
+        users.save(admin);
     }
 }

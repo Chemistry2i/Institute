@@ -8,9 +8,10 @@ import { Badge, Button, Card, ContentSkeleton, EmptyNotice, TablePagination, Tab
 const privilegedPermissionCodes = new Set([
   'user:write', 'institution:write', 'finance:approve', 'procurement:approve',
   'scholarships:approve', 'communications:approve', 'documents:approve',
-  'student:lifecycle:approve', 'welfare:manage', 'administration:read', 'audit:read',
+  'student:lifecycle:approve', 'welfare:manage', 'administration:read',
+  'administration:manage', 'audit:read',
 ])
-const platformAdminPermissionCodes = new Set(['user:write', 'institution:write'])
+const platformAdminPermissionCodes = new Set(['user:write', 'institution:write', 'administration:manage'])
 const separationOfDutiesPairs = [
   ['finance:write', 'finance:approve'],
   ['procurement:manage', 'procurement:approve'],
@@ -162,7 +163,7 @@ export function UsersRolesPage() {
         .finally(() => { if (active) setUsersLoading(false) })
     }, 180)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [userQuery, userPageNumber, reloadKey])
+  }, [userQuery, userPageNumber, userPageSize, userStatusFilter, userRoleFilter, reloadKey])
 
   useEffect(() => {
     if (!selectedUser) {
@@ -675,8 +676,11 @@ export function UsersRolesPage() {
             <input type="checkbox" checked={editorPermissions.includes(permission.code)}
               disabled={(privilegedPermissionCodes.has(permission.code) && !editorPermissions.includes(permission.code))
                 || (!platformAdmin && platformAdminPermissionCodes.has(permission.code))}
-              onChange={(event) => setEditorPermissions((current) => event.target.checked
-                ? [...current, permission.code] : current.filter((code) => code !== permission.code))} />
+              onChange={(event) => {
+                const checked = event.currentTarget.checked
+                setEditorPermissions((current) => checked
+                  ? [...current, permission.code] : current.filter((code) => code !== permission.code))
+              }} />
             <span><strong>{permission.description}</strong><small>{permission.code}
               {privilegedPermissionCodes.has(permission.code) ? ' · Assigned through privileged-role approval' : ''}
               {!platformAdmin && platformAdminPermissionCodes.has(permission.code) ? ' · Platform administrator only' : ''}</small></span>

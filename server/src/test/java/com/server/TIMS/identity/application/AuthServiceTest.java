@@ -41,7 +41,7 @@ class AuthServiceTest {
         when(sessions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         AuthService service = new AuthService(authenticationManager, users, jwtService, auditService,
-            accountSecurityService, sessions, java.time.Duration.ofMinutes(15));
+            accountSecurityService, sessions, java.time.Duration.ofMinutes(15), java.time.Duration.ofDays(30));
         com.server.TIMS.identity.api.AuthDtos.LoginResponse response;
         try {
             response = service.login(new com.server.TIMS.identity.api.AuthDtos.LoginRequest("admin@example.com", "password"));
@@ -66,7 +66,7 @@ class AuthServiceTest {
         when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         AuthService service = new AuthService(authenticationManager, users, mock(JwtService.class),
             mock(AuditService.class), mock(AccountSecurityService.class), mock(UserSessionRepository.class),
-            java.time.Duration.ofMinutes(15));
+            java.time.Duration.ofMinutes(15), java.time.Duration.ofDays(30));
 
         try {
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->

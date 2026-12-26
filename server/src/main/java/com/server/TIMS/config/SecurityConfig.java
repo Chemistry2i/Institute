@@ -54,9 +54,13 @@ public class SecurityConfig {
                 .permissionsPolicy(permissions -> permissions.policy(
                     "camera=(), microphone=(), geolocation=(), payment=()")))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(
+                (request, response, exception) -> response.setStatus(401)))
             .authorizeHttpRequests(auth -> {
                 auth.requestMatchers(HttpMethod.GET, "/auth/csrf").permitAll()
                     .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/email-code", "/auth/login/verify-mfa",
+                        "/auth/refresh",
+                        "/auth/logout",
                         "/auth/forgot-password", "/auth/reset-password", "/auth/activate").permitAll()
                     .requestMatchers("/actuator/health", "/admissions/catalog/**", "/admissions/portal/**",
                         "/students/id-cards/verify/**", "/documents/verify/**").permitAll()

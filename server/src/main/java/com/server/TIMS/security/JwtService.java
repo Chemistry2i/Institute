@@ -1,6 +1,7 @@
 package com.server.TIMS.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,5 +48,13 @@ public class JwtService {
     public UUID sessionId(String token) {
         Claims claims = Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
         return claims.getId() == null ? null : UUID.fromString(claims.getId());
+    }
+
+    public Claims claimsForRefresh(String token) {
+        try {
+            return Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
+        } catch (ExpiredJwtException exception) {
+            return exception.getClaims();
+        }
     }
 }

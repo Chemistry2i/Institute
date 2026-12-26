@@ -48,6 +48,14 @@ public class UserSession extends InstitutionScopedEntity {
     public UUID getRevokedBy() { return revokedBy; }
     public String getRevokeReason() { return revokeReason; }
 
+    public void renew(Instant expiresAt) {
+        if (!isActive(Instant.now())) throw new IllegalStateException("Session is no longer active");
+        if (expiresAt == null || !expiresAt.isAfter(this.expiresAt)) {
+            throw new IllegalArgumentException("Session expiry must be extended");
+        }
+        this.expiresAt = expiresAt;
+    }
+
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
     }

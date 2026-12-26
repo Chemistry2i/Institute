@@ -379,7 +379,6 @@ export function ApplicantAdmissionsLanding({
                   alt="Smiling student holding her smartphone while completing her online admission application"
                   width={864}
                   height={1152}
-                  fetchPriority="high"
                 />
               </div>
 

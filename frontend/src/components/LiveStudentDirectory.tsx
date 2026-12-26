@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { Copy, CreditCard, Download, Eye, FileSpreadsheet, FileText, GraduationCap, History, KeyRound, Link2, Pencil, Plus, Power, Receipt, ShieldCheck, Trash2, Unlink, Upload, UserRound, UsersRound } from 'lucide-react'
@@ -11,6 +11,7 @@ import { downloadCsv } from '../csv'
 import { Badge, Button, Card, ContentSkeleton, CursorPagination, EmptyNotice, ExportMenu, KpiCard, OverviewSkeleton, RowActionsMenu, TableEmptyRow, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
+import { PageHeaderActionsContext } from '../page-header-actions'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
   { value: 'PENDING_REGISTRATION', label: 'Pending registration' },
@@ -46,6 +47,7 @@ function downloadJson(filename: string, value: unknown) {
 }
 
 export function LiveStudentDirectory() {
+  const headerActionSlot = useContext(PageHeaderActionsContext)
   const { can } = useAppContext()
   const location = useLocation()
   const [students, setStudents] = useState<ApiStudent[]>([])
@@ -407,7 +409,6 @@ export function LiveStudentDirectory() {
   const activeOnPage = students.filter((student) => student.status === 'ACTIVE').length
   const holdOnPage = students.filter((student) => student.status === 'ON_HOLD').length
 
-  const headerActionSlot = typeof document !== 'undefined' ? document.getElementById('page-header-actions') : null
   const copyStudentNumber = async (studentNumber: string) => {
     try {
       await navigator.clipboard.writeText(studentNumber)

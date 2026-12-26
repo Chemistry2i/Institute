@@ -19,7 +19,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(new ApiError(java.time.Instant.now(), 400, "VALIDATION_ERROR", "Request validation failed", fields));
     }
 
-    @ExceptionHandler({BadCredentialsException.class, IllegalArgumentException.class})
+    @ExceptionHandler(BadCredentialsException.class)
+    ResponseEntity<ApiError> unauthenticated(BadCredentialsException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+            .body(ApiError.of(401, "UNAUTHORIZED", exception.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> badRequest(RuntimeException exception) {
         return ResponseEntity.badRequest().body(ApiError.of(400, "BAD_REQUEST", exception.getMessage()));
     }

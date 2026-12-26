@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { Badge, Button, Card, EmptyNotice, KpiCard, KpiSkeleton, Skeleton } from './ui'
 import { useAppContext } from '../app-context'
 import { adminNavigationItems, navigationItems, type Permission, type RoleName } from '../data'
@@ -708,6 +708,10 @@ async function loadRoleDashboardData(role: RoleName, can: (permission: Permissio
 export function Dashboard() {
   const { role, can } = useAppContext()
   if (!role) return <Card className="settings-card"><p className="application-details-empty">Please select a role to view the dashboard.</p></Card>
+  return <DashboardForRole role={role} can={can} />
+}
+
+function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Permission) => boolean }) {
   const roleWorkspace = roleWorkspaces[role] ?? (role === 'Super Administrator' ? undefined : buildRoleWorkspace(role, can))
   const [refreshKey, setRefreshKey] = useState(0)
   const [institutionReport, setInstitutionReport] = useState<ApiInstitutionReport | null>(null)
@@ -740,130 +744,158 @@ export function Dashboard() {
   const [roleDashboardLoading, setRoleDashboardLoading] = useState(Boolean(roleWorkspace))
 
   useEffect(() => {
-    const timer = window.setInterval(() => setDashboardClock(Date.now()), 60_000)
+    const timer = window.setInterval(() => startTransition(() => setDashboardClock(Date.now())), 60_000)
     return () => window.clearInterval(timer)
   }, [])
 
   useEffect(() => {
     let active = true
     if (role === 'Super Administrator') {
-      setRoleDashboardLoading(false)
+      startTransition(() => setRoleDashboardLoading(false))
       return () => { active = false }
     }
-    setRoleDashboardLoading(true)
-    setRoleDashboardError('')
+    startTransition(() => {
+      setRoleDashboardLoading(true)
+      setRoleDashboardError('')
+    })
     void loadRoleDashboardData(role, can)
       .then((data) => {
         if (!active) return
         const updatedData = { ...data, updatedAt: new Date() }
-        setRoleDashboardData(updatedData)
-        setRoleDashboardError(data.error ?? '')
+        startTransition(() => {
+          setRoleDashboardData(updatedData)
+          setRoleDashboardError(data.error ?? '')
+        })
       })
       .catch((error: unknown) => {
         if (!active) return
-        setRoleDashboardData(unavailableDashboardData('Live dashboard data could not be loaded. Refresh to try again.'))
-        setRoleDashboardError(error instanceof Error ? error.message : 'Dashboard data could not be loaded.')
+        startTransition(() => {
+          setRoleDashboardData(unavailableDashboardData('Live dashboard data could not be loaded. Refresh to try again.'))
+          setRoleDashboardError(error instanceof Error ? error.message : 'Dashboard data could not be loaded.')
+        })
       })
-      .finally(() => { if (active) setRoleDashboardLoading(false) })
+      .finally(() => { if (active) startTransition(() => setRoleDashboardLoading(false)) })
     return () => { active = false }
   }, [can, refreshKey, role])
 
   useEffect(() => {
     if (role !== 'Super Administrator' || !can('reports.view')) {
-      setReportOptions(null)
-      setReportOptionsError('')
-      setReportOptionsLoading(false)
+      startTransition(() => {
+        setReportOptions(null)
+        setReportOptionsError('')
+        setReportOptionsLoading(false)
+      })
       return
     }
     let active = true
-    setReportOptionsLoading(true)
-    setReportOptionsError('')
+    startTransition(() => {
+      setReportOptionsLoading(true)
+      setReportOptionsError('')
+    })
     void admissionsApi.reportDashboardOptions()
       .then((options) => {
         if (!active) return
-        setReportOptions(options)
-        setSelectedCurrency((current) => current || options.defaultCurrency)
-        setSelectedAcademicPeriodId((current) => current ||
-          options.academicPeriods.find((period) => period.active)?.id ||
-          options.academicPeriods[0]?.id || '')
+        startTransition(() => {
+          setReportOptions(options)
+          setSelectedCurrency((current) => current || options.defaultCurrency)
+          setSelectedAcademicPeriodId((current) => current ||
+            options.academicPeriods.find((period) => period.active)?.id ||
+            options.academicPeriods[0]?.id || '')
+        })
       })
       .catch((error: unknown) => {
-        if (active) setReportOptionsError(error instanceof Error ? error.message : 'Dashboard filter options could not be loaded.')
+        if (active) startTransition(() => setReportOptionsError(error instanceof Error ? error.message : 'Dashboard filter options could not be loaded.'))
       })
-      .finally(() => { if (active) setReportOptionsLoading(false) })
+      .finally(() => { if (active) startTransition(() => setReportOptionsLoading(false)) })
     return () => { active = false }
   }, [can, role])
 
   useEffect(() => {
     if (role !== 'Super Administrator' || !can('reports.view')) {
-      setInstitutionReport(null)
-      setInstitutionReportError('')
-      setInstitutionReportLoading(false)
-      setReportUpdatedAt(null)
-      setReportRefreshFailed(false)
+      startTransition(() => {
+        setInstitutionReport(null)
+        setInstitutionReportError('')
+        setInstitutionReportLoading(false)
+        setReportUpdatedAt(null)
+        setReportRefreshFailed(false)
+      })
       return
     }
     if (reportOptionsLoading) return
     let active = true
-    setInstitutionReportLoading(true)
-    setInstitutionReportError('')
-    setDashboardAnnouncement('Refreshing dashboard report data.')
+    startTransition(() => {
+      setInstitutionReportLoading(true)
+      setInstitutionReportError('')
+      setDashboardAnnouncement('Refreshing dashboard report data.')
+    })
     const academicPeriodId = reportScope === 'academic-period' ? selectedAcademicPeriodId || null : null
     const currency = selectedCurrency || reportOptions?.defaultCurrency || ''
     void admissionsApi.dashboardReport(academicPeriodId, currency)
       .then((report) => {
         if (!active) return
-        setInstitutionReport(report)
         const updatedAt = new Date()
-        setReportUpdatedAt(updatedAt)
-        setReportRefreshFailed(false)
-        setDashboardAnnouncement(`Dashboard report data updated at ${updatedAt.toLocaleTimeString()}.`)
+        startTransition(() => {
+          setInstitutionReport(report)
+          setReportUpdatedAt(updatedAt)
+          setReportRefreshFailed(false)
+          setDashboardAnnouncement(`Dashboard report data updated at ${updatedAt.toLocaleTimeString()}.`)
+        })
       })
       .catch((error: unknown) => {
         if (!active) return
         const message = error instanceof Error ? error.message : 'Live dashboard statistics could not be loaded.'
-        setInstitutionReportError(message)
-        setReportRefreshFailed(true)
-        setDashboardAnnouncement('Dashboard report refresh failed. Any previously loaded snapshot was retained.')
+        startTransition(() => {
+          setInstitutionReportError(message)
+          setReportRefreshFailed(true)
+          setDashboardAnnouncement('Dashboard report refresh failed. Any previously loaded snapshot was retained.')
+        })
       })
-      .finally(() => { if (active) setInstitutionReportLoading(false) })
+      .finally(() => { if (active) startTransition(() => setInstitutionReportLoading(false)) })
     return () => { active = false }
   }, [can, refreshKey, role, reportOptionsLoading, reportOptions?.defaultCurrency, reportScope, selectedAcademicPeriodId, selectedCurrency])
 
   useEffect(() => {
     if (role !== 'Super Administrator') {
-      setSystemHealthLoading(false)
-      setSystemHealth(null)
+      startTransition(() => {
+        setSystemHealthLoading(false)
+        setSystemHealth(null)
+      })
       return
     }
     let active = true
-    setSystemHealthLoading(true)
-    setSystemHealthError('')
+    startTransition(() => {
+      setSystemHealthLoading(true)
+      setSystemHealthError('')
+    })
     void admissionsApi.systemHealth()
-      .then((health) => { if (active) setSystemHealth(health) })
+      .then((health) => { if (active) startTransition(() => setSystemHealth(health)) })
       .catch((error: unknown) => {
-        if (active) setSystemHealthError(error instanceof Error ? error.message : 'Application health could not be loaded.')
+        if (active) startTransition(() => setSystemHealthError(error instanceof Error ? error.message : 'Application health could not be loaded.'))
       })
-      .finally(() => { if (active) setSystemHealthLoading(false) })
+      .finally(() => { if (active) startTransition(() => setSystemHealthLoading(false)) })
     return () => { active = false }
   }, [refreshKey, role])
 
   useEffect(() => {
     if (!can('audit.read') && !can('administration.manage')) {
-      setRecentActivity([])
-      setRecentActivityError('')
-      setRecentActivityLoading(false)
+      startTransition(() => {
+        setRecentActivity([])
+        setRecentActivityError('')
+        setRecentActivityLoading(false)
+      })
       return
     }
     let active = true
-    setRecentActivityLoading(true)
-    setRecentActivityError('')
+    startTransition(() => {
+      setRecentActivityLoading(true)
+      setRecentActivityError('')
+    })
     void admissionsApi.auditEvents('', 0, 5)
-      .then((result) => { if (active) setRecentActivity(result.content) })
+      .then((result) => { if (active) startTransition(() => setRecentActivity(result.content)) })
       .catch((error: unknown) => {
-        if (active) setRecentActivityError(error instanceof Error ? error.message : 'Recent audit activity could not be loaded.')
+        if (active) startTransition(() => setRecentActivityError(error instanceof Error ? error.message : 'Recent audit activity could not be loaded.'))
       })
-      .finally(() => { if (active) setRecentActivityLoading(false) })
+      .finally(() => { if (active) startTransition(() => setRecentActivityLoading(false)) })
     return () => { active = false }
   }, [can, refreshKey])
 
@@ -1288,16 +1320,20 @@ function DashboardBreakdowns() {
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError('')
+    startTransition(() => {
+      setLoading(true)
+      setError('')
+    })
     void admissionsApi.dashboardBreakdown(area)
-      .then((result) => { if (active) setData(result) })
+      .then((result) => { if (active) startTransition(() => setData(result)) })
       .catch((caught: unknown) => {
         if (!active) return
-        setData(null)
-        setError(caught instanceof Error ? caught.message : 'Breakdowns could not be loaded.')
+        startTransition(() => {
+          setData(null)
+          setError(caught instanceof Error ? caught.message : 'Breakdowns could not be loaded.')
+        })
       })
-      .finally(() => { if (active) setLoading(false) })
+      .finally(() => { if (active) startTransition(() => setLoading(false)) })
     return () => { active = false }
   }, [area, reloadKey])
 

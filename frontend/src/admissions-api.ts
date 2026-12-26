@@ -2,6 +2,7 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$
 const institutionCode = import.meta.env.VITE_INSTITUTION_CODE ?? 'MMI'
 const staffTokenKey = 'tims-auth-access-token'
 const staffSessionKey = 'tims-auth-session'
+export const staffSessionChangedEvent = 'tims:staff-session-changed'
 let inMemoryStaffSession = false
 let staffSessionCacheScope = 'public'
 
@@ -1341,12 +1342,13 @@ function userFacingApiError(status: number, path: string, payload: ApiErrorPaylo
   const isBadCredentials = /^(?:invalid|bad) credentials\.?$/i.test(message)
 
   if (endpoint === '/auth/login' && (status === 401 || isBadCredentials || code === 'BAD_CREDENTIALS')) {
-    return 'Your email, student number, or password is incorrect. Check your details and try again.'
+    return 'Sign-in failed. Check your credentials and confirm this portal is set to the correct institution.'
   }
   if (endpoint === '/auth/login/verify-mfa' && (status === 401 || /invalid.*(?:code|credential)|(?:code|challenge).*expired/i.test(message))) {
     return 'The verification code is incorrect or expired. Check it and try again.'
   }
-  if (endpoint === '/auth/me' && (status === 401 || status === 403)) {
+  if ((['/auth/me', '/auth/me/bootstrap'].includes(endpoint) && (status === 401 || status === 403))
+    || (endpoint === '/auth/refresh' && (status === 401 || status === 403))) {
     return 'Your session is missing or expired. Sign in again.'
   }
   if (status === 401) return 'Your session has expired. Sign in again.'
@@ -1468,6 +1470,7 @@ function normalizePageResponse(value: unknown): unknown {
 }
 
 const referenceDataCache = new Map<string, { expiresAt: number; value: Promise<unknown> }>()
+let staffSessionRefreshRequest: Promise<void> | null = null
 
 function cachedReferenceData<T>(key: string, load: () => Promise<T>): Promise<T> {
   const cached = referenceDataCache.get(key)
@@ -1497,10 +1500,33 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
   const timeoutSignal = !init.signal && typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
     ? AbortSignal.timeout(30_000)
     : undefined
-  const response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
+  let response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
+  if (response.status === 401 && method === 'GET' && !options.applicantToken && !options.omitStaffToken
+    && !path.startsWith('/auth/') && hasStaffToken()) {
+    await refreshStaffSessionOnce()
+    response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
+    if (response.status === 401) clearStaffToken()
+  }
   if (!response.ok) throw await responseError(response, path)
   if (response.status === 204) return undefined as T
   return normalizePageResponse(await response.json()) as T
+}
+
+function refreshStaffSessionOnce() {
+  if (!staffSessionRefreshRequest) {
+    staffSessionRefreshRequest = request<LoginResponse>(
+      `/auth/refresh?remember=${shouldRememberStaffSession()}`,
+      { method: 'POST' },
+    ).then(() => undefined).catch((error: unknown) => {
+      if (error instanceof Error && error.message === 'Your session is missing or expired. Sign in again.') {
+        clearStaffToken()
+      }
+      throw error
+    }).finally(() => {
+      staffSessionRefreshRequest = null
+    })
+  }
+  return staffSessionRefreshRequest
 }
 
 async function requestBlob(path: string): Promise<Blob> {
@@ -1522,6 +1548,9 @@ export const admissionsApi = {
       method: 'POST',
       body: JSON.stringify({ challengeToken, method, code }),
     })
+  },
+  refreshStaffSession(remember: boolean) {
+    return request<LoginResponse>(`/auth/refresh?remember=${remember}`, { method: 'POST' })
   },
   logout() {
     return request<void>('/auth/logout', { method: 'POST' })
@@ -1589,7 +1618,21 @@ export const admissionsApi = {
     return request<ApiCurrentUser>('/auth/me')
   },
   sessionBootstrap() {
-    return request<ApiSessionBootstrap>('/auth/me/bootstrap')
+    return request<ApiSessionBootstrap>('/auth/me/bootstrap').catch(async (error: unknown) => {
+      if (!(error instanceof Error) || error.message !== 'Your session is missing or expired. Sign in again.') {
+        throw error
+      }
+      await refreshStaffSessionOnce()
+      try {
+        return await request<ApiSessionBootstrap>('/auth/me/bootstrap')
+      } catch (retryError) {
+        if (retryError instanceof Error
+          && retryError.message === 'Your session is missing or expired. Sign in again.') {
+          clearStaffToken()
+        }
+        throw retryError
+      }
+    })
   },
   accountPreferences() {
     return request<ApiAccountPreferences>('/auth/me/preferences')
@@ -5707,16 +5750,18 @@ export type ApiExamCheckInResponse = {
 }
 
 export function saveStaffSession(remember = true) {
-  clearStaffToken()
+  inMemoryStaffSession = false
+  staffSessionCacheScope = 'public'
+  if (typeof window !== 'undefined') {
+    try { window.localStorage.removeItem(staffTokenKey) } catch { /* ignore */ }
+    try { window.sessionStorage.removeItem(staffTokenKey) } catch { /* ignore */ }
+    try { window.localStorage.removeItem(staffSessionKey) } catch { /* ignore */ }
+    try { window.sessionStorage.removeItem(staffSessionKey) } catch { /* ignore */ }
+    try { (remember ? window.localStorage : window.sessionStorage).setItem(staffSessionKey, '1') } catch { /* ignore */ }
+  }
   inMemoryStaffSession = true
   staffSessionCacheScope = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  if (typeof window === 'undefined') return
-  try {
-    const storage = remember ? window.localStorage : window.sessionStorage
-    storage.setItem(staffSessionKey, '1')
-  } catch {
-    return
-  }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(staffSessionChangedEvent))
 }
 
 export function hasStaffToken() {
@@ -5730,16 +5775,24 @@ export function hasStaffToken() {
   }
 }
 
+export function shouldRememberStaffSession() {
+  if (typeof window === 'undefined') return true
+  try {
+    if (window.localStorage.getItem(staffSessionKey) === '1') return true
+    if (window.sessionStorage.getItem(staffSessionKey) === '1') return false
+    return true
+  } catch {
+    return true
+  }
+}
+
 export function clearStaffToken() {
   inMemoryStaffSession = false
   staffSessionCacheScope = 'public'
   if (typeof window === 'undefined') return
-  try {
-    window.localStorage.removeItem(staffTokenKey)
-    window.sessionStorage.removeItem(staffTokenKey)
-    window.localStorage.removeItem(staffSessionKey)
-    window.sessionStorage.removeItem(staffSessionKey)
-  } catch {
-    return
-  }
+  try { window.localStorage.removeItem(staffTokenKey) } catch { /* ignore */ }
+  try { window.sessionStorage.removeItem(staffTokenKey) } catch { /* ignore */ }
+  try { window.localStorage.removeItem(staffSessionKey) } catch { /* ignore */ }
+  try { window.sessionStorage.removeItem(staffSessionKey) } catch { /* ignore */ }
+  window.dispatchEvent(new Event(staffSessionChangedEvent))
 }

@@ -59,13 +59,41 @@ class BootstrapDataTest {
         when(institutions.findByCodeIgnoreCase("MMI")).thenReturn(Optional.of(institution));
 
         new BootstrapData().seed(roles, permissions, users, institutions, passwordEncoder,
-            "admin@example.org", "local-password");
+            "admin@example.org", "local-password", false);
 
         assertThat(configuredAccount.getRoles()).anySatisfy(role -> {
             assertThat(role.getName()).isEqualTo("SUPER_ADMINISTRATOR");
             assertThat(role.getPermissions()).containsAll(allPermissions);
         });
         assertThat(configuredAccount.getInstitutionId()).isEqualTo(institutionId);
+    }
+
+    @Test
+    void explicitlyResetsExistingBootstrapPassword() {
+        RoleRepository roles = mock(RoleRepository.class);
+        PermissionRepository permissions = mock(PermissionRepository.class);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        InstitutionRepository institutions = mock(InstitutionRepository.class);
+        PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        UserAccount configuredAccount = new UserAccount("admin@example.org", "old-hash", "Admin", "User", null);
+        Institution institution = mock(Institution.class);
+        when(institution.getId()).thenReturn(UUID.randomUUID());
+        when(permissions.findById(anyString())).thenReturn(Optional.empty());
+        when(permissions.save(any(Permission.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(permissions.findAll()).thenReturn(List.of());
+        when(permissions.findAllById(any())).thenReturn(List.of());
+        when(roles.findById(anyString())).thenReturn(Optional.empty());
+        when(roles.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(users.findByEmailIgnoreCase("admin@example.org")).thenReturn(Optional.of(configuredAccount));
+        when(users.save(any(UserAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(institutions.findByCodeIgnoreCase("MMI")).thenReturn(Optional.of(institution));
+        when(passwordEncoder.encode("new-strong-password")).thenReturn("new-encoded-password");
+
+        new BootstrapData().seed(roles, permissions, users, institutions, passwordEncoder,
+            "admin@example.org", "new-strong-password", true);
+
+        assertThat(configuredAccount.getPasswordHash()).isEqualTo("new-encoded-password");
+        verify(passwordEncoder).encode("new-strong-password");
     }
 
     @Test
@@ -89,7 +117,7 @@ class BootstrapDataTest {
         when(institutions.findByCodeIgnoreCase("MMI")).thenReturn(Optional.of(institution));
 
         new BootstrapData().seed(roles, permissions, users, institutions, passwordEncoder,
-            "new-admin@example.org", "strong-password");
+            "new-admin@example.org", "strong-password", false);
 
         verify(passwordEncoder).encode("strong-password");
         verify(users).save(any(UserAccount.class));
@@ -109,7 +137,7 @@ class BootstrapDataTest {
         when(users.existsByRoles_Name("SUPER_ADMINISTRATOR")).thenReturn(false);
 
         assertThatThrownBy(() -> new BootstrapData().seed(roles, permissions, users, mock(InstitutionRepository.class),
-            mock(PasswordEncoder.class), "", ""))
+            mock(PasswordEncoder.class), "", "", false))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("No Super Administrator exists");
     }

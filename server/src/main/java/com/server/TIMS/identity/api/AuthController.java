@@ -3,6 +3,7 @@ package com.server.TIMS.identity.api;
 import com.server.TIMS.identity.application.AuthService;
 import com.server.TIMS.identity.application.AccountSecurityService;
 import com.server.TIMS.security.JwtService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/auth")
@@ -33,14 +36,17 @@ public class AuthController {
     private final AccountSecurityService accountSecurityService;
     private final JwtService jwtService;
     private final boolean cookieSecure;
+    private final long sessionTtlSeconds;
 
     public AuthController(AuthService authService, AccountSecurityService accountSecurityService,
                           JwtService jwtService,
-                          @Value("${app.security.cookie-secure:true}") boolean cookieSecure) {
+                          @Value("${app.security.cookie-secure:true}") boolean cookieSecure,
+                          @Value("${app.security.session-ttl:P30D}") Duration sessionTtl) {
         this.authService = authService;
         this.accountSecurityService = accountSecurityService;
         this.jwtService = jwtService;
         this.cookieSecure = cookieSecure;
+        this.sessionTtlSeconds = sessionTtl.toSeconds();
     }
 
     @PostMapping("/login")
@@ -49,7 +55,7 @@ public class AuthController {
                                         HttpServletResponse response) {
         AuthDtos.LoginResponse result = authService.login(request);
         if (result.accessToken() == null) return result;
-        setAccessCookie(response, result.accessToken(), result.expiresInSeconds(), remember);
+        setAccessCookie(response, result.accessToken(), remember);
         return withoutAccessToken(result);
     }
 
@@ -65,7 +71,7 @@ public class AuthController {
                                             HttpServletResponse response) {
         AuthDtos.LoginResponse result = authService.verifyMfa(request);
         if (result.accessToken() == null) return result;
-        setAccessCookie(response, result.accessToken(), result.expiresInSeconds(), remember);
+        setAccessCookie(response, result.accessToken(), remember);
         return withoutAccessToken(result);
     }
 
@@ -74,20 +80,48 @@ public class AuthController {
         return new AuthDtos.CsrfTokenResponse(csrfToken.getToken());
     }
 
-    @PostMapping("/logout")
-    public ResponseEntity<Void> logout(Authentication authentication, HttpServletRequest request,
-                                       HttpServletResponse response) {
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                if (ACCESS_COOKIE.equals(cookie.getName())) {
-                    java.util.UUID sessionId = jwtService.sessionId(cookie.getValue());
-                    if (sessionId != null) authService.revokeMySession(authentication.getName(), sessionId);
-                    break;
-                }
+    @PostMapping("/refresh")
+    public AuthDtos.LoginResponse refresh(HttpServletRequest request, HttpServletResponse response,
+                                          @RequestParam(defaultValue = "true") boolean remember) {
+        String token = accessCookieValue(request);
+        if (token == null) throw new BadCredentialsException("Session is missing or expired");
+        AuthDtos.LoginResponse result;
+        try {
+            var claims = jwtService.claimsForRefresh(token);
+            String subject = claims.getSubject();
+            if (subject == null || subject.isBlank()) {
+                throw new IllegalArgumentException("Refresh token has no account identifier");
             }
+            UUID accountId = UUID.fromString(subject);
+            UUID sessionId = claims.getId() == null ? null : UUID.fromString(claims.getId());
+            if (sessionId == null) throw new IllegalArgumentException("Refresh token has no session identifier");
+            result = authService.refreshSession(accountId, sessionId);
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new BadCredentialsException("Session is missing or expired", exception);
         }
+        setAccessCookie(response, result.accessToken(), remember);
+        return withoutAccessToken(result);
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
         clearAccessCookie(response);
+        String token = accessCookieValue(request);
+        if (token == null) return ResponseEntity.noContent().build();
+        UUID accountId;
+        UUID sessionId;
+        try {
+            var claims = jwtService.claimsForRefresh(token);
+            String subject = claims.getSubject();
+            if (subject == null || subject.isBlank() || claims.getId() == null) {
+                return ResponseEntity.noContent().build();
+            }
+            accountId = UUID.fromString(subject);
+            sessionId = UUID.fromString(claims.getId());
+        } catch (JwtException | IllegalArgumentException exception) {
+            return ResponseEntity.noContent().build();
+        }
+        authService.revokeMySessionByAccountId(accountId, sessionId);
         return ResponseEntity.noContent().build();
     }
 
@@ -213,14 +247,13 @@ public class AuthController {
         return new AuthDtos.RevokeSessionsResponse(count, "Revoked " + count + " active session(s).");
     }
 
-    private void setAccessCookie(HttpServletResponse response, String token, long expiresInSeconds,
-                                 boolean remember) {
+    private void setAccessCookie(HttpServletResponse response, String token, boolean remember) {
         ResponseCookie.ResponseCookieBuilder cookie = ResponseCookie.from(ACCESS_COOKIE, token)
             .httpOnly(true)
             .secure(cookieSecure)
             .sameSite("Lax")
             .path("/");
-        if (remember) cookie.maxAge(Duration.ofSeconds(expiresInSeconds));
+        if (remember) cookie.maxAge(Duration.ofSeconds(sessionTtlSeconds));
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.build().toString());
     }
 
@@ -233,6 +266,15 @@ public class AuthController {
             .maxAge(Duration.ZERO)
             .build()
             .toString());
+    }
+
+    private String accessCookieValue(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie cookie : cookies) {
+            if (ACCESS_COOKIE.equals(cookie.getName())) return cookie.getValue();
+        }
+        return null;
     }
 
     private AuthDtos.LoginResponse withoutAccessToken(AuthDtos.LoginResponse response) {

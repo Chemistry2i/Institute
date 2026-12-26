@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ComponentType } from 'react'
+import { createContext, lazy, startTransition, Suspense, useCallback, useContext, useEffect, useRef, useState, type ComponentType } from 'react'
 import { BrowserRouter, NavLink, Route, Routes, StaticRouter, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
@@ -6,8 +6,11 @@ import toast, { Toaster } from 'react-hot-toast'
 import Swal from 'sweetalert2'
 import {
   ArrowRight,
+  ArrowUp,
   Bell,
+  BookOpen,
   Building2,
+  CalendarDays,
   CheckCircle2,
   CircleAlert,
   ChevronDown,
@@ -16,7 +19,6 @@ import {
   CircleHelp,
   ClipboardList,
   Command,
-  Download,
   CreditCard,
   ExternalLink,
   Eye,
@@ -29,6 +31,7 @@ import {
   Moon,
   MoreHorizontal,
   PanelLeft,
+  Phone,
   Plus,
   Search,
   Settings2,
@@ -39,6 +42,7 @@ import {
   UserRound,
   X,
   Zap,
+  type LucideIcon,
 } from 'lucide-react'
 import { Badge, Button, Card, KpiCard, Skeleton } from './components/ui'
 import { GlobalSearch } from './components/GlobalSearch'
@@ -48,7 +52,10 @@ import { UserProfilePage } from './components/UserProfilePage'
 import { PasswordReminderBanner } from './components/PasswordReminderBanner'
 import { Sidebar } from './components/Sidebar'
 import { SafeNavigate } from './components/SafeNavigate'
-import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffSession, type ApiAccountPreferences, type ApiCurrentUser, type ApiSessionBootstrap } from './admissions-api'
+import { PageHeaderActionsContext } from './page-header-actions'
+import { admissionsApi, clearStaffToken, hasStaffToken, saveStaffSession, shouldRememberStaffSession, staffSessionChangedEvent, type ApiAccountPreferences, type ApiCurrentUser, type ApiIntake, type ApiProgramme, type ApiPublicInstitutionProfile, type ApiSessionBootstrap } from './admissions-api'
+import publicLandingBackground from './assets/admissions-hero-bg.webp'
+import publicLandingStudent from './assets/admissions-hero-student.webp'
 import {
   admissionsItems,
   attendanceItems,
@@ -158,10 +165,36 @@ const institutionLogo = import.meta.env.VITE_INSTITUTION_LOGO_URL || defaultInst
 const currentYear = new Date().getFullYear()
 const SessionBootstrapContext = createContext<ApiSessionBootstrap | null>(null)
 const ServerSessionContext = createContext<boolean | null>(null)
+const ClientSessionContext = createContext<boolean | null>(null)
 
 function useStaffSessionPresent() {
   const serverSession = useContext(ServerSessionContext)
-  return serverSession ?? hasStaffToken()
+  const clientSession = useContext(ClientSessionContext)
+  return clientSession ?? serverSession ?? hasStaffToken()
+}
+
+function ClientSessionProvider({ children }: { children: React.ReactNode }) {
+  const [sessionPresent, setSessionPresent] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    const syncSession = () => startTransition(() => setSessionPresent(hasStaffToken()))
+    syncSession()
+    window.addEventListener(staffSessionChangedEvent, syncSession)
+    window.addEventListener('storage', syncSession)
+    return () => {
+      window.removeEventListener(staffSessionChangedEvent, syncSession)
+      window.removeEventListener('storage', syncSession)
+    }
+  }, [])
+
+  return <ClientSessionContext.Provider value={sessionPresent}>{children}</ClientSessionContext.Provider>
+}
+
+function resolveActiveRole(roleCodes: string[]): RoleName | undefined {
+  const assignedRoles = roleCodes
+    .map((roleCode) => roles.find((item) => roleCode === item.name.toUpperCase().replace(/[ /]+/g, '_'))?.name)
+    .filter((value): value is RoleName => Boolean(value))
+  return assignedRoles.find((roleName) => roleName === 'Super Administrator') ?? assignedRoles[0]
 }
 
 function BrandFooter({ compact = false }: { compact?: boolean }) {
@@ -176,9 +209,7 @@ function App({ location, initialBootstrap = null, authenticated }: {
   initialBootstrap?: ApiSessionBootstrap | null
   authenticated?: boolean
 }) {
-  const role = initialBootstrap?.user.roles
-    .map((roleCode) => roles.find((item) => roleCode === item.name.toUpperCase().replace(/[ /]+/g, '_'))?.name)
-    .find((value): value is RoleName => Boolean(value))
+  const role = initialBootstrap ? resolveActiveRole(initialBootstrap.user.roles) : undefined
   const mode = initialBootstrap?.preferences.themeMode as ThemeMode | null | undefined
   const application = <AppProvider initialRole={role ?? null} initialMode={mode ?? undefined}>
     <MotionConfig reducedMotion="user"><AppRouteTransitions /></MotionConfig><Toaster position="top-center" toastOptions={{
@@ -193,7 +224,7 @@ function App({ location, initialBootstrap = null, authenticated }: {
     : <StaticRouter location={location}>{application}</StaticRouter>
   return <SessionBootstrapContext.Provider value={initialBootstrap}>
     <ServerSessionContext.Provider value={typeof window === 'undefined' ? authenticated ?? Boolean(initialBootstrap) : null}>
-      {router}
+      <ClientSessionProvider>{router}</ClientSessionProvider>
     </ServerSessionContext.Provider>
   </SessionBootstrapContext.Provider>
 }
@@ -210,7 +241,6 @@ function RouteLoadingFallback() {
 
 function AppRouteTransitions() {
   const location = useLocation()
-  const staffSessionPresent = useStaffSessionPresent()
   const isAuthRoute = ['/login', '/forgot-password', '/reset-password', '/activate', '/staff-offer', '/careers'].includes(location.pathname)
   const routeKey = isAuthRoute ? location.pathname : 'workspace'
   return <AnimatePresence mode="wait" initial={false}>
@@ -224,7 +254,7 @@ function AppRouteTransitions() {
     >
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes location={location}>
-          <Route path="/login" element={staffSessionPresent ? <SafeNavigate to="/" replace /> : <LoginPage />} />
+          <Route path="/login" element={<LoginRoute />} />
           <Route path="/forgot-password" element={<AuthFlowPage mode="forgot" />} />
           <Route path="/reset-password" element={<AuthFlowPage mode="reset" />} />
           <Route path="/activate" element={<AuthFlowPage mode="activate" />} />
@@ -237,6 +267,408 @@ function AppRouteTransitions() {
       </Suspense>
     </motion.div>
   </AnimatePresence>
+}
+
+function LoginRoute() {
+  const staffSessionPresent = useStaffSessionPresent()
+  const navigate = useNavigate()
+  const [checkingSession, setCheckingSession] = useState(staffSessionPresent)
+
+  useEffect(() => {
+    if (!staffSessionPresent || !hasStaffToken()) return
+    startTransition(() => setCheckingSession(true))
+    let active = true
+    admissionsApi.sessionBootstrap()
+      .then(() => {
+        if (active) startTransition(() => {
+          navigate('/', { replace: true })
+        })
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (error instanceof Error && error.message === 'Your session is missing or expired. Sign in again.') {
+          clearStaffToken()
+        } else if (error instanceof Error) {
+          toast.error(`Could not verify your existing session: ${error.message}`)
+        }
+        startTransition(() => setCheckingSession(false))
+      })
+    return () => { active = false }
+  }, [navigate, staffSessionPresent])
+
+  return checkingSession ? <RouteLoadingFallback /> : <LoginPage />
+}
+
+function PublicLandingPage() {
+  const navigate = useNavigate()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [institution, setInstitution] = useState<ApiPublicInstitutionProfile | null>(null)
+  const [activeIntakes, setActiveIntakes] = useState<ApiIntake[]>([])
+  const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
+  const [programmeCount, setProgrammeCount] = useState(0)
+  const [publicInfoStatus, setPublicInfoStatus] = useState<'loading' | 'loaded' | 'unavailable'>('loading')
+
+  useEffect(() => {
+    if (!mobileNavOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [mobileNavOpen])
+
+  useEffect(() => {
+    let active = true
+    void admissionsApi.catalog()
+      .then((catalog) => {
+        if (!active) return
+        setInstitution(catalog.institution)
+        setActiveIntakes(catalog.intakes.filter((intake) => intake.active))
+        setProgrammes(catalog.programmes)
+        setProgrammeCount(catalog.programmes.length)
+        setPublicInfoStatus('loaded')
+      })
+      .catch(() => {
+        if (active) setPublicInfoStatus('unavailable')
+      })
+    return () => { active = false }
+  }, [])
+
+  const institutionName = institution?.name.trim() || institutionDefaults.name
+  const institutionShortName = institution?.shortName?.trim() || institution?.code || institutionDefaults.shortName
+  const institutionLogoSource = institution?.logoDataUrl || institutionLogo
+  const campusLocation = institution?.location || institutionDefaults.location
+  const institutionContactItems: Array<{ label: string; href: string | null; icon: LucideIcon }> = [
+    institution?.email ? { label: institution.email, href: `mailto:${institution.email}`, icon: Mail } : null,
+    institution?.phone ? { label: institution.phone, href: `tel:${institution.phone.replace(/[^\d+]/g, '')}`, icon: Phone } : null,
+    institution?.address || institution?.location ? {
+      label: institution.address || institution.location || '',
+      href: null,
+      icon: Building2,
+    } : null,
+  ].filter((item): item is { label: string; href: string | null; icon: LucideIcon } => item !== null)
+  const nextIntake = [...activeIntakes].sort((left, right) => left.closesOn.localeCompare(right.closesOn))[0]
+  const nextClosingDate = nextIntake?.closesOn && !Number.isNaN(new Date(`${nextIntake.closesOn}T00:00:00`).getTime())
+    ? format(new Date(`${nextIntake.closesOn}T00:00:00`), 'd MMM yyyy')
+    : null
+
+  return <main className="public-landing-page">
+    <header className="public-landing-header" id="top">
+      <a href="#top" className="public-landing-brand" aria-label={`${institutionName} home`}>
+        <img src={institutionLogoSource} alt={institutionName} onError={(event) => {
+          const fallback = new URL(institutionLogo, window.location.origin).href
+          if (event.currentTarget.src !== fallback) {
+            event.currentTarget.src = institutionLogo
+          }
+        }} />
+        <span><strong>{institutionName}</strong><small>Institution services portal</small></span>
+      </a>
+      <nav id="public-landing-primary-nav" className={`public-landing-primary-nav${mobileNavOpen ? ' is-open' : ''}`} aria-label="Public navigation">
+        <a href="#admissions" onClick={() => setMobileNavOpen(false)}>Admissions</a>
+        <a href="#campus-services" onClick={() => setMobileNavOpen(false)}>Campus services</a>
+        <a href="#portals" onClick={() => setMobileNavOpen(false)}>Portals</a>
+        <a href="#public-faq" onClick={() => setMobileNavOpen(false)}>Help &amp; FAQs</a>
+      </nav>
+      <div className="public-landing-header-actions">
+        <a className="public-landing-header-explore" href="#portals">Explore portals</a>
+        <button
+          type="button"
+          className="public-landing-mobile-menu-toggle"
+          aria-label={mobileNavOpen ? 'Close public navigation' : 'Open public navigation'}
+          aria-expanded={mobileNavOpen}
+          aria-controls="public-landing-primary-nav"
+          onClick={() => setMobileNavOpen((open) => !open)}
+        >
+          {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+        </button>
+        <Button type="button" size="sm" onClick={() => navigate('/login')}>Sign in to portal <ArrowRight size={14} /></Button>
+      </div>
+    </header>
+    <section
+      className="public-landing-hero"
+      aria-labelledby="public-landing-hero-title"
+      style={{
+        backgroundImage: `linear-gradient(105deg, rgba(6, 24, 44, .68) 0%, rgba(6, 24, 44, .42) 55%, rgba(6, 24, 44, .18) 100%), url(${publicLandingBackground})`,
+      }}
+    >
+      <div className="public-landing-hero-copy">
+        <div className={`public-landing-live-pill public-landing-live-pill-${publicInfoStatus}`} role="status" aria-live="polite">
+          <span aria-hidden="true" />
+          {publicInfoStatus === 'loading'
+            ? 'Loading current admissions information'
+            : publicInfoStatus === 'unavailable'
+              ? 'Admissions information is temporarily unavailable'
+              : activeIntakes.length > 0
+                ? 'Admissions information available'
+                : 'No active intake currently published'}
+        </div>
+        <span className="public-landing-eyebrow">WELCOME TO {institutionShortName.toUpperCase()}</span>
+        <h1 id="public-landing-hero-title">One institution.<br /><span>A clearer way forward.</span></h1>
+        <p>Find the right place to begin, whether you are applying to study or signing in to services for your institutional account.</p>
+        <div className="public-landing-actions">
+          <Button type="button" onClick={() => navigate('/login')}>Institutional sign in <ArrowRight size={15} /></Button>
+          <a className="public-landing-cta-secondary" href="#portals">Choose a portal <ArrowRight size={15} /></a>
+        </div>
+        <div className="public-landing-highlights" role="group" aria-label="Published institution information">
+          <div><strong>{publicInfoStatus === 'loaded' ? activeIntakes.length : '—'}</strong><span>Active intakes</span></div>
+          <div><strong>{publicInfoStatus === 'loaded' ? programmeCount : '—'}</strong><span>Listed programmes</span></div>
+          <div><strong>{campusLocation}</strong><span>Institution location</span></div>
+        </div>
+      </div>
+      <div className="public-landing-hero-media">
+        <img src={publicLandingStudent} alt="Student using a phone to access online university services" />
+        <div className="public-landing-image-caption"><span>{institutionName}</span><small>Admissions and student services</small></div>
+        <aside className={`public-landing-admissions-status public-landing-admissions-status-${publicInfoStatus}`} aria-label="Admissions snapshot">
+          <div className="public-landing-status-heading"><span><CalendarDays size={17} /></span><div><small>ADMISSIONS</small><strong>{publicInfoStatus === 'loaded' && activeIntakes.length > 0 ? 'Current opportunities' : 'Admissions update'}</strong></div></div>
+          <p>{publicInfoStatus === 'loading'
+            ? 'Checking the institution’s latest published intakes.'
+            : publicInfoStatus === 'unavailable'
+              ? 'Current intake details could not be loaded. Visit the applicant portal for updates.'
+              : nextIntake
+                ? `${nextIntake.name}${nextClosingDate ? ` · closes ${nextClosingDate}` : ''}`
+                : 'There are no active intakes published right now. Check again for future opportunities.'}</p>
+          <NavLink to="/applicant-portal">Open applicant portal <ArrowRight size={14} /></NavLink>
+        </aside>
+      </div>
+    </section>
+    <section className="public-landing-service-strip" aria-label="Institution services">
+      <span>CONNECTED SERVICES</span>
+      <div><span>Admissions</span><span>Academics</span><span>Finance</span><span>Student services</span></div>
+    </section>
+    <section className="public-landing-discover-section" id="admissions" aria-labelledby="public-landing-discover-title">
+      <div className="public-landing-section-heading">
+        <span className="public-landing-section-eyebrow">PLAN YOUR NEXT STEP</span>
+        <h2 id="public-landing-discover-title">Admissions and study options</h2>
+        <p>Review the current intakes and programmes published by {institutionName} before opening the applicant portal.</p>
+      </div>
+      <div className="public-landing-discover-grid">
+        <article className="public-landing-discover-card">
+          <div className="public-landing-discover-card-heading">
+            <span><CalendarDays size={18} /></span>
+            <div><h3>Current intakes</h3><p>{publicInfoStatus === 'loaded' ? `${activeIntakes.length} active` : 'Live availability'}</p></div>
+          </div>
+          {publicInfoStatus === 'loading'
+            ? <p className="public-landing-discover-empty">Loading published intake information…</p>
+            : publicInfoStatus === 'unavailable'
+              ? <p className="public-landing-discover-empty">Intake information is temporarily unavailable. Check the applicant portal for updates.</p>
+              : activeIntakes.length > 0
+                ? <div className="public-landing-discover-list">
+                  {[...activeIntakes].sort((left, right) => left.closesOn.localeCompare(right.closesOn)).slice(0, 3).map((intake) => {
+                    const closingDate = intake.closesOn && !Number.isNaN(new Date(`${intake.closesOn}T00:00:00`).getTime())
+                      ? format(new Date(`${intake.closesOn}T00:00:00`), 'd MMM yyyy')
+                      : 'Closing date not published'
+                    return <div key={intake.id}><strong>{intake.name}</strong><span>Closes {closingDate}</span></div>
+                  })}
+                </div>
+                : <p className="public-landing-discover-empty">No active intakes are published right now. Visit again for future opportunities.</p>}
+          <NavLink to="/applicant-portal">View admissions portal <ArrowRight size={14} /></NavLink>
+        </article>
+        <article className="public-landing-discover-card">
+          <div className="public-landing-discover-card-heading">
+            <span><BookOpen size={18} /></span>
+            <div><h3>Study programmes</h3><p>{publicInfoStatus === 'loaded' ? `${programmeCount} listed` : 'Published catalogue'}</p></div>
+          </div>
+          {publicInfoStatus === 'loading'
+            ? <p className="public-landing-discover-empty">Loading the published programme catalogue…</p>
+            : publicInfoStatus === 'unavailable'
+              ? <p className="public-landing-discover-empty">Programme information is temporarily unavailable. Check the applicant portal for updates.</p>
+              : programmes.length > 0
+                ? <div className="public-landing-discover-list">
+                  {programmes.slice(0, 3).map((programme) => (
+                    <div key={programme.id}><strong>{programme.name}</strong><span>{programme.code}{programme.faculty ? ` · ${programme.faculty}` : ''}</span></div>
+                  ))}
+                </div>
+                : <p className="public-landing-discover-empty">No programmes have been published yet.</p>}
+          <NavLink to="/applicant-portal">Browse programmes <ArrowRight size={14} /></NavLink>
+        </article>
+      </div>
+    </section>
+    <section className="public-landing-services" id="campus-services" aria-labelledby="public-landing-services-title">
+      <div className="public-landing-section-heading">
+        <span className="public-landing-section-eyebrow">ONE CONNECTED INSTITUTION</span>
+        <h2 id="public-landing-services-title">Services for your campus journey</h2>
+        <p>Explore the main service areas available through the institution’s digital portals.</p>
+      </div>
+      <div className="public-landing-service-grid">
+        <article className="public-landing-service-card" id="admissions-service">
+          <span><ClipboardList size={20} /></span>
+          <h3>Admissions &amp; applications</h3>
+          <p>Explore published intakes, submit an application, and follow its progress through the applicant portal.</p>
+        </article>
+        <article className="public-landing-service-card" id="academic-services">
+          <span><BookOpen size={20} /></span>
+          <h3>Academic services</h3>
+          <p>Access academic information and records available to your student or institutional account.</p>
+        </article>
+        <article className="public-landing-service-card" id="finance-services">
+          <span><CreditCard size={20} /></span>
+          <h3>Finance &amp; payments</h3>
+          <p>Review student finance information and payment services available through your account.</p>
+        </article>
+        <article className="public-landing-service-card" id="campus-support">
+          <span><Building2 size={20} /></span>
+          <h3>Campus support</h3>
+          <p>Find the right institutional portal for student services, faculty, and campus teams.</p>
+        </article>
+      </div>
+    </section>
+    <section className="public-landing-portals-section" id="portals" aria-labelledby="public-landing-portals-title">
+      <div className="public-landing-section-heading">
+        <span className="public-landing-section-eyebrow">STUDENT &amp; STAFF ACCESS</span>
+        <h2 id="public-landing-portals-title">Choose the right portal</h2>
+        <p>Start with the account type that matches what you need to do.</p>
+      </div>
+      <div className="public-landing-portal-grid">
+        <article className="public-landing-portal-card">
+          <span className="public-landing-portal-icon"><UserRound size={21} /></span>
+          <div className="public-landing-portal-kicker">FOR PROSPECTIVE STUDENTS</div>
+          <h3>Applicant portal</h3>
+          <p>Create an applicant account, start an application, or check your application progress.</p>
+          <Button type="button" variant="outline" onClick={() => navigate('/applicant-portal')}>Open applicant portal <ArrowRight size={15} /></Button>
+        </article>
+        <article className="public-landing-portal-card">
+          <span className="public-landing-portal-icon"><UsersRound size={21} /></span>
+          <div className="public-landing-portal-kicker">FOR STUDENTS, FACULTY &amp; STAFF</div>
+          <h3>Institutional workspace</h3>
+          <p>Sign in to the workspace and services assigned to your institutional account.</p>
+          <Button type="button" onClick={() => navigate('/login')}>Sign in to workspace <ArrowRight size={15} /></Button>
+        </article>
+      </div>
+    </section>
+    <section className="public-landing-journey-section" id="student-journey" aria-labelledby="public-landing-journey-title">
+      <div className="public-landing-section-heading">
+        <span className="public-landing-section-eyebrow">YOUR NEXT STEPS</span>
+        <h2 id="public-landing-journey-title">A simple place to get started</h2>
+      </div>
+      <div className="public-landing-journey-grid">
+        <article><span>01</span><div><h3>Find your portal</h3><p>Choose applicant access or institutional sign in above.</p></div></article>
+        <article><span>02</span><div><h3>Use your account</h3><p>Sign in or create the applicant account needed for your journey.</p></div></article>
+        <article><span>03</span><div><h3>Continue with confidence</h3><p>Use the portal to follow the services and updates available to you.</p></div></article>
+      </div>
+    </section>
+    <section className="public-landing-faq-section" id="public-faq" aria-labelledby="public-landing-faq-title">
+      <div className="public-landing-section-heading">
+        <span className="public-landing-section-eyebrow">HELP &amp; GUIDANCE</span>
+        <h2 id="public-landing-faq-title">A few quick answers</h2>
+        <p>Find the right place to start, then use the relevant portal for account-specific information.</p>
+      </div>
+      <div className="public-landing-faq-list">
+        <details open>
+          <summary>Which portal should I use?</summary>
+          <p>Use the applicant portal to explore admissions or manage an application. Use institutional sign-in for services assigned to your student, faculty, or staff account.</p>
+        </details>
+        <details>
+          <summary>Where can I check open intakes and programmes?</summary>
+          <p>The applicant portal contains the published intake windows and programme catalogue. The summary above reflects the information currently available from the institution.</p>
+        </details>
+        <details>
+          <summary>What if I cannot sign in to my institutional account?</summary>
+          <p>Open the sign-in page and use “Forgot password?” to request a reset link. If you still need help, contact the institution using the published details below.</p>
+        </details>
+        <details>
+          <summary>Where can I read the privacy and usage information?</summary>
+          <p>Visit the privacy, data protection, and terms pages linked below for the institution’s published notices and policies.</p>
+        </details>
+      </div>
+    </section>
+    <section className="public-landing-trust-section" id="records-privacy" aria-labelledby="public-landing-trust-title">
+      <div className="public-landing-trust-icon"><ShieldCheck size={24} /></div>
+      <div className="public-landing-trust-copy">
+        <span className="public-landing-section-eyebrow">RECORDS &amp; PRIVACY</span>
+        <h2 id="public-landing-trust-title">Your account. Your institution’s services.</h2>
+        <p>Access to institutional workspace features is managed through assigned accounts and roles. Review the institution’s published notices for information about portal use and personal data.</p>
+      </div>
+      <nav aria-label="Privacy and policy information">
+        <NavLink to="/legal/privacy">Privacy policy <ArrowRight size={14} /></NavLink>
+        <NavLink to="/legal/data-protection">Data protection notice <ArrowRight size={14} /></NavLink>
+      </nav>
+    </section>
+    <section className="public-landing-cta-band" aria-labelledby="public-landing-cta-title">
+      <span className="public-landing-section-eyebrow">WELCOME TO {institutionShortName.toUpperCase()}</span>
+      <h2 id="public-landing-cta-title">Ready to continue?</h2>
+      <p>Choose your portal and take the next step with {institutionName}.</p>
+      <div><Button type="button" onClick={() => navigate('/login')}>Sign in to portal <ArrowRight size={15} /></Button><Button type="button" variant="outline" className="public-landing-cta-secondary" onClick={() => navigate('/applicant-portal')}>Applicant portal <ArrowRight size={15} /></Button></div>
+    </section>
+    <footer className="public-landing-site-footer" id="contact">
+      <div className="public-landing-footer-grid">
+        <div className="public-landing-footer-brand">
+          <div className="public-landing-brand">
+            <img src={institutionLogoSource} alt="" onError={(event) => {
+              const fallback = new URL(institutionLogo, window.location.origin).href
+              if (event.currentTarget.src !== fallback) event.currentTarget.src = institutionLogo
+            }} />
+            <span><strong>{institutionName}</strong><small>Institution services portal</small></span>
+          </div>
+          <p>Official digital access to admissions and institutional services.</p>
+        </div>
+        <div className="public-landing-footer-column">
+          <strong>Campus services</strong>
+          <a href="#admissions">Admissions &amp; applications</a>
+          <a href="#academic-services">Academic services</a>
+          <a href="#finance-services">Finance &amp; payments</a>
+        </div>
+        <div className="public-landing-footer-column">
+          <strong>Portals</strong>
+          <NavLink to="/applicant-portal">Applicant portal</NavLink>
+          <NavLink to="/login">Institutional sign in</NavLink>
+          <a href="#student-journey">Getting started</a>
+        </div>
+        <address className="public-landing-footer-column public-landing-footer-contact">
+          <strong>Contact {institutionName}</strong>
+          {institutionContactItems.length > 0
+            ? institutionContactItems.map(({ label, href, icon: ContactIcon }) => (
+              <div className="public-landing-contact-item" key={label}>
+                <span><ContactIcon size={15} /></span>
+                {href ? <a href={href}>{label}</a> : <p>{label}</p>}
+              </div>
+            ))
+            : <p className="public-landing-contact-empty">{publicInfoStatus === 'loading'
+              ? 'Loading published contact details…'
+              : publicInfoStatus === 'unavailable'
+                ? 'Contact details could not be loaded right now.'
+                : 'Contact details have not been published yet.'}</p>}
+        </address>
+      </div>
+      <div className="public-landing-footer-bottom">
+        <span>© {currentYear} {institutionName}</span>
+        <nav aria-label="Legal information">
+          <NavLink to="/legal/privacy">Privacy policy</NavLink>
+          <NavLink to="/legal/terms">Terms of use</NavLink>
+          <NavLink to="/legal/admissions-policy">Admissions policy</NavLink>
+          <NavLink to="/legal/data-protection">Data protection</NavLink>
+        </nav>
+        <span>Powered by TIMS</span>
+      </div>
+    </footer>
+    <BackToTopButton />
+  </main>
+}
+
+function BackToTopButton() {
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    const updateVisibility = () => setVisible(window.scrollY > 400)
+    updateVisibility()
+    window.addEventListener('scroll', updateVisibility, { passive: true })
+    return () => window.removeEventListener('scroll', updateVisibility)
+  }, [])
+
+  if (!visible) return null
+
+  return <button
+    type="button"
+    className="system-back-to-top"
+    aria-label="Back to top"
+    title="Back to top"
+    onClick={() => window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    })}
+  >
+    <ArrowUp size={17} />
+    <span>Top</span>
+  </button>
 }
 
 function LoginPage() {
@@ -301,12 +733,12 @@ function LoginPage() {
   return <motion.div className="login-page" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: 'easeOut' }}>
     <div className="login-layout">
       <section className="login-aside">
-        <div className="login-aside-eyebrow"><span className="login-aside-dot" /> CAMPUS OPERATIONS</div>
-        <h1>One campus.<br />Everything in sync.</h1>
-        <p>Keep admissions, academics, and student services moving in one dependable workspace.</p>
+        <div className="login-aside-eyebrow"><span className="login-aside-dot" /> SECURE ACCOUNT ACCESS</div>
+        <h1>Your institution.<br />Connected services.</h1>
+        <p>Sign in to reach the services and tools available to your account.</p>
         <div className="login-aside-list">
-          <div><span><ShieldCheck size={17} /></span><div><strong>Protected access</strong><small>Role-based tools for every team.</small></div></div>
-          <div><span><Zap size={17} /></span><div><strong>Connected workflows</strong><small>From application through graduation.</small></div></div>
+          <div><span><ShieldCheck size={17} /></span><div><strong>Secure access</strong><small>Your account controls what you can access.</small></div></div>
+          <div><span><Zap size={17} /></span><div><strong>Connected services</strong><small>Admissions, academics, and student support.</small></div></div>
         </div>
       </section>
       <section className="login-card">
@@ -396,13 +828,18 @@ function Shell() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [currentUser, setCurrentUser] = useState<ApiCurrentUser | null>(initialBootstrap?.user ?? null)
   const [accountPreferences, setAccountPreferences] = useState<ApiAccountPreferences | null>(initialBootstrap?.preferences ?? null)
+  const [profileBootstrapPending, setProfileBootstrapPending] = useState(() => !initialBootstrap && staffSessionPresent)
   const [profileError, setProfileError] = useState('')
   const [themeSaving, setThemeSaving] = useState(false)
+  const [pageHeaderActionsNode, setPageHeaderActionsNode] = useState<HTMLDivElement | null>(null)
+  const setPageHeaderActionsRef = useCallback((node: HTMLDivElement | null) => {
+    startTransition(() => setPageHeaderActionsNode(node))
+  }, [])
   const { role, setRole, mode, setMode, setColors, can } = useAppContext()
   const location = useLocation()
   const navigate = useNavigate()
   const isApplicantPortalRoute = location.pathname === '/applicant-portal'
-    || location.pathname === '/admissions/online-application'
+    || (location.pathname === '/admissions/online-application' && !staffSessionPresent)
   const isPublicApplicantRoute = isApplicantPortalRoute
   const isSponsorAcademicSummary = /^\/sponsor\/students\/[^/]+\/academic-summary$/.test(location.pathname)
   const isSponsorFinanceSummary = /^\/sponsor\/students\/[^/]+\/finance-summary$/.test(location.pathname)
@@ -461,23 +898,79 @@ function Shell() {
     let active = true
     admissionsApi.sessionBootstrap().then(({ user, preferences }) => {
       if (!active) return
-      setCurrentUser(user)
-      setAccountPreferences(preferences)
-      setProfileError('')
-      const backendRole = roles.find((item) => user.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
-      if (backendRole) setRole(backendRole.name)
+      const backendRole = resolveActiveRole(user.roles)
+      startTransition(() => {
+        setCurrentUser(user)
+        setAccountPreferences(preferences)
+        setProfileError('')
+        setProfileBootstrapPending(false)
+        if (backendRole) setRole(backendRole)
+      })
     }).catch((error: unknown) => {
       if (!active) return
       const message = error instanceof Error ? error.message : 'Could not load your account profile.'
-      setProfileError(message)
+      startTransition(() => {
+        setProfileError(message)
+        setProfileBootstrapPending(false)
+      })
       toast.error(message)
       if (error instanceof Error && error.message.includes('session is missing or expired')) {
         clearStaffToken()
-        navigate('/login', { replace: true })
       }
     })
     return () => { active = false }
-  }, [initialBootstrap, navigate, setRole, staffSessionPresent])
+  }, [initialBootstrap, setRole, staffSessionPresent])
+
+  useEffect(() => {
+    if (!staffSessionPresent || isPublicApplicantRoute || profileBootstrapPending) return
+    let active = true
+    let refreshing = false
+    let lastActivityAt = Date.now()
+    const refreshSession = async () => {
+      if (refreshing) return
+      refreshing = true
+      try {
+        await admissionsApi.refreshStaffSession(shouldRememberStaffSession())
+      } catch (error) {
+        if (!active || !(error instanceof Error)
+          || error.message !== 'Your session is missing or expired. Sign in again.') return
+        clearStaffToken()
+        startTransition(() => {
+          setCurrentUser(null)
+          setAccountPreferences(null)
+        })
+      } finally {
+        refreshing = false
+      }
+    }
+    const recordActivity = () => { lastActivityAt = Date.now() }
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return
+      recordActivity()
+      void refreshSession()
+    }
+    const interval = window.setInterval(() => {
+      if (Date.now() - lastActivityAt < 10 * 60 * 1000) void refreshSession()
+    }, 8 * 60 * 1000)
+    window.addEventListener('pointerdown', recordActivity)
+    window.addEventListener('keydown', recordActivity)
+    window.addEventListener('input', recordActivity, true)
+    window.addEventListener('touchstart', recordActivity, { passive: true })
+    window.addEventListener('wheel', recordActivity, { passive: true })
+    window.addEventListener('focus', onVisibilityChange)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('pointerdown', recordActivity)
+      window.removeEventListener('keydown', recordActivity)
+      window.removeEventListener('input', recordActivity, true)
+      window.removeEventListener('touchstart', recordActivity)
+      window.removeEventListener('wheel', recordActivity)
+      window.removeEventListener('focus', onVisibilityChange)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [isPublicApplicantRoute, profileBootstrapPending, staffSessionPresent])
 
   useEffect(() => {
     if (!currentUser || isPublicApplicantRoute) return
@@ -499,15 +992,17 @@ function Shell() {
         }
         if (appearanceResult.status === 'fulfilled') {
           const appearance = appearanceResult.value
-          setColors({
-            primary: appearance.primaryColor,
-            secondary: appearance.secondaryColor,
-            success: appearance.successColor,
-            warning: appearance.warningColor,
-            danger: appearance.dangerColor,
-            info: appearance.infoColor,
+          startTransition(() => {
+            setColors({
+              primary: appearance.primaryColor,
+              secondary: appearance.secondaryColor,
+              success: appearance.successColor,
+              warning: appearance.warningColor,
+              danger: appearance.dangerColor,
+              info: appearance.infoColor,
+            })
+            setMode(accountPreferences?.themeMode ?? appearance.mode)
           })
-          setMode(accountPreferences?.themeMode ?? appearance.mode)
         } else {
           toast.error(appearanceResult.reason instanceof Error ? appearanceResult.reason.message : 'Institution appearance could not be loaded.')
         }
@@ -516,8 +1011,10 @@ function Shell() {
   }, [accountPreferences?.themeMode, currentUser?.id, isPublicApplicantRoute, setColors, setMode])
 
   if (!staffSessionPresent && !isPublicApplicantRoute) {
+    if (location.pathname === '/') return <PublicLandingPage />
     return <SafeNavigate to="/login" state={{ from: location.pathname }} replace />
   }
+  if (profileBootstrapPending && !isPublicApplicantRoute) return <RouteLoadingFallback />
 
   const logout = async () => {
     const result = await Swal.fire({
@@ -535,8 +1032,11 @@ function Shell() {
     try {
       await admissionsApi.logout()
     } catch (error) {
-      toast.error(error instanceof Error ? `Could not securely log out: ${error.message}` : 'Could not securely log out. Please try again.')
-      return
+      const expired = error instanceof Error && /session (?:has )?(?:expired|missing)/i.test(error.message)
+      if (!expired) {
+        toast.error(error instanceof Error ? `Could not securely log out: ${error.message}` : 'Could not securely log out. Please try again.')
+        return
+      }
     }
     clearStaffToken()
     try { localStorage.removeItem('tims-frontend-role') } catch { /* ignore */ }
@@ -602,17 +1102,24 @@ function Shell() {
             const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
             return (
               <motion.div key={location.pathname} className={`page-intro${isPortalDashboard ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
-                <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1><p>{currentMeta.description}</p></div><div className="page-intro-actions"><div id="page-header-actions" className="page-header-actions-slot" /><div className="page-intro-context"><span className="page-intro-context-icon"><Building2 size={17} aria-hidden="true" /></span><span className="page-intro-context-copy"><small>{isPortalDashboard ? 'Data status' : 'Current workspace'}</small><strong>{isPortalDashboard ? 'Live dashboard' : role ?? 'Institution workspace'}</strong></span></div>{can('settings.manage') && <button type="button" className="icon-button only-desktop" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}</div>
+                <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1>{currentMeta.description && <p>{currentMeta.description}</p>}</div>
+                <div className="page-intro-actions">
+                  <div id="page-header-actions" className="page-header-actions-slot" ref={setPageHeaderActionsRef} />
+                  {can('settings.manage') && <button type="button" className="icon-button" aria-label="Open workspace settings" title="Workspace settings" onClick={() => navigate('/settings')}><SlidersHorizontal size={18} /></button>}
+                </div>
               </motion.div>
             )
           })()}
         </AnimatePresence>}
-        <Suspense fallback={<RouteLoadingFallback />}>
-          <RoutesOutlet currentUser={currentUser} profileError={profileError} />
-        </Suspense>
+        <PageHeaderActionsContext.Provider value={pageHeaderActionsNode}>
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <RoutesOutlet currentUser={currentUser} profileError={profileError} />
+          </Suspense>
+        </PageHeaderActionsContext.Provider>
         <BrandFooter />
       </div>
     </main>
+    {!isPublicApplicantRoute && <BackToTopButton />}
   </div>
 }
 
@@ -898,12 +1405,6 @@ function ProfilePage({ user, error }: { user: ApiCurrentUser | null; error: stri
 }
 
 
-function UsersPage() {
-  const { role, setRole, can } = useAppContext()
-  if (!can('users.manage')) return <PermissionEmpty />
-  return <><div className="module-toolbar"><div className="toolbar-search"><Search size={16} /><input placeholder="Search users or roles" /></div><div className="toolbar-actions"><Button variant="outline" size="sm" exportFormat="other"><Download size={15} /> Export matrix</Button><Button size="sm" onClick={() => toast.success('Invite workflow opened.')}><Plus size={15} /> Invite user</Button></div></div><div className="users-layout"><Card className="roles-card"><div className="table-card-head"><div><h2>Role templates</h2><p>Permission-led access definitions</p></div><ShieldCheck size={19} className="header-icon" /></div><div className="role-list">{roles.map((item) => <button className={`role-list-item ${item.name === role ? 'selected' : ''}`} key={item.name} onClick={() => { setRole(item.name); toast.success(`Previewing ${item.name}`) }}><span className="role-avatar" style={{ background: item.color }}>{item.shortName}</span><span><strong>{item.name}</strong><small>{item.permissions.length} permissions</small></span><ChevronRight size={16} /></button>)}</div></Card><Card className="permission-card"><div className="table-card-head"><div><div className="eyebrow">Currently previewing</div><h2>{role ?? 'None selected'}</h2><p>Use this matrix to review what the selected role can access.</p></div><Badge tone="success">Active template</Badge></div><div className="permission-grid">{['View dashboard', 'Review admissions', 'Manage student records', 'Edit curriculum', 'Approve registration', 'Process examinations', 'View finance', 'Export reports', 'Manage users', 'Configure settings'].map((permission) => <div className="permission-row" key={permission}><span className="permission-check"><ShieldCheck size={13} /></span><span>{permission}</span><span className="permission-state">Granted</span></div>)}</div><div className="permission-note"><CircleHelp size={16} /><span>Frontend guards are active for this preview. Server-side enforcement should mirror these permission IDs when the API is connected.</span></div></Card></div></>
-}
-
 function SettingsPage() {
   const { colors, setColors, mode, setMode, can } = useAppContext()
   const [draft, setDraft] = useState(colors)
@@ -915,8 +1416,7 @@ function SettingsPage() {
 }
 
 function PermissionEmpty() {
-  const navigate = useNavigate()
-  return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your current role does not have access to this workspace. Switch the RBAC preview role or ask an administrator to grant the required permission.</p><Button onClick={() => navigate('/users')}>Review access matrix</Button></Card>
+  return <Card className="permission-empty"><div className="permission-empty-icon"><ShieldCheck size={28} /></div><h2>Permission required</h2><p>Your signed-in account does not have access to this workspace. Ask an administrator to assign the required role or permission.</p></Card>
 }
 
 export default App
