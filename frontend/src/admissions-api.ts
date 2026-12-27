@@ -1494,7 +1494,8 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
   if (!(init.body instanceof FormData) && init.body !== undefined) headers.set('Content-Type', 'application/json')
   if (options.applicantToken) headers.set('X-Applicant-Token', options.applicantToken)
   const method = (init.method ?? 'GET').toUpperCase()
-  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+  const isAuthEndpoint = /^\/auth\/(login|login\/email-code|login\/verify-mfa|refresh|logout)/.test(path)
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method) && !isAuthEndpoint) {
     headers.set('X-XSRF-TOKEN', await getCsrfToken())
   }
   const timeoutSignal = !init.signal && typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal

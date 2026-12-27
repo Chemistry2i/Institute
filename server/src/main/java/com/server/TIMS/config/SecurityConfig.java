@@ -35,6 +35,11 @@ public class SecurityConfig {
             .csrf(csrf -> csrf
                 .csrfTokenRepository(csrfTokenRepository)
                 .ignoringRequestMatchers(
+                    "/auth/login",
+                    "/auth/login/email-code",
+                    "/auth/login/verify-mfa",
+                    "/auth/refresh",
+                    "/auth/logout",
                     "/learning/lti/launch",
                     "/admissions/payment-webhooks/flutterwave",
                     "/notifications/providers/africastalking/delivery-report",
