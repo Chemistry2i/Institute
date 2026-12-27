@@ -10,6 +10,7 @@ import {
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, TableEmptyRow } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Recruitment records could not be loaded.'
 const localToday = () => {
@@ -195,7 +196,7 @@ export function EnterpriseRecruitment() {
             <form className="live-form-grid" onSubmit={(event) => void createApplicant(event)}>
               <label>Candidate name<input name="fullName" required maxLength={160} /></label>
               <label>Email<input name="email" type="email" required maxLength={160} /></label>
-              <label>Phone<input name="phone" maxLength={60} /></label>
+              <label>Phone<PhoneNumberInput name="phone" /></label>
               <label>Qualification<input name="qualification" required maxLength={200} /></label>
               <div className="live-form-actions"><Button type="submit">Add candidate</Button></div>
             </form>}

@@ -16,17 +16,20 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AcademicUnitServiceTest {
+    private final AcademicUnitRepository units = mock(AcademicUnitRepository.class);
     private final AcademicUnitService service = new AcademicUnitService(
-        mock(AcademicUnitRepository.class), mock(ProgrammeRepository.class), mock(AuditService.class),
+        units, mock(ProgrammeRepository.class), mock(AuditService.class),
         mock(StaffLeadershipAppointmentRepository.class), mock(UserAccountRepository.class));
 
     @AfterEach
@@ -35,14 +38,33 @@ class AcademicUnitServiceTest {
     }
 
     @Test
-    void departmentMustHaveAParentUnit() {
+    void schoolMustHaveAParentUnit() {
         TenantContext.setInstitutionId(UUID.randomUUID());
         var request = new AcademicDtos.AcademicUnitRequest(
-            AcademicUnitType.DEPARTMENT, "SCI", "Sciences", null);
+            AcademicUnitType.SCHOOL, "SCI", "Sciences", null);
 
         assertThatThrownBy(() -> service.create(request))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("A school or department must have a valid parent unit");
+            .hasMessage("A school must have a valid parent unit");
+    }
+
+    @Test
+    void departmentMayBeUpdatedWithoutAParentUnit() {
+        UUID institutionId = UUID.randomUUID();
+        UUID departmentId = UUID.randomUUID();
+        TenantContext.setInstitutionId(institutionId);
+        AcademicUnit department = mock(AcademicUnit.class);
+        when(department.getId()).thenReturn(departmentId);
+        when(department.getType()).thenReturn(AcademicUnitType.DEPARTMENT);
+        when(department.getName()).thenReturn("Administration");
+        when(department.getParentUnitId()).thenReturn(null);
+        when(units.findByIdAndInstitutionId(departmentId, institutionId)).thenReturn(Optional.of(department));
+
+        var response = service.update(departmentId,
+            new AcademicDtos.AcademicUnitUpdateRequest("Administration", null));
+
+        verify(department).update("Administration", null);
+        assertThat(response.parentUnitId()).isNull();
     }
 
     @Test

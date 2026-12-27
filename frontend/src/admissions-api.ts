@@ -760,6 +760,9 @@ export type ApiAccommodationAllocation = {
   roomId:string; roomNumber:string; checkInDate:string; checkOutDate:string
   status:ApiAccommodationAllocationStatus; createdAt:string
 }
+export type ApiAccommodationAllocationHistory = {
+  id:string; actorName:string; action:string; details:string; occurredAt:string
+}
 export type ApiAccommodationMaintenance = {
   id:string; roomId:string; residenceName:string; roomNumber:string; title:string; description:string
   priority:'LOW'|'NORMAL'|'HIGH'|'URGENT'; status:'OPEN'|'IN_PROGRESS'|'RESOLVED'|'CANCELLED'
@@ -3577,6 +3580,9 @@ export const admissionsApi = {
   },
   accommodationAllocations() {
     return request<ApiAccommodationAllocation[]>('/accommodation/allocations')
+  },
+  accommodationAllocationHistory(id:string) {
+    return request<ApiAccommodationAllocationHistory[]>(`/accommodation/allocations/${encodeURIComponent(id)}/history`)
   },
   checkInAccommodationResident(id:string) {
     return request<ApiAccommodationAllocation>(`/accommodation/allocations/${encodeURIComponent(id)}/check-in`,{method:'PATCH'})

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, Check, CheckCircle2, ClipboardCheck, ClipboardList, CreditCard, GraduationCap, HeartHandshake, LayoutDashboard, Pencil, Plus, Power, RefreshCw, Send, ShieldCheck, UsersRound, X } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2, ClipboardCheck, ClipboardList, CreditCard, Eye, GraduationCap, HeartHandshake, LayoutDashboard, Pencil, Plus, Power, RefreshCw, Send, ShieldCheck, UsersRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -20,14 +20,18 @@ import {
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type GraduationSection = 'overview'|'eligibility'|'clearances'|'ceremony'|'alumni'
 type Dialog =
   | { kind: 'candidate' }
+  | { kind: 'candidate-view'; row: ApiGraduationCandidate }
   | { kind: 'clearance'; row: ApiGraduationCandidate }
   | { kind: 'assignment'; row: ApiGraduationCandidate }
   | { kind: 'ceremony'; row?: ApiGraduationCeremony }
+  | { kind: 'ceremony-view'; row: ApiGraduationCeremony }
   | { kind: 'alumni'; row?: ApiGraduationAlumni }
+  | { kind: 'alumni-view'; row: ApiGraduationAlumni }
   | { kind: 'engagement'; row: ApiGraduationAlumni }
 
 const links: Array<{ key: GraduationSection; label: string; href: string; icon: typeof LayoutDashboard }> = [
@@ -61,6 +65,12 @@ function dateLabel(value: string) {
   return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString()
 }
 
+function dateTimeLabel(value: string | null) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
 function todayLocal() {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -75,6 +85,14 @@ function StatusBadge({ status }: { status: string }) {
 
 function EmptyState({ children }: { children: ReactNode }) {
   return <EmptyNotice>{children}</EmptyNotice>
+}
+
+function GraduationDetailGrid({ fields }: { fields: Array<[string, ReactNode]> }) {
+  return <dl className="application-details-grid">
+    {fields.map(([label, value]) => <div key={label} className="application-detail-field">
+      <dt>{label}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>
 }
 
 function FormError({ children }: { children: ReactNode }) {
@@ -156,7 +174,8 @@ export function GraduationManagement() {
       section === 'overview' ? <GraduationOverview overview={overview} candidates={candidates}
         ceremonies={ceremonies} alumni={alumni} onNavigate={navigate} /> :
       section === 'eligibility' ? <CandidateTable rows={candidates} canManage={canManage}
-        ceremonies={ceremonies} onClearance={(row) => setDialog({ kind: 'clearance', row })}
+        ceremonies={ceremonies} onView={(row) => setDialog({ kind: 'candidate-view', row })}
+        onClearance={(row) => setDialog({ kind: 'clearance', row })}
         onAssign={(row) => setDialog({ kind: 'assignment', row })}
         onGraduate={async (row) => {
           try {
@@ -166,7 +185,7 @@ export function GraduationManagement() {
           } catch (caught) { toast.error(errorText(caught, 'Graduation approval could not be requested.')) }
         }} /> :
       section === 'clearances' ? <CandidateTable rows={candidates} canManage={canManage}
-        ceremonies={ceremonies} clearanceView
+        ceremonies={ceremonies} clearanceView onView={(row) => setDialog({ kind: 'candidate-view', row })}
         onClearance={(row) => setDialog({ kind: 'clearance', row })}
         onAssign={(row) => setDialog({ kind: 'assignment', row })}
         onGraduate={async (row) => {
@@ -177,6 +196,7 @@ export function GraduationManagement() {
           } catch (caught) { toast.error(errorText(caught, 'Graduation approval could not be requested.')) }
         }} /> :
       section === 'ceremony' ? <CeremonyTable rows={ceremonies} canManage={canManage}
+        onView={(row) => setDialog({ kind: 'ceremony-view', row })}
         onEdit={(row) => setDialog({ kind: 'ceremony', row })}
         onUpdate={async (row, status) => {
           try {
@@ -187,18 +207,22 @@ export function GraduationManagement() {
             toast.success(`Ceremony marked ${display(status).toLowerCase()}.`)
           } catch (caught) { toast.error(errorText(caught, 'Ceremony status could not be updated.')) }
         }}
-        onViewCandidates={() => navigate('/graduation/eligibility')} /> :
+        /> :
       <><AlumniTable rows={alumni} canManage={canManageAlumni}
+        onView={(row) => setDialog({ kind: 'alumni-view', row })}
         onEdit={(row) => setDialog({ kind: 'alumni', row })}
         onEngagement={(row) => setDialog({ kind: 'engagement', row })} />
         <AlumniChaptersPanel canManage={canManageAlumni} /></>}
 
     {dialog?.kind === 'candidate' && <CandidateDialog onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'candidate-view' && <CandidateViewDialog row={dialog.row} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'clearance' && <ClearanceDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
     {dialog?.kind === 'assignment' && <CandidateCeremonyDialog row={dialog.row} ceremonies={ceremonies}
       onClose={() => setDialog(null)} onSaved={saved} />}
     {dialog?.kind === 'ceremony' && <CeremonyDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'ceremony-view' && <CeremonyViewDialog row={dialog.row} candidates={candidates} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'alumni' && <AlumniDialog row={dialog.row} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === 'alumni-view' && <AlumniViewDialog row={dialog.row} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'engagement' && <EngagementDialog row={dialog.row} canManage={canManageAlumni} onClose={() => setDialog(null)}
       onCreated={() => { refresh() }} />}
   </div>
@@ -248,8 +272,9 @@ function GraduationOverview({ overview, candidates, ceremonies, alumni, onNaviga
   </>
 }
 
-function CandidateTable({ rows, canManage, ceremonies, clearanceView = false, onClearance, onAssign, onGraduate }: {
+function CandidateTable({ rows, canManage, ceremonies, onView, clearanceView = false, onClearance, onAssign, onGraduate }: {
   rows: ApiGraduationCandidate[]; canManage: boolean; ceremonies: ApiGraduationCeremony[]
+  onView: (row: ApiGraduationCandidate) => void
   clearanceView?: boolean; onClearance: (row: ApiGraduationCandidate) => void
   onAssign: (row: ApiGraduationCandidate) => void; onGraduate: (row: ApiGraduationCandidate) => void
 }) {
@@ -282,20 +307,50 @@ function CandidateTable({ rows, canManage, ceremonies, clearanceView = false, on
           {awaitingApproval && <small className="graduation-cell-note">Awaiting independent lifecycle approval</small>}
           {row.academicClearance === 'CLEARED' && row.financeCleared && row.libraryCleared
             && !completedCeremony && <small className="graduation-cell-note">Awaiting completed ceremony</small>}</td>
-        <td>{canManage && <TableRowActions actions={[
-          { label: 'Academic clearance review', icon: ClipboardCheck, onClick: () => onClearance(row) },
-          { label: 'Assign ceremony', icon: CalendarDays, disabled: !ceremonies.some((ceremony) => ceremony.status === 'PLANNING' || ceremony.status === 'CONFIRMED'), onClick: () => onAssign(row) },
-          ...(canRequestGraduation ? [{ label: row.graduationRequestStatus === 'REJECTED' ? 'Resubmit graduation approval' : 'Request graduation approval', icon: Send, tone: 'success' as const, onClick: () => onGraduate(row) }] : []),
-        ]} />}</td>
+        <td><TableRowActions actions={[
+          { label: 'View candidate details', icon: Eye, onClick: () => onView(row) },
+          ...(canManage ? [
+            { label: 'Academic clearance review', icon: ClipboardCheck, onClick: () => onClearance(row) },
+            { label: 'Assign ceremony', icon: CalendarDays, disabled: !ceremonies.some((ceremony) => ceremony.status === 'PLANNING' || ceremony.status === 'CONFIRMED'), onClick: () => onAssign(row) },
+            ...(canRequestGraduation ? [{ label: row.graduationRequestStatus === 'REJECTED' ? 'Resubmit graduation approval' : 'Request graduation approval', icon: Send, tone: 'success' as const, onClick: () => onGraduate(row) }] : []),
+          ] : []),
+        ]} /></td>
       </tr>
     })}</tbody></table></div> : <EmptyState>No graduation candidates have been registered.</EmptyState>}
   </Card>
 }
 
-function CeremonyTable({ rows, canManage, onEdit, onUpdate, onViewCandidates }: {
-  rows: ApiGraduationCeremony[]; canManage: boolean; onEdit: (row: ApiGraduationCeremony) => void
+function CandidateViewDialog({ row, onClose }: { row: ApiGraduationCandidate; onClose: () => void }) {
+  const outstandingBalances = row.financeBalances.filter((balance) => balance.balance > 0)
+    .map((balance) => `${moneyLabel(balance.currency, balance.balance)} due`)
+  return <ModalShell title={row.studentName}
+    description={`${row.studentNumber} · ${row.candidateReference}`}
+    onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
+    <GraduationDetailGrid fields={[
+      ['Programme', row.programmeName],
+      ['Cohort year', String(row.cohortYear)],
+      ['Student status', display(row.studentStatus)],
+      ['Academic clearance', <StatusBadge status={row.academicClearance} />],
+      ['Academic clearance note', row.academicClearanceNote || 'No note recorded'],
+      ['Finance clearance', <StatusBadge status={row.financeCleared ? 'CLEARED' : 'BLOCKED'} />],
+      ['Outstanding balances', outstandingBalances.length ? outstandingBalances.join(', ') : 'None recorded'],
+      ['Library clearance', <StatusBadge status={row.libraryCleared ? 'CLEARED' : 'BLOCKED'} />],
+      ['Outstanding library loans', String(row.outstandingLibraryLoans)],
+      ['Ceremony', row.ceremonyName ?? 'Not assigned'],
+      ['Ceremony date', row.ceremonyDate ? dateLabel(row.ceremonyDate) : '—'],
+      ['Seat number', row.seatNumber ?? '—'],
+      ['Graduation approval', <StatusBadge status={row.graduationRequestStatus ?? 'NOT SUBMITTED'} />],
+      ['Ready to graduate', <StatusBadge status={row.readyToGraduate ? 'READY' : 'PENDING'} />],
+      ['Candidate added', dateTimeLabel(row.createdAt)],
+      ['Last updated', dateTimeLabel(row.updatedAt)],
+      ['Graduated at', dateTimeLabel(row.graduatedAt)],
+    ]} />
+  </ModalShell>
+}
+
+function CeremonyTable({ rows, canManage, onView, onEdit, onUpdate }: {
+  rows: ApiGraduationCeremony[]; canManage: boolean; onView: (row: ApiGraduationCeremony) => void; onEdit: (row: ApiGraduationCeremony) => void
   onUpdate: (row: ApiGraduationCeremony, status: ApiGraduationCeremonyStatus) => void
-  onViewCandidates: () => void
 }) {
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Ceremony schedule</h4>
     <p>Plan event details, confirm arrangements, and complete ceremonies after they take place.</p></div></div>
@@ -306,7 +361,7 @@ function CeremonyTable({ rows, canManage, onEdit, onUpdate, onViewCandidates }: 
       <td>{dateLabel(row.ceremonyDate)}</td><td>{row.venue}</td><td>{row.candidateCount}</td>
       <td><StatusBadge status={row.status} /></td>
       <td><TableRowActions actions={[
-        { label: 'View ceremony candidates', icon: UsersRound, onClick: onViewCandidates },
+        { label: 'View ceremony details', icon: Eye, onClick: () => onView(row) },
         ...(canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) ? [
           { label: 'Edit ceremony', icon: Pencil, onClick: () => onEdit(row) },
           ...(row.status === 'PLANNING' ? [{ label: 'Confirm ceremony', icon: Check, tone: 'success' as const, onClick: () => onUpdate(row, 'CONFIRMED') }] : []),
@@ -320,8 +375,42 @@ function CeremonyTable({ rows, canManage, onEdit, onUpdate, onViewCandidates }: 
   </Card>
 }
 
-function AlumniTable({ rows, canManage, onEdit, onEngagement }: {
-  rows: ApiGraduationAlumni[]; canManage: boolean; onEdit: (row: ApiGraduationAlumni) => void
+function CeremonyViewDialog({ row, candidates, onClose }: {
+  row: ApiGraduationCeremony; candidates: ApiGraduationCandidate[]; onClose: () => void
+}) {
+  const assignedCandidates = candidates.filter((candidate) => candidate.ceremonyId === row.id)
+    .sort((left, right) => (left.seatNumber ?? '').localeCompare(right.seatNumber ?? ''))
+  return <ModalShell title={row.name}
+    description={`${dateLabel(row.ceremonyDate)} · ${row.venue}`}
+    onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
+    <GraduationDetailGrid fields={[
+      ['Ceremony date', dateLabel(row.ceremonyDate)],
+      ['Venue', row.venue],
+      ['Status', <StatusBadge status={row.status} />],
+      ['Assigned candidates', String(row.candidateCount)],
+      ['Planning notes', row.notes || 'No planning notes'],
+      ['Plan created', dateTimeLabel(row.createdAt)],
+      ['Last updated', dateTimeLabel(row.updatedAt)],
+    ]} />
+    <section className="application-details-section">
+      <div className="student-section-heading"><UsersRound size={15} /><h3>Assigned candidates ({assignedCandidates.length})</h3></div>
+      {assignedCandidates.length ? <div className="application-results-table-wrap" role="region" aria-label="Assigned graduation candidates" tabIndex={0}>
+        <table className="application-results-table">
+          <thead><tr><th>Candidate</th><th>Programme</th><th>Seat</th><th>Readiness</th></tr></thead>
+          <tbody>{assignedCandidates.map((candidate) => <tr key={candidate.id}>
+            <td><strong>{candidate.studentName}</strong><small>{candidate.studentNumber}</small></td>
+            <td>{candidate.programmeName}</td>
+            <td>{candidate.seatNumber ?? '—'}</td>
+            <td><StatusBadge status={candidate.readyToGraduate ? 'READY' : 'PENDING'} /></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <EmptyState>No candidates are assigned to this ceremony.</EmptyState>}
+    </section>
+  </ModalShell>
+}
+
+function AlumniTable({ rows, canManage, onView, onEdit, onEngagement }: {
+  rows: ApiGraduationAlumni[]; canManage: boolean; onView: (row: ApiGraduationAlumni) => void; onEdit: (row: ApiGraduationAlumni) => void
   onEngagement: (row: ApiGraduationAlumni) => void
 }) {
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Alumni directory</h4>
@@ -336,6 +425,7 @@ function AlumniTable({ rows, canManage, onEdit, onEngagement }: {
       <td>{row.preferredEmail}<small>{row.preferredPhone || 'No phone recorded'}</small></td>
       <td><StatusBadge status={row.contactConsent ? 'CONSENTED' : 'NOT CONSENTED'} /></td>
       <td><TableRowActions actions={[
+        { label: 'View alumni profile', icon: Eye, onClick: () => onView(row) },
         { label: 'Alumni engagement', icon: HeartHandshake, onClick: () => onEngagement(row) },
         ...(canManage ? [{ label: 'Edit alumni profile', icon: Pencil, onClick: () => onEdit(row) }] : []),
       ]} /></td>
@@ -587,7 +677,7 @@ function AlumniDialog({ row, onClose, onSaved }: {
         </>}
       <label className="modal-form-wide">Preferred email<input name="preferredEmail" type="email" required maxLength={180}
         value={preferredEmail} onChange={(event) => setPreferredEmail(event.target.value)} /></label>
-      <label>Preferred phone<input name="preferredPhone" type="tel" maxLength={40} defaultValue={row?.preferredPhone ?? ''} /></label>
+      <label>Preferred phone<PhoneNumberInput name="preferredPhone" defaultValue={row?.preferredPhone ?? ''} /></label>
       {row && <>
         <label>Current employer<input name="currentEmployer" maxLength={180} defaultValue={row.currentEmployer ?? ''} /></label>
         <label>Occupation<input name="occupation" maxLength={140} defaultValue={row.occupation ?? ''} /></label>
@@ -598,6 +688,51 @@ function AlumniDialog({ row, onClose, onSaved }: {
         <label className="modal-form-wide">Engagement notes<textarea name="engagementNotes" rows={3} maxLength={3000} defaultValue={row.engagementNotes} /></label>
       </>}
     </form>
+  </ModalShell>
+}
+
+function AlumniViewDialog({ row, onClose }: { row: ApiGraduationAlumni; onClose: () => void }) {
+  const [entries, setEntries] = useState<ApiAlumniEngagement[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.alumniEngagements(row.id).then((rows) => {
+      if (active) setEntries(rows)
+    }).catch((caught) => {
+      if (active) setError(errorText(caught, 'Alumni engagement history could not be loaded.'))
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [row.id, reloadKey])
+  return <ModalShell title={row.graduateName}
+    description={`${row.studentNumber} · ${row.programmeName}`}
+    onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
+    <GraduationDetailGrid fields={[
+      ['Programme', row.programmeName],
+      ['Graduation date', dateLabel(row.graduatedOn)],
+      ['Preferred email', row.preferredEmail],
+      ['Preferred phone', row.preferredPhone ?? 'Not recorded'],
+      ['Contact consent', <StatusBadge status={row.contactConsent ? 'CONSENTED' : 'NOT CONSENTED'} />],
+      ['Current employer', row.currentEmployer ?? 'Not recorded'],
+      ['Occupation', row.occupation ?? 'Not recorded'],
+      ['City', row.city ?? 'Not recorded'],
+      ['LinkedIn profile', row.linkedinUrl ?? 'Not recorded'],
+      ['Engagement notes', row.engagementNotes || 'No notes recorded'],
+      ['Profile created', dateTimeLabel(row.createdAt)],
+      ['Last updated', dateTimeLabel(row.updatedAt)],
+    ]} />
+    <section className="application-details-section">
+      <div className="student-section-heading"><HeartHandshake size={15} /><h3>Engagement history</h3></div>
+      {error && <FormError>{error}<Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></FormError>}
+      {loading ? <ContentSkeleton compact label="Loading alumni engagement history" /> :
+        entries.length ? <div className="graduation-engagement-list">{entries.map((entry) => <article key={entry.id}>
+          <div><strong>{entry.title}</strong><StatusBadge status={entry.type} /></div>
+          <p>{entry.description}</p><small>{dateLabel(entry.occurredOn)} · Recorded by {entry.createdByName}</small>
+        </article>)}</div> : !error && <EmptyState>No alumni engagement records have been logged.</EmptyState>}
+    </section>
   </ModalShell>
 }
 

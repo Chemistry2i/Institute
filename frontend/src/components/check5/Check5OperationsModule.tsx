@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { Download, Plus, RefreshCw } from 'lucide-react'
 import { admissionsApi, type ApiCheck5Field, type ApiCheck5ReferenceOption, type ApiCheck5TableSchema } from '../../admissions-api'
@@ -90,6 +90,100 @@ const modules: Array<{ area: Area; label: string; tables: Array<{ table: string;
     { table: 'examination_permit_documents', label: 'Examination permits' },
   ]},
 ]
+
+function check5FieldLabel(schema: ApiCheck5TableSchema | null, name: string) {
+  return schema?.fields.find((field) => field.name === name)?.label
+    ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function check5CellSummary(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (Array.isArray(value)) return `${value.length} item${value.length === 1 ? '' : 's'}`
+  if (typeof value === 'object') return 'Structured value'
+  return String(value)
+}
+
+function Check5RecordValue({ value }: { value: unknown }): ReactNode {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (Array.isArray(value)) {
+    return value.length
+      ? <ul>{value.map((item, index) => <li key={index}><Check5RecordValue value={item} /></li>)}</ul>
+      : 'None'
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value)
+    return entries.length
+      ? <dl>{entries.map(([key, nestedValue]) => <div key={key}>
+          <dt>{key.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())}</dt>
+          <dd><Check5RecordValue value={nestedValue} /></dd>
+        </div>)}</dl>
+      : '—'
+  }
+  return String(value)
+}
+
+function Check5RelatedReference({ area, table, field, value }: {
+  area: Area
+  table: string
+  field: ApiCheck5Field
+  value: string
+}) {
+  const [label, setLabel] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    void admissionsApi.check5References(area, table, field.name, value)
+      .then((options) => {
+        if (!active) return
+        const related = options.find((option) => option.value === value)
+        if (related) setLabel(related.label)
+        else setError('No matching related record; reference ID shown.')
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Related record label could not be loaded.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [area, table, field.name, value])
+
+  return <span>
+    {loading ? 'Loading related record...' : label ?? error}
+    <small>Reference ID: {value}</small>
+  </span>
+}
+
+function Check5RecordDetails({ area, table, row, schema }: {
+  area: Area
+  table: string
+  row: Record<string, unknown>
+  schema: ApiCheck5TableSchema | null
+}) {
+  const [expanded, setExpanded] = useState(false)
+
+  return <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+    <summary>View record</summary>
+    {expanded && <dl>{Object.entries(row)
+      .filter(([key]) => key !== 'institution_id')
+      .map(([key, value]) => {
+        const field = schema?.fields.find((candidate) => candidate.name === key)
+        const referenceValue = typeof value === 'string'
+          ? value.trim()
+          : typeof value === 'number' ? String(value) : ''
+        const isReference = Boolean(field?.reference && referenceValue)
+        return <div key={key}>
+          <dt>{check5FieldLabel(schema, key)}</dt>
+          <dd>{isReference && field
+            ? <Check5RelatedReference area={area} table={table} field={field} value={referenceValue} />
+            : <Check5RecordValue value={value} />}</dd>
+        </div>
+      })}
+    </dl>}
+  </details>
+}
 
 function Check5ReferenceField({ area, table, field, value, onChange }: {
   area: Area
@@ -396,15 +490,12 @@ export function Check5OperationsModule({ staffDevelopmentOnly = false, canManage
       {loading ? <TableSkeleton rows={6} columns={5} label="Loading institutional records"/> :
         rows.length ? <><div className="table-responsive"><table className="data-table">
           <thead><tr>{columns.map((column) => <SortableTableHeader key={column}
-            label={column.replace(/_/g,' ')} sortKey={column} activeSortKey={sortBy}
+            label={check5FieldLabel(schema, column)} sortKey={column} activeSortKey={sortBy}
             direction={sortDirection === 'ASC' ? 'ascending' : 'descending'} onSort={sortColumn} />)}
-            <th scope="col">Details</th><th scope="col">Actions</th></tr></thead>
+            <th scope="col">Record</th><th scope="col">Actions</th></tr></thead>
           <tbody>{rows.map((row, index) => <tr key={String(row.id ?? index)}>
-            {columns.map((column) => <td key={column}>{String(row[column] ?? '—')}</td>)}
-            <td><details><summary>View record</summary><dl>{Object.entries(row)
-              .filter(([key]) => key !== 'institution_id')
-              .map(([key, value]) => <div key={key}><dt>{key.replace(/_/g, ' ')}</dt><dd>{String(value ?? '—')}</dd></div>)}
-            </dl></details></td>
+            {columns.map((column) => <td key={column}>{check5CellSummary(row[column])}</td>)}
+            <td><Check5RecordDetails area={area} table={table} row={row} schema={schema} /></td>
             <td>{canManage && <Button type="button" variant="outline" size="sm" disabled={!schema}
               onClick={() => editRecord(row)}>Edit</Button>}</td>
           </tr>)}          </tbody></table></div>

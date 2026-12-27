@@ -4,6 +4,7 @@ import { UserRound } from 'lucide-react'
 import { useAppContext } from '../app-context'
 import { admissionsApi, type ApiStudentProfile } from '../admissions-api'
 import { Button, Card, Skeleton } from './ui'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type StudentProfileDraft = {
   phone: string
@@ -145,8 +146,8 @@ export function StudentSelfProfilePage() {
       <section className="settings-section">
         <div className="settings-section-heading"><h3>Contact details</h3></div>
         <div className="identity-fields">
-          <label>Phone number<input type="tel" maxLength={40} value={draft.phone} disabled={!canWrite || saving}
-            onChange={(event) => update('phone', event.target.value)} /></label>
+          <label>Phone number<PhoneNumberInput value={draft.phone} disabled={!canWrite || saving}
+            onChange={(value) => update('phone', value)} /></label>
           <label>Postal address<input maxLength={300} value={draft.address} disabled={!canWrite || saving}
             onChange={(event) => update('address', event.target.value)} /></label>
         </div>
@@ -158,8 +159,8 @@ export function StudentSelfProfilePage() {
             onChange={(event) => update('nextOfKinName', event.target.value)} /></label>
           <label>Relationship<input maxLength={40} value={draft.nextOfKinRelationship} disabled={!canWrite || saving}
             onChange={(event) => update('nextOfKinRelationship', event.target.value)} /></label>
-          <label>Phone number<input type="tel" maxLength={40} value={draft.nextOfKinPhone} disabled={!canWrite || saving}
-            onChange={(event) => update('nextOfKinPhone', event.target.value)} /></label>
+          <label>Phone number<PhoneNumberInput value={draft.nextOfKinPhone} disabled={!canWrite || saving}
+            onChange={(value) => update('nextOfKinPhone', value)} /></label>
           <label>Email address<input type="email" maxLength={180} value={draft.nextOfKinEmail} disabled={!canWrite || saving}
             onChange={(event) => update('nextOfKinEmail', event.target.value)} /></label>
         </div>

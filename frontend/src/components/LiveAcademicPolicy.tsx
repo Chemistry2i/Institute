@@ -18,6 +18,7 @@ import {
   admissionsApi,
   type ApiAcademicProgramme,
   type ApiAcademicCourse,
+  type ApiAcademicUnit,
   type ApiCampus,
   type ApiCurriculum,
   type ApiGradingScale,
@@ -47,6 +48,7 @@ export function LiveAcademicPolicy({ path }: { path: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [campuses, setCampuses] = useState<ApiCampus[]>([])
+  const [units, setUnits] = useState<ApiAcademicUnit[]>([])
   const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
   const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
   const [curricula, setCurricula] = useState<ApiCurriculum[]>([])
@@ -59,7 +61,14 @@ export function LiveAcademicPolicy({ path }: { path: string }) {
     void (async () => {
       try {
         if (path === '/academics/institutions') {
-          setCampuses(await admissionsApi.campuses())
+          const [campusRows, unitRows] = await Promise.all([
+            admissionsApi.campuses(),
+            admissionsApi.academicUnits(),
+          ])
+          if (active) {
+            setCampuses(campusRows)
+            setUnits(unitRows)
+          }
         } else if (path === '/academics/curricula') {
           const [programmeRows, courseRows, curriculumRows] = await Promise.all([
             admissionsApi.academicProgrammes(),
@@ -93,13 +102,13 @@ export function LiveAcademicPolicy({ path }: { path: string }) {
       <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={15} /> Refresh</Button>
     </div>
     {error ? <ErrorState title="Academic policy could not be loaded" description={error} onRetry={refresh} /> :
-      path === '/academics/institutions' ? <CampusPage campuses={campuses} loading={loading} onChanged={refresh} /> :
+      path === '/academics/institutions' ? <CampusPage campuses={campuses} units={units} loading={loading} onChanged={refresh} /> :
         path === '/academics/curricula' ? <CurriculumPage programmes={programmes} courses={courses} curricula={curricula} loading={loading} onChanged={refresh} /> :
           <GradingPage scales={grading} loading={loading} onChanged={refresh} />}
   </section>
 }
 
-function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; loading: boolean; onChanged: () => void }) {
+function CampusPage({ campuses, units, loading, onChanged }: { campuses: ApiCampus[]; units: ApiAcademicUnit[]; loading: boolean; onChanged: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -205,7 +214,7 @@ function CampusPage({ campuses, loading, onChanged }: { campuses: ApiCampus[]; l
         <label className="live-field"><span>Location</span><input name="location" maxLength={200} defaultValue={editingCampus?.location ?? ''} /></label>
       </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
-    {viewCampusId && <AcademicRecordViewModal recordType="campus" record={campuses.find((c) => c.id === viewCampusId)!} onClose={closeView} />}
+    {viewCampusId && <AcademicRecordViewModal recordType="campus" record={campuses.find((c) => c.id === viewCampusId)!} units={units} onClose={closeView} />}
     {loading ? <TableSkeleton rows={4} columns={5} label="Loading campuses" /> : <Card className="live-table-card">
       <div className="table-card-head">
         <div><h4>Campuses</h4><p>{visible.length} matching · {campuses.length} total</p></div>

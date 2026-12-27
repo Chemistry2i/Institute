@@ -390,6 +390,17 @@ public class AccommodationService {
     }
 
     @Transactional(readOnly = true)
+    public List<AccommodationDtos.AllocationHistoryResponse> allocationHistory(UUID allocationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        allocations.findByIdAndInstitutionId(allocationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Room allocation not found"));
+        return audit.historyForResource("ROOM_ALLOCATION", allocationId.toString()).stream()
+            .map(event -> new AccommodationDtos.AllocationHistoryResponse(
+                event.id(), event.actorName(), event.action(), event.details(), event.occurredAt()))
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<AccommodationDtos.AllocationResponse> studentAllocations() {
         UUID institutionId = TenantContext.requireInstitutionId();
         Student student = currentStudent.currentStudent();

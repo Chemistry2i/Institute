@@ -54,11 +54,12 @@ export function LiveAcademicStructure({ path }: Props) {
     const load = async () => {
       try {
         if (path === '/academics/faculties' || path === '/academics/departments') {
-          const [unitRows, campusRows] = await Promise.all([
+          const [unitRows, campusRows, programmeRows] = await Promise.all([
             admissionsApi.academicUnits(),
             admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]),
+            admissionsApi.academicProgrammes(),
           ])
-          if (active) { setUnits(unitRows); setCampuses(campusRows) }
+          if (active) { setUnits(unitRows); setCampuses(campusRows); setProgrammes(programmeRows) }
         } else if (path === '/academics/programmes') {
           const [unitRows, programmeRows] = await Promise.all([admissionsApi.academicUnits(), admissionsApi.academicProgrammes()])
           if (active) { setUnits(unitRows); setProgrammes(programmeRows) }
@@ -94,18 +95,19 @@ export function LiveAcademicStructure({ path }: Props) {
       <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
     </div>
     {error ? <ErrorState title="Academic data could not be loaded" description={error} onRetry={refresh} /> :
-      path === '/academics/faculties' ? <UnitPage kind="faculty" units={units} campuses={campuses} loading={loading} onChanged={refresh} /> :
-        path === '/academics/departments' ? <UnitPage kind="department" units={units} campuses={campuses} loading={loading} onChanged={refresh} /> :
+      path === '/academics/faculties' ? <UnitPage kind="faculty" units={units} campuses={campuses} programmes={programmes} loading={loading} onChanged={refresh} /> :
+        path === '/academics/departments' ? <UnitPage kind="department" units={units} campuses={campuses} programmes={programmes} loading={loading} onChanged={refresh} /> :
           path === '/academics/programmes' ? <ProgrammePage units={units} programmes={programmes} loading={loading} onChanged={refresh} /> :
             path === '/academics/courses' ? <CoursePage units={units} programmes={programmes} courses={courses} loading={loading} onChanged={refresh} /> :
               path === '/academics/calendar' ? <PeriodPage periods={periods} loading={loading} onChanged={refresh} /> : null}
   </section>
 }
 
-function UnitPage({ kind, units, campuses, loading, onChanged }: {
+function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
   kind: 'faculty' | 'department'
   units: ApiAcademicUnit[]
   campuses: ApiStaffLeadershipCampus[]
+  programmes: ApiAcademicProgramme[]
   loading: boolean
   onChanged: () => void
 }) {
@@ -203,7 +205,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
     else if (record.type === 'SCHOOL') type = 'SCHOOL'
     else throw new Error('Type must be FACULTY or SCHOOL.')
     const parentUnitId = optionalText(record, 'parentUnitId')
-    if (type !== 'FACULTY' && !parentUnitId) throw new Error('Parent faculty ID is required for a school or department.')
+    if (type === 'SCHOOL' && !parentUnitId) throw new Error('Parent faculty ID is required for a school.')
     return {
       type,
       code: requiredText(record, 'code', 'Code'),
@@ -234,22 +236,22 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
       onImport={importUnits}
       onImported={onChanged}
     />
-    {dialogOpen && <ModalShell title={editingUnit ? `Edit ${editingUnit.type.toLowerCase()}` : `Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description={editingUnit ? 'Update this academic unit’s name and parent.' : "Add an academic unit to the institution's organisational structure."} icon={<Building2 size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={(kind === 'department' || editingUnit?.type === 'SCHOOL') && parents.length === 0}>{editingUnit ? 'Save changes' : 'Create unit'}</Button></>}>
+    {dialogOpen && <ModalShell title={editingUnit ? `Edit ${editingUnit.type.toLowerCase()}` : `Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description={editingUnit ? 'Update this academic unit’s name and parent.' : "Add an academic unit to the institution's organisational structure."} icon={<Building2 size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={editingUnit?.type === 'SCHOOL' && parents.length === 0}>{editingUnit ? 'Save changes' : 'Create unit'}</Button></>}>
       <form id="create-academic-unit" onSubmit={submit}>
         <div className="live-form-grid">
           {!editingUnit && kind === 'faculty' && <label className="live-field"><span>Unit type</span><select name="type" value={unitType} onChange={(event) => setUnitType(event.target.value as 'FACULTY' | 'SCHOOL')}><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option></select></label>}
           {!editingUnit && <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>}
           {editingUnit && <label className="live-field"><span>Code</span><input value={editingUnit.code} readOnly /></label>}
-          <label className="live-field"><span>Name</span><input name="name" required maxLength={120} defaultValue={editingUnit?.name ?? ''} /></label>
-          {(kind === 'department' || editingUnit?.type === 'SCHOOL') && <label className="live-field"><span>{editingUnit?.type === 'SCHOOL' ? 'Parent faculty' : 'Faculty or school'}</span><select name="parentUnitId" required defaultValue={editingUnit?.parentUnitId ?? ''}><option value="" disabled>Select a parent unit</option>{parentOptions.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
+          <label className="live-field"><span>Name</span><input name="name" required maxLength={120} placeholder={kind === 'department' ? 'e.g. Administration' : 'e.g. School of Computing'} defaultValue={editingUnit?.name ?? ''} /></label>
+          {(kind === 'department' || editingUnit?.type === 'SCHOOL') && <label className="live-field"><span>{editingUnit?.type === 'SCHOOL' ? 'Parent faculty' : 'Faculty or school'}{kind === 'department' && editingUnit?.type !== 'SCHOOL' && <small> (optional)</small>}</span><select name="parentUnitId" required={editingUnit?.type === 'SCHOOL'} defaultValue={editingUnit?.parentUnitId ?? ''}><option value="" disabled={editingUnit?.type === 'SCHOOL'}>{kind === 'department' && editingUnit?.type !== 'SCHOOL' ? 'No parent (e.g. administration)' : 'Select a parent unit'}</option>{parentOptions.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
           {!editingUnit && kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
           <label className="live-field"><span>Campus <small>(optional)</small></span><select name="campusId" defaultValue={editingUnit?.campusId ?? ''}><option value="">All / Main campus</option>{campuses.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</select></label>
         </div>
-        {kind === 'department' && parents.length === 0 && <p className="live-form-hint">Create an active faculty or school before adding a department.</p>}
+        {kind === 'department' && parents.length === 0 && <p className="live-form-hint">A faculty or school is optional for departments such as Administration.</p>}
         {error && <p className="live-form-error" role="alert">{error}</p>}
       </form>
     </ModalShell>}
-    {viewUnitId && <AcademicRecordViewModal recordType={kind === 'department' ? 'department' : 'unit'} record={units.find((u) => u.id === viewUnitId)!} campuses={campuses} units={units} onClose={closeView} />}
+    {viewUnitId && <AcademicRecordViewModal recordType={kind === 'department' ? 'department' : 'unit'} record={units.find((u) => u.id === viewUnitId)!} campuses={campuses} units={units} programmes={programmes} onClose={closeView} />}
     {error && !dialogOpen && !viewUnitId && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={7} label="Loading academic units" /> :
       <Card className="live-table-card">
@@ -539,7 +541,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
       {activeProgrammes.length === 0 && <p className="live-form-hint">Create or activate a programme before adding course units.</p>}
       {error && <p className="live-form-error" role="alert">{error}</p>}
     </form></ModalShell>}
-    {viewCourseId && <AcademicRecordViewModal recordType="course" record={courses.find((c) => c.id === viewCourseId)!} programmes={programmes} units={units} onClose={closeView} />}
+    {viewCourseId && <AcademicRecordViewModal recordType="course" record={courses.find((c) => c.id === viewCourseId)!} programmes={programmes} units={units} courses={courses} onClose={closeView} />}
     {error && !dialogOpen && !viewCourseId && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={9} label="Loading course units" /> :
       <Card className="live-table-card">
@@ -696,10 +698,51 @@ type AcademicRecordViewModalProps = {
   campuses?: ApiStaffLeadershipCampus[]
   units?: ApiAcademicUnit[]
   programmes?: ApiAcademicProgramme[]
+  courses?: ApiAcademicCourse[]
   onClose: () => void
 }
 
-export function AcademicRecordViewModal({ recordType, record, campuses, units, programmes, onClose }: AcademicRecordViewModalProps) {
+function CoursePrerequisiteDetails({ courseId, courses }: { courseId: string; courses: ApiAcademicCourse[] }) {
+  const [prerequisiteIds, setPrerequisiteIds] = useState<string[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    void admissionsApi.coursePrerequisites(courseId)
+      .then((result) => {
+        if (active) setPrerequisiteIds(result.prerequisiteCourseIds)
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(messageOf(reason))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [courseId])
+
+  return <section className="application-details-section">
+    <div className="student-section-heading"><BookOpenText size={15} /><h3>Prerequisites</h3></div>
+    {loading ? <p className="settings-muted-copy">Loading prerequisite records…</p> :
+      error ? <ErrorState title="Prerequisites unavailable" description={error} /> :
+        prerequisiteIds?.length ? <ul className="admissions-history">
+          {prerequisiteIds.map((id) => {
+            const prerequisite = courses.find((course) => course.id === id)
+            return <li key={id}>
+              <strong>{prerequisite ? `${prerequisite.code} · ${prerequisite.title}` : 'Course record unavailable'}</strong>
+              {prerequisite
+                ? <small> · {prerequisite.creditUnits} credit units · {prerequisite.active ? 'Active' : 'Inactive'}</small>
+                : <small> · Course ID {id}</small>}
+            </li>
+          })}
+        </ul> : <p className="settings-muted-copy">No prerequisites are recorded for this course unit.</p>}
+  </section>
+}
+
+export function AcademicRecordViewModal({ recordType, record, campuses, units, programmes, courses, onClose }: AcademicRecordViewModalProps) {
   if (!record) return null
   const closeModal = () => onClose()
   let details: Array<{ label: string; value: string }> = []
@@ -708,6 +751,16 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
   let badgeText = record.active === false ? 'Inactive' : 'Active'
   let badgeTone: 'success' | 'neutral' | 'info' | 'warning' = record.active === false ? 'neutral' : 'success'
   let icon: React.ReactNode = <Building2 size={20} />
+  const relatedUnits = recordType === 'campus'
+    ? units?.filter((unit) => unit.campusId === record.id) ?? []
+    : recordType === 'unit' || recordType === 'department'
+      ? units?.filter((unit) => unit.parentUnitId === record.id) ?? []
+      : []
+  const relatedProgrammes = recordType === 'department'
+    ? programmes?.filter((programme) => programme.departmentId === record.id) ?? []
+    : recordType === 'unit'
+      ? programmes?.filter((programme) => programme.faculty === record.name) ?? []
+      : []
 
   if (recordType === 'unit' || recordType === 'department') {
     title = record.name ?? (recordType === 'department' ? 'Department' : 'Academic Unit')
@@ -805,6 +858,7 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
       { label: 'Score range', value: `${record.minimumScore} – ${record.maximumScore}` },
       { label: 'Pass mark', value: String(record.passMark) },
       { label: 'Effective from', value: record.effectiveFrom },
+      { label: 'Effective to', value: record.effectiveTo ?? 'Open-ended' },
       { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
     ]
   }
@@ -829,6 +883,39 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
           {details.map((item, index) => <div key={index} className="application-detail-field"><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
         </dl>
       </section>
+
+      {recordType === 'course' && <CoursePrerequisiteDetails courseId={record.id} courses={courses ?? []} />}
+
+      {(recordType === 'campus' || recordType === 'unit' || recordType === 'department') && (
+        <section className="application-details-section">
+          <div className="student-section-heading"><Building2 size={15} /><h3>{recordType === 'campus' ? 'Academic units on this campus' : 'Child academic units'} ({relatedUnits.length})</h3></div>
+          {relatedUnits.length > 0 ? <div className="application-results-table-wrap" role="region" aria-label="Related academic units" tabIndex={0}>
+            <table className="application-results-table">
+              <thead><tr><th>Code</th><th>Academic unit</th><th>Type</th><th>Status</th></tr></thead>
+              <tbody>{relatedUnits.map((unit) => <tr key={unit.id}>
+                <td className="reference-code">{unit.code}</td>
+                <td>{unit.name}</td>
+                <td>{unit.type.toLowerCase()}</td>
+                <td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="settings-muted-copy">No academic units are currently linked.</p>}
+          {recordType !== 'campus' && <>
+            <div className="student-section-heading" style={{ marginTop: 16 }}><GraduationCap size={15} /><h3>Associated programmes ({relatedProgrammes.length})</h3></div>
+            {relatedProgrammes.length > 0 ? <div className="application-results-table-wrap" role="region" aria-label="Associated programmes" tabIndex={0}>
+              <table className="application-results-table">
+                <thead><tr><th>Code</th><th>Programme</th><th>Duration</th><th>Status</th></tr></thead>
+                <tbody>{relatedProgrammes.map((programme) => <tr key={programme.id}>
+                  <td className="reference-code">{programme.code}</td>
+                  <td>{programme.name}</td>
+                  <td>{programme.durationYears} years</td>
+                  <td><Badge tone={programme.active ? 'success' : 'neutral'}>{programme.active ? 'Active' : 'Inactive'}</Badge></td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <p className="settings-muted-copy">No programmes are currently associated.</p>}
+          </>}
+        </section>
+      )}
 
       {recordType === 'curriculum' && Array.isArray(record.items) && record.items.length > 0 && (
         <section className="application-details-section">

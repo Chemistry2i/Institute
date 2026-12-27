@@ -31,6 +31,7 @@ import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { SupplierInvoiceWorkspace } from './SupplierInvoiceWorkspace'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type Section = 'overview'|'requisitions'|'suppliers'|'invoices'|'inventory'|'assets'
 type LineDraft = { inventoryItemId: string; itemDescription: string; quantity: string; unitOfMeasure: string; estimatedUnitCost: string }
@@ -588,7 +589,7 @@ function SupplierForm({ row, close, perform }: {
       <label>Registration number<input name="registrationNumber" maxLength={80} defaultValue={row?.registrationNumber ?? ''} /></label>
       <label>Tax number<input name="taxNumber" maxLength={80} defaultValue={row?.taxNumber ?? ''} /></label>
       <label>Email<input name="email" type="email" required maxLength={180} defaultValue={row?.email ?? ''} /></label>
-      <label>Phone<input name="phone" type="tel" required maxLength={40} defaultValue={row?.phone ?? ''} /></label>
+      <label>Phone<PhoneNumberInput name="phone" required defaultValue={row?.phone ?? ''} /></label>
       <label className="modal-form-wide">Business address<input name="address" required maxLength={300} defaultValue={row?.address ?? ''} /></label>
       <label>Compliance expires<input name="complianceExpiresOn" type="date" defaultValue={row?.complianceExpiresOn ?? ''} /></label>
       <label className="modal-form-wide">Notes<textarea name="notes" maxLength={1200} defaultValue={row?.notes ?? ''} /></label>

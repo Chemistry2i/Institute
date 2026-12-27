@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Award, BadgeCheck, BookOpen, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Copy, Download, Eye, FileText, Filter, Globe2, GraduationCap, Mail, MapPin, Pencil, Phone, Plus, Power, ScanSearch, Search, ShieldCheck, Trash2, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
 import { jsPDF } from 'jspdf'
-import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
+import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min'
 import toast from 'react-hot-toast'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
@@ -17,6 +17,7 @@ import { getCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, MultiSelectPicker, OverviewSkeleton, RowActionsMenu, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { confirmAction } from '../lib/alerts'
 import { ModalShell, SlideOver } from './ModuleWorkspace'
+import { PhoneNumberInput, splitPhoneNumber } from './PhoneNumberInput'
 import { ModuleAnalyticsPanel } from './ModuleAnalyticsPanel'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 import { AdmissionsImportModal } from './AdmissionsImportModal'
@@ -60,6 +61,7 @@ type Application = {
   feesCleared: boolean
   studentId: string
   history: string[]
+  historyEvents?: ApiApplication['history']
   dateOfBirth?: string
   gender?: string
   hasDisability?: boolean
@@ -77,6 +79,8 @@ type Application = {
   programmeChoices?: Array<{ id: string; programmeId: string; name: string; code: string; faculty?: string; durationYears?: number; priority: number }>
   offeredProgrammeChoiceId?: string | null
   offerExpiresOn?: string | null
+  offerConditional?: boolean
+  offerConditions?: string | null
   applicantProfileConfirmedAt?: string | null
   duplicateFlagged?: boolean
   eligibilityScore?: number | null
@@ -185,11 +189,8 @@ type ApplicationDraft = Pick<Application, 'email' | 'intake'> & {
   documents: ApplicationDocument[]
 }
 
-const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
-const phoneCountries = getCountries()
-  .map((code) => ({ code, name: countryNames.of(code) ?? code, callingCode: getCountryCallingCode(code) }))
-  .sort((left, right) => left.name.localeCompare(right.name))
-const formatPhone = (country: CountryCode, number: string) => `+${getCountryCallingCode(country)} ${number.trim()}`
+const formatPhone = (country: CountryCode, number: string) =>
+  number.trim() ? `+${getCountryCallingCode(country)} ${number.trim()}` : ''
 const requiredDocuments = ['Identity document', 'Academic certificate', 'Academic transcript']
 const formatApplicationFee = (amount: number, currency: string) =>
   `${currency} ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 2 }).format(amount)}`
@@ -237,6 +238,8 @@ function applicationFromApi(application: ApiApplication): Application {
     studentId: application.studentId ?? '',
     offeredProgrammeChoiceId: application.offeredProgrammeChoiceId,
     offerExpiresOn: application.offerExpiresOn,
+    offerConditional: application.offerConditional,
+    offerConditions: application.offerConditions,
     applicantProfileConfirmedAt: application.applicantProfileConfirmedAt,
     duplicateFlagged: application.duplicateFlagged,
     eligibilityScore: application.eligibilityScore ?? null,
@@ -280,6 +283,7 @@ function applicationFromApi(application: ApiApplication): Application {
     selectionStatus: application.selectionStatus ?? 'NOT_SELECTED',
     programmeRank: application.programmeRank ?? null,
     history: application.history.map((item) => `${new Date(item.occurredAt).toLocaleString()} · ${item.actorType}: ${item.message}`),
+    historyEvents: application.history,
     dateOfBirth: application.dateOfBirth,
     gender: application.gender,
     hasDisability: application.hasDisability,
@@ -2221,7 +2225,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             <label>First name<input name="firstName" defaultValue={tracked.firstName} maxLength={80} required /></label>
             <label>Middle name<input name="middleName" defaultValue={tracked.middleName} maxLength={80} /></label>
             <label>Last name<input name="lastName" defaultValue={tracked.lastName} maxLength={80} required /></label>
-            <label>Phone<input name="phone" defaultValue={tracked.phone} maxLength={40} required /></label>
+            <label>Phone<PhoneNumberInput name="phone" defaultValue={tracked.phone} required /></label>
             <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={tracked.dateOfBirth} required /></label>
             <label>Gender<input name="gender" defaultValue={tracked.gender} maxLength={30} required /></label>
             <label>Nationality<input name="nationality" defaultValue={tracked.nationality} maxLength={80} required /></label>
@@ -2240,7 +2244,7 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             <label>Middle name<input name="kinMiddleName" defaultValue={tracked.nextOfKin?.middleName} maxLength={80} /></label>
             <label>Last name<input name="kinLastName" defaultValue={tracked.nextOfKin?.lastName} maxLength={80} required /></label>
             <label>Relationship<input name="kinRelationship" defaultValue={tracked.nextOfKin?.relationship} maxLength={40} required /></label>
-            <label>Phone<input name="kinPhone" defaultValue={tracked.nextOfKin?.phone} maxLength={40} required /></label>
+            <label>Phone<PhoneNumberInput name="kinPhone" defaultValue={tracked.nextOfKin?.phone} required /></label>
             <label>Email<input name="kinEmail" type="email" defaultValue={tracked.nextOfKin?.email} maxLength={180} /></label>
             <label className="application-declaration application-field-wide"><input name="confirm" type="checkbox" required /> I have reviewed these details and confirm they are accurate to the best of my knowledge.</label>
             <div className="application-field-wide"><Button type="submit" disabled={profileSubmitting} loading={profileSubmitting}><Check size={14} />Confirm details</Button></div>
@@ -2376,7 +2380,17 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         <ApplicationField label="Middle name" icon={UserRound} optional><input autoComplete="additional-name" value={draft.middleName} onChange={(event) => updateName('middleName', event.target.value)} /></ApplicationField>
         <ApplicationField label="Last name" icon={UserRound}><input autoComplete="family-name" value={draft.lastName} onChange={(event) => updateName('lastName', event.target.value)} required /></ApplicationField>
         <ApplicationField label="Email address" icon={Mail}><input type="email" autoComplete="email" value={draft.email} onChange={(event) => update('email', event.target.value)} required /></ApplicationField>
-        <ApplicationField label="Phone number"><div className="application-phone-fields"><select aria-label="Phone country calling code" value={draft.phoneCountry} onChange={(event) => update('phoneCountry', event.target.value as CountryCode)} required>{phoneCountries.map((country) => <option key={country.code} value={country.code}>{country.code} +{country.callingCode} · {country.name}</option>)}</select><input type="tel" autoComplete="tel-national" inputMode="tel" placeholder="e.g. 700 123 456" aria-label="Phone number" value={draft.phoneNumber} onChange={(event) => update('phoneNumber', event.target.value)} required /></div></ApplicationField>
+        <ApplicationField label="Phone number"><PhoneNumberInput
+          value={formatPhone(draft.phoneCountry, draft.phoneNumber)}
+          defaultCountry={draft.phoneCountry}
+          className="application-phone-fields"
+          required
+          onChange={(value) => {
+            const parts = splitPhoneNumber(value, draft.phoneCountry)
+            update('phoneCountry', parts.country)
+            update('phoneNumber', parts.number)
+          }}
+        /></ApplicationField>
         <ApplicationField label="Date of birth" icon={CalendarDays}><input type="date" value={draft.dateOfBirth} onChange={(event) => update('dateOfBirth', event.target.value)} required /></ApplicationField>
         <ApplicationField label="Gender" icon={UserRound}><select value={draft.gender} onChange={(event) => update('gender', event.target.value)} required><option value="">Select gender</option><option>Female</option><option>Male</option></select></ApplicationField>
         <ApplicationField label="Do you have a disability or need accessibility support?" icon={ShieldCheck}>
@@ -2456,7 +2470,17 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
         <ApplicationField label="Middle name" icon={UsersRound} optional><input value={draft.nextOfKin.middleName} onChange={(event) => updateNextOfKin('middleName', event.target.value)} /></ApplicationField>
         <ApplicationField label="Last name" icon={UsersRound}><input value={draft.nextOfKin.lastName} onChange={(event) => updateNextOfKin('lastName', event.target.value)} required /></ApplicationField>
         <ApplicationField label="Relationship" icon={UsersRound}><select value={draft.nextOfKin.relationship} onChange={(event) => updateNextOfKin('relationship', event.target.value)} required><option value="">Select relationship</option><option>Parent</option><option>Guardian</option><option>Spouse</option><option>Sibling</option><option>Relative</option><option>Other</option></select></ApplicationField>
-        <ApplicationField label="Phone number"><div className="application-phone-fields"><select aria-label="Next of kin country calling code" value={draft.nextOfKin.phoneCountry} onChange={(event) => updateNextOfKin('phoneCountry', event.target.value as CountryCode)} required>{phoneCountries.map((country) => <option key={country.code} value={country.code}>{country.code} +{country.callingCode} · {country.name}</option>)}</select><input type="tel" autoComplete="tel-national" inputMode="tel" placeholder="e.g. 700 123 456" aria-label="Next of kin phone number" value={draft.nextOfKin.phoneNumber} onChange={(event) => updateNextOfKin('phoneNumber', event.target.value)} required /></div></ApplicationField>
+        <ApplicationField label="Phone number"><PhoneNumberInput
+          value={formatPhone(draft.nextOfKin.phoneCountry, draft.nextOfKin.phoneNumber)}
+          defaultCountry={draft.nextOfKin.phoneCountry}
+          className="application-phone-fields"
+          required
+          onChange={(value) => {
+            const parts = splitPhoneNumber(value, draft.nextOfKin.phoneCountry)
+            updateNextOfKin('phoneCountry', parts.country)
+            updateNextOfKin('phoneNumber', parts.number)
+          }}
+        /></ApplicationField>
         <ApplicationField label="Email address" icon={Mail} optional><input type="email" value={draft.nextOfKin.email} onChange={(event) => updateNextOfKin('email', event.target.value)} /></ApplicationField>
       </section>}
       {step === 1 && <section className="application-step-content">
@@ -2646,6 +2670,23 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const [deferments, setDeferments] = useState<Awaited<ReturnType<typeof admissionsApi.applicationDeferments>>>([])
   const [staffStudies, setStaffStudies] = useState<Awaited<ReturnType<typeof admissionsApi.staffStudyApplications>>>([])
   const [pgReload, setPgReload] = useState(0)
+  const [documentPreview, setDocumentPreview] = useState<{ fileName: string; file: Blob } | null>(null)
+  const [previewingDocumentId, setPreviewingDocumentId] = useState<string | null>(null)
+  const [documentPreviewError, setDocumentPreviewError] = useState('')
+
+  const previewApplicationDocument = async (documentId: string, fileName: string) => {
+    if (!application.recordId) return
+    setPreviewingDocumentId(documentId)
+    setDocumentPreviewError('')
+    try {
+      const file = await admissionsApi.downloadStaffDocument(application.recordId, documentId)
+      setDocumentPreview({ fileName, file })
+    } catch (error) {
+      setDocumentPreviewError(error instanceof Error ? error.message : 'The document preview could not be loaded.')
+    } finally {
+      setPreviewingDocumentId(null)
+    }
+  }
 
   useEffect(() => {
     if (!application.recordId) return
@@ -2685,7 +2726,8 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
     ['application-history', 'History'],
   ]
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  return <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} /><span className="button-label">Download Form PDF</span></Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
+  return <>
+  <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} /><span className="button-label">Download Form PDF</span></Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
     <div className="application-details">
       <nav className="application-details-nav" aria-label="Application detail sections">{sectionLinks.map(([id, label]) => <button type="button" key={id} onClick={() => navigateToSection(id)}>{label}</button>)}</nav>
       <section className="application-details-hero">
@@ -2695,6 +2737,30 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
           <strong>{documentsUploaded}/{documentsRequired} uploaded</strong>
           <span>{documentsVerified}/{documentsRequired} verified by Admissions</span>
         </div>
+      </section>
+      <section className="application-details-section">
+        <div className="student-section-heading"><ShieldCheck size={15} /><h3>Review readiness</h3></div>
+        <dl className="application-details-grid">
+          <ApplicationDetailField label="Applicant profile">
+            {application.applicantProfileConfirmedAt
+              ? `Confirmed ${new Date(application.applicantProfileConfirmedAt).toLocaleString()}`
+              : 'Awaiting applicant confirmation'}
+          </ApplicationDetailField>
+          <ApplicationDetailField label="Duplicate check">
+            {application.duplicateFlagged ? 'Flagged for review' : 'No duplicate flag recorded'}
+          </ApplicationDetailField>
+          <ApplicationDetailField label="Central registration">
+            {canStartCentralRegistration
+              ? 'Ready to start'
+              : application.studentId
+                ? 'Already linked to a student record'
+                : application.duplicateFlagged
+                  ? 'Blocked until the duplicate flag is resolved'
+                  : application.stage !== 'Accepted'
+                    ? `Not available at current stage · ${application.stage}`
+                    : 'Waiting for applicant profile confirmation'}
+          </ApplicationDetailField>
+        </dl>
       </section>
       <section id="application-personal" className="application-details-section"><div className="student-section-heading"><UserRound size={15} /><h3>Personal details</h3></div><dl className="application-details-grid">
         <ApplicationDetailField label="First name">{application.firstName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Middle name">{application.middleName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Last name">{application.lastName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.email || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Date of birth">{application.dateOfBirth || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Gender">{application.gender || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Disability / accessibility support">{application.hasDisability === true ? `Yes${application.disabilityDetails ? ` — ${application.disabilityDetails}` : ''}` : application.hasDisability === false ? 'No' : 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Nationality">{application.nationality || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="District">{application.district || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Location">{application.location || application.address || 'Not provided'}</ApplicationDetailField>
@@ -2707,6 +2773,8 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
         <ApplicationDetailField label="Intake">{application.intake}</ApplicationDetailField><ApplicationDetailField label="Study mode">{application.studyMode || 'Not provided'}</ApplicationDetailField>
         {application.offeredProgrammeChoiceId && <ApplicationDetailField label="Offered programme">{application.programmeChoices?.find((choice) => choice.id === application.offeredProgrammeChoiceId)?.name ?? 'Not provided'}</ApplicationDetailField>}
         {application.offerExpiresOn && <ApplicationDetailField label="Offer response deadline">{application.offerExpiresOn}</ApplicationDetailField>}
+        {application.offeredProgrammeChoiceId && <ApplicationDetailField label="Offer type">{application.offerConditional ? 'Conditional' : 'Unconditional'}</ApplicationDetailField>}
+        {application.offeredProgrammeChoiceId && application.offerConditional && <ApplicationDetailField label="Offer conditions">{application.offerConditions || 'Conditions not specified'}</ApplicationDetailField>}
         <ApplicationDetailField label="Current stage"><Badge tone={stageTone(application.stage)}>{application.stage}</Badge></ApplicationDetailField>{application.studentId && <ApplicationDetailField label="Student ID">{application.studentId}</ApplicationDetailField>}
         </dl>
         {evaluations.length > 0 && <div className="application-results-table-wrap" style={{ marginTop: 12 }} role="region" aria-label="Per-choice eligibility breakdown" tabIndex={0}>
@@ -2735,8 +2803,8 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
             <div className="application-results-table-wrap" role="region" aria-label="Applicant academic results" tabIndex={0}><table className="application-results-table"><caption className="visually-hidden">Applicant academic results</caption><thead><tr><th scope="col">Level</th><th scope="col">Subject</th><th scope="col">Grade</th><th scope="col">Examination body</th></tr></thead><tbody>{academicResults.length > 0 ? academicResults.map((result, index) => <tr key={`${result.subject}-${index}`}><td>{result.level || 'Not provided'}</td><td>{result.subject}</td><td>{result.grade}</td><td>{result.examinationBody || 'Not provided'}</td></tr>) : <TableEmptyRow colSpan={4} message="No academic results recorded." />}</tbody></table></div></>}
       </section>
       <section id="application-documents" className="application-details-section"><div className="student-section-heading"><FileText size={15} /><h3>Supporting documents</h3><span className="application-details-section-count">{application.documents.length}</span></div><div className="application-details-document-list">
-        {application.documents.length > 0 ? application.documents.map((document) => <div className="application-details-document" key={document.name}><span className="application-details-document-icon"><FileText size={15} /></span><span className="application-details-document-copy"><strong>{document.name}{document.required && <small>Required</small>}</strong><span>{document.fileName || 'No file attached'}</span></span><Badge tone={document.status === 'Verified' ? 'success' : document.status === 'Received' ? 'info' : 'warning'}>{document.status}</Badge></div>) : <EmptyNotice>No documents are recorded for this application.</EmptyNotice>}
-      </div></section>
+        {application.documents.length > 0 ? application.documents.map((document) => <div className="application-details-document" key={document.name}><span className="application-details-document-icon"><FileText size={15} /></span><span className="application-details-document-copy"><strong>{document.name}{document.required && <small>Required</small>}</strong><span>{document.fileName || 'No file attached'}</span></span><Badge tone={document.status === 'Verified' ? 'success' : document.status === 'Received' ? 'info' : 'warning'}>{document.status}</Badge>{application.recordId && document.id && document.fileName && <Button type="button" variant="outline" size="sm" loading={previewingDocumentId === document.id} disabled={previewingDocumentId !== null} onClick={() => void previewApplicationDocument(document.id!, document.fileName!)}><Eye size={12} />Preview</Button>}</div>) : <EmptyNotice>No documents are recorded for this application.</EmptyNotice>}
+      </div>{documentPreviewError && <p className="live-form-error" role="alert">{documentPreviewError}</p>}</section>
       {isMatriculation && <section id="application-clearance" className="student-profile-section"><div className="student-section-heading"><ShieldCheck size={15} /><h3>Central registration status</h3></div>{application.studentId
         ? <p className="modal-info"><GraduationCap size={14} />Pending Registry review · provisional student record {application.studentId}. Final activation and the ENROLLED admissions stage follow Registry and finance approval.</p>
         : <><div className="admissions-clearance-list"><span>Applicant profile: {application.applicantProfileConfirmedAt ? 'Confirmed' : 'Not yet confirmed'}</span><span>{documentsVerified}/{documentsRequired} required documents currently verified</span>{application.duplicateFlagged && <span>Potential duplicate: resolve the duplicate review before starting.</span>}</div><div className="admissions-clearance-list" style={{ marginTop: 8 }}><label><input type="checkbox" checked={application.identityVerified} onChange={(event) => void toggleClearance(event.target.checked, application.feesCleared)} /> Identity verified</label><label><input type="checkbox" checked={application.feesCleared} onChange={(event) => void toggleClearance(application.identityVerified, event.target.checked)} /> Fees cleared</label></div><p className="modal-info"><GraduationCap size={14} />Starting registration creates a pending student record. Registry verifies the source documents and finance policy before activation.</p></>}</section>}
@@ -2897,9 +2965,11 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
         </div>}
       </section>
 
-      <section id="application-history" className="application-details-section"><div className="student-section-heading"><CalendarDays size={15} /><h3>Application history</h3></div>{application.history.length > 0 ? <ol className="admissions-history">{application.history.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ol> : <EmptyNotice>No history entries are recorded.</EmptyNotice>}</section>
+      <section id="application-history" className="application-details-section"><div className="student-section-heading"><CalendarDays size={15} /><h3>Application history</h3></div>{application.historyEvents?.length ? <ol className="admissions-history">{application.historyEvents.map((event, index) => <li key={`${event.occurredAt}-${index}`}><strong>{event.stage}</strong>{event.message && ` — ${event.message}`}<small> · {new Date(event.occurredAt).toLocaleString()} · {event.actorType.replace(/_/g, ' ').toLowerCase()}{event.actorUserId ? ` · Actor ID ${event.actorUserId}` : ''}</small></li>)}</ol> : application.history.length > 0 ? <ol className="admissions-history">{application.history.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ol> : <EmptyNotice>No history entries are recorded.</EmptyNotice>}</section>
     </div>
   </ModalShell>
+  {documentPreview && <DocumentPreviewModal title="Applicant document preview" fileName={documentPreview.fileName} contentType={documentPreview.file.type} file={documentPreview.file} onClose={() => setDocumentPreview(null)} />}
+  </>
 }
 
 function EditApplicationDrawer({ application, onClose, onSave }: {

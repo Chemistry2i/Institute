@@ -28,6 +28,8 @@ import {
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { ModalShell } from './ModuleWorkspace'
+import { EntitySearchSelect } from './EntitySearchSelect'
+import { PhoneNumberInput } from './PhoneNumberInput'
 import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, OverviewSkeleton, Skeleton, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 import { StaffHiringWorkspace } from './StaffHiringWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
@@ -39,6 +41,7 @@ import { StaffDisciplinaryPanel } from './StaffDisciplinaryPanel'
 type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training' | 'disciplinary'
 type PayrollTab = 'runs' | 'periods' | 'items'
 type StaffReviewTab = 'appraisals' | 'movements'
+type StaffRecordDetail = { title: string; subtitle: string; rows: Array<[string, string]> }
 type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
 type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'workload' }
 const payrollTabs: PayrollTab[] = ['runs', 'periods', 'items']
@@ -93,10 +96,14 @@ function routeFromPath(path: string, search: string): StaffRoute {
 
 function StaffWorkspaceNav({ active }: { active: StaffSection }) {
   const { pathname } = useLocation()
+  const { can } = useAppContext()
+  const canReadStaff = can('staff.view') || can('staff.manage')
+  const canViewPayroll = can('staff.manage') || can('finance.view') || can('finance.manage')
   return <nav className="staff-workspace-nav staff-hr-primary-nav" aria-label="Staff HR sections">
-    <Link to="/staff" className={pathname === '/staff' ? 'active' : ''}><UsersRound size={15} />Overview</Link>
+    {canReadStaff && <Link to="/staff" className={pathname === '/staff' ? 'active' : ''}><UsersRound size={15} />Overview</Link>}
     {staffNavigation.map(({ section, label, href, icon: Icon }) =>
-      <Link key={section} to={href} className={active === section ? 'active' : ''}><Icon size={15} />{label}</Link>)}
+      (section !== 'payroll' || canViewPayroll) && (canReadStaff || section === 'payroll') &&
+        <Link key={section} to={href} className={active === section ? 'active' : ''}><Icon size={15} />{label}</Link>)}
   </nav>
 }
 
@@ -114,6 +121,17 @@ function formatDate(value: string | null | undefined) {
   return value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString() : '—'
 }
 
+function StaffRecordDetailModal({ record, onClose }: { record: StaffRecordDetail; onClose: () => void }) {
+  return <Modal title={record.title} description={record.subtitle} onClose={onClose}
+    footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
+    <div className="detail-grid">
+      {record.rows.map(([label, value]) => <div key={label} className="detail-item">
+        <span>{label}</span><strong>{value}</strong>
+      </div>)}
+    </div>
+  </Modal>
+}
+
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
@@ -122,7 +140,7 @@ function StaffOverview() {
   const { can } = useAppContext()
   const canManage = can('staff.manage')
   const canReadStaff = can('staff.view') || canManage
-  const canViewPayroll = canManage || can('finance.view')
+  const canViewPayroll = canManage || can('finance.view') || can('finance.manage')
   const [total, setTotal] = useState<number | null>(null)
   const [active, setActive] = useState<number | null>(null)
   const [pendingLeave, setPendingLeave] = useState<number | null>(null)
@@ -333,7 +351,8 @@ export function StaffManagement() {
     void loadReferences()
   }, [createOpen, accessRoles.length, units.length, referencesLoading])
 
-  if (!can('staff.view')) {
+  const canViewPayroll = can('staff.manage') || can('finance.view') || can('finance.manage')
+  if (!can('staff.view') && !(route.section === 'payroll' && canViewPayroll)) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
   }
 
@@ -387,10 +406,17 @@ export function StaffManagement() {
     </>
   }
 
+  if (route.section === 'payroll' && !canViewPayroll) {
+    return <>
+      <StaffWorkspaceNav active="payroll" />
+      <Card className="permission-empty"><h2>Permission required</h2><p>Payroll details are available to staff managers and finance viewers.</p></Card>
+    </>
+  }
+
   if (route.section === 'payroll' || route.section === 'appraisals') {
     return <>
       <StaffWorkspaceNav active={route.section} />
-      <StaffHrOperationsView canManage={can('staff.manage')} section={route.section} units={units} />
+      <StaffHrOperationsView canManage={can('staff.manage')} canViewPayroll={canViewPayroll} section={route.section} units={units} />
     </>
   }
 
@@ -671,6 +697,7 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
   const [selectedUnitId, setSelectedUnitId] = useState('')
   const [employeeNumber, setEmployeeNumber] = useState('')
   const [employeeNumberAuto, setEmployeeNumberAuto] = useState(true)
+  const [phone, setPhone] = useState('')
 
   const handleUnitChange = async (unitId: string) => {
     setSelectedUnitId(unitId)
@@ -721,7 +748,7 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
         jobTitle: String(form.get('jobTitle')).trim(),
         employmentType: String(form.get('employmentType')).trim(),
         startDate: String(form.get('startDate')),
-        phone: String(form.get('phone')).trim() || undefined,
+        phone: phone.trim() || undefined,
         roleNames,
         primaryAcademicUnitId: selectedUnitId || undefined,
       })
@@ -735,7 +762,16 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
   }
   return <Modal title="Add staff" description="Create a staff profile, link an existing academic unit, and assign system permissions." onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="staff-create" loading={submitting} disabled={unitsLoading || accessRoles.length === 0}>Create staff</Button></>}>
     <form className="modal-form-grid" id="staff-create" onSubmit={(event) => void submit(event)}>
-      <label>School / department<select name="primaryAcademicUnitId" value={selectedUnitId} onChange={(event) => void handleUnitChange(event.target.value)}><option value="">{unitsLoading ? 'Loading departments...' : 'Not assigned'}</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.type} · {unit.name}</option>)}</select></label>
+      <EntitySearchSelect
+        label="School / department"
+        name="primaryAcademicUnitId"
+        value={selectedUnitId}
+        options={units.map((unit) => ({ value: unit.id, label: `${unit.type} · ${unit.name}` }))}
+        onChange={(unitId) => void handleUnitChange(unitId)}
+        disabled={unitsLoading}
+        placeholder={unitsLoading ? 'Loading departments...' : 'Search departments...'}
+        emptyMessage="No matching schools or departments."
+      />
       <label>Employee number<input name="employeeNumber" maxLength={30} value={employeeNumber} onChange={(event) => { setEmployeeNumber(event.target.value); setEmployeeNumberAuto(event.target.value.trim() === '') }} placeholder="Select department to auto-generate (e.g. COM001)" required /></label>
       <label>First name<input name="firstName" maxLength={80} placeholder="e.g. Grace" required /></label>
       <label>Last name<input name="lastName" maxLength={80} placeholder="e.g. Namukasa" required /></label>
@@ -743,7 +779,7 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
       <label>Job title<input name="jobTitle" maxLength={100} placeholder="e.g. Senior Lecturer" required /></label>
       <label>Employment type<select name="employmentType" defaultValue="FULL_TIME"><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="CONTRACT">Contract</option><option value="TEMPORARY">Temporary</option></select></label>
       <label>Start date<input name="startDate" type="date" required /></label>
-      <label>Phone<input name="phone" maxLength={40} placeholder="e.g. +256 700 123 456" /></label>
+      <label>Phone<PhoneNumberInput name="phone" value={phone} onChange={setPhone} /></label>
       <fieldset className="staff-role-picker modal-form-wide" aria-required="true" aria-describedby="staff-role-help">
         <legend>System access roles</legend>
         <p id="staff-role-help">Select one or more roles for this staff account (e.g. Lecturer + Dean combines both sets of permissions). Privileged roles require Super Administrator access or approval under Users &amp; roles.</p>
@@ -781,6 +817,7 @@ function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullW
   }, [staffId])
 
   const staff = detail?.profile
+  const activeAppointments = (detail?.leadershipAppointments ?? []).filter((appointment) => appointment.active)
   return <ModalShell
     variant="drawer"
     className="staff-details-drawer"
@@ -840,6 +877,27 @@ function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullW
             <div className="application-detail-field"><dt>Qualifications</dt><dd>{(detail.qualifications ?? []).filter((q) => q.verificationStatus === 'VERIFIED').length} verified · {(detail.qualifications ?? []).length} total</dd></div>
             <div className="application-detail-field"><dt>Planned workload</dt><dd>{(detail.workloadSummary?.totalPlannedHours ?? 0)} hrs ({(detail.workloadSummary?.activeCourseOfferingCount ?? 0)} active courses)</dd></div>
           </dl>
+        </section>
+
+        <section className="application-details-section">
+          <div className="student-section-heading"><BriefcaseBusiness size={15} /><h3>Active leadership appointments ({activeAppointments.length})</h3></div>
+          {activeAppointments.length ? <div className="application-details-document-list">
+            {activeAppointments.map((appointment) => {
+              const scope = appointment.scopeType === 'ACADEMIC_UNIT'
+                ? `${appointment.academicUnitType?.toLowerCase() ?? 'academic unit'} · ${appointment.academicUnitName ?? 'Unassigned academic unit'}`
+                : appointment.scopeType === 'CAMPUS'
+                  ? `Campus · ${appointment.campusName ?? 'Not assigned'}`
+                  : 'Whole institution'
+              return <div className="application-details-document" key={appointment.id}>
+                <span className="application-details-document-copy">
+                  <strong>{leadershipPositionLabel(appointment.position)}</strong>
+                  <span>{scope}{appointment.acting ? ' · Acting appointment' : ''}</span>
+                  <small>{formatDate(appointment.startsOn)} – {formatDate(appointment.endsOn)} · Appointed by {appointment.appointedByName ?? appointment.appointedBy} · {new Date(appointment.appointedAt).toLocaleString()}{appointment.appointmentReference ? ` · Ref ${appointment.appointmentReference}` : ''}</small>
+                </span>
+                <Badge tone="success">Active</Badge>
+              </div>
+            })}
+          </div> : <p className="settings-muted-copy">No active leadership appointments are recorded.</p>}
         </section>
       </div>
     )}
@@ -907,7 +965,7 @@ function StaffEditDrawer({ staff, units, accessRoles, referencesReady, reference
       <label>First name<input name="firstName" defaultValue={staff.firstName} maxLength={80} placeholder="e.g. Grace" required /></label>
       <label>Last name<input name="lastName" defaultValue={staff.lastName} maxLength={80} placeholder="e.g. Namukasa" required /></label>
       <label>Employee number<input name="employeeNumber" defaultValue={staff.employeeNumber} maxLength={30} placeholder="e.g. COM001" required /></label>
-      <label>Phone<input name="phone" defaultValue={staff.phone ?? ''} maxLength={40} placeholder="e.g. +256 700 123 456" /></label>
+      <label>Phone<PhoneNumberInput name="phone" defaultValue={staff.phone ?? ''} /></label>
       <label className="modal-form-wide">Institutional email<input value={staff.email} readOnly disabled /></label>
 
       <div className="modal-form-wide" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 6, marginTop: 6 }}>
@@ -956,6 +1014,7 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [section, setSection] = useState<StaffProfileTab>(initialSection)
+  const [recordDetail, setRecordDetail] = useState<StaffRecordDetail | null>(null)
 
   useEffect(() => {
     let active = true
@@ -1032,11 +1091,12 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
     </nav>
     {section === 'profile' && <ProfileSection detail={detail} units={units} accessRoles={accessRoles} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
     {section === 'leadership' && <LeadershipSection detail={detail} units={units} campuses={campuses} canManage={canManage} onRefresh={refresh} />}
-    {section === 'contracts' && <ContractsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
+    {section === 'contracts' && <ContractsSection detail={detail} canManage={canManage} onRefresh={refresh} onView={(record) => setRecordDetail(record)} />}
     {section === 'credentials' && <CredentialsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
-    {section === 'leave' && <StaffLeaveSection detail={detail} canManage={canManage} onRefresh={refresh} />}
-    {section === 'workload' && <WorkloadSection detail={detail} units={units} courses={courses} periods={periods} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
+    {section === 'leave' && <StaffLeaveSection detail={detail} canManage={canManage} onRefresh={refresh} onView={(record) => setRecordDetail(record)} />}
+    {section === 'workload' && <WorkloadSection detail={detail} units={units} courses={courses} periods={periods} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} onView={(record) => setRecordDetail(record)} />}
     {section === 'history' && <HistorySection detail={detail} />}
+    {recordDetail && <StaffRecordDetailModal record={recordDetail} onClose={() => setRecordDetail(null)} />}
   </div>
 }
 
@@ -1269,7 +1329,9 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
   </div>
 }
 
-function ContractsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void }) {
+function ContractsSection({ detail, canManage, onRefresh, onView }: {
+  detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void; onView: (record: StaffRecordDetail) => void
+}) {
   const [saving, setSaving] = useState(false)
   const [contractOpen, setContractOpen] = useState(false)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -1304,9 +1366,16 @@ function ContractsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDe
   }
   return <div className="staff-profile-grid">
     <Card><div className="table-card-head"><div><h4>Contract history</h4><p>{(detail.contracts ?? []).length} recorded contracts and renewals</p></div>{canManage&&<Button type="button" onClick={()=>setContractOpen(true)}><Plus size={14}/>Record contract</Button>}</div>
-      {(detail.contracts ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Contract</th><th>Reference</th><th>Period</th><th>Status</th><th /></tr></thead>
+      {(detail.contracts ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Contract</th><th>Reference</th><th>Period</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{(detail.contracts ?? []).map((contract) => <tr key={contract.id}><td>{contract.contractType}</td><td>{contract.reference}</td><td>{formatDate(contract.startsOn)} – {formatDate(contract.endsOn)}</td><td><Badge tone={contract.status === 'ACTIVE' ? 'success' : 'neutral'}>{contract.status.toLowerCase()}</Badge></td>
-          <td>{canManage && contract.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => void closeContract(contract.id)}>Close</Button>}</td></tr>)}</tbody></table></div> : <Empty>No contracts recorded yet.</Empty>}
+            <td><div className="student-row-actions"><TableRowActions actions={[{ label: 'View contract details', icon: Eye, onClick: () => onView({
+              title: 'Employment contract', subtitle: `${contract.contractType} · ${contract.reference}`, rows: [
+                ['Contract type', contract.contractType], ['Reference', contract.reference],
+                ['Starts on', formatDate(contract.startsOn)], ['Ends on', formatDate(contract.endsOn)],
+                ['Status', contract.status], ['Notes', canManage ? contract.notes ?? '—' : 'Restricted to staff managers'],
+                ['Recorded', new Date(contract.createdAt).toLocaleString()],
+              ],
+            }) }]} />{canManage && contract.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => void closeContract(contract.id)}>Close</Button>}</div></td></tr>)}</tbody></table></div> : <Empty>No contracts recorded yet.</Empty>}
     </Card>
     {contractOpen&&<Modal title="Record contract or renewal" description="Keep previous contracts for a complete employment history." onClose={()=>setContractOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setContractOpen(false)}>Cancel</Button><Button type="submit" form="record-staff-contract" loading={saving}>Save contract</Button></>}>
       <form id="record-staff-contract" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
@@ -1375,7 +1444,9 @@ function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaff
   </div>
 }
 
-function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void }) {
+function StaffLeaveSection({ detail, canManage, onRefresh, onView }: {
+  detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void; onView: (record: StaffRecordDetail) => void
+}) {
   const currentYear = new Date().getFullYear()
   const [saving, setSaving] = useState(false)
   const [balanceOpen, setBalanceOpen] = useState(false)
@@ -1442,8 +1513,18 @@ function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffD
         {detail.leaveBalances.map((entry) => <tr key={entry.id}><td>{entry.leaveYear}</td><td>{entry.annualAllowanceDays}</td><td>{entry.carryOverDays}</td><td>{entry.usedDays}</td><td><strong>{entry.availableDays}</strong></td></tr>)}</tbody></table></div> : <Empty>No leave balances configured.</Empty>}
     </Card>
     <Card><div className="table-card-head"><div><h4>Leave request history</h4><p>{detail.leaveRequests.filter((r) => r.status === 'PENDING').length} pending · {detail.leaveRequests.filter((r) => r.status === 'APPROVED').length} approved · {detail.leaveRequests.length} total requests</p></div>{canManage&&<Button type="button" onClick={()=>setRequestOpen(true)}><Plus size={14}/>Submit request</Button>}</div>
-      {detail.leaveRequests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision note</th></tr></thead><tbody>
-        {detail.leaveRequests.map((request) => <tr key={request.id}><td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td><Badge tone={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}>{request.status.toLowerCase()}</Badge></td><td>{request.decisionNote ?? '—'}</td></tr>)}</tbody></table></div> : <Empty>No leave requests recorded.</Empty>}
+      {detail.leaveRequests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision note</th><th>Actions</th></tr></thead><tbody>
+        {detail.leaveRequests.map((request) => <tr key={request.id}><td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td><Badge tone={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}>{request.status.toLowerCase()}</Badge></td><td>{request.decisionNote ?? '—'}</td><td><TableRowActions actions={[{ label: 'View leave request', icon: Eye, onClick: () => onView({
+          title: 'Staff leave request', subtitle: `${request.leaveType} · ${request.staffFirstName} ${request.staffLastName}`, rows: [
+            ['Leave type', request.leaveType], ['Dates', `${formatDate(request.startsOn)} – ${formatDate(request.endsOn)}`],
+            ['Requested days', String(request.requestedDays)], ['Status', request.status],
+            ['Reason', canManage ? request.reason : 'Restricted to staff managers'],
+            ['Decision note', canManage ? request.decisionNote ?? '—' : 'Restricted to staff managers'],
+            ['Requested', new Date(request.requestedAt).toLocaleString()],
+            ['Decision recorded', request.decidedAt ? new Date(request.decidedAt).toLocaleString() : '—'],
+            ...(canManage ? [['Decided by', request.decidedBy ?? '—'] as [string, string]] : []),
+          ],
+        }) }]} /></td></tr>)}</tbody></table></div> : <Empty>No leave requests recorded.</Empty>}
     </Card>
     {balanceOpen&&<Modal title={`Set ${currentYear} leave balance`} description="Set annual allowance and eligible carry-over days." onClose={()=>setBalanceOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setBalanceOpen(false)}>Cancel</Button><Button type="submit" form="set-staff-leave-balance" loading={saving}>Save balance</Button></>}>
       <form id="set-staff-leave-balance" className="modal-form-grid" onSubmit={(event)=>void submitBalance(event)}>
@@ -1463,9 +1544,10 @@ function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffD
   </div>
 }
 
-function WorkloadSection({ detail, units, courses, periods, referencesReady, referencesLoading, canManage, onRefresh }: {
+function WorkloadSection({ detail, units, courses, periods, referencesReady, referencesLoading, canManage, onRefresh, onView }: {
   detail: ApiStaffDetail; units: ApiAcademicUnit[]; courses: ApiAcademicCourse[]; periods: ApiAcademicPeriod[]
   referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onRefresh: () => void
+  onView: (record: StaffRecordDetail) => void
 }) {
   const [targetType, setTargetType] = useState<'unit' | 'course'>('unit')
   const [saving, setSaving] = useState(false)
@@ -1509,8 +1591,23 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
         <div><span>Total planned hours</span><strong>{(detail.workloadSummary?.totalPlannedHours ?? 0)}</strong></div>
         <div><span>Active course offerings</span><strong>{(detail.workloadSummary?.activeCourseOfferingCount ?? 0)}</strong></div>
       </div>
-      {detail.workloadAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Academic target</th><th>Period</th><th>Hours</th><th>Dates</th><th>Status</th><th /></tr></thead><tbody>
-        {detail.workloadAssignments.map((assignment) => <tr key={assignment.id}><td>{assignment.assignmentTitle}</td><td>{assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : assignment.academicUnitName ?? '—'}</td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.workloadHours}</td><td>{formatDate(assignment.startsOn)} – {formatDate(assignment.endsOn)}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'ended'}</Badge></td><td>{canManage && assignment.active && <Button type="button" size="sm" variant="outline" onClick={() => void endAssignment(assignment.id)}>End</Button>}</td></tr>)}</tbody></table></div> : <Empty>No workload assignments planned.</Empty>}
+      {detail.workloadAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Academic target</th><th>Period</th><th>Hours</th><th>Dates</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        {detail.workloadAssignments.map((assignment) => {
+          const academicPeriod = periods.find((period) => period.id === assignment.academicPeriodId)
+          return <tr key={assignment.id}><td>{assignment.assignmentTitle}</td><td>{assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : assignment.academicUnitName ?? '—'}</td><td>{academicPeriod?.academicYear ?? '—'}</td><td>{assignment.workloadHours}</td><td>{formatDate(assignment.startsOn)} – {formatDate(assignment.endsOn)}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'ended'}</Badge></td><td><div className="student-row-actions"><TableRowActions actions={[{ label: 'View workload details', icon: Eye, onClick: () => onView({
+            title: 'Staff workload assignment', subtitle: assignment.assignmentTitle, rows: [
+              ['Assignment', assignment.assignmentTitle],
+              ['Course unit', assignment.courseCode ? `${assignment.courseCode} · ${assignment.courseTitle}` : '—'],
+              ['Academic unit', assignment.academicUnitName ?? '—'],
+              ['Academic period', academicPeriod ? `${academicPeriod.academicYear} · ${academicPeriod.semester}` : '—'],
+              ['Workload hours', String(assignment.workloadHours)],
+              ['Dates', `${formatDate(assignment.startsOn)} – ${formatDate(assignment.endsOn)}`],
+              ['Status', assignment.active ? 'Active' : 'Ended'],
+              ['Assigned by', assignment.assignedBy],
+              ['Recorded', new Date(assignment.createdAt).toLocaleString()],
+            ],
+          }) }]} />{canManage && assignment.active && <Button type="button" size="sm" variant="outline" onClick={() => void endAssignment(assignment.id)}>End</Button>}</div></td></tr>
+        })}</tbody></table></div> : <Empty>No workload assignments planned.</Empty>}
     </Card>
     {assignmentOpen&&<Modal title="Plan workload" description="Choose an existing academic unit or course and period; assignments are linked to those records." onClose={()=>setAssignmentOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setAssignmentOpen(false)}>Cancel</Button><Button type="submit" form="add-staff-workload" loading={saving} disabled={!referencesReady||referencesLoading}>Add assignment</Button></>}>
       <form id="add-staff-workload" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
@@ -1598,6 +1695,7 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
   const pagedRequests = filteredRequests.slice(page * pageSize, page * pageSize + pageSize)
 
   return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
+    {loadError && <div role="alert"><Card><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card></div>}
     <Card className="module-table-card student-directory-card staff-hr-table-card"><div className="table-card-head"><div><h4>Leave requests awaiting decision</h4><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
       <div className="staff-filter-row staff-leave-filters">
         <label className="live-field"><span>Search</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} placeholder="Search staff name, employee #, or reason" /></label>
@@ -1678,8 +1776,9 @@ function StaffRecordSubmodule({ section, rows, loading, error, query, page, page
   </div>
 }
 
-function StaffHrOperationsView({ canManage, section, units }: {
+function StaffHrOperationsView({ canManage, canViewPayroll, section, units }: {
   canManage: boolean
+  canViewPayroll: boolean
   section: 'payroll' | 'appraisals'
   units: ApiAcademicUnit[]
 }) {
@@ -1699,26 +1798,66 @@ function StaffHrOperationsView({ canManage, section, units }: {
   const [movementOpen, setMovementOpen] = useState(false)
   const [movementType, setMovementType] = useState<'PROMOTION' | 'TRANSFER'>('PROMOTION')
   const [detailRecord, setDetailRecord] = useState<{ title: string; subtitle: string; rows: Array<[string, string]> } | null>(null)
+  const [loadError, setLoadError] = useState('')
 
   const refresh = () => setReloadKey((k) => k + 1)
   const activeUnits = units.filter((unit) => unit.active)
 
   useEffect(() => {
-    Promise.all([
-      admissionsApi.payrollRuns().catch(() => [] as ApiPayrollRun[]),
-      admissionsApi.staffAppraisals().catch(() => [] as ApiStaffAppraisal[]),
-      admissionsApi.staffMovements().catch(() => [] as ApiStaffMovementRequest[]),
-      admissionsApi.staff('', 0, 100).then((p) => p.content).catch(() => [] as ApiStaff[]),
-      admissionsApi.payrollPeriods().catch(() => [] as ApiPayrollPeriod[]),
-    ]).then(([r, a, m, st, periods]) => {
-      setRuns(r)
-      setPayrollPeriods(periods)
-      setAppraisals(a)
-      setMovements(m)
-      setStaffDirectory(st)
-      if (!selectedRunId && r[0]) setSelectedRunId(r[0].id)
-    })
-  }, [reloadKey])
+    let active = true
+    setLoadError('')
+    if (section === 'payroll') {
+      setAppraisals([])
+      setMovements([])
+      if (!canViewPayroll) {
+        setRuns([])
+        setPayrollPeriods([])
+        setItems([])
+        setStaffDirectory([])
+        setSelectedRunId('')
+        return () => { active = false }
+      }
+      void Promise.all([
+        admissionsApi.payrollRuns(),
+        admissionsApi.payrollPeriods(),
+        canManage ? admissionsApi.staff('', 0, 100).then((page) => page.content) : Promise.resolve([] as ApiStaff[]),
+      ]).then(([payrollRuns, periods, staffRows]) => {
+        if (!active) return
+        setRuns(payrollRuns)
+        setPayrollPeriods(periods)
+        setStaffDirectory(staffRows)
+        setSelectedRunId((current) => current && payrollRuns.some((run) => run.id === current)
+          ? current : payrollRuns[0]?.id ?? '')
+      }).catch((error: unknown) => {
+        if (!active) return
+        const message = errorMessage(error, 'Payroll records could not be loaded.')
+        setLoadError(message)
+        toast.error(message)
+      })
+    } else {
+      setRuns([])
+      setPayrollPeriods([])
+      setItems([])
+      setStaffDirectory([])
+      setSelectedRunId('')
+      void Promise.all([
+        admissionsApi.staffAppraisals(),
+        admissionsApi.staffMovements(),
+        canManage ? admissionsApi.staff('', 0, 100).then((page) => page.content) : Promise.resolve([] as ApiStaff[]),
+      ]).then(([appraisalRows, movementRows, staffRows]) => {
+        if (!active) return
+        setAppraisals(appraisalRows)
+        setMovements(movementRows)
+        setStaffDirectory(staffRows)
+      }).catch((error: unknown) => {
+        if (!active) return
+        const message = errorMessage(error, 'Staff review records could not be loaded.')
+        setLoadError(message)
+        toast.error(message)
+      })
+    }
+    return () => { active = false }
+  }, [reloadKey, section, canViewPayroll, canManage])
 
   const staffFromForm = (form: FormData) => {
     const id = String(form.get('staffAccountId') || '')
@@ -1812,9 +1951,21 @@ function StaffHrOperationsView({ canManage, section, units }: {
   }
 
   useEffect(() => {
-    if (!selectedRunId) { setItems([]); return }
-    admissionsApi.payrollItems(selectedRunId).then(setItems).catch(() => setItems([]))
-  }, [selectedRunId, reloadKey])
+    let active = true
+    if (section !== 'payroll' || !canViewPayroll || !selectedRunId) {
+      setItems([])
+      return () => { active = false }
+    }
+    void admissionsApi.payrollItems(selectedRunId).then((rows) => {
+      if (active) setItems(rows)
+    }).catch((error: unknown) => {
+      if (!active) return
+      const message = errorMessage(error, 'Payslip items could not be loaded.')
+      setLoadError(message)
+      toast.error(message)
+    })
+    return () => { active = false }
+  }, [selectedRunId, reloadKey, section, canViewPayroll])
 
   return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
     {section === 'payroll' && <>
@@ -1930,7 +2081,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td><strong>{a.staffName}</strong> ({a.staffNumber})</td><td>{a.reviewPeriod}</td>
             <td>{a.score}/100 · {a.rating}</td><td><Badge tone={a.status === 'APPROVED' ? 'success' : 'warning'}>{a.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View appraisal', icon: Eye, onClick: () => setDetailRecord({ title: 'Staff appraisal', subtitle: `${a.staffName} (${a.staffNumber})`, rows: [['Staff', `${a.staffName} (${a.staffNumber})`], ['Review period', a.reviewPeriod], ['Score', `${a.score}/100`], ['Rating', a.rating], ['Status', a.status]] }) },
+              { label: 'View appraisal', icon: Eye, onClick: () => setDetailRecord({ title: 'Staff appraisal', subtitle: `${a.staffName} (${a.staffNumber})`, rows: [['Staff', `${a.staffName} (${a.staffNumber})`], ['Review period', a.reviewPeriod], ['Objectives', a.objectivesSummary || 'No objectives recorded'], ['Score', `${a.score}/100`], ['Rating', a.rating], ['Reviewer notes', canManage ? a.reviewerNotes ?? '—' : 'Restricted to staff managers'], ['Status', a.status], ['Recorded', new Date(a.createdAt).toLocaleString()]] }) },
               ...(canManage && a.status !== 'APPROVED' ? [{ label: 'Approve appraisal', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.approveStaffAppraisal(a.id).then(() => { toast.success('Appraisal approved.'); refresh() }) }] : []),
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No appraisals recorded yet." />}</tbody>
@@ -1946,7 +2097,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td>{m.currentRoleOrUnit} → {m.targetRoleOrUnit}</td>
             <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View movement request', icon: Eye, onClick: () => setDetailRecord({ title: `Staff ${m.requestType.toLowerCase()}`, subtitle: `${m.staffName} (${m.staffNumber})`, rows: [['Staff', `${m.staffName} (${m.staffNumber})`], ['Type', m.requestType], ['From', m.currentRoleOrUnit], ['To', m.targetRoleOrUnit], ['Status', m.status]] }) },
+              { label: 'View movement request', icon: Eye, onClick: () => setDetailRecord({ title: `Staff ${m.requestType.toLowerCase()}`, subtitle: `${m.staffName} (${m.staffNumber})`, rows: [['Staff', `${m.staffName} (${m.staffNumber})`], ['Type', m.requestType], ['From', m.currentRoleOrUnit], ['To', m.targetRoleOrUnit], ['Reason', m.reason], ['Status', m.status], ['Decision notes', canManage ? m.decisionNotes ?? '—' : 'Restricted to staff managers'], ['Submitted', new Date(m.createdAt).toLocaleString()]] }) },
               ...(canManage && m.status === 'SUBMITTED' ? [
                 { label: 'Approve movement', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideStaffMovement(m.id, { status: 'APPROVED', decisionNotes: 'Approved by HR' }).then(() => { toast.success('Approved.'); refresh() }) },
                 { label: 'Reject movement', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideStaffMovement(m.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Rejected.'); refresh() }) },

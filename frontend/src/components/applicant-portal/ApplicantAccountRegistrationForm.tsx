@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Mail, Phone, UserRound } from 'lucide-react'
+import { Mail, UserRound } from 'lucide-react'
 import { Button } from '../ui'
+import { PhoneNumberInput } from '../PhoneNumberInput'
 import { PasswordField } from './auth-shared'
 
 export function ApplicantAccountRegistrationForm({ email, onEmailChange, disabled, onSubmit, onBack }: {
@@ -44,10 +45,8 @@ export function ApplicantAccountRegistrationForm({ email, onEmailChange, disable
       </span>
     </label>
     <label>Phone number
-      <span className="login-input"><Phone size={16} aria-hidden="true" />
-        <input type="tel" autoComplete="tel" inputMode="tel" placeholder="+256700123456" value={phone} onChange={(event) => setPhone(event.target.value)} required pattern="[+][1-9][0-9]{7,14}" title="Enter your number in international format, for example +256700123456." maxLength={16} aria-describedby="applicant-phone-help" disabled={disabled} />
-      </span>
-      <small id="applicant-phone-help">Include your country code (e.g. +256).</small>
+      <PhoneNumberInput value={phone} onChange={setPhone} required disabled={disabled} autoComplete="tel-national" />
+      <small id="applicant-phone-help">Choose your country code and enter your personal number.</small>
     </label>
     <PasswordField label="Password" autoComplete="new-password" placeholder="At least 12 characters" value={password}
       onChange={(event) => { setPassword(event.target.value); setPasswordError('') }} required minLength={12} maxLength={128}

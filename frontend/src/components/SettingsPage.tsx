@@ -6,6 +6,7 @@ import { confirmAction } from '../lib/alerts'
 import { useAppContext, defaultColors, type ThemeColors, type ThemeMode } from '../app-context'
 import { setCachedInstitutionBranding } from '../pdf-branding'
 import { Badge, Button, Card, EmptyNotice, ErrorState, Skeleton, ToolbarSearch } from './ui'
+import { PhoneNumberInput } from './PhoneNumberInput'
 import { PasswordPolicySettingsCard } from './PasswordPolicySettingsCard'
 import { SafeNavigate } from './SafeNavigate'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCampus, type ApiNotificationTemplate, type ApiSystemHealth, type ApiSystemIntegration, type MfaStatus, type TotpSetup } from '../admissions-api'
@@ -394,7 +395,7 @@ function InstitutionIdentitySettings() {
       <label>Short name<input value={draft.shortName} onChange={(event) => update('shortName', event.target.value)} /></label>
       <label>Institution location<input value={draft.location} onChange={(event) => update('location', event.target.value)} /></label>
       <label>Contact email<input type="email" value={draft.email} onChange={(event) => update('email', event.target.value)} /></label>
-      <label>Phone number<input value={draft.phone} onChange={(event) => update('phone', event.target.value)} /></label>
+      <label>Phone number<PhoneNumberInput value={draft.phone} onChange={(value) => update('phone', value)} /></label>
       <label>Postal address<input value={draft.address} onChange={(event) => update('address', event.target.value)} /></label>
       <label>Timezone<select value={draft.timezone} onChange={(event) => update('timezone', event.target.value)}><option>Africa/Kampala</option><option>Africa/Nairobi</option><option>UTC</option></select></label>
       <label>Locale<select value={draft.locale} onChange={(event) => update('locale', event.target.value)}><option value="en-UG">English (Uganda)</option><option value="en-KE">English (Kenya)</option><option value="en-GB">English (United Kingdom)</option></select></label>

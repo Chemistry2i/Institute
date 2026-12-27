@@ -132,8 +132,9 @@ public class AcademicUnitService {
             if (parentId != null) throw new IllegalArgumentException("A faculty cannot have a parent academic unit");
             return;
         }
+        if (type == AcademicUnitType.DEPARTMENT && parentId == null) return;
         if (parentId == null || parentId.equals(unitId)) {
-            throw new IllegalArgumentException("A school or department must have a valid parent unit");
+            throw new IllegalArgumentException("A school must have a valid parent unit");
         }
         AcademicUnit parent = findUnit(institutionId, parentId);
         if (!parent.isActive()) throw new IllegalArgumentException("Parent academic unit is inactive");

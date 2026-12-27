@@ -3,6 +3,7 @@ import { Award, Briefcase, FileText, HeartHandshake, Mail, RefreshCw, Save, User
 import toast from 'react-hot-toast'
 import { admissionsApi } from '../admissions-api'
 import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableSkeleton } from './ui'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type AlumniTab = 'profile' | 'career' | 'donations' | 'mentors'
 
@@ -223,7 +224,7 @@ export function AlumniSelfServicePage() {
                   <label>Employer<input name="employer" defaultValue={profile.employer ?? ''} /></label>
                   <label>Job title<input name="jobTitle" defaultValue={profile.jobTitle ?? ''} /></label>
                   <label>Email<input name="email" type="email" defaultValue={profile.email ?? ''} /></label>
-                  <label>Phone<input name="phone" defaultValue={profile.phone ?? ''} /></label>
+                  <label>Phone<PhoneNumberInput name="phone" defaultValue={profile.phone ?? ''} /></label>
                   <label className="settings-inline-toggle modal-form-wide">
                     <input type="checkbox" name="mentorshipOptIn" defaultChecked={profile.mentorshipOptIn} />
                     Available to mentor current students

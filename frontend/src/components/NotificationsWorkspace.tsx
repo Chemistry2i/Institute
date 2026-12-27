@@ -12,6 +12,7 @@ import {
 } from '../admissions-api'
 import { Badge, Button, Card, EmptyState, ErrorState, KpiCard, Skeleton } from './ui'
 import { CommunicationCampaigns } from './CommunicationCampaigns'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 const categories: ApiNotification['category'][] = ['ACADEMIC', 'ADMISSIONS', 'FINANCE', 'DOCUMENTS', 'LIBRARY', 'SECURITY', 'GENERAL']
 const automaticVariables = new Set(['firstName', 'lastName', 'email'])
@@ -346,7 +347,7 @@ export function NotificationsWorkspace() {
               <option value="">Select a template</option>{activeTemplates.map((template) => <option value={template.id} key={template.id}>{template.name} · {template.category}</option>)}
             </select></label>
             <label>Recipient email<input type="email" maxLength={180} value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} placeholder="Required for email; links preferences for existing accounts" /></label>
-            <label>Recipient phone<input type="tel" maxLength={40} value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} placeholder="+2567XXXXXXXX" />
+            <label>Recipient phone<PhoneNumberInput value={recipientPhone} onChange={setRecipientPhone} placeholder="Enter recipient number" />
               <small>SMS numbers must use international E.164 format.</small></label>
             <ChannelCheckboxes email={channelEmail} sms={channelSms} setEmail={setChannelEmail} setSms={setChannelSms} />
             <VariableFields template={selectedTemplate} values={variables} onChange={setVariables} />
@@ -362,7 +363,7 @@ export function NotificationsWorkspace() {
               <option value="">Select a template</option>{activeTemplates.map((template) => <option value={template.id} key={template.id}>{template.name} · {template.category}</option>)}
             </select></label>
             <label>Recipient email<input type="email" maxLength={180} value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} placeholder="Links preferences for existing accounts" /></label>
-            <label>Recipient phone<input type="tel" maxLength={40} value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} placeholder="+2567XXXXXXXX" />
+            <label>Recipient phone<PhoneNumberInput value={recipientPhone} onChange={setRecipientPhone} placeholder="Enter recipient number" />
               <small>SMS numbers must use international E.164 format.</small></label>
             <ChannelCheckboxes email={channelEmail} sms={channelSms} setEmail={setChannelEmail} setSms={setChannelSms} />
             <VariableFields template={selectedTemplate} values={variables} onChange={setVariables} />

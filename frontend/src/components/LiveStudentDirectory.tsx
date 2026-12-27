@@ -12,6 +12,7 @@ import { Badge, Button, Card, ContentSkeleton, CursorPagination, EmptyNotice, Ex
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { PageHeaderActionsContext } from '../page-header-actions'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 const studentStatuses: Array<{ value: ApiStudentStatus; label: string }> = [
   { value: 'PENDING_REGISTRATION', label: 'Pending registration' },
@@ -527,8 +528,12 @@ export function LiveStudentDirectory() {
       programmeName={programmeNames.get(quickViewStudent.programmeId) ?? 'Programme unavailable'}
       campusName={campuses.find((c) => c.id === quickViewStudent.campusId)?.name ?? 'Not assigned'}
       canManage={can('students.manage')}
+      canViewAcademics={can('examinations.view') && can('registration.view')}
+      canViewFinance={can('finance.view')}
       onClose={() => setQuickViewStudent(null)}
       onEdit={() => { const s = quickViewStudent; setQuickViewStudent(null); setQuickEditStudent(s) }}
+      onViewAcademics={(student) => { setQuickViewStudent(null); setStudentAction({ student, action: 'academics' }) }}
+      onViewFinance={(student) => { setQuickViewStudent(null); setStudentAction({ student, action: 'finance' }) }}
     />}
     {quickEditStudent && <StudentEditDrawer
       student={quickEditStudent}
@@ -812,13 +817,17 @@ function StudentDirectoryActionModal({ student, action, onClose, onCompleted }: 
   </ModalShell>
 }
 
-function StudentQuickViewDrawer({ student, programmeName, campusName, canManage, onClose, onEdit }: {
+function StudentQuickViewDrawer({ student, programmeName, campusName, canManage, canViewAcademics, canViewFinance, onClose, onEdit, onViewAcademics, onViewFinance }: {
   student: ApiStudent
   programmeName: string
   campusName: string
   canManage: boolean
+  canViewAcademics: boolean
+  canViewFinance: boolean
   onClose: () => void
   onEdit: () => void
+  onViewAcademics: (student: ApiStudent) => void
+  onViewFinance: (student: ApiStudent) => void
 }) {
   const [profile, setProfile] = useState<ApiStudentProfile | null>(null)
   const [history, setHistory] = useState<ApiStudentStatusHistory[]>([])
@@ -845,6 +854,10 @@ function StudentQuickViewDrawer({ student, programmeName, campusName, canManage,
   }, [student.id])
 
   const fullName = `${student.firstName} ${student.lastName}`.trim()
+  const recentHistory = history
+    .slice()
+    .sort((left, right) => right.changedAt.localeCompare(left.changedAt))
+    .slice(0, 6)
   return <ModalShell
     variant="drawer"
     className="staff-details-drawer"
@@ -886,6 +899,18 @@ function StudentQuickViewDrawer({ student, programmeName, campusName, canManage,
           </dl>
         </section>
 
+        {(canViewAcademics || canViewFinance) && <section className="application-details-section">
+          <div className="student-section-heading"><FileText size={15} /><h3>Related records</h3></div>
+          <div className="live-module-action-row" role="group" aria-label="Related student details">
+            {canViewAcademics && <Button type="button" variant="outline" size="sm" onClick={() => onViewAcademics(student)}>
+              <GraduationCap size={14} />Results &amp; registrations
+            </Button>}
+            {canViewFinance && <Button type="button" variant="outline" size="sm" onClick={() => onViewFinance(student)}>
+              <Receipt size={14} />Financial clearance
+            </Button>}
+          </div>
+        </section>}
+
         <section className="application-details-section">
           <div className="student-section-heading"><ShieldCheck size={15} /><h3>Next of kin / emergency contact</h3></div>
           <dl className="application-details-grid">
@@ -900,10 +925,22 @@ function StudentQuickViewDrawer({ student, programmeName, campusName, canManage,
           <section className="application-details-section">
             <div className="student-section-heading"><FileSpreadsheet size={15} /><h3>Status history ({history.length})</h3></div>
             <ol className="admissions-history">
-              {history.slice(0, 6).map((h) => (
-                <li key={h.id}><strong>{h.newStatus}</strong> — {h.reason} <small>({new Date(h.changedAt).toLocaleDateString()})</small></li>
+              {recentHistory.map((h) => (
+                <li key={h.id}>
+                  <strong>{h.previousStatus ? `${statusLabel(h.previousStatus)} → ` : ''}{statusLabel(h.newStatus)}</strong>
+                  {' — '}{h.reason || 'No reason recorded'}
+                  <small> · {new Date(h.changedAt).toLocaleString()}</small>
+                  {h.lifecycleRequestId && <small> · Request {h.lifecycleRequestId.slice(0, 8)}</small>}
+                </li>
               ))}
             </ol>
+            {history.length > recentHistory.length && <small>Showing the latest {recentHistory.length} of {history.length} status changes.</small>}
+          </section>
+        )}
+        {history.length === 0 && (
+          <section className="application-details-section">
+            <div className="student-section-heading"><FileSpreadsheet size={15} /><h3>Status history</h3></div>
+            <p className="settings-muted-copy">No status changes have been recorded.</p>
           </section>
         )}
       </div>
@@ -981,7 +1018,7 @@ function StudentEditDrawer({ student, campuses, onClose, onSaved }: {
         </div>
         <label>Student number<input value={student.studentNumber} readOnly disabled /></label>
         <label>Institutional email<input value={student.email} readOnly disabled /></label>
-        <label>Phone<input name="phone" defaultValue={profile?.phone ?? ''} maxLength={40} placeholder="e.g. +256 700 123 456" /></label>
+        <label>Phone<PhoneNumberInput name="phone" defaultValue={profile?.phone ?? ''} /></label>
         <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={profile?.dateOfBirth ?? ''} /></label>
         <label>Gender<select name="gender" defaultValue={profile?.gender ?? ''}>
           <option value="">Not specified</option>
@@ -1000,7 +1037,7 @@ function StudentEditDrawer({ student, campuses, onClose, onSaved }: {
         </div>
         <label>Full name<input name="nextOfKinName" defaultValue={profile?.nextOfKinName ?? ''} maxLength={120} placeholder="e.g. Sarah Namukasa" /></label>
         <label>Relationship<input name="nextOfKinRelationship" defaultValue={profile?.nextOfKinRelationship ?? ''} maxLength={60} placeholder="e.g. Mother / Guardian" /></label>
-        <label>Phone<input name="nextOfKinPhone" defaultValue={profile?.nextOfKinPhone ?? ''} maxLength={40} placeholder="e.g. +256 700 987 654" /></label>
+        <label>Phone<PhoneNumberInput name="nextOfKinPhone" defaultValue={profile?.nextOfKinPhone ?? ''} /></label>
         <label>Email<input name="nextOfKinEmail" type="email" defaultValue={profile?.nextOfKinEmail ?? ''} maxLength={180} placeholder="e.g. sarah.namukasa@example.com" /></label>
       </form>
     )}

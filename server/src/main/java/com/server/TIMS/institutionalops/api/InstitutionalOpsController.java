@@ -54,13 +54,13 @@ public class InstitutionalOpsController {
     }
 
     @GetMapping("/payroll-runs")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:read', 'finance:manage', 'administration:manage')")
     public List<InstitutionalOpsDtos.PayrollRunResponse> payrollRuns() {
         return service.listPayrollRuns();
     }
 
     @GetMapping("/payroll-profiles")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:read', 'finance:manage', 'administration:manage')")
     public List<InstitutionalOpsDtos.PayrollProfileResponse> payrollProfiles() {
         return payroll.payrollProfiles();
     }
@@ -103,7 +103,7 @@ public class InstitutionalOpsController {
     }
 
     @GetMapping("/payroll-runs/{runId}/items")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:read', 'finance:manage', 'administration:manage')")
     public List<InstitutionalOpsDtos.PayrollItemResponse> payrollItems(@PathVariable UUID runId) {
         return service.listPayrollItems(runId);
     }

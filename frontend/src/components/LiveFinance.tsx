@@ -73,8 +73,11 @@ export function LiveFinance({ path }: { path: string }) {
   const [programmeVersions,setProgrammeVersions]=useState<ApiProgrammeVersionLookup[]>([])
   const [selectedFeeProgrammes,setSelectedFeeProgrammes]=useState<string[]>([])
   const [feeAcademicYearId,setFeeAcademicYearId]=useState('')
-  const [refundTxFor,setRefundTxFor]=useState<ApiRefund|null>(null)
+  const [refundDetailsFor,setRefundDetailsFor]=useState<ApiRefund|null>(null)
   const [refundTransactions,setRefundTransactions]=useState<ApiRefundTransaction[]>([])
+  const [refundTransactionsLoading,setRefundTransactionsLoading]=useState(false)
+  const [refundTransactionsError,setRefundTransactionsError]=useState('')
+  const [adjustmentDetailsFor,setAdjustmentDetailsFor]=useState<ApiAdjustment|null>(null)
   const [academicUnits,setAcademicUnits]=useState<ApiAcademicUnit[]>([])
   const [campuses,setCampuses]=useState<ApiCampus[]>([])
   const [reconciliationRows,setReconciliationRows]=useState<number[]>([0])
@@ -87,6 +90,7 @@ export function LiveFinance({ path }: { path: string }) {
   const [batch,setBatch]=useState<ApiReconciliationBatch|null>(null)
   const [allPayments,setAllPayments]=useState<ApiPayment[]>([])
   const [allAllocations,setAllAllocations]=useState<ApiPaymentAllocation[]>([])
+  const [selectedPayment,setSelectedPayment]=useState<ApiPayment|null>(null)
   const [reconciliationBatches,setReconciliationBatches]=useState<ApiReconciliationBatch[]>([])
   const [refundDecisionNote,setRefundDecisionNote]=useState('')
   const [adjustmentDecisionNote,setAdjustmentDecisionNote]=useState('')
@@ -198,6 +202,24 @@ export function LiveFinance({ path }: { path: string }) {
       .catch(reason=>{if(active)toast.error(reason instanceof Error?reason.message:'Student payments could not be loaded')})
     return()=>{active=false}
   },[allocationStudentId,allocationLookupVersion])
+
+  useEffect(()=>{
+    if(!refundDetailsFor||refundDetailsFor.status!=='PAID_OUT'){
+      setRefundTransactions([])
+      setRefundTransactionsError('')
+      setRefundTransactionsLoading(false)
+      return
+    }
+    let active=true
+    setRefundTransactions([])
+    setRefundTransactionsError('')
+    setRefundTransactionsLoading(true)
+    void admissionsApi.financeRefundTransactions(refundDetailsFor.id)
+      .then(rows=>{if(active)setRefundTransactions(rows)})
+      .catch(reason=>{if(active)setRefundTransactionsError(reason instanceof Error?reason.message:'Refund transactions could not be loaded')})
+      .finally(()=>{if(active)setRefundTransactionsLoading(false)})
+    return()=>{active=false}
+  },[refundDetailsFor])
 
   if(!can('finance.view'))return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to finance records.</p></Card>
   const refresh=()=>setRefreshKey(value=>value+1)
@@ -594,9 +616,10 @@ export function LiveFinance({ path }: { path: string }) {
 </div>
 <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={sortedPayments.length===0} onClick={()=>{downloadCsv('finance-payments.csv',['Reference','Student','Method','Amount','Unapplied','Currency','Status','Received'],sortedPayments.map(row=>[row.paymentReference,row.studentId,row.paymentMethod,row.amount,row.unappliedAmount,row.currency,row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED',row.receivedAt]));toast.success(`${sortedPayments.length} matching payments exported.`)}}><Download size={14}/>Export matching CSV ({sortedPayments.length})</Button>
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Payment receipts</strong><small>{sortedPayments.length} matching · {allPayments.length} total</small></div>
-          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Reference" sortKey="paymentReference" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Student</th><th>Method</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><SortableTableHeader label="Unapplied" sortKey="unappliedAmount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Status</th><SortableTableHeader label="Received" sortKey="receivedAt" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/></tr></thead><tbody>{allPayments.length===0?<TableEmptyRow colSpan={7} message="No payment receipts recorded."/>:visiblePayments.length===0?<TableEmptyRow colSpan={7} message="No payments match these filters." actionLabel="Clear filters" onAction={()=>{setPaymentQuery('');setPaymentState('ALL');setPaymentCurrency('');setPaymentFrom('');setPaymentTo('');setPaymentPage(0)}}/>:visiblePayments.map(row=><tr key={row.id}><td>{row.paymentReference}</td><td>{row.studentId}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td><Badge tone={row.reversed?'danger':row.unappliedAmount>0?'warning':'success'}>{row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED'}</Badge></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td></tr>)}</tbody></table></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Reference" sortKey="paymentReference" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Student</th><th>Method</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><SortableTableHeader label="Unapplied" sortKey="unappliedAmount" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Status</th><SortableTableHeader label="Received" sortKey="receivedAt" activeSortKey={paymentSortKey} direction={paymentSortDir} onSort={togglePaymentSort}/><th>Action</th></tr></thead><tbody>{allPayments.length===0?<TableEmptyRow colSpan={8} message="No payment receipts recorded."/>:visiblePayments.length===0?<TableEmptyRow colSpan={8} message="No payments match these filters." actionLabel="Clear filters" onAction={()=>{setPaymentQuery('');setPaymentState('ALL');setPaymentCurrency('');setPaymentFrom('');setPaymentTo('');setPaymentPage(0)}}/>:visiblePayments.map(row=><tr key={row.id}><td>{row.paymentReference}</td><td>{row.studentId}</td><td>{row.paymentMethod}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.unappliedAmount.toLocaleString()} {row.currency}</td><td><Badge tone={row.reversed?'danger':row.unappliedAmount>0?'warning':'success'}>{row.reversed?'REVERSED':row.unappliedAmount>0?'UNAPPLIED':'APPLIED'}</Badge></td><td>{new Date(row.receivedAt).toLocaleDateString()}</td><td><TableRowActions actions={[{label:'View payment',icon:Eye,onClick:()=>setSelectedPayment(row)}]}/></td></tr>)}</tbody></table></div>
           {sortedPayments.length>0&&<TablePagination page={paymentPage} pageSize={paymentPageSize} total={sortedPayments.length} pageSizeOptions={[10,25,50,100]} onPageChange={setPaymentPage} onPageSizeChange={size=>{setPaymentPageSize(size);setPaymentPage(0)}} label="Payment receipts pages"/>}
-        </Card></>}
+        </Card>
+      </>}
         {reconciliationTab==='allocations'&&<><div className="table-filter-row">
 <div className="live-form-grid academic-list-filters">
 <label className="live-field"><span>Search allocations</span><input type="search" value={allocQuery} onChange={event=>{setAllocQuery(event.target.value);setAllocPage(0)}} placeholder="Payment ID or invoice ID"/></label>
@@ -604,7 +627,7 @@ export function LiveFinance({ path }: { path: string }) {
 <label className="live-field"><span>To</span><input type="date" value={allocTo} onChange={event=>{setAllocTo(event.target.value);setAllocPage(0)}}/></label>
 </div>
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Payment allocations</strong><small>{filteredAllocations.length} matching · {allAllocations.length} total</small></div>
-          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Payment</th><th>Invoice</th><th>Amount</th><th>Allocated</th></tr></thead><tbody>{allAllocations.length===0?<TableEmptyRow colSpan={4} message="No payment allocations recorded."/>:visibleAllocations.length===0?<TableEmptyRow colSpan={4} message="No allocations match these filters." actionLabel="Clear filters" onAction={()=>{setAllocQuery('');setAllocFrom('');setAllocTo('');setAllocPage(0)}}/>:visibleAllocations.map(row=><tr key={row.id}><td>{row.paymentId}</td><td>{row.invoiceId}</td><td>{row.amount.toLocaleString()}</td><td>{new Date(row.allocatedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Payment receipt</th><th>Invoice</th><th>Amount</th><th>Allocated</th><th>Action</th></tr></thead><tbody>{allAllocations.length===0?<TableEmptyRow colSpan={5} message="No payment allocations recorded."/>:visibleAllocations.length===0?<TableEmptyRow colSpan={5} message="No allocations match these filters." actionLabel="Clear filters" onAction={()=>{setAllocQuery('');setAllocFrom('');setAllocTo('');setAllocPage(0)}}/>:visibleAllocations.map(row=>{const payment=allPayments.find(item=>item.id===row.paymentId);const invoice=invoices.find(item=>item.id===row.invoiceId);return <tr key={row.id}><td>{payment?.paymentReference??row.paymentId}</td><td>{invoice?.invoiceNumber??row.invoiceId}</td><td>{row.amount.toLocaleString()} {payment?.currency??''}</td><td>{new Date(row.allocatedAt).toLocaleString()}</td><td>{payment&&<TableRowActions actions={[{label:'View payment',icon:Eye,onClick:()=>setSelectedPayment(payment)}]}/>}</td></tr>})}</tbody></table></div>
           {filteredAllocations.length>0&&<TablePagination page={allocPage} pageSize={allocPageSize} total={filteredAllocations.length} pageSizeOptions={[10,25,50]} onPageChange={setAllocPage} onPageSizeChange={size=>{setAllocPageSize(size);setAllocPage(0)}} label="Allocation pages"/>}
         </Card></>}
         {reconciliationTab==='imports'&&<><div className="table-filter-row">
@@ -615,12 +638,32 @@ export function LiveFinance({ path }: { path: string }) {
 <label className="live-field"><span>From</span><input type="date" value={reconFrom} onChange={event=>{setReconFrom(event.target.value);setReconPage(0)}}/></label>
 <label className="live-field"><span>To</span><input type="date" value={reconTo} onChange={event=>{setReconTo(event.target.value);setReconPage(0)}}/></label>
 </div>
-<Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={filteredReconItems.length===0} onClick={()=>{downloadCsv('finance-reconciliation.csv',['Batch','Reference','Student','Invoice','Amount','Currency','Status','Note'],filteredReconItems.map(row=>[row.batchKey,row.externalReference,row.studentId??'',row.invoiceNumber??'',row.amount,row.currency,row.status,row.message??'']));toast.success(`${filteredReconItems.length} reconciliation rows exported.`)}}><Download size={14}/>Export matching CSV ({filteredReconItems.length})</Button>
+<Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={filteredReconItems.length===0} onClick={()=>{downloadCsv('finance-reconciliation.csv',['Batch','Reference','Student','Invoice','Amount','Currency','Status','Matched payment','Note'],filteredReconItems.map(row=>[row.batchKey,row.externalReference,row.studentId??'',row.invoiceNumber??'',row.amount,row.currency,row.status,row.paymentId??'',row.message??'']));toast.success(`${filteredReconItems.length} reconciliation rows exported.`)}}><Download size={14}/>Export matching CSV ({filteredReconItems.length})</Button>
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Reconciliation imports</strong><small>{filteredReconItems.length} matching · {reconItems.length} total across {reconRows.length} batch(es)</small></div>
-          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Batch</th><th>Reference</th><th>Student</th><th>Amount</th><th>State</th><th>Note</th></tr></thead><tbody>{reconItems.length===0?<TableEmptyRow colSpan={6} message="No reconciliation transactions imported yet." />:visibleReconItems.length===0?<TableEmptyRow colSpan={6} message="No reconciliation items match these filters." actionLabel="Clear filters" onAction={()=>{setReconQuery('');setReconStatus('ALL');setReconCurrency('');setReconFrom('');setReconTo('');setReconPage(0)}}/>:visibleReconItems.map((row,idx)=><tr key={`${row.batchKey}-${row.externalReference}-${idx}`}><td>{row.batchKey}</td><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.amount} {row.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message??'—'}</td></tr>)}</tbody></table></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Batch</th><th>Reference</th><th>Student</th><th>Invoice</th><th>Amount</th><th>State</th><th>Note</th><th>Matched payment</th><th>Action</th></tr></thead><tbody>{reconItems.length===0?<TableEmptyRow colSpan={9} message="No reconciliation transactions imported yet." />:visibleReconItems.length===0?<TableEmptyRow colSpan={9} message="No reconciliation items match these filters." actionLabel="Clear filters" onAction={()=>{setReconQuery('');setReconStatus('ALL');setReconCurrency('');setReconFrom('');setReconTo('');setReconPage(0)}}/>:visibleReconItems.map((row,idx)=>{const payment=allPayments.find(item=>item.id===row.paymentId);return <tr key={`${row.batchKey}-${row.externalReference}-${idx}`}><td>{row.batchKey}</td><td>{row.externalReference}</td><td>{row.studentId??'—'}</td><td>{row.invoiceNumber??'—'}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td><Badge tone={row.status==='MATCHED'?'success':'warning'}>{row.status}</Badge></td><td>{row.message??'—'}</td><td>{payment?.paymentReference??row.paymentId??'—'}</td><td>{payment&&<TableRowActions actions={[{label:'View matched payment',icon:Eye,onClick:()=>setSelectedPayment(payment)}]}/>}</td></tr>})}</tbody></table></div>
           {filteredReconItems.length>0&&<TablePagination page={reconPage} pageSize={reconPageSize} total={filteredReconItems.length} pageSizeOptions={[10,25,50]} onPageChange={setReconPage} onPageSizeChange={size=>{setReconPageSize(size);setReconPage(0)}} label="Reconciliation item pages"/>}
         </Card></>}
         {reconciliationTab==='bank-statement'&&<Mt940ImportWorkspace/>}
+        {selectedPayment&&<ModalShell title={`Payment ${selectedPayment.paymentReference}`} description={`${selectedPayment.studentId} · ${new Date(selectedPayment.receivedAt).toLocaleString()}`} icon={<CreditCard size={20}/>} onClose={()=>setSelectedPayment(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedPayment(null)}>Close</Button>}>
+          <div className="detail-grid">
+            <div className="detail-item"><span>Payment reference</span><strong>{selectedPayment.paymentReference}</strong></div>
+            <div className="detail-item"><span>Student ID</span><strong>{selectedPayment.studentId}</strong></div>
+            <div className="detail-item"><span>Payment method</span><strong>{selectedPayment.paymentMethod}</strong></div>
+            <div className="detail-item"><span>Received</span><strong>{new Date(selectedPayment.receivedAt).toLocaleString()}</strong></div>
+            <div className="detail-item"><span>Amount received</span><strong>{selectedPayment.amount.toLocaleString()} {selectedPayment.currency}</strong></div>
+            <div className="detail-item"><span>Unapplied amount</span><strong>{selectedPayment.unappliedAmount.toLocaleString()} {selectedPayment.currency}</strong></div>
+            <div className="detail-item"><span>Status</span><strong>{selectedPayment.reversed ? 'Reversed' : selectedPayment.unappliedAmount > 0 ? 'Unapplied' : 'Fully applied'}</strong></div>
+          </div>
+          <div className="live-form-heading"><strong>Invoice allocations</strong></div>
+          {allAllocations.filter((allocation) => allocation.paymentId === selectedPayment.id).length > 0
+            ? <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Invoice</th><th>Allocated amount</th><th>Allocated on</th></tr></thead><tbody>
+              {allAllocations.filter((allocation) => allocation.paymentId === selectedPayment.id).map((allocation) => {
+                const invoice = invoices.find((item) => item.id === allocation.invoiceId)
+                return <tr key={allocation.id}><td>{invoice?.invoiceNumber ?? allocation.invoiceId}</td><td>{allocation.amount.toLocaleString()} {selectedPayment.currency}</td><td>{new Date(allocation.allocatedAt).toLocaleString()}</td></tr>
+              })}
+            </tbody></table></div>
+            : <p className="settings-muted-copy">No invoice allocations are recorded for this payment.</p>}
+        </ModalShell>}
       </>:
       path==='/finance/accounts'?<>
         <div className="live-module-action-row"><Button type="button" onClick={()=>setDialog('statement')}><FileText size={14}/>Load student account</Button></div>
@@ -663,7 +706,8 @@ export function LiveFinance({ path }: { path: string }) {
 <label className="live-field"><span>Reviewed to</span><input type="date" value={refundTo} onChange={event=>{setRefundTo(event.target.value);setRefundPage(0)}}/></label>
 </div>
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Refund decisions</strong><small>{sortedRefunds.length} matching · {refunds.length} total ({refunds.filter(r=>r.status==='PENDING').length} pending)</small></div>
-          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'||row.status==='PAID_OUT'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: record payout reference.</small>}{row.status==='PAID_OUT'&&<small>Paid out ref: {(row as {payoutReference?:string}).payoutReference ?? 'Recorded'}</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td><TableRowActions actions={[
+          <label className="live-field decision-reason-form"><span>Refund decision reason (required)</span><textarea value={refundDecisionNote} onChange={event=>setRefundDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={refundSortKey} direction={refundSortDir} onSort={toggleRefundSort}/><th>Action</th></tr></thead><tbody>{refunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests."/>:visibleRefunds.length===0?<TableEmptyRow colSpan={5} message="No refund requests match these filters." actionLabel="Clear filters" onAction={()=>{setRefundQuery('');setRefundStatus('ALL');setRefundCurrency('');setRefundFrom('');setRefundTo('');setRefundPage(0)}}/>:visibleRefunds.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'||row.status==='PAID_OUT'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: record payout reference.</small>}{row.status==='PAID_OUT'&&<small>Paid out ref: {row.payoutReference ?? 'Recorded'}</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting; credit remains.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td><TableRowActions actions={[
+  {label:'View refund details',icon:Eye,tone:'info',onClick:()=>setRefundDetailsFor(row)},
   ...(row.status==='PENDING'&&can('finance.approve')?[
     {label:'Approve refund',icon:Check,tone:'success' as const,onClick:()=>void decideRefund(row.id,true)},
     {label:'Reject refund',icon:X,tone:'danger' as const,onClick:()=>void decideRefund(row.id,false)},
@@ -671,14 +715,42 @@ export function LiveFinance({ path }: { path: string }) {
   ...(row.status==='APPROVED'&&can('finance.manage')?[
     {label:'Record payout reference',icon:CreditCard,tone:'success' as const,onClick:()=>{void promptInput({title:'Record refund payout',label:'Bank transfer / payout reference',placeholder:'e.g. EFT-2026-00412',confirmText:'Record payout',tone:'primary'}).then(ref=>{if(!ref?.trim())return;void admissionsApi.recordFinanceRefundPayout(row.id,ref.trim()).then(()=>{toast.success('Refund payout recorded.');refresh()}).catch(err=>toast.error(err instanceof Error?err.message:'Payout failed'))})}},
   ]:[]),
-  ...(row.status==='PAID_OUT'?[
-    {label:'View payout transactions',icon:ListTree,tone:'info' as const,onClick:()=>void admissionsApi.financeRefundTransactions(row.id).then(rows=>{setRefundTxFor(row);setRefundTransactions(rows)}).catch(err=>toast.error(err instanceof Error?err.message:'Refund transactions could not be loaded'))},
-  ]:[]),
 ]}/></td></tr>)}</tbody></table></div>
           {sortedRefunds.length>0&&<TablePagination page={refundPage} pageSize={refundPageSize} total={sortedRefunds.length} pageSizeOptions={[10,25,50]} onPageChange={setRefundPage} onPageSizeChange={size=>{setRefundPageSize(size);setRefundPage(0)}} label="Refund request pages"/>}
         </Card></>}
-        {refundTxFor&&<ModalShell title="Refund payout transactions" description={`Persisted payout transactions for refund ${refundTxFor.id.slice(0,8)} — ${refundTxFor.amount.toLocaleString()} ${refundTxFor.currency}`} icon={<CreditCard size={20}/>} onClose={()=>{setRefundTxFor(null);setRefundTransactions([])}} footer={<Button type="button" variant="ghost" onClick={()=>{setRefundTxFor(null);setRefundTransactions([])}}>Close</Button>}>
-          {refundTransactions.length===0?<p>No payout transactions have been recorded for this refund.</p>:<div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Amount</th><th>Status</th><th>Processed</th></tr></thead><tbody>{refundTransactions.map(tx=><tr key={tx.id}><td>{tx.transactionReference}</td><td>{tx.amount.toLocaleString()} {refundTxFor.currency}</td><td><Badge tone="success">{tx.status}</Badge></td><td>{tx.processedAt?new Date(tx.processedAt).toLocaleString():'—'}</td></tr>)}</tbody></table></div>}
+        {refundDetailsFor&&<ModalShell title="Refund request details" description={`${refundDetailsFor.studentId} · ${refundDetailsFor.amount.toLocaleString()} ${refundDetailsFor.currency}`} icon={<CreditCard size={20}/>} onClose={()=>setRefundDetailsFor(null)} footer={<Button type="button" variant="ghost" onClick={()=>setRefundDetailsFor(null)}>Close</Button>}>
+          <section className="application-details-section"><dl className="application-details-grid">
+            <div className="application-detail-field"><dt>Request ID</dt><dd>{refundDetailsFor.id}</dd></div>
+            <div className="application-detail-field"><dt>Student</dt><dd>{refundDetailsFor.studentId}</dd></div>
+            <div className="application-detail-field"><dt>Amount</dt><dd>{refundDetailsFor.amount.toLocaleString()} {refundDetailsFor.currency}</dd></div>
+            <div className="application-detail-field"><dt>Status</dt><dd>{refundDetailsFor.status}</dd></div>
+            <div className="application-detail-field"><dt>Reason</dt><dd>{refundDetailsFor.reason}</dd></div>
+            <div className="application-detail-field"><dt>Reviewer</dt><dd>{refundDetailsFor.reviewedBy ?? 'Not reviewed'}</dd></div>
+            <div className="application-detail-field"><dt>Reviewed at</dt><dd>{refundDetailsFor.reviewedAt ? new Date(refundDetailsFor.reviewedAt).toLocaleString() : '—'}</dd></div>
+            <div className="application-detail-field"><dt>Decision note</dt><dd>{refundDetailsFor.decisionNote ?? '—'}</dd></div>
+            <div className="application-detail-field"><dt>Payout reference</dt><dd>{refundDetailsFor.payoutReference ?? '—'}</dd></div>
+            <div className="application-detail-field"><dt>Paid out at</dt><dd>{refundDetailsFor.paidOutAt ? new Date(refundDetailsFor.paidOutAt).toLocaleString() : '—'}</dd></div>
+          </dl></section>
+          <section className="application-details-section"><div className="student-section-heading"><ListTree size={15}/><h3>Payout transactions</h3></div>
+            {refundDetailsFor.status!=='PAID_OUT' ? <p className="settings-muted-copy">Payout transactions will appear after the refund is paid out.</p> :
+              refundTransactionsLoading ? <OverviewSkeleton label="Loading payout transactions"/> :
+              refundTransactionsError ? <ErrorState title="Payout transactions unavailable" description={refundTransactionsError}/> :
+                refundTransactions.length===0 ? <p className="settings-muted-copy">No payout transactions have been recorded.</p> :
+                  <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Reference</th><th>Amount</th><th>Status</th><th>Created</th><th>Processed</th></tr></thead><tbody>{refundTransactions.map(tx=><tr key={tx.id}><td>{tx.transactionReference}</td><td>{tx.amount.toLocaleString()} {refundDetailsFor.currency}</td><td><Badge tone="neutral">{tx.status}</Badge></td><td>{tx.createdAt?new Date(tx.createdAt).toLocaleString():'—'}</td><td>{tx.processedAt?new Date(tx.processedAt).toLocaleString():'—'}</td></tr>)}</tbody></table></div>}
+          </section>
+        </ModalShell>}
+        {adjustmentDetailsFor&&<ModalShell title="Adjustment request details" description={`${adjustmentDetailsFor.studentId} · ${adjustmentDetailsFor.amount.toLocaleString()} ${adjustmentDetailsFor.currency}`} icon={<FileText size={20}/>} onClose={()=>setAdjustmentDetailsFor(null)} footer={<Button type="button" variant="ghost" onClick={()=>setAdjustmentDetailsFor(null)}>Close</Button>}>
+          <section className="application-details-section"><dl className="application-details-grid">
+            <div className="application-detail-field"><dt>Request ID</dt><dd>{adjustmentDetailsFor.id}</dd></div>
+            <div className="application-detail-field"><dt>Student</dt><dd>{adjustmentDetailsFor.studentId}</dd></div>
+            <div className="application-detail-field"><dt>Type</dt><dd>{adjustmentDetailsFor.type}</dd></div>
+            <div className="application-detail-field"><dt>Amount</dt><dd>{adjustmentDetailsFor.amount.toLocaleString()} {adjustmentDetailsFor.currency}</dd></div>
+            <div className="application-detail-field"><dt>Status</dt><dd>{adjustmentDetailsFor.status}</dd></div>
+            <div className="application-detail-field"><dt>Reason</dt><dd>{adjustmentDetailsFor.reason}</dd></div>
+            <div className="application-detail-field"><dt>Reviewer</dt><dd>{adjustmentDetailsFor.reviewedBy ?? 'Not reviewed'}</dd></div>
+            <div className="application-detail-field"><dt>Reviewed at</dt><dd>{adjustmentDetailsFor.reviewedAt ? new Date(adjustmentDetailsFor.reviewedAt).toLocaleString() : '—'}</dd></div>
+            <div className="application-detail-field"><dt>Decision note</dt><dd>{adjustmentDetailsFor.decisionNote ?? '—'}</dd></div>
+          </dl></section>
         </ModalShell>}
         {refundsTab==='adjustments'&&<><div className="table-filter-row">
 <div className="live-form-grid academic-list-filters">
@@ -689,10 +761,13 @@ export function LiveFinance({ path }: { path: string }) {
 <label className="live-field"><span>Reviewed to</span><input type="date" value={adjTo} onChange={event=>{setAdjTo(event.target.value);setAdjPage(0)}}/></label>
 </div>
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Adjustment decisions</strong><small>{sortedAdjustments.length} matching · {adjustments.length} total ({adjustments.filter(a=>a.status==='PENDING').length} pending)</small></div>
-          <label className="live-field decision-reason-form"><span>Adjustment decision reason (required)</span><textarea value={adjustmentDecisionNote} onChange={event=>setAdjustmentDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Type</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments."/>:visibleAdjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments match these filters." actionLabel="Clear filters" onAction={()=>{setAdjQuery('');setAdjStatus('ALL');setAdjCurrency('');setAdjFrom('');setAdjTo('');setAdjPage(0)}}/>:visibleAdjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: adjustment ledger entry posted.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td>{row.status==='PENDING'&&can('finance.approve')&&<TableRowActions actions={[
-  {label:'Approve adjustment',icon:Check,tone:'success',onClick:()=>void decideAdjustment(row.id,true)},
-  {label:'Reject adjustment',icon:X,tone:'danger',onClick:()=>void decideAdjustment(row.id,false)},
-]}/>}</td></tr>)}</tbody></table></div>
+          <label className="live-field decision-reason-form"><span>Adjustment decision reason (required)</span><textarea value={adjustmentDecisionNote} onChange={event=>setAdjustmentDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the ledger next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Type</th><SortableTableHeader label="Amount" sortKey="amount" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Request</th><SortableTableHeader label="Outcome / review" sortKey="status" activeSortKey={adjSortKey} direction={adjSortDir} onSort={toggleAdjSort}/><th>Action</th></tr></thead><tbody>{adjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments."/>:visibleAdjustments.length===0?<TableEmptyRow colSpan={6} message="No adjustments match these filters." actionLabel="Clear filters" onAction={()=>{setAdjQuery('');setAdjStatus('ALL');setAdjCurrency('');setAdjFrom('');setAdjTo('');setAdjPage(0)}}/>:visibleAdjustments.map(row=><tr key={row.id}><td>{row.studentId}</td><td>{row.type}</td><td>{row.amount.toLocaleString()} {row.currency}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.decisionNote&&<small>{row.decisionNote}</small>}{row.status==='APPROVED'&&<small>Next: adjustment ledger entry posted.</small>}{row.status==='REJECTED'&&<small>Next: no ledger posting.</small>}{row.status==='PENDING'&&<small>Next: awaiting approval.</small>}</td><td><TableRowActions actions={[
+  {label:'View adjustment details',icon:Eye,tone:'info',onClick:()=>setAdjustmentDetailsFor(row)},
+  ...(row.status==='PENDING'&&can('finance.approve')?[
+    {label:'Approve adjustment',icon:Check,tone:'success' as const,onClick:()=>void decideAdjustment(row.id,true)},
+    {label:'Reject adjustment',icon:X,tone:'danger' as const,onClick:()=>void decideAdjustment(row.id,false)},
+  ]:[]),
+]}/></td></tr>)}</tbody></table></div>
           {sortedAdjustments.length>0&&<TablePagination page={adjPage} pageSize={adjPageSize} total={sortedAdjustments.length} pageSizeOptions={[10,25,50]} onPageChange={setAdjPage} onPageSizeChange={size=>{setAdjPageSize(size);setAdjPage(0)}} label="Adjustment request pages"/>}
         </Card></>}
       </>:
@@ -746,7 +821,22 @@ function InvoiceTable({invoices,onPost}:{invoices:ApiInvoice[];onPost:(id:string
   {label:'View invoice',icon:Eye,onClick:()=>setSelectedInvoice(row)},
   ...(row.status==='DRAFT'?[{label:'Post invoice',icon:Send,tone:'success' as const,onClick:()=>onPost(row.id)}]:[]),
 ]}/></td></tr>)}</tbody></table></div>
-    {selectedInvoice&&<ModalShell title={`Invoice ${selectedInvoice.invoiceNumber}`} description={`Student ID: ${selectedInvoice.studentId}`} icon={<FileText size={20}/>} onClose={()=>setSelectedInvoice(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedInvoice(null)}>Close</Button>}><div className="detail-grid"><div className="detail-item"><span>Invoice number</span><strong>{selectedInvoice.invoiceNumber}</strong></div><div className="detail-item"><span>Student ID</span><strong>{selectedInvoice.studentId}</strong></div><div className="detail-item"><span>Total</span><strong>{selectedInvoice.totalAmount.toLocaleString()} {selectedInvoice.currency}</strong></div><div className="detail-item"><span>Outstanding</span><strong>{selectedInvoice.outstanding.toLocaleString()} {selectedInvoice.currency}</strong></div><div className="detail-item"><span>Due date</span><strong>{selectedInvoice.dueOn}</strong></div><div className="detail-item"><span>Status</span><strong>{selectedInvoice.status}</strong></div></div></ModalShell>}
+    {selectedInvoice&&<ModalShell title={`Invoice ${selectedInvoice.invoiceNumber}`} description={`Student ID: ${selectedInvoice.studentId}`} icon={<FileText size={20}/>} onClose={()=>setSelectedInvoice(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedInvoice(null)}>Close</Button>}>
+      <div className="detail-grid">
+        <div className="detail-item"><span>Invoice number</span><strong>{selectedInvoice.invoiceNumber}</strong></div>
+        <div className="detail-item"><span>Student ID</span><strong>{selectedInvoice.studentId}</strong></div>
+        <div className="detail-item"><span>Total</span><strong>{selectedInvoice.totalAmount.toLocaleString()} {selectedInvoice.currency}</strong></div>
+        <div className="detail-item"><span>Outstanding</span><strong>{selectedInvoice.outstanding.toLocaleString()} {selectedInvoice.currency}</strong></div>
+        <div className="detail-item"><span>Due date</span><strong>{selectedInvoice.dueOn}</strong></div>
+        <div className="detail-item"><span>Status</span><strong>{selectedInvoice.status}</strong></div>
+      </div>
+      <div className="live-form-heading"><strong>Invoice line items ({selectedInvoice.lines.length})</strong></div>
+      {selectedInvoice.lines.length
+        ? <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Description</th><th>Quantity</th><th>Unit amount</th><th>Line total</th></tr></thead><tbody>
+          {selectedInvoice.lines.map((line) => <tr key={line.id}><td>{line.description}</td><td>{line.quantity}</td><td>{line.unitAmount.toLocaleString()} {selectedInvoice.currency}</td><td>{line.lineAmount.toLocaleString()} {selectedInvoice.currency}</td></tr>)}
+        </tbody></table></div>
+        : <p className="settings-muted-copy">No line items are available for this invoice.</p>}
+    </ModalShell>}
     {sorted.length>0&&<TablePagination page={page} pageSize={pageSize} total={sorted.length} pageSizeOptions={[10,25,50,100]} onPageChange={setPage} onPageSizeChange={size=>{setPageSize(size);setPage(0)}} label="Invoices pages"/>}
   </Card></>
 }
@@ -874,6 +964,7 @@ function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutio
     }
   }
   const academicYears=[...new Set(periods.map(period=>period.academicYear))].sort().reverse()
+  const selectedVariance=selectedBudget?variance?.rows.find(row=>row.budgetId===selectedBudget.id):null
   return <Card className="live-table-card finance-budgets-card">
     <div className="live-form-heading"><div><strong>Institutional budgets ({budgets.length})</strong><small>Departmental and academic-year budget allocations</small></div><Button type="button" onClick={()=>setCreateOpen(true)}><Plus size={14}/>Create budget</Button></div>
     {createOpen&&<ModalShell title="Create budget allocation" description="Set an academic-year budget for a unit or department." icon={<Plus size={20}/>} onClose={()=>setCreateOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setCreateOpen(false)}>Cancel</Button><Button type="submit" form="create-institutional-budget">Create budget</Button></>}>
@@ -912,7 +1003,24 @@ function FinanceBudgets({budgets,units,periods,onRefresh}:{budgets:ApiInstitutio
         <td><Badge tone={row.utilizationPercent>=95?'warning':'success'}>{row.utilizationPercent.toLocaleString()}%</Badge></td>
       </tr>):<TableEmptyRow colSpan={8} message="Budget variance is unavailable for these budgets."/>}</tbody>
     </table></div>
-    {selectedBudget&&<ModalShell title={`Budget · ${selectedBudget.unitOrDepartment}`} description={`${selectedBudget.academicYear} · ${selectedBudget.category}`} onClose={()=>setSelectedBudget(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedBudget(null)}>Close</Button>}><div className="detail-grid"><div className="detail-item"><span>Academic year</span><strong>{selectedBudget.academicYear}</strong></div><div className="detail-item"><span>Unit / Department</span><strong>{selectedBudget.unitOrDepartment}</strong></div><div className="detail-item"><span>Category</span><strong>{selectedBudget.category}</strong></div><div className="detail-item"><span>Allocated</span><strong>{selectedBudget.allocatedAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Spent</span><strong>{selectedBudget.spentAmount.toLocaleString()} {selectedBudget.currency}</strong></div><div className="detail-item"><span>Status</span><strong>{selectedBudget.status}</strong></div><div className="detail-item"><span>Notes</span><strong>{selectedBudget.notes??'—'}</strong></div></div></ModalShell>}
+    {selectedBudget&&<ModalShell title={`Budget · ${selectedBudget.unitOrDepartment}`} description={`${selectedBudget.academicYear} · ${selectedBudget.category}`} onClose={()=>setSelectedBudget(null)} footer={<Button type="button" variant="outline" onClick={()=>setSelectedBudget(null)}>Close</Button>}>
+      <div className="detail-grid">
+        <div className="detail-item"><span>Academic year</span><strong>{selectedBudget.academicYear}</strong></div>
+        <div className="detail-item"><span>Unit / Department</span><strong>{selectedBudget.unitOrDepartment}</strong></div>
+        <div className="detail-item"><span>Category</span><strong>{selectedBudget.category}</strong></div>
+        <div className="detail-item"><span>Allocated</span><strong>{selectedBudget.allocatedAmount.toLocaleString()} {selectedBudget.currency}</strong></div>
+        <div className="detail-item"><span>Spent</span><strong>{selectedBudget.spentAmount.toLocaleString()} {selectedBudget.currency}</strong></div>
+        <div className="detail-item"><span>Status</span><strong>{selectedBudget.status}</strong></div>
+        <div className="detail-item"><span>Notes</span><strong>{selectedBudget.notes??'—'}</strong></div>
+      </div>
+      {selectedVariance&&<><div className="live-form-heading"><strong>Execution and variance</strong></div><div className="detail-grid">
+        <div className="detail-item"><span>Approved revisions</span><strong>{selectedVariance.approvedRevisionDelta.toLocaleString()} {selectedBudget.currency}</strong></div>
+        <div className="detail-item"><span>Committed</span><strong>{selectedVariance.committedAmount.toLocaleString()} {selectedBudget.currency}</strong></div>
+        <div className="detail-item"><span>Available</span><strong>{selectedVariance.availableAmount.toLocaleString()} {selectedBudget.currency}</strong></div>
+        <div className="detail-item"><span>Variance</span><strong>{selectedVariance.varianceAmount.toLocaleString()} {selectedBudget.currency}</strong></div>
+        <div className="detail-item"><span>Utilization</span><strong>{selectedVariance.utilizationPercent.toLocaleString()}%</strong></div>
+      </div></>}
+    </ModalShell>}
   </Card>
 }
 

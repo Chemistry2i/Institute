@@ -110,6 +110,12 @@ public class AccommodationController {
         return service.allocations();
     }
 
+    @GetMapping("/allocations/{allocationId}/history")
+    @PreAuthorize("hasAuthority('accommodation:read')")
+    public List<AccommodationDtos.AllocationHistoryResponse> allocationHistory(@PathVariable UUID allocationId) {
+        return service.allocationHistory(allocationId);
+    }
+
     @PatchMapping("/allocations/{allocationId}/check-in")
     @PreAuthorize("hasAuthority('accommodation:manage')")
     public AccommodationDtos.AllocationResponse checkIn(@PathVariable UUID allocationId) {

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { admissionsApi } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, ErrorState } from './ui'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type GuardianSummary = Awaited<ReturnType<typeof admissionsApi.guardianStudentSummary>>
 
@@ -41,7 +42,7 @@ export function GuardianPortalPage() {
       <div className="table-card-head"><div><h4><ShieldCheck size={16} /> Guardian summary</h4><p>Verify a guardian by the emergency-contact phone of record, then view the student standing and fee summary.</p></div></div>
       <form className="modal-form-grid" onSubmit={(e) => void lookup(e)}>
         <label>Student number<input name="studentNumber" required placeholder="e.g. STD2024/001" /></label>
-        <label>Guardian contact phone<input name="contactPhone" type="tel" required placeholder="Emergency-contact phone on file" /></label>
+        <label>Guardian contact phone<PhoneNumberInput name="contactPhone" required placeholder="Enter the emergency-contact number" /></label>
         <div className="modal-form-wide"><Button type="submit" loading={busy}>Verify &amp; view summary</Button></div>
       </form>
       {error && <ErrorState title="Guardian verification failed" description={error} />}

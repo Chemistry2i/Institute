@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiStaffHiringVacancy } from '../admissions-api'
 import { Button, Card } from './ui'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 export function StaffCareersPage() {
   const [vacancies, setVacancies] = useState<ApiStaffHiringVacancy[]>([])
@@ -57,7 +58,7 @@ export function StaffCareersPage() {
           <label>First name<input name="firstName" required maxLength={80} /></label>
           <label>Last name<input name="lastName" required maxLength={80} /></label>
           <label>Email<input name="email" type="email" required maxLength={180} /></label>
-          <label>Phone<input name="phone" maxLength={40} /></label>
+          <label>Phone<PhoneNumberInput name="phone" /></label>
           <label>Cover letter<textarea name="coverLetter" rows={6} required maxLength={3000} /></label>
           <Button className="login-submit" type="submit">Submit application</Button>
         </form>}

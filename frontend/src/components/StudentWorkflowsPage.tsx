@@ -33,6 +33,12 @@ function statusTone(status: string): 'neutral' | 'success' | 'warning' | 'danger
   return 'info'
 }
 
+function workflowTimestamp(value: string | null | undefined) {
+  if (!value) return '—'
+  const timestamp = new Date(value)
+  return Number.isNaN(timestamp.getTime()) ? value : timestamp.toLocaleString()
+}
+
 type StudentWorkflowAdminTab = 'academic' | 'registration' | 'exams' | 'lifecycle' | 'welfare'
 const academicRequestTabs = ['programmes', 'transfers', 'standing', 'probation'] as const
 const lifecycleRequestTabs = ['deferments', 'profiles', 'returns'] as const
@@ -216,7 +222,7 @@ export function StudentWorkflowsAdminPage() {
             <td><strong>{r.studentLabel}</strong></td><td>{r.fromProgrammeLabel}</td><td>{r.toProgrammeLabel}</td><td>{r.reason}</td>
             <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View programme change', icon: Eye, onClick: () => setDetailRecord({ title: 'Programme change request', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['From programme', r.fromProgrammeLabel], ['Requested programme', r.toProgrammeLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+              { label: 'View programme change', icon: Eye, onClick: () => setDetailRecord({ title: 'Programme change request', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['From programme', r.fromProgrammeLabel], ['Requested programme', r.toProgrammeLabel], ['Reason', r.reason], ['Academic eligibility notes', r.academicEligibilityNotes ?? '—'], ['Credit transfer notes', r.creditTransferNotes ?? '—'], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—'], ['Submitted', workflowTimestamp(r.createdAt)], ['Reviewed', workflowTimestamp(r.reviewedAt)]] }) },
               ...(r.status === 'SUBMITTED' ? [
                 { label: 'Approve programme change', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideProgrammeChange(r.id, { status: 'APPROVED', decisionNotes: 'Approved by Academic Registry' }).then(() => { toast.success('Programme change approved.'); refresh() }) },
                 { label: 'Reject programme change', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideProgrammeChange(r.id, { status: 'REJECTED', decisionNotes: 'Declined by Academic Registry' }).then(() => { toast.success('Request rejected.'); refresh() }) },
@@ -237,7 +243,7 @@ export function StudentWorkflowsAdminPage() {
             <td className="reference-code">{r.exemptionReference || '—'}</td>
             <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View credit transfer', icon: Eye, onClick: () => setDetailRecord({ title: 'Credit transfer / exemption', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['Previous institution', r.previousInstitution], ['Previous course', `${r.previousCourseCode} (${r.previousGrade})`], ['Target course', r.targetCourseLabel], ['Credits requested', String(r.creditsRequested)], ['Exemption ref', r.exemptionReference || '—'], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+              { label: 'View credit transfer', icon: Eye, onClick: () => setDetailRecord({ title: 'Credit transfer / exemption', subtitle: r.studentLabel, rows: [['Student', r.studentLabel], ['Previous institution', r.previousInstitution], ['Previous programme', r.previousProgramme], ['Previous course', `${r.previousCourseCode} · ${r.previousCourseTitle}`], ['Previous grade', r.previousGrade], ['Target course', r.targetCourseLabel], ['Credits requested', String(r.creditsRequested)], ['Exemption ref', r.exemptionReference || '—'], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—'], ['Submitted', workflowTimestamp(r.createdAt)]] }) },
               ...(r.status === 'SUBMITTED' ? [
                 { label: 'Approve exemption', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideCreditTransfer(r.id, { status: 'APPROVED', decisionNotes: 'Equivalence approved' }).then(() => { toast.success('Exemption granted.'); refresh() }) },
                 { label: 'Reject exemption', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideCreditTransfer(r.id, { status: 'REJECTED', decisionNotes: 'Insufficient equivalence' }).then(() => { toast.success('Exemption rejected.'); refresh() }) },
@@ -275,7 +281,7 @@ export function StudentWorkflowsAdminPage() {
               <td><strong>{pr.studentLabel}</strong></td><td>{pr.periodLabel}</td><td>{pr.gpa}</td>
               <td>{pr.standing}</td><td><Badge tone={statusTone(pr.status)}>{pr.status}</Badge></td>
               <td><TableRowActions actions={[
-                { label: 'View probation record', icon: Eye, onClick: () => setDetailRecord({ title: 'Academic probation record', subtitle: `${pr.studentLabel} · ${pr.periodLabel}`, rows: [['Student', pr.studentLabel], ['Period', pr.periodLabel], ['GPA', String(pr.gpa)], ['Standing', pr.standing], ['Status', pr.status], ['Advisory notes', pr.notes ?? '—']] }) },
+                { label: 'View probation record', icon: Eye, onClick: () => setDetailRecord({ title: 'Academic probation record', subtitle: `${pr.studentLabel} · ${pr.periodLabel}`, rows: [['Student', pr.studentLabel], ['Period', pr.periodLabel], ['GPA', String(pr.gpa)], ['Standing', pr.standing], ['Status', pr.status], ['Improvement plan', pr.improvementPlan ?? '—'], ['Advisory notes', pr.notes ?? '—'], ['Recorded', workflowTimestamp(pr.createdAt)]] }) },
                 ...(pr.status === 'ACTIVE' ? [
                   { label: 'Clear probation', icon: CheckCircle2, tone: 'success' as const, onClick: () => void admissionsApi.updateProbationRecord(pr.id, { standing: 'CLEARED', status: 'CLEARED' }).then(() => { toast.success('Probation cleared.'); refresh() }) },
                   { label: 'Discontinue student', icon: Ban, tone: 'danger' as const, confirmMessage: `Discontinue ${pr.studentLabel}? This will mark the student as WITHDRAWN.`, onClick: () => void admissionsApi.updateProbationRecord(pr.id, { status: 'DISCONTINUED' }).then(() => { toast.success('Student discontinued.'); refresh() }) },
@@ -297,7 +303,7 @@ export function StudentWorkflowsAdminPage() {
           <td><strong>{r.studentLabel}</strong></td><td>{r.periodLabel}</td><td><Badge tone="info">{r.actionType}</Badge></td><td>{r.courseLabel}</td><td>{r.reason}</td>
           <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
           <td><TableRowActions actions={[
-            { label: 'View course change', icon: Eye, onClick: () => setDetailRecord({ title: 'Course change request', subtitle: `${r.studentLabel} · ${r.actionType}`, rows: [['Student', r.studentLabel], ['Period', r.periodLabel], ['Action', r.actionType], ['Course unit', r.courseLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+            { label: 'View course change', icon: Eye, onClick: () => setDetailRecord({ title: 'Course change request', subtitle: `${r.studentLabel} · ${r.actionType}`, rows: [['Student', r.studentLabel], ['Period', r.periodLabel], ['Action', r.actionType], ['Course unit', r.courseLabel], ['Reason', r.reason], ['Prerequisites checked', r.prerequisiteChecked ? 'Yes' : 'No'], ['Credit limit checked', r.creditLimitChecked ? 'Yes' : 'No'], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—'], ['Submitted', workflowTimestamp(r.createdAt)], ['Reviewed', workflowTimestamp(r.reviewedAt)]] }) },
             ...(r.status === 'SUBMITTED' ? [
               { label: 'Approve course change', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'APPROVED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Approved' }).then(() => { toast.success('Course change approved.'); refresh() }) },
               { label: 'Reject course change', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'REJECTED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Rejected' }).then(() => { toast.success('Course change rejected.'); refresh() }) },
@@ -398,7 +404,7 @@ export function StudentWorkflowsAdminPage() {
             <td><strong>{d.studentLabel}</strong></td><td>{d.requestType}</td><td>{d.periodLabel}</td>
             <td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View deferment request', icon: Eye, onClick: () => setDetailRecord({ title: 'Deferment / return request', subtitle: d.studentLabel, rows: [['Student', d.studentLabel], ['Request type', d.requestType], ['Period', d.periodLabel], ['Reason', d.reason ?? '—'], ['Status', d.status], ['Decision notes', d.decisionNotes ?? '—']] }) },
+              { label: 'View deferment request', icon: Eye, onClick: () => setDetailRecord({ title: 'Deferment / return request', subtitle: d.studentLabel, rows: [['Student', d.studentLabel], ['Request type', d.requestType], ['Requested period', d.periodLabel], ['Expected return period', d.expectedReturnPeriod ?? '—'], ['Reason', d.reason ?? '—'], ['Status', d.status], ['Decision notes', d.decisionNotes ?? '—'], ['Submitted', workflowTimestamp(d.createdAt)]] }) },
               ...(d.status === 'SUBMITTED' ? [
                 { label: 'Approve deferment', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Deferment/return approved.'); refresh() }) },
                 { label: 'Reject deferment', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Request rejected.'); refresh() }) },
@@ -416,7 +422,7 @@ export function StudentWorkflowsAdminPage() {
             <td><strong>{pc.studentLabel}</strong></td><td>{pc.fieldName}</td><td>{pc.requestedValue}</td><td>{pc.reason}</td>
             <td><Badge tone={statusTone(pc.status)}>{pc.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View profile correction', icon: Eye, onClick: () => setDetailRecord({ title: 'Profile correction request', subtitle: pc.studentLabel, rows: [['Student', pc.studentLabel], ['Field', pc.fieldName], ['Requested value', pc.requestedValue], ['Reason', pc.reason], ['Status', pc.status], ['Decision notes', pc.decisionNotes ?? '—']] }) },
+              { label: 'View profile correction', icon: Eye, onClick: () => setDetailRecord({ title: 'Profile correction request', subtitle: pc.studentLabel, rows: [['Student', pc.studentLabel], ['Field', pc.fieldName], ['Current value', pc.currentValue ?? '—'], ['Requested value', pc.requestedValue], ['Reason', pc.reason], ['Supporting reference', pc.supportingReference ?? '—'], ['Status', pc.status], ['Decision notes', pc.decisionNotes ?? '—'], ['Submitted', workflowTimestamp(pc.createdAt)]] }) },
               ...(pc.status === 'SUBMITTED' ? [
                 { label: 'Approve profile correction', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'APPROVED', decisionNotes: 'Verified & applied' }).then(() => { toast.success('Profile updated.'); refresh() }) },
                 { label: 'Reject profile correction', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'REJECTED', decisionNotes: 'Insufficient evidence' }).then(() => { toast.success('Request rejected.'); refresh() }) },

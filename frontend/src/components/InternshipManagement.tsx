@@ -19,6 +19,7 @@ import {
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, TableEmptyRow, TableRowActions } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type Section = 'overview' | 'placements' | 'supervisors' | 'logbooks' | 'research'
 type Dialog =
@@ -394,7 +395,7 @@ function HostDialog({ host, onClose, onSaved }: {
       <label className="modal-form-wide">Address / location<input name="address" required maxLength={300} defaultValue={host?.address ?? ''} /></label>
       <label>Contact name<input name="contactName" required maxLength={120} defaultValue={host?.contactName ?? ''} /></label>
       <label>Contact email<input name="contactEmail" type="email" required maxLength={180} defaultValue={host?.contactEmail ?? ''} /></label>
-      <label>Contact phone<input name="contactPhone" maxLength={40} defaultValue={host?.contactPhone ?? ''} /></label>
+      <label>Contact phone<PhoneNumberInput name="contactPhone" defaultValue={host?.contactPhone ?? ''} /></label>
       <label className="modal-form-checkbox"><input type="checkbox" name="active" defaultChecked={host?.active ?? true} /> Active host</label>
     </form>
   </ModalShell>

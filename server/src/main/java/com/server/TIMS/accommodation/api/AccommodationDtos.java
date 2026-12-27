@@ -76,6 +76,8 @@ public final class AccommodationDtos {
                                      UUID residenceId, String residenceName, UUID roomId, String roomNumber,
                                      LocalDate checkInDate, LocalDate checkOutDate,
                                      RoomAllocationStatus status, Instant createdAt) {}
+    public record AllocationHistoryResponse(UUID id, String actorName, String action,
+                                            String details, Instant occurredAt) {}
     public record MaintenanceResponse(UUID id, UUID roomId, String residenceName, String roomNumber,
                                      String title, String description, MaintenancePriority priority,
                                      MaintenanceStatus status, Instant createdAt,

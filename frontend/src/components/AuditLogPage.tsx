@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Eye } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
+import { ModalShell } from './ModuleWorkspace'
+import { Badge, Button, Card, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch } from './ui'
 
 export function AuditLogPage() {
   const { can } = useAppContext()
@@ -13,6 +15,7 @@ export function AuditLogPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
+  const [selectedEvent, setSelectedEvent] = useState<ApiAuditEvent | null>(null)
 
   const exportAudit = async () => {
     try {
@@ -59,18 +62,40 @@ export function AuditLogPage() {
     </div>
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head"><div><h4>Audit events</h4><p>{total} audit events</p></div></div>
-      {loading ? <TableSkeleton rows={5} columns={5} label="Loading audit events" /> :
-        <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Detail</th><th>Actor</th></tr></thead>
+      {loading ? <TableSkeleton rows={5} columns={6} label="Loading audit events" /> :
+        <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Detail</th><th>Actor</th><th>Actions</th></tr></thead>
           <tbody>{rows.length ? rows.map((event) => <tr key={event.id}>
             <td>{new Date(event.occurredAt).toLocaleString()}</td>
             <td><Badge tone="info">{event.action}</Badge></td>
             <td><strong>{event.resource}</strong><small>{event.resourceId ?? '—'}</small></td>
             <td>{event.details}</td>
             <td>{event.actorName || 'Unknown user'}</td>
-          </tr>) : <TableEmptyRow colSpan={5} message="No audit events found."
+            <td><TableRowActions actions={[{ label: 'View audit event', icon: Eye, onClick: () => setSelectedEvent(event) }]} /></td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No audit events found."
             description="Audit activity will appear here as users and services perform actions." />}</tbody>
         </table></div>}
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Audit log pages" />}
     </Card>
+    {selectedEvent && <ModalShell
+      title={`Audit event · ${selectedEvent.action.replace(/_/g, ' ')}`}
+      description={`${selectedEvent.resource}${selectedEvent.resourceId ? ` · ${selectedEvent.resourceId}` : ''}`}
+      onClose={() => setSelectedEvent(null)}
+      footer={<Button type="button" variant="ghost" onClick={() => setSelectedEvent(null)}>Close</Button>}
+    >
+      <div className="detail-list">
+        {[
+          ['Event ID', selectedEvent.id],
+          ['Occurred', new Date(selectedEvent.occurredAt).toLocaleString()],
+          ['Action', selectedEvent.action],
+          ['Resource', selectedEvent.resource],
+          ['Resource ID', selectedEvent.resourceId ?? '—'],
+          ['Actor', selectedEvent.actorName || 'Unknown user'],
+          ['Actor user ID', selectedEvent.actorUserId ?? '—'],
+          ['Details', selectedEvent.details || '—'],
+        ].map(([label, value]) => <div className="detail-row" key={label}>
+          <span>{label}</span><strong>{value}</strong>
+        </div>)}
+      </div>
+    </ModalShell>}
   </>
 }

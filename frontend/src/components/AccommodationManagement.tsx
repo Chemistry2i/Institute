@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BedDouble, Building2, CalendarDays, Check, ClipboardList, Pencil, Power, RefreshCw, UsersRound, Wrench, X } from 'lucide-react'
+import { BedDouble, Building2, CalendarDays, Check, ClipboardList, Eye, Pencil, Power, RefreshCw, UsersRound, Wrench, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
   type ApiAcademicPeriod,
   type ApiAccommodationAllocation,
+  type ApiAccommodationAllocationHistory,
   type ApiAccommodationApplication,
   type ApiAccommodationMaintenance,
   type ApiAccommodationOverview,
@@ -25,6 +26,7 @@ type Dialog =
   | { kind: 'bulk-rooms' }
   | { kind: 'application' }
   | { kind: 'allocation'; application: ApiAccommodationApplication }
+  | { kind: 'allocation-view'; allocation: ApiAccommodationAllocation }
   | { kind: 'reject'; application: ApiAccommodationApplication }
   | { kind: 'maintenance' }
   | { kind: 'maintenance-status'; request: ApiAccommodationMaintenance }
@@ -51,6 +53,11 @@ function errorText(error: unknown, fallback: string) {
 
 function dateLabel(value: string) {
   return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString()
+}
+
+function dateTimeLabel(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 export function AccommodationManagement() {
@@ -166,6 +173,7 @@ export function AccommodationManagement() {
         onAllocate={(application) => setDialog({ kind: 'allocation', application })}
         onReject={(application) => setDialog({ kind: 'reject', application })} /> :
       section === 'allocations' ? <AllocationList allocations={allocations} canManage={canManage}
+        onView={(allocation) => setDialog({ kind: 'allocation-view', allocation })}
         onStatusChanged={(row) => {
           setAllocations((current) => current.map((item) => item.id === row.id ? row : item))
           refresh()
@@ -184,6 +192,10 @@ export function AccommodationManagement() {
     {dialog?.kind === 'allocation' && <AllocationDialog application={dialog.application} rooms={rooms}
       activeResidenceIds={new Set(residences.filter((residence) => residence.active).map((residence) => residence.id))}
       onClose={() => setDialog(null)} onSaved={(row) => { setAllocations((current) => [row, ...current]); refresh(); setDialog(null) }} />}
+    {dialog?.kind === 'allocation-view' && <AllocationViewDialog allocation={dialog.allocation}
+      room={rooms.find((room) => room.id === dialog.allocation.roomId)}
+      application={applications.find((application) => application.id === dialog.allocation.applicationId)}
+      onClose={() => setDialog(null)} />}
     {dialog?.kind === 'reject' && <RejectDialog application={dialog.application}
       onClose={() => setDialog(null)} onSaved={(row) => { setApplications((current) => current.map((item) => item.id === row.id ? row : item)); setDialog(null) }} />}
     {dialog?.kind === 'maintenance' && <MaintenanceDialog rooms={rooms}
@@ -289,9 +301,10 @@ function ApplicationQueue({ applications, canWrite, onAllocate, onReject }: {
   </Card>
 }
 
-function AllocationList({ allocations, canManage, onStatusChanged }: {
+function AllocationList({ allocations, canManage, onStatusChanged, onView }: {
   allocations: ApiAccommodationAllocation[]; canManage: boolean
   onStatusChanged: (allocation: ApiAccommodationAllocation) => void
+  onView: (allocation: ApiAccommodationAllocation) => void
 }) {
   const [busyId, setBusyId] = useState('')
   const changeStatus = async (allocation: ApiAccommodationAllocation, checkIn: boolean) => {
@@ -307,10 +320,74 @@ function AllocationList({ allocations, canManage, onStatusChanged }: {
     } finally { setBusyId('') }
   }
   return <Card className="module-table-card"><div className="table-card-head"><div><h4>Room allocations</h4><p>Resident assignment dates, room, and occupancy status.</p></div></div>
-    {allocations.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Residence / room</th><th>Academic year</th><th>Stay</th><th>Status</th>{canManage && <th>Action</th>}</tr></thead><tbody>
-      {allocations.map((allocation) => <tr key={allocation.id}><td><strong>{allocation.studentName}</strong><small>{allocation.studentNumber}</small></td><td>{allocation.residenceName}<small>Room {allocation.roomNumber}</small></td><td>{allocation.academicYear}</td><td>{dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</td><td><Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></td>{canManage && <td>{allocation.status === 'RESERVED' ? <Button type="button" size="sm" disabled={busyId === allocation.id} onClick={() => void changeStatus(allocation, true)}>Check in</Button> : allocation.status === 'CHECKED_IN' ? <Button type="button" size="sm" variant="outline" disabled={busyId === allocation.id} onClick={() => void changeStatus(allocation, false)}>Check out</Button> : '—'}</td>}</tr>)}
+    {allocations.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Residence / room</th><th>Academic year</th><th>Stay</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {allocations.map((allocation) => <tr key={allocation.id}><td><strong>{allocation.studentName}</strong><small>{allocation.studentNumber}</small></td><td>{allocation.residenceName}<small>Room {allocation.roomNumber}</small></td><td>{allocation.academicYear}</td><td>{dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</td><td><Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td><TableRowActions actions={[
+        { label: 'View allocation details', icon: Eye, onClick: () => onView(allocation) },
+        ...(canManage && allocation.status === 'RESERVED' ? [{ label: 'Check in resident', icon: Check, onClick: () => void changeStatus(allocation, true), disabled: busyId === allocation.id }] : []),
+        ...(canManage && allocation.status === 'CHECKED_IN' ? [{ label: 'Check out resident', icon: X, onClick: () => void changeStatus(allocation, false), disabled: busyId === allocation.id }] : []),
+      ]} /></td></tr>)}
     </tbody></table></div> : <EmptyState>No room allocations have been made.</EmptyState>}
   </Card>
+}
+
+function AllocationViewDialog({ allocation, room, application, onClose }: {
+  allocation: ApiAccommodationAllocation; room?: ApiAccommodationRoom
+  application?: ApiAccommodationApplication; onClose: () => void
+}) {
+  const statusTone = allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'
+  const [history, setHistory] = useState<ApiAccommodationAllocationHistory[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState('')
+  const [historyReloadKey, setHistoryReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setHistory([])
+    setHistoryLoading(true)
+    setHistoryError('')
+    void admissionsApi.accommodationAllocationHistory(allocation.id)
+      .then((rows) => { if (active) setHistory(rows) })
+      .catch((caught: unknown) => {
+        if (active) setHistoryError(errorText(caught, 'Allocation history could not be loaded.'))
+      })
+      .finally(() => { if (active) setHistoryLoading(false) })
+    return () => { active = false }
+  }, [allocation.id, historyReloadKey])
+
+  return <ModalShell title={`Room allocation · ${allocation.studentName}`}
+    description={`${allocation.studentNumber} · Room ${allocation.roomNumber}`}
+    onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close</Button>}>
+    <dl className="application-details-grid">
+      <div className="application-detail-field"><dt>Student</dt><dd>{allocation.studentName}</dd></div>
+      <div className="application-detail-field"><dt>Student number</dt><dd>{allocation.studentNumber}</dd></div>
+      <div className="application-detail-field"><dt>Residence</dt><dd>{allocation.residenceName}</dd></div>
+      <div className="application-detail-field"><dt>Room</dt><dd>{allocation.roomNumber}</dd></div>
+      <div className="application-detail-field"><dt>Application reference</dt><dd>{application?.reference ?? 'Not available'}</dd></div>
+      {room && <>
+        <div className="application-detail-field"><dt>Room type</dt><dd>{room.roomType}</dd></div>
+        <div className="application-detail-field"><dt>Room capacity</dt><dd>{room.capacity}</dd></div>
+        <div className="application-detail-field"><dt>Current room rate per period</dt><dd>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</dd></div>
+      </>}
+      <div className="application-detail-field"><dt>Academic year</dt><dd>{allocation.academicYear}</dd></div>
+      <div className="application-detail-field"><dt>Check-in date</dt><dd>{dateLabel(allocation.checkInDate)}</dd></div>
+      <div className="application-detail-field"><dt>Check-out date</dt><dd>{dateLabel(allocation.checkOutDate)}</dd></div>
+      <div className="application-detail-field"><dt>Occupancy status</dt><dd><Badge tone={statusTone}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></dd></div>
+      <div className="application-detail-field"><dt>Allocation recorded</dt><dd>{dateTimeLabel(allocation.createdAt)}</dd></div>
+    </dl>
+    <section className="application-details-history" aria-labelledby="allocation-history-heading">
+      <h3 id="allocation-history-heading">Allocation history</h3>
+      {historyLoading ? <p role="status">Loading allocation history...</p>
+        : historyError ? <div role="alert"><p>{historyError}</p><Button type="button" variant="outline" onClick={() => setHistoryReloadKey((key) => key + 1)}>Retry</Button></div>
+          : history.length ? <ol>{history.map((event) => <li key={event.id}>
+            <strong>{event.action.replace(/_/g, ' ').toLowerCase()}</strong>
+            <span>{event.actorName}</span>
+            <time>{dateTimeLabel(event.occurredAt)}</time>
+            <p>{event.details}</p>
+          </li>)}</ol> : <p>No allocation history is recorded.</p>}
+      <h3>Payment tracking</h3>
+      <p>Payment status is unavailable because accommodation payments are not linked to room allocations.</p>
+    </section>
+  </ModalShell>
 }
 
 function MaintenanceList({ requests, canWrite, onUpdate }: {

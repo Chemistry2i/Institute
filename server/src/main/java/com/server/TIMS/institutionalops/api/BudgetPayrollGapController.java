@@ -76,7 +76,7 @@ public class BudgetPayrollGapController {
     }
 
     @GetMapping("/payroll-periods")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:read', 'finance:manage', 'administration:manage')")
     public List<GapBudgetPayrollDtos.PayrollPeriodResponse> payrollPeriods() {
         return service.listPayrollPeriods();
     }
@@ -109,7 +109,7 @@ public class BudgetPayrollGapController {
     }
 
     @GetMapping("/payroll-periods/{periodId}/approvals")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:read', 'finance:manage', 'administration:manage')")
     public List<GapBudgetPayrollDtos.PayrollApprovalResponse> payrollApprovals(@PathVariable UUID periodId) {
         return service.listPayrollApprovals(periodId);
     }
@@ -122,7 +122,7 @@ public class BudgetPayrollGapController {
     }
 
     @GetMapping("/payslips")
-    @PreAuthorize("hasAnyAuthority('staff:read', 'finance:read', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('staff:manage', 'finance:read', 'finance:manage', 'administration:manage')")
     public List<GapBudgetPayrollDtos.PayslipResponse> payslips(
             @RequestParam(required = false) UUID payrollPeriodId,
             @RequestParam(required = false) UUID staffAccountId) {

@@ -11,6 +11,7 @@ import { Badge, Button, Card, EmptyNotice, KpiCard, SortableTableHeader, TableEm
 import { ModalShell, useModalAccessibility } from './ModuleWorkspace'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
 import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
+import { PhoneNumberInput } from './PhoneNumberInput'
 
 type LifecycleSortKey = 'id' | 'studentName' | 'type' | 'status' | 'requestedAt'
 type DocumentSortKey = 'name' | 'status' | 'uploadedAt'
@@ -479,13 +480,13 @@ export function StudentLifecyclePage() {
         {profile && can('students.manage') && <form key={profile.studentId} id="student-contact-profile-form" className="modal-form-grid student-contact-profile-form" onSubmit={(event) => void saveStudentProfile(event)}>
           <label>Student<input value={`${profile.firstName} ${profile.lastName} · ${profile.studentNumber}`} readOnly /></label>
           <label>Institutional email<input value={profile.email} readOnly /></label>
-          <label>Phone<input name="phone" defaultValue={profile.phone ?? ''} maxLength={40} /></label>
+          <label>Phone<PhoneNumberInput name="phone" defaultValue={profile.phone ?? ''} /></label>
           <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth ?? ''} max={todayValue} /></label>
           <label>Gender<input name="gender" defaultValue={profile.gender ?? ''} maxLength={40} /></label>
           <label>Address<input name="address" defaultValue={profile.address ?? ''} maxLength={300} /></label>
           <label>Next of kin<input name="nextOfKinName" defaultValue={profile.nextOfKinName ?? ''} maxLength={250} /></label>
           <label>Relationship<input name="nextOfKinRelationship" defaultValue={profile.nextOfKinRelationship ?? ''} maxLength={40} /></label>
-          <label>Next-of-kin phone<input name="nextOfKinPhone" defaultValue={profile.nextOfKinPhone ?? ''} maxLength={40} /></label>
+          <label>Next-of-kin phone<PhoneNumberInput name="nextOfKinPhone" defaultValue={profile.nextOfKinPhone ?? ''} /></label>
           <label>Next-of-kin email<input name="nextOfKinEmail" type="email" defaultValue={profile.nextOfKinEmail ?? ''} maxLength={180} /></label>
         </form>}
         {profile && <div className="student-profile-content"><section className="student-profile-section"><div className="student-section-heading"><CalendarDays size={16} /><h3>Status history</h3></div>{history.length ? <ol className="student-status-timeline">{history.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><div className="student-timeline-meta"><StudentStatusBadge status={entry.newStatus.replace(/_/g, ' ')} /><time>{new Date(entry.changedAt).toLocaleString()}</time></div><p>{entry.previousStatus && entry.previousStatus !== entry.newStatus ? `${entry.previousStatus} → ` : ''}{entry.newStatus}: {entry.reason}</p></div></li>)}</ol> : <EmptyNotice>No status history is available.</EmptyNotice>}</section></div>}
