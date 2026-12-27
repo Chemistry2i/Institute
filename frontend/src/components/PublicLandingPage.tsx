@@ -213,7 +213,7 @@ export function PublicLandingPage() {
       <section
         className="admissions-landing-hero-band"
         aria-labelledby="public-landing-hero-title"
-        style={{ backgroundImage: `linear-gradient(105deg, rgba(8, 24, 42, .82) 0%, rgba(8, 24, 42, .55) 55%, rgba(8, 24, 42, .25) 100%), url(${publicLandingBackground})` }}
+        style={{ backgroundImage: `url(${publicLandingBackground})` }}
       >
         <div className="admissions-landing-hero-scrim" aria-hidden="true" />
         <div className="admissions-landing-container admissions-landing-hero">

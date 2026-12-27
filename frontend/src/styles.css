@@ -3382,6 +3382,30 @@ button.institution-switcher:hover {
   margin: 0 auto;
 }
 
+/* Public landing hero text must be white-on-dark (no .admissions-landing wrapper). */
+.admissions-landing-hero-band .admissions-landing-hero-copy h1,
+.admissions-landing-hero-band .admissions-landing-hero-copy h1 span {
+  color: #ffffff;
+}
+
+.admissions-landing-hero-band .admissions-landing-lead {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.admissions-landing-hero-band .admissions-landing-status-pill {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.admissions-landing-hero-band .admissions-landing-facts strong {
+  color: #ffffff;
+}
+
+.admissions-landing-hero-band .admissions-landing-facts span {
+  color: rgba(255, 255, 255, 0.8);
+}
+
 @media (max-width: 760px) {
   .public-landing-hero {
     padding: 40px 16px 56px;
