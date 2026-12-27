@@ -3133,6 +3133,16 @@ export const admissionsApi = {
   applicantApplication(reference: string, token: string) {
     return request<ApiApplication>(`/admissions/portal/application?reference=${encodeURIComponent(reference)}`, {}, { applicantToken: token, omitStaffToken: true })
   },
+  async downloadApplicantAdmissionLetter(reference: string, token: string) {
+    const path = `/admissions/portal/application/admission-letter?reference=${encodeURIComponent(reference)}`
+    const headers = new Headers({
+      'X-Institution-Code': institutionCode,
+      'X-Applicant-Token': token,
+    })
+    const response = await fetchApi(path, { headers })
+    if (!response.ok) throw await responseError(response, path)
+    return response.blob()
+  },
   applicantCentralRegistrationStatus(reference: string, token: string) {
     return request<ApiApplicantCentralRegistrationStatus>(
       `/admissions/portal/application/central-registration-status?reference=${encodeURIComponent(reference)}`,
@@ -3393,6 +3403,9 @@ export const admissionsApi = {
     )
     if (!response.ok) throw await responseError(response, path)
     return response.blob()
+  },
+  async downloadStaffAdmissionLetter(id: string) {
+    return requestBlob(`/admissions/applications/${encodeURIComponent(id)}/admission-letter/file`)
   },
   updateClearance(id: string, identityVerified: boolean, feesCleared: boolean, note?: string) {
     return request<ApiApplication>(`/admissions/applications/${encodeURIComponent(id)}/clearance`, {

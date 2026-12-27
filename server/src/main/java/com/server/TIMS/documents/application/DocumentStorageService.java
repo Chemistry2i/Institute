@@ -9,19 +9,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.Iterator;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 @Service
 public class DocumentStorageService {
@@ -109,6 +111,14 @@ public class DocumentStorageService {
     }
 
     public StoredDocument storePdf(String originalName, byte[] content) {
+        return storePdf(originalName, content, false);
+    }
+
+    public StoredDocument storePdfWithLocalFallback(String originalName, byte[] content) {
+        return storePdf(originalName, content, true);
+    }
+
+    private StoredDocument storePdf(String originalName, byte[] content, boolean localFallback) {
         if (content == null || content.length == 0) {
             throw new IllegalArgumentException("PDF content is empty");
         }
@@ -121,7 +131,38 @@ public class DocumentStorageService {
         String safeName = (originalName == null ? "issued-document.pdf" : originalName)
             .replaceAll("[\\p{Cntrl}]", "");
         if (!safeName.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) safeName += ".pdf";
+        if (localFallback && !isCloudinaryConfigured()) {
+            return storeGeneratedPdfLocally(safeName, content);
+        }
         return storeCloudinary(content, safeName, "application/pdf", ".pdf");
+    }
+
+    private StoredDocument storeGeneratedPdfLocally(String fileName, byte[] content) {
+        String key = UUID.randomUUID() + ".pdf";
+        Path target = resolve(key);
+        boolean created = false;
+        try {
+            Files.createDirectories(legacyRoot);
+            try {
+                Files.createFile(target, PosixFilePermissions.asFileAttribute(
+                    PosixFilePermissions.fromString("rw-------")));
+            } catch (UnsupportedOperationException exception) {
+                Files.createFile(target);
+            }
+            created = true;
+            Files.write(target, content, StandardOpenOption.WRITE);
+            return new StoredDocument(key, fileName, "application/pdf", content.length,
+                null, null, null, "pdf", 0L);
+        } catch (IOException exception) {
+            if (created) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (IOException cleanupException) {
+                    exception.addSuppressed(cleanupException);
+                }
+            }
+            throw new IllegalStateException("The generated PDF could not be stored locally", exception);
+        }
     }
 
     public byte[] retrieve(String key, String publicId, String resourceType, String format, Long version) {

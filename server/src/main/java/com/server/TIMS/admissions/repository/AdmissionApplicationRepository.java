@@ -87,12 +87,16 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                 or exists (select document.id from AdmissionDocument document
                     where document.application = application and document.required = true
                     and document.status <> :verifiedStatus)))
-            or (:queue = 'OFFERS' and application.stage in (
+            or (:queue = 'OFFERS' and (application.stage in (
                 com.server.TIMS.admissions.domain.AdmissionStage.APPROVED,
                 com.server.TIMS.admissions.domain.AdmissionStage.OFFER_ISSUED,
                 com.server.TIMS.admissions.domain.AdmissionStage.ACCEPTED,
                 com.server.TIMS.admissions.domain.AdmissionStage.WAITLISTED,
-                com.server.TIMS.admissions.domain.AdmissionStage.DECLINED))
+                com.server.TIMS.admissions.domain.AdmissionStage.DECLINED)
+                or (application.stage in (
+                    com.server.TIMS.admissions.domain.AdmissionStage.DOCUMENTS_PENDING,
+                    com.server.TIMS.admissions.domain.AdmissionStage.SCREENING)
+                    and application.offeredChoice is not null)))
             or (:queue = 'MATRICULATION' and application.stage in (
                 com.server.TIMS.admissions.domain.AdmissionStage.ACCEPTED,
                 com.server.TIMS.admissions.domain.AdmissionStage.ENROLLED)))
@@ -129,12 +133,16 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                 or exists (select document.id from AdmissionDocument document
                     where document.application = application and document.required = true
                     and document.status <> :verifiedStatus)))
-            or (:queue = 'OFFERS' and application.stage in (
+            or (:queue = 'OFFERS' and (application.stage in (
                 com.server.TIMS.admissions.domain.AdmissionStage.APPROVED,
                 com.server.TIMS.admissions.domain.AdmissionStage.OFFER_ISSUED,
                 com.server.TIMS.admissions.domain.AdmissionStage.ACCEPTED,
                 com.server.TIMS.admissions.domain.AdmissionStage.WAITLISTED,
-                com.server.TIMS.admissions.domain.AdmissionStage.DECLINED))
+                com.server.TIMS.admissions.domain.AdmissionStage.DECLINED)
+                or (application.stage in (
+                    com.server.TIMS.admissions.domain.AdmissionStage.DOCUMENTS_PENDING,
+                    com.server.TIMS.admissions.domain.AdmissionStage.SCREENING)
+                    and application.offeredChoice is not null)))
             or (:queue = 'MATRICULATION' and application.stage in (
                 com.server.TIMS.admissions.domain.AdmissionStage.ACCEPTED,
                 com.server.TIMS.admissions.domain.AdmissionStage.ENROLLED)))
@@ -193,7 +201,9 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                     where document.application_id = application.id
                       and document.institution_id = :institutionId
                       and document.required = true and document.status <> :verifiedStatus)))
-            or (:queue = 'OFFERS' and application.stage in ('APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED'))
+            or (:queue = 'OFFERS' and (application.stage in ('APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED')
+                or (application.stage in ('DOCUMENTS_PENDING', 'SCREENING')
+                    and application.offered_choice_id is not null)))
             or (:queue = 'MATRICULATION' and application.stage in ('ACCEPTED', 'ENROLLED')))
         order by application.created_at desc, application.id desc
         """,
@@ -234,7 +244,9 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                     where document.application_id = application.id
                       and document.institution_id = :institutionId
                       and document.required = true and document.status <> :verifiedStatus)))
-            or (:queue = 'OFFERS' and application.stage in ('APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED'))
+            or (:queue = 'OFFERS' and (application.stage in ('APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED')
+                or (application.stage in ('DOCUMENTS_PENDING', 'SCREENING')
+                    and application.offered_choice_id is not null)))
             or (:queue = 'MATRICULATION' and application.stage in ('ACCEPTED', 'ENROLLED')))
         """,
         nativeQuery = true)
@@ -286,7 +298,9 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
                     where document.application_id = application.id
                       and document.institution_id = :institutionId
                       and document.required = true and document.status <> :verifiedStatus)))
-            or (:queue = 'OFFERS' and application.stage in ('APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED'))
+            or (:queue = 'OFFERS' and (application.stage in ('APPROVED', 'OFFER_ISSUED', 'ACCEPTED', 'WAITLISTED', 'DECLINED')
+                or (application.stage in ('DOCUMENTS_PENDING', 'SCREENING')
+                    and application.offered_choice_id is not null)))
             or (:queue = 'MATRICULATION' and application.stage in ('ACCEPTED', 'ENROLLED')))
           and (:cursorCreatedAt is null or application.created_at < :cursorCreatedAt
             or (application.created_at = :cursorCreatedAt and application.id < :cursorId))

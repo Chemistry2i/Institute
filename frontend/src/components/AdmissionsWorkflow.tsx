@@ -28,6 +28,12 @@ type ApplicationSortKey = 'id' | 'name' | 'programme' | 'intake' | 'stage'
 type DocumentState = 'Missing' | 'Received' | 'Verified'
 type ApplicationDocument = { id?: string; name: string; status: DocumentState; fileName: string; required: boolean; fileSize?: number | null }
 type AcademicResult = { subject: string; subjectOther?: string; grade: string; examinationBody: string; level?: 'UCE' | 'UACE' }
+type PdfEducationRecord = {
+  schoolName: string
+  completionYear: string
+  indexNumber: string
+  academicResults: Array<{ subject: string; grade: string; examinationBody: string }>
+}
 type ExaminationLevel = 'UCE' | 'UACE'
 const otherSubjectOption = '__OTHER__'
 type EducationRecordDraft = {
@@ -402,6 +408,43 @@ function generateApplicationFormPdf(
     }
   }
 
+  const drawOfferedProgramme = () => {
+    if (!application.offeredProgrammeChoiceId) return
+    const offered = application.programmeChoices?.find((choice) =>
+      choice.id === application.offeredProgrammeChoiceId)
+    const programmeLines = doc.splitTextToSize(
+      offered ? `${offered.name} (${offered.code})` : application.offeredProgrammeChoiceId,
+      contentWidth - 10,
+    ) as string[]
+    const offerDetails = [
+      `Offer status: ${application.stage}`,
+      application.offerExpiresOn ? `Response deadline: ${application.offerExpiresOn}` : '',
+      application.offerConditional ? 'Conditional offer' : 'Unconditional offer',
+      application.offerConditional ? application.offerConditions || '' : '',
+    ].filter(Boolean).join(' · ')
+    const detailLines = doc.splitTextToSize(offerDetails, contentWidth - 10) as string[]
+    const boxHeight = 17 + programmeLines.length * 5.5 + detailLines.length * 4
+    ensureSpace(boxHeight + 4)
+    doc.setFillColor(236, 253, 245)
+    doc.setDrawColor(13, 148, 136)
+    doc.rect(marginX, y, contentWidth, boxHeight, 'FD')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.setTextColor(15, 118, 110)
+    doc.text('OFFERED PROGRAMME', marginX + 5, y + 6)
+    doc.setFontSize(13)
+    doc.setTextColor(15, 23, 42)
+    doc.text(programmeLines, marginX + 5, y + 12)
+    const detailsY = y + 12 + programmeLines.length * 5.5 + 2
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(51, 65, 85)
+    doc.text(detailLines, marginX + 5, detailsY)
+    y += boxHeight + 4
+    doc.setFontSize(9.5)
+    doc.setTextColor(30, 41, 59)
+  }
+
   const drawTable = (headers: string[], rows: string[][], widths: number[]) => {
     const rowPadding = 2
     const lineHeight = 3.8
@@ -451,6 +494,37 @@ function generateApplicationFormPdf(
       y += rowHeight
     })
     y += 3
+  }
+
+  const educationLevelForQualification = (qualification: string): 'UCE' | 'UACE' | undefined => {
+    const normalized = qualification.toUpperCase().replace(/[^A-Z0-9]/g, '')
+    if (normalized.includes('UACE') || normalized.includes('ALEVEL') || normalized.includes('ADVANCED')) return 'UACE'
+    if (normalized.includes('UCE') || normalized.includes('OLEVEL') || normalized.includes('ORDINARY')
+      || normalized.includes('UGANDACERTIFICATEOFEDUCATION')) return 'UCE'
+    return undefined
+  }
+
+  const drawEducationLevel = (title: string, records: PdfEducationRecord[]) => {
+    drawSectionTitle(title)
+    const tableRecords: PdfEducationRecord[] = records.length ? records : [{
+      schoolName: '',
+      completionYear: '',
+      indexNumber: '',
+      academicResults: [],
+    }]
+    tableRecords.forEach((record, index) => {
+      if (tableRecords.length > 1) drawField('Record', String(index + 1))
+      drawField('School', record.schoolName)
+      drawField('Completion year', record.completionYear)
+      drawField('UNEB index number', record.indexNumber)
+      drawTable(
+        ['Subject', 'Grade', 'Examination body'],
+        record.academicResults.length
+          ? record.academicResults.map((result) => [result.subject, result.grade, result.examinationBody || 'Not provided'])
+          : [['No subjects recorded', '—', '—']],
+        [0.46, 0.18, 0.36],
+      )
+    })
   }
 
   // Header
@@ -521,13 +595,7 @@ function generateApplicationFormPdf(
       [0.08, 0.25, 0.11, 0.19, 0.12, 0.13, 0.12],
     )
   }
-  if (application.offeredProgrammeChoiceId) {
-    const offered = application.programmeChoices?.find((c) => c.id === application.offeredProgrammeChoiceId)
-    drawField('Offered Programme', offered ? `${offered.name} (${offered.code})` : application.offeredProgrammeChoiceId)
-  }
-  if (application.offerExpiresOn) {
-    drawField('Offer Response Deadline', application.offerExpiresOn)
-  }
+  drawOfferedProgramme()
 
   drawSectionTitle('3. Next of Kin / Emergency Contact')
   const kinName = [application.nextOfKin?.firstName, application.nextOfKin?.middleName, application.nextOfKin?.lastName].filter(Boolean).join(' ')
@@ -536,53 +604,102 @@ function generateApplicationFormPdf(
   drawField('Phone Number', application.nextOfKin?.phone || '')
   drawField('Email Address', application.nextOfKin?.email || '')
 
-  drawSectionTitle('4. Previous Education & Academic Results')
-  if (application.educationRecords && application.educationRecords.length > 0) {
-    drawTable(
-      ['Level', 'School', 'Year', 'UNEB index', 'Subject', 'Grade', 'Exam body'],
-      application.educationRecords.flatMap((record) => record.academicResults.length
-        ? record.academicResults.map((result) => [
-          record.level, record.schoolName, String(record.completionYear),
-          `${record.centreNumber}/${record.candidateNumber}`, result.subject, result.grade,
-          result.examinationBody || 'Not provided',
-        ])
-        : [[record.level, record.schoolName, String(record.completionYear),
-          `${record.centreNumber}/${record.candidateNumber}`, 'No subjects recorded', '—', '—']]),
-      [0.08, 0.2, 0.08, 0.15, 0.21, 0.08, 0.2],
-    )
-  } else if (application.previousEducation && application.previousEducation.length > 0) {
-    if (application.academicResults && application.academicResults.length > 0) {
-      drawTable(
-        ['Level', 'School', 'Year', 'UNEB index', 'Subject', 'Grade', 'Exam body'],
-        application.academicResults.map((result) => {
-          const education = application.previousEducation?.find((item) => item.qualification === result.level)
-            ?? application.previousEducation?.[0]
-          return [
-            result.level || education?.qualification || '—', education?.institution || 'Not provided',
-            education?.completionYear || '—', '—', result.subject, result.grade, result.examinationBody || 'Not provided',
-          ]
-        }),
-        [0.08, 0.2, 0.08, 0.15, 0.21, 0.08, 0.2],
-      )
-    } else {
+  const oLevelRecords: PdfEducationRecord[] = []
+  const aLevelRecords: PdfEducationRecord[] = []
+  const otherEducation = application.educationRecords?.length ? [] : (application.previousEducation ?? [])
+    .filter((record) => educationLevelForQualification(record.qualification) === undefined)
+  let unassignedResults: AcademicResult[] = []
+
+  if (application.educationRecords?.length) {
+    application.educationRecords.forEach((record) => {
+      const pdfRecord: PdfEducationRecord = {
+        schoolName: record.schoolName,
+        completionYear: String(record.completionYear),
+        indexNumber: [record.centreNumber, record.candidateNumber].filter(Boolean).join('/'),
+        academicResults: record.academicResults,
+      }
+      if (record.level === 'UCE') oLevelRecords.push(pdfRecord)
+      else aLevelRecords.push(pdfRecord)
+    })
+  } else {
+    const previousEducation = application.previousEducation ?? []
+    const recognizedEducation: Array<{
+      education: NonNullable<Application['previousEducation']>[number]
+      level: 'UCE' | 'UACE'
+    }> = []
+    previousEducation.forEach((education) => {
+      const level = educationLevelForQualification(education.qualification)
+      if (level) recognizedEducation.push({ education, level })
+    })
+    const academicResults = application.academicResults ?? []
+    const hasLevelTaggedResults = academicResults.some((result) => result.level === 'UCE' || result.level === 'UACE')
+    const resultsByLevel = {
+      UCE: academicResults.filter((result) => result.level === 'UCE'),
+      UACE: academicResults.filter((result) => result.level === 'UACE'),
+    }
+
+    for (const level of ['UCE', 'UACE'] as const) {
+      const matchingEducation = recognizedEducation.filter((record) => record.level === level)
+      const results = hasLevelTaggedResults
+        ? resultsByLevel[level]
+        : recognizedEducation.length === 1 && matchingEducation.length === 1 ? academicResults : []
+      const records = matchingEducation.map(({ education }, index): PdfEducationRecord => ({
+        schoolName: education.institution,
+        completionYear: education.completionYear,
+        indexNumber: '',
+        academicResults: index === 0 ? results.map((result) => ({
+          subject: result.subject === otherSubjectOption ? result.subjectOther || result.subject : result.subject,
+          grade: result.grade,
+          examinationBody: result.examinationBody,
+        })) : [],
+      }))
+      if (!records.length && results.length) {
+        records.push({
+          schoolName: '',
+          completionYear: '',
+          indexNumber: '',
+          academicResults: results.map((result) => ({
+            subject: result.subject === otherSubjectOption ? result.subjectOther || result.subject : result.subject,
+            grade: result.grade,
+            examinationBody: result.examinationBody,
+          })),
+        })
+      }
+      if (level === 'UCE') oLevelRecords.push(...records)
+      else aLevelRecords.push(...records)
+    }
+    unassignedResults = hasLevelTaggedResults
+      ? academicResults.filter((result) => result.level !== 'UCE' && result.level !== 'UACE')
+      : recognizedEducation.length === 1 ? [] : academicResults
+  }
+
+  drawEducationLevel('4. O-Level Education (UCE)', oLevelRecords)
+  drawEducationLevel('5. A-Level Education (UACE)', aLevelRecords)
+  if (otherEducation.length || unassignedResults.length) {
+    drawSectionTitle('Other Previous Education & Unassigned Results')
+    if (otherEducation.length) {
       drawTable(
         ['Qualification', 'Institution', 'Completion year'],
-        application.previousEducation.map((education) => [
+        otherEducation.map((education) => [
           education.qualification || 'Not provided', education.institution || 'Not provided',
           education.completionYear || '—',
         ]),
         [0.28, 0.52, 0.2],
       )
     }
-  } else {
-    drawTable(
-      ['Level', 'School', 'Year', 'UNEB index', 'Subject', 'Grade', 'Exam body'],
-      [['—', 'None recorded', '—', '—', '—', '—', '—']],
-      [0.08, 0.2, 0.08, 0.15, 0.21, 0.08, 0.2],
-    )
+    if (unassignedResults.length) {
+      drawTable(
+        ['Subject', 'Grade', 'Examination body'],
+        unassignedResults.map((result) => [
+          result.subject === otherSubjectOption ? result.subjectOther || result.subject : result.subject,
+          result.grade, result.examinationBody || 'Not provided',
+        ]),
+        [0.46, 0.18, 0.36],
+      )
+    }
   }
 
-  drawSectionTitle('5. Supporting Documents Checklist')
+  drawSectionTitle('6. Supporting Documents Checklist')
   if (application.documents.length > 0) {
     for (const item of application.documents) {
       drawField(
@@ -594,7 +711,7 @@ function generateApplicationFormPdf(
     drawField('Documents', 'No document requirements recorded')
   }
 
-  drawSectionTitle('6. Declaration & Official Verification')
+  drawSectionTitle('7. Declaration & Official Verification')
   const declaration = `I certify that all information provided in application ${application.id} to ${instName} is accurate and complete. This form is permanently stored in the institution's admissions registry and may be regenerated at any time.`
   const declLines = doc.splitTextToSize(declaration, contentWidth - 4) as string[]
   ensureSpace(declLines.length * 5.2 + 18)
@@ -905,6 +1022,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
     if (path === '/admissions/document-verification') return hasOutstandingDocuments(app) || app.stage === 'Documents pending'
     if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'].includes(app.stage)
+      || (['Documents pending', 'Screening'].includes(app.stage) && Boolean(app.offeredProgrammeChoiceId))
     if (path === '/admissions/matriculation') return ['Accepted', 'Enrolled'].includes(app.stage)
     return true
   })
@@ -937,13 +1055,15 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
     if (path === '/admissions/document-verification') return hasOutstandingDocuments(app)
     if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Waitlisted'].includes(app.stage)
+      || (['Documents pending', 'Screening'].includes(app.stage) && Boolean(app.offeredProgrammeChoiceId))
     if (path === '/admissions/matriculation') return app.stage === 'Accepted' && !app.studentId && Boolean(app.applicantProfileConfirmedAt) && !app.duplicateFlagged
     return ['Submitted', 'Screening', 'Faculty review', 'Approved', 'Documents pending', 'Offer issued', 'Accepted', 'Waitlisted'].includes(app.stage)
   }).length
   const nextActionApplication = path === '/admissions/matriculation'
     ? filtered.find((app) => app.stage === 'Accepted' && !app.studentId && Boolean(app.applicantProfileConfirmedAt) && !app.duplicateFlagged)
     : path === '/admissions/offers-decisions'
-      ? filtered.find((app) => ['Faculty review', 'Offer issued', 'Waitlisted'].includes(app.stage))
+      ? filtered.find((app) => ['Faculty review', 'Offer issued', 'Waitlisted'].includes(app.stage)
+        || (['Documents pending', 'Screening'].includes(app.stage) && Boolean(app.offeredProgrammeChoiceId)))
       : filtered[0]
 
   const acceptServerApplication = (response: ApiApplication, closeDialog = true) => {
@@ -958,7 +1078,10 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     return updated
   }
   const changeWorkflowStage = async (application: Application, stage: ApplicationStage, event: string, choiceId?: string, expiresOn?: string) => {
-    if (application.stage === stage || !allowedStageChanges(application.stage).includes(stage)) {
+    const canAcceptExistingOffer = stage === 'Accepted'
+      && Boolean(application.offeredProgrammeChoiceId)
+      && ['Offer issued', 'Documents pending', 'Screening'].includes(application.stage)
+    if (application.stage === stage || (!allowedStageChanges(application.stage).includes(stage) && !canAcceptExistingOffer)) {
       toast.error('That action is not available from the current application stage.')
       return
     }
@@ -1058,6 +1181,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
         if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
         if (path === '/admissions/document-verification') return hasOutstandingDocuments(app) || app.stage === 'Documents pending'
         if (path === '/admissions/offers-decisions') return ['Approved', 'Offer issued', 'Accepted', 'Waitlisted', 'Declined'].includes(app.stage)
+          || (['Documents pending', 'Screening'].includes(app.stage) && Boolean(app.offeredProgrammeChoiceId))
         if (path === '/admissions/matriculation') return ['Accepted', 'Enrolled'].includes(app.stage)
         return true
       })
@@ -2646,11 +2770,11 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
     }
     nextStage('Offer issued', 'Admission offer issued', offerChoiceId, offerExpiresOn)
   }
-  const acceptOffer = () => nextStage('Accepted', 'Offer accepted by applicant')
+  const acceptOffer = () => nextStage('Accepted', 'Offer acceptance recorded by Admissions')
   const decisionActions = isReview
     ? <><Button type="button" variant="outline" onClick={() => nextStage('Documents pending', 'Requested outstanding documents')}><FileText size={14} />Request documents</Button><Button type="button" variant="outline" onClick={() => nextStage('Rejected', 'Application declined at review')}><X size={14} />Reject</Button>{application.stage === 'Submitted' ? <Button type="button" onClick={() => nextStage('Screening', 'Initial application screening started')}><ScanSearch size={14} />Start screening</Button> : application.stage === 'Screening' ? <Button type="button" onClick={() => nextStage('Faculty review', 'Passed initial screening; sent to faculty')}><Check size={14} />Pass to faculty</Button> : application.stage === 'Faculty review' ? <Button type="button" onClick={() => nextStage('Approved', 'Faculty approved applicant for an admission offer')}><BadgeCheck size={14} />Approve for offer</Button> : null}</>
     : isOffer
-      ? ['Accepted', 'Declined'].includes(application.stage) ? null : <>{['Approved', 'Offer issued'].includes(application.stage) && application.stage === 'Approved' && <Button type="button" variant="outline" onClick={() => nextStage('Waitlisted', 'Applicant added to waitlist')}><CalendarDays size={14} />Waitlist</Button>}{application.stage === 'Offer issued' ? <><Button type="button" variant="outline" onClick={() => nextStage('Declined', 'Applicant declined the offer')}><X size={14} />Record decline</Button><Button type="button" onClick={acceptOffer}><Check size={14} />Record acceptance</Button></> : application.stage === 'Waitlisted' ? <><Button type="button" variant="outline" onClick={() => nextStage('Rejected', 'Waitlist place closed')}><X size={14} />Close waitlist</Button><Button type="button" onClick={issueOffer}><BadgeCheck size={14} />Issue offer</Button></> : application.stage === 'Approved' ? <Button type="button" onClick={issueOffer}><BadgeCheck size={14} />Issue offer</Button> : null}</>
+      ? ['Accepted', 'Declined'].includes(application.stage) ? null : <>{['Approved', 'Offer issued'].includes(application.stage) && application.stage === 'Approved' && <Button type="button" variant="outline" onClick={() => nextStage('Waitlisted', 'Applicant added to waitlist')}><CalendarDays size={14} />Waitlist</Button>}{application.stage === 'Offer issued' ? <><Button type="button" variant="outline" onClick={() => nextStage('Declined', 'Applicant declined the offer')}><X size={14} />Record decline</Button><Button type="button" onClick={acceptOffer}><Check size={14} />Record acceptance</Button></> : ['Documents pending', 'Screening'].includes(application.stage) && application.offeredProgrammeChoiceId ? <Button type="button" onClick={acceptOffer}><Check size={14} />Record acceptance</Button> : application.stage === 'Waitlisted' ? <><Button type="button" variant="outline" onClick={() => nextStage('Rejected', 'Waitlist place closed')}><X size={14} />Close waitlist</Button><Button type="button" onClick={issueOffer}><BadgeCheck size={14} />Issue offer</Button></> : application.stage === 'Approved' ? <Button type="button" onClick={issueOffer}><BadgeCheck size={14} />Issue offer</Button> : null}</>
       : null
   const previousEducation = application.previousEducation ?? []
   const academicResults = application.academicResults ?? []
@@ -2673,6 +2797,9 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const [documentPreview, setDocumentPreview] = useState<{ fileName: string; file: Blob } | null>(null)
   const [previewingDocumentId, setPreviewingDocumentId] = useState<string | null>(null)
   const [documentPreviewError, setDocumentPreviewError] = useState('')
+  const [admissionLetterDownloading, setAdmissionLetterDownloading] = useState(false)
+  const offeredProgramme = application.programmeChoices?.find((choice) =>
+    choice.id === application.offeredProgrammeChoiceId)
 
   const previewApplicationDocument = async (documentId: string, fileName: string) => {
     if (!application.recordId) return
@@ -2685,6 +2812,26 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
       setDocumentPreviewError(error instanceof Error ? error.message : 'The document preview could not be loaded.')
     } finally {
       setPreviewingDocumentId(null)
+    }
+  }
+
+  const downloadAdmissionLetter = async () => {
+    if (!application.recordId) return
+    setAdmissionLetterDownloading(true)
+    try {
+      const file = await admissionsApi.downloadStaffAdmissionLetter(application.recordId)
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${application.id}-Provisional-Admission-Letter.pdf`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The provisional admission letter could not be downloaded.')
+    } finally {
+      setAdmissionLetterDownloading(false)
     }
   }
 
@@ -2721,7 +2868,6 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
     ['application-kin', 'Emergency contact'],
     ['application-education', 'Education & results'],
     ['application-documents', 'Documents'],
-    ['application-postgraduate', 'Postgraduate & research'],
     ['application-exceptions', 'Appeals & deferments'],
     ['application-history', 'History'],
   ]
@@ -2738,6 +2884,34 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
           <span>{documentsVerified}/{documentsRequired} verified by Admissions</span>
         </div>
       </section>
+      {application.offeredProgrammeChoiceId && <Card style={{
+        padding: 18,
+        border: '2px solid #0f766e',
+        background: 'linear-gradient(135deg, #f0fdfa, #ffffff 70%)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 16,
+        flexWrap: 'wrap',
+      }}>
+        <div>
+          <Badge tone="success">Provisional admission offer</Badge>
+          <h3 style={{ margin: '8px 0 4px', fontSize: 21, lineHeight: 1.25, color: '#0f172a' }}>
+            {offeredProgramme?.name ?? application.programme}
+          </h3>
+          <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+            {application.stage} · {application.intake}
+            {application.offerExpiresOn ? ` · Respond by ${application.offerExpiresOn}` : ''}
+            {application.offerConditional ? ' · Conditional' : ' · Unconditional'}
+          </p>
+          {application.offerConditional && application.offerConditions && <p style={{ margin: '6px 0 0', color: '#475569', fontSize: 13 }}>
+            Conditions: {application.offerConditions}
+          </p>}
+        </div>
+        {application.stage === 'Accepted' && <Button type="button" variant="outline" loading={admissionLetterDownloading} onClick={() => void downloadAdmissionLetter()}>
+          <Download size={14} /> Download provisional letter
+        </Button>}
+      </Card>}
       <section className="application-details-section">
         <div className="student-section-heading"><ShieldCheck size={15} /><h3>Review readiness</h3></div>
         <dl className="application-details-grid">
@@ -2771,10 +2945,6 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
           : <dl className="application-details-grid"><ApplicationDetailField label="Programme">{application.programme || 'Not provided'}</ApplicationDetailField></dl>}
         <dl className="application-details-grid">
         <ApplicationDetailField label="Intake">{application.intake}</ApplicationDetailField><ApplicationDetailField label="Study mode">{application.studyMode || 'Not provided'}</ApplicationDetailField>
-        {application.offeredProgrammeChoiceId && <ApplicationDetailField label="Offered programme">{application.programmeChoices?.find((choice) => choice.id === application.offeredProgrammeChoiceId)?.name ?? 'Not provided'}</ApplicationDetailField>}
-        {application.offerExpiresOn && <ApplicationDetailField label="Offer response deadline">{application.offerExpiresOn}</ApplicationDetailField>}
-        {application.offeredProgrammeChoiceId && <ApplicationDetailField label="Offer type">{application.offerConditional ? 'Conditional' : 'Unconditional'}</ApplicationDetailField>}
-        {application.offeredProgrammeChoiceId && application.offerConditional && <ApplicationDetailField label="Offer conditions">{application.offerConditions || 'Conditions not specified'}</ApplicationDetailField>}
         <ApplicationDetailField label="Current stage"><Badge tone={stageTone(application.stage)}>{application.stage}</Badge></ApplicationDetailField>{application.studentId && <ApplicationDetailField label="Student ID">{application.studentId}</ApplicationDetailField>}
         </dl>
         {evaluations.length > 0 && <div className="application-results-table-wrap" style={{ marginTop: 12 }} role="region" aria-label="Per-choice eligibility breakdown" tabIndex={0}>

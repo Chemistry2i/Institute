@@ -96,7 +96,7 @@ public class DocumentGenerationService {
             }
             document.add(new Chunk(new LineSeparator()));
             document.add(new Paragraph("REFERENCE: " + reference, small));
-            document.add(new Paragraph(template.getDocumentTitle(), titleFont));
+            document.add(new Paragraph(variables.getOrDefault("documentTitle", template.getDocumentTitle()), titleFont));
 
             String body = template.getBodyText();
             for (Map.Entry<String, String> entry : variables.entrySet()) {
@@ -104,6 +104,35 @@ public class DocumentGenerationService {
             }
             for (String line : body.split("\\R", -1)) {
                 document.add(new Paragraph(line.isBlank() ? " " : line, normal));
+            }
+            String offerDetails = variables.get("offerDetails");
+            String templateContent = template.getBodyText()
+                + Objects.toString(template.getFooterText(), "");
+            boolean templateHasCompleteOfferDetails = templateContent.contains("{{offerDetails}}")
+                || (templateContent.contains("{{programmeName}}")
+                    && templateContent.contains("{{intake}}")
+                    && templateContent.contains("{{offerExpiresOn}}"));
+            if (offerDetails != null && !templateHasCompleteOfferDetails) {
+                document.add(Chunk.NEWLINE);
+                document.add(new Paragraph("ADMISSION OFFER DETAILS",
+                    new Font(Font.HELVETICA, 10, Font.BOLD)));
+                for (String detail : offerDetails.split("\\R")) {
+                    if (!detail.isBlank()) document.add(new Paragraph(detail, normal));
+                }
+            }
+            String documentStatuses = variables.get("documentStatuses");
+            boolean templateHasDocumentStatuses = templateContent.contains("{{documentStatuses}}");
+            if (documentStatuses != null && !templateHasDocumentStatuses) {
+                document.add(Chunk.NEWLINE);
+                document.add(new Paragraph("APPLICATION DOCUMENT STATUS",
+                    new Font(Font.HELVETICA, 10, Font.BOLD)));
+                for (String status : documentStatuses.split("\\R")) {
+                    if (!status.isBlank()) {
+                        Paragraph paragraph = new Paragraph("- " + status, normal);
+                        paragraph.setIndentationLeft(10);
+                        document.add(paragraph);
+                    }
+                }
             }
             document.add(Chunk.NEWLINE);
             Paragraph signature = new Paragraph(template.getSignatureLabel(), normal);

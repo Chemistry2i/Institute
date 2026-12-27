@@ -109,4 +109,5 @@ public class AdmissionDocument extends InstitutionScopedEntity {
     public Long getCloudinaryVersion() { return cloudinaryVersion; }
     public String getContentType() { return contentType; }
     public Long getFileSize() { return fileSize; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }

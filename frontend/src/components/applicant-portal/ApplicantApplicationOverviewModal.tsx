@@ -222,6 +222,7 @@ export function ApplicantApplicationOverviewModal({
   const [prnState, setPrnState] = useState<PrnCheckoutState | null>(null)
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null)
   const [offerBusy, setOfferBusy] = useState(false)
+  const [letterDownloading, setLetterDownloading] = useState(false)
   const [requestType, setRequestType] = useState<'appeal' | 'deferment'>('appeal')
   const [reason, setReason] = useState('')
 
@@ -287,6 +288,25 @@ export function ApplicantApplicationOverviewModal({
       toast.error(error instanceof Error ? error.message : 'Could not submit your offer response.')
     } finally {
       setOfferBusy(false)
+    }
+  }
+
+  const downloadProvisionalAdmissionLetter = async () => {
+    setLetterDownloading(true)
+    try {
+      const file = await admissionsApi.downloadApplicantAdmissionLetter(application.reference, sessionToken)
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${application.reference}-Provisional-Admission-Letter.pdf`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The provisional admission letter could not be downloaded.')
+    } finally {
+      setLetterDownloading(false)
     }
   }
 
@@ -381,6 +401,21 @@ export function ApplicantApplicationOverviewModal({
           )}
         </div>
 
+        {application.stage === 'ACCEPTED' && application.offeredProgrammeChoiceId && (
+          <Card style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', border: '2px solid #0f766e', background: 'linear-gradient(135deg, #f0fdfa, #ffffff 70%)' }}>
+            <div>
+              <strong style={{ display: 'block', fontSize: 15, color: '#0f172a' }}>Provisional admission letter</strong>
+              <span style={{ display: 'block', marginTop: 4, fontSize: 12.5, color: 'var(--text-muted, #64748b)' }}>
+                {application.stage} · {application.offerConditional ? 'Conditional offer' : 'Unconditional offer'}
+                {application.offerExpiresOn ? ` · Respond by ${application.offerExpiresOn}` : ''}
+              </span>
+            </div>
+            <Button type="button" size="sm" loading={letterDownloading} onClick={() => void downloadProvisionalAdmissionLetter()}>
+              <Download size={14} /> Download letter
+            </Button>
+          </Card>
+        )}
+
         {application.stage === 'OFFER_ISSUED' && (
           <Card style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, borderColor: 'var(--success, #16a34a)' }}>
             <div>
@@ -397,9 +432,6 @@ export function ApplicantApplicationOverviewModal({
               </Button>
               <Button type="button" size="sm" variant="outline" disabled={offerBusy} onClick={() => void handleOfferDecision(false)}>
                 <XCircle size={14} /> Decline
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={onOpenFullWorkspace}>
-                <Download size={14} /> Offer letter
               </Button>
             </div>
           </Card>

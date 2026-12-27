@@ -121,6 +121,18 @@ public class AdmissionsController {
             .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
 
+    @GetMapping("/portal/application/admission-letter")
+    public ResponseEntity<Resource> applicantAdmissionLetterFile(@RequestParam String reference,
+        @RequestHeader("X-Applicant-Token") String token) {
+        var file = admissionsService.applicantAdmissionLetterFile(reference, token);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.content().length)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
+    }
+
     @PostMapping("/portal/application/form-download")
     public AdmissionsDtos.ApplicationResponse applicantFormDownload(
         @RequestParam String reference, @RequestHeader("X-Applicant-Token") String token) {
@@ -460,6 +472,18 @@ public class AdmissionsController {
             .contentType(MediaType.parseMediaType(file.contentType()))
             .contentLength(file.content().length)
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .body(new org.springframework.core.io.ByteArrayResource(file.content()));
+    }
+
+    @GetMapping("/applications/{id}/admission-letter/file")
+    @PreAuthorize("hasAnyAuthority('admissions:offer', 'admissions:review', 'admissions:documents:verify', 'administration:manage')")
+    public ResponseEntity<Resource> admissionLetterFile(@PathVariable UUID id) {
+        var file = admissionsService.admissionLetterFile(id);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.content().length)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
             .body(new org.springframework.core.io.ByteArrayResource(file.content()));
     }
 
