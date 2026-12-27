@@ -92,6 +92,101 @@ export function ToolbarSearch({
   </label>
 }
 
+export function MultiSelectPicker({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder = 'Select subjects',
+  searchPlaceholder = 'Search subjects',
+}: {
+  label: string
+  value: string[]
+  options: string[]
+  onChange: (value: string[]) => void
+  placeholder?: string
+  searchPlaceholder?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const pickerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !pickerRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const filteredOptions = options.filter((option) =>
+    option.toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  const toggle = (option: string) => {
+    onChange(value.includes(option)
+      ? value.filter((selected) => selected !== option)
+      : [...value, option])
+  }
+
+  return <div className="ui-multi-select" ref={pickerRef}>
+    <span className="ui-multi-select-label">{label}</span>
+    <button
+      type="button"
+      className={cn('ui-multi-select-trigger', open && 'is-open')}
+      aria-expanded={open}
+      onClick={() => setOpen((current) => !current)}
+    >
+      <span>{value.length ? `${value.length} selected` : placeholder}</span>
+      <ChevronDown size={15} aria-hidden="true" />
+    </button>
+    {value.length > 0 && <div className="ui-multi-select-chips" aria-label={`${label} selections`}>
+      {value.map((selected) => <button
+        type="button"
+        className="ui-multi-select-chip"
+        key={selected}
+        title={`Remove ${selected}`}
+        onClick={() => toggle(selected)}
+      >
+        <span>{selected}</span>
+        <X size={12} aria-hidden="true" />
+      </button>)}
+    </div>}
+    {open && <div className="ui-multi-select-panel" role="group" aria-label={`${label} options`}>
+      <label className="ui-multi-select-search">
+        <Search size={14} aria-hidden="true" />
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
+          autoFocus
+        />
+      </label>
+      <div className="ui-multi-select-options">
+        {filteredOptions.map((option) => <label className="ui-multi-select-option" key={option}>
+          <input
+            type="checkbox"
+            checked={value.includes(option)}
+            onChange={() => toggle(option)}
+          />
+          <span>{option}</span>
+        </label>)}
+        {filteredOptions.length === 0 && <div className="ui-multi-select-empty">No subjects found</div>}
+      </div>
+      {value.length > 0 && <button type="button" className="ui-multi-select-clear" onClick={() => onChange([])}>Clear selection</button>}
+    </div>}
+  </div>
+}
+
 export function ExportMenu({
   label = 'Export',
   disabled = false,
