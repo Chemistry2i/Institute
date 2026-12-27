@@ -279,7 +279,7 @@ function LoginRoute() {
     admissionsApi.sessionBootstrap()
       .then(() => {
         if (active) startTransition(() => {
-          navigate('/', { replace: true })
+          navigate('/dashboard', { replace: true })
         })
       })
       .catch((error: unknown) => {
@@ -421,7 +421,7 @@ function LoginPage() {
 function finishSignIn(navigate: ReturnType<typeof useNavigate>, routeState: unknown) {
   toast.success('Signed in successfully.')
   const destination = (routeState as { from?: string } | null)?.from
-  navigate(destination?.startsWith('/') ? destination : '/', { replace: true })
+  navigate(destination?.startsWith('/') ? destination : '/dashboard', { replace: true })
 }
 
 function AuthFlowPage({ mode }: { mode: 'forgot' | 'reset' | 'activate' }) {
@@ -534,7 +534,7 @@ function Shell() {
       toast.error(error instanceof Error ? error.message : 'Applicant theme preference could not be loaded.')
     }
   }, [isPublicApplicantRoute, setMode])
-  const currentMeta = location.pathname === '/'
+  const currentMeta = location.pathname === '/' || location.pathname === '/dashboard'
     ? { eyebrow: 'Institution overview', title: `${getGreeting()}${currentUser ? `, ${[currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')}` : ''}`, description: 'Here is what needs your attention across the institution today.' }
     : isSponsorAcademicSummary
       ? { eyebrow: 'Sponsor access', title: 'Student academic summary', description: 'Review academic records shared by a student through an active consented relationship.' }
@@ -729,7 +729,7 @@ function Shell() {
           ? <nav className="breadcrumb" aria-label="Breadcrumb"><NavLink to="/applicant-portal">Applicant portal</NavLink><span aria-hidden="true">/</span><strong aria-current="page">{location.pathname === '/applicant-portal' ? 'My workspace' : currentMeta.title}</strong></nav>
           : !isPublicApplicantRoute && <>
           <button className="mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><nav className="breadcrumb" aria-label="Breadcrumb">
-            {location.pathname !== '/' && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
+            {(location.pathname !== '/' && location.pathname !== '/dashboard') && <><NavLink to="/">Dashboard</NavLink><span aria-hidden="true">/</span></>}
             {breadcrumbRoot && breadcrumbRoot.href !== location.pathname
               ? <><NavLink to={breadcrumbRoot.href}>{breadcrumbRoot.label}</NavLink><span aria-hidden="true">/</span></>
               : !breadcrumbRoot && location.pathname !== '/' && <><span>{currentMeta.eyebrow}</span><span aria-hidden="true">/</span></>}
@@ -752,7 +752,7 @@ function Shell() {
         {notificationsOpen && !isPublicApplicantRoute && <Suspense fallback={null}><HeaderNotificationsDrawer onClose={() => setNotificationsOpen(false)} onCountChanged={setUnreadCount} /></Suspense>}
         {!isPublicApplicantRoute && <AnimatePresence mode="wait" initial={false}>
           {(() => {
-            const isPortalDashboard = ['/', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
+            const isPortalDashboard = ['/', '/dashboard', '/alumni/me', '/student/permits', '/student/finance', '/student/registrations', '/student/learning', '/student/results'].includes(location.pathname)
             return (
               <motion.div key={location.pathname} className={`page-intro${isPortalDashboard ? ' page-intro-dashboard' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
                 <div><div className="eyebrow">{currentMeta.eyebrow}</div><h1>{currentMeta.title}</h1>{currentMeta.description && <p>{currentMeta.description}</p>}</div>
@@ -942,6 +942,7 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
   return <AnimatePresence mode="wait">
     <motion.div key={location.pathname} className="route-content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.2, ease: 'easeOut' }}><Routes location={location}>
     <Route path="/" element={<Dashboard />} />
+    <Route path="/dashboard" element={<Dashboard />} />
     <Route path="/student/registrations" element={<StudentRegistrationsPage />} />
     <Route path="/student/learning" element={<StudentLearningPage />} />
     <Route path="/student/accommodation" element={<StudentAccommodationPage />} />
