@@ -2170,7 +2170,7 @@ export const admissionsApi = {
     if (from) params.set('from', from)
     if (to) params.set('to', to)
     const qs = params.toString()
-    return request<{ reportType: string; totalDebit: number; totalCredit: number; balanced: boolean; rows: Array<{ accountCode: string; accountName: string; accountType: string; debitTotal: number; creditTotal: number; netBalance: number }> }>(
+    return request<{ reportType: string; from: string | null; to: string | null; totalDebit: number; totalCredit: number; balanced: boolean; lines: Array<{ accountId: string; accountCode: string; accountName: string; accountType: string; currency: string; debit: number; credit: number; balance: number }> }>(
       `/finance/general-ledger/${reportType}${qs ? `?${qs}` : ''}`)
   },
   fxSettlements() {

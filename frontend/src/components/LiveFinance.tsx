@@ -931,19 +931,19 @@ function GeneralLedgerAndFxPanel(){
           <option value="INCOME_STATEMENT">Income Statement</option>
           <option value="BALANCE_SHEET">Balance Sheet</option>
         </select>
-        <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!glReport?.rows?.length} onClick={()=>{
+        <Button type="button" size="sm" variant="outline" exportFormat="csv" disabled={!glReport?.lines?.length} onClick={()=>{
           if(!glReport)return
-          downloadCsv(`gl-${reportType.toLowerCase()}.csv`,['Account Code','Account Name','Type','Debit','Credit','Net Balance'],glReport.rows.map(r=>[r.accountCode,r.accountName,r.accountType,r.debitTotal,r.creditTotal,r.netBalance]))
+          downloadCsv(`gl-${reportType.toLowerCase()}.csv`,['Account Code','Account Name','Type','Debit','Credit','Net Balance'],glReport.lines.map(r=>[r.accountCode,r.accountName,r.accountType,r.debit,r.credit,r.balance]))
           toast.success('General ledger CSV exported.')
         }}><Download size={14}/> Export CSV</Button>
-        <Button type="button" size="sm" variant="outline" exportFormat="pdf" disabled={!glReport?.rows?.length} onClick={()=>{
+        <Button type="button" size="sm" variant="outline" exportFormat="pdf" disabled={!glReport?.lines?.length} onClick={()=>{
           if(!glReport)return
           const {doc,startY,maxY,addBrandedPage,finalize}=createBrandedPdf({title:`GENERAL LEDGER · ${reportType.replace(/_/g,' ')}`,subtitle:glReport.balanced?'Balanced':'Out of balance'})
           let y=startY
           doc.setFontSize(9)
-          for(const r of glReport.rows){
+          for(const r of glReport.lines){
             if(y>maxY)y=addBrandedPage()
-            doc.text(`${r.accountCode} · ${r.accountName} (${r.accountType}) — Dr: ${r.debitTotal.toLocaleString()} · Cr: ${r.creditTotal.toLocaleString()} · Net: ${r.netBalance.toLocaleString()}`,14,y)
+            doc.text(`${r.accountCode} · ${r.accountName} (${r.accountType}) — Dr: ${r.debit.toLocaleString()} · Cr: ${r.credit.toLocaleString()} · Net: ${r.balance.toLocaleString()}`,14,y)
             y+=6
           }
           finalize(`gl-${reportType.toLowerCase()}.pdf`)
@@ -954,10 +954,10 @@ function GeneralLedgerAndFxPanel(){
     {loading&&<TableSkeleton rows={3} columns={5} label="Loading general ledger"/>}
     {!loading&&glReport&&<div className="table-responsive"><table className="data-table live-data-table">
       <thead><tr><th>Account</th><th>Type</th><th>Debit</th><th>Credit</th><th>Net balance</th></tr></thead>
-      <tbody>{glReport.rows.length?glReport.rows.map(r=><tr key={r.accountCode}>
+      <tbody>{glReport.lines.length?glReport.lines.map(r=><tr key={r.accountCode}>
         <td><strong>{r.accountCode}</strong> · {r.accountName}</td><td>{r.accountType}</td>
-        <td>{r.debitTotal.toLocaleString()}</td><td>{r.creditTotal.toLocaleString()}</td>
-        <td><strong>{r.netBalance.toLocaleString()}</strong></td>
+        <td>{r.debit.toLocaleString()}</td><td>{r.credit.toLocaleString()}</td>
+        <td><strong>{r.balance.toLocaleString()}</strong></td>
       </tr>):<TableEmptyRow colSpan={5} message="No ledger entries posted yet."/>}</tbody>
       <tfoot><tr><th colSpan={2}>Totals ({glReport.balanced?'Balanced':'Out of balance'})</th><th>{glReport.totalDebit.toLocaleString()}</th><th>{glReport.totalCredit.toLocaleString()}</th><th/></tr></tfoot>
     </table></div>}

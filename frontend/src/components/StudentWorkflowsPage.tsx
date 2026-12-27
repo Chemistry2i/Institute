@@ -290,7 +290,7 @@ export function StudentWorkflowsAdminPage() {
     </>}
 
     {!loading && !error && tab === 'registration' && <Card className="live-table-card">
-      <div className="table-card-head"><div><h3>Student course-change requests ({addDrops.length})</h3><p>Review student-submitted course additions and drops.</p></div></div>
+      <div className="table-card-head"><div><h4>Student course-change requests ({addDrops.length})</h4><p>Review student-submitted course additions and drops.</p></div></div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Student</th><th>Period</th><th>Action</th><th>Course unit</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead>
         <tbody>{addDrops.length ? addDrops.map((r) => <tr key={r.id}>
