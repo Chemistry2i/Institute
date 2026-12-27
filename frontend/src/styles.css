@@ -3973,6 +3973,13 @@ button.institution-switcher:hover {
   font-weight: 600;
 }
 
+.registration-credit-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
 .live-table-heading {
   padding: 16px 18px;
 }

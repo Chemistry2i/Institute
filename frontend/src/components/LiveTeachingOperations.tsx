@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
-import { Link } from 'react-router-dom'
-import { CalendarDays, MapPin, UserRound } from 'lucide-react'
+import { CalendarDays, CheckCircle2, CircleAlert, MapPin, RefreshCw, Search, UserRound, UsersRound } from 'lucide-react'
 import { admissionsApi, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
 import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
-import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, ErrorState, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 export function LiveTimetabling({ path }: { path: string }) {
@@ -644,6 +643,8 @@ export function LiveRegistrationControls({ path }: { path: string }) {
   const [loading, setLoading] = useState(false)
   const [hasLoaded, setHasLoaded] = useState(false)
   const [regQuery, setRegQuery] = useState('')
+  const [creditLoadQuery, setCreditLoadQuery] = useState('')
+  const [creditLoadFilter, setCreditLoadFilter] = useState<'ALL' | 'WITHIN' | 'OVER' | 'REVIEW'>('ALL')
   const [regStatusFilter, setRegStatusFilter] = useState<'ALL' | 'REGISTERED' | 'PENDING_DROP' | 'DROPPED'>('ALL')
   const [regPage, setRegPage] = useState(0)
   const [regPageSize, setRegPageSize] = useState(10)
@@ -660,27 +661,29 @@ export function LiveRegistrationControls({ path }: { path: string }) {
     setCourseUnitId('')
     setOfferingId('')
     setRegQuery('')
+    setCreditLoadQuery('')
+    setCreditLoadFilter('ALL')
     setRegStatusFilter(isApprovals ? 'PENDING_DROP' : 'ALL')
     setRegPage(0)
     void (async () => {
       try {
-        const periodRows = isCreditLoad ? [] : await admissionsApi.academicPeriods()
+        const periodRows = await admissionsApi.academicPeriods()
         if (!active) return
         setPeriods(periodRows)
         const selected = periodRows.find((row) => row.active)?.id ?? periodRows[0]?.id ?? ''
         setPeriodId(selected)
-        if (isCourseRegistration || isAddDrop || isApprovals) {
+        if (isCourseRegistration || isAddDrop || isApprovals || isCreditLoad) {
           const [courseRows, offeringRows, periodQueueRows] = await Promise.all([
             admissionsApi.academicCourses(),
             selected && isCourseRegistration ? admissionsApi.teachingOfferings(selected) : Promise.resolve([]),
-            selected && (isAddDrop || isApprovals)
+            selected && (isAddDrop || isApprovals || isCreditLoad)
               ? admissionsApi.periodRegistrations(selected, isApprovals ? 'PENDING_DROP' : undefined)
               : Promise.resolve([]),
           ])
           if (!active) return
           setCourses(courseRows)
           setOfferings(offeringRows)
-          if (isAddDrop || isApprovals) {
+          if (isAddDrop || isApprovals || isCreditLoad) {
             setRegistrations(periodQueueRows)
             setHasLoaded(true)
           }
@@ -781,14 +784,75 @@ export function LiveRegistrationControls({ path }: { path: string }) {
     return true
   })
   const visibleRegistrations = filteredRegistrations.slice(regPage * regPageSize, (regPage + 1) * regPageSize)
+  const courseCredits = new Map(courses.map((course): [string, number] => [course.id, course.creditUnits]))
+  const creditLoadByStudent = new Map<string, { creditUnits: number; activeCourses: number; pendingDrops: number; unknownCredits: number }>()
+  registrations.forEach((registration) => {
+    if (registration.status !== 'REGISTERED' && registration.status !== 'PENDING_DROP') return
+    const summary = creditLoadByStudent.get(registration.studentId) ?? { creditUnits: 0, activeCourses: 0, pendingDrops: 0, unknownCredits: 0 }
+    summary.activeCourses += 1
+    if (registration.status === 'PENDING_DROP') summary.pendingDrops += 1
+    const credits = courseCredits.get(registration.courseUnitId)
+    if (credits === undefined) summary.unknownCredits += 1
+    else summary.creditUnits += credits
+    creditLoadByStudent.set(registration.studentId, summary)
+  })
+  const creditLoadRows = Array.from(creditLoadByStudent, ([studentId, summary]) => ({
+    studentId,
+    ...summary,
+    compliance: summary.creditUnits > 30 ? 'OVER' as const : summary.unknownCredits > 0 ? 'REVIEW' as const : 'WITHIN' as const,
+  })).sort((left, right) => left.studentId.localeCompare(right.studentId))
+  const filteredCreditLoadRows = creditLoadRows.filter((row) => {
+    if (creditLoadFilter !== 'ALL' && row.compliance !== creditLoadFilter) return false
+    return !creditLoadQuery.trim() || row.studentId.toLowerCase().includes(creditLoadQuery.trim().toLowerCase())
+  })
+  const visibleCreditLoadRows = filteredCreditLoadRows.slice(regPage * regPageSize, (regPage + 1) * regPageSize)
+  const overCapCount = creditLoadRows.filter((row) => row.compliance === 'OVER').length
+  const reviewCount = creditLoadRows.filter((row) => row.compliance === 'REVIEW').length
+  const withinCapCount = creditLoadRows.filter((row) => row.compliance === 'WITHIN').length
 
   return <section className="live-academic-page">
     {error && <ErrorState title="Registration controls unavailable" description={error} />}
-    {isCreditLoad && <Card className="live-form-card">
-      <h3>Server validation is active</h3>
-      <p>The registration service enforces a 30-credit maximum when a course is added. A student-level compliance report is not available from the current API.</p>
-      <Link className="ui-button ui-button-outline" to="/registration/course-registration">Go to course registration</Link>
-    </Card>}
+    {isCreditLoad && <>
+      <div className="live-form-heading">
+        <div><strong>Credit-load compliance</strong><small>Review active student registrations against the available 30-credit maximum.</small></div>
+        <Badge tone="info">30-credit cap</Badge>
+      </div>
+      <div className="stats-grid">
+        <KpiCard label="Students assessed" value={hasLoaded ? String(creditLoadRows.length) : '—'} detail={hasLoaded ? `Active in ${periodName(periodId)}` : error ? 'Report could not be loaded' : 'Loading period registrations'} icon={UsersRound} tone="blue" />
+        <KpiCard label="Within cap" value={hasLoaded ? String(withinCapCount) : '—'} detail="Known credits at or below 30" icon={CheckCircle2} tone="teal" />
+        <KpiCard label="Over cap" value={hasLoaded ? String(overCapCount) : '—'} detail="Known credits greater than 30" icon={CircleAlert} tone="amber" />
+        <KpiCard label="Needs review" value={hasLoaded ? String(reviewCount) : '—'} detail="One or more course credit values unavailable" icon={CircleAlert} tone="purple" />
+      </div>
+      <Card className="live-form-card">
+        <div className="live-form-grid">
+          <label className="live-field"><span>Academic period</span><select value={periodId} onChange={(event) => {
+            const nextPeriod = event.target.value
+            setPeriodId(nextPeriod)
+            setRegPage(0)
+            void load(nextPeriod, '')
+          }}><option value="" disabled>Select an academic period</option>{periods.map((row) => <option value={row.id} key={row.id}>{row.academicYear} · {row.semester.replace('_', ' ')}</option>)}</select></label>
+          <label className="live-field"><span>Search student</span><span className="live-search"><Search size={15} aria-hidden="true" /><input type="search" value={creditLoadQuery} onChange={(event) => { setCreditLoadQuery(event.target.value); setRegPage(0) }} placeholder="Student ID" /></span></label>
+          <label className="live-field"><span>Compliance status</span><select value={creditLoadFilter} onChange={(event) => { setCreditLoadFilter(event.target.value as typeof creditLoadFilter); setRegPage(0) }}><option value="ALL">All students</option><option value="WITHIN">Within cap</option><option value="OVER">Over cap</option><option value="REVIEW">Needs review</option></select></label>
+          <div className="live-field"><span aria-hidden="true">&nbsp;</span><Button type="button" variant="outline" disabled={loading || !periodId} onClick={() => void load(periodId, '')}><RefreshCw size={14} /> Refresh report</Button></div>
+        </div>
+      </Card>
+      <Card className="live-table-card">
+        <div className="table-responsive"><table className="data-table live-data-table" aria-label="Credit-load compliance by student">
+          <thead><tr><th>Student</th><th>Active courses</th><th>Known credit units</th><th>Compliance</th></tr></thead>
+          <tbody>{loading || error || visibleCreditLoadRows.length === 0
+            ? <TableEmptyRow colSpan={4} message={error ? 'Credit-load registrations could not be loaded.' : loading ? 'Loading credit-load report…' : !hasLoaded ? 'Select an academic period to load registrations.' : 'No students match this report filter.'} />
+            : visibleCreditLoadRows.map((row) => <tr key={row.studentId}>
+              <td>{row.studentId}</td>
+              <td>{row.activeCourses}{row.pendingDrops > 0 && <small className="registration-credit-note">{row.pendingDrops} pending drop{row.pendingDrops === 1 ? '' : 's'} still count until approved</small>}</td>
+              <td>{row.creditUnits}{row.unknownCredits > 0 && <small className="registration-credit-note">{row.unknownCredits} course{row.unknownCredits === 1 ? '' : 's'} missing credit data</small>}</td>
+              <td><Badge tone={row.compliance === 'WITHIN' ? 'success' : row.compliance === 'OVER' ? 'danger' : 'warning'}>{row.compliance === 'WITHIN' ? 'Within cap' : row.compliance === 'OVER' ? 'Over 30 credits' : 'Needs review'}</Badge></td>
+            </tr>)}
+          </tbody>
+        </table></div>
+        {filteredCreditLoadRows.length > 0 && <TablePagination page={regPage} pageSize={regPageSize} total={filteredCreditLoadRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setRegPage} onPageSizeChange={(size) => { setRegPageSize(size); setRegPage(0) }} label="Credit-load report pages" />}
+      </Card>
+      <p className="settings-footnote">Pending drops remain in the active load until approved. Pending additions are excluded, and students with missing course credit data are marked for review. The 30-credit cap is the only limit exposed by the current registration data.</p>
+    </>}
     {isCourseRegistration && <Card className="live-form-card">
       <div className="live-form-heading">
         <div><strong>Register a course</strong><small>Select the student, academic period, and course offering to create a registration.</small></div>
