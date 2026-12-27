@@ -10,6 +10,7 @@ import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
 import { admissionsApi, applicantTokenKey, type ApiAcademicPeriod, type ApiAdmissionsSummary, type ApiApplication, type ApiApplicantCentralRegistrationStatus, type ApiEducationRecord, type ApiIntake, type ApiProgramme, type ApiStaffLeadershipCampus } from '../admissions-api'
 import { findUgandanSecondarySchool, ugandanSecondarySchoolOptions, ugandanSchoolDirectorySource, unebCentreDirectorySource } from '../uganda-schools'
+import { ugandanDistricts } from '../uganda-districts'
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
@@ -188,23 +189,6 @@ const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
 const phoneCountries = getCountries()
   .map((code) => ({ code, name: countryNames.of(code) ?? code, callingCode: getCountryCallingCode(code) }))
   .sort((left, right) => left.name.localeCompare(right.name))
-const ugandanDistricts = [
-  'Abim', 'Adjumani', 'Agago', 'Alebtong', 'Amolatar', 'Amudat', 'Amuria', 'Amuru', 'Apac', 'Arua',
-  'Budaka', 'Bududa', 'Bugiri', 'Bugweri', 'Buhweju', 'Buikwe', 'Bukedea', 'Bukomansimbi', 'Bukwo',
-  'Bulambuli', 'Buliisa', 'Bundibugyo', 'Bunyangabu', 'Bushenyi', 'Busia', 'Butaleja', 'Butambala',
-  'Butebo', 'Buvuma', 'Buyende', 'Dokolo', 'Gomba', 'Gulu', 'Hoima', 'Ibanda', 'Iganga', 'Isingiro',
-  'Jinja', 'Kaabong', 'Kabale', 'Kabarole', 'Kaberamaido', 'Kagadi', 'Kakumiro', 'Kalaki', 'Kalangala',
-  'Kaliro', 'Kalungu', 'Kampala', 'Kamuli', 'Kamwenge', 'Kanungu', 'Kapchorwa', 'Kapelebyong', 'Karenga',
-  'Kasanda', 'Kasese', 'Katakwi', 'Kayunga', 'Kazo', 'Kibaale', 'Kiboga', 'Kibuku', 'Kikuube', 'Kiruhura',
-  'Kiryandongo', 'Kisoro', 'Kitagwenda', 'Kitgum', 'Koboko', 'Kole', 'Kotido', 'Kumi', 'Kwania', 'Kween',
-  'Kyankwanzi', 'Kyegegwa', 'Kyenjojo', 'Kyotera', 'Lamwo', 'Lira', 'Luuka', 'Luwero', 'Lwengo', 'Lyantonde',
-  'Madi-Okollo', 'Manafwa', 'Maracha', 'Masaka', 'Masindi', 'Mayuge', 'Mbale', 'Mbarara', 'Mitooma',
-  'Mityana', 'Moroto', 'Moyo', 'Mpigi', 'Mubende', 'Mukono', 'Nabilatuk', 'Nakapiripirit', 'Nakaseke',
-  'Nakasongola', 'Namayingo', 'Namisindwa', 'Namutumba', 'Napak', 'Nebbi', 'Ngora', 'Ntoroko', 'Ntungamo',
-  'Nwoya', 'Obongi', 'Omoro', 'Otuke', 'Oyam', 'Pader', 'Pakwach', 'Pallisa', 'Rakai', 'Rubanda', 'Rubirizi',
-  'Rukiga', 'Rukungiri', 'Rwampara', 'Sembabule', 'Serere', 'Sheema', 'Sironko', 'Soroti', 'Terego', 'Tororo',
-  'Wakiso', 'Yumbe', 'Zombo',
-]
 const formatPhone = (country: CountryCode, number: string) => `+${getCountryCallingCode(country)} ${number.trim()}`
 const requiredDocuments = ['Identity document', 'Academic certificate', 'Academic transcript']
 const formatApplicationFee = (amount: number, currency: string) =>
@@ -2241,7 +2225,15 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={tracked.dateOfBirth} required /></label>
             <label>Gender<input name="gender" defaultValue={tracked.gender} maxLength={30} required /></label>
             <label>Nationality<input name="nationality" defaultValue={tracked.nationality} maxLength={80} required /></label>
-            <label>District<input name="district" defaultValue={tracked.district} maxLength={100} /></label>
+            <label>{tracked.nationality === 'Uganda' ? 'District' : 'Region / state'}
+              {tracked.nationality === 'Uganda'
+                ? <select name="district" defaultValue={tracked.district}>
+                  <option value="">Select district</option>
+                  {tracked.district && !ugandanDistricts.some((district) => district === tracked.district) && <option value={tracked.district}>{tracked.district} (current)</option>}
+                  {ugandanDistricts.map((district) => <option value={district} key={district}>{district}</option>)}
+                </select>
+                : <input name="district" defaultValue={tracked.district} maxLength={100} />}
+            </label>
             <label className="application-field-wide">Location / address<input name="location" defaultValue={tracked.location} maxLength={180} required /></label>
             <div className="application-subsection-heading"><h4>Emergency contact</h4></div>
             <label>First name<input name="kinFirstName" defaultValue={tracked.nextOfKin?.firstName} maxLength={80} required /></label>
@@ -2963,7 +2955,15 @@ function EditApplicationDrawer({ application, onClose, onSave }: {
           <option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
         </select></label>
         <label>Nationality<input name="nationality" defaultValue={form.nationality} onChange={(e) => setForm((c) => ({ ...c, nationality: e.target.value }))} required /></label>
-        <label>District<input name="district" defaultValue={form.district} onChange={(e) => setForm((c) => ({ ...c, district: e.target.value }))} /></label>
+        <label>{form.nationality === 'Uganda' ? 'District' : 'Region / state'}
+          {form.nationality === 'Uganda'
+            ? <select name="district" value={form.district} onChange={(e) => setForm((c) => ({ ...c, district: e.target.value }))}>
+              <option value="">Select district</option>
+              {form.district && !ugandanDistricts.some((district) => district === form.district) && <option value={form.district}>{form.district} (current)</option>}
+              {ugandanDistricts.map((district) => <option value={district} key={district}>{district}</option>)}
+            </select>
+            : <input name="district" value={form.district} onChange={(e) => setForm((c) => ({ ...c, district: e.target.value }))} />}
+        </label>
         <label>Location<input name="location" defaultValue={form.location} onChange={(e) => setForm((c) => ({ ...c, location: e.target.value }))} required /></label>
       </div>
       <div className="edit-application-grid">

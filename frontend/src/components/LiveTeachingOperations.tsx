@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
 import { Link } from 'react-router-dom'
 import { CalendarDays, MapPin, UserRound } from 'lucide-react'
-import { admissionsApi, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
+import { admissionsApi, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
 import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -636,6 +636,10 @@ export function LiveRegistrationControls({ path }: { path: string }) {
   const [offeringId, setOfferingId] = useState('')
   const [studentId, setStudentId] = useState('')
   const [registrations, setRegistrations] = useState<Awaited<ReturnType<typeof admissionsApi.studentRegistrations>>>([])
+  const [registerModalOpen, setRegisterModalOpen] = useState(false)
+  const [registering, setRegistering] = useState(false)
+  const [registrationAction, setRegistrationAction] = useState<{ type: 'approve' | 'drop'; registration: ApiCourseRegistration } | null>(null)
+  const [registrationActionBusy, setRegistrationActionBusy] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [hasLoaded, setHasLoaded] = useState(false)
@@ -692,14 +696,37 @@ export function LiveRegistrationControls({ path }: { path: string }) {
 
   const register = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const targetStudentId = String(form.get('studentId'))
+    setRegistering(true)
     try {
-      await admissionsApi.registerCourse({ studentId: String(form.get('studentId')), courseUnitId: String(form.get('courseUnitId')), academicPeriodId: periodId, offeringId: String(form.get('offeringId')).trim() || undefined })
-      toast.success('Course registered')
-      setStudentId(String(form.get('studentId')))
-      setRegistrations(await admissionsApi.studentRegistrations(String(form.get('studentId')), periodId))
+      await admissionsApi.registerCourse({
+        studentId: targetStudentId,
+        courseUnitId: String(form.get('courseUnitId')),
+        academicPeriodId: periodId,
+        offeringId: String(form.get('offeringId')).trim() || undefined,
+      })
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Registration failed')
+      setRegistering(false)
+      return
+    }
+
+    toast.success('Course registered')
+    formElement.reset()
+    setRegisterModalOpen(false)
+    setStudentId(targetStudentId)
+    setCourseUnitId('')
+    setOfferingId('')
+    setRegistrations([])
+    setHasLoaded(false)
+    try {
+      setRegistrations(await admissionsApi.studentRegistrations(targetStudentId, periodId))
       setHasLoaded(true)
-    } catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Registration failed') }
+    } catch (reason) {
+      toast.error(reason instanceof Error ? `Course registered, but registrations could not be refreshed: ${reason.message}` : 'Course registered, but registrations could not be refreshed.')
+    } finally { setRegistering(false) }
   }
   const load = async (targetPeriodId = periodId, targetStudentId = studentId) => {
     if (!targetPeriodId) return
@@ -718,12 +745,22 @@ export function LiveRegistrationControls({ path }: { path: string }) {
     finally { setLoading(false) }
   }
   const drop = async (id: string) => {
-    try { await admissionsApi.requestCourseDrop(id); toast.success('Drop request submitted'); await load() }
-    catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Drop request failed') }
+    try { await admissionsApi.requestCourseDrop(id); toast.success('Drop request submitted'); await load(); return true }
+    catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Drop request failed'); return false }
   }
   const approveDrop = async (id: string) => {
-    try { await admissionsApi.approveCourseDrop(id); toast.success('Course drop approved'); await load() }
-    catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Course drop could not be approved') }
+    try { await admissionsApi.approveCourseDrop(id); toast.success('Course drop approved'); await load(); return true }
+    catch (reason) { toast.error(reason instanceof Error ? reason.message : 'Course drop could not be approved'); return false }
+  }
+  const confirmRegistrationAction = async () => {
+    if (!registrationAction) return
+    setRegistrationActionBusy(true)
+    try {
+      const completed = registrationAction.type === 'approve'
+        ? await approveDrop(registrationAction.registration.id)
+        : await drop(registrationAction.registration.id)
+      if (completed) setRegistrationAction(null)
+    } finally { setRegistrationActionBusy(false) }
   }
 
   const courseOptions = courses.map((row) => ({ value: row.id, label: `${row.code} — ${row.title}`, detail: `${row.creditUnits} credit units` }))
@@ -752,18 +789,12 @@ export function LiveRegistrationControls({ path }: { path: string }) {
       <p>The registration service enforces a 30-credit maximum when a course is added. A student-level compliance report is not available from the current API.</p>
       <Link className="ui-button ui-button-outline" to="/registration/course-registration">Go to course registration</Link>
     </Card>}
-    {isCourseRegistration && <Card className="live-form-card"><form onSubmit={register}><div className="live-form-heading"><strong>Register course</strong></div><div className="live-form-grid">
-      <StudentSearchSelect key={path} label="Student" name="studentId" onSelect={(student) => setStudentId(student?.id ?? '')} required />
-      <label className="live-field"><span>Academic period</span><select value={periodId} onChange={async (event) => {
-        const selected = event.target.value
-        setPeriodId(selected)
-        setOfferingId('')
-        try { setOfferings(await admissionsApi.teachingOfferings(selected)) }
-        catch (reason) { setError(reason instanceof Error ? reason.message : 'Course offerings could not be loaded') }
-      }}>{periods.map((row) => <option value={row.id} key={row.id}>{row.academicYear} · {row.semester}</option>)}</select></label>
-      <EntitySearchSelect label="Course unit" name="courseUnitId" value={courseUnitId} options={courseOptions} onChange={(value) => { setCourseUnitId(value); setOfferingId('') }} required />
-      <EntitySearchSelect label="Offering (optional)" name="offeringId" value={offeringId} options={offeringOptions} onChange={setOfferingId} placeholder="Search course offerings" />
-    </div><Button type="submit" disabled={loading || !periodId}>Register course</Button></form></Card>}
+    {isCourseRegistration && <Card className="live-form-card">
+      <div className="live-form-heading">
+        <div><strong>Register a course</strong><small>Select the student, academic period, and course offering to create a registration.</small></div>
+        <Button type="button" disabled={loading || !periodId} onClick={() => setRegisterModalOpen(true)}>Register course</Button>
+      </div>
+    </Card>}
     {isCourseRegistration && <Card className="live-form-card"><div className="live-form-heading"><strong>Existing registrations</strong></div><p>Load the selected student’s registrations for the chosen academic period.</p><Button variant="outline" disabled={loading || !studentId || !periodId} onClick={() => void load()}>Load registrations</Button></Card>}
     {(isAddDrop || isApprovals) && <>
       <Card className="live-form-card"><div className="live-form-heading"><strong>{isApprovals ? 'Pending drop queue' : 'Period registrations & drop requests'}</strong><small>{filteredRegistrations.length} matching · {registrations.length} loaded</small></div><div className="live-form-grid">
@@ -778,8 +809,8 @@ export function LiveRegistrationControls({ path }: { path: string }) {
           : visibleRegistrations.map((row) => <tr key={row.id}>
             <td>{courseName(row.courseUnitId)}</td><td>{row.studentId}</td><td>{periodName(row.academicPeriodId)}</td><td><Badge tone={row.status === 'REGISTERED' ? 'success' : row.status === 'PENDING_DROP' ? 'warning' : 'neutral'}>{row.status}</Badge></td>
             <td>{isApprovals
-              ? <Button size="sm" onClick={() => void approveDrop(row.id)}>Approve drop</Button>
-              : row.status === 'REGISTERED' && <Button size="sm" variant="outline" onClick={() => void drop(row.id)}>Request drop</Button>}</td>
+              ? <Button size="sm" onClick={() => setRegistrationAction({ type: 'approve', registration: row })}>Approve drop</Button>
+              : row.status === 'REGISTERED' && <Button size="sm" variant="outline" onClick={() => setRegistrationAction({ type: 'drop', registration: row })}>Request drop</Button>}</td>
           </tr>)}
       </tbody></table></div>
       {filteredRegistrations.length > 0 && <TablePagination page={regPage} pageSize={regPageSize} total={filteredRegistrations.length} pageSizeOptions={[10, 25, 50]} onPageChange={setRegPage} onPageSizeChange={(size) => { setRegPageSize(size); setRegPage(0) }} label="Registration queue pages" />}
@@ -787,8 +818,49 @@ export function LiveRegistrationControls({ path }: { path: string }) {
     </>}
     {isCourseRegistration && <Card className="live-table-card">
       <div className="live-form-heading"><strong>Student registrations</strong><small>{filteredRegistrations.length} matching · {registrations.length} total</small></div>
-      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Course</th><th>Period</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredRegistrations.length === 0 ? <TableEmptyRow colSpan={4} message="No registered courses loaded." /> : visibleRegistrations.map((row) => <tr key={row.id}><td>{courseName(row.courseUnitId)}</td><td>{periodName(row.academicPeriodId)}</td><td><Badge tone={row.status === 'REGISTERED' ? 'success' : 'neutral'}>{row.status}</Badge></td><td>{row.status === 'REGISTERED' && <Button size="sm" variant="outline" onClick={() => void drop(row.id)}>Request drop</Button>}</td></tr>)}</tbody></table></div>
+      <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Course</th><th>Period</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredRegistrations.length === 0 ? <TableEmptyRow colSpan={4} message="No registered courses loaded." /> : visibleRegistrations.map((row) => <tr key={row.id}><td>{courseName(row.courseUnitId)}</td><td>{periodName(row.academicPeriodId)}</td><td><Badge tone={row.status === 'REGISTERED' ? 'success' : 'neutral'}>{row.status}</Badge></td><td>{row.status === 'REGISTERED' && <Button size="sm" variant="outline" onClick={() => setRegistrationAction({ type: 'drop', registration: row })}>Request drop</Button>}</td></tr>)}</tbody></table></div>
       {filteredRegistrations.length > 0 && <TablePagination page={regPage} pageSize={regPageSize} total={filteredRegistrations.length} pageSizeOptions={[10, 25, 50]} onPageChange={setRegPage} onPageSizeChange={(size) => { setRegPageSize(size); setRegPage(0) }} label="Student registration pages" />}
     </Card>}
+    {isCourseRegistration && registerModalOpen && <ModalShell
+      title="Register a course"
+      description="Select the student, academic period, and course offering to create a registration."
+      icon={<CalendarDays size={20} />}
+      onClose={() => { if (!registering) setRegisterModalOpen(false) }}
+      footer={<>
+        <Button type="button" variant="ghost" disabled={registering} onClick={() => setRegisterModalOpen(false)}>Cancel</Button>
+        <Button type="submit" form="registration-register-course-form" loading={registering} disabled={loading || !periodId}>Register course</Button>
+      </>}
+    >
+      <form id="registration-register-course-form" onSubmit={(event) => void register(event)}>
+        <div className="live-form-grid">
+          <StudentSearchSelect key={path} label="Student" name="studentId" onSelect={(student) => setStudentId(student?.id ?? '')} required />
+          <label className="live-field"><span>Academic period</span><select value={periodId} onChange={async (event) => {
+            const selected = event.target.value
+            setPeriodId(selected)
+            setOfferingId('')
+            try { setOfferings(await admissionsApi.teachingOfferings(selected)) }
+            catch (reason) { setError(reason instanceof Error ? reason.message : 'Course offerings could not be loaded') }
+          }}>{periods.map((row) => <option value={row.id} key={row.id}>{row.academicYear} · {row.semester}</option>)}</select></label>
+          <EntitySearchSelect label="Course unit" name="courseUnitId" value={courseUnitId} options={courseOptions} onChange={(value) => { setCourseUnitId(value); setOfferingId('') }} required />
+          <EntitySearchSelect label="Offering (optional)" name="offeringId" value={offeringId} options={offeringOptions} onChange={setOfferingId} placeholder="Search course offerings" />
+        </div>
+      </form>
+    </ModalShell>}
+    {registrationAction && <ModalShell
+      title={registrationAction.type === 'approve' ? 'Approve course drop' : 'Request course drop'}
+      description={registrationAction.type === 'approve' ? 'Confirm approval of this student course-drop request.' : 'Send this course-drop request for staff review.'}
+      onClose={() => { if (!registrationActionBusy) setRegistrationAction(null) }}
+      footer={<>
+        <Button type="button" variant="ghost" disabled={registrationActionBusy} onClick={() => setRegistrationAction(null)}>Cancel</Button>
+        <Button type="button" loading={registrationActionBusy} onClick={() => void confirmRegistrationAction()}>{registrationAction.type === 'approve' ? 'Approve drop' : 'Request drop'}</Button>
+      </>}
+    >
+      <dl className="registration-action-details">
+        <div><dt>Course</dt><dd>{courseName(registrationAction.registration.courseUnitId)}</dd></div>
+        <div><dt>Student</dt><dd>{registrationAction.registration.studentId}</dd></div>
+        <div><dt>Academic period</dt><dd>{periodName(registrationAction.registration.academicPeriodId)}</dd></div>
+        <div><dt>Current status</dt><dd>{registrationAction.registration.status.replace(/_/g, ' ')}</dd></div>
+      </dl>
+    </ModalShell>}
   </section>
 }

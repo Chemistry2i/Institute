@@ -3,6 +3,7 @@ import { BookOpen, ClipboardList } from 'lucide-react'
 import { admissionsApi, type ApiCourseRegistrationSlip, type ApiStudentRegistrationHistory, type ApiStudentRegistrationOption } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { Badge, Button, Card, EmptyNotice, EmptyState, Skeleton } from './ui'
+import { ModalShell } from './ModuleWorkspace'
 
 const statusDetails: Record<ApiStudentRegistrationHistory['status'], {
   label: string
@@ -27,6 +28,8 @@ export function StudentRegistrationsPage() {
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
   const [droppingId, setDroppingId] = useState('')
+  const [addModalOpen, setAddModalOpen] = useState(false)
+  const [dropTarget, setDropTarget] = useState<ApiStudentRegistrationHistory | null>(null)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
@@ -63,6 +66,7 @@ export function StudentRegistrationsPage() {
       await admissionsApi.addMyRegistration(selectedOfferingId)
       setSelectedOfferingId('')
       setSuccess('Course added to your registration.')
+      setAddModalOpen(false)
       setReloadKey((key) => key + 1)
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'The course could not be added.')
@@ -71,14 +75,15 @@ export function StudentRegistrationsPage() {
     }
   }
 
-  const requestDrop = async (registrationId: string) => {
+  const requestDrop = async (registration: ApiStudentRegistrationHistory) => {
     if (droppingId) return
-    setDroppingId(registrationId)
+    setDroppingId(registration.id)
     setActionError('')
     setSuccess('')
     try {
-      await admissionsApi.requestMyRegistrationDrop(registrationId)
+      await admissionsApi.requestMyRegistrationDrop(registration.id)
       setSuccess('Your course drop request was sent for staff review.')
+      setDropTarget(null)
       setReloadKey((key) => key + 1)
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'The course drop request could not be submitted.')
@@ -116,32 +121,18 @@ export function StudentRegistrationsPage() {
         <div><div className="eyebrow">My studies</div><h2>Course registration history</h2>
           <p>Add courses during an open registration period and request staff review to drop a registered course.</p>
         </div>
-        <span className="settings-preview-mark"><BookOpen size={18} /></span>
+        <div className="settings-card-heading-actions">
+          {can('student:self:registration:write') && options.length > 0 && <Button type="button" onClick={() => { setActionError(''); setAddModalOpen(true) }}>Add course</Button>}
+          <span className="settings-preview-mark"><BookOpen size={18} /></span>
+        </div>
       </div>
-      {can('student:self:registration:write') && <form onSubmit={(event) => void addCourse(event)}>
-        {options.length ? <div className="live-form-grid">
-          <label className="live-field"><span>Available course offering</span>
-            <select value={selectedOfferingId} onChange={(event) => setSelectedOfferingId(event.target.value)} required>
-              <option value="" disabled>Select a course</option>
-              {options.map((option) => <option key={option.offeringId} value={option.offeringId}>
-                {option.courseCode} · {option.courseTitle} · {option.academicYear} {semesterLabel(option.semester)}
-                {option.cohort ? ` · ${option.cohort}` : ''}
-              </option>)}
-            </select>
-          </label>
-          <p className="settings-footnote">Adds take effect immediately after server-side eligibility, prerequisite, credit-load, and capacity checks. Drop requests remain pending until reviewed by staff.</p>
-        </div> : <EmptyNotice>No open course offerings are currently available for your programme and registration history.</EmptyNotice>}
-        {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
-        {success && <p className="settings-form-message" role="status">{success}</p>}
-        {options.length > 0 && <div className="settings-actions">
-          <Button type="submit" loading={adding} disabled={!selectedOfferingId || adding}>Add course</Button>
-        </div>}
-      </form>}
+      {can('student:self:registration:write') && options.length === 0 && <EmptyNotice>No open course offerings are currently available for your programme and registration history.</EmptyNotice>}
       {!can('student:self:registration:write') && <div className="settings-footnote">
         <ClipboardList size={15} aria-hidden="true" />
         <span>Your role can view registrations but cannot submit add or drop requests.</span>
       </div>}
     </Card>
+    {success && <p className="settings-form-message" role="status">{success}</p>}
     <Card className="module-table-card">
       <div className="table-card-head">
         <div><h2>My registrations</h2><p>{registrations.length} course registration{registrations.length === 1 ? '' : 's'}</p></div>
@@ -162,7 +153,7 @@ export function StudentRegistrationsPage() {
               {can('student:self:registration:write') && <td>
                 {registration.status === 'REGISTERED'
                   ? <Button type="button" size="sm" variant="outline" loading={droppingId === registration.id}
-                      disabled={Boolean(droppingId)} onClick={() => void requestDrop(registration.id)}>
+                      disabled={Boolean(droppingId)} onClick={() => { setActionError(''); setDropTarget(registration) }}>
                       Request drop
                     </Button>
                   : registration.status === 'PENDING_DROP' ? 'Drop awaiting review' : '—'}
@@ -175,6 +166,49 @@ export function StudentRegistrationsPage() {
       {actionError && !can('student:self:registration:write') && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
       {success && !can('student:self:registration:write') && <p className="settings-form-message" role="status">{success}</p>}
     </Card>
+    {addModalOpen && <ModalShell
+      title="Add a course"
+      description="Choose an open course offering to add to your registration."
+      icon={<BookOpen size={20} />}
+      onClose={() => { if (!adding) setAddModalOpen(false) }}
+      footer={<>
+        <Button type="button" variant="ghost" disabled={adding} onClick={() => setAddModalOpen(false)}>Cancel</Button>
+        <Button type="submit" form="student-add-registration-form" loading={adding} disabled={!selectedOfferingId}>Add course</Button>
+      </>}
+    >
+      <form id="student-add-registration-form" onSubmit={(event) => void addCourse(event)}>
+        {options.length ? <div className="live-form-grid">
+          <label className="live-field"><span>Available course offering</span>
+            <select value={selectedOfferingId} onChange={(event) => setSelectedOfferingId(event.target.value)} required>
+              <option value="" disabled>Select a course</option>
+              {options.map((option) => <option key={option.offeringId} value={option.offeringId}>
+                {option.courseCode} · {option.courseTitle} · {option.academicYear} {semesterLabel(option.semester)}
+                {option.cohort ? ` · ${option.cohort}` : ''}
+              </option>)}
+            </select>
+          </label>
+          <p className="settings-footnote">Eligibility, prerequisites, credit load, and capacity are checked by the registration service. Drop requests require staff review.</p>
+        </div> : <EmptyNotice>No open course offerings are currently available for your programme and registration history.</EmptyNotice>}
+        {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
+      </form>
+    </ModalShell>}
+    {dropTarget && <ModalShell
+      title="Request course drop"
+      description="This request will remain pending until reviewed by staff."
+      icon={<ClipboardList size={20} />}
+      onClose={() => { if (!droppingId) setDropTarget(null) }}
+      footer={<>
+        <Button type="button" variant="ghost" disabled={Boolean(droppingId)} onClick={() => setDropTarget(null)}>Cancel</Button>
+        <Button type="button" loading={droppingId === dropTarget.id} disabled={Boolean(droppingId)} onClick={() => void requestDrop(dropTarget)}>Submit drop request</Button>
+      </>}
+    >
+      <dl className="registration-action-details">
+        <div><dt>Course</dt><dd>{dropTarget.courseCode} · {dropTarget.courseTitle}</dd></div>
+        <div><dt>Academic period</dt><dd>{dropTarget.academicYear} · {semesterLabel(dropTarget.semester)}</dd></div>
+        <div><dt>Credits</dt><dd>{dropTarget.creditUnits}</dd></div>
+      </dl>
+      {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
+    </ModalShell>}
     <Card className="settings-card registration-slips-card">
       <div className="settings-card-heading">
         <div><div className="eyebrow">Official records</div><h2>Course registration slips</h2>

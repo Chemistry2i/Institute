@@ -3,6 +3,7 @@ import { Check, CreditCard, MapPin, Plus, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiProgramme } from '../admissions-api'
 import { promptInput } from '../lib/alerts'
+import { ugandanDistricts } from '../uganda-districts'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
@@ -180,7 +181,12 @@ export function AdmissionsDistrictQuotasPanel({
                 {programmes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
               </select>
             </label>
-            <label>District<input name="district" required maxLength={120} placeholder="e.g. Gulu" /></label>
+            <label>District
+              <select name="district" required defaultValue="">
+                <option value="" disabled>Select district</option>
+                {ugandanDistricts.map((district) => <option value={district} key={district}>{district}</option>)}
+              </select>
+            </label>
             <label>Sponsorship scheme
               <select name="sponsorshipScheme" defaultValue="DISTRICT_QUOTA">
                 <option value="DISTRICT_QUOTA">District Quota</option>

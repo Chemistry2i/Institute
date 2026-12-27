@@ -3945,6 +3945,34 @@ button.institution-switcher:hover {
   min-width: 900px !important;
 }
 
+.registration-action-details {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.registration-action-details>div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.35fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.registration-action-details dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.registration-action-details dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .live-table-heading {
   padding: 16px 18px;
 }
@@ -6480,6 +6508,13 @@ button.institution-switcher:hover {
   font-size: 17px;
 }
 
+.settings-card-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
 .settings-preview-mark {
   padding: 7px;
   border: 1px solid var(--border);
@@ -8253,6 +8288,24 @@ button.settings-role-row {
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+.workflow-modal-body label:has(> input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+}
+
+.workflow-modal-body label:has(> input[type="checkbox"])>input[type="checkbox"] {
+  width: 15px;
+  min-width: 15px;
+  max-width: 15px;
+  height: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 15px;
 }
 
 .modal-form-grid input,
