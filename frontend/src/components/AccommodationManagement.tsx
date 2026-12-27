@@ -7,12 +7,14 @@ import {
   type ApiAcademicPeriod,
   type ApiAccommodationAllocation,
   type ApiAccommodationAllocationHistory,
+  type ApiAccommodationInvoiceLink,
   type ApiAccommodationApplication,
   type ApiAccommodationMaintenance,
   type ApiAccommodationOverview,
   type ApiAccommodationPeriod,
   type ApiAccommodationResidence,
   type ApiAccommodationRoom,
+  type ApiInvoice,
   type ApiStudent,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
@@ -60,6 +62,14 @@ function dateTimeLabel(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
+function invoicePaymentStatus(invoice: ApiInvoice) {
+  if (invoice.status === 'DRAFT') return 'Draft · not posted'
+  if (invoice.status === 'VOID') return 'Voided'
+  if (invoice.outstanding <= 0) return 'Paid'
+  if (invoice.outstanding < invoice.totalAmount) return 'Partially paid'
+  return 'Unpaid'
+}
+
 export function AccommodationManagement() {
   const { can } = useAppContext()
   const { pathname } = useLocation()
@@ -77,6 +87,8 @@ export function AccommodationManagement() {
 
   const canWrite = can('accommodation.write')
   const canManage = can('accommodation.manage')
+  const canViewFinance = can('finance.view')
+  const canLinkInvoice = canViewFinance && can('finance.write')
 
   useEffect(() => {
     if (!can('accommodation.view')) return
@@ -195,6 +207,7 @@ export function AccommodationManagement() {
     {dialog?.kind === 'allocation-view' && <AllocationViewDialog allocation={dialog.allocation}
       room={rooms.find((room) => room.id === dialog.allocation.roomId)}
       application={applications.find((application) => application.id === dialog.allocation.applicationId)}
+      canViewFinance={canViewFinance} canLinkInvoice={canLinkInvoice}
       onClose={() => setDialog(null)} />}
     {dialog?.kind === 'reject' && <RejectDialog application={dialog.application}
       onClose={() => setDialog(null)} onSaved={(row) => { setApplications((current) => current.map((item) => item.id === row.id ? row : item)); setDialog(null) }} />}
@@ -330,15 +343,32 @@ function AllocationList({ allocations, canManage, onStatusChanged, onView }: {
   </Card>
 }
 
-function AllocationViewDialog({ allocation, room, application, onClose }: {
+function AllocationViewDialog({ allocation, room, application, canViewFinance, canLinkInvoice, onClose }: {
   allocation: ApiAccommodationAllocation; room?: ApiAccommodationRoom
-  application?: ApiAccommodationApplication; onClose: () => void
+  application?: ApiAccommodationApplication; canViewFinance: boolean; canLinkInvoice: boolean; onClose: () => void
 }) {
   const statusTone = allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'
   const [history, setHistory] = useState<ApiAccommodationAllocationHistory[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState('')
   const [historyReloadKey, setHistoryReloadKey] = useState(0)
+  const [linkedInvoice, setLinkedInvoice] = useState<ApiInvoice | null>(null)
+  const [invoiceLoading, setInvoiceLoading] = useState(false)
+  const [invoiceError, setInvoiceError] = useState('')
+  const [invoiceOptions, setInvoiceOptions] = useState<ApiInvoice[]>([])
+  const [invoiceOptionsLoading, setInvoiceOptionsLoading] = useState(false)
+  const [invoiceOptionsError, setInvoiceOptionsError] = useState('')
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState('')
+  const [invoiceActionError, setInvoiceActionError] = useState('')
+  const [invoiceActionBusy, setInvoiceActionBusy] = useState(false)
+  const [invoiceReloadKey, setInvoiceReloadKey] = useState(0)
+  const [editingInvoiceLink, setEditingInvoiceLink] = useState(false)
+
+  useEffect(() => {
+    setSelectedInvoiceId('')
+    setInvoiceActionError('')
+    setEditingInvoiceLink(false)
+  }, [allocation.id])
 
   useEffect(() => {
     let active = true
@@ -353,6 +383,67 @@ function AllocationViewDialog({ allocation, room, application, onClose }: {
       .finally(() => { if (active) setHistoryLoading(false) })
     return () => { active = false }
   }, [allocation.id, historyReloadKey])
+
+  useEffect(() => {
+    let active = true
+    setLinkedInvoice(null)
+    setInvoiceError('')
+    if (!canViewFinance) {
+      setInvoiceLoading(false)
+      return () => { active = false }
+    }
+    setInvoiceLoading(true)
+    void admissionsApi.accommodationAllocationInvoice(allocation.id)
+      .then((result) => { if (active) setLinkedInvoice(result.invoice) })
+      .catch((caught: unknown) => {
+        if (active) setInvoiceError(errorText(caught, 'Linked invoice details could not be loaded.'))
+      })
+      .finally(() => { if (active) setInvoiceLoading(false) })
+    return () => { active = false }
+  }, [allocation.id, canViewFinance, invoiceReloadKey])
+
+  useEffect(() => {
+    let active = true
+    setInvoiceOptions([])
+    setInvoiceOptionsError('')
+    if (!canLinkInvoice) {
+      setInvoiceOptionsLoading(false)
+      return () => { active = false }
+    }
+    setInvoiceOptionsLoading(true)
+    void admissionsApi.financeInvoices(allocation.studentId)
+      .then((invoices) => {
+        if (active) setInvoiceOptions(invoices.filter((invoice) =>
+          invoice.academicPeriodId === allocation.academicPeriodId && invoice.status !== 'VOID'))
+      })
+      .catch((caught: unknown) => {
+        if (active) setInvoiceOptionsError(errorText(caught, 'Eligible student invoices could not be loaded.'))
+      })
+      .finally(() => { if (active) setInvoiceOptionsLoading(false) })
+    return () => { active = false }
+  }, [allocation.studentId, allocation.academicPeriodId, canLinkInvoice, invoiceReloadKey])
+
+  const linkInvoice = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!invoiceOptions.some((invoice) => invoice.id === selectedInvoiceId)) {
+      setInvoiceActionError('Select a non-void invoice for this student and academic period.')
+      return
+    }
+    setInvoiceActionBusy(true)
+    setInvoiceActionError('')
+    try {
+      const result: ApiAccommodationInvoiceLink = await admissionsApi.linkAccommodationInvoice(
+        allocation.id, selectedInvoiceId)
+      setLinkedInvoice(result.invoice)
+      setEditingInvoiceLink(false)
+      setSelectedInvoiceId('')
+      toast.success('Invoice linked to the room allocation.')
+    } catch (caught) {
+      setInvoiceActionError(errorText(caught, 'Invoice could not be linked to this allocation.'))
+    } finally {
+      setInvoiceActionBusy(false)
+    }
+  }
 
   return <ModalShell title={`Room allocation · ${allocation.studentName}`}
     description={`${allocation.studentNumber} · Room ${allocation.roomNumber}`}
@@ -385,7 +476,57 @@ function AllocationViewDialog({ allocation, room, application, onClose }: {
             <p>{event.details}</p>
           </li>)}</ol> : <p>No allocation history is recorded.</p>}
       <h3>Payment tracking</h3>
-      <p>Payment status is unavailable because accommodation payments are not linked to room allocations.</p>
+      {!canViewFinance ? <p>Finance permission is required to view invoice and payment status.</p>
+        : invoiceLoading ? <p role="status">Loading linked invoice...</p>
+          : invoiceError ? <div role="alert"><p>{invoiceError}</p><Button type="button" variant="outline" onClick={() => setInvoiceReloadKey((key) => key + 1)}>Retry</Button></div>
+            : linkedInvoice ? <>
+              <dl className="application-details-grid">
+                <div className="application-detail-field"><dt>Linked invoice</dt><dd>{linkedInvoice.invoiceNumber}</dd></div>
+                <div className="application-detail-field"><dt>Invoice status</dt><dd>{linkedInvoice.status}</dd></div>
+                <div className="application-detail-field"><dt>Payment status</dt><dd>{invoicePaymentStatus(linkedInvoice)}</dd></div>
+                <div className="application-detail-field"><dt>Invoice total</dt><dd>{linkedInvoice.totalAmount.toLocaleString()} {linkedInvoice.currency}</dd></div>
+                {linkedInvoice.status === 'POSTED' && <>
+                  <div className="application-detail-field"><dt>Paid</dt><dd>{Math.max(0, linkedInvoice.totalAmount - linkedInvoice.outstanding).toLocaleString()} {linkedInvoice.currency}</dd></div>
+                  <div className="application-detail-field"><dt>Outstanding</dt><dd>{linkedInvoice.outstanding.toLocaleString()} {linkedInvoice.currency}</dd></div>
+                </>}
+                <div className="application-detail-field"><dt>Due date</dt><dd>{linkedInvoice.dueOn ? dateLabel(linkedInvoice.dueOn) : 'Not set'}</dd></div>
+              </dl>
+              {linkedInvoice.lines.length > 0 && <ul>{linkedInvoice.lines.map((line) => <li key={line.id}>
+                {line.description} · {line.lineAmount.toLocaleString()} {linkedInvoice.currency}
+              </li>)}</ul>}
+              <p>The balance and payment status apply to the full linked invoice, including any other line items.</p>
+              {canLinkInvoice && !editingInvoiceLink && <Button type="button" variant="outline" onClick={() => setEditingInvoiceLink(true)}>Change linked invoice</Button>}
+            </> : <p>No invoice is linked to this allocation.</p>}
+      {canLinkInvoice && !invoiceLoading && !invoiceError && (!linkedInvoice || editingInvoiceLink) && <div className="application-details-section">
+        {!editingInvoiceLink && <p>Selecting an invoice only links existing finance records; it does not create or post a charge.</p>}
+        {editingInvoiceLink && <p>Changing this link does not change the invoice or its payments.</p>}
+        {invoiceOptionsLoading ? <p role="status">Loading eligible invoices...</p>
+          : invoiceOptionsError ? <div role="alert"><p>{invoiceOptionsError}</p><Button type="button" variant="outline" onClick={() => setInvoiceReloadKey((key) => key + 1)}>Retry</Button></div>
+            : invoiceOptions.length ? <form onSubmit={(event) => void linkInvoice(event)}>
+              <label>Invoice for {allocation.academicYear}
+                <select value={selectedInvoiceId} onChange={(event) => {
+                  setSelectedInvoiceId(event.target.value)
+                  setInvoiceActionError('')
+                }} required>
+                  <option value="">Select an invoice</option>
+                  {invoiceOptions.map((invoice) => <option key={invoice.id} value={invoice.id}>
+                    {invoice.invoiceNumber} · {invoice.lines.map((line) => line.description).join(', ')} · {invoice.status} · {invoice.status === 'POSTED'
+                      ? `${invoice.outstanding.toLocaleString()} ${invoice.currency} outstanding`
+                      : `${invoice.totalAmount.toLocaleString()} ${invoice.currency} total`}
+                  </option>)}
+                </select>
+              </label>
+              {invoiceActionError && <p role="alert">{invoiceActionError}</p>}
+              <div className="live-module-action-row">
+                <Button type="submit" loading={invoiceActionBusy}>{editingInvoiceLink ? 'Replace invoice link' : 'Link invoice'}</Button>
+                {editingInvoiceLink && <Button type="button" variant="outline" onClick={() => {
+                  setEditingInvoiceLink(false)
+                  setInvoiceActionError('')
+                  setSelectedInvoiceId('')
+                }}>Cancel</Button>}
+              </div>
+            </form> : <p>No non-void invoices were found for this student and academic period.</p>}
+      </div>}
     </section>
   </ModalShell>
 }

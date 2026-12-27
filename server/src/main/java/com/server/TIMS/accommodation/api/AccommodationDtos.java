@@ -4,6 +4,7 @@ import com.server.TIMS.accommodation.domain.AccommodationApplicationStatus;
 import com.server.TIMS.accommodation.domain.MaintenancePriority;
 import com.server.TIMS.accommodation.domain.MaintenanceStatus;
 import com.server.TIMS.accommodation.domain.RoomAllocationStatus;
+import com.server.TIMS.finance.api.FinanceDtos;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -78,6 +79,8 @@ public final class AccommodationDtos {
                                      RoomAllocationStatus status, Instant createdAt) {}
     public record AllocationHistoryResponse(UUID id, String actorName, String action,
                                             String details, Instant occurredAt) {}
+    public record LinkInvoiceRequest(@NotNull UUID invoiceId) {}
+    public record AllocationInvoiceResponse(FinanceDtos.InvoiceResponse invoice) {}
     public record MaintenanceResponse(UUID id, UUID roomId, String residenceName, String roomNumber,
                                      String title, String description, MaintenancePriority priority,
                                      MaintenanceStatus status, Instant createdAt,

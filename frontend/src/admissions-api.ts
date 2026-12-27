@@ -763,6 +763,7 @@ export type ApiAccommodationAllocation = {
 export type ApiAccommodationAllocationHistory = {
   id:string; actorName:string; action:string; details:string; occurredAt:string
 }
+export type ApiAccommodationInvoiceLink = { invoice:ApiInvoice|null }
 export type ApiAccommodationMaintenance = {
   id:string; roomId:string; residenceName:string; roomNumber:string; title:string; description:string
   priority:'LOW'|'NORMAL'|'HIGH'|'URGENT'; status:'OPEN'|'IN_PROGRESS'|'RESOLVED'|'CANCELLED'
@@ -3583,6 +3584,13 @@ export const admissionsApi = {
   },
   accommodationAllocationHistory(id:string) {
     return request<ApiAccommodationAllocationHistory[]>(`/accommodation/allocations/${encodeURIComponent(id)}/history`)
+  },
+  accommodationAllocationInvoice(id:string) {
+    return request<ApiAccommodationInvoiceLink>(`/accommodation/allocations/${encodeURIComponent(id)}/invoice`)
+  },
+  linkAccommodationInvoice(id:string,invoiceId:string) {
+    return request<ApiAccommodationInvoiceLink>(`/accommodation/allocations/${encodeURIComponent(id)}/invoice`,
+      {method:'PUT',body:JSON.stringify({invoiceId})})
   },
   checkInAccommodationResident(id:string) {
     return request<ApiAccommodationAllocation>(`/accommodation/allocations/${encodeURIComponent(id)}/check-in`,{method:'PATCH'})

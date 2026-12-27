@@ -17,6 +17,9 @@ import com.server.TIMS.accommodation.repository.ResidenceRepository;
 import com.server.TIMS.accommodation.repository.ResidenceRoomRepository;
 import com.server.TIMS.accommodation.repository.RoomAllocationRepository;
 import com.server.TIMS.audit.application.AuditService;
+import com.server.TIMS.finance.api.FinanceDtos;
+import com.server.TIMS.finance.application.FinanceService;
+import com.server.TIMS.finance.domain.InvoiceStatus;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.application.CurrentStudentProvider;
@@ -53,13 +56,14 @@ public class AccommodationService {
     private final AcademicPeriodRepository periods;
     private final CurrentStudentProvider currentStudent;
     private final AuditService audit;
+    private final FinanceService finance;
 
     public AccommodationService(ResidenceRepository residences, ResidenceRoomRepository rooms,
                                 AccommodationApplicationRepository applications,
                                 RoomAllocationRepository allocations,
                                 MaintenanceRequestRepository maintenance, StudentRepository students,
                                 AcademicPeriodRepository periods, CurrentStudentProvider currentStudent,
-                                AuditService audit) {
+                                AuditService audit, FinanceService finance) {
         this.residences = residences;
         this.rooms = rooms;
         this.applications = applications;
@@ -69,6 +73,7 @@ public class AccommodationService {
         this.periods = periods;
         this.currentStudent = currentStudent;
         this.audit = audit;
+        this.finance = finance;
     }
 
     @Transactional(readOnly = true)
@@ -398,6 +403,44 @@ public class AccommodationService {
             .map(event -> new AccommodationDtos.AllocationHistoryResponse(
                 event.id(), event.actorName(), event.action(), event.details(), event.occurredAt()))
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AccommodationDtos.AllocationInvoiceResponse allocationInvoice(UUID allocationId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        RoomAllocation allocation = allocations.findByIdAndInstitutionId(allocationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Room allocation not found"));
+        if (allocation.getInvoiceId() == null) return new AccommodationDtos.AllocationInvoiceResponse(null);
+        return new AccommodationDtos.AllocationInvoiceResponse(finance.accommodationInvoice(
+            allocation.getInvoiceId(), allocation.getStudentId(), allocation.getAcademicPeriodId()));
+    }
+
+    @Transactional
+    public AccommodationDtos.AllocationInvoiceResponse linkAllocationInvoice(UUID allocationId, UUID invoiceId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        RoomAllocation allocation = allocations.findByIdAndInstitutionIdForUpdate(allocationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Room allocation not found"));
+        FinanceDtos.InvoiceResponse invoice = finance.accommodationInvoice(
+            invoiceId, allocation.getStudentId(), allocation.getAcademicPeriodId());
+        if (invoice.status() == InvoiceStatus.VOID) {
+            throw new IllegalArgumentException("A void invoice cannot be linked to an accommodation allocation");
+        }
+        if (invoiceId.equals(allocation.getInvoiceId())) {
+            return new AccommodationDtos.AllocationInvoiceResponse(invoice);
+        }
+        if (allocations.existsByInstitutionIdAndInvoiceId(institutionId, invoiceId)) {
+            throw new IllegalArgumentException("Invoice is already linked to another room allocation");
+        }
+
+        UUID previousInvoiceId = allocation.getInvoiceId();
+        allocation.linkInvoice(invoiceId);
+        allocations.save(allocation);
+        audit.record(actorId(), previousInvoiceId == null ? "LINK_INVOICE" : "RELINK_INVOICE",
+            "ROOM_ALLOCATION", allocationId.toString(),
+            previousInvoiceId == null
+                ? "Linked finance invoice " + invoice.invoiceNumber()
+                : "Re-linked finance invoice from " + previousInvoiceId + " to " + invoice.invoiceNumber());
+        return new AccommodationDtos.AllocationInvoiceResponse(invoice);
     }
 
     @Transactional(readOnly = true)

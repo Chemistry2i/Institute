@@ -116,6 +116,19 @@ public class AccommodationController {
         return service.allocationHistory(allocationId);
     }
 
+    @GetMapping("/allocations/{allocationId}/invoice")
+    @PreAuthorize("hasAuthority('accommodation:read') and hasAuthority('finance:read')")
+    public AccommodationDtos.AllocationInvoiceResponse allocationInvoice(@PathVariable UUID allocationId) {
+        return service.allocationInvoice(allocationId);
+    }
+
+    @PutMapping("/allocations/{allocationId}/invoice")
+    @PreAuthorize("hasAuthority('accommodation:read') and hasAuthority('finance:read') and hasAuthority('finance:write')")
+    public AccommodationDtos.AllocationInvoiceResponse linkAllocationInvoice(@PathVariable UUID allocationId,
+        @Valid @RequestBody AccommodationDtos.LinkInvoiceRequest request) {
+        return service.linkAllocationInvoice(allocationId, request.invoiceId());
+    }
+
     @PatchMapping("/allocations/{allocationId}/check-in")
     @PreAuthorize("hasAuthority('accommodation:manage')")
     public AccommodationDtos.AllocationResponse checkIn(@PathVariable UUID allocationId) {

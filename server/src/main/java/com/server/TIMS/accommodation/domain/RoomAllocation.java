@@ -19,7 +19,8 @@ import java.util.UUID;
     @UniqueConstraint(name = "uq_room_allocations_tenant_id", columnNames = {"institution_id", "id"}),
     @UniqueConstraint(name = "uq_room_allocations_application", columnNames = {"institution_id", "application_id"}),
     @UniqueConstraint(name = "uq_room_allocations_student_period",
-        columnNames = {"institution_id", "student_id", "academic_period_id"})
+        columnNames = {"institution_id", "student_id", "academic_period_id"}),
+    @UniqueConstraint(name = "uq_room_allocations_invoice", columnNames = {"institution_id", "invoice_id"})
 })
 public class RoomAllocation extends InstitutionScopedEntity {
     @Column(name = "application_id", nullable = false, length = 36)
@@ -34,6 +35,9 @@ public class RoomAllocation extends InstitutionScopedEntity {
     @Column(name = "academic_period_id", nullable = false, length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID academicPeriodId;
+    @Column(name = "invoice_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID invoiceId;
     @Column(name = "check_in_date", nullable = false)
     private LocalDate checkInDate;
     @Column(name = "check_out_date", nullable = false)
@@ -64,11 +68,17 @@ public class RoomAllocation extends InstitutionScopedEntity {
     public UUID getRoomId() { return roomId; }
     public UUID getStudentId() { return studentId; }
     public UUID getAcademicPeriodId() { return academicPeriodId; }
+    public UUID getInvoiceId() { return invoiceId; }
     public LocalDate getCheckInDate() { return checkInDate; }
     public LocalDate getCheckOutDate() { return checkOutDate; }
     public RoomAllocationStatus getStatus() { return status; }
     public UUID getAllocatedBy() { return allocatedBy; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void linkInvoice(UUID invoiceId) {
+        if (invoiceId == null) throw new IllegalArgumentException("Invoice is required");
+        this.invoiceId = invoiceId;
+    }
 
     public void checkIn() {
         if (status != RoomAllocationStatus.RESERVED) throw new IllegalArgumentException("Only reserved residents can check in");

@@ -353,6 +353,17 @@ public class FinanceService {
         return rows.stream().map(row->invoice(row,tenant)).toList();
     }
 
+    @Transactional(readOnly = true)
+    public FinanceDtos.InvoiceResponse accommodationInvoice(UUID invoiceId, UUID studentId, UUID academicPeriodId) {
+        UUID tenant = TenantContext.requireInstitutionId();
+        Invoice row = invoices.findByIdAndInstitutionId(invoiceId, tenant)
+            .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+        if (!row.getStudentId().equals(studentId) || !row.getAcademicPeriodId().equals(academicPeriodId)) {
+            throw new IllegalArgumentException("Invoice must belong to the allocation's student and academic period");
+        }
+        return invoice(row, tenant);
+    }
+
     @Transactional(readOnly=true)
     public List<FinanceDtos.StudentLookupResponse> searchStudents(String query){
         String normalized=query==null?"":query.trim();

@@ -23,6 +23,7 @@ public interface RoomAllocationRepository extends JpaRepository<RoomAllocation, 
     Optional<RoomAllocation> findByInstitutionIdAndApplicationId(UUID institutionId, UUID applicationId);
     boolean existsByInstitutionIdAndStudentIdAndAcademicPeriodIdAndStatusIn(
         UUID institutionId, UUID studentId, UUID academicPeriodId, List<RoomAllocationStatus> statuses);
+    boolean existsByInstitutionIdAndInvoiceId(UUID institutionId, UUID invoiceId);
     long countByInstitutionIdAndStatusIn(UUID institutionId, List<RoomAllocationStatus> statuses);
     Optional<RoomAllocation> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
