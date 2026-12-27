@@ -899,6 +899,9 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const intakes = [...new Set([...catalogIntakes.map((intake) => intake.name), ...applications.map((application) => application.intake)])].filter(Boolean).sort()
   const programmes = [...new Set([...catalogProgrammes.map((programme) => programme.name), ...applications.map((application) => application.programme)])].filter(Boolean).sort()
   const matchesPipelineSearch = (app: Application) => `${app.id} ${app.name} ${app.email} ${app.programme} ${app.programmeChoices?.map((choice) => choice.name).join(' ') ?? ''} ${app.stage}`.toLowerCase().includes(searchTerm.toLowerCase())
+  const matchesProgrammeFilter = (app: Application) => programmeFilter === 'All'
+    || app.programme === programmeFilter
+    || Boolean(app.programmeChoices?.some((choice) => choice.name === programmeFilter))
   const matchesClearance = (app: Application) => {
     if (path !== '/admissions/matriculation' || clearanceFilter === 'All') return true
     if (clearanceFilter === 'ENROLLED') return app.stage === 'Enrolled' || Boolean(app.studentId)
@@ -908,7 +911,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const filtered = applications.filter((app) => {
     if (!matchesPipelineSearch(app)) return false
     if (intakeFilter !== 'All' && app.intake !== intakeFilter) return false
-    if (programmeFilter !== 'All' && app.programme !== programmeFilter) return false
+    if (!matchesProgrammeFilter(app)) return false
     if (stageFilter !== 'All' && app.stage !== stageFilter) return false
     if (!matchesClearance(app)) return false
     if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
@@ -1061,7 +1064,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       const matchingApplications = allRecords.map(applicationFromApi).filter((app) => {
         if (!matchesPipelineSearch(app)) return false
         if (intakeFilter !== 'All' && app.intake !== intakeFilter) return false
-        if (programmeFilter !== 'All' && app.programme !== programmeFilter) return false
+        if (!matchesProgrammeFilter(app)) return false
         if (stageFilter !== 'All' && app.stage !== stageFilter) return false
         if (!matchesClearance(app)) return false
         if (path === '/admissions/applicant-review') return ['Submitted', 'Screening', 'Faculty review'].includes(app.stage)
@@ -2692,6 +2695,7 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
   const navigateToSection = (sectionId: string) => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return <ModalShell variant="drawer" className="application-details-modal" title={isMatriculation ? 'Central registration' : isReview ? 'Applicant review' : isOffer ? 'Offer decision' : 'Application details'} description={`${application.id} · Submitted application record`} onClose={onClose} footer={<><Button type="button" variant="ghost" onClick={onClose}><X size={14} />Close</Button><Button type="button" variant="outline" onClick={onDownloadFormPdf}><Download size={14} /><span className="button-label">Download Form PDF</span></Button>{isOffer && ['Approved', 'Waitlisted'].includes(application.stage) && <div className="application-offer-controls"><label>Offer programme<select value={offerChoiceId} onChange={(event) => setOfferChoiceId(event.target.value)} required><option value="">Select a programme</option>{application.programmeChoices?.map((choice) => <option key={choice.id} value={choice.id}>Choice {choice.priority}: {choice.name}</option>)}</select></label><label>Response deadline<input type="date" min={new Date().toISOString().slice(0, 10)} value={offerExpiresOn} onChange={(event) => setOfferExpiresOn(event.target.value)} required /></label></div>}<div className="application-detail-actions">{decisionActions}</div>{isMatriculation && canStartCentralRegistration && <Button type="button" onClick={onMatriculate}><GraduationCap size={14} />Start central registration</Button>}</>}>
     <div className="application-details">
+      <nav className="application-details-nav" aria-label="Application detail sections">{sectionLinks.map(([id, label]) => <button type="button" key={id} onClick={() => navigateToSection(id)}>{label}</button>)}</nav>
       <section className="application-details-hero">
         <span className="application-details-avatar">{initials || <UserRound size={20} />}</span>
         <div className="application-details-hero-copy"><h3>{application.name}</h3><span>{application.email}{application.phone ? ` · ${application.phone}` : ''}</span><div><Badge tone={stageTone(application.stage)}>{application.stage}</Badge><span className="application-details-reference">{application.id}</span></div></div>
@@ -2700,7 +2704,6 @@ function ApplicationActionDialog({ application, path, onClose, onDownloadFormPdf
           <span>{documentsVerified}/{documentsRequired} verified by Admissions</span>
         </div>
       </section>
-      <nav className="application-details-nav" aria-label="Application detail sections">{sectionLinks.map(([id, label]) => <button type="button" key={id} onClick={() => navigateToSection(id)}>{label}</button>)}</nav>
       <section id="application-personal" className="application-details-section"><div className="student-section-heading"><UserRound size={15} /><h3>Personal details</h3></div><dl className="application-details-grid">
         <ApplicationDetailField label="First name">{application.firstName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Middle name">{application.middleName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Last name">{application.lastName || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Email">{application.email || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Phone">{application.phone || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Date of birth">{application.dateOfBirth || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Gender">{application.gender || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Disability / accessibility support">{application.hasDisability === true ? `Yes${application.disabilityDetails ? ` — ${application.disabilityDetails}` : ''}` : application.hasDisability === false ? 'No' : 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Nationality">{application.nationality || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="District">{application.district || 'Not provided'}</ApplicationDetailField><ApplicationDetailField label="Location">{application.location || application.address || 'Not provided'}</ApplicationDetailField>
       </dl></section>

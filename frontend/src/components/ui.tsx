@@ -192,11 +192,13 @@ export function ExportMenu({
   disabled = false,
   loading = false,
   onExport,
+  additionalOptions = [],
 }: {
   label?: string
   disabled?: boolean
   loading?: boolean
   onExport: (format: 'csv' | 'json') => void
+  additionalOptions?: readonly { label: string; onSelect: () => void }[]
 }) {
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -234,6 +236,7 @@ export function ExportMenu({
     {open && <div className="ui-export-dropdown" role="menu">
       <button type="button" role="menuitem" onClick={() => { setOpen(false); onExport('csv') }}>Export as CSV</button>
       <button type="button" role="menuitem" onClick={() => { setOpen(false); onExport('json') }}>Export as JSON</button>
+      {additionalOptions.map((option) => <button type="button" role="menuitem" key={option.label} onClick={() => { setOpen(false); option.onSelect() }}>{option.label}</button>)}
     </div>}
   </div>
 }

@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Download, Printer, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
+import * as XLSX from 'xlsx'
 import { createBrandedPdf } from '../pdf-branding'
 import toast from 'react-hot-toast'
 import { downloadCsv } from '../csv'
-import { Button } from './ui'
+import { Button, ExportMenu } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
 
@@ -140,6 +141,24 @@ export function AcademicListToolbar<T>({
     toast.success(`${records.length} ${label.toLowerCase()} exported as CSV.`)
   }
 
+  const exportExcel = () => {
+    const rawRows = [
+      columns.map((column) => column.header),
+      ...records.map((record) => columns.map((column) => column.value(record))),
+    ]
+    const rows = rawRows.map((row) => row.map((cell) => {
+      const value = cell instanceof Date || typeof cell === 'string' || typeof cell === 'number' || typeof cell === 'boolean'
+        ? cell
+        : stringifyValue(cell) ?? ''
+      return typeof value === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(value) ? `'${value}` : value
+    }))
+    const worksheet = XLSX.utils.aoa_to_sheet(rows)
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, label.slice(0, 31))
+    XLSX.writeFile(workbook, `${filename}.xlsx`)
+    toast.success(`${records.length} ${label.toLowerCase()} exported as Excel.`)
+  }
+
   const exportPdf = () => {
     const { doc, startY, maxY, addBrandedPage, finalize } = createBrandedPdf({
       title: `${label} Export`,
@@ -214,14 +233,20 @@ export function AcademicListToolbar<T>({
     }
   }
 
-  return <div className="academic-module-toolbar">
-    <div className="live-form-grid academic-list-filters">{filters}</div>
-    <div className="academic-submodule-actions academic-data-actions">
+  return <div className="staff-directory-controls admissions-workflow-toolbar academic-module-toolbar">
+    <div className="academic-list-filters">{filters}</div>
+    <div className="staff-directory-actions">
+      <ExportMenu
+        label="Export"
+        disabled={!records.length}
+        onExport={(format) => format === 'csv' ? exportCsv() : exportJson()}
+        additionalOptions={[
+          { label: 'Export as Excel (.xlsx)', onSelect: exportExcel },
+          { label: 'Export as PDF', onSelect: exportPdf },
+          { label: 'Print', onSelect: () => window.print() },
+        ]}
+      />
       <Button type="button" variant="outline" size="sm" disabled={importing} onClick={() => setImportModalOpen(true)}><Upload size={14} /> Import</Button>
-      <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={!records.length} aria-label={`Export ${label} as CSV`} onClick={exportCsv}><Download size={14} /> CSV</Button>
-      <Button type="button" variant="outline" size="sm" exportFormat="json" disabled={!records.length} aria-label={`Export ${label} as JSON`} onClick={exportJson}><Download size={14} /> JSON</Button>
-      <Button type="button" variant="outline" size="sm" exportFormat="pdf" disabled={!records.length} aria-label={`Export ${label} as PDF`} onClick={exportPdf}><Download size={14} /> PDF</Button>
-      <Button type="button" variant="outline" size="sm" className="print-action" onClick={() => window.print()}><Printer size={14} /> Print</Button>
       {createAction}
     </div>
     {importModalOpen && <ModalShell title={`Import ${label.toLowerCase()}`} description="Upload a JSON array or a TIMS export containing a records array." onClose={() => { if (!importing) { setImportModalOpen(false); setImportFile(null); setImportProgress(null) } }} footer={<>

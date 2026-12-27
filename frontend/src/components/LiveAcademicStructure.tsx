@@ -2,9 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { BookOpenText, Building2, CalendarDays, Copy, Download, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, Search, X } from 'lucide-react'
+import { BookOpenText, Building2, CalendarDays, Copy, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, X } from 'lucide-react'
 import { useAppContext } from '../app-context'
-import { downloadCsv } from '../csv'
 import {
   admissionsApi,
   type ApiAcademicCourse,
@@ -14,7 +13,7 @@ import {
   type ApiAcademicUnitType,
   type ApiStaffLeadershipCampus,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, ExportMenu, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicListToolbar, importAcademicRecords, optionalActive, optionalText, requiredNumber, requiredText } from './AcademicListToolbar'
 import type { ImportProgress } from './ImportFilePicker'
@@ -213,22 +212,28 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
     }
   }, (payload) => admissionsApi.createAcademicUnit(payload), onProgress)
   return <>
-    <div className="staff-directory-controls admissions-workflow-toolbar">
-      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Name, code, or parent unit" ariaLabel="Search units" />
-      <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
-      {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
-      <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visibleRows.length === 0} onClick={() => {
-          downloadCsv(
-            kind === 'department' ? 'departments.csv' : 'faculties-and-schools.csv',
-            ['Code', 'Name', 'Type', 'Parent unit', 'Status'],
-            visibleRows.map((u) => [u.code, u.name, u.type, u.parentName ?? '', u.active ? 'Active' : 'Inactive']),
-          )
-          toast.success(`Exported ${visibleRows.length} ${kind === 'department' ? 'department' : 'unit'} record(s).`)
-        }}><Download size={14} /> Export CSV</Button>
-        <Button type="button" size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>
-      </div>
-    </div>
+    <AcademicListToolbar
+      label={kind === 'department' ? 'Departments' : 'Faculties and schools'}
+      filename={kind === 'department' ? 'academic-departments' : 'academic-faculties-and-schools'}
+      records={filteredRows}
+      columns={[
+        { header: 'Code', value: (unit) => unit.code },
+        { header: 'Name', value: (unit) => unit.name },
+        { header: 'Type', value: (unit) => unit.type },
+        { header: 'Parent unit', value: (unit) => unit.parentName },
+        { header: 'Campus', value: (unit) => campuses.find((campus) => campus.id === unit.campusId)?.name ?? 'All campuses' },
+        { header: kind === 'department' ? 'Head of Department' : 'Dean', value: (unit) => kind === 'department' ? unit.hodName : unit.deanName },
+        { header: 'Status', value: (unit) => unit.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Name, code, or parent unit" ariaLabel="Search units" />
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter units by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
+      </>}
+      createAction={<Button type="button" size="sm" onClick={() => { setEditingUnit(null); setError(''); setUnitType('FACULTY'); setDialogOpen(true) }}><Plus size={14} />Add {kind === 'department' ? 'department' : 'faculty or school'}</Button>}
+      onImport={importUnits}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title={editingUnit ? `Edit ${editingUnit.type.toLowerCase()}` : `Add ${kind === 'department' ? 'department' : 'faculty or school'}`} description={editingUnit ? 'Update this academic unit’s name and parent.' : "Add an academic unit to the institution's organisational structure."} icon={<Building2 size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-unit" loading={busy} disabled={(kind === 'department' || editingUnit?.type === 'SCHOOL') && parents.length === 0}>{editingUnit ? 'Save changes' : 'Create unit'}</Button></>}>
       <form id="create-academic-unit" onSubmit={submit}>
         <div className="live-form-grid">
@@ -338,22 +343,27 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     }
   }, (payload) => admissionsApi.createAcademicProgramme(payload), onProgress)
   return <>
-    <div className="staff-directory-controls admissions-workflow-toolbar">
-      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Code, name, or faculty" ariaLabel="Search programmes" />
-      <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
-      {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
-      <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visibleProgrammes.length === 0} onClick={() => {
-          downloadCsv(
-            'programmes.csv',
-            ['Code', 'Name', 'Faculty', 'Duration (years)', 'Credits', 'Status'],
-            visibleProgrammes.map((p) => [p.code, p.name, p.faculty, p.durationYears, p.totalCredits, p.active ? 'Active' : 'Inactive']),
-          )
-          toast.success(`Exported ${visibleProgrammes.length} programme record(s).`)
-        }}><Download size={14} /> Export CSV</Button>
-        <Button type="button" size="sm" onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add programme</Button>
-      </div>
-    </div>
+    <AcademicListToolbar
+      label="Programmes"
+      filename="academic-programmes"
+      records={filteredProgrammes}
+      columns={[
+        { header: 'Code', value: (programme) => programme.code },
+        { header: 'Name', value: (programme) => programme.name },
+        { header: 'Faculty', value: (programme) => programme.faculty },
+        { header: 'Duration (years)', value: (programme) => programme.durationYears },
+        { header: 'Credits', value: (programme) => programme.totalCredits },
+        { header: 'Status', value: (programme) => programme.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Code, name, or faculty" ariaLabel="Search programmes" />
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter programmes by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
+      </>}
+      createAction={<Button type="button" size="sm" onClick={() => { setEditingProgramme(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add programme</Button>}
+      onImport={importProgrammes}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title={editingProgramme ? 'Edit programme' : 'Add programme'} description="Maintain the programme details and its active department." icon={<GraduationCap size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-programme" loading={busy} disabled={departments.length === 0}>{editingProgramme ? 'Save changes' : 'Create programme'}</Button></>}>
       <form id="create-academic-programme" onSubmit={create}>
       <div className="live-form-grid">
@@ -493,26 +503,31 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
     programmeId: requiredText(record, 'programmeId', 'Programme ID'),
   }), (payload) => admissionsApi.createAcademicCourse(payload), onProgress)
   return <>
-    <div className="staff-directory-controls admissions-workflow-toolbar">
-      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Code, title, or programme" ariaLabel="Search courses" />
-      <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
-      <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
-      {(statusFilter !== 'ALL' || query || programmeFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setProgrammeFilter(''); setPage(0) }}><X size={13} />Clear filters</Button>}
-      <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visibleCourses.length === 0} onClick={() => {
-          downloadCsv(
-            'course-units.csv',
-            ['Code', 'Title', 'Programme', 'Faculty', 'Credits', 'Status'],
-            visibleCourses.map((c) => {
-              const p = programmeForCourse(c.programmeId)
-              return [c.code, c.title, p ? `${p.code} · ${p.name}` : '', p?.faculty ?? '', c.creditUnits, c.active ? 'Active' : 'Inactive']
-            }),
-          )
-          toast.success(`Exported ${visibleCourses.length} course unit record(s).`)
-        }}><Download size={14} /> Export CSV</Button>
-        <Button type="button" size="sm" onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add course unit</Button>
-      </div>
-    </div>
+    <AcademicListToolbar
+      label="Course units"
+      filename="academic-course-units"
+      records={filteredCourses}
+      columns={[
+        { header: 'Code', value: (course) => course.code },
+        { header: 'Title', value: (course) => course.title },
+        { header: 'Programme', value: (course) => {
+          const programme = programmeForCourse(course.programmeId)
+          return programme ? `${programme.code} · ${programme.name}` : ''
+        } },
+        { header: 'Faculty', value: (course) => programmeForCourse(course.programmeId)?.faculty ?? '' },
+        { header: 'Credits', value: (course) => course.creditUnits },
+        { header: 'Status', value: (course) => course.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Code, title, or programme" ariaLabel="Search courses" />
+        <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }} aria-label="Filter courses by programme"><option value="">All programmes</option>{programmes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter courses by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        {(statusFilter !== 'ALL' || query || programmeFilter) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setProgrammeFilter(''); setPage(0) }}><X size={13} />Clear filters</Button>}
+      </>}
+      createAction={<Button type="button" size="sm" onClick={() => { setEditingCourse(null); setError(''); setDialogOpen(true) }}><Plus size={14} />Add course unit</Button>}
+      onImport={importCourses}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title={editingCourse ? 'Edit course unit' : 'Add course unit'} description="Maintain the course unit details and programme." icon={<BookOpenText size={20} />} onClose={closeDialog} footer={<><Button type="button" variant="ghost" onClick={closeDialog}>Cancel</Button><Button type="submit" form="create-academic-course" loading={busy} disabled={activeProgrammes.length === 0}>{editingCourse ? 'Save changes' : 'Create course unit'}</Button></>}>
       <form id="create-academic-course" onSubmit={create}>
       <div className="live-form-grid">
@@ -615,35 +630,29 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
       ...(registrationClosesOn ? { registrationClosesOn } : {}),
     }
   }, (payload) => admissionsApi.createAcademicPeriod(payload), onProgress)
-  const activePeriodsCount = periods.filter((period) => period.active).length
-  const inactivePeriodsCount = periods.length - activePeriodsCount
-  const distinctYearsCount = new Set(periods.map((period) => period.academicYear)).size
   return <>
-    <section className="stats-grid student-kpi-grid" aria-label="Academic calendar summary">
-      <KpiCard label="Matching periods" value={`${filteredPeriods.length}`} detail={`${periods.length} total periods`} tone="blue" icon={CalendarDays} />
-      <KpiCard label="Active periods" value={`${activePeriodsCount}`} detail="Currently open" tone="teal" icon={GraduationCap} />
-      <KpiCard label="Inactive periods" value={`${inactivePeriodsCount}`} detail="Upcoming or closed" tone="amber" icon={Power} />
-      <KpiCard label="Academic years" value={`${distinctYearsCount}`} detail={`Page ${activePage + 1} of ${Math.max(1, Math.ceil(sortedPeriods.length / pageSize))}`} tone="purple" icon={BookOpenText} />
-    </section>
-
-    <div className="staff-directory-controls">
-      <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search academic year or semester" ariaLabel="Search periods" />
-      <select className="live-field" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
-      {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
-      <div className="staff-directory-actions">
-        <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visiblePeriods.length === 0} onClick={() => {
-          downloadCsv(
-            'academic-periods.csv',
-            ['Academic year', 'Semester', 'Starts on', 'Ends on', 'Status'],
-            visiblePeriods.map((p) => [p.academicYear, p.semester, p.startsOn, p.endsOn, p.active ? 'Active' : 'Inactive']),
-          )
-          toast.success(`Exported ${visiblePeriods.length} academic period record(s).`)
-        }}><Download size={14} /> Export CSV</Button>
-        <Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}>
-          <Plus size={14} /> Add academic period
-        </Button>
-      </div>
-    </div>
+    <AcademicListToolbar
+      label="Academic periods"
+      filename="academic-periods"
+      records={filteredPeriods}
+      columns={[
+        { header: 'Academic year', value: (period) => period.academicYear },
+        { header: 'Semester', value: (period) => semesterLabel(period.semester) },
+        { header: 'Starts on', value: (period) => period.startsOn },
+        { header: 'Ends on', value: (period) => period.endsOn },
+        { header: 'Registration opens', value: (period) => period.registrationOpensOn },
+        { header: 'Registration closes', value: (period) => period.registrationClosesOn },
+        { header: 'Status', value: (period) => period.active ? 'Active' : 'Inactive' },
+      ]}
+      filters={<>
+        <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search academic year or semester" ariaLabel="Search periods" />
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as typeof statusFilter); setPage(0) }} aria-label="Filter periods by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+        {(statusFilter !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatusFilter('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
+      </>}
+      createAction={<Button type="button" size="sm" onClick={() => { setError(''); setDialogOpen(true) }}><Plus size={14} />Add academic period</Button>}
+      onImport={importPeriods}
+      onImported={onChanged}
+    />
     {dialogOpen && <ModalShell title="Add academic period" description="Set the dates and semester for a new academic period. You can optionally activate it when created." icon={<CalendarDays size={20} />} onClose={() => setDialogOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" form="create-academic-period" loading={busy}>Create period</Button></>}>
       <form id="create-academic-period" onSubmit={create}>
       <div className="live-form-grid">
@@ -658,15 +667,11 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     {viewPeriodId && <AcademicRecordViewModal recordType="period" record={periods.find((p) => p.id === viewPeriodId)!} onClose={() => setViewPeriodId(null)} />}
     {error && !dialogOpen && <p className="live-form-error" role="alert">{error}</p>}
     {loading ? <TableSkeleton rows={5} columns={8} label="Loading academic periods" /> :
-      <Card className="module-table-card student-directory-card">
+      <Card className="live-table-card">
         <div className="table-card-head">
-          <div className="module-title">
-            <div className="module-title-icon module-icon-teal"><CalendarDays size={19} /></div>
-            <div><h2>Academic calendar</h2><p>{filteredPeriods.length} matching server records</p></div>
-          </div>
-          <span className="student-directory-hint">Connected to TIMS academic periods</span>
+          <div><h2>Academic years &amp; periods</h2><p>{filteredPeriods.length} matching · {periods.length} total</p></div>
         </div>
-        <div className="table-responsive" role="region" aria-label="Academic calendar directory" tabIndex={0}><table className="data-table student-table">
+        <div className="table-responsive" role="region" aria-label="Academic calendar directory" tabIndex={0}><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Registration window</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{periods.length === 0 ? <TableEmptyRow colSpan={8} message="No academic periods have been configured." /> :
           visiblePeriods.length === 0 ? <TableEmptyRow colSpan={8} message="No academic periods match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setSortKey('academicYear'); setSortDirection('ascending'); setPage(0) }} /> :

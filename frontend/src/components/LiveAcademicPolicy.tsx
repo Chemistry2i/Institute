@@ -22,7 +22,7 @@ import {
   type ApiCurriculum,
   type ApiGradingScale,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, ExportMenu, KpiCard, TableEmptyRow, TableRowActions, TableSkeleton, TablePagination, ToolbarSearch } from './ui'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton, TablePagination, ToolbarSearch } from './ui'
 import { EntitySearchSelect } from './EntitySearchSelect'
 import { ModalShell } from './ModuleWorkspace'
 import { AcademicRecordViewModal } from './LiveAcademicStructure'
@@ -320,10 +320,11 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
         { header: 'Course items', value: (curriculum) => curriculum.items },
       ]}
       filters={<>
-        <label className="live-field"><span>Search curricula</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Name, code, programme, or year" /></label>
-        <label className="live-field"><span>Status</span><select value={listStatus} onChange={(event) => { setListStatus(event.target.value); setPage(0) }}><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="UNDER_REVIEW">Under review</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
+        <ToolbarSearch value={listQuery} onChange={(value) => { setListQuery(value); setPage(0) }} placeholder="Name, code, programme, or year" ariaLabel="Search curricula" />
+        <label className="live-field"><span>Status</span><select value={listStatus} onChange={(event) => { setListStatus(event.target.value); setPage(0) }} aria-label="Filter curricula by status"><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="UNDER_REVIEW">Under review</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
+        {(listStatus !== 'ALL' || listQuery) && <Button type="button" variant="ghost" size="sm" onClick={() => { setListStatus('ALL'); setListQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       </>}
-      createAction={<Button onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create curriculum</Button>}
+      createAction={<Button size="sm" onClick={() => { setError(''); setCreateOpen(true) }}><Plus size={14} /> Create curriculum</Button>}
       onImport={importCurricula}
       onImported={onChanged}
     />
@@ -351,9 +352,11 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
     </ModalShell>}
     {viewCurriculumId && <AcademicRecordViewModal recordType="curriculum" record={curricula.find((c) => c.id === viewCurriculumId)!} onClose={() => setViewCurriculumId(null)} />}
     {loading ? <TableSkeleton rows={5} columns={9} label="Loading curricula" /> : <Card className="live-table-card">
-      <div className="live-form-heading"><strong>Curricula</strong><small>{filteredCurricula.length} matching · {curricula.length} total</small></div>
+      <div className="table-card-head">
+        <div><h2>Curricula</h2><p>{filteredCurricula.length} matching · {curricula.length} total</p></div>
+      </div>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Curriculum</th><th>Programme code</th><th>Programme</th><th>Academic year</th><th>Courses</th><th>Credits</th><th>Status</th><th>Action</th></tr></thead><tbody>{curricula.length === 0 ? <TableEmptyRow colSpan={9} message="No curricula have been created." /> : visibleCurricula.length === 0 ? <TableEmptyRow colSpan={9} message="No curricula match these filters." /> : visibleCurricula.map((curriculum) => <tr key={curriculum.id}><td><span className="copyable-id"><span>{curriculum.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${curriculum.code}`} aria-label={`Copy ${curriculum.code}`} onClick={() => void copyToClipboard(curriculum.code, curriculum.code)}><Copy size={12} /></button></span></td><td>{curriculum.name}</td><td>{curriculum.programmeCode}</td><td>{curriculum.programmeName}</td><td>{curriculum.academicYear}</td><td>{curriculum.items?.length ?? 0}</td><td>{curriculum.totalCredits}</td><td><Badge tone={curriculum.status === 'PUBLISHED' ? 'success' : 'neutral'}>{curriculum.status}</Badge></td><td><TableRowActions actions={[{ label: 'View curriculum', icon: Eye, onClick: () => setViewCurriculumId(curriculum.id) }, ...(curriculum.status === 'DRAFT' ? [{ label: 'Publish curriculum', icon: Check, tone: 'success' as const, disabled: busy, confirmMessage: `Publish ${curriculum.name}? Once published, it is locked for registrations.`, onClick: () => void publish(curriculum.id) }] : [])]} /></td></tr>)}</tbody></table></div>
-      <ListNavigation count={filteredCurricula.length} page={activePage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} />
+      <TablePagination page={activePage} pageSize={pageSize} total={filteredCurricula.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Curricula pages" />
     </Card>}
   </>
 }
@@ -465,18 +468,8 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       bands,
     }
   }, (payload) => admissionsApi.createGradingScale(payload), onProgress)
-  const activeScalesCount = scales.filter((scale) => scale.active).length
-  const inactiveScalesCount = scales.length - activeScalesCount
-  const totalBandsCount = scales.reduce((sum, scale) => sum + (scale.bands?.length ?? 0), 0)
   return <>
-    <section className="stats-grid student-kpi-grid" aria-label="Grading scales summary">
-      <KpiCard label="Matching scales" value={`${filtered.length}`} detail={`${scales.length} total scales`} tone="blue" icon={ShieldCheck} />
-      <KpiCard label="Active scales" value={`${activeScalesCount}`} detail="Available for results" tone="teal" icon={Check} />
-      <KpiCard label="Inactive scales" value={`${inactiveScalesCount}`} detail="Archived or paused" tone="amber" icon={Power} />
-      <KpiCard label="Grade bands" value={`${totalBandsCount}`} detail="Configured across scales" tone="purple" icon={ListTree} />
-    </section>
-
-    <div className="staff-directory-controls">
+    <div className="staff-directory-controls admissions-workflow-toolbar">
       <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Search name, code, award level, or scale type" ariaLabel="Search grading scales" />
       <select className="live-field" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }} aria-label="Filter by status">
         <option value="ALL">All statuses</option>
@@ -523,15 +516,11 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
     </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
     {viewScaleId && <AcademicRecordViewModal recordType="scale" record={scales.find((s) => s.id === viewScaleId)!} onClose={() => setViewScaleId(null)} />}
-    {loading ? <TableSkeleton rows={5} columns={9} label="Loading grading scales" /> : <Card className="module-table-card student-directory-card">
+    {loading ? <TableSkeleton rows={5} columns={9} label="Loading grading scales" /> : <Card className="live-table-card">
       <div className="table-card-head">
-        <div className="module-title">
-          <div className="module-title-icon module-icon-teal"><ShieldCheck size={19} /></div>
-          <div><h2>Grading scales</h2><p>{filtered.length} matching server records</p></div>
-        </div>
-        <span className="student-directory-hint">Connected to TIMS academic policy</span>
+        <div><h2>Grading scales</h2><p>{filtered.length} matching · {scales.length} total</p></div>
       </div>
-      <div className="table-responsive" role="region" aria-label="Grading scales directory" tabIndex={0}><table className="data-table student-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td><strong>{scale.name}</strong></td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
+      <div className="table-responsive" role="region" aria-label="Grading scales directory" tabIndex={0}><table className="data-table live-data-table"><thead><tr><th>Code</th><th>Scale</th><th>Award level</th><th>Type</th><th>Range</th><th>Bands</th><th>Effective</th><th>Status</th><th>Action</th></tr></thead><tbody>{scales.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales have been created." /> : visible.length === 0 ? <TableEmptyRow colSpan={9} message="No grading scales match these filters." /> : visible.map((scale) => <tr key={scale.id}><td><span className="copyable-id"><span>{scale.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${scale.code}`} aria-label={`Copy ${scale.code}`} onClick={() => void copyToClipboard(scale.code, scale.code)}><Copy size={12} /></button></span></td><td><strong>{scale.name}</strong></td><td>{scale.awardLevel}</td><td>{scale.scaleType}</td><td>{scale.minimumScore}–{scale.maximumScore} (pass {scale.passMark})</td><td>{scale.bands?.length ?? 0}</td><td>{scale.effectiveFrom}</td><td><Badge tone={scale.active ? 'success' : 'neutral'}>{scale.active ? 'Active' : 'Inactive'}</Badge></td><td>    <TableRowActions actions={[
       { label: 'View grading scale', icon: Eye, onClick: () => setViewScaleId(scale.id) },
       { label: 'Edit grading scale', icon: Pencil, tone: 'info', onClick: () => {
         const s = scale
@@ -546,21 +535,4 @@ function GradingPage({ scales, loading, onChanged }: { scales: ApiGradingScale[]
       {filtered.length > 0 && <TablePagination page={activePage} pageSize={pageSize} total={filtered.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Grading scales pages" />}
     </Card>}
   </>
-}
-
-function ListNavigation({ count, page, pageSize, onPageChange, onPageSizeChange }: {
-  count: number
-  page: number
-  pageSize: number
-  onPageChange: (page: number) => void
-  onPageSizeChange: (pageSize: number) => void
-}) {
-  const pages = Math.max(1, Math.ceil(count / pageSize))
-  const start = count === 0 ? 0 : page * pageSize + 1
-  const end = Math.min(count, (page + 1) * pageSize)
-  return <div className="settings-actions academic-list-navigation">
-    <span>Showing {start}–{end} of {count}</span>
-    <label className="live-field"><span>Rows per page</span><select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select></label>
-    <div><Button size="sm" variant="outline" disabled={page === 0} onClick={() => onPageChange(page - 1)}>Previous</Button>{' '}<Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => onPageChange(page + 1)}>Next</Button></div>
-  </div>
 }
