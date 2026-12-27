@@ -1284,7 +1284,7 @@ button.institution-switcher:hover {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 0 clamp(16px, 5vw, 72px);
+  padding: 0;
   background:
     radial-gradient(circle at 85% 20%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 30rem),
     var(--surface-muted);
@@ -1292,15 +1292,18 @@ button.institution-switcher:hover {
 }
 
 .public-landing-header {
-  width: min(100%, 1240px);
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  margin: 0 auto;
-  padding: 18px 0;
+  padding: 18px clamp(16px, 5vw, 72px);
+  margin: 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 30;
 }
 
 .public-landing-brand,
@@ -1385,6 +1388,37 @@ button.institution-switcher:hover {
   inset: 0;
   background: linear-gradient(105deg, rgba(8, 24, 42, .91) 0%, rgba(8, 24, 42, .78) 50%, rgba(8, 24, 42, .28) 100%);
 }
+
+.public-landing-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px clamp(16px, 5vw, 72px);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.public-landing-ribbon strong { color: var(--primary); }
+.public-landing-ribbon-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: 0 0 auto; }
+.public-landing-ribbon a { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-weight: 600; text-decoration: none; margin-left: auto; }
+.public-landing-ribbon button { margin-left: 4px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
+.public-landing-ribbon button:hover { color: var(--ink); }
+
+.public-landing-theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.public-landing-theme-toggle:hover { background: var(--surface-muted); }
 
 .public-landing-hero-copy,
 .public-landing-visual {
@@ -2580,7 +2614,7 @@ button.institution-switcher:hover {
     min-height: unset;
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-    padding: 52px 0 60px;
+    padding: 52px clamp(16px, 5vw, 32px) 60px;
   }
 
   .public-landing-hero-media {
@@ -2938,6 +2972,104 @@ button.institution-switcher:hover {
   text-decoration: underline;
 }
 
+.public-landing-programme-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 10px;
+  padding: 0 10px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+.public-landing-programme-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.public-landing-faculty-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.public-landing-faculty-filters button {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.public-landing-faculty-filters button:hover { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+.public-landing-faculty-filters button.is-active { color: #fff; background: var(--primary); border-color: var(--primary); }
+
+.public-landing-trust-strip {
+  width: min(100%, 1240px);
+  margin: 0 auto;
+  padding: 18px clamp(16px, 5vw, 72px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.public-landing-trust-strip > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.public-landing-trust-strip > span svg { color: var(--success); }
+
+.public-landing-news-section {
+  width: min(100%, 1240px);
+  margin: 0 auto;
+  padding: 40px clamp(16px, 5vw, 72px) 60px;
+}
+.public-landing-news-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.public-landing-news-card {
+  display: flex;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(15, 42, 69, .045);
+}
+.public-landing-news-card > span {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+  color: var(--primary);
+}
+.public-landing-news-card small { color: var(--primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.public-landing-news-card strong { display: block; margin: 3px 0 4px; color: var(--ink); font-size: 12px; }
+.public-landing-news-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+
 .public-landing-faq-list {
   display: grid;
   gap: 10px;
@@ -3100,6 +3232,149 @@ button.institution-switcher:hover {
   .system-back-to-top {
     right: 14px;
     bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Unified 1180px horizontal alignment across header, hero, and every landing section */
+.public-landing-header,
+.public-landing-hero,
+.public-landing-portals-section,
+.public-landing-trust-section,
+.public-landing-services,
+.public-landing-site-footer {
+  width: 100%;
+  max-width: none;
+  margin-right: 0;
+  margin-left: 0;
+  padding-right: max(20px, calc((100% - 1180px) / 2));
+  padding-left: max(20px, calc((100% - 1180px) / 2));
+  box-sizing: border-box;
+}
+
+/* True full-bleed edge-to-edge hero background with centered 1180px content */
+.public-landing-hero {
+  margin-top: 0;
+  margin-bottom: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.public-landing-hero-media img {
+  border-radius: 18px;
+  box-shadow: 0 22px 48px rgba(4, 15, 29, 0.34);
+  object-fit: cover;
+}
+
+.public-landing-discover-section,
+.public-landing-faq-section {
+  width: min(100% - 40px, 1180px);
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.public-landing-portals-section .public-landing-portal-grid,
+.public-landing-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+.public-landing-portal-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.public-landing-portal-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  box-shadow: 0 14px 32px rgba(15, 42, 69, 0.08);
+}
+
+.public-landing-portal-card .ui-button,
+.public-landing-portal-card .public-landing-portal-link {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+@media (max-width: 1080px) {
+  .public-landing-portals-section .public-landing-portal-grid,
+  .public-landing-portal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .public-landing-portals-section .public-landing-portal-grid,
+  .public-landing-portal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Consolidated public-landing shell: full-width sticky header + content-padded hero,
+   matching the admissions landing page layout. */
+.public-landing-page {
+  padding: 0;
+}
+
+.public-landing-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  min-height: 74px;
+  width: 100%;
+  margin: 0;
+  padding: 10px clamp(16px, 5vw, 72px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.public-landing-hero {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: clamp(48px, 7vw, 96px) clamp(20px, 6vw, 96px) clamp(40px, 6vw, 72px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  overflow: hidden;
+}
+
+.public-landing-site-footer {
+  width: 100%;
+  max-width: none;
+  padding: 18px clamp(16px, 5vw, 72px);
+}
+
+.public-landing-trust-strip,
+.public-landing-news-section {
+  width: 100%;
+  max-width: none;
+}
+
+@media (max-width: 760px) {
+  .public-landing-hero {
+    padding: 40px 16px 56px;
+  }
+}
+
+@media (max-width: 520px) {
+  .public-landing-page {
+    padding-right: 16px;
+    padding-left: 16px;
   }
 }
 

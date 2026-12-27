@@ -4,6 +4,7 @@ import { format } from 'date-fns'
 import {
   ArrowRight,
   ArrowUp,
+  BadgeCheck,
   BookOpen,
   Briefcase,
   Building2,
@@ -13,8 +14,11 @@ import {
   Mail,
   MapPin,
   Menu,
+  Moon,
   Phone,
+  Search,
   ShieldCheck,
+  Sun,
   UserRound,
   UsersRound,
   X,
@@ -27,6 +31,7 @@ import {
   type ApiPublicInstitutionProfile,
 } from '../admissions-api'
 import { institutionDefaults } from '../data'
+import { useAppContext } from '../app-context'
 import publicLandingBackground from '../assets/admissions-hero-bg.webp'
 import publicLandingStudent from '../assets/admissions-hero-student.webp'
 import { Button } from './ui'
@@ -42,9 +47,16 @@ function formatShortDate(isoDate?: string | null) {
   return format(parsed, 'd MMM yyyy')
 }
 
+function intakeCountLabel(activeCount: number) {
+  return `${activeCount} open intake${activeCount === 1 ? '' : 's'}`
+}
+
 export function PublicLandingPage() {
   const navigate = useNavigate()
+  const { mode, setMode } = useAppContext()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [ribbonDismissed, setRibbonDismissed] = useState(false)
+  const [programmeQuery, setProgrammeQuery] = useState('')
   const [institution, setInstitution] = useState<ApiPublicInstitutionProfile | null>(null)
   const [activeIntakes, setActiveIntakes] = useState<ApiIntake[]>([])
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
@@ -94,6 +106,17 @@ export function PublicLandingPage() {
   const sortedIntakes = [...activeIntakes].sort((a, b) => a.closesOn.localeCompare(b.closesOn))
   const nextIntake = sortedIntakes[0] ?? null
   const nextClosing = formatShortDate(nextIntake?.closesOn)
+  const daysUntilClosing = nextIntake?.closesOn
+    ? Math.max(0, Math.ceil((new Date(`${nextIntake.closesOn}T00:00:00`).getTime() - Date.now()) / 86400000))
+    : 0
+  const ribbonLabel = daysUntilClosing > 0
+    ? `${nextIntake?.name ?? 'Next intake'} closes in ${daysUntilClosing} day${daysUntilClosing === 1 ? '' : 's'}`
+    : `${nextIntake?.name ?? 'Next intake'} closes ${nextClosing ?? 'soon'}`
+  const filteredProgrammes = programmes.filter((programme) => {
+    if (!programmeQuery.trim()) return true
+    const query = programmeQuery.trim().toLowerCase()
+    return `${programme.name} ${programme.code} ${programme.faculty ?? ''}`.toLowerCase().includes(query)
+  })
 
   const contactItems: Array<{ label: string; href: string | null; icon: LucideIcon }> = [
     institution?.email ? { label: institution.email, href: `mailto:${institution.email}`, icon: Mail } : null,
@@ -144,6 +167,15 @@ export function PublicLandingPage() {
         <div className="public-landing-header-actions">
           <button
             type="button"
+            className="public-landing-theme-toggle"
+            aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+          >
+            {mode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <button
+            type="button"
             className="public-landing-mobile-menu-toggle"
             aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileNavOpen}
@@ -158,12 +190,28 @@ export function PublicLandingPage() {
         </div>
       </header>
 
+      {nextIntake && !ribbonDismissed && (
+        <div className="public-landing-ribbon" role="status">
+          <span className="public-landing-ribbon-dot" aria-hidden="true" />
+          <strong>{ribbonLabel}</strong>
+          <span>{nextClosing ? ` · closes ${nextClosing}` : ' · deadline TBD'}</span>
+          <a href="/applicant-portal">Apply now <ArrowRight size={14} /></a>
+          <button
+            type="button"
+            aria-label="Dismiss announcement"
+            onClick={() => setRibbonDismissed(true)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {/* Hero */}
       <section
         className="public-landing-hero"
         aria-labelledby="public-landing-hero-title"
         style={{
-          backgroundImage: `linear-gradient(rgba(6, 24, 44, 0.72), rgba(6, 24, 44, 0.56)), url(${publicLandingBackground})`,
+          backgroundImage: `linear-gradient(rgba(8, 24, 42, 0.68), rgba(8, 24, 42, 0.68)), url(${publicLandingBackground})`,
         }}
       >
         <div className="public-landing-hero-copy">
@@ -227,6 +275,14 @@ export function PublicLandingPage() {
         </div>
       </section>
 
+      <section className="public-landing-trust-strip" aria-label="Institutional trust and accreditation">
+        <span><BadgeCheck size={17} /> NCHE accredited</span>
+        <span><FileCheck2 size={17} /> Verified official transcripts</span>
+        <span><BadgeCheck size={17} /> Online payments</span>
+        <span><ShieldCheck size={17} /> 24/7 self-service</span>
+        <span><Building2 size={17} /> Multiple campuses</span>
+      </section>
+
       {/* Choose a Portal */}
       <section className="public-landing-portals-section" id="portals" aria-labelledby="public-landing-portals-title">
         <div className="public-landing-section-heading">
@@ -235,10 +291,7 @@ export function PublicLandingPage() {
           <p>Go straight to the service designed for you.</p>
         </div>
 
-        <div
-          className="public-landing-portal-grid"
-          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}
-        >
+        <div className="public-landing-portal-grid">
           <article className="public-landing-portal-card">
             <span className="public-landing-portal-icon"><UserRound size={21} /></span>
             <div className="public-landing-portal-kicker">PROSPECTIVE STUDENTS</div>
@@ -328,13 +381,35 @@ export function PublicLandingPage() {
                 <p>{status === 'loaded' ? `${programmes.length} available` : 'Published catalogue'}</p>
               </div>
             </div>
+            <div className="public-landing-programme-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={programmeQuery}
+                onChange={(event) => setProgrammeQuery(event.target.value)}
+                placeholder="Search programme or faculty…"
+                aria-label="Search programmes or faculties"
+              />
+            </div>
+            <div className="public-landing-faculty-filters">
+              {Array.from(new Set(programmes.map((programme) => programme.faculty).filter(Boolean))).slice(0, 6).map((faculty) => (
+                <button
+                  key={faculty}
+                  type="button"
+                  className={programmeQuery.trim() && programmeQuery.trim().toLowerCase() === faculty.toLowerCase() ? 'is-active' : undefined}
+                  onClick={() => setProgrammeQuery((current) => current.toLowerCase() === faculty.toLowerCase() ? '' : faculty as string)}
+                >
+                  {faculty}
+                </button>
+              ))}
+            </div>
             {status === 'loading' ? (
               <p className="public-landing-discover-empty">Loading programmes…</p>
             ) : status === 'unavailable' ? (
               <p className="public-landing-discover-empty">Programme details are temporarily unavailable. Visit the applicant portal for updates.</p>
-            ) : programmes.length > 0 ? (
+            ) : filteredProgrammes.length > 0 ? (
               <div className="public-landing-discover-list">
-                {programmes.slice(0, 4).map((programme) => (
+                {filteredProgrammes.slice(0, 6).map((programme) => (
                   <div key={programme.id}>
                     <strong>{programme.name}</strong>
                     <span>{programme.code}{programme.faculty ? ` · ${programme.faculty}` : ''}</span>
@@ -342,7 +417,7 @@ export function PublicLandingPage() {
                 ))}
               </div>
             ) : (
-              <p className="public-landing-discover-empty">No programmes have been published yet.</p>
+              <p className="public-landing-discover-empty">No programmes match your search.</p>
             )}
             <NavLink to="/applicant-portal">Browse full catalogue <ArrowRight size={14} /></NavLink>
           </article>
@@ -427,6 +502,41 @@ export function PublicLandingPage() {
             <summary>Where can I find job openings?<ChevronDown size={15} aria-hidden="true" /></summary>
             <p>Open the <strong>Careers</strong> page from the navigation menu to view active academic and administrative vacancies.</p>
           </details>
+        </div>
+      </section>
+
+      {/* Campus news & key dates */}
+      <section className="public-landing-news-section" aria-labelledby="public-landing-news-title">
+        <div className="public-landing-section-heading">
+          <span className="public-landing-section-eyebrow">CALENDAR &amp; NEWS</span>
+          <h2 id="public-landing-news-title">Key dates</h2>
+          <p>Upcoming deadlines and campus milestones.</p>
+        </div>
+        <div className="public-landing-news-grid">
+          <article className="public-landing-news-card">
+            <span><CalendarDays size={20} /></span>
+            <div>
+              <small>Intake</small>
+              <strong>{nextClosing ? `Applications close ${nextClosing}` : 'Applications opening soon'}</strong>
+              <p>Submit your online application before the published deadline.</p>
+            </div>
+          </article>
+          <article className="public-landing-news-card">
+            <span><BookOpen size={20} /></span>
+            <div>
+              <small>Academic</small>
+              <strong>Semester opening</strong>
+              <p>Central registration and orientation are announced on the applicant portal.</p>
+            </div>
+          </article>
+          <article className="public-landing-news-card">
+            <span><MapPin size={20} /></span>
+            <div>
+              <small>Campus</small>
+              <strong>Welcome events</strong>
+              <p>Orientation and welcome activities for new students at each campus.</p>
+            </div>
+          </article>
         </div>
       </section>
 
