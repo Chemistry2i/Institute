@@ -87,12 +87,12 @@ export function LiveAcademicStructure({ path }: Props) {
   if (!can('academics.view')) return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to academic structure.</p></Card>
 
   return <section className="live-academic-page">
-    <header className="live-module-heading live-module-heading-actions-only">
+    <div className="live-module-tabbar">
+      <nav className="live-module-tabs" aria-label="Academic structure workflows">
+        {academicTabs.map(({ label, href, icon: Icon }) => <Link key={href} to={href} className={path === href ? 'live-module-tab active' : 'live-module-tab'}><Icon size={15} />{label}</Link>)}
+      </nav>
       <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
-    </header>
-    <nav className="live-module-tabs" aria-label="Academic structure workflows">
-      {academicTabs.map(({ label, href, icon: Icon }) => <Link key={href} to={href} className={path === href ? 'live-module-tab active' : 'live-module-tab'}><Icon size={15} />{label}</Link>)}
-    </nav>
+    </div>
     {error ? <ErrorState title="Academic data could not be loaded" description={error} onRetry={refresh} /> :
       path === '/academics/faculties' ? <UnitPage kind="faculty" units={units} campuses={campuses} loading={loading} onChanged={refresh} /> :
         path === '/academics/departments' ? <UnitPage kind="department" units={units} campuses={campuses} loading={loading} onChanged={refresh} /> :

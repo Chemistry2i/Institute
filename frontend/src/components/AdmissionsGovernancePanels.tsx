@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, CreditCard, MapPin, Plus, RefreshCw, RotateCcw, X } from 'lucide-react'
+import { Check, CreditCard, MapPin, Plus, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiProgramme } from '../admissions-api'
 import { promptInput } from '../lib/alerts'
-import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 type DistrictQuotaRow = {
@@ -34,6 +34,13 @@ type AdmissionRefundRow = {
   paidOutAt: string | null
 }
 
+export type AdmissionRefundSummary = {
+  total: number
+  pending: number
+  approved: number
+  paidOut: number
+}
+
 function refundTone(status: AdmissionRefundRow['status']): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'PAID_OUT' || status === 'APPROVED') return 'success'
   if (status === 'REJECTED') return 'danger'
@@ -44,19 +51,21 @@ export function AdmissionsDistrictQuotasPanel({
   programmes,
   intakes,
   canManage,
+  refreshKey,
+  onRefresh,
 }: {
   programmes: ApiProgramme[]
   intakes: string[]
   canManage: boolean
+  refreshKey: number
+  onRefresh: () => void
 }) {
   const [rows, setRows] = useState<DistrictQuotaRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
 
-  const refresh = () => setReloadKey((k) => k + 1)
   const programmeName = (id: string) => programmes.find((p) => p.id === id)?.name ?? id
 
   useEffect(() => {
@@ -75,7 +84,7 @@ export function AdmissionsDistrictQuotasPanel({
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [reloadKey])
+  }, [refreshKey])
 
   const submitQuota = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -93,7 +102,7 @@ export function AdmissionsDistrictQuotasPanel({
       })
       toast.success('District quota saved.')
       setModalOpen(false)
-      refresh()
+      onRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save district quota.')
     } finally {
@@ -102,23 +111,16 @@ export function AdmissionsDistrictQuotasPanel({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="staff-directory-controls" style={{ justifyContent: 'space-between' }}>
+    <div className="admissions-governance-panel-content">
+      <div className="admissions-governance-panel-heading">
         <div>
-          <strong style={{ fontSize: 15 }}>District quotas &amp; sponsorship schemes</strong>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #64748b)' }}>
-            Configure reserved seats and affirmative score adjustments per intake, programme, and district.
-          </div>
+          <h2>District quotas &amp; sponsorship schemes</h2>
+          <p>Configure reserved seats and affirmative score adjustments per intake, programme, and district.</p>
         </div>
-        <div className="staff-directory-actions">
-          <Button type="button" variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
-          {canManage && (
-            <Button type="button" size="sm" onClick={() => setModalOpen(true)}><Plus size={14} /> Add / update quota</Button>
-          )}
-        </div>
+        {canManage && <Button type="button" size="sm" onClick={() => setModalOpen(true)}><Plus size={14} /> Add / update quota</Button>}
       </div>
 
-      {error && <ErrorState title="District quotas unavailable" description={error} onRetry={refresh} />}
+      {error && <ErrorState title="District quotas unavailable" description={error} onRetry={onRefresh} />}
       {loading ? <TableSkeleton rows={4} columns={6} label="Loading district quotas" /> : (
         <Card className="live-table-card">
           <div className="table-responsive">
@@ -200,14 +202,20 @@ export function AdmissionsDistrictQuotasPanel({
   )
 }
 
-export function AdmissionsFeeRefundsPanel({ canApprove }: { canApprove: boolean }) {
+export function AdmissionsFeeRefundsPanel({
+  canApprove,
+  refreshKey,
+  onRefresh,
+  onSummaryChange,
+}: {
+  canApprove: boolean
+  refreshKey: number
+  onRefresh: () => void
+  onSummaryChange: (summary: AdmissionRefundSummary) => void
+}) {
   const [rows, setRows] = useState<AdmissionRefundRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
-
-  const refresh = () => setReloadKey((k) => k + 1)
-
   useEffect(() => {
     let active = true
     setLoading(true)
@@ -215,7 +223,15 @@ export function AdmissionsFeeRefundsPanel({ canApprove }: { canApprove: boolean 
     void admissionsApi
       .admissionFeeRefunds()
       .then((data) => {
-        if (active) setRows(data)
+        if (active) {
+          setRows(data)
+          onSummaryChange({
+            total: data.length,
+            pending: data.filter((row) => row.status === 'PENDING').length,
+            approved: data.filter((row) => row.status === 'APPROVED').length,
+            paidOut: data.filter((row) => row.status === 'PAID_OUT').length,
+          })
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Admission fee refunds could not be loaded.')
@@ -224,7 +240,7 @@ export function AdmissionsFeeRefundsPanel({ canApprove }: { canApprove: boolean 
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [reloadKey])
+  }, [onSummaryChange, refreshKey])
 
   const decide = async (row: AdmissionRefundRow, approved: boolean) => {
     const note = await promptInput({
@@ -243,7 +259,7 @@ export function AdmissionsFeeRefundsPanel({ canApprove }: { canApprove: boolean 
     try {
       await admissionsApi.decideAdmissionFeeRefund(row.id, approved, note.trim() || undefined)
       toast.success(approved ? 'Refund approved.' : 'Refund rejected.')
-      refresh()
+      onRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Refund decision failed.')
     }
@@ -261,31 +277,19 @@ export function AdmissionsFeeRefundsPanel({ canApprove }: { canApprove: boolean 
     try {
       await admissionsApi.payoutAdmissionFeeRefund(row.id, payoutReference.trim())
       toast.success('Refund payout recorded.')
-      refresh()
+      onRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not record refund payout.')
     }
   }
 
-  const pendingCount = rows.filter((r) => r.status === 'PENDING').length
-  const approvedCount = rows.filter((r) => r.status === 'APPROVED').length
-  const paidCount = rows.filter((r) => r.status === 'PAID_OUT').length
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <section className="stats-grid module-kpi-strip">
-        <KpiCard label="Total refunds" value={String(rows.length)} detail="Linked to admission fees" tone="blue" icon={RotateCcw} />
-        <KpiCard label="Pending review" value={String(pendingCount)} detail="Separation of duties enforced" tone="amber" icon={RotateCcw} />
-        <KpiCard label="Approved" value={String(approvedCount)} detail="Awaiting payout reference" tone="teal" icon={Check} />
-        <KpiCard label="Paid out" value={String(paidCount)} detail="Completed disbursements" tone="purple" icon={CreditCard} />
-      </section>
-
-      <div className="staff-directory-controls" style={{ justifyContent: 'space-between' }}>
-        <strong style={{ fontSize: 15 }}>Admission fee refund audit trail</strong>
-        <Button type="button" variant="outline" size="sm" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+    <div className="admissions-governance-panel-content">
+      <div className="admissions-governance-panel-heading">
+        <h2>Admission fee refund audit trail</h2>
       </div>
 
-      {error && <ErrorState title="Refunds unavailable" description={error} onRetry={refresh} />}
+      {error && <ErrorState title="Refunds unavailable" description={error} onRetry={onRefresh} />}
       {loading ? <TableSkeleton rows={4} columns={6} label="Loading admission fee refunds" /> : (
         <Card className="live-table-card">
           <div className="table-responsive">

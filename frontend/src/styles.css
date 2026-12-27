@@ -4761,6 +4761,7 @@ button.institution-switcher:hover {
 
   .sidebar,
   .topbar,
+  .live-module-tabbar,
   .live-module-tabs,
   .live-module-heading>button,
   .live-toolbar-actions,
@@ -18822,6 +18823,73 @@ button.settings-role-row {
 
 .live-module-tabs {
   padding: 0;
+}
+
+.live-module-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.live-module-tabbar .live-module-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.live-module-tabbar>.ui-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.admissions-governance-tabs [role="tab"] {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.admissions-governance-page .live-module-tabbar {
+  margin-bottom: 16px;
+}
+
+.admissions-governance-panel[hidden] {
+  display: none;
+}
+
+.admissions-governance-panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admissions-governance-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.admissions-governance-panel-heading h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.admissions-governance-panel-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .admissions-governance-panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 .table-empty-state {
