@@ -2484,10 +2484,13 @@ button.institution-switcher:hover {
 }
 
 .public-landing-site-footer {
-  width: min(100%, 1180px);
-  margin: 0 auto;
-  padding: 0 0 20px;
-  border-top: 1px solid var(--border);
+  width: min(calc(100% - 48px), 1240px);
+  margin: 40px auto 48px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 44px 40px 28px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
   color: var(--muted);
 }
 
@@ -3369,10 +3372,10 @@ button.institution-switcher:hover {
 }
 
 .public-landing-site-footer {
-  width: min(100%, 1180px);
+  width: min(calc(100% - 48px), 1240px);
   max-width: none;
-  margin: 0 auto;
-  padding: 18px 0 20px;
+  margin: 40px auto 48px;
+  padding: 44px 40px 28px;
 }
 
 .public-landing-trust-strip,
