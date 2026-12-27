@@ -269,7 +269,7 @@ export function LifecycleClearancePage() {
       ]
       return (
         <Card className="live-table-card" style={{ marginBottom: 16 }}>
-          <div className="table-card-head"><div><h3>Lifecycle completion analytics</h3><p>Live collection, registration, and graduation clearance progress.</p></div></div>
+          <div className="table-card-head"><div><h4>Lifecycle completion analytics</h4><p>Live collection, registration, and graduation clearance progress.</p></div></div>
           <div className="module-analytics-bars" style={{ padding: '0 20px 20px' }}>
             {bars.map((b) => (
               <div className="module-analytics-bar" key={b.label}>
@@ -299,7 +299,7 @@ export function LifecycleClearancePage() {
     {!loading && !error && tab === 'policies' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Configure clearance policy</h3><p>Set per-activity payment thresholds without hardcoding rules.</p></div></div>
+          <div className="table-card-head"><div><h4>Configure clearance policy</h4><p>Set per-activity payment thresholds without hardcoding rules.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void savePolicy(e)}>
             <label>Activity<select name="activityType"><option value="ENROLMENT">Initial enrolment</option><option value="REGISTRATION">Semester registration</option><option value="EXAM_PERMIT">Examination permit</option><option value="GRADUATION">Graduation clearance</option></select></label>
             <label>Min payment %<input name="minPaymentPercent" type="number" min="0" max="100" step="0.01" defaultValue="50" required /></label>
@@ -313,7 +313,7 @@ export function LifecycleClearancePage() {
         </Card>
 
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Evaluate student clearance</h3><p>Live check against invoices, receipts, holds, and payment plans.</p></div></div>
+          <div className="table-card-head"><div><h4>Evaluate student clearance</h4><p>Live check against invoices, receipts, holds, and payment plans.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void evaluateClearance(e)}>
             <StudentSearchSelect label="Student" name="studentId" required />
             <label>Academic period<select name="academicPeriodId"><option value="">All periods</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
@@ -325,7 +325,7 @@ export function LifecycleClearancePage() {
 
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Place financial hold</h3><p>{holds.filter((h) => h.active).length} active holds</p></div></div>
+          <div className="table-card-head"><div><h4>Place financial hold</h4><p>{holds.filter((h) => h.active).length} active holds</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void placeHold(e)}>
             <StudentSearchSelect label="Student" name="studentId" required />
             <label className="modal-form-wide">Reason<input name="reason" maxLength={500} required /></label>
@@ -333,7 +333,7 @@ export function LifecycleClearancePage() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Approve student payment plan</h3><p>{plans.length} plans with instalment tracking</p></div></div>
+          <div className="table-card-head"><div><h4>Approve student payment plan</h4><p>{plans.length} plans with instalment tracking</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void createPlan(e)}>
             <StudentSearchSelect label="Student" name="studentId" required />
             <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
@@ -347,7 +347,7 @@ export function LifecycleClearancePage() {
       </div>
 
       {plans.length > 0 && <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Payment plans & instalments ({plans.length})</h3><p>Select a plan to view and record instalment payments.</p></div></div>
+        <div className="table-card-head"><div><h4>Payment plans & instalments ({plans.length})</h4><p>Select a plan to view and record instalment payments.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Agreed</th><th>Instalments</th><th>Next due</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{plans.map((pl) => <tr key={pl.id}>
@@ -368,7 +368,7 @@ export function LifecycleClearancePage() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Evaluated clearances ({clearances.length}) · Active holds ({holds.filter((h) => h.active).length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Evaluated clearances ({clearances.length}) · Active holds ({holds.filter((h) => h.active).length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Activity</th><th>Assessed</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Notes</th><th>Action</th></tr></thead>
           <tbody>{clearances.length ? clearances.map((c) => <tr key={c.id}>
@@ -392,7 +392,7 @@ export function LifecycleClearancePage() {
     {!loading && !error && tab === 'assessments' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Standardized fee categories</h3><p>{feeCategories.length} configured categories</p></div></div>
+          <div className="table-card-head"><div><h4>Standardized fee categories</h4><p>{feeCategories.length} configured categories</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -414,7 +414,7 @@ export function LifecycleClearancePage() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Generate student fee assessment</h3><p>Auto-calculates from active fee schedules, scholarships, and prior balance.</p></div></div>
+          <div className="table-card-head"><div><h4>Generate student fee assessment</h4><p>Auto-calculates from active fee schedules, scholarships, and prior balance.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -434,7 +434,7 @@ export function LifecycleClearancePage() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Student fee assessments ({feeAssessments.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Student fee assessments ({feeAssessments.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Period</th><th>Programme</th><th>Tuition</th><th>Compulsory</th><th>Prev bal</th><th>Scholarship</th><th>Total assessed</th><th>Action</th></tr></thead>
           <tbody>{feeAssessments.length ? feeAssessments.map((a) => <tr key={a.id}>
@@ -451,13 +451,13 @@ export function LifecycleClearancePage() {
     {!loading && !error && tab === 'enrolment' && <>
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h3>Central registration is managed separately</h3><p>Accepted applicants, identity and document review, conditional-offer checks, finance validation, and student activation are handled by Registry.</p></div>
+          <div><h4>Central registration is managed separately</h4><p>Accepted applicants, identity and document review, conditional-offer checks, finance validation, and student activation are handled by Registry.</p></div>
           <Link className="ui-button ui-button-primary" to="/central-registration"><ShieldCheck size={14} />Open central registration</Link>
         </div>
       </Card>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Generate Proof of Enrolment</h3><p>Requires a VERIFIED enrolment checklist.</p></div></div>
+          <div className="table-card-head"><div><h4>Generate Proof of Enrolment</h4><p>Requires a VERIFIED enrolment checklist.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -473,7 +473,7 @@ export function LifecycleClearancePage() {
 
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h3>Verified enrolment records ({verifications.filter((v) => v.status === 'VERIFIED').length})</h3><p>Central registration is finalized by the Registry workspace before Proof of Enrolment is issued.</p></div>
+          <div><h4>Verified enrolment records ({verifications.filter((v) => v.status === 'VERIFIED').length})</h4><p>Central registration is finalized by the Registry workspace before Proof of Enrolment is issued.</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Application</th><th>Entry period</th><th>Verified at</th><th>Action</th></tr></thead>
@@ -486,7 +486,7 @@ export function LifecycleClearancePage() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Issued Proofs of Enrolment ({proofs.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Issued Proofs of Enrolment ({proofs.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Document #</th><th>Verification code</th><th>Student</th><th>Version</th><th>Status</th><th>Issued</th><th>Action</th></tr></thead>
           <tbody>{proofs.length ? proofs.map((p) => <tr key={p.id}>
@@ -506,7 +506,7 @@ export function LifecycleClearancePage() {
     {!loading && !error && tab === 'registration' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Configure registration requirements</h3><p>Per-period deadline, enrolment verification, and financial clearance rules.</p></div></div>
+          <div className="table-card-head"><div><h4>Configure registration requirements</h4><p>Per-period deadline, enrolment verification, and financial clearance rules.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -530,7 +530,7 @@ export function LifecycleClearancePage() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Confirm semester registration</h3><p>Validates configured requirements before issuing a confirmation reference.</p></div></div>
+          <div className="table-card-head"><div><h4>Confirm semester registration</h4><p>Validates configured requirements before issuing a confirmation reference.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -551,7 +551,7 @@ export function LifecycleClearancePage() {
 
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Configure registration period window</h3><p>Explicit open/close dates enforced during semester registration.</p></div></div>
+          <div className="table-card-head"><div><h4>Configure registration period window</h4><p>Explicit open/close dates enforced during semester registration.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -575,7 +575,7 @@ export function LifecycleClearancePage() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Registration periods ({regPeriods.length})</h3><p>Active registration windows and bulk confirmation.</p></div></div>
+          <div className="table-card-head"><div><h4>Registration periods ({regPeriods.length})</h4><p>Active registration windows and bulk confirmation.</p></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Period</th><th>Window</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>{regPeriods.length ? regPeriods.map((rp) => <tr key={rp.id}>
@@ -594,7 +594,7 @@ export function LifecycleClearancePage() {
       </div>
 
       {regRequirements.length > 0 && <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Configured period registration rules ({regRequirements.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Configured period registration rules ({regRequirements.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Period</th><th>Enrolment check</th><th>Finance check</th><th>Late reg</th><th>Deadline</th></tr></thead>
           <tbody>{regRequirements.map((r) => <tr key={r.id}>
@@ -606,7 +606,7 @@ export function LifecycleClearancePage() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Semester registrations ({semRegs.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Semester registrations ({semRegs.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Confirmation #</th><th>Student</th><th>Period</th><th>Programme</th><th>Year</th><th>Financial status</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{semRegs.length ? semRegs.map((r) => <tr key={r.id}>
@@ -623,7 +623,7 @@ export function LifecycleClearancePage() {
     {!loading && !error && tab === 'permits' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Create examination session & bulk permits</h3><p>{sessions.length} sessions</p></div></div>
+          <div className="table-card-head"><div><h4>Create examination session & bulk permits</h4><p>{sessions.length} sessions</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -652,7 +652,7 @@ export function LifecycleClearancePage() {
           </div>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Generate permit or verify any document</h3><p>Verifies Proof of Enrolment (POE-), Registration (REG-), or Exam Permits (PRM-/VRF-).</p></div></div>
+          <div className="table-card-head"><div><h4>Generate permit or verify any document</h4><p>Verifies Proof of Enrolment (POE-), Registration (REG-), or Exam Permits (PRM-/VRF-).</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -686,7 +686,7 @@ export function LifecycleClearancePage() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Examination permits ({permits.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Examination permits ({permits.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Permit #</th><th>Verification</th><th>Student</th><th>Session</th><th>Academic</th><th>Financial</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{permits.length ? permits.map((p) => <tr key={p.id}>

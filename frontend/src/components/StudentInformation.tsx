@@ -169,7 +169,7 @@ export function StudentPlacementPage() {
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><MapPin size={19} /></div><div><h2>Student placement</h2><p>{total} server records · showing {students.length} on this page</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><MapPin size={19} /></div><div><h4>Student placement</h4><p>{total} server records · showing {students.length} on this page</p></div></div>
         <span className="student-directory-hint">Programme changes require the lifecycle approval workflow</span>
       </div>
       {catalogError && <div className="application-error" role="alert">{catalogError}</div>}
@@ -430,7 +430,7 @@ export function StudentLifecyclePage() {
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><ArrowRightLeft size={19} /></div><div><h2>Lifecycle requests</h2><p>{filteredCases.length} of {requests.length} requests</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><ArrowRightLeft size={19} /></div><div><h4>Lifecycle requests</h4><p>{filteredCases.length} of {requests.length} requests</p></div></div>
         <span className="student-directory-hint">Tenant-scoped records</span>
       </div>
       {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}
@@ -652,7 +652,7 @@ export function StudentDocumentsPage() {
 
     <Card className="module-table-card student-directory-card">
       <div className="table-card-head">
-        <div className="module-title"><div className="module-title-icon module-icon-teal"><FileText size={19} /></div><div><h2>Documents & verification</h2><p>{total} document records</p></div></div>
+        <div className="module-title"><div className="module-title-icon module-icon-teal"><FileText size={19} /></div><div><h4>Documents & verification</h4><p>{total} document records</p></div></div>
         <span className="student-directory-hint">Tenant-scoped verification queue</span>
       </div>
       {error && <div role="alert" className="application-error">{error} <Button type="button" variant="outline" size="sm" onClick={refresh}>Retry</Button></div>}

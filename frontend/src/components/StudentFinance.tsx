@@ -138,7 +138,7 @@ export function StudentFinancePage() {
     </section>
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>Outstanding invoices</h2>
+        <div><h4>Outstanding invoices</h4>
           <p>Pay a posted invoice securely with card or MTN/Airtel Mobile Money. Confirmed payments are allocated to the selected invoice.</p>
         </div>
       </div>
@@ -159,7 +159,7 @@ export function StudentFinancePage() {
     </Card>
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>Account activity</h2><p>Posted entries in {statement.currency}.</p></div>
+        <div><h4>Account activity</h4><p>Posted entries in {statement.currency}.</p></div>
       </div>
       {orderedEntries.length ? <div className="table-responsive">
         <table className="data-table" aria-label="Your finance statement">
@@ -176,7 +176,7 @@ export function StudentFinancePage() {
     </Card>
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>Payment receipts</h2><p>Receipt history for payments recorded against your student account.</p></div>
+        <div><h4>Payment receipts</h4><p>Receipt history for payments recorded against your student account.</p></div>
       </div>
       {orderedReceipts.length ? <div className="table-responsive">
         <table className="data-table" aria-label="Your payment receipts">

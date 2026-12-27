@@ -86,7 +86,7 @@ function LibraryOverview({ summary, refreshKey }: { summary: ApiLibrarySummary |
         detail="Waiting for a copy to become available" tone="amber" icon={FilePlus2} />
     </div>
     {reservationError ? <ErrorState title="Could not load reservation queue" description={reservationError} /> :
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Reservation queue</h2>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Reservation queue</h4>
         <p>Pending requests, ordered by most recently submitted.</p></div><Link to="/library/circulation">Open circulation</Link></div>
         {reservationLoading ? <p>Loading reservation queue...</p> : reservations.length ? <div className="table-responsive"><table className="data-table">
           <thead><tr><th>Title</th><th>Student</th><th>Requested</th></tr></thead>

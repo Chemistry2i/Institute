@@ -49,7 +49,7 @@ function RegistrationOverview() {
       <KpiCard label="Course drops awaiting review" value={`${summary.pendingDrops}`} detail="Pending registration requests" tone="purple" icon={AlertTriangle} />
     </div>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Registration attention</h2><p>Live requests requiring a registrar decision.</p></div></div>
+      <div className="table-card-head"><div><h4>Registration attention</h4><p>Live requests requiring a registrar decision.</p></div></div>
       {summary.pendingAdds + summary.pendingDrops
         ? <p>{summary.pendingAdds} course add(s) and {summary.pendingDrops} course drop(s) are awaiting review.</p>
         : <p>No course add or drop requests are awaiting review.</p>}
@@ -100,7 +100,7 @@ function ExaminationOverview() {
       <KpiCard label="Corrections awaiting decision" value={`${corrections}`} detail={`${totalStatuses(summary.corrections)} correction requests`} tone="purple" icon={AlertTriangle} />
     </div>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Examination workflow status</h2><p>Institution-wide records grouped by their current server-side workflow state.</p></div></div>
+      <div className="table-card-head"><div><h4>Examination workflow status</h4><p>Institution-wide records grouped by their current server-side workflow state.</p></div></div>
       <div className="internship-status-list">
         <StatusGroup label="Assessment components" statuses={summary.components} />
         <StatusGroup label="Marks" statuses={summary.marks} />
@@ -164,7 +164,7 @@ function Check5ExaminationOpsPanel() {
     <Card className="module-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
         <div>
-          <h2>Senate marksheet pack &amp; examination venues ({venues.length})</h2>
+          <h4>Senate marksheet pack &amp; examination venues ({venues.length})</h4>
           <p>Download Senate CSV packs by academic period and manage official examination halls.</p>
         </div>
       </div>
@@ -180,7 +180,7 @@ function Check5ExaminationOpsPanel() {
     <Card className="module-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
         <div>
-          <h2>Examination operations: paper versions ({papers.length}) · moderations ({moderations.length}) · invigilation ({invigilations.length})</h2>
+          <h4>Examination operations: paper versions ({papers.length}) · moderations ({moderations.length}) · invigilation ({invigilations.length})</h4>
           <p>Submit/approve exam paper versions, record moderation decisions, and track invigilation assignments.</p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={refresh}>Refresh</Button>
@@ -223,7 +223,7 @@ function Check5ExaminationOpsPanel() {
     <Card className="module-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
         <div>
-          <h2>Invigilation allowances ({claims.length})</h2>
+          <h4>Invigilation allowances ({claims.length})</h4>
           <p>Staff submit allowance claims for completed invigilation duties; approved claims are paid through payroll.</p>
         </div>
         <form className="student-row-actions" onSubmit={(event) => {
@@ -384,7 +384,7 @@ function TimetablingOverview() {
       <KpiCard label="Schedule conflicts" value={`${conflictIds.size}`} detail="Room or lecturer overlaps on selected date" tone={conflictIds.size ? 'amber' : 'teal'} icon={AlertTriangle} />
     </div>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Selected-date schedule</h2><p>{date}</p></div></div>
+      <div className="table-card-head"><div><h4>Selected-date schedule</h4><p>{date}</p></div></div>
       {scheduledSessions.length ? <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Time</th><th>Session</th><th>Venue</th><th>Lecturer</th><th>Status</th></tr></thead>
         <tbody>{scheduledSessions.slice(0, 8).map((session) => <tr key={session.id}>
@@ -470,7 +470,7 @@ function AttendanceOverview() {
       <KpiCard label="Pending corrections" value={`${pendingCorrections}`} detail="Institution-wide requests awaiting decision" tone="purple" icon={ClipboardList} />
     </div>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Attendance by status</h2><p>Recorded attendance for the selected date only.</p></div></div>
+      <div className="table-card-head"><div><h4>Attendance by status</h4><p>Recorded attendance for the selected date only.</p></div></div>
       <div className="internship-status-list">
         {(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] as const).map((status) =>
           <div className="internship-status-row" key={status}><strong>{status.replace(/_/g, ' ')}</strong>

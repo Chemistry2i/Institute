@@ -221,7 +221,7 @@ function Overview({ overview, residences, applications, allocations, maintenance
       <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     {residences.length > 0 && (
       <Card className="module-table-card" style={{ marginBottom: 16 }}>
-        <div className="table-card-head"><div><h2>Bed occupancy by residence</h2><p>Visual capacity utilization across active and configured residences.</p></div></div>
+        <div className="table-card-head"><div><h4>Bed occupancy by residence</h4><p>Visual capacity utilization across active and configured residences.</p></div></div>
         <div className="module-analytics-bars" style={{ padding: '0 20px 20px' }}>
           {residences.map((residence) => {
             const pct = residence.totalBeds > 0 ? Math.min(100, Math.round((residence.occupiedBeds / residence.totalBeds) * 100)) : 0
@@ -239,12 +239,12 @@ function Overview({ overview, residences, applications, allocations, maintenance
       </Card>
     )}
     <div className="accommodation-overview-grid">
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Residence occupancy</h2><p>Live capacity and available bed counts.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Residence occupancy</h4><p>Live capacity and available bed counts.</p></div></div>
         {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Beds</th><th>Occupied</th><th>Available</th><th>Status</th></tr></thead><tbody>
           {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td></tr>)}
         </tbody></table></div> : <EmptyState>No residences are configured yet.</EmptyState>}
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Pending housing requests</h2><p>Oldest submissions first, with elapsed waiting time.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Pending housing requests</h4><p>Oldest submissions first, with elapsed waiting time.</p></div></div>
         {pendingApplications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Period</th><th>Submitted</th><th>Waiting</th></tr></thead><tbody>
           {pendingApplications.slice(0, 6).map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td>{dateLabel(application.createdAt)}</td><td>{Math.max(0, Math.floor((Date.now() - Date.parse(application.createdAt)) / 86400000))} days</td></tr>)}
         </tbody></table></div> : <EmptyState>No housing applications are awaiting review.</EmptyState>}
@@ -259,7 +259,7 @@ function ResidenceInventory({ residences, rooms, canWrite, onEditResidence, onEd
   onToggleResidence: (residence: ApiAccommodationResidence) => void; onToggleRoom: (room: ApiAccommodationRoom) => void
 }) {
   return <div className="accommodation-inventory">
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Residences</h2><p>Institution residences and live capacity.</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h4>Residences</h4><p>Institution residences and live capacity.</p></div></div>
       {residences.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence</th><th>Location</th><th>Rooms</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
         {residences.map((residence) => <tr key={residence.id}><td><strong>{residence.name}</strong><small>{residence.code}</small></td><td>{residence.location}</td><td>{residence.roomCount}</td><td>{residence.totalBeds}</td><td>{residence.occupiedBeds}</td><td>{residence.availableBeds}</td><td><Badge tone={residence.active ? 'success' : 'neutral'}>{residence.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
           { label: 'Edit residence', icon: Pencil, onClick: () => onEditResidence(residence) },
@@ -267,7 +267,7 @@ function ResidenceInventory({ residences, rooms, canWrite, onEditResidence, onEd
         ]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No residences are configured.</EmptyState>}
     </Card>
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Rooms & beds</h2><p>Room-level capacity, rates, and availability.</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h4>Rooms & beds</h4><p>Room-level capacity, rates, and availability.</p></div></div>
       {rooms.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Room</th><th>Residence</th><th>Type</th><th>Capacity</th><th>Occupied</th><th>Available</th><th>Rate / period</th><th>Status</th>{canWrite && <th />}</tr></thead><tbody>
         {rooms.map((room) => <tr key={room.id}><td><strong>{room.roomNumber}</strong></td><td>{room.residenceName}</td><td>{room.roomType}</td><td>{room.capacity}</td><td>{room.occupiedBeds}</td><td>{room.availableBeds}</td><td>{new Intl.NumberFormat(undefined, { style: 'currency', currency: room.currency }).format(room.feePerPeriod)}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'active' : 'inactive'}</Badge></td>{canWrite && <td><TableRowActions actions={[
           { label: 'Edit room', icon: Pencil, onClick: () => onEditRoom(room) },
@@ -282,7 +282,7 @@ function ApplicationQueue({ applications, canWrite, onAllocate, onReject }: {
   applications: ApiAccommodationApplication[]; canWrite: boolean
   onAllocate: (application: ApiAccommodationApplication) => void; onReject: (application: ApiAccommodationApplication) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Housing applications</h2><p>Review student requests and assign a room or record a decision.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Housing applications</h4><p>Review student requests and assign a room or record a decision.</p></div></div>
     {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Academic period</th><th>Preference</th><th>Request</th><th>Status</th><th>Decision</th>{canWrite && <th>Actions</th>}</tr></thead><tbody>
       {applications.map((application) => <tr key={application.id}><td><strong>{application.reference}</strong><small>{new Date(application.createdAt).toLocaleDateString()}</small></td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.academicYear} · {application.semester}</td><td>{application.preferredResidenceName ?? 'No preference'}</td><td className="accommodation-note">{application.requestNote}</td><td><StatusBadge status={application.status} /></td><td>{application.decisionNote ?? '—'}</td>{canWrite && <td>{application.status === 'PENDING' ? <TableRowActions actions={[{ label: 'Allocate room', icon: Check, tone: 'success', onClick: () => onAllocate(application) }, { label: 'Reject application', icon: X, tone: 'danger', onClick: () => onReject(application) }]} /> : application.roomNumber ? `Room ${application.roomNumber}` : '—'}</td>}</tr>)}
     </tbody></table></div> : <EmptyState>No housing applications have been submitted.</EmptyState>}
@@ -306,7 +306,7 @@ function AllocationList({ allocations, canManage, onStatusChanged }: {
       toast.error(errorText(caught, 'Allocation status could not be updated.'))
     } finally { setBusyId('') }
   }
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Room allocations</h2><p>Resident assignment dates, room, and occupancy status.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Room allocations</h4><p>Resident assignment dates, room, and occupancy status.</p></div></div>
     {allocations.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Residence / room</th><th>Academic year</th><th>Stay</th><th>Status</th>{canManage && <th>Action</th>}</tr></thead><tbody>
       {allocations.map((allocation) => <tr key={allocation.id}><td><strong>{allocation.studentName}</strong><small>{allocation.studentNumber}</small></td><td>{allocation.residenceName}<small>Room {allocation.roomNumber}</small></td><td>{allocation.academicYear}</td><td>{dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</td><td><Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge></td>{canManage && <td>{allocation.status === 'RESERVED' ? <Button type="button" size="sm" disabled={busyId === allocation.id} onClick={() => void changeStatus(allocation, true)}>Check in</Button> : allocation.status === 'CHECKED_IN' ? <Button type="button" size="sm" variant="outline" disabled={busyId === allocation.id} onClick={() => void changeStatus(allocation, false)}>Check out</Button> : '—'}</td>}</tr>)}
     </tbody></table></div> : <EmptyState>No room allocations have been made.</EmptyState>}
@@ -317,7 +317,7 @@ function MaintenanceList({ requests, canWrite, onUpdate }: {
   requests: ApiAccommodationMaintenance[]; canWrite: boolean
   onUpdate: (request: ApiAccommodationMaintenance) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Residence maintenance</h2><p>Track reported issues through resolution and closure.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Residence maintenance</h4><p>Track reported issues through resolution and closure.</p></div></div>
     {requests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Residence / room</th><th>Issue</th><th>Priority</th><th>Status</th><th>Reported</th><th>Resolution</th>{canWrite && <th />}</tr></thead><tbody>
       {requests.map((request) => <tr key={request.id}><td>{request.residenceName}<small>Room {request.roomNumber}</small></td><td><strong>{request.title}</strong><small className="accommodation-note">{request.description}</small></td><td><Badge tone={request.priority === 'URGENT' || request.priority === 'HIGH' ? 'danger' : 'neutral'}>{request.priority.toLowerCase()}</Badge></td><td><Badge tone={request.status === 'RESOLVED' ? 'success' : request.status === 'CANCELLED' ? 'neutral' : 'warning'}>{request.status.replace(/_/g, ' ').toLowerCase()}</Badge></td><td>{new Date(request.createdAt).toLocaleDateString()}</td><td>{request.resolutionNote ?? '—'}</td>{canWrite && <td>{!['RESOLVED', 'CANCELLED'].includes(request.status) && <Button type="button" size="sm" variant="outline" onClick={() => onUpdate(request)}>Update</Button>}</td>}</tr>)}
     </tbody></table></div> : <EmptyState>No maintenance requests have been reported.</EmptyState>}
@@ -771,7 +771,7 @@ export function StudentAccommodationPage() {
     {error && <ErrorState title="Accommodation unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />}
     {loading ? <Card><ContentSkeleton label="Loading your accommodation records" /></Card> : <>
       <div className="accommodation-overview-grid student-accommodation-grid">
-        <Card className="module-table-card"><div className="table-card-head"><div><h2>Request accommodation</h2><p>Choose an active academic period and optional residence preference.</p></div></div>
+        <Card className="module-table-card"><div className="table-card-head"><div><h4>Request accommodation</h4><p>Choose an active academic period and optional residence preference.</p></div></div>
           {periods.length ? <form className="accommodation-student-form" onSubmit={(event) => void submit(event)}>
             <label>Academic period<select name="academicPeriodId" required defaultValue=""><option value="" disabled>Select a period</option>
               {periods.map((period) => <option key={period.id} value={period.id} disabled={hasApplicationPeriod(period.id)}>{period.academicYear} · {period.semester}{hasApplicationPeriod(period.id) ? ' · request already exists' : ''}</option>)}
@@ -784,14 +784,14 @@ export function StudentAccommodationPage() {
           </form> : <EmptyState>No active academic periods are currently open for housing requests.</EmptyState>}
           {!canRequest && <p className="application-details-empty">Your account can view housing records but cannot submit requests.</p>}
         </Card>
-        <Card className="module-table-card"><div className="table-card-head"><div><h2>My room allocations</h2><p>Check-in and stay dates for your assigned room.</p></div></div>
+        <Card className="module-table-card"><div className="table-card-head"><div><h4>My room allocations</h4><p>Check-in and stay dates for your assigned room.</p></div></div>
           {allocations.length ? <div className="student-accommodation-allocations">{allocations.map((allocation) => <div key={allocation.id} className="student-accommodation-allocation">
             <span className="accommodation-allocation-icon"><BedDouble size={18} /></span><div><strong>{allocation.residenceName} · Room {allocation.roomNumber}</strong><small>{allocation.academicYear} · {dateLabel(allocation.checkInDate)} – {dateLabel(allocation.checkOutDate)}</small></div>
             <Badge tone={allocation.status === 'CHECKED_IN' ? 'success' : allocation.status === 'RESERVED' ? 'warning' : 'neutral'}>{allocation.status.replace(/_/g, ' ').toLowerCase()}</Badge>
           </div>)}</div> : <EmptyState>No room allocations are associated with your account.</EmptyState>}
         </Card>
       </div>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>My housing requests</h2><p>Application decisions and any assigned rooms.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>My housing requests</h4><p>Application decisions and any assigned rooms.</p></div></div>
         {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Academic period</th><th>Preference</th><th>Status</th><th>Decision</th><th>Room</th><th /></tr></thead><tbody>
           {applications.map((application) => <tr key={application.id}><td><strong>{application.reference}</strong><small>{new Date(application.createdAt).toLocaleDateString()}</small></td><td>{application.academicYear} · {application.semester}</td><td>{application.preferredResidenceName ?? 'No preference'}</td><td><StatusBadge status={application.status} /></td><td>{application.decisionNote ?? 'Awaiting review'}</td><td>{application.roomNumber ? `Room ${application.roomNumber}` : '—'}</td><td>{canRequest && application.status === 'PENDING' && <Button type="button" size="sm" variant="outline" onClick={() => void withdraw(application)}>Withdraw</Button>}</td></tr>)}
         </tbody></table></div> : <EmptyState>You have not submitted a housing request.</EmptyState>}

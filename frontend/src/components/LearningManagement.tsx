@@ -199,7 +199,7 @@ function LearningOverview({ courses, resources, assignments }: {
       <KpiCard label="Past-due assignments" value={`${overdueAssignments}`} detail="Published assignments past their due date" tone={overdueAssignments ? 'amber' : 'teal'} icon={ClipboardList} />
     </div>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Course spaces</h2><p>Live course offerings with registered learners, resources, and assessment activity.</p></div></div>
+      <div className="table-card-head"><div><h4>Course spaces</h4><p>Live course offerings with registered learners, resources, and assessment activity.</p></div></div>
       {courses.length ? <CourseTable courses={courses} /> : <EmptyState>No course offerings are assigned to your account.</EmptyState>}
     </Card>
   </>
@@ -207,7 +207,7 @@ function LearningOverview({ courses, resources, assignments }: {
 
 function CourseSpaces({ courses }: { courses: ApiLearningCourseSpace[] }) {
   return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Course spaces</h2><p>Each space is linked to an existing course offering and academic period.</p></div></div>
+    <div className="table-card-head"><div><h4>Course spaces</h4><p>Each space is linked to an existing course offering and academic period.</p></div></div>
     {courses.length ? <CourseTable courses={courses} /> : <EmptyState>No course offerings are available.</EmptyState>}
   </Card>
 }
@@ -225,7 +225,7 @@ function Resources({ resources, canWrite, onEdit, onTogglePublished }: {
   onTogglePublished: (resource: ApiLearningResource) => void
 }) {
   return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Learning resources</h2><p>Publish course materials as secure institutional or external HTTPS links.</p></div></div>
+    <div className="table-card-head"><div><h4>Learning resources</h4><p>Publish course materials as secure institutional or external HTTPS links.</p></div></div>
     {resources.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Resource</th><th>Course</th><th>Link</th><th>Publication</th><th /></tr></thead><tbody>
       {resources.map((resource) => <tr key={resource.id}><td><strong>{resource.title}</strong><small>{resource.description}</small></td>
         <td>{resource.courseCode}<small>{resource.courseTitle}</small></td><td><a href={resource.url} target="_blank" rel="noopener noreferrer">Open resource</a></td>
@@ -244,7 +244,7 @@ function Assignments({ assignments, canWrite, canGrade, onEdit, onSubmissions, o
   onTogglePublished: (assignment: ApiLearningAssignment) => void
 }) {
   return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Assignments</h2><p>Due dates, publishing status, received submissions, and marking progress.</p></div></div>
+    <div className="table-card-head"><div><h4>Assignments</h4><p>Due dates, publishing status, received submissions, and marking progress.</p></div></div>
     {assignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Assignment</th><th>Course</th><th>Due</th><th>Marks</th><th>Submissions</th><th>Status</th><th /></tr></thead><tbody>
       {assignments.map((assignment) => <tr key={assignment.id}><td><strong>{assignment.title}</strong><small>{assignment.instructions}</small></td>
         <td>{assignment.courseCode}<small>{assignment.courseTitle}</small></td><td>{dueLabel(assignment.dueAt)}</td>
@@ -270,7 +270,7 @@ function Submissions({ assignments, submissions, selectedAssignmentId, onSelectA
 }) {
   const assignment = assignments.find((row) => row.id === selectedAssignmentId)
   return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Submission review</h2><p>Review work, late status, grades, and individual feedback.</p></div>
+    <div className="table-card-head"><div><h4>Submission review</h4><p>Review work, late status, grades, and individual feedback.</p></div>
       <label className="learning-assignment-select">Assignment<select value={selectedAssignmentId} onChange={(event) => onSelectAssignment(event.target.value)}>
         {assignments.map((row) => <option key={row.id} value={row.id}>{row.courseCode} · {row.title}</option>)}
       </select></label>

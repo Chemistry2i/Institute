@@ -623,7 +623,7 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
 </div><div className="live-table-card">
             <div className="table-card-head">
               <div>
-                <h3>Record-level drill-down {drilldownCategory ? `· ${drilldownCategory.replace(/_/g, ' ')}` : '· All categories'}</h3>
+                <h4>Record-level drill-down {drilldownCategory ? `· ${drilldownCategory.replace(/_/g, ' ')}` : '· All categories'}</h4>
                 <p>{drilldownData ? `${drilldownData.totalElements.toLocaleString()} matching records` : 'Loading matching records…'}</p>
               </div>
               <div className="toolbar-actions">

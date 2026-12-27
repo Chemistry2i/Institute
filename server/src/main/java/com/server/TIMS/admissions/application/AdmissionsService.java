@@ -50,6 +50,7 @@ import com.server.TIMS.institution.domain.Campus;
 import com.server.TIMS.institution.domain.Institution;
 import com.server.TIMS.institution.repository.CampusRepository;
 import com.server.TIMS.institution.repository.InstitutionRepository;
+import com.server.TIMS.student.application.StudentNumberGenerator;
 import com.server.TIMS.student.domain.Student;
 import com.server.TIMS.student.domain.PersonIdentity;
 import com.server.TIMS.student.repository.PersonIdentityRepository;
@@ -153,6 +154,7 @@ public class AdmissionsService {
     private ApplicationAppealRepository applicationAppeals;
     private ApplicationDefermentRepository applicationDeferments;
     private StaffStudyApplicationRepository staffStudyApplications;
+    private StudentNumberGenerator studentNumberGenerator;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setWorkflowExtensionRepositories(
@@ -172,6 +174,11 @@ public class AdmissionsService {
         this.applicationAppeals = applicationAppeals;
         this.applicationDeferments = applicationDeferments;
         this.staffStudyApplications = staffStudyApplications;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStudentNumberGenerator(StudentNumberGenerator studentNumberGenerator) {
+        this.studentNumberGenerator = studentNumberGenerator;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -1632,7 +1639,8 @@ public class AdmissionsService {
         if (!application.isFeesCleared()) {
             throw new IllegalArgumentException("Fee clearance is required before central registration");
         }
-        if (academicPeriods == null || enrolmentVerifications == null || financeService == null) {
+        if (academicPeriods == null || enrolmentVerifications == null || financeService == null
+            || studentNumberGenerator == null) {
             throw new IllegalStateException("Central registration dependencies are unavailable");
         }
         if (students.existsByInstitutionIdAndEmailIgnoreCase(institutionId, application.getEmail())) {
@@ -1652,7 +1660,8 @@ public class AdmissionsService {
         Student existingStudent = students.findByEmailIgnoreCaseAndInstitutionId(application.getEmail(), institutionId).orElse(null);
         String studentNumber = existingStudent != null
             ? existingStudent.getStudentNumber()
-            : "STU-" + admissionYear + "-" + application.getReference().substring(application.getReference().length() - 12);
+            : studentNumberGenerator.generate(institutionId,
+                application.getOfferedChoice().getProgramme().getId(), admissionYear);
         Student student = existingStudent != null ? existingStudent : new Student(studentNumber, application.getFirstName(), application.getLastName(),
             application.getEmail(), application.getOfferedChoice().getProgramme().getId(), admissionYear);
         student.updateAdmissionProfile(application.getMiddleName(), application.getNationality(),

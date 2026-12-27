@@ -181,7 +181,7 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
     {canManage && <div className="staff-hr-action-row"><Button type="button" onClick={() => setVacancyOpen(true)}>Create vacancy</Button></div>}
     <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
-        <div><h3>Vacancies ({vacancies.length})</h3><p>Publish roles to accept candidate applications.</p></div>
+        <div><h4>Vacancies ({vacancies.length})</h4><p>Publish roles to accept candidate applications.</p></div>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Role</th><th>Employment</th><th>Closes</th><th>Status</th><th>Action</th></tr></thead>
@@ -199,7 +199,7 @@ export function StaffHiringWorkspace({ canManage, units }: { canManage: boolean;
 
     <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
-        <div><h3>Applications ({applications.length})</h3><p>Review, shortlist, interview, and issue offers with contract terms.</p></div>
+        <div><h4>Applications ({applications.length})</h4><p>Review, shortlist, interview, and issue offers with contract terms.</p></div>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Candidate</th><th>Vacancy</th><th>Application</th><th>Stage</th><th>Action</th></tr></thead>

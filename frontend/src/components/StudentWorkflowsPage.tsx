@@ -309,7 +309,7 @@ export function StudentWorkflowsAdminPage() {
 
     {!loading && !error && tab === 'exams' && <>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Register student for retake / supplementary</h3></div></div>
+        <div className="table-card-head"><div><h4>Register student for retake / supplementary</h4></div></div>
         <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
@@ -334,7 +334,7 @@ export function StudentWorkflowsAdminPage() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Special exams ({specialExams.length}) · Results appeals ({appeals.length}) · Retakes ({retakes.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Special exams ({specialExams.length}) · Results appeals ({appeals.length}) · Retakes ({retakes.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Type / Ref</th><th>Student</th><th>Course & Period</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>
@@ -431,7 +431,7 @@ export function StudentWorkflowsAdminPage() {
 
     {!loading && !error && tab === 'welfare' && <>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Record disciplinary case</h3><p>Log a student conduct case for review by the authorized committee.</p></div></div>
+        <div className="table-card-head"><div><h4>Record disciplinary case</h4><p>Log a student conduct case for review by the authorized committee.</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
@@ -454,7 +454,7 @@ export function StudentWorkflowsAdminPage() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Disciplinary cases ({disciplinary.length}) & Student complaints ({complaints.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Disciplinary cases ({disciplinary.length}) & Student complaints ({complaints.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Ref</th><th>Student</th><th>Category / Subject</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>
@@ -659,7 +659,7 @@ export function StudentSelfWorkflowsPage() {
       {degreeAudit && <Card className="live-table-card">
         <div className="table-card-head">
           <div>
-            <h3>Degree audit & credit progress · {degreeAudit.programmeLabel}</h3>
+            <h4>Degree audit & credit progress · {degreeAudit.programmeLabel}</h4>
             <p>Earned {degreeAudit.earnedCredits} / {degreeAudit.requiredCredits} credits ({degreeAudit.remainingCredits} remaining) · CGPA {degreeAudit.cumulativeGpa}</p>
           </div>
           <Badge tone={degreeAudit.graduationEligible ? 'success' : 'info'}>{degreeAudit.graduationEligible ? 'GRADUATION CREDITS MET' : 'IN PROGRESS'}</Badge>
@@ -723,7 +723,7 @@ export function StudentSelfWorkflowsPage() {
 
       <div className="student-workflow-form-grid" id="student-workflow-form" role="tabpanel" aria-labelledby={`student-workflow-action-${activeWorkflow.id}`}>
         {activeWorkflow.id === 'programme-change' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Programme change request</h3></div></div>
+          <div className="table-card-head"><div><h4>Programme change request</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -740,7 +740,7 @@ export function StudentSelfWorkflowsPage() {
         </Card>}
 
         {activeWorkflow.id === 'course-add-drop' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Course add / drop request</h3></div></div>
+          <div className="table-card-head"><div><h4>Course add / drop request</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -761,7 +761,7 @@ export function StudentSelfWorkflowsPage() {
         </Card>}
 
         {activeWorkflow.id === 'exam-request' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Results appeal / special exam</h3></div></div>
+          <div className="table-card-head"><div><h4>Results appeal / special exam</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -787,7 +787,7 @@ export function StudentSelfWorkflowsPage() {
         </Card>}
 
         {activeWorkflow.id === 'student-support' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Deferment, return, or complaint</h3></div></div>
+          <div className="table-card-head"><div><h4>Deferment, return, or complaint</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -814,7 +814,7 @@ export function StudentSelfWorkflowsPage() {
           </form>
         </Card>}
         {activeWorkflow.id === 'profile-update' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Profile update request</h3></div></div>
+          <div className="table-card-head"><div><h4>Profile update request</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -833,7 +833,7 @@ export function StudentSelfWorkflowsPage() {
         </Card>}
 
         {activeWorkflow.id === 'credit-transfer' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Credit transfer / course exemption</h3></div></div>
+          <div className="table-card-head"><div><h4>Credit transfer / course exemption</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -893,7 +893,7 @@ export function StudentSelfWorkflowsPage() {
         </Card>}
 
         {activeWorkflow.id === 'retake' && <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Retake / supplementary registration</h3></div></div>
+          <div className="table-card-head"><div><h4>Retake / supplementary registration</h4></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -918,7 +918,7 @@ export function StudentSelfWorkflowsPage() {
       </>}
       {activeView === 'activity' && <>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Published examination timetable ({timetables.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Published examination timetable ({timetables.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Course</th><th>Period</th><th>Date & Time</th><th>Venue</th><th>Status</th></tr></thead>
           <tbody>{timetables.length ? timetables.map((t) => <tr key={t.id}>
@@ -930,7 +930,7 @@ export function StudentSelfWorkflowsPage() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>My submitted requests</h3></div></div>
+        <div className="table-card-head"><div><h4>My submitted requests</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Workflow</th><th>Details</th><th>Status</th><th>Submitted</th></tr></thead>
           <tbody>

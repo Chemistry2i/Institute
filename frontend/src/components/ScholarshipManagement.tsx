@@ -200,11 +200,11 @@ function Overview({ programs, applications }: { programs: ApiScholarshipProgram[
       <KpiCard label="Approved allocations" value={sumByCurrency(programs, (program) => program.allocatedAmount)} detail="Approved awards only" tone="teal" icon={HandCoins} />
     </div>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Funding programs</h2><p>Current sponsor commitments, approved awards, and funds remaining.</p></div></div>
+      <div className="table-card-head"><div><h4>Funding programs</h4><p>Current sponsor commitments, approved awards, and funds remaining.</p></div></div>
       {programs.length ? <ProgramTable programs={programs} /> : <EmptyState>No scholarship programs are configured yet.</EmptyState>}
     </Card>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Applications awaiting decision</h2><p>Oldest pending applications first.</p></div></div>
+      <div className="table-card-head"><div><h4>Applications awaiting decision</h4><p>Oldest pending applications first.</p></div></div>
       {oldestPending.length ? <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Period</th><th>Status</th><th>Submitted</th></tr></thead>
         <tbody>{oldestPending.map((application) => <tr key={application.id}>
@@ -223,7 +223,7 @@ function Awards({ programs, canManage, onEdit, onToggle }: {
   onToggle: (program: ApiScholarshipProgram) => void
 }) {
   return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Awards & eligibility</h2><p>Manage funding programs, eligibility policies, and award limits.</p></div></div>
+    <div className="table-card-head"><div><h4>Awards & eligibility</h4><p>Manage funding programs, eligibility policies, and award limits.</p></div></div>
     {programs.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Program</th><th>Sponsor</th><th>Eligibility</th><th>Window</th><th>Maximum award</th><th>Status</th><th /></tr></thead><tbody>
       {programs.map((program) => <tr key={program.id}><td><strong>{program.name}</strong><small>{program.code}</small></td><td>{program.sponsorName}</td><td className="scholarship-criteria">{program.eligibilityCriteria}</td><td>{dateLabel(program.opensOn)} – {dateLabel(program.closesOn)}</td><td>{money(program.maximumAwardAmount, program.currency)}</td><td><Badge tone={program.active ? 'success' : 'neutral'}>{program.active ? 'active' : 'closed'}</Badge></td>
         <td>{canManage && <TableRowActions actions={[
@@ -278,11 +278,11 @@ function SponsorAllocations({ programs }: { programs: ApiScholarshipProgram[] })
 
   return <>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Sponsors & allocations</h2><p>Commitments and approved awards are summarized by funding program.</p></div></div>
+      <div className="table-card-head"><div><h4>Sponsors & allocations</h4><p>Commitments and approved awards are summarized by funding program.</p></div></div>
       {programs.length ? <ProgramTable programs={programs} /> : <EmptyState>No sponsor commitments are recorded.</EmptyState>}
     </Card>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Allocation disbursement tracking</h2><p>Funds received from sponsors against each student allocation: allocated, disbursed to date, outstanding balance and last disbursement reference.</p></div></div>
+      <div className="table-card-head"><div><h4>Allocation disbursement tracking</h4><p>Funds received from sponsors against each student allocation: allocated, disbursed to date, outstanding balance and last disbursement reference.</p></div></div>
       {loading ? <ContentSkeleton label="Loading sponsorship allocations" /> :
         allocations.length ? <div className="table-responsive"><table className="data-table">
           <thead><tr><th>Student</th><th>Allocated</th><th>Disbursed</th><th>Outstanding</th><th>Status</th><th>Last disbursement</th>{canDisburse && <th>Action</th>}</tr></thead>
@@ -319,7 +319,7 @@ function Applications({ applications, programs, periods, canManage, canApprove, 
   onRenew: (application: ApiScholarshipApplication) => void
 }) {
   return <Card className="module-table-card">
-    <div className="table-card-head"><div><h2>Scholarship applications</h2><p>Applications are linked to active student and academic-period records.</p></div></div>
+    <div className="table-card-head"><div><h4>Scholarship applications</h4><p>Applications are linked to active student and academic-period records.</p></div></div>
     {applications.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Academic period</th><th>Requested</th><th>Decision</th><th /></tr></thead><tbody>
       {applications.map((application) => <tr key={application.id}><td className="reference-code">{application.reference}{application.renewalOfApplicationId && <small>Renewal</small>}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}<small>{application.sponsorName}</small></td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.replace(/_/g, ' ').toLowerCase()}</Badge>{application.approvedAmount !== null && <small>Awarded {money(application.approvedAmount, application.currency)}</small>}</td>
         <td><TableRowActions actions={[
@@ -341,10 +341,10 @@ function Renewals({ applications, programs, canManage, onRenew }: {
   const eligible = applications.filter((application) => application.status === 'APPROVED' && !renewedIds.has(application.id)
     && programs.some((program) => program.id === application.programId && isApplicationWindowOpen(program)))
   return <div className="scholarship-renewals">
-    {canManage && eligible.length > 0 && <Card><div className="table-card-head"><div><h2>Start a renewal</h2><p>Create a new application linked to an earlier approved award and a new academic period.</p></div></div>
+    {canManage && eligible.length > 0 && <Card><div className="table-card-head"><div><h4>Start a renewal</h4><p>Create a new application linked to an earlier approved award and a new academic period.</p></div></div>
       <div className="scholarship-renewal-actions">{eligible.map((application) => <div key={application.id}><span><strong>{application.studentName}</strong><small>{application.programName} · {application.reference}</small></span><Button type="button" size="sm" variant="outline" onClick={() => onRenew(application)}>Create renewal</Button></div>)}</div>
     </Card>}
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Renewal history</h2><p>Applications linked to a prior approved scholarship award.</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h4>Renewal history</h4><p>Applications linked to a prior approved scholarship award.</p></div></div>
       {renewalRows.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Reference</th><th>Student</th><th>Program</th><th>Period</th><th>Requested</th><th>Status</th></tr></thead><tbody>
         {renewalRows.map((application) => <tr key={application.id}><td>{application.reference}</td><td><strong>{application.studentName}</strong><small>{application.studentNumber}</small></td><td>{application.programName}</td><td>{application.academicYear} · {application.semester.replace(/_/g, ' ').toLowerCase()}</td><td>{money(application.requestedAmount, application.currency)}</td><td><Badge tone={application.status === 'APPROVED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'warning'}>{application.status.toLowerCase()}</Badge></td></tr>)}</tbody></table></div> : <EmptyState>No renewal applications have been submitted.</EmptyState>}
     </Card>

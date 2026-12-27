@@ -156,7 +156,7 @@ export function StudentPermitsClearancePage() {
       </section>
 
       {summary.activeHolds.length > 0 && <Card className="live-table-card" role="alert">
-        <div className="table-card-head"><div><h3>Active financial holds</h3><p>Resolve these holds with the Finance Office to restore registration and permit eligibility.</p></div></div>
+        <div className="table-card-head"><div><h4>Active financial holds</h4><p>Resolve these holds with the Finance Office to restore registration and permit eligibility.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Reason</th><th>Placed on</th></tr></thead>
           <tbody>{summary.activeHolds.map((h) => <tr key={h.id}><td>{h.reason}</td><td>{new Date(h.placedAt).toLocaleString()}</td></tr>)}</tbody>
@@ -166,7 +166,7 @@ export function StudentPermitsClearancePage() {
       {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
         <div className="table-card-head">
           <div>
-            <h3>Enrolment verification checklist</h3>
+            <h4>Enrolment verification checklist</h4>
             <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
           </div>
         </div>
@@ -183,7 +183,7 @@ export function StudentPermitsClearancePage() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Proof of Enrolment</h3><p>{summary.proofOfEnrolments.length} issued record(s)</p></div></div>
+        <div className="table-card-head"><div><h4>Proof of Enrolment</h4><p>{summary.proofOfEnrolments.length} issued record(s)</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Document #</th><th>Verification code</th><th>Version</th><th>Status</th><th>Issued</th><th>Download</th></tr></thead>
           <tbody>{summary.proofOfEnrolments.length ? summary.proofOfEnrolments.map((poe) => <tr key={poe.id}>
@@ -198,7 +198,7 @@ export function StudentPermitsClearancePage() {
       {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
         <div className="table-card-head">
           <div>
-            <h3>Enrolment verification checklist</h3>
+            <h4>Enrolment verification checklist</h4>
             <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
           </div>
         </div>
@@ -215,7 +215,7 @@ export function StudentPermitsClearancePage() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Fee assessments</h3><p>{summary.feeAssessments.length} assessment(s)</p></div></div>
+        <div className="table-card-head"><div><h4>Fee assessments</h4><p>{summary.feeAssessments.length} assessment(s)</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Period</th><th>Programme</th><th>Tuition</th><th>Compulsory</th><th>Prev balance</th><th>Scholarship</th><th>Total assessed</th></tr></thead>
           <tbody>{summary.feeAssessments.length ? summary.feeAssessments.map((a) => <tr key={a.id}>
@@ -230,7 +230,7 @@ export function StudentPermitsClearancePage() {
       {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
         <div className="table-card-head">
           <div>
-            <h3>Enrolment verification checklist</h3>
+            <h4>Enrolment verification checklist</h4>
             <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
           </div>
         </div>
@@ -247,7 +247,7 @@ export function StudentPermitsClearancePage() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Examination permits</h3><p>{summary.examPermits.length} permit record(s)</p></div></div>
+        <div className="table-card-head"><div><h4>Examination permits</h4><p>{summary.examPermits.length} permit record(s)</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Permit #</th><th>Session</th><th>Verification code</th><th>Academic</th><th>Financial</th><th>Status</th><th>Download</th></tr></thead>
           <tbody>{summary.examPermits.length ? summary.examPermits.map((p) => <tr key={p.id}>
@@ -262,7 +262,7 @@ export function StudentPermitsClearancePage() {
       {(!summary.enrolmentVerification || summary.enrolmentVerification.status !== 'VERIFIED') && <Card className="live-table-card">
         <div className="table-card-head">
           <div>
-            <h3>Enrolment verification checklist</h3>
+            <h4>Enrolment verification checklist</h4>
             <p>Status: <Badge tone={summary.enrolmentVerification?.status === 'REJECTED' ? 'danger' : 'warning'}>{summary.enrolmentVerification?.status ?? 'NOT_STARTED'}</Badge>{summary.enrolmentVerification?.notes ? ` · ${summary.enrolmentVerification.notes}` : ''}</p>
           </div>
         </div>
@@ -279,7 +279,7 @@ export function StudentPermitsClearancePage() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Semester registration confirmations</h3><p>{summary.semesterRegistrations.length} confirmed registration(s)</p></div></div>
+        <div className="table-card-head"><div><h4>Semester registration confirmations</h4><p>{summary.semesterRegistrations.length} confirmed registration(s)</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Confirmation #</th><th>Period</th><th>Programme</th><th>Year</th><th>Financial status</th><th>Download</th></tr></thead>
           <tbody>{summary.semesterRegistrations.length ? summary.semesterRegistrations.map((r) => <tr key={r.id}>

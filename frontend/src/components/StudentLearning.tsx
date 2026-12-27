@@ -175,7 +175,7 @@ function LearningExtensionsPanel() {
 
   return <>
     {announcements.length > 0 && <Card className="module-table-card" style={{ gridColumn: '1 / -1' }}>
-      <div className="table-card-head"><div><h3>Course announcements ({announcements.length})</h3></div></div>
+      <div className="table-card-head"><div><h4>Course announcements ({announcements.length})</h4></div></div>
       <div className="table-responsive"><table className="data-table"><thead><tr><th>Title</th><th>Message</th><th>Status</th><th>Action</th></tr></thead><tbody>
         {announcements.map((a) => <tr key={a.id}>
           <td><strong>{a.title}</strong></td><td>{a.body}</td>
@@ -185,7 +185,7 @@ function LearningExtensionsPanel() {
       </tbody></table></div>
     </Card>}
     {(quizzes.length > 0 || forums.length > 0 || integrations.length > 0) && <Card className="module-table-card" style={{ gridColumn: '1 / -1' }}>
-      <div className="table-card-head"><div><h3>Quizzes ({quizzes.length}) · Forums ({forums.length}) · SCORM / LTI tools ({integrations.length})</h3></div></div>
+      <div className="table-card-head"><div><h4>Quizzes ({quizzes.length}) · Forums ({forums.length}) · SCORM / LTI tools ({integrations.length})</h4></div></div>
       <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Title</th><th>Details</th><th>Action</th></tr></thead><tbody>
         {quizzes.map((q) => <tr key={`qz-${q.id}`}><td><Badge tone="info">QUIZ</Badge></td><td><strong>{q.title}</strong></td><td>{q.timeLimitMinutes} mins · Max {q.maxAttempts} attempts</td><td><Badge tone="success">{q.status}</Badge></td></tr>)}
         {forums.map((f) => <tr key={`fm-${f.id}`}><td><Badge tone="purple">FORUM</Badge></td><td><strong>{f.title}</strong></td><td>{f.description ?? `Opened ${new Date(f.createdAt).toLocaleDateString()}`}</td><td><Button type="button" size="sm" variant="outline" onClick={() => {

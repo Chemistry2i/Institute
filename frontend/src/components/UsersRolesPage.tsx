@@ -431,7 +431,7 @@ export function UsersRolesPage() {
     </nav>
 
     {inviteOpen && <Card className="user-invite-card">
-      <div className="table-card-head"><div><h2>Invite a user</h2><p>They’ll receive an activation link by email.</p></div>
+      <div className="table-card-head"><div><h4>Invite a user</h4><p>They’ll receive an activation link by email.</p></div>
         <button type="button" className="icon-button" onClick={() => setInviteOpen(false)} aria-label="Close invitation form"><X size={17} /></button></div>
       <form className="identity-fields" onSubmit={(event) => void submitInvite(event)}>
         <p className="settings-footnote">Sensitive roles must be assigned after invitation through the reviewed role-assignment flow.</p>
@@ -449,7 +449,7 @@ export function UsersRolesPage() {
     {loading ? <Card className="user-invite-card"><ContentSkeleton label="Loading role and permission records" /></Card> : <>
       {activeTab === 'roles' && <div className="users-layout">
         <Card className="roles-card">
-          <div className="table-card-head"><div><h2>Role templates</h2><p>{filteredRoles.length} available templates</p></div><ShieldCheck size={19} className="header-icon" /></div>
+          <div className="table-card-head"><div><h4>Role templates</h4><p>{filteredRoles.length} available templates</p></div><ShieldCheck size={19} className="header-icon" /></div>
           <div className="role-list">{filteredRoles.map((item) => <div className="role-list-entry" key={item.name}>
             <button type="button" className={`role-list-item ${item.name === selectedRole?.name ? 'selected' : ''}`}
               onClick={() => setSelectedRoleName(item.name)}>
@@ -469,7 +469,7 @@ export function UsersRolesPage() {
         <Card className="permission-card">
           {selectedRole ? <>
             <div className="table-card-head"><div><div className="eyebrow">{selectedRole.systemRole ? 'System role · read only' : 'Institution role template'}</div>
-              <h2>{selectedRole.displayName}</h2><p>{selectedRole.description}</p></div>
+              <h4>{selectedRole.displayName}</h4><p>{selectedRole.description}</p></div>
               <Badge tone={selectedRole.systemRole ? 'neutral' : 'success'}>{selectedRole.permissionCodes.length} grants</Badge></div>
             <div className="role-comparison-control">
               <label className="live-field role-compare-field"><span>Compare with role</span>
@@ -514,7 +514,7 @@ export function UsersRolesPage() {
 <label className="live-field"><span>Status</span><select value={approvalStatusFilter} onChange={(event) => { setApprovalStatusFilter(event.target.value); setApprovalPage(0) }}><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="">All requests</option></select></label>
 </div>
 </div><Card className="user-invite-card">
-        <div className="table-card-head"><div><h2>Privileged role approvals</h2>
+        <div className="table-card-head"><div><h4>Privileged role approvals</h4>
           <p>Independent review by a Super Administrator is required before privileged roles take effect.</p></div>
           <Badge tone={approvalRequests.length ? 'warning' : 'success'}>
             {approvalsLoading ? 'Loading' : `${approvalRequests.length} matching`}
@@ -552,7 +552,7 @@ export function UsersRolesPage() {
       </Card></>}
 
       {activeTab === 'permissions' && <Card className="user-invite-card">
-        <div className="table-card-head"><div><h2>Explicit permission catalogue</h2>
+        <div className="table-card-head"><div><h4>Explicit permission catalogue</h4>
           <p>Permission codes are immutable because APIs enforce them; only platform administrators can edit this catalogue.</p></div>
           {platformAdmin && <Button type="button" size="sm" variant="outline" onClick={() => setPermissionEditor(null)}><Plus size={15} /> New permission</Button>}
         </div>
@@ -584,7 +584,7 @@ export function UsersRolesPage() {
             onChange={(event) => { setUserQuery(event.target.value); setUserPageNumber(0) }}
             placeholder="Search accounts" aria-label="Search accounts" /></label>
 </div><Card className="user-invite-card">
-        <div className="table-card-head"><div><h2>Account role assignments</h2>
+        <div className="table-card-head"><div><h4>Account role assignments</h4>
           <p>{userPage ? `${userPage.totalElements} matching accounts · ` : ''}Preview the current and proposed access before applying an audited change.</p></div>
           
         </div>
@@ -601,7 +601,7 @@ export function UsersRolesPage() {
           </table></div> : <EmptyNotice>No accounts matched this filter.</EmptyNotice>}
         {userPage && userPage.totalElements > 0 && <TablePagination page={userPage.number} pageSize={userPageSize} total={userPage.totalElements} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setUserPageNumber} onPageSizeChange={(size) => { setUserPageSize(size); setUserPageNumber(0) }} label="Account role pages" />}
         {selectedUser && <form className="role-assignment-form" onSubmit={(event) => void saveUserRoles(event)}>
-          <div className="table-card-head"><div><h3>Proposed access · {selectedUser.firstName} {selectedUser.lastName}</h3>
+          <div className="table-card-head"><div><h4>Proposed access · {selectedUser.firstName} {selectedUser.lastName}</h4>
             <p>{roleDiff.added.length} role(s) added · {roleDiff.removed.length} role(s) removed</p></div>
             <Badge tone={selectedUser.active ? 'success' : 'neutral'}>{selectedUser.active ? 'Active account' : 'Inactive account'}</Badge></div>
           <div className="role-assignment-grid">{roles.map((item) => <label key={item.name} className="role-assignment-option">
@@ -664,7 +664,7 @@ export function UsersRolesPage() {
     </>}
 
     {roleEditor !== false && <Card className="user-invite-card access-editor">
-      <div className="table-card-head"><div><h2>{roleEditor ? 'Edit role template' : 'Create role template'}</h2>
+      <div className="table-card-head"><div><h4>{roleEditor ? 'Edit role template' : 'Create role template'}</h4>
         <p>Use the minimum permission set needed for the role.</p></div>
         <button type="button" className="icon-button" onClick={() => setRoleEditor(false)} aria-label="Close role editor"><X size={17} /></button></div>
       <form className="identity-fields" onSubmit={(event) => void saveRoleTemplate(event)}>
@@ -696,7 +696,7 @@ export function UsersRolesPage() {
     </Card>}
 
     {permissionEditor !== false && <Card className="user-invite-card access-editor">
-      <div className="table-card-head"><div><h2>{permissionEditor ? 'Edit permission description' : 'Create permission'}</h2>
+      <div className="table-card-head"><div><h4>{permissionEditor ? 'Edit permission description' : 'Create permission'}</h4>
         <p>Permission codes are immutable and must match a server-enforced capability.</p></div>
         <button type="button" className="icon-button" onClick={() => setPermissionEditor(false)} aria-label="Close permission editor"><X size={17} /></button></div>
       <form className="identity-fields" onSubmit={(event) => void savePermission(event)}>

@@ -91,7 +91,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function SectionCard({ title, children }: { title: string; children: ReactNode }) {
   return <Card className="module-table-card">
-    <div className="table-card-head"><div className="module-title"><div className="module-title-icon"><Boxes size={16} /></div><h2>{title}</h2></div></div>
+    <div className="table-card-head"><div className="module-title"><div className="module-title-icon"><Boxes size={16} /></div><h4>{title}</h4></div></div>
     {children}
   </Card>
 }
@@ -891,7 +891,7 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
   return <>
     <Card className="module-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
-        <div><h2>Procurement plans ({plans.length})</h2><p>Annual departmental procurement budgets and approval status.</p></div>
+        <div><h4>Procurement plans ({plans.length})</h4><p>Annual departmental procurement budgets and approval status.</p></div>
         {canManage && <Button type="button" size="sm" onClick={() => setPlanModalOpen(true)}><Plus size={14} /> Create plan</Button>}
       </div>
       <div className="table-responsive"><table className="data-table">
@@ -906,7 +906,7 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
     </Card>
 
     <Card className="module-table-card" style={{ marginTop: 16 }}>
-      <div className="table-card-head"><div><h2>Supplier quotations ({quotations.length}) &amp; payments ({payments.length})</h2><p>Evaluate vendor quotes and settle approved supplier payments.</p></div></div>
+      <div className="table-card-head"><div><h4>Supplier quotations ({quotations.length}) &amp; payments ({payments.length})</h4><p>Evaluate vendor quotes and settle approved supplier payments.</p></div></div>
       <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Type</th><th>Supplier / Reference</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>

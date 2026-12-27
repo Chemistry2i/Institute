@@ -226,7 +226,7 @@ function GraduationOverview({ overview, candidates, ceremonies, alumni, onNaviga
     <div className="stats-grid module-kpi-strip graduation-metrics">{metrics.map((metric) =>
       <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="graduation-overview-grid">
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Candidate readiness</h2>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Candidate readiness</h4>
         <p>Academic review and live finance and library clearance checks.</p></div></div>
         {needsAttention.length ? <div className="graduation-list">{needsAttention.map((row) => <div key={row.id}>
           <span><strong>{row.studentName}</strong><small>{row.studentNumber} · {row.programmeName} · {row.candidateReference}</small></span>
@@ -236,7 +236,7 @@ function GraduationOverview({ overview, candidates, ceremonies, alumni, onNaviga
         </div>)}</div> : <EmptyState>All current candidates have completed their clearances.</EmptyState>}
         <Button type="button" size="sm" variant="outline" onClick={() => onNavigate('/graduation/clearances')}>Review clearances</Button>
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Upcoming ceremonies</h2>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Upcoming ceremonies</h4>
         <p>Schedules, venues, and candidate allocations.</p></div></div>
         {upcoming.length ? <div className="graduation-list">{upcoming.map((row) => <div key={row.id}>
           <span><strong>{row.name}</strong><small>{dateLabel(row.ceremonyDate)} · {row.venue} · {row.candidateCount} candidates</small></span>
@@ -255,7 +255,7 @@ function CandidateTable({ rows, canManage, ceremonies, clearanceView = false, on
 }) {
   const candidates = rows.filter((row) => row.studentStatus !== 'GRADUATED')
   return <Card className="module-table-card"><div className="table-card-head"><div>
-    <h2>{clearanceView ? 'Graduation clearances' : 'Graduation candidates'}</h2>
+    <h4>{clearanceView ? 'Graduation clearances' : 'Graduation candidates'}</h4>
     <p>{clearanceView ? 'Academic decisions are recorded; finance and library checks use live institutional records.' :
       'Candidates are drawn from students whose completion status has been approved.'}</p>
   </div></div>
@@ -297,7 +297,7 @@ function CeremonyTable({ rows, canManage, onEdit, onUpdate, onViewCandidates }: 
   onUpdate: (row: ApiGraduationCeremony, status: ApiGraduationCeremonyStatus) => void
   onViewCandidates: () => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Ceremony schedule</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Ceremony schedule</h4>
     <p>Plan event details, confirm arrangements, and complete ceremonies after they take place.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Event</th><th>Date</th><th>Venue</th><th>Candidates</th><th>Status</th><th>Actions</th>
@@ -324,7 +324,7 @@ function AlumniTable({ rows, canManage, onEdit, onEngagement }: {
   rows: ApiGraduationAlumni[]; canManage: boolean; onEdit: (row: ApiGraduationAlumni) => void
   onEngagement: (row: ApiGraduationAlumni) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Alumni directory</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Alumni directory</h4>
     <p>Graduate profiles, contact consent, career information, and engagement history.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Graduate</th><th>Award programme</th><th>Graduated</th><th>Career / location</th>

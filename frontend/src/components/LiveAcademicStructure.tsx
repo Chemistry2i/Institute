@@ -254,7 +254,7 @@ function UnitPage({ kind, units, campuses, loading, onChanged }: {
     {loading ? <TableSkeleton rows={5} columns={7} label="Loading academic units" /> :
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h2>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</h2><p>{visibleRows.length} matching · {rows.length} total</p></div>
+          <div><h4>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</h4><p>{visibleRows.length} matching · {rows.length} total</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
@@ -381,7 +381,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
     {loading ? <TableSkeleton rows={5} columns={8} label="Loading programmes" /> :
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h2>Programmes</h2><p>{visibleProgrammes.length} matching · {programmes.length} total</p></div>
+          <div><h4>Programmes</h4><p>{visibleProgrammes.length} matching · {programmes.length} total</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><SortableTableHeader label="Programme" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Faculty" sortKey="faculty" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Department</th><SortableTableHeader label="Duration" sortKey="durationYears" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Credits" sortKey="totalCredits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
@@ -544,7 +544,7 @@ function CoursePage({ units, programmes, courses, loading, onChanged }: {
     {loading ? <TableSkeleton rows={5} columns={9} label="Loading course units" /> :
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h2>Course units</h2><p>{visibleCourses.length} matching · {courses.length} total</p></div>
+          <div><h4>Course units</h4><p>{visibleCourses.length} matching · {courses.length} total</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table course-unit-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><th>Code</th><SortableTableHeader label="Course unit" sortKey="title" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme code</th><th>Programme</th><th>Faculty</th><th>Department</th><SortableTableHeader label="Credits" sortKey="creditUnits" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th><th>Action</th></tr></thead>
@@ -669,7 +669,7 @@ function PeriodPage({ periods, loading, onChanged }: { periods: ApiAcademicPerio
     {loading ? <TableSkeleton rows={5} columns={8} label="Loading academic periods" /> :
       <Card className="live-table-card">
         <div className="table-card-head">
-          <div><h2>Academic years &amp; periods</h2><p>{filteredPeriods.length} matching · {periods.length} total</p></div>
+          <div><h4>Academic years &amp; periods</h4><p>{filteredPeriods.length} matching · {periods.length} total</p></div>
         </div>
         <div className="table-responsive" role="region" aria-label="Academic calendar directory" tabIndex={0}><table className="data-table live-data-table">
         <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Academic year" sortKey="academicYear" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Semester" sortKey="semester" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Starts on" sortKey="startsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Ends on" sortKey="endsOn" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Registration window</th><th>Status</th><th>Action</th></tr></thead>

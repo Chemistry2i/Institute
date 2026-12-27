@@ -76,7 +76,7 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
 
   return <Card className="module-table-card" style={{ gridColumn: '1 / -1' }}>
     <div className="table-card-head">
-      <div><h3><Video size={16} /> Video sessions ({visible.length})</h3><p>Scheduled live classes and their join links.</p></div>
+      <div><h4><Video size={16} /> Video sessions ({visible.length})</h4><p>Scheduled live classes and their join links.</p></div>
       <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button>
     </div>
     {canManage && <form className="modal-form-grid" onSubmit={(e) => void createSession(e)}>

@@ -95,7 +95,7 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
 
   return <div className="supplier-invoice-workspace">
     {canManage && <Card className="live-table-card">
-      <div className="table-card-head"><div><h3>Register supplier invoice</h3><p>Invoices move through three-way matching, approval, then recorded settlement.</p></div></div>
+      <div className="table-card-head"><div><h4>Register supplier invoice</h4><p>Invoices move through three-way matching, approval, then recorded settlement.</p></div></div>
       <form className="modal-form-grid" onSubmit={(event) => void submitInvoice(event)}>
         <label>Purchase order<select name="purchaseOrderId" required defaultValue="">
           <option value="" disabled>Select purchase order</option>
@@ -110,7 +110,7 @@ export function SupplierInvoiceWorkspace({ canManage, canApprove }: {
     </Card>}
 
     <Card className="live-table-card">
-      <div className="table-card-head"><div><h3>Supplier invoices ({invoices.length})</h3><p>Manual settlement references are recorded against approved invoices.</p></div></div>
+      <div className="table-card-head"><div><h4>Supplier invoices ({invoices.length})</h4><p>Manual settlement references are recorded against approved invoices.</p></div></div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Invoice</th><th>Purchase order</th><th>Amount</th><th>Status</th><th>Settlement evidence</th><th>Action</th></tr></thead>
         <tbody>{loading ? <TableEmptyRow colSpan={6} message="Loading supplier invoices…" /> : invoices.length === 0

@@ -182,7 +182,7 @@ export function StudentOfficialDocumentsPage() {
     </Card>
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>My document requests</h2><p>{requests.totalElements} request{requests.totalElements === 1 ? '' : 's'} across all pages</p></div>
+        <div><h4>My document requests</h4><p>{requests.totalElements} request{requests.totalElements === 1 ? '' : 's'} across all pages</p></div>
         <Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
       </div>
       {actionError && templates.length === 0 && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}

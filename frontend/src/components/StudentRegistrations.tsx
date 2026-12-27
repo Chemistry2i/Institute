@@ -135,7 +135,7 @@ export function StudentRegistrationsPage() {
     {success && <p className="settings-form-message" role="status">{success}</p>}
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>My registrations</h2><p>{registrations.length} course registration{registrations.length === 1 ? '' : 's'}</p></div>
+        <div><h4>My registrations</h4><p>{registrations.length} course registration{registrations.length === 1 ? '' : 's'}</p></div>
       </div>
       {orderedRegistrations.length ? <div className="table-responsive">
         <table className="data-table" aria-label="Your course registrations">

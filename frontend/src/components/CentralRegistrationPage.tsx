@@ -124,7 +124,7 @@ export function CentralRegistrationPage() {
     {error && <ErrorState title="Central registration unavailable" description={error} onRetry={() => void refresh()} />}
     {loading && <TableSkeleton rows={5} columns={6} label="Loading central registration queue" />}
     {!loading && !error && <Card className="live-table-card">
-      <div className="table-card-head"><div><h3>Registry queue ({records.length})</h3><p>Financial clearance is checked by the server at approval; it cannot be manually marked complete here.</p></div></div>
+      <div className="table-card-head"><div><h4>Registry queue ({records.length})</h4><p>Financial clearance is checked by the server at approval; it cannot be manually marked complete here.</p></div></div>
       <div className="table-responsive">
         <table className="data-table live-data-table">
           <thead><tr><th>Applicant</th><th>Offer & intake</th><th>Entry period</th><th>Required evidence</th><th>Status</th><th>Registry actions</th></tr></thead>

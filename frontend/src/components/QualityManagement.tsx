@@ -241,7 +241,7 @@ function QualityOverview({ overview, surveys, reviews, actions, onNavigate }: {
     <div className="stats-grid module-kpi-strip quality-metrics">{metrics.map((metric) =>
       <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="quality-overview-grid">
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Active surveys</h2>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Active surveys</h4>
         <p>Response volume and closing dates for open course evaluations and institutional surveys.</p></div></div>
         {activeSurveys.length ? <div className="quality-overview-list">{activeSurveys.map((row) => <div key={row.id}>
           <span><strong>{row.title}</strong><small>{row.responseCount} responses · closes {dateLabel(row.closesOn)}</small></span>
@@ -249,7 +249,7 @@ function QualityOverview({ overview, surveys, reviews, actions, onNavigate }: {
         </div>)}</div> : <EmptyState>No active quality surveys.</EmptyState>}
         <Button type="button" size="sm" variant="outline" onClick={() => onNavigate('/quality/surveys')}>Manage surveys</Button>
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Reviews & actions</h2>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Reviews & actions</h4>
         <p>Programme cycles and improvement work requiring follow-up.</p></div></div>
         {dueReviews.length || dueActions.length ? <div className="quality-overview-list">
           {dueReviews.slice(0, 3).map((row) => <div key={row.id}><span><strong>{row.title}</strong>
@@ -269,7 +269,7 @@ function SurveyTable({ title, rows, canManage, canPublish, onEdit, onResults, on
   onChange: (row: ApiQualitySurvey, operation: 'open'|'close'|'publish') => void
 }) {
   return <Card className="module-table-card"><div className="table-card-head"><div>
-    <h2>{title}</h2>
+    <h4>{title}</h4>
     <p>Course feedback, institution-wide surveys, and graduate tracer studies. Individual respondents are not shown.</p>
   </div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
@@ -305,7 +305,7 @@ function ReviewTable({ rows, actions, canManage, canReview, onEdit, onEvidence, 
   onEvidence: (row: ApiQualityProgrammeReview) => void; onDecision: (row: ApiQualityProgrammeReview) => void
   onCloseReview: (row: ApiQualityProgrammeReview) => void; onSubmitReview: (row: ApiQualityProgrammeReview) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Programme review cycles</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Programme review cycles</h4>
     <p>Self-study, evidence, independent decisions, and linked improvement actions.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Programme / cycle</th><th>Lead</th><th>Due</th><th>Evidence / actions</th><th>Status</th><th>Actions</th>
@@ -336,7 +336,7 @@ function ActionTable({ rows, canManage, canReview, onEdit, onProgress, onVerify,
   onProgress: (row: ApiQualityImprovementAction, status: 'IN_PROGRESS'|'COMPLETED') => void
   onVerify: (row: ApiQualityImprovementAction) => void; onCancel: (row: ApiQualityImprovementAction) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Improvement action register</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Improvement action register</h4>
     <p>Named owners, due dates, progress updates, and independent verification.</p></div></div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Action / review</th><th>Owner</th><th>Priority</th><th>Due</th><th>Status</th><th>Actions</th>
@@ -715,7 +715,7 @@ function StudentSurveyCard({ survey, answers, submitting, onAnswer, onSubmit }: 
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   return <Card className="quality-student-survey"><div className="table-card-head"><div>
-    <h2>{survey.title}</h2><p>{display(survey.type)}{survey.courseCode ? ` · ${survey.courseCode} ${survey.courseTitle}` : ''}
+    <h4>{survey.title}</h4><p>{display(survey.type)}{survey.courseCode ? ` · ${survey.courseCode} ${survey.courseTitle}` : ''}
       {survey.academicYear ? ` · ${survey.academicYear} ${display(survey.semester ?? '')}` : ''} · closes {dateLabel(survey.closesOn)}</p>
     <p>{survey.description}</p></div><Badge tone={survey.submitted ? 'success' : 'info'}>{survey.submitted ? 'Submitted' : 'Open'}</Badge>
   </div>

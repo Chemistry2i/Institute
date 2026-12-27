@@ -214,7 +214,7 @@ export function AlumniSelfServicePage() {
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <UserRound size={18} />
                     <div>
-                      <h3 style={{ margin: 0 }}>Alumni profile</h3>
+                      <h4 style={{ margin: 0 }}>Alumni profile</h4>
                       <p style={{ margin: 0 }}>Keep your employment, contact, and mentorship preferences current.</p>
                     </div>
                   </div>
@@ -239,7 +239,7 @@ export function AlumniSelfServicePage() {
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <FileText size={18} />
                     <div>
-                      <h3 style={{ margin: 0 }}>Official transcript request</h3>
+                      <h4 style={{ margin: 0 }}>Official transcript request</h4>
                       <p style={{ margin: 0 }}>Request a certified transcript or alumni verification from the Academic Registrar.</p>
                     </div>
                   </div>
@@ -264,7 +264,7 @@ export function AlumniSelfServicePage() {
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <Briefcase size={18} />
                     <div>
-                      <h3 style={{ margin: 0 }}>Record career outcome</h3>
+                      <h4 style={{ margin: 0 }}>Record career outcome</h4>
                       <p style={{ margin: 0 }}>Help the institution track graduate destinations and strengthen programmes.</p>
                     </div>
                   </div>
@@ -294,7 +294,7 @@ export function AlumniSelfServicePage() {
 
               <Card className="live-table-card">
                 <div className="table-card-head">
-                  <div><h3 style={{ margin: 0 }}>My career history ({careerOutcomes.length})</h3></div>
+                  <div><h4 style={{ margin: 0 }}>My career history ({careerOutcomes.length})</h4></div>
                 </div>
                 <div className="table-responsive">
                   <table className="data-table live-data-table">
@@ -323,7 +323,7 @@ export function AlumniSelfServicePage() {
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <HeartHandshake size={18} />
                     <div>
-                      <h3 style={{ margin: 0 }}>Record a donation</h3>
+                      <h4 style={{ margin: 0 }}>Record a donation</h4>
                       <p style={{ margin: 0 }}>Support scholarships, research, or campus initiatives.</p>
                     </div>
                   </div>
@@ -349,7 +349,7 @@ export function AlumniSelfServicePage() {
 
               <Card className="live-table-card">
                 <div className="table-card-head">
-                  <div><h3 style={{ margin: 0 }}>My giving history ({donations.length})</h3></div>
+                  <div><h4 style={{ margin: 0 }}>My giving history ({donations.length})</h4></div>
                 </div>
                 <div className="table-responsive">
                   <table className="data-table live-data-table">
@@ -377,7 +377,7 @@ export function AlumniSelfServicePage() {
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <Users size={18} />
                   <div>
-                    <h3 style={{ margin: 0 }}>Alumni mentor directory ({mentors.length})</h3>
+                    <h4 style={{ margin: 0 }}>Alumni mentor directory ({mentors.length})</h4>
                     <p style={{ margin: 0 }}>Graduates who opted in to mentor current students and fellow alumni.</p>
                   </div>
                 </div>

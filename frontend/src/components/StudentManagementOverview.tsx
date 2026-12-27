@@ -72,7 +72,7 @@ export function StudentManagementOverview() {
 
       <div className="student-overview-panels">
         <Card className="module-table-card student-overview-panel">
-          <div className="table-card-head"><div><h2>Student status distribution</h2>
+          <div className="table-card-head"><div><h4>Student status distribution</h4>
             <p>Current totals grouped by each student record’s status.</p></div></div>
           {overview.totalStudents > 0 ? <div className="student-overview-status-list">
             {studentStatuses.map(({ value, label }) => {
@@ -92,7 +92,7 @@ export function StudentManagementOverview() {
         </Card>
 
         <Card className="student-overview-panel">
-          <div className="table-card-head"><div><h2>Student work areas</h2>
+          <div className="table-card-head"><div><h4>Student work areas</h4>
             <p>Open the live directory or manage student services.</p></div></div>
           <div className="student-overview-links">
             {studentManagementItems.filter((item) => item.href !== '/students').map((item) => {

@@ -90,7 +90,7 @@ export function StaffDisciplinaryPanel() {
   return <>
     <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
-        <div><h3>Staff disciplinary cases ({cases.length})</h3><p>Case registration, investigation evidence, hearings, decisions and appeals for staff conduct matters.</p></div>
+        <div><h4>Staff disciplinary cases ({cases.length})</h4><p>Case registration, investigation evidence, hearings, decisions and appeals for staff conduct matters.</p></div>
         {canManage && <Button type="button" onClick={() => setCreating(true)}><Plus size={14} /> Open case</Button>}
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">

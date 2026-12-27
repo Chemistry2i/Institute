@@ -582,7 +582,7 @@ export function AcademicGovernance() {
       </section>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Department performance comparison</h3><p>{deanData.departments.length} departments in scope</p></div></div>
+        <div className="table-card-head"><div><h4>Department performance comparison</h4><p>{deanData.departments.length} departments in scope</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Department</th><th>Staff</th><th>Students</th><th>Programmes</th><th>Offerings</th><th>Pending results</th><th>Coverage %</th><th>Open requests</th></tr></thead>
           <tbody>
@@ -595,7 +595,7 @@ export function AcademicGovernance() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>School-wide lecturer workload alerts</h3><p>{deanData.workloadAlerts.length} active staff monitored</p></div></div>
+        <div className="table-card-head"><div><h4>School-wide lecturer workload alerts</h4><p>{deanData.workloadAlerts.length} active staff monitored</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Unit</th><th>Planned hours</th><th>Active offerings</th><th>Status</th></tr></thead>
           <tbody>
@@ -628,7 +628,7 @@ export function AcademicGovernance() {
       </section>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Students by campus</h3><p>{deanStudentsData.campusBreakdown.length} active campuses</p></div></div>
+          <div className="table-card-head"><div><h4>Students by campus</h4><p>{deanStudentsData.campusBreakdown.length} active campuses</p></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Campus</th><th>Code</th><th>Students</th></tr></thead>
             <tbody>{deanStudentsData.campusBreakdown.length ? deanStudentsData.campusBreakdown.map((c) => <tr key={c.campusId}>
@@ -637,7 +637,7 @@ export function AcademicGovernance() {
           </table></div>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Recent student welfare cases</h3><p>{deanStudentsData.recentWelfareCases.length} latest cases</p></div></div>
+          <div className="table-card-head"><div><h4>Recent student welfare cases</h4><p>{deanStudentsData.recentWelfareCases.length} latest cases</p></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Reference</th><th>Title</th><th>Status</th></tr></thead>
             <tbody>{deanStudentsData.recentWelfareCases.length ? deanStudentsData.recentWelfareCases.map((w) => <tr key={w.id}>
@@ -689,7 +689,7 @@ export function AcademicGovernance() {
         <KpiCard label="Course coverage" value={`${hodData.coverageRatePercent}%`} detail={`${hodData.openResourceRequestsCount} open requests`} tone="purple" icon={BookOpen} />
       </section>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Department lecturer workload</h3><p>{hodData.lecturerWorkloads.length} lecturers</p></div></div>
+        <div className="table-card-head"><div><h4>Department lecturer workload</h4><p>{hodData.lecturerWorkloads.length} lecturers</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Lecturer</th><th>Employee #</th><th>Planned hours</th><th>Active offerings</th><th>Status</th></tr></thead>
           <tbody>
@@ -705,7 +705,7 @@ export function AcademicGovernance() {
 
     {!loading && !error && tab === 'coverage' && <>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Schedule syllabus topic</h3><p>Track topics scheduled, covered, and delayed across course offerings.</p></div></div>
+        <div className="table-card-head"><div><h4>Schedule syllabus topic</h4><p>Track topics scheduled, covered, and delayed across course offerings.</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => void submitCoverage(e)}>
           <label>Course offering<select name="offeringId" required><option value="">Select offering</option>{offerings.map((o) => {
             const course = courseUnits.find((row) => row.id === o.courseUnitId)
@@ -732,7 +732,7 @@ export function AcademicGovernance() {
 <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }}><option value="">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COVERED">Covered</option><option value="DELAYED">Delayed</option><option value="SKIPPED">Skipped</option></select></label>
 </div>
 </div><Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Course coverage records</h3><p>{filtered.length} matching of {coverage.length} topics</p></div><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.notifyDelayedCourseCoverage().then((res) => { toast.success(`${res.flaggedCount} overdue topic(s) flagged as delayed.`); refresh() })}>Flag delayed topics</Button></div>
+          <div className="table-card-head"><div><h4>Course coverage records</h4><p>{filtered.length} matching of {coverage.length} topics</p></div><Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.notifyDelayedCourseCoverage().then((res) => { toast.success(`${res.flaggedCount} overdue topic(s) flagged as delayed.`); refresh() })}>Flag delayed topics</Button></div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Offering</th><th>Topic</th><th>Lecturer</th><th>Planned</th><th>Actual</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>{paged.length ? paged.map((row) => <tr key={row.id}>
@@ -753,7 +753,7 @@ export function AcademicGovernance() {
 
     {!loading && !error && tab === 'meetings' && <>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Schedule School or Department meeting</h3><p>Capture agendas, minutes, attendance, and tracked resolutions.</p></div></div>
+        <div className="table-card-head"><div><h4>Schedule School or Department meeting</h4><p>Capture agendas, minutes, attendance, and tracked resolutions.</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => void submitMeeting(e)}>
           <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
           <label>Scope<select name="scopeLevel"><option value="DEPARTMENT">Department meeting</option><option value="SCHOOL">School / Faculty board</option></select></label>
@@ -765,7 +765,7 @@ export function AcademicGovernance() {
         </form>
       </Card>
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Meetings & resolutions</h3><p>{meetings.length} recorded meetings</p></div></div>
+        <div className="table-card-head"><div><h4>Meetings & resolutions</h4><p>{meetings.length} recorded meetings</p></div></div>
         {meetings.length ? meetings.map((m) => <div className="reports-schedule-row" key={m.id}>
           <div className="governance-meeting-copy">
             <strong>{m.title}</strong> <Badge tone="info">{m.scopeLevel}</Badge> <Badge tone={m.status === 'MINUTES_APPROVED' ? 'success' : 'warning'}>{m.status}</Badge>
@@ -798,7 +798,7 @@ export function AcademicGovernance() {
     {!loading && !error && tab === 'approvals' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Configure reusable approval workflow</h3><p>Define multi-step sequential approval chains (HOD → Dean → Registrar/Finance).</p></div></div>
+          <div className="table-card-head"><div><h4>Configure reusable approval workflow</h4><p>Define multi-step sequential approval chains (HOD → Dean → Registrar/Finance).</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitWorkflow(e)}>
             <label>Workflow code<input name="code" placeholder="e.g. RESULTS_APPROVAL" required /></label>
             <label>Name<input name="name" placeholder="Departmental to Dean Results Review" required /></label>
@@ -812,7 +812,7 @@ export function AcademicGovernance() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Temporary authority delegation</h3><p>Delegate unit-scoped permissions with mandatory start/end dates.</p></div></div>
+          <div className="table-card-head"><div><h4>Temporary authority delegation</h4><p>Delegate unit-scoped permissions with mandatory start/end dates.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitDelegation(e)}>
             <label>Delegate staff<select name="delegateAccountId" required><option value="">Select staff</option>{staffList.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></label>
             <label>Academic unit<select name="academicUnitId"><option value="">Institution / All</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
@@ -827,7 +827,7 @@ export function AcademicGovernance() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Approval queue ({instances.length} total · {instances.filter((i) => i.status === 'PENDING').length} pending)</h3><p>Configured workflows: {workflows.length}. Requesters cannot approve their own submissions.</p></div></div>
+        <div className="table-card-head"><div><h4>Approval queue ({instances.length} total · {instances.filter((i) => i.status === 'PENDING').length} pending)</h4><p>Configured workflows: {workflows.length}. Requesters cannot approve their own submissions.</p></div></div>
         {instances.length ? instances.map((inst) => <div className="role-approval-item" key={inst.id}>
           <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge>
             {inst.slaEscalatedAt && inst.status === 'PENDING' && <Badge tone="danger">SLA breached</Badge>}</div>
@@ -872,7 +872,7 @@ export function AcademicGovernance() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Active delegations & reporting lines</h3><p>{delegations.length} delegations · {reportingLines.length} reporting lines</p></div></div>
+        <div className="table-card-head"><div><h4>Active delegations & reporting lines</h4><p>{delegations.length} delegations · {reportingLines.length} reporting lines</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
@@ -908,7 +908,7 @@ export function AcademicGovernance() {
     {!loading && !error && tab === 'planning' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Department / School resource & budget request</h3><p>Submit equipment, budget, facility, or recruitment requests.</p></div></div>
+          <div className="table-card-head"><div><h4>Department / School resource & budget request</h4><p>Submit equipment, budget, facility, or recruitment requests.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitResourceRequest(e)}>
             <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
             <label>Type<select name="requestType"><option value="BUDGET">Budget</option><option value="EQUIPMENT">Equipment / Lab</option><option value="FACILITY">Classroom / Facility</option><option value="STAFF_RECRUITMENT">Staff Recruitment</option></select></label>
@@ -921,7 +921,7 @@ export function AcademicGovernance() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Programme accreditation tracking</h3><p>Monitor regulator status, expiry, and review dates.</p></div></div>
+          <div className="table-card-head"><div><h4>Programme accreditation tracking</h4><p>Monitor regulator status, expiry, and review dates.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitAccreditation(e)}>
             <label>Programme<select name="programmeId" required><option value="">Select programme</option>{programmes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
             <label>Unit<select name="academicUnitId"><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
@@ -936,7 +936,7 @@ export function AcademicGovernance() {
 
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Academic work plan</h3><p>{workPlans.length} School/Department plans</p></div></div>
+          <div className="table-card-head"><div><h4>Academic work plan</h4><p>{workPlans.length} School/Department plans</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitWorkPlan(e)}>
             <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
             <label>Plan type<select name="planType"><option value="DEPARTMENT_PLAN">Department work plan</option><option value="SCHOOL_PLAN">School academic plan</option></select></label>
@@ -946,7 +946,7 @@ export function AcademicGovernance() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Academic risk register</h3><p>{risks.length} tracked risks</p></div></div>
+          <div className="table-card-head"><div><h4>Academic risk register</h4><p>{risks.length} tracked risks</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitRisk(e)}>
             <label>Academic unit<select name="academicUnitId" required><option value="">Select unit</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</select></label>
             <label>Category<select name="category"><option value="ACADEMIC">Academic</option><option value="STAFFING">Staffing</option><option value="ACCREDITATION">Accreditation</option><option value="FACILITIES">Facilities</option><option value="COMPLIANCE">Compliance</option></select></label>
@@ -960,7 +960,7 @@ export function AcademicGovernance() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Resource requests ({resourceRequests.length}) · Accreditations ({accreditations.length}) · Staff development ({staffDev.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Resource requests ({resourceRequests.length}) · Accreditations ({accreditations.length}) · Staff development ({staffDev.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Unit</th><th>Request</th><th>Type</th><th>Priority</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{resourceRequests.length ? resourceRequests.map((r) => <tr key={r.id}>
@@ -977,7 +977,7 @@ export function AcademicGovernance() {
       </Card>
 
       {accreditations.length > 0 && <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Accreditation register</h3><p>{accreditations.length} programmes tracked</p></div></div>
+        <div className="table-card-head"><div><h4>Accreditation register</h4><p>{accreditations.length} programmes tracked</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Programme</th><th>Body</th><th>Reference</th><th>Status</th><th>Expires</th><th>Next review</th></tr></thead>
           <tbody>{accreditations.map((a) => <tr key={a.id}>
@@ -989,7 +989,7 @@ export function AcademicGovernance() {
       </Card>}
 
       {risks.length > 0 && <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Academic risk register</h3><p>{risks.length} risks</p></div></div>
+        <div className="table-card-head"><div><h4>Academic risk register</h4><p>{risks.length} risks</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Unit</th><th>Risk</th><th>Category</th><th>Severity</th><th>Status</th><th>Identified</th></tr></thead>
           <tbody>{risks.map((r) => <tr key={r.id}>
@@ -1001,7 +1001,7 @@ export function AcademicGovernance() {
       </Card>}
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Staff development & appraisals</h3><p>{staffDev.length} records</p></div></div>
+        <div className="table-card-head"><div><h4>Staff development & appraisals</h4><p>{staffDev.length} records</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
@@ -1032,7 +1032,7 @@ export function AcademicGovernance() {
     {!loading && !error && tab === 'research-advising' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Student academic advising case</h3><p>Track probation, retakes, missing marks, progression, and appeals.</p></div></div>
+          <div className="table-card-head"><div><h4>Student academic advising case</h4><p>Track probation, retakes, missing marks, progression, and appeals.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -1054,7 +1054,7 @@ export function AcademicGovernance() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Academic partnership agreement</h3><p>Track School/Department collaborations and MoUs.</p></div></div>
+          <div className="table-card-head"><div><h4>Academic partnership agreement</h4><p>Track School/Department collaborations and MoUs.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -1081,7 +1081,7 @@ export function AcademicGovernance() {
 
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Research publication</h3><p>{publications.length} publications</p></div></div>
+          <div className="table-card-head"><div><h4>Research publication</h4><p>{publications.length} publications</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -1105,7 +1105,7 @@ export function AcademicGovernance() {
           </form>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Project defence schedule</h3><p>{defences.length} scheduled defences</p></div></div>
+          <div className="table-card-head"><div><h4>Project defence schedule</h4><p>{defences.length} scheduled defences</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
@@ -1129,7 +1129,7 @@ export function AcademicGovernance() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Research funding request</h3><p>{fundingRequests.length} funding requests</p></div></div>
+        <div className="table-card-head"><div><h4>Research funding request</h4><p>{fundingRequests.length} funding requests</p></div></div>
         <form className="modal-form-grid" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
@@ -1154,7 +1154,7 @@ export function AcademicGovernance() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Academic advising cases ({advisingCases.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Academic advising cases ({advisingCases.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Unit</th><th>Type</th><th>Summary</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{advisingCases.length ? advisingCases.map((c) => <tr key={c.id}>
@@ -1167,7 +1167,7 @@ export function AcademicGovernance() {
       </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Academic partnerships ({partnerships.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Academic partnerships ({partnerships.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Partner</th><th>Unit</th><th>Type</th><th>Scope</th><th>Dates</th><th>Status</th></tr></thead>
           <tbody>{partnerships.length ? partnerships.map((p) => <tr key={p.id}>
@@ -1180,7 +1180,7 @@ export function AcademicGovernance() {
 
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Research publications ({publications.length})</h3></div></div>
+          <div className="table-card-head"><div><h4>Research publications ({publications.length})</h4></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Title</th><th>Lead author</th><th>Venue</th><th>Year</th><th>DOI / ISBN</th></tr></thead>
             <tbody>{publications.length ? publications.map((pub) => <tr key={pub.id}>
@@ -1190,7 +1190,7 @@ export function AcademicGovernance() {
           </table></div>
         </Card>
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Research funding requests ({fundingRequests.length})</h3></div></div>
+          <div className="table-card-head"><div><h4>Research funding requests ({fundingRequests.length})</h4></div></div>
           <div className="table-responsive"><table className="data-table live-data-table">
             <thead><tr><th>Project</th><th>Funder</th><th>Amount</th><th>Status</th><th>Submitted</th></tr></thead>
             <tbody>{fundingRequests.length ? fundingRequests.map((f) => <tr key={f.id}>
@@ -1202,7 +1202,7 @@ export function AcademicGovernance() {
       </div>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Project defence schedules ({defences.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Project defence schedules ({defences.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Unit</th><th>Date & time</th><th>Venue</th><th>Panel chair</th><th>Status</th></tr></thead>
           <tbody>{defences.length ? defences.map((d) => <tr key={d.id}>
@@ -1242,7 +1242,7 @@ function GovernanceCheck5TypedPanel() {
   return (
     <Card className="live-table-card">
       <div className="table-card-head">
-        <div><h3>Governance action items ({actions.length}) · risks ({risks.length}) · compliance ({reviews.length}) · audit findings ({findings.length})</h3></div>
+        <div><h4>Governance action items ({actions.length}) · risks ({risks.length}) · compliance ({reviews.length}) · audit findings ({findings.length})</h4></div>
         <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={13} /> Refresh</Button>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">

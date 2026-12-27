@@ -221,14 +221,14 @@ function WelfareOverview({ overview, cases, appointments, referrals, followUps, 
     <div className="stats-grid module-kpi-strip welfare-metrics">{metrics.map((metric) =>
       <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="welfare-overview-grid">
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Case queue</h2><p>Confidential records visible to your role and assignments.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Case queue</h4><p>Confidential records visible to your role and assignments.</p></div></div>
         {cases.length ? <div className="welfare-case-queue">{cases.slice(0, 6).map((row) => <div key={row.id} className="welfare-case-queue-item">
           <div><strong>{row.title}</strong><small>{row.reference} · {row.studentName} · {display(row.category)}</small></div>
           <StatusBadge status={row.priority} /><StatusBadge status={row.status} />
         </div>)}</div> : <EmptyState>No welfare cases are currently in your access scope.</EmptyState>}
         <Button type="button" size="sm" variant="outline" onClick={() => onNavigate('/welfare/cases')}>Open case queue</Button>
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Upcoming meetings</h2><p>Requests and confirmed support appointments.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Upcoming meetings</h4><p>Requests and confirmed support appointments.</p></div></div>
         {appointments.filter((row) => ['REQUESTED', 'CONFIRMED'].includes(row.status)).slice(0, 5).length ?
           <div className="welfare-case-queue">{appointments.filter((row) => ['REQUESTED', 'CONFIRMED'].includes(row.status)).slice(0, 5).map((row) =>
             <div key={row.id} className="welfare-case-queue-item"><div><strong>{row.studentName} · {display(row.appointmentType)}</strong>
@@ -238,12 +238,12 @@ function WelfareOverview({ overview, cases, appointments, referrals, followUps, 
       </Card>
     </div>
     <div className="welfare-overview-grid">
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Referral activity</h2><p>Referrals to internal and external support services.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Referral activity</h4><p>Referrals to internal and external support services.</p></div></div>
         {referrals.length ? <div className="welfare-compact-list">{referrals.slice(0, 5).map((row) =>
           <div key={row.id}><strong>{row.serviceName}</strong><small>{row.caseReference} · {row.studentName}</small><StatusBadge status={row.status} /></div>)}</div>
           : <EmptyState>No referrals in your access scope.</EmptyState>}
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Follow-up tasks</h2><p>Assigned welfare actions and due dates.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Follow-up tasks</h4><p>Assigned welfare actions and due dates.</p></div></div>
         {followUps.length ? <div className="welfare-compact-list">{followUps.slice(0, 5).map((row) =>
           <div key={row.id}><strong>{row.title}</strong><small>{row.caseReference} · {row.studentName} · {row.dueOn ?? 'No due date'}</small><StatusBadge status={row.status} /></div>)}</div>
           : <EmptyState>No follow-up tasks in your access scope.</EmptyState>}
@@ -258,7 +258,7 @@ function WelfareCasesTable({ cases, canManage, canAssigned, onEdit, onStatus, on
   onAppointment: (row: ApiWelfareCase) => void; onReferral: (row: ApiWelfareCase) => void
   onFollowUp: (row: ApiWelfareCase) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Confidential support cases</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Confidential support cases</h4>
     <p>Access is limited to welfare managers and support workers assigned to each case.</p></div></div>
     {cases.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Student / reference</th><th>Case summary</th><th>Priority</th><th>Assigned support</th><th>Status</th><th>Last updated</th><th>Actions</th>
@@ -284,7 +284,7 @@ function AppointmentsTable({ rows, canEdit, onCreate, onEdit }: {
   rows: ApiWelfareAppointment[]; canEdit: boolean
   onCreate: () => void; onEdit: (row: ApiWelfareAppointment) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Support appointments</h2><p>Requests, scheduled consultations, and completion records.</p></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Support appointments</h4><p>Requests, scheduled consultations, and completion records.</p></div>
     {canEdit && <Button type="button" size="sm" onClick={onCreate}><Plus size={14} /> Schedule</Button>}</div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Student / case</th><th>Appointment</th><th>Start</th><th>End</th><th>Assigned staff</th><th>Status</th><th>Student note</th><th />
@@ -303,7 +303,7 @@ function ReferralsTable({ rows, canEdit, onCreate, onEdit }: {
   rows: ApiWelfareReferral[]; canEdit: boolean
   onCreate: () => void; onEdit: (row: ApiWelfareReferral) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Support referrals</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Support referrals</h4>
     <p>Referral status and internal outcome notes.</p></div>{canEdit && <Button type="button" size="sm" onClick={onCreate}><Plus size={14} /> New referral</Button>}</div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
       <th>Student / case</th><th>Service</th><th>Referral reason</th><th>Status</th><th>Outcome note</th><th>Created</th><th />
@@ -321,7 +321,7 @@ function FollowUpsTable({ rows, canEdit, onCreate, onEdit }: {
   rows: ApiWelfareFollowUp[]; canEdit: boolean
   onCreate: () => void; onEdit: (row: ApiWelfareFollowUp) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Follow-up tasks</h2>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Follow-up tasks</h4>
     <p>Work assigned to welfare staff and linked to a confidential support case.</p></div>
     {canEdit && <Button type="button" size="sm" onClick={onCreate}><Plus size={14} /> New follow-up</Button>}</div>
     {rows.length ? <div className="table-responsive"><table className="data-table"><thead><tr>
@@ -685,7 +685,7 @@ export function StudentWelfarePage() {
     </div>
     {loading ? <Card><ContentSkeleton label="Loading your confidential requests" /></Card> :
       error ? <ErrorState title="Welfare requests unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} /> : <>
-      {canSubmit && <Card className="module-table-card"><div className="table-card-head"><div><h2>Request student support</h2>
+      {canSubmit && <Card className="module-table-card"><div className="table-card-head"><div><h4>Request student support</h4>
         <p>Describe the support you need. Only authorized welfare staff can see your submission.</p></div></div>
         <form className="student-welfare-form" onSubmit={(event) => void submitCase(event)}>
           <label>Case title<input name="title" required maxLength={180} placeholder="Briefly name the support request" /></label>

@@ -239,13 +239,13 @@ function Overview({ overview, placements, projects, logbooks, onOpenPlacements }
     <div className="stats-grid module-kpi-strip internship-metrics">{metrics.map((metric) =>
       <KpiCard key={metric.label} {...metric} value={String(metric.value)} />)}</div>
     <div className="internship-overview-grid">
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Placement pipeline</h2><p>Current records by workflow stage.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Placement pipeline</h4><p>Current records by workflow stage.</p></div></div>
         {placements.length ? <div className="internship-status-list">{countStatuses(placements.map((row) => row.status)).map(([status, count]) =>
           <div className="internship-status-row" key={status}><StatusBadge status={status} /><span>{count} placement{count === 1 ? '' : 's'}</span></div>)}</div>
           : <EmptyState>No placement requests have been submitted.</EmptyState>}
         <Button type="button" variant="outline" size="sm" onClick={onOpenPlacements}>Review placement records</Button>
       </Card>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>Research pipeline</h2><p>Proposal, ethics, and project progress status.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>Research pipeline</h4><p>Proposal, ethics, and project progress status.</p></div></div>
         {projects.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Project</th><th>Supervisor</th><th>Milestones</th><th>Status</th></tr></thead><tbody>
           {projects.filter((row) => !['COMPLETED', 'REJECTED'].includes(row.status)).slice(0, 6).map((row) =>
             <tr key={row.id}><td><strong>{row.title}</strong><small>{row.reference} · {row.studentName}</small></td>
@@ -255,7 +255,7 @@ function Overview({ overview, placements, projects, logbooks, onOpenPlacements }
           : <EmptyState>No research proposals have been submitted.</EmptyState>}
       </Card>
     </div>
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Latest logbook activity</h2><p>{logbooks.length} entries across visible placements.</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h4>Latest logbook activity</h4><p>{logbooks.length} entries across visible placements.</p></div></div>
       {logbooks.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Work date</th><th>Activity</th><th>Hours</th><th>Status</th></tr></thead><tbody>
         {logbooks.slice(0, 6).map((entry) => <tr key={entry.id}><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td><td>{new Date(`${entry.workDate}T00:00:00`).toLocaleDateString()}</td><td className="internship-long-text">{entry.activitySummary}</td><td>{entry.hours}</td><td><StatusBadge status={entry.status} /></td></tr>)}
       </tbody></table></div> : <EmptyState>Student logbook entries will appear here after submission.</EmptyState>}
@@ -272,7 +272,7 @@ function PlacementTable({ placements, canManage, canReview, onAssign, onDecision
   onAssign: (placement: ApiInternshipPlacement) => void; onDecision: (placement: ApiInternshipPlacement) => void
   onStatus: (placement: ApiInternshipPlacement, status: 'ACTIVE'|'COMPLETED') => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Student placements</h2><p>Host matching, internal supervision, placement decisions, and completion.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Student placements</h4><p>Host matching, internal supervision, placement decisions, and completion.</p></div></div>
     {placements.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Period</th><th>Host / position</th><th>Placement dates</th><th>Supervisor</th><th>Logbook</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       {placements.map((placement) => <tr key={placement.id}>
         <td><strong>{placement.studentName}</strong><small>{placement.studentNumber} · {placement.reference}</small></td>
@@ -299,7 +299,7 @@ function HostDirectory({ hosts, supervisors, canManage, onEdit, onToggleStatus }
   onToggleStatus: (host: ApiInternshipHost) => void
 }) {
   return <div className="internship-overview-grid">
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Host organizations</h2><p>External placement sites and their verified contacts.</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h4>Host organizations</h4><p>External placement sites and their verified contacts.</p></div></div>
       {hosts.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Organization</th><th>Location</th><th>Site contact</th><th>Status</th>{canManage && <th />}</tr></thead><tbody>
         {hosts.map((host) => <tr key={host.id}><td><strong>{host.name}</strong><small>{host.code}</small></td><td>{host.address}</td><td>{host.contactName}<small>{host.contactEmail}{host.contactPhone ? ` · ${host.contactPhone}` : ''}</small></td><td><StatusBadge status={host.active ? 'ACTIVE' : 'CLOSED'} /></td>{canManage && <td><TableRowActions actions={[
           { label: 'Edit host organization', icon: Pencil, onClick: () => onEdit(host) },
@@ -307,7 +307,7 @@ function HostDirectory({ hosts, supervisors, canManage, onEdit, onToggleStatus }
         ]} /></td>}</tr>)}
       </tbody></table></div> : <EmptyState>No host organizations are configured. Add a host before creating placements.</EmptyState>}
     </Card>
-    <Card className="module-table-card"><div className="table-card-head"><div><h2>Available faculty supervisors</h2><p>Active staff profiles available for placement and research supervision.</p></div></div>
+    <Card className="module-table-card"><div className="table-card-head"><div><h4>Available faculty supervisors</h4><p>Active staff profiles available for placement and research supervision.</p></div></div>
       {supervisors.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Supervisor</th><th>Employee number</th><th>Role</th><th>Department</th></tr></thead><tbody>
         {supervisors.map((supervisor) => <tr key={supervisor.id}><td><strong>{supervisor.name}</strong></td><td>{supervisor.employeeNumber}</td><td>{supervisor.jobTitle}</td><td>{supervisor.department ?? '—'}</td></tr>)}
       </tbody></table></div> : <EmptyState>No active staff profiles are available to supervise.</EmptyState>}
@@ -319,7 +319,7 @@ function LogbookQueue({ entries, canReview, onReview }: {
   entries: ApiInternshipLogbookEntry[]; canReview: boolean
   onReview: (entry: ApiInternshipLogbookEntry) => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Internship logbooks</h2><p>Daily placement activity and faculty review history.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Internship logbooks</h4><p>Daily placement activity and faculty review history.</p></div></div>
     {entries.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Student</th><th>Work date</th><th>Activity & learning</th><th>Hours</th><th>Submitted</th><th>Status</th><th>Review note</th>{canReview && <th />}</tr></thead><tbody>
       {entries.map((entry) => <tr key={entry.id}><td><strong>{entry.studentName}</strong><small>{entry.studentNumber}</small></td>
         <td>{new Date(`${entry.workDate}T00:00:00`).toLocaleDateString()}</td>
@@ -337,7 +337,7 @@ function ResearchQueue({ projects, canManage, canSupervise, canReview, canEthics
   onEthics: (project: ApiResearchProject) => void; onMilestones: (project: ApiResearchProject) => void
   onStatus: (project: ApiResearchProject, status: 'IN_PROGRESS'|'COMPLETED') => void
 }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>Research proposals & projects</h2><p>Supervisor, proposal, ethics, and milestone oversight.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>Research proposals & projects</h4><p>Supervisor, proposal, ethics, and milestone oversight.</p></div></div>
     {projects.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Project</th><th>Student / period</th><th>Supervisor</th><th>Ethics</th><th>Milestones</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       {projects.map((project) => <tr key={project.id}>
         <td><strong>{project.title}</strong><small>{project.reference}</small><small className="internship-long-text">{project.abstractText}</small>{project.proposalUrl && <a className="internship-proposal-link" href={project.proposalUrl} target="_blank" rel="noopener noreferrer">Open proposal</a>}</td>
@@ -686,7 +686,7 @@ function MilestoneDialog({ project, canManage, canSupervise, onClose }: {
 }
 
 function StudentResearchList({ projects }: { projects: ApiResearchProject[] }) {
-  return <Card className="module-table-card"><div className="table-card-head"><div><h2>My research projects</h2><p>Proposal review and ethics status.</p></div></div>
+  return <Card className="module-table-card"><div className="table-card-head"><div><h4>My research projects</h4><p>Proposal review and ethics status.</p></div></div>
     {projects.length ? <div className="internship-student-projects">{projects.map((project) => <div className="internship-student-project" key={project.id}>
       <div><strong>{project.title}</strong><small>{project.reference} · {project.academicYear} {project.semester}</small></div>
       <StatusBadge status={project.status} /><p>{project.abstractText}</p>
@@ -806,7 +806,7 @@ export function StudentInternshipPage() {
     {error && <ErrorState title="Student workspace unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />}
     {loading ? <Card><ContentSkeleton label="Loading your internship and research records" /></Card> : <>
       <div className="student-internship-columns">
-        <Card className="module-table-card"><div className="table-card-head"><div><h2>Request a placement</h2><p>Select an active host and your academic period.</p></div></div>
+        <Card className="module-table-card"><div className="table-card-head"><div><h4>Request a placement</h4><p>Select an active host and your academic period.</p></div></div>
           {canSubmit && periods.length && hosts.length ? <form className="student-internship-form" onSubmit={(event) => void submitPlacement(event)}>
             <label>Academic period<select name="academicPeriodId" required defaultValue=""><option value="" disabled>Select period</option>
               {periods.map((period) => <option key={period.id} value={period.id} disabled={placements.some((item) => item.academicPeriodId === period.id)}>
@@ -824,7 +824,7 @@ export function StudentInternshipPage() {
           </form> : !canSubmit ? <EmptyState>Your account can view internship records but cannot submit requests.</EmptyState>
             : <EmptyState>No active periods or host organizations are available for placement requests.</EmptyState>}
         </Card>
-        <Card className="module-table-card"><div className="table-card-head"><div><h2>Submit research proposal</h2><p>Attach an optional secure link to your proposal document.</p></div></div>
+        <Card className="module-table-card"><div className="table-card-head"><div><h4>Submit research proposal</h4><p>Attach an optional secure link to your proposal document.</p></div></div>
           {canSubmit && periods.length ? <form className="student-internship-form" onSubmit={(event) => void submitResearch(event)}>
             <label>Academic period<select name="academicPeriodId" required defaultValue=""><option value="" disabled>Select period</option>
               {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester}</option>)}
@@ -837,7 +837,7 @@ export function StudentInternshipPage() {
           </form> : <EmptyState>{canSubmit ? 'No active academic period is configured.' : 'Your account cannot submit research proposals.'}</EmptyState>}
         </Card>
       </div>
-      <Card className="module-table-card"><div className="table-card-head"><div><h2>My placement requests</h2><p>Review decisions, assigned supervisors, and current placement activity.</p></div></div>
+      <Card className="module-table-card"><div className="table-card-head"><div><h4>My placement requests</h4><p>Review decisions, assigned supervisors, and current placement activity.</p></div></div>
         {placements.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Host / position</th><th>Period</th><th>Dates</th><th>Faculty supervisor</th><th>Status</th><th>Action</th></tr></thead><tbody>
           {placements.map((placement) => <tr key={placement.id}><td><strong>{placement.hostName}</strong><small>{placement.position}</small><small>{placement.reference}</small></td>
             <td>{placement.academicYear} · {placement.semester}</td><td>{placement.startsOn} – {placement.endsOn}</td>
@@ -848,7 +848,7 @@ export function StudentInternshipPage() {
         </tbody></table></div> : <EmptyState>You have not requested an internship placement.</EmptyState>}
       </Card>
       {placements.some((placement) => placement.id === selectedPlacementId && placement.status === 'ACTIVE') && <div className="student-internship-columns">
-        <Card className="module-table-card"><div className="table-card-head"><div><h2>Placement logbook</h2><p>Daily activity records for your active placement.</p></div>
+        <Card className="module-table-card"><div className="table-card-head"><div><h4>Placement logbook</h4><p>Daily activity records for your active placement.</p></div>
           <select aria-label="Select active placement" value={selectedPlacementId} onChange={(event) => setSelectedPlacementId(event.target.value)}>
             {placements.filter((placement) => placement.status === 'ACTIVE').map((placement) => <option key={placement.id} value={placement.id}>{placement.hostName} · {placement.position}</option>)}
           </select>
@@ -949,7 +949,7 @@ function ResearchFundingPanel({ canManage }: { canManage: boolean }) {
   }
 
   return <Card className="module-table-card" style={{ marginTop: 16 }}>
-    <div className="table-card-head"><div><h2>Research funding requests ({requests.length})</h2>
+    <div className="table-card-head"><div><h4>Research funding requests ({requests.length})</h4>
       <p>Grant and sponsorship funding sought for research projects, by academic unit and funder.</p></div>
       <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={14} /> Refresh</Button></div>
     {error && <p role="alert">{error}</p>}

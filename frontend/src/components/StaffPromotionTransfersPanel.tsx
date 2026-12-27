@@ -90,7 +90,7 @@ export function StaffPromotionTransfersPanel() {
   return <div className="module-workspace">
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h3>Staff promotions & transfers ({rows.length})</h3><p>Submit, endorse, approve, and implement staff movement requests. Implementing updates the staff profile designation and unit.</p></div>
+        <div><h4>Staff promotions & transfers ({rows.length})</h4><p>Submit, endorse, approve, and implement staff movement requests. Implementing updates the staff profile designation and unit.</p></div>
         <div className="toolbar-actions">
           <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All statuses</option>

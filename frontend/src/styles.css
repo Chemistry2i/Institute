@@ -5718,6 +5718,7 @@ button.institution-switcher:hover {
 
 .card-header h2,
 .table-card-head h2,
+.table-card-head h4,
 .settings-card h2,
 .institution-card h2 {
   color: var(--ink);
@@ -14723,7 +14724,7 @@ button.settings-role-row {
   gap: 16px;
 }
 
-.module-workspace .table-card-head h2,
+.module-workspace .table-card-head h4,
 .module-workspace .card-header h2 {
   font-size: 14px;
 }
@@ -18914,14 +18915,16 @@ button.settings-role-row {
 .finance-module-tabbar,
 .enterprise-operations-tabbar,
 .finance-clearance-tabbar,
-.staff-payroll-tabbar {
+.staff-payroll-tabbar,
+.staff-review-tabbar {
   margin-bottom: 14px;
 }
 
 .finance-module-tabbar > .ui-button,
 .enterprise-operations-tabbar > .ui-button,
 .finance-clearance-tabbar > .ui-button,
-.staff-payroll-tabbar > .ui-button {
+.staff-payroll-tabbar > .ui-button,
+.staff-review-tabbar > .ui-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -18936,7 +18939,8 @@ button.settings-role-row {
 }
 
 .enterprise-operations-tabbar .live-module-tabs,
-.staff-payroll-tabbar .live-module-tabs {
+.staff-payroll-tabbar .live-module-tabs,
+.staff-review-tabbar .live-module-tabs {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -18944,7 +18948,8 @@ button.settings-role-row {
 
 .finance-module-tabbar .live-module-tab,
 .enterprise-operations-tabbar .live-module-tab,
-.staff-payroll-tabbar .live-module-tab {
+.staff-payroll-tabbar .live-module-tab,
+.staff-review-tabbar .live-module-tab {
   white-space: nowrap;
 }
 
@@ -19918,7 +19923,7 @@ button.settings-role-row {
   font-size: 12px;
 }
 
-.student-documents-page .table-card-head h2 {
+.student-documents-page .table-card-head h4 {
   font-size: 16px;
 }
 

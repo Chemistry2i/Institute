@@ -163,7 +163,7 @@ export function StudentDocumentUploadsPage() {
     </Card>
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>My uploaded documents</h2><p>{documents.totalElements} document{documents.totalElements === 1 ? '' : 's'} across all pages</p></div>
+        <div><h4>My uploaded documents</h4><p>{documents.totalElements} document{documents.totalElements === 1 ? '' : 's'} across all pages</p></div>
         <Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
       </div>
       {documents.content.length ? <>

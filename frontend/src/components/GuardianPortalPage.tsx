@@ -38,7 +38,7 @@ export function GuardianPortalPage() {
 
   return <div className="module-workspace">
     <Card className="live-table-card">
-      <div className="table-card-head"><div><h3><ShieldCheck size={16} /> Guardian summary</h3><p>Verify a guardian by the emergency-contact phone of record, then view the student standing and fee summary.</p></div></div>
+      <div className="table-card-head"><div><h4><ShieldCheck size={16} /> Guardian summary</h4><p>Verify a guardian by the emergency-contact phone of record, then view the student standing and fee summary.</p></div></div>
       <form className="modal-form-grid" onSubmit={(e) => void lookup(e)}>
         <label>Student number<input name="studentNumber" required placeholder="e.g. STD2024/001" /></label>
         <label>Guardian contact phone<input name="contactPhone" type="tel" required placeholder="Emergency-contact phone on file" /></label>
@@ -48,7 +48,7 @@ export function GuardianPortalPage() {
     </Card>
 
     {summary ? <Card className="live-table-card">
-      <div className="table-card-head"><div><h3>{summary.studentName}</h3><p>{summary.studentNumber} · Admission year {summary.admissionYear}</p></div>
+      <div className="table-card-head"><div><h4>{summary.studentName}</h4><p>{summary.studentNumber} · Admission year {summary.admissionYear}</p></div>
         <Badge tone={summary.status === 'ACTIVE' ? 'success' : 'neutral'}>{summary.status}</Badge></div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <tbody>

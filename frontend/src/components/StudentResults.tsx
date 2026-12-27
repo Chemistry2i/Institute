@@ -70,7 +70,7 @@ export function StudentResultsPage() {
     </section>
     <Card className="module-table-card">
       <div className="table-card-head">
-        <div><h2>Published transcript</h2><p>Only officially published results are shown.</p></div>
+        <div><h4>Published transcript</h4><p>Only officially published results are shown.</p></div>
         {hasResults && <Badge tone={transcript.publishedResults.every((result) => result.passStatus) ? 'success' : 'warning'}>
           {transcript.publishedResults.every((result) => result.passStatus) ? 'All published results passed' : 'Review results'}
         </Badge>}

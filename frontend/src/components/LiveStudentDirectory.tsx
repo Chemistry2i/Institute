@@ -456,7 +456,7 @@ export function LiveStudentDirectory() {
     {loadError && <Card className="permission-empty" role="alert"><h2>Student records unavailable</h2><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card>}
     {loading && <TableSkeleton rows={6} columns={9} label="Loading live student records" />}
     {!loading && !loadError && <Card className="module-table-card student-directory-card">
-      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h2>Student directory</h2><p>{students.length} records on this page</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
+      <div className="table-card-head"><div className="module-title"><div className="module-title-icon module-icon-teal"><UsersRound size={19} /></div><div><h4>Student directory</h4><p>{students.length} records on this page</p></div></div><span className="student-directory-hint">Connected to TIMS student records</span></div>
       <div className="table-responsive" role="region" aria-label="Live student directory" tabIndex={0}><table className="data-table student-table">
         <caption className="visually-hidden">Live student directory</caption>
         <thead><tr>

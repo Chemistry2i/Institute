@@ -207,7 +207,7 @@ function AcademicStructureOverview() {
           <div className="module-title">
             <div className="module-title-icon module-icon-teal"><Building2 size={19} /></div>
             <div>
-              <h2>Academic structure by type</h2>
+              <h4>Academic structure by type</h4>
               <p>Institutional units, programmes, and course units grouped by status · {totalRecords} total records</p>
             </div>
           </div>

@@ -667,12 +667,12 @@ export function AdmissionsOverview() {
       <KpiCard label="Application-to-enrolment conversion" value={enrollmentConversion} detail="Enrolled applications ÷ all applications" tone="blue" icon={GraduationCap} />
     </section>
     <Card className="admissions-flow-card">
-      <div className="table-card-head"><div><h2>Application-to-student workflow</h2><p>Each step updates the same application record through to the student directory.</p></div><Badge tone="success">Connected to admissions API</Badge></div>
+      <div className="table-card-head"><div><h4>Application-to-student workflow</h4><p>Each step updates the same application record through to the student directory.</p></div><Badge tone="success">Connected to admissions API</Badge></div>
       <div className="admissions-flow-grid">{steps.map(({ title, detail, href, icon: Icon }, index) => <button type="button" className="admissions-flow-step" key={href} onClick={() => navigate(href)}><span className="admissions-flow-icon"><Icon size={17} /></span><span className="admissions-flow-copy"><small>STEP {index + 1}</small><strong>{title}</strong><span>{detail}</span></span></button>)}</div>
       <div className="admissions-flow-note"><ShieldCheck size={15} /><span>Applications, decisions, verification history, and matriculation are stored by the backend. Applicant document access uses a private, unguessable access token.</span></div>
     </Card>
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h2>Applications by intake</h2><p>Current application volume grouped by recorded intake.</p></div></div>
+      <div className="table-card-head"><div><h4>Applications by intake</h4><p>Current application volume grouped by recorded intake.</p></div></div>
       {summary?.intakes.length ? <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Intake</th><th>Applications</th></tr></thead>
         <tbody>{summary.intakes.slice().sort((left, right) => right.count - left.count).map((intake) =>
@@ -1236,7 +1236,7 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
           <div className="module-title">
             <div className="module-title-icon module-icon-teal"><GraduationCap size={19} /></div>
             <div>
-              <h2>Applications</h2>
+              <h4>Applications</h4>
               <p>Showing {filtered.length} on this cursor page · Order: Newest first</p>
             </div>
           </div>
@@ -1596,7 +1596,7 @@ export function AdmissionsIntakePlanningPage() {
 <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || sortedIntakes.length === 0} onClick={() => exportIntakePlans()}><Download size={14} />Export matching CSV ({sortedIntakes.length})</Button>
 </div>
     <Card className="module-table-card">
-      <div className="table-card-head admissions-intake-card-head"><div><h2>Intake capacity and demand</h2><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
+      <div className="table-card-head admissions-intake-card-head"><div><h4>Intake capacity and demand</h4><p>{sortedIntakes.length} matching · {intakes.length} configured intake{intakes.length === 1 ? '' : 's'}</p></div><div className="toolbar-actions">
         <Button type="button" size="sm" onClick={() => { reset(); setIntakeModalOpen(true) }}><Plus size={14} />Create intake</Button></div></div>
       {loading ? <TableSkeleton rows={3} columns={10} label="Loading intake plans" /> : <div className="table-responsive" role="region" aria-label="Intake capacity and demand" tabIndex={0}>
         <table className="data-table admissions-intake-table">

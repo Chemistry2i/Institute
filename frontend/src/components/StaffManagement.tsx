@@ -38,23 +38,29 @@ import { StaffDisciplinaryPanel } from './StaffDisciplinaryPanel'
 
 type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training' | 'disciplinary'
 type PayrollTab = 'runs' | 'periods' | 'items'
+type StaffReviewTab = 'appraisals' | 'movements'
 type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
 type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'workload' }
 const payrollTabs: PayrollTab[] = ['runs', 'periods', 'items']
+const staffReviewTabs: StaffReviewTab[] = ['appraisals', 'movements']
 
 function handlePayrollTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, active: PayrollTab, setActive: (tab: PayrollTab) => void) {
-  const index = payrollTabs.indexOf(active)
+  handleStaffTabKeyDown(event, active, payrollTabs, setActive, 'staff-payroll')
+}
+
+function handleStaffTabKeyDown<T extends string>(event: KeyboardEvent<HTMLButtonElement>, active: T, tabs: readonly T[], setActive: (tab: T) => void, idPrefix: string) {
+  const index = tabs.indexOf(active)
   let nextIndex = index
-  if (event.key === 'ArrowRight') nextIndex = (index + 1) % payrollTabs.length
-  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + payrollTabs.length) % payrollTabs.length
+  if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length
+  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length
   else if (event.key === 'Home') nextIndex = 0
-  else if (event.key === 'End') nextIndex = payrollTabs.length - 1
+  else if (event.key === 'End') nextIndex = tabs.length - 1
   else return
   event.preventDefault()
-  const next = payrollTabs[nextIndex]
+  const next = tabs[nextIndex]
   if (!next) return
   setActive(next)
-  document.getElementById(`staff-payroll-${next}-tab`)?.focus()
+  document.getElementById(`${idPrefix}-${next}-tab`)?.focus()
 }
 
 const staffNavigation: Array<{ section: StaffSection; label: string; href: string; icon: LucideIcon }> = [
@@ -555,7 +561,7 @@ export function StaffManagement() {
     </div>
     <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
-        <div><h2>Staff records</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
+        <div><h4>Staff records</h4><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${total} ${hasFilters ? 'matching ' : ''}staff accounts · Open a profile to manage its HR records`}</p></div>
       </div>
       {loading ? <TableSkeleton rows={5} columns={10} label="Loading staff records" /> : loadError ? <div className="application-details-empty"><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></div> :
         <div className="table-responsive"><table className="data-table"><thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={allPageStaffSelected} onChange={togglePageStaffSelection} aria-label="Select all staff on this page" /></th><th>Avatar</th><th>Employee</th><th>Name</th><th>Job title</th><th>School / department</th><th>Employment</th><th>Account</th><th>Roles</th><th aria-label="Actions" /></tr></thead>
@@ -583,7 +589,7 @@ export function StaffManagement() {
       {total > 0 && <TablePagination page={page} pageSize={pageSize} total={total} pageSizeOptions={[10, 25, 50, 100]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Staff pages" />}
     </Card>
     {importHistoryOpen && <Card className="module-table-card student-directory-card staff-hr-table-card">
-      <div className="table-card-head"><div><h2>Staff import jobs</h2><p>{filteredImportHistory.length} matching of {importHistory.length} durable CSV import batches</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
+      <div className="table-card-head"><div><h4>Staff import jobs</h4><p>{filteredImportHistory.length} matching of {importHistory.length} durable CSV import batches</p></div><Button type="button" size="sm" variant="outline" loading={importHistoryLoading} onClick={() => void loadImportHistory()}>Refresh</Button></div>
       <div className="staff-filter-row staff-import-filters">
         <label className="live-field"><span>Search file</span><input value={importSearch} onChange={(event) => { setImportSearch(event.target.value); setImportPage(0) }} placeholder="Filter by CSV file name" /></label>
         <label className="live-field"><span>Status</span><select value={importStatusFilter} onChange={(event) => { setImportStatusFilter(event.target.value); setImportPage(0) }}><option value="">All statuses</option><option value="PREVIEWED">Previewed</option><option value="PROCESSING">Processing</option><option value="COMPLETED">Completed</option><option value="FAILED">Failed</option></select></label>
@@ -1105,7 +1111,7 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
 
   return <div className="staff-profile-grid">
     <Card>
-      <div className="table-card-head"><div><h3>Employment profile</h3><p>Academic affiliation is linked to an existing unit record.</p></div>{canManage&&<Button type="button" onClick={()=>setProfileOpen(true)}>Edit profile & roles</Button>}</div>
+      <div className="table-card-head"><div><h4>Employment profile</h4><p>Academic affiliation is linked to an existing unit record.</p></div>{canManage&&<Button type="button" onClick={()=>setProfileOpen(true)}>Edit profile & roles</Button>}</div>
       <dl className="staff-facts">
         <div><dt>Employment type</dt><dd>{staff.employmentType.replace(/_/g, ' ').toLowerCase()}</dd></div>
         <div><dt>Start date</dt><dd>{formatDate(staff.startDate)}</dd></div>
@@ -1114,13 +1120,13 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
       </dl>
     </Card>
     <Card>
-      <div className="table-card-head"><div><h3>Account access</h3><p>Invitation and activation status for the staff account.</p></div></div>
+      <div className="table-card-head"><div><h4>Account access</h4><p>Invitation and activation status for the staff account.</p></div></div>
       <p><strong>{staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}</strong>{staff.emailVerified ? ' · email verified' : ' · email not verified'}</p>
       {!staff.accountActive && staff.accountInvitationStatus === 'INVITATION_PENDING' && canManage &&
         <Button type="button" variant="outline" loading={resending} onClick={() => void resendInvitation()}>Resend invitation</Button>}
     </Card>
     {canManage && <Card>
-      <div className="table-card-head"><div><h3>Employment status</h3><p>Current status: {statusLabel(staff.employmentStatus)}. Every change is recorded with its reason.</p></div><Button type="button" variant="outline" onClick={()=>setStatusOpen(true)}>Change status</Button></div>
+      <div className="table-card-head"><div><h4>Employment status</h4><p>Current status: {statusLabel(staff.employmentStatus)}. Every change is recorded with its reason.</p></div><Button type="button" variant="outline" onClick={()=>setStatusOpen(true)}>Change status</Button></div>
     </Card>}
     {profileOpen && <StaffEditDrawer
       staff={staff}
@@ -1205,7 +1211,7 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
 
   return <div className="staff-profile-grid">
     <Card>
-      <div className="table-card-head"><div><h3>Appointment history</h3><p>{(detail.leadershipAppointments ?? []).length} recorded appointments. Past records remain available for audit.</p></div>{canManage&&<Button type="button" onClick={()=>setAppointmentOpen(true)}><Plus size={14}/>Record appointment</Button>}</div>
+      <div className="table-card-head"><div><h4>Appointment history</h4><p>{(detail.leadershipAppointments ?? []).length} recorded appointments. Past records remain available for audit.</p></div>{canManage&&<Button type="button" onClick={()=>setAppointmentOpen(true)}><Plus size={14}/>Record appointment</Button>}</div>
       {(detail.leadershipAppointments ?? []).length ? <div className="table-responsive"><table className="data-table">
         <thead><tr><th>Office and scope</th><th>Term</th><th>Status</th><th>Recorded by</th><th /></tr></thead>
         <tbody>{(detail.leadershipAppointments ?? []).map((appointment) => {
@@ -1297,7 +1303,7 @@ function ContractsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDe
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Contract history</h3><p>{(detail.contracts ?? []).length} recorded contracts and renewals</p></div>{canManage&&<Button type="button" onClick={()=>setContractOpen(true)}><Plus size={14}/>Record contract</Button>}</div>
+    <Card><div className="table-card-head"><div><h4>Contract history</h4><p>{(detail.contracts ?? []).length} recorded contracts and renewals</p></div>{canManage&&<Button type="button" onClick={()=>setContractOpen(true)}><Plus size={14}/>Record contract</Button>}</div>
       {(detail.contracts ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Contract</th><th>Reference</th><th>Period</th><th>Status</th><th /></tr></thead>
         <tbody>{(detail.contracts ?? []).map((contract) => <tr key={contract.id}><td>{contract.contractType}</td><td>{contract.reference}</td><td>{formatDate(contract.startsOn)} – {formatDate(contract.endsOn)}</td><td><Badge tone={contract.status === 'ACTIVE' ? 'success' : 'neutral'}>{contract.status.toLowerCase()}</Badge></td>
           <td>{canManage && contract.status === 'ACTIVE' && <Button type="button" size="sm" variant="outline" onClick={() => void closeContract(contract.id)}>Close</Button>}</td></tr>)}</tbody></table></div> : <Empty>No contracts recorded yet.</Empty>}
@@ -1348,7 +1354,7 @@ function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaff
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Qualifications and verification</h3><p>{(detail.qualifications ?? []).length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>setCredentialOpen(true)}><Plus size={14}/>Add qualification</Button>}</div>
+    <Card><div className="table-card-head"><div><h4>Qualifications and verification</h4><p>{(detail.qualifications ?? []).length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>setCredentialOpen(true)}><Plus size={14}/>Add qualification</Button>}</div>
       {(detail.qualifications ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Credential</th><th>Awarding body</th><th>Validity</th><th>Verification</th><th /></tr></thead><tbody>
         {(detail.qualifications ?? []).map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
           {canManage && credential.verificationStatus === 'PENDING' && <TableRowActions actions={[
@@ -1431,11 +1437,11 @@ function StaffLeaveSection({ detail, canManage, onRefresh }: { detail: ApiStaffD
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Balance summary</h3><p>Approved leave is deducted from the configured balance.</p></div>{canManage&&<Button type="button" onClick={()=>setBalanceOpen(true)}><Plus size={14}/>{currentYear} balance</Button>}</div>
+    <Card><div className="table-card-head"><div><h4>Balance summary</h4><p>Approved leave is deducted from the configured balance.</p></div>{canManage&&<Button type="button" onClick={()=>setBalanceOpen(true)}><Plus size={14}/>{currentYear} balance</Button>}</div>
       {detail.leaveBalances.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Year</th><th>Allowance</th><th>Carry-over</th><th>Used</th><th>Available</th></tr></thead><tbody>
         {detail.leaveBalances.map((entry) => <tr key={entry.id}><td>{entry.leaveYear}</td><td>{entry.annualAllowanceDays}</td><td>{entry.carryOverDays}</td><td>{entry.usedDays}</td><td><strong>{entry.availableDays}</strong></td></tr>)}</tbody></table></div> : <Empty>No leave balances configured.</Empty>}
     </Card>
-    <Card><div className="table-card-head"><div><h3>Leave request history</h3><p>{detail.leaveRequests.filter((r) => r.status === 'PENDING').length} pending · {detail.leaveRequests.filter((r) => r.status === 'APPROVED').length} approved · {detail.leaveRequests.length} total requests</p></div>{canManage&&<Button type="button" onClick={()=>setRequestOpen(true)}><Plus size={14}/>Submit request</Button>}</div>
+    <Card><div className="table-card-head"><div><h4>Leave request history</h4><p>{detail.leaveRequests.filter((r) => r.status === 'PENDING').length} pending · {detail.leaveRequests.filter((r) => r.status === 'APPROVED').length} approved · {detail.leaveRequests.length} total requests</p></div>{canManage&&<Button type="button" onClick={()=>setRequestOpen(true)}><Plus size={14}/>Submit request</Button>}</div>
       {detail.leaveRequests.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision note</th></tr></thead><tbody>
         {detail.leaveRequests.map((request) => <tr key={request.id}><td>{request.leaveType}</td><td>{formatDate(request.startsOn)} – {formatDate(request.endsOn)}</td><td>{request.requestedDays}</td><td><Badge tone={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}>{request.status.toLowerCase()}</Badge></td><td>{request.decisionNote ?? '—'}</td></tr>)}</tbody></table></div> : <Empty>No leave requests recorded.</Empty>}
     </Card>
@@ -1496,7 +1502,7 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Planned workload</h3><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active · {detail.workloadAssignments.filter((assignment) => !assignment.active).length} ended · {detail.workloadAssignments.length} total assignments</p></div>{canManage&&<Button type="button" disabled={!referencesReady||referencesLoading} onClick={()=>setAssignmentOpen(true)}><Plus size={14}/>Plan workload</Button>}</div>
+    <Card><div className="table-card-head"><div><h4>Planned workload</h4><p>{detail.workloadAssignments.filter((assignment) => assignment.active).length} active · {detail.workloadAssignments.filter((assignment) => !assignment.active).length} ended · {detail.workloadAssignments.length} total assignments</p></div>{canManage&&<Button type="button" disabled={!referencesReady||referencesLoading} onClick={()=>setAssignmentOpen(true)}><Plus size={14}/>Plan workload</Button>}</div>
       <div className="staff-workload-summary" aria-label="Workload summary">
         <div><span>Teaching hours</span><strong>{(detail.workloadSummary?.plannedTeachingHours ?? 0)}</strong></div>
         <div><span>Service hours</span><strong>{(detail.workloadSummary?.plannedServiceHours ?? 0)}</strong></div>
@@ -1518,7 +1524,7 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
         <label>Ends on<input name="endsOn" type="date" /></label>
       </form>
     </Modal>}
-    <Card><div className="table-card-head"><div><h3>Current course-offering assignments</h3><p>{detail.courseAssignments.filter((a) => a.active).length} active · {detail.courseAssignments.length} total course offerings assigned to this staff account</p></div></div>
+    <Card><div className="table-card-head"><div><h4>Current course-offering assignments</h4><p>{detail.courseAssignments.filter((a) => a.active).length} active · {detail.courseAssignments.length} total course offerings assigned to this staff account</p></div></div>
       {detail.courseAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Course</th><th>Academic period</th><th>Programme</th><th>Cohort</th><th>Status</th></tr></thead><tbody>
         {detail.courseAssignments.map((assignment) => <tr key={assignment.offeringId}><td><strong>{assignment.courseCode}</strong><small>{assignment.courseTitle}</small></td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.programmeId}</td><td>{assignment.cohort ?? '—'}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'inactive'}</Badge></td></tr>)}</tbody></table></div> : <Empty>No existing course offerings are assigned to this staff account.</Empty>}
     </Card>
@@ -1527,10 +1533,10 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
 
 function HistorySection({ detail }: { detail: ApiStaffDetail }) {
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h3>Employment status history</h3><p>Reasoned account status transitions.</p></div></div>
+    <Card><div className="table-card-head"><div><h4>Employment status history</h4><p>Reasoned account status transitions.</p></div></div>
       {detail.statusHistory.length ? <ol className="student-status-timeline">{detail.statusHistory.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><strong>{statusLabel(entry.newStatus)}</strong><time>{new Date(entry.changedAt).toLocaleString()}</time><p>{entry.reason}</p></div></li>)}</ol> : <Empty>No employment status history.</Empty>}
     </Card>
-    <Card><div className="table-card-head"><div><h3>Role changes</h3><p>Previous and current access roles with change reasons.</p></div></div>
+    <Card><div className="table-card-head"><div><h4>Role changes</h4><p>Previous and current access roles with change reasons.</p></div></div>
       {detail.roleHistory.length ? <ol className="student-status-timeline">{detail.roleHistory.map((entry) => <li key={entry.id}><span className="student-timeline-marker" /><div><strong>{entry.newRoles.join(', ') || 'No roles'}</strong><time>{new Date(entry.changedAt).toLocaleString()}</time><p>{entry.previousRoles.join(', ') || 'No roles'} → {entry.newRoles.join(', ') || 'No roles'}<br />{entry.reason}</p></div></li>)}</ol> : <Empty>No role changes recorded.</Empty>}
     </Card>
   </div>
@@ -1592,7 +1598,7 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
   const pagedRequests = filteredRequests.slice(page * pageSize, page * pageSize + pageSize)
 
   return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
-    <Card className="module-table-card student-directory-card staff-hr-table-card"><div className="table-card-head"><div><h2>Leave requests awaiting decision</h2><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
+    <Card className="module-table-card student-directory-card staff-hr-table-card"><div className="table-card-head"><div><h4>Leave requests awaiting decision</h4><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
       <div className="staff-filter-row staff-leave-filters">
         <label className="live-field"><span>Search</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} placeholder="Search staff name, employee #, or reason" /></label>
         <label className="live-field"><span>Leave category</span><select value={leaveTypeFilter} onChange={(event) => { setLeaveTypeFilter(event.target.value); setPage(0) }}><option value="">All categories</option><option value="ANNUAL">Annual</option><option value="SICK">Sick</option><option value="MATERNITY">Maternity</option><option value="PATERNITY">Paternity</option><option value="COMPASSIONATE">Compassionate</option><option value="OTHER">Other</option></select></label>
@@ -1651,7 +1657,7 @@ function StaffRecordSubmodule({ section, rows, loading, error, query, page, page
   return <div className="staff-hr-workspace">
     <Card className="module-table-card student-directory-card staff-hr-table-card">
       <div className="table-card-head">
-        <div><h2>Staff records</h2><p>{total} staff members</p></div>
+        <div><h4>Staff records</h4><p>{total} staff members</p></div>
         <ToolbarSearch value={query} onChange={onQueryChange} placeholder="Search name, email, employee #, or title" ariaLabel="Search staff records" />
       </div>
       {loading ? <TableSkeleton rows={5} columns={5} label={`Loading ${title.toLowerCase()}`} /> : error
@@ -1680,6 +1686,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
   const [runs, setRuns] = useState<ApiPayrollRun[]>([])
   const [payrollPeriods, setPayrollPeriods] = useState<ApiPayrollPeriod[]>([])
   const [payrollTab, setPayrollTab] = useState<PayrollTab>('runs')
+  const [staffReviewTab, setStaffReviewTab] = useState<StaffReviewTab>('appraisals')
   const [selectedRunId, setSelectedRunId] = useState('')
   const [items, setItems] = useState<ApiPayrollItem[]>([])
   const [appraisals, setAppraisals] = useState<ApiStaffAppraisal[]>([])
@@ -1907,9 +1914,16 @@ function StaffHrOperationsView({ canManage, section, units }: {
     </>}
 
     {section === 'appraisals' && <>
-    <div className="reports-schedule-grid">
-      <Card className="module-table-card student-directory-card staff-hr-table-card">
-        <div className="table-card-head"><div><h3>Staff performance appraisals ({appraisals.length})</h3></div>{canManage&&<Button type="button" onClick={()=>setAppraisalOpen(true)}><Plus size={14}/>Record appraisal</Button>}</div>
+    <div className="live-module-tabbar staff-review-tabbar">
+      <nav className="live-module-tabs" role="tablist" aria-label="Staff performance sections">
+        <button type="button" role="tab" id="staff-review-appraisals-tab" aria-controls="staff-review-panel" aria-selected={staffReviewTab === 'appraisals'} tabIndex={staffReviewTab === 'appraisals' ? 0 : -1} className={staffReviewTab === 'appraisals' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setStaffReviewTab('appraisals')} onKeyDown={(event) => handleStaffTabKeyDown(event, staffReviewTab, staffReviewTabs, setStaffReviewTab, 'staff-review')}><ShieldCheck size={15} /> Appraisals ({appraisals.length})</button>
+        <button type="button" role="tab" id="staff-review-movements-tab" aria-controls="staff-review-panel" aria-selected={staffReviewTab === 'movements'} tabIndex={staffReviewTab === 'movements' ? 0 : -1} className={staffReviewTab === 'movements' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setStaffReviewTab('movements')} onKeyDown={(event) => handleStaffTabKeyDown(event, staffReviewTab, staffReviewTabs, setStaffReviewTab, 'staff-review')}><UsersRound size={15} /> Promotions & transfers ({movements.length})</button>
+      </nav>
+      <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+    </div>
+    <section id="staff-review-panel" role="tabpanel" aria-labelledby={`staff-review-${staffReviewTab}-tab`}>
+      {staffReviewTab === 'appraisals' && <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h4>Staff performance appraisals ({appraisals.length})</h4></div>{canManage&&<Button type="button" onClick={()=>setAppraisalOpen(true)}><Plus size={14}/>Record appraisal</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Period</th><th>Score & Rating</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{appraisals.length ? appraisals.map((a) => <tr key={a.id}>
@@ -1921,10 +1935,10 @@ function StaffHrOperationsView({ canManage, section, units }: {
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No appraisals recorded yet." />}</tbody>
         </table></div>
-      </Card>
+      </Card>}
 
-      <Card className="module-table-card student-directory-card staff-hr-table-card">
-        <div className="table-card-head"><div><h3>Staff promotions & transfers ({movements.length})</h3></div>{canManage&&<Button type="button" onClick={()=>setMovementOpen(true)}><Plus size={14}/>Submit movement</Button>}</div>
+      {staffReviewTab === 'movements' && <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h4>Staff promotions & transfers ({movements.length})</h4></div>{canManage&&<Button type="button" onClick={()=>setMovementOpen(true)}><Plus size={14}/>Submit movement</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Type</th><th>Move</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{movements.length ? movements.map((m) => <tr key={m.id}>
@@ -1940,8 +1954,8 @@ function StaffHrOperationsView({ canManage, section, units }: {
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No promotion or transfer requests yet." />}</tbody>
         </table></div>
-      </Card>
-    </div>
+      </Card>}
+    </section>
     {appraisalOpen&&<Modal title="Record staff appraisal" description="Capture the staff member's performance review period, rating, and objectives." onClose={()=>setAppraisalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setAppraisalOpen(false)}>Cancel</Button><Button type="submit" form="record-staff-appraisal">Record appraisal</Button></>}>
       <form id="record-staff-appraisal" className="modal-form-grid" onSubmit={(event)=>void createAppraisal(event)}>
         <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((staff)=><option key={staff.accountId} value={staff.accountId}>{staff.employeeNumber} · {staff.firstName} {staff.lastName}</option>)}</select></label>

@@ -197,7 +197,7 @@ export function AlumniOperationsWorkspace() {
 
     <div className="reports-schedule-grid">
       <Card className="module-table-card">
-        <div className="table-card-head"><div><h3>Mentorship requests ({mentorships.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Mentorship requests ({mentorships.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Mentor</th><th>Type</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{mentorships.length ? mentorships.map((m) => <tr key={String(m.id)}>
@@ -217,7 +217,7 @@ export function AlumniOperationsWorkspace() {
       </Card>
 
       <Card className="module-table-card">
-        <div className="table-card-head"><div><h3>Donation pledges ({donations.length})</h3></div></div>
+        <div className="table-card-head"><div><h4>Donation pledges ({donations.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Alumni</th><th>Purpose</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>{donations.length ? donations.map((d) => <tr key={String(d.id)}>
@@ -231,7 +231,7 @@ export function AlumniOperationsWorkspace() {
     </div>
 
     <Card className="module-table-card">
-      <div className="table-card-head"><div><h3>Graduate career outcomes ({careerOutcomes.length})</h3></div></div>
+      <div className="table-card-head"><div><h4>Graduate career outcomes ({careerOutcomes.length})</h4></div></div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Alumni</th><th>Status</th><th>Employer</th><th>Role</th><th>Industry</th><th>Salary band</th></tr></thead>
         <tbody>{careerOutcomes.length ? careerOutcomes.map((c) => <tr key={String(c.id)}>
