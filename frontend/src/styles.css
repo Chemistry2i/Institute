@@ -18893,6 +18893,18 @@ button.settings-role-row {
   border-bottom: 1px solid var(--border);
 }
 
+.student-workflow-admin-tabbar {
+  margin-bottom: 14px;
+}
+
+.student-workflow-admin-tabbar+section .table-card-head h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .live-module-tabbar .live-module-tabs {
   flex: 1 1 auto;
   min-width: 0;

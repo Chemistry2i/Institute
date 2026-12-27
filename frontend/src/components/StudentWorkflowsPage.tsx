@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Ban, BookOpen, Check, CheckCircle2, ClipboardCheck, Eye, FileCheck2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react'
+import { ArrowLeftRight, Ban, BookOpen, CalendarDays, Check, CheckCircle2, ClipboardCheck, Eye, FileCheck2, Lock, RefreshCw, RotateCcw, ShieldAlert, UserRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -34,6 +34,30 @@ function statusTone(status: string): 'neutral' | 'success' | 'warning' | 'danger
 }
 
 type StudentWorkflowAdminTab = 'academic' | 'registration' | 'exams' | 'lifecycle' | 'welfare'
+const academicRequestTabs = ['programmes', 'transfers', 'standing', 'probation'] as const
+const lifecycleRequestTabs = ['deferments', 'profiles', 'returns'] as const
+
+function handleWorkflowTabKeyDown<T extends string>(
+  event: KeyboardEvent<HTMLButtonElement>,
+  active: T,
+  tabs: readonly T[],
+  setActive: (value: T) => void,
+  idPrefix: string,
+) {
+  const activeIndex = tabs.indexOf(active)
+  let nextIndex = activeIndex
+  if (event.key === 'ArrowRight') nextIndex = (activeIndex + 1) % tabs.length
+  else if (event.key === 'ArrowLeft') nextIndex = (activeIndex - 1 + tabs.length) % tabs.length
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = tabs.length - 1
+  else return
+
+  event.preventDefault()
+  const next = tabs[nextIndex]
+  if (next === undefined) return
+  setActive(next)
+  document.getElementById(`${idPrefix}-${next}-tab`)?.focus()
+}
 
 function adminTab(pathname: string): StudentWorkflowAdminTab {
   if (pathname === '/registration/course-changes') return 'registration'
@@ -91,8 +115,34 @@ export function StudentWorkflowsAdminPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [academicTab, setAcademicTab] = useState<'programmes' | 'transfers' | 'standing' | 'probation'>('programmes')
+  const [lifecycleTab, setLifecycleTab] = useState<'deferments' | 'profiles' | 'returns'>('deferments')
+  const [standingModalOpen, setStandingModalOpen] = useState(false)
+  const [standingSaving, setStandingSaving] = useState(false)
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const saveAcademicStanding = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setStandingSaving(true)
+    try {
+      await admissionsApi.createProbationRecord({
+        studentId: String(form.get('studentId')),
+        academicPeriodId: String(form.get('academicPeriodId')),
+        gpa: Number(form.get('gpa')),
+        standing: String(form.get('standing')),
+        improvementPlan: String(form.get('improvementPlan')).trim() || undefined,
+        notes: String(form.get('notes')).trim() || undefined,
+      })
+      toast.success('Probation record saved.')
+      setStandingModalOpen(false)
+      refresh()
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Could not save probation record.')
+    } finally {
+      setStandingSaving(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -137,18 +187,29 @@ export function StudentWorkflowsAdminPage() {
   }, [reloadKey])
 
   return <>
-    <div className="admissions-page-actions-only">
+    {tab !== 'academic' && tab !== 'lifecycle' && <div className="admissions-page-actions-only">
       <div className="toolbar-actions">
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
-    </div>
+    </div>}
 
     {error && <ErrorState title="Workflows unavailable" description={error} onRetry={refresh} />}
     {loading && <TableSkeleton rows={5} columns={6} label="Loading student workflows" />}
 
+    {!loading && !error && tab === 'academic' && <div className="live-module-tabbar student-workflow-admin-tabbar">
+      <nav className="live-module-tabs" role="tablist" aria-label="Academic request sections">
+      <button type="button" role="tab" id="student-academic-programmes-tab" aria-controls="student-academic-panel" aria-selected={academicTab === 'programmes'} tabIndex={academicTab === 'programmes' ? 0 : -1} className={academicTab === 'programmes' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setAcademicTab('programmes')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, academicTab, academicRequestTabs, setAcademicTab, 'student-academic')}><BookOpen size={15} aria-hidden="true" /> Programme changes ({progChanges.length})</button>
+      <button type="button" role="tab" id="student-academic-transfers-tab" aria-controls="student-academic-panel" aria-selected={academicTab === 'transfers'} tabIndex={academicTab === 'transfers' ? 0 : -1} className={academicTab === 'transfers' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setAcademicTab('transfers')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, academicTab, academicRequestTabs, setAcademicTab, 'student-academic')}><ArrowLeftRight size={15} aria-hidden="true" /> Credit transfers ({creditTransfers.length})</button>
+      <button type="button" role="tab" id="student-academic-standing-tab" aria-controls="student-academic-panel" aria-selected={academicTab === 'standing'} tabIndex={academicTab === 'standing' ? 0 : -1} className={academicTab === 'standing' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setAcademicTab('standing')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, academicTab, academicRequestTabs, setAcademicTab, 'student-academic')}><ClipboardCheck size={15} aria-hidden="true" /> Academic standing ({probations.length})</button>
+      <button type="button" role="tab" id="student-academic-probation-tab" aria-controls="student-academic-panel" aria-selected={academicTab === 'probation'} tabIndex={academicTab === 'probation' ? 0 : -1} className={academicTab === 'probation' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setAcademicTab('probation')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, academicTab, academicRequestTabs, setAcademicTab, 'student-academic')}><FileCheck2 size={15} aria-hidden="true" /> Probation & discontinuation records ({probations.length})</button>
+      </nav>
+      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+    </div>}
+
     {!loading && !error && tab === 'academic' && <>
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Programme change requests ({progChanges.length})</h3><p>Approving updates the student's active programme while preserving prior programme history.</p></div></div>
+      <section id="student-academic-panel" role="tabpanel" tabIndex={0} aria-labelledby={`student-academic-${academicTab}-tab`}>
+      <Card className="live-table-card" hidden={academicTab !== 'programmes'}>
+        <div className="table-card-head"><div><h4>Programme change requests ({progChanges.length})</h4><p>Approving updates the student's active programme while preserving prior programme history.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>From</th><th>Requested</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{progChanges.length ? progChanges.map((r) => <tr key={r.id}>
@@ -165,8 +226,8 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
 
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Credit transfer & course exemptions ({creditTransfers.length})</h3></div></div>
+      <Card className="live-table-card" hidden={academicTab !== 'transfers'}>
+        <div className="table-card-head"><div><h4>Credit transfer & course exemptions ({creditTransfers.length})</h4></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Previous course</th><th>Target course</th><th>Credits</th><th>Ref</th><th>Status</th><th>Decision</th></tr></thead>
           <tbody>{creditTransfers.length ? creditTransfers.map((r) => <tr key={r.id}>
@@ -186,33 +247,16 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
 
-      <div className="reports-schedule-grid">
-        <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Record academic probation / standing</h3></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => {
-            e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            void admissionsApi.createProbationRecord({
-              studentId: String(form.get('studentId')),
-              academicPeriodId: String(form.get('academicPeriodId')),
-              gpa: Number(form.get('gpa')),
-              standing: String(form.get('standing')),
-              improvementPlan: String(form.get('improvementPlan')).trim() || undefined,
-              notes: String(form.get('notes')).trim() || undefined,
-            }).then(() => { toast.success('Probation record saved.'); refresh() })
-              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save probation record.'))
-          }}>
-            <StudentSearchSelect label="Student" name="studentId" required />
-            <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
-            <label>GPA<input name="gpa" type="number" step="0.01" min="0" max="5" defaultValue="1.80" required /></label>
-            <label>Standing<select name="standing"><option value="PROBATION">Probation</option><option value="DISCONTINUATION_RECOMMENDED">Discontinuation recommended</option><option value="CLEARED">Cleared</option></select></label>
-            <label className="modal-form-wide">Improvement plan<input name="improvementPlan" maxLength={1000} /></label>
-            <div className="modal-form-wide"><Button type="submit">Record standing</Button></div>
-          </form>
-        </Card>
-        <Card className="live-table-card">
+      <section className="academic-standing-panel" hidden={academicTab !== 'standing' && academicTab !== 'probation'}>
+        <Card className="live-table-card" hidden={academicTab !== 'standing'}>
           <div className="table-card-head">
-            <div><h3>Probation & discontinuation records ({probations.length})</h3></div>
+            <div><h4>Academic standing</h4><p>Record a student's probation or standing outcome for an academic period.</p></div>
+            <Button type="button" onClick={() => setStandingModalOpen(true)}>Record standing</Button>
+          </div>
+        </Card>
+        <Card className="live-table-card" hidden={academicTab !== 'probation'}>
+          <div className="table-card-head">
+            <div><h4>Probation & discontinuation records ({probations.length})</h4></div>
             <form style={{ display: 'flex', gap: 8, alignItems: 'center' }} onSubmit={(e) => {
               e.preventDefault()
               const pid = String(new FormData(e.currentTarget).get('evalPeriodId'))
@@ -240,8 +284,9 @@ export function StudentWorkflowsAdminPage() {
             </tr>) : <TableEmptyRow colSpan={6} message="No probation records logged." />}</tbody>
           </table></div>
         </Card>
-      </div>
-      <Check5StudentWorkflowDecisionPanel area="academic" />
+        {academicTab === 'probation' && <Check5StudentWorkflowDecisionPanel area="academic" reloadKey={reloadKey} refresh={refresh} />}
+      </section>
+      </section>
     </>}
 
     {!loading && !error && tab === 'registration' && <Card className="live-table-card">
@@ -331,12 +376,22 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
 
-      <Check5StudentWorkflowDecisionPanel area="exams" />
+      <Check5StudentWorkflowDecisionPanel area="exams" reloadKey={reloadKey} refresh={refresh} />
     </>}
 
+    {!loading && !error && tab === 'lifecycle' && <div className="live-module-tabbar student-workflow-admin-tabbar">
+      <nav className="live-module-tabs" role="tablist" aria-label="Deferment and profile request sections">
+      <button type="button" role="tab" id="student-lifecycle-deferments-tab" aria-controls="student-lifecycle-panel" aria-selected={lifecycleTab === 'deferments'} tabIndex={lifecycleTab === 'deferments' ? 0 : -1} className={lifecycleTab === 'deferments' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setLifecycleTab('deferments')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, lifecycleTab, lifecycleRequestTabs, setLifecycleTab, 'student-lifecycle')}><CalendarDays size={15} aria-hidden="true" /> Deferments ({deferments.length})</button>
+      <button type="button" role="tab" id="student-lifecycle-profiles-tab" aria-controls="student-lifecycle-panel" aria-selected={lifecycleTab === 'profiles'} tabIndex={lifecycleTab === 'profiles' ? 0 : -1} className={lifecycleTab === 'profiles' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setLifecycleTab('profiles')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, lifecycleTab, lifecycleRequestTabs, setLifecycleTab, 'student-lifecycle')}><UserRound size={15} aria-hidden="true" /> Profile corrections ({profileChanges.length})</button>
+      <button type="button" role="tab" id="student-lifecycle-returns-tab" aria-controls="student-lifecycle-panel" aria-selected={lifecycleTab === 'returns'} tabIndex={lifecycleTab === 'returns' ? 0 : -1} className={lifecycleTab === 'returns' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setLifecycleTab('returns')} onKeyDown={(event) => handleWorkflowTabKeyDown(event, lifecycleTab, lifecycleRequestTabs, setLifecycleTab, 'student-lifecycle')}><RotateCcw size={15} aria-hidden="true" /> Return-to-study decisions</button>
+      </nav>
+      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+    </div>}
+
     {!loading && !error && tab === 'lifecycle' && <>
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Deferment & return requests ({deferments.length})</h3><p>Review requests that change a student's active study status.</p></div></div>
+      <section id="student-lifecycle-panel" role="tabpanel" tabIndex={0} aria-labelledby={`student-lifecycle-${lifecycleTab}-tab`}>
+      <Card className="live-table-card" hidden={lifecycleTab !== 'deferments'}>
+        <div className="table-card-head"><div><h4>Deferment & return requests ({deferments.length})</h4><p>Review requests that change a student's active study status.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Type</th><th>Period</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{deferments.length ? deferments.map((d) => <tr key={d.id}>
@@ -353,8 +408,8 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
 
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Profile correction requests ({profileChanges.length})</h3><p>Approving applies the requested change directly to the student profile.</p></div></div>
+      <Card className="live-table-card" hidden={lifecycleTab !== 'profiles'}>
+        <div className="table-card-head"><div><h4>Profile correction requests ({profileChanges.length})</h4><p>Approving applies the requested change directly to the student profile.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Field</th><th>Requested value</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{profileChanges.length ? profileChanges.map((pc) => <tr key={pc.id}>
@@ -370,7 +425,8 @@ export function StudentWorkflowsAdminPage() {
           </tr>) : <TableEmptyRow colSpan={6} message="No profile correction requests yet." />}</tbody>
         </table></div>
       </Card>
-      <Check5StudentWorkflowDecisionPanel area="lifecycle" />
+      {lifecycleTab === 'returns' && <Check5StudentWorkflowDecisionPanel area="lifecycle" reloadKey={reloadKey} refresh={refresh} />}
+      </section>
     </>}
 
     {!loading && !error && tab === 'welfare' && <>
@@ -425,6 +481,25 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
     </>}
+    {standingModalOpen && <ModalShell
+      title="Record academic standing"
+      description="Record probation or another academic standing outcome for a student."
+      icon={<ClipboardCheck size={20} />}
+      onClose={() => { if (!standingSaving) setStandingModalOpen(false) }}
+      footer={<>
+        <Button type="button" variant="ghost" disabled={standingSaving} onClick={() => setStandingModalOpen(false)}>Cancel</Button>
+        <Button type="submit" form="academic-standing-form" loading={standingSaving}>Save standing</Button>
+      </>}
+    >
+      <form id="academic-standing-form" className="modal-form-grid" onSubmit={(event) => void saveAcademicStanding(event)}>
+        <StudentSearchSelect label="Student" name="studentId" required />
+        <label>Period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')}</option>)}</select></label>
+        <label>GPA<input name="gpa" type="number" step="0.01" min="0" max="5" defaultValue="1.80" required /></label>
+        <label>Standing<select name="standing" required><option value="PROBATION">Probation</option><option value="DISCONTINUATION_RECOMMENDED">Discontinuation recommended</option><option value="CLEARED">Cleared</option></select></label>
+        <label className="modal-form-wide">Improvement plan<input name="improvementPlan" maxLength={1000} /></label>
+        <label className="modal-form-wide">Notes<textarea name="notes" maxLength={1000} rows={3} /></label>
+      </form>
+    </ModalShell>}
     {detailRecord && (
       <ModalShell
         title={detailRecord.title}
@@ -445,12 +520,11 @@ export function StudentWorkflowsAdminPage() {
   </>
 }
 
-function Check5StudentWorkflowDecisionPanel({ area }: { area: 'academic' | 'exams' | 'lifecycle' }) {
+function Check5StudentWorkflowDecisionPanel({ area, reloadKey, refresh }: { area: 'academic' | 'exams' | 'lifecycle'; reloadKey: number; refresh: () => void }) {
   const [remarks, setRemarks] = useState<Awaited<ReturnType<typeof admissionsApi.resultsRemarks>>>([])
   const [plans, setPlans] = useState<Awaited<ReturnType<typeof admissionsApi.improvementPlans>>>([])
   const [discontinuations, setDiscontinuations] = useState<Awaited<ReturnType<typeof admissionsApi.discontinuations>>>([])
   const [returns, setReturns] = useState<Awaited<ReturnType<typeof admissionsApi.studentReturns>>>([])
-  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -466,7 +540,6 @@ function Check5StudentWorkflowDecisionPanel({ area }: { area: 'academic' | 'exam
     return () => { active = false }
   }, [reloadKey])
 
-  const refresh = () => setReloadKey((k) => k + 1)
   const recordCount = area === 'academic'
     ? plans.length + discontinuations.length
     : area === 'exams' ? remarks.length : returns.length
@@ -477,10 +550,9 @@ function Check5StudentWorkflowDecisionPanel({ area }: { area: 'academic' | 'exam
     <Card className="live-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
         <div>
-          <h3>{title} ({recordCount})</h3>
+          <h4>{title} ({recordCount})</h4>
           <p>Review and update student progression decisions for this module.</p>
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={13} /> Refresh</Button>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Type</th><th>Student ID</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead>
