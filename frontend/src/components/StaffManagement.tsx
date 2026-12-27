@@ -1695,7 +1695,7 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
   const pagedRequests = filteredRequests.slice(page * pageSize, page * pageSize + pageSize)
 
   return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
-    {loadError && <div role="alert"><Card><p>{loadError}</p><Button type="button" variant="outline" onClick={refresh}>Retry</Button></Card></div>}
+    {loadError && <div role="alert"><Card><p>{loadError}</p><Button type="button" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button></Card></div>}
     <Card className="module-table-card student-directory-card staff-hr-table-card"><div className="table-card-head"><div><h4>Leave requests awaiting decision</h4><p>{loading ? <Skeleton className="staff-count-skeleton" /> : `${filteredRequests.length} matching of ${requests.length} requests awaiting a decision`}</p></div></div>
       <div className="staff-filter-row staff-leave-filters">
         <label className="live-field"><span>Search</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} placeholder="Search staff name, employee #, or reason" /></label>

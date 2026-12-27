@@ -7,7 +7,7 @@ import {
 } from 'libphonenumber-js/min'
 
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
-const phoneCountries = getCountries()
+export const phoneCountries = getCountries()
   .map((code) => ({
     code,
     name: countryNames.of(code) ?? code,

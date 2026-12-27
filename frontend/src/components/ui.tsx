@@ -102,7 +102,7 @@ export function MultiSelectPicker({
 }: {
   label: string
   value: string[]
-  options: string[]
+  options: readonly string[]
   onChange: (value: string[]) => void
   placeholder?: string
   searchPlaceholder?: string

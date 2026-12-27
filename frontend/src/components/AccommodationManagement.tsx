@@ -88,7 +88,7 @@ export function AccommodationManagement() {
   const canWrite = can('accommodation.write')
   const canManage = can('accommodation.manage')
   const canViewFinance = can('finance.view')
-  const canLinkInvoice = canViewFinance && can('finance.write')
+  const canLinkInvoice = canViewFinance && can('finance.manage')
 
   useEffect(() => {
     if (!can('accommodation.view')) return
