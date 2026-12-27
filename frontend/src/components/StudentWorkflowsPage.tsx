@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Ban, BookOpen, Check, CheckCircle2, ClipboardCheck, Eye, FileCheck2, GraduationCap, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react'
+import { Ban, BookOpen, Check, CheckCircle2, ClipboardCheck, Eye, FileCheck2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   admissionsApi,
@@ -22,7 +22,7 @@ import {
   type ApiSpecialExamRequest,
   type ApiStudentComplaint,
 } from '../admissions-api'
-import { Badge, Button, Card, ErrorState, KpiCard, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
+import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions, TableSkeleton } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { StudentSearchSelect } from './StudentSearchSelect'
 
@@ -33,7 +33,13 @@ function statusTone(status: string): 'neutral' | 'success' | 'warning' | 'danger
   return 'info'
 }
 
-function adminTab(pathname: string): 'academic' | 'exams' | 'welfare' {
+type StudentWorkflowAdminTab = 'academic' | 'registration' | 'exams' | 'lifecycle' | 'welfare'
+
+function adminTab(pathname: string): StudentWorkflowAdminTab {
+  if (pathname === '/registration/course-changes') return 'registration'
+  if (pathname === '/students/lifecycle-review') return 'lifecycle'
+  if (pathname === '/examinations/student-requests') return 'exams'
+  if (pathname === '/welfare/student-concerns') return 'welfare'
   if (pathname.startsWith('/academic/student-workflows/exams')) return 'exams'
   if (pathname.startsWith('/academic/student-workflows/welfare')) return 'welfare'
   return 'academic'
@@ -68,7 +74,6 @@ export function StudentWorkflowsAdminPage() {
   const { pathname } = useLocation()
   const tab = adminTab(pathname)
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
-  const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
   const [courses, setCourses] = useState<ApiCourseUnit[]>([])
   const [progChanges, setProgChanges] = useState<ApiProgrammeChangeRequest[]>([])
   const [detailRecord, setDetailRecord] = useState<{ title: string; subtitle: string; rows: Array<[string, string]> } | null>(null)
@@ -95,7 +100,6 @@ export function StudentWorkflowsAdminPage() {
     setError('')
     Promise.all([
       admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]),
-      admissionsApi.programmes().catch(() => [] as ApiProgramme[]),
       admissionsApi.courseUnits().catch(() => [] as ApiCourseUnit[]),
       admissionsApi.programmeChanges().catch(() => [] as ApiProgrammeChangeRequest[]),
       admissionsApi.courseAddDrops().catch(() => [] as ApiCourseAddDropRequest[]),
@@ -109,10 +113,9 @@ export function StudentWorkflowsAdminPage() {
       admissionsApi.probationRecords().catch(() => [] as ApiProbationRecord[]),
       admissionsApi.profileChanges().catch(() => [] as ApiProfileChangeRequest[]),
     ])
-      .then(([p, prog, cu, pc, ad, ct, rt, se, ap, df, dc, cmp, prob, prof]) => {
+      .then(([p, cu, pc, ad, ct, rt, se, ap, df, dc, cmp, prob, prof]) => {
         if (!active) return
         setPeriods(p)
-        setProgrammes(prog)
         setCourses(cu)
         setProgChanges(pc)
         setAddDrops(ad)
@@ -133,56 +136,11 @@ export function StudentWorkflowsAdminPage() {
     return () => { active = false }
   }, [reloadKey])
 
-  const pendingAcademic = progChanges.filter((x) => x.status === 'SUBMITTED').length
-    + addDrops.filter((x) => x.status === 'SUBMITTED').length
-    + creditTransfers.filter((x) => x.status === 'SUBMITTED').length
-  const pendingExams = specialExams.filter((x) => x.status === 'SUBMITTED').length
-    + appeals.filter((x) => x.status === 'SUBMITTED').length
-  const openWelfare = deferments.filter((x) => x.status === 'SUBMITTED').length
-    + disciplinary.filter((x) => x.status === 'OPEN').length
-    + complaints.filter((x) => x.status === 'SUBMITTED').length
-
   return <>
     <div className="admissions-page-actions-only">
       <div className="toolbar-actions">
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
-    </div>
-
-    <section className="stats-grid module-kpi-strip" aria-label="Student workflows metrics">
-      <KpiCard label="Pending academic requests" value={String(pendingAcademic)} detail="Programme changes, add/drop, transfers" tone="amber" icon={BookOpen} />
-      <KpiCard label="Pending exam requests" value={String(pendingExams)} detail={`${retakes.length} retakes recorded`} tone="blue" icon={FileCheck2} />
-      <KpiCard label="Open welfare & deferments" value={String(openWelfare)} detail={`${disciplinary.length} disciplinary · ${complaints.length} complaints`} tone="purple" icon={ShieldAlert} />
-    </section>
-
-    {!loading && !error && (() => {
-      const bars = [
-        { label: 'Programme changes', count: progChanges.length, pending: progChanges.filter((x) => x.status === 'SUBMITTED').length },
-        { label: 'Course add / drop', count: addDrops.length, pending: addDrops.filter((x) => x.status === 'SUBMITTED').length },
-        { label: 'Credit transfers', count: creditTransfers.length, pending: creditTransfers.filter((x) => x.status === 'SUBMITTED').length },
-        { label: 'Special exams & appeals', count: specialExams.length + appeals.length, pending: pendingExams },
-        { label: 'Deferments & welfare', count: deferments.length + disciplinary.length + complaints.length, pending: openWelfare },
-      ]
-      const maxCount = Math.max(1, ...bars.map((b) => b.count))
-      return (
-        <Card className="live-table-card" style={{ marginBottom: 16 }}>
-          <div className="table-card-head"><div><h3>Workflow volume & queue distribution</h3><p>Total submissions and pending items across student workflow queues.</p></div></div>
-          <div className="module-analytics-bars" style={{ padding: '0 20px 20px' }}>
-            {bars.map((b) => (
-              <div className="module-analytics-bar" key={b.label}>
-                <div className="module-analytics-bar-meta"><span>{b.label}</span><strong>{b.count} total · {b.pending} pending</strong></div>
-                <div className="module-analytics-track"><span style={{ width: `${Math.round((b.count / maxCount) * 100)}%` }} /></div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )
-    })()}
-
-    <div className="staff-workspace-nav" role="tablist" aria-label="Student workflow sections">
-      <Link className={tab === 'academic' ? 'active' : ''} to="/academic/student-workflows"><BookOpen size={15} />Academic requests</Link>
-      <Link className={tab === 'exams' ? 'active' : ''} to="/academic/student-workflows/exams"><FileCheck2 size={15} />Appeals & retake requests</Link>
-      <Link className={tab === 'welfare' ? 'active' : ''} to="/academic/student-workflows/welfare"><ShieldAlert size={15} />Deferments, discipline & complaints</Link>
     </div>
 
     {error && <ErrorState title="Workflows unavailable" description={error} onRetry={refresh} />}
@@ -204,24 +162,6 @@ export function StudentWorkflowsAdminPage() {
               ] : []),
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={6} message="No programme change requests yet." />}</tbody>
-        </table></div>
-      </Card>
-
-      <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Course add / drop requests ({addDrops.length})</h3></div></div>
-        <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student</th><th>Period</th><th>Action</th><th>Course unit</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead>
-          <tbody>{addDrops.length ? addDrops.map((r) => <tr key={r.id}>
-            <td><strong>{r.studentLabel}</strong></td><td>{r.periodLabel}</td><td><Badge tone="info">{r.actionType}</Badge></td><td>{r.courseLabel}</td><td>{r.reason}</td>
-            <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-            <td><TableRowActions actions={[
-              { label: 'View course add/drop', icon: Eye, onClick: () => setDetailRecord({ title: 'Course add/drop request', subtitle: `${r.studentLabel} · ${r.actionType}`, rows: [['Student', r.studentLabel], ['Period', r.periodLabel], ['Action', r.actionType], ['Course unit', r.courseLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
-              ...(r.status === 'SUBMITTED' ? [
-                { label: 'Approve add/drop', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'APPROVED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Approved' }).then(() => { toast.success('Add/Drop approved.'); refresh() }) },
-                { label: 'Reject add/drop', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'REJECTED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Rejected' }).then(() => { toast.success('Add/Drop rejected.'); refresh() }) },
-              ] : []),
-            ]} /></td>
-          </tr>) : <TableEmptyRow colSpan={7} message="No course add/drop requests yet." />}</tbody>
         </table></div>
       </Card>
 
@@ -301,7 +241,26 @@ export function StudentWorkflowsAdminPage() {
           </table></div>
         </Card>
       </div>
+      <Check5StudentWorkflowDecisionPanel area="academic" />
     </>}
+
+    {!loading && !error && tab === 'registration' && <Card className="live-table-card">
+      <div className="table-card-head"><div><h3>Student course-change requests ({addDrops.length})</h3><p>Review student-submitted course additions and drops.</p></div></div>
+      <div className="table-responsive"><table className="data-table live-data-table">
+        <thead><tr><th>Student</th><th>Period</th><th>Action</th><th>Course unit</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead>
+        <tbody>{addDrops.length ? addDrops.map((r) => <tr key={r.id}>
+          <td><strong>{r.studentLabel}</strong></td><td>{r.periodLabel}</td><td><Badge tone="info">{r.actionType}</Badge></td><td>{r.courseLabel}</td><td>{r.reason}</td>
+          <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
+          <td><TableRowActions actions={[
+            { label: 'View course change', icon: Eye, onClick: () => setDetailRecord({ title: 'Course change request', subtitle: `${r.studentLabel} · ${r.actionType}`, rows: [['Student', r.studentLabel], ['Period', r.periodLabel], ['Action', r.actionType], ['Course unit', r.courseLabel], ['Reason', r.reason], ['Status', r.status], ['Decision notes', r.decisionNotes ?? '—']] }) },
+            ...(r.status === 'SUBMITTED' ? [
+              { label: 'Approve course change', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'APPROVED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Approved' }).then(() => { toast.success('Course change approved.'); refresh() }) },
+              { label: 'Reject course change', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideCourseAddDrop(r.id, { status: 'REJECTED', prerequisiteChecked: true, creditLimitChecked: true, decisionNotes: 'Rejected' }).then(() => { toast.success('Course change rejected.'); refresh() }) },
+            ] : []),
+          ]} /></td>
+        </tr>) : <TableEmptyRow colSpan={7} message="No student course-change requests yet." />}</tbody>
+      </table></div>
+    </Card>}
 
     {!loading && !error && tab === 'exams' && <>
       <Card className="live-table-card">
@@ -372,68 +331,70 @@ export function StudentWorkflowsAdminPage() {
         </table></div>
       </Card>
 
+      <Check5StudentWorkflowDecisionPanel area="exams" />
     </>}
 
-    {!loading && !error && tab === 'welfare' && <>
-      <div className="reports-schedule-grid">
-        <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Record student disciplinary case</h3></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => {
-            e.preventDefault()
-            const form = new FormData(e.currentTarget)
-            void admissionsApi.createDisciplinaryCase({
-              studentId: String(form.get('studentId')),
-              category: String(form.get('category')).trim(),
-              incidentDate: String(form.get('incidentDate')),
-              summary: String(form.get('summary')).trim(),
-              hearingDate: String(form.get('hearingDate')) || undefined,
-            }).then(() => { toast.success('Disciplinary case logged.'); refresh() })
-              .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not log case.'))
-          }}>
-            <StudentSearchSelect label="Student" name="studentId" required />
-            <label>Category<input name="category" required placeholder="e.g. Exam malpractice" /></label>
-            <label>Incident date<input name="incidentDate" type="date" required /></label>
-            <label>Hearing date<input name="hearingDate" type="date" /></label>
-            <label className="modal-form-wide">Summary<input name="summary" required maxLength={1000} /></label>
-            <div className="modal-form-wide"><Button type="submit">Log disciplinary case</Button></div>
-          </form>
-        </Card>
-
-        <Card className="live-table-card">
-          <div className="table-card-head"><div><h3>Deferment & return-to-study requests ({deferments.length})</h3></div></div>
-          <div className="table-responsive"><table className="data-table live-data-table">
-            <thead><tr><th>Student</th><th>Type</th><th>Period</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>{deferments.length ? deferments.map((d) => <tr key={d.id}>
-              <td><strong>{d.studentLabel}</strong></td><td>{d.requestType}</td><td>{d.periodLabel}</td>
-              <td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
-              <td><TableRowActions actions={[
-                { label: 'View deferment request', icon: Eye, onClick: () => setDetailRecord({ title: 'Deferment / return request', subtitle: d.studentLabel, rows: [['Student', d.studentLabel], ['Request type', d.requestType], ['Period', d.periodLabel], ['Reason', d.reason ?? '—'], ['Status', d.status], ['Decision notes', d.decisionNotes ?? '—']] }) },
-                ...(d.status === 'SUBMITTED' ? [
-                  { label: 'Approve deferment', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Deferment/Return approved.'); refresh() }) },
-                  { label: 'Reject deferment', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Request rejected.'); refresh() }) },
-                ] : []),
-              ]} /></td>
-            </tr>) : <TableEmptyRow colSpan={5} message="No deferment requests yet." />}</tbody>
-          </table></div>
-        </Card>
-      </div>
+    {!loading && !error && tab === 'lifecycle' && <>
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Deferment & return requests ({deferments.length})</h3><p>Review requests that change a student's active study status.</p></div></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student</th><th>Type</th><th>Period</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{deferments.length ? deferments.map((d) => <tr key={d.id}>
+            <td><strong>{d.studentLabel}</strong></td><td>{d.requestType}</td><td>{d.periodLabel}</td>
+            <td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
+            <td><TableRowActions actions={[
+              { label: 'View deferment request', icon: Eye, onClick: () => setDetailRecord({ title: 'Deferment / return request', subtitle: d.studentLabel, rows: [['Student', d.studentLabel], ['Request type', d.requestType], ['Period', d.periodLabel], ['Reason', d.reason ?? '—'], ['Status', d.status], ['Decision notes', d.decisionNotes ?? '—']] }) },
+              ...(d.status === 'SUBMITTED' ? [
+                { label: 'Approve deferment', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'APPROVED', decisionNotes: 'Approved' }).then(() => { toast.success('Deferment/return approved.'); refresh() }) },
+                { label: 'Reject deferment', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideDeferment(d.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Request rejected.'); refresh() }) },
+              ] : []),
+            ]} /></td>
+          </tr>) : <TableEmptyRow colSpan={5} message="No deferment or return requests yet." />}</tbody>
+        </table></div>
+      </Card>
 
       <Card className="live-table-card">
-        <div className="table-card-head"><div><h3>Student profile update requests ({profileChanges.length})</h3><p>Approving applies the requested change directly to the student profile.</p></div></div>
+        <div className="table-card-head"><div><h3>Profile correction requests ({profileChanges.length})</h3><p>Approving applies the requested change directly to the student profile.</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Student</th><th>Field</th><th>Requested value</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{profileChanges.length ? profileChanges.map((pc) => <tr key={pc.id}>
             <td><strong>{pc.studentLabel}</strong></td><td>{pc.fieldName}</td><td>{pc.requestedValue}</td><td>{pc.reason}</td>
             <td><Badge tone={statusTone(pc.status)}>{pc.status}</Badge></td>
             <td><TableRowActions actions={[
-              { label: 'View profile update request', icon: Eye, onClick: () => setDetailRecord({ title: 'Profile update request', subtitle: pc.studentLabel, rows: [['Student', pc.studentLabel], ['Field', pc.fieldName], ['Requested value', pc.requestedValue], ['Reason', pc.reason], ['Status', pc.status], ['Decision notes', pc.decisionNotes ?? '—']] }) },
+              { label: 'View profile correction', icon: Eye, onClick: () => setDetailRecord({ title: 'Profile correction request', subtitle: pc.studentLabel, rows: [['Student', pc.studentLabel], ['Field', pc.fieldName], ['Requested value', pc.requestedValue], ['Reason', pc.reason], ['Status', pc.status], ['Decision notes', pc.decisionNotes ?? '—']] }) },
               ...(pc.status === 'SUBMITTED' ? [
-                { label: 'Approve profile update', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'APPROVED', decisionNotes: 'Verified & applied' }).then(() => { toast.success('Profile updated.'); refresh() }) },
-                { label: 'Reject profile update', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'REJECTED', decisionNotes: 'Insufficient evidence' }).then(() => { toast.success('Request rejected.'); refresh() }) },
+                { label: 'Approve profile correction', icon: Check, tone: 'success' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'APPROVED', decisionNotes: 'Verified & applied' }).then(() => { toast.success('Profile updated.'); refresh() }) },
+                { label: 'Reject profile correction', icon: X, tone: 'danger' as const, onClick: () => void admissionsApi.decideProfileChange(pc.id, { status: 'REJECTED', decisionNotes: 'Insufficient evidence' }).then(() => { toast.success('Request rejected.'); refresh() }) },
               ] : []),
             ]} /></td>
-          </tr>) : <TableEmptyRow colSpan={6} message="No profile update requests yet." />}</tbody>
+          </tr>) : <TableEmptyRow colSpan={6} message="No profile correction requests yet." />}</tbody>
         </table></div>
+      </Card>
+      <Check5StudentWorkflowDecisionPanel area="lifecycle" />
+    </>}
+
+    {!loading && !error && tab === 'welfare' && <>
+      <Card className="live-table-card">
+        <div className="table-card-head"><div><h3>Record disciplinary case</h3><p>Log a student conduct case for review by the authorized committee.</p></div></div>
+        <form className="modal-form-grid" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          void admissionsApi.createDisciplinaryCase({
+            studentId: String(form.get('studentId')),
+            category: String(form.get('category')).trim(),
+            incidentDate: String(form.get('incidentDate')),
+            summary: String(form.get('summary')).trim(),
+            hearingDate: String(form.get('hearingDate')) || undefined,
+          }).then(() => { toast.success('Disciplinary case logged.'); refresh() })
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not log case.'))
+        }}>
+          <StudentSearchSelect label="Student" name="studentId" required />
+          <label>Category<input name="category" required placeholder="e.g. Exam malpractice" /></label>
+          <label>Incident date<input name="incidentDate" type="date" required /></label>
+          <label>Hearing date<input name="hearingDate" type="date" /></label>
+          <label className="modal-form-wide">Summary<input name="summary" required maxLength={1000} /></label>
+          <div className="modal-form-wide"><Button type="submit">Log disciplinary case</Button></div>
+        </form>
       </Card>
 
       <Card className="live-table-card">
@@ -463,7 +424,6 @@ export function StudentWorkflowsAdminPage() {
           </tbody>
         </table></div>
       </Card>
-      <Check5StudentWorkflowDecisionPanel />
     </>}
     {detailRecord && (
       <ModalShell
@@ -485,7 +445,7 @@ export function StudentWorkflowsAdminPage() {
   </>
 }
 
-function Check5StudentWorkflowDecisionPanel() {
+function Check5StudentWorkflowDecisionPanel({ area }: { area: 'academic' | 'exams' | 'lifecycle' }) {
   const [remarks, setRemarks] = useState<Awaited<ReturnType<typeof admissionsApi.resultsRemarks>>>([])
   const [plans, setPlans] = useState<Awaited<ReturnType<typeof admissionsApi.improvementPlans>>>([])
   const [discontinuations, setDiscontinuations] = useState<Awaited<ReturnType<typeof admissionsApi.discontinuations>>>([])
@@ -507,20 +467,25 @@ function Check5StudentWorkflowDecisionPanel() {
   }, [reloadKey])
 
   const refresh = () => setReloadKey((k) => k + 1)
+  const recordCount = area === 'academic'
+    ? plans.length + discontinuations.length
+    : area === 'exams' ? remarks.length : returns.length
+  const title = area === 'academic' ? 'Academic progression decisions'
+    : area === 'exams' ? 'Results remark decisions' : 'Return-to-study decisions'
 
   return (
     <Card className="live-table-card" style={{ marginTop: 16 }}>
       <div className="table-card-head">
         <div>
-          <h3>Typed workflow decisions: remarks ({remarks.length}) · improvement plans ({plans.length}) · discontinuations ({discontinuations.length}) · returns ({returns.length})</h3>
-          <p>Approve, reject, or update typed student workflow records.</p>
+          <h3>{title} ({recordCount})</h3>
+          <p>Review and update student progression decisions for this module.</p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={13} /> Refresh</Button>
       </div>
       <div className="table-responsive"><table className="data-table live-data-table">
         <thead><tr><th>Type</th><th>Student ID</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead>
         <tbody>
-          {remarks.map((r) => <tr key={`rm-${r.id}`}>
+          {area === 'exams' && remarks.map((r) => <tr key={`rm-${r.id}`}>
             <td><Badge tone="info">REMARK</Badge></td><td className="reference-code">{r.studentId.slice(0, 8)}</td>
             <td>{r.reason}</td><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
             <td>{r.status === 'SUBMITTED' && <TableRowActions actions={[
@@ -528,12 +493,12 @@ function Check5StudentWorkflowDecisionPanel() {
               { label: 'Reject remark request', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideResultsRemark(r.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Remark rejected.'); refresh() }) },
             ]} />}</td>
           </tr>)}
-          {plans.map((p) => <tr key={`ip-${p.id}`}>
+          {area === 'academic' && plans.map((p) => <tr key={`ip-${p.id}`}>
             <td><Badge tone="purple">IMPROVEMENT PLAN</Badge></td><td className="reference-code">{p.studentId.slice(0, 8)}</td>
             <td>Target GPA {p.targetGpa} · {p.summary}</td><td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
             <td>{p.status !== 'COMPLETED' && <Button type="button" size="sm" onClick={() => void admissionsApi.updateImprovementPlan(p.id, { status: 'COMPLETED', notes: 'Completed' }).then(() => { toast.success('Plan completed.'); refresh() })}>Mark completed</Button>}</td>
           </tr>)}
-          {discontinuations.map((d) => <tr key={`dc-${d.id}`}>
+          {area === 'academic' && discontinuations.map((d) => <tr key={`dc-${d.id}`}>
             <td><Badge tone="danger">DISCONTINUATION</Badge></td><td className="reference-code">{d.studentId.slice(0, 8)}</td>
             <td>{d.reason}</td><td><Badge tone={statusTone(d.status)}>{d.status}</Badge></td>
             <td>{d.status === 'SUBMITTED' && <TableRowActions actions={[
@@ -541,7 +506,7 @@ function Check5StudentWorkflowDecisionPanel() {
               { label: 'Reject discontinuation', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideDiscontinuation(d.id, { status: 'REJECTED', decisionNotes: 'Waived' }).then(() => { toast.success('Discontinuation rejected.'); refresh() }) },
             ]} />}</td>
           </tr>)}
-          {returns.map((rt) => <tr key={`sr-${rt.id}`}>
+          {area === 'lifecycle' && returns.map((rt) => <tr key={`sr-${rt.id}`}>
             <td><Badge tone="success">RETURN</Badge></td><td className="reference-code">{rt.studentId.slice(0, 8)}</td>
             <td>{rt.reason}</td><td><Badge tone={statusTone(rt.status)}>{rt.status}</Badge></td>
             <td>{rt.status === 'SUBMITTED' && <TableRowActions actions={[
@@ -549,7 +514,7 @@ function Check5StudentWorkflowDecisionPanel() {
               { label: 'Reject return-to-study', icon: X, tone: 'danger', onClick: () => void admissionsApi.decideStudentReturn(rt.id, { status: 'REJECTED', decisionNotes: 'Declined' }).then(() => { toast.success('Return rejected.'); refresh() }) },
             ]} />}</td>
           </tr>)}
-          {remarks.length === 0 && plans.length === 0 && discontinuations.length === 0 && returns.length === 0 && <TableEmptyRow colSpan={5} message="No typed remark, improvement plan, discontinuation, or return records yet." />}
+          {recordCount === 0 && <TableEmptyRow colSpan={5} message="No additional decisions are recorded for this submodule." />}
         </tbody>
       </table></div>
     </Card>

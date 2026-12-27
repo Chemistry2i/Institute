@@ -913,6 +913,7 @@ function StudentManagementRoute() {
   if (pathname === '/students/directory') return <LiveStudentDirectory />
   if (pathname === '/students/placement') return <StudentPlacementPage />
   if (pathname === '/students/lifecycle') return <StudentLifecyclePage />
+  if (pathname === '/students/academic-requests' || pathname === '/students/lifecycle-review') return <StudentWorkflowsAdminPage />
   if (pathname === '/students/documents') return <StudentDocumentsPage />
   if (pathname === '/students/guardian') return <GuardianPortalPage />
 
@@ -974,11 +975,15 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/reports/*" element={<LiveReportsOverview path={pathname} />} />
     <Route path="/registration/*" element={pathname === '/registration'
       ? <OperationalModuleRoute basePath="/registration" items={registrationItems} />
+      : pathname === '/registration/course-changes'
+        ? <StudentWorkflowsAdminPage />
       : ['/registration/course-registration', '/registration/approvals', '/registration/add-drop', '/registration/credit-load'].includes(pathname)
         ? <LiveRegistrationControls path={pathname} />
         : <SafeNavigate to="/registration" replace />} />
     <Route path="/examinations/*" element={pathname === '/examinations'
       ? <OperationalModuleRoute basePath="/examinations" items={examinationItems} />
+      : pathname === '/examinations/student-requests'
+        ? <StudentWorkflowsAdminPage />
       : ['/examinations/assessment-setup', '/examinations/exam-papers', '/examinations/exam-timetable', '/examinations/marks-entry', '/examinations/moderation', '/examinations/publication'].includes(pathname)
         ? <LiveExaminations path={pathname} />
         : <SafeNavigate to="/examinations" replace />} />
@@ -1000,12 +1005,17 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/scholarships/*" element={<ScholarshipManagement />} />
     <Route path="/accommodation/*" element={<AccommodationManagement />} />
     <Route path="/internship/*" element={<InternshipManagement />} />
+    <Route path="/welfare/student-concerns" element={<StudentWorkflowsAdminPage />} />
     <Route path="/welfare/*" element={<WelfareManagement />} />
     <Route path="/graduation/*" element={<GraduationManagement />} />
     <Route path="/quality/*" element={<QualityManagement />} />
     <Route path="/governance/*" element={<AcademicGovernance />} />
     <Route path="/finance/clearance/*" element={<LifecycleClearancePage />} />
-    <Route path="/academic/student-workflows/*" element={<StudentWorkflowsAdminPage />} />
+    <Route path="/academic/student-workflows/*" element={pathname.includes('/exams')
+      ? <SafeNavigate to="/examinations/student-requests" replace />
+      : pathname.includes('/welfare')
+        ? <SafeNavigate to="/welfare/student-concerns" replace />
+        : <SafeNavigate to="/students/academic-requests" replace />} />
     <Route path="/procurement/*" element={<ProcurementManagement />} />
     <Route path="/check4/*" element={<Check4OperationsModule />} />
     <Route path="/check5/*" element={<Check5OperationsModule />} />
