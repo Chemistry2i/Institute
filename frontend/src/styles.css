@@ -2484,7 +2484,7 @@ button.institution-switcher:hover {
 }
 
 .public-landing-site-footer {
-  width: min(100%, 1240px);
+  width: min(100%, 1180px);
   margin: 0 auto;
   padding: 0 0 20px;
   border-top: 1px solid var(--border);
@@ -3014,6 +3014,21 @@ button.institution-switcher:hover {
 .public-landing-faculty-filters button:hover { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
 .public-landing-faculty-filters button.is-active { color: #fff; background: var(--primary); border-color: var(--primary); }
 
+.public-landing-hero-media-caption {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--ink);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, .1);
+}
+.public-landing-hero-media-caption span { font-size: 13px; font-weight: 700; }
+.public-landing-hero-media-caption small { color: var(--muted); font-size: 11px; }
+
 .public-landing-trust-strip {
   width: min(100%, 1240px);
   margin: 0 auto;
@@ -3038,9 +3053,9 @@ button.institution-switcher:hover {
 .public-landing-trust-strip > span svg { color: var(--success); }
 
 .public-landing-news-section {
-  width: min(100%, 1240px);
+  width: min(100%, 1180px);
   margin: 0 auto;
-  padding: 40px clamp(16px, 5vw, 72px) 60px;
+  padding: 40px 0 60px;
 }
 .public-landing-news-grid {
   display: grid;
@@ -3354,15 +3369,17 @@ button.institution-switcher:hover {
 }
 
 .public-landing-site-footer {
-  width: 100%;
+  width: min(100%, 1180px);
   max-width: none;
-  padding: 18px clamp(16px, 5vw, 72px);
+  margin: 0 auto;
+  padding: 18px 0 20px;
 }
 
 .public-landing-trust-strip,
 .public-landing-news-section {
-  width: 100%;
+  width: min(100%, 1180px);
   max-width: none;
+  margin: 0 auto;
 }
 
 @media (max-width: 760px) {

@@ -136,57 +136,60 @@ export function PublicLandingPage() {
   return (
     <main className="public-landing-page">
       {/* Header */}
-      <header className="public-landing-header" id="top">
-        <a href="#top" className="public-landing-brand" aria-label={`${institutionName} home`}>
-          <img
-            src={logoSrc}
-            alt={institutionName}
-            onError={(event) => {
-              const fallback = new URL(defaultInstitutionLogo, window.location.origin).href
-              if (event.currentTarget.src !== fallback) event.currentTarget.src = defaultInstitutionLogo
-            }}
-          />
-          <span>
-            <strong>{institutionName}</strong>
-            <small>Official Digital Portal</small>
-          </span>
-        </a>
+      <header className="admissions-landing-header" id="top">
+        <div className="admissions-landing-container admissions-landing-header-inner">
+          <a href="#top" className="admissions-landing-brand" aria-label={`${institutionName} home`}>
+            <img
+              className="admissions-landing-logo"
+              src={logoSrc}
+              alt={institutionName}
+              onError={(event) => {
+                const fallback = new URL(defaultInstitutionLogo, window.location.origin).href
+                if (event.currentTarget.src !== fallback) event.currentTarget.src = defaultInstitutionLogo
+              }}
+            />
+            <span>
+              <strong>{institutionName}</strong>
+              <small>Official Digital Portal</small>
+            </span>
+          </a>
 
-        <nav
-          id="public-landing-primary-nav"
-          className={`public-landing-primary-nav${mobileNavOpen ? ' is-open' : ''}`}
-          aria-label="Primary navigation"
-        >
-          <a href="#portals" onClick={() => setMobileNavOpen(false)}>Portals</a>
-          <a href="#admissions" onClick={() => setMobileNavOpen(false)}>Admissions</a>
-          <a href="#verify" onClick={() => setMobileNavOpen(false)}>Verify</a>
-          <NavLink to="/careers" onClick={() => setMobileNavOpen(false)}>Careers</NavLink>
-          <a href="#help" onClick={() => setMobileNavOpen(false)}>Help</a>
-        </nav>
+          <nav
+            id="public-landing-primary-nav"
+            className={`admissions-landing-nav${mobileNavOpen ? ' is-open' : ''}`}
+            aria-label="Primary navigation"
+          >
+            <a href="#portals" onClick={() => setMobileNavOpen(false)}>Portals</a>
+            <a href="#admissions" onClick={() => setMobileNavOpen(false)}>Admissions</a>
+            <a href="#verify" onClick={() => setMobileNavOpen(false)}>Verify</a>
+            <NavLink to="/careers" onClick={() => setMobileNavOpen(false)}>Careers</NavLink>
+            <a href="#help" onClick={() => setMobileNavOpen(false)}>Help</a>
+          </nav>
 
-        <div className="public-landing-header-actions">
-          <button
-            type="button"
-            className="public-landing-theme-toggle"
-            aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-          >
-            {mode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
-          <button
-            type="button"
-            className="public-landing-mobile-menu-toggle"
-            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={mobileNavOpen}
-            aria-controls="public-landing-primary-nav"
-            onClick={() => setMobileNavOpen((open) => !open)}
-          >
-            {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-          <Button type="button" size="sm" onClick={() => navigate('/login')}>
-            Sign in <ArrowRight size={14} />
-          </Button>
+          <div className="admissions-landing-header-actions">
+            <button
+              type="button"
+              className="public-landing-theme-toggle"
+              aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+            >
+              {mode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+            <button
+              type="button"
+              className="admissions-landing-mobile-menu-btn"
+              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileNavOpen}
+              aria-controls="public-landing-primary-nav"
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+            <Button type="button" size="sm" onClick={() => navigate('/login')}>
+              Sign in <ArrowRight size={14} />
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -208,69 +211,64 @@ export function PublicLandingPage() {
 
       {/* Hero */}
       <section
-        className="public-landing-hero"
+        className="admissions-landing-hero-band"
         aria-labelledby="public-landing-hero-title"
-        style={{
-          backgroundImage: `linear-gradient(rgba(8, 24, 42, 0.68), rgba(8, 24, 42, 0.68)), url(${publicLandingBackground})`,
-        }}
+        style={{ backgroundImage: `linear-gradient(105deg, rgba(8, 24, 42, .82) 0%, rgba(8, 24, 42, .55) 55%, rgba(8, 24, 42, .25) 100%), url(${publicLandingBackground})` }}
       >
-        <div className="public-landing-hero-copy">
-          <div className={`public-landing-live-pill public-landing-live-pill-${status}`} role="status" aria-live="polite">
-            <span aria-hidden="true" />
-            {status === 'loading'
-              ? 'Loading live intake status…'
-              : status === 'unavailable'
-                ? 'Admissions portal online'
-                : activeIntakes.length > 0
-                  ? `${activeIntakes.length} open intake${activeIntakes.length === 1 ? '' : 's'}${nextClosing ? ` · next deadline ${nextClosing}` : ''}`
-                  : 'Admissions updates available inside the portal'}
-          </div>
-
-          <h1 id="public-landing-hero-title">
-            Your gateway to {institutionName}.
-          </h1>
-          <p>
-            Apply to study, manage your student or staff account, explore open vacancies, or verify official institutional documents — all in one place.
-          </p>
-
-          <div className="public-landing-actions">
-            <Button type="button" onClick={() => navigate('/applicant-portal')}>
-              Apply online <ArrowRight size={15} />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="public-landing-cta-secondary"
-              onClick={() => navigate('/login')}
-            >
-              Student &amp; staff sign in
-            </Button>
-          </div>
-
-          <div className="public-landing-highlights" role="group" aria-label="Published institution highlights">
-            <div>
-              <strong>{status === 'loaded' ? activeIntakes.length : '—'}</strong>
-              <span>Open intakes</span>
+        <div className="admissions-landing-hero-scrim" aria-hidden="true" />
+        <div className="admissions-landing-container admissions-landing-hero">
+          <div className="admissions-landing-hero-copy">
+            <div className={`admissions-landing-status-pill public-landing-live-pill public-landing-live-pill-${status}`} role="status" aria-live="polite">
+              <span className="admissions-landing-status-dot" aria-hidden="true" />
+              {status === 'loading'
+                ? 'Loading live intake status…'
+                : status === 'unavailable'
+                  ? 'Admissions portal online'
+                  : activeIntakes.length > 0
+                    ? `${activeIntakes.length} open intake${activeIntakes.length === 1 ? '' : 's'}${nextClosing ? ` · next deadline ${nextClosing}` : ''}`
+                    : 'Admissions updates available inside the portal'}
             </div>
-            <div>
-              <strong>{status === 'loaded' ? programmes.length : '—'}</strong>
-              <span>Study programmes</span>
+
+            <h1 id="public-landing-hero-title">
+              Your gateway to {institutionName}.
+            </h1>
+            <p className="admissions-landing-lead">
+              Apply to study, manage your student or staff account, explore open vacancies, or verify official institutional documents — all in one place.
+            </p>
+
+            <div className="admissions-landing-hero-ctas">
+              <Button type="button" onClick={() => navigate('/applicant-portal')}>
+                Apply online <ArrowRight size={15} />
+              </Button>
+              <Button type="button" variant="outline" className="admissions-landing-hero-login-btn" onClick={() => navigate('/login')}>
+                Student &amp; staff sign in
+              </Button>
             </div>
-            <div>
-              <strong>{campuses.length > 0 ? campuses.length : campusLocation}</strong>
-              <span>{campuses.length > 0 ? (campuses.length === 1 ? 'Campus' : 'Campuses') : 'Location'}</span>
+
+            <div className="admissions-landing-facts">
+              <div>
+                <strong>{status === 'loaded' ? activeIntakes.length : '—'}</strong>
+                <span>Open intakes</span>
+              </div>
+              <div>
+                <strong>{status === 'loaded' ? programmes.length : '—'}</strong>
+                <span>Study programmes</span>
+              </div>
+              <div>
+                <strong>{campuses.length > 0 ? campuses.length : campusLocation}</strong>
+                <span>{campuses.length > 0 ? (campuses.length === 1 ? 'Campus' : 'Campuses') : 'Location'}</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="public-landing-hero-media">
-          <img
-            src={publicLandingStudent}
-            alt={`Student using online services at ${institutionName}`}
-          />
-          <div className="public-landing-image-caption">
-            <span>{institutionName}</span>
-            <small>{campusLocation}</small>
+          <div className="admissions-landing-hero-visual">
+            <div className="admissions-landing-photo-frame">
+              <img src={publicLandingStudent} alt={`Student using online services at ${institutionName}`} />
+            </div>
+            <div className="public-landing-hero-media-caption">
+              <span>{institutionName}</span>
+              <small>{campusLocation}</small>
+            </div>
           </div>
         </div>
       </section>
