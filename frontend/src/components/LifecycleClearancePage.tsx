@@ -249,18 +249,14 @@ export function LifecycleClearancePage() {
   }
 
   return <>
-    <div className="admissions-page-actions-only">
-      <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
-    </div>
-
-    {dashboard && <section className="stats-grid module-kpi-strip" aria-label="Institutional lifecycle dashboards">
+    {tab === 'policies' && dashboard && <section className="stats-grid module-kpi-strip" aria-label="Institutional lifecycle dashboards">
       <KpiCard label="Assessed fees" value={dashboard.totalAssessedFees.toLocaleString()} detail={`Paid: ${dashboard.totalConfirmedPayments.toLocaleString()}`} tone="blue" icon={CreditCard} />
       <KpiCard label="Outstanding" value={dashboard.totalOutstandingBalances.toLocaleString()} detail={`${dashboard.activeFinancialHolds} active holds · ${dashboard.activePaymentPlans} plans`} tone="amber" icon={Lock} />
       <KpiCard label="Registered students" value={String(dashboard.registeredStudents)} detail={`${dashboard.pendingSemesterRegistrations} unregistered`} tone="teal" icon={UsersRound} />
       <KpiCard label="Exam permits" value={String(dashboard.permitsGenerated)} detail={`${dashboard.examSessionsCount} sessions · ${dashboard.permitsRevoked} revoked`} tone="purple" icon={FileCheck2} />
       <KpiCard label="Graduation clearance" value={String(dashboard.graduationClearedCount)} detail={`${dashboard.graduationPendingCount} pending clearance`} tone="teal" icon={GraduationCap} />
     </section>}
-    {dashboard && (() => {
+    {tab === 'policies' && dashboard && (() => {
       const feePct = dashboard.totalAssessedFees > 0 ? Math.min(100, Math.round((dashboard.totalConfirmedPayments / dashboard.totalAssessedFees) * 100)) : 0
       const regTotal = dashboard.registeredStudents + dashboard.pendingSemesterRegistrations
       const regPct = regTotal > 0 ? Math.min(100, Math.round((dashboard.registeredStudents / regTotal) * 100)) : 0
@@ -286,13 +282,16 @@ export function LifecycleClearancePage() {
       )
     })()}
 
-    <nav className="staff-workspace-nav" aria-label="Lifecycle clearance sections">
-      <Link className={tab === 'policies' ? 'active' : ''} to="/finance/clearance"><ShieldCheck size={15} />Clearance policies, holds & plans</Link>
-      <Link className={tab === 'assessments' ? 'active' : ''} to="/finance/clearance/assessments"><CreditCard size={15} />Fee categories & assessments</Link>
-      <Link className={tab === 'enrolment' ? 'active' : ''} to="/finance/clearance/enrolment"><FileCheck2 size={15} />Enrolment verification & proof</Link>
-      <Link className={tab === 'registration' ? 'active' : ''} to="/finance/clearance/registration"><ClipboardCheck size={15} />Semester registration</Link>
-      <Link className={tab === 'permits' ? 'active' : ''} to="/finance/clearance/permits"><GraduationCap size={15} />Exam sessions, permits & verify</Link>
-    </nav>
+    <div className="live-module-tabbar finance-clearance-tabbar">
+      <nav className="staff-workspace-nav finance-clearance-tabs" aria-label="Lifecycle clearance sections">
+        <Link className={tab === 'policies' ? 'active' : ''} to="/finance/clearance"><ShieldCheck size={15} />Policies, holds & plans</Link>
+        <Link className={tab === 'assessments' ? 'active' : ''} to="/finance/clearance/assessments"><CreditCard size={15} />Fee assessments</Link>
+        <Link className={tab === 'enrolment' ? 'active' : ''} to="/finance/clearance/enrolment"><FileCheck2 size={15} />Enrolment verification</Link>
+        <Link className={tab === 'registration' ? 'active' : ''} to="/finance/clearance/registration"><ClipboardCheck size={15} />Semester registration</Link>
+        <Link className={tab === 'permits' ? 'active' : ''} to="/finance/clearance/permits"><GraduationCap size={15} />Exam permits</Link>
+      </nav>
+      <Button type="button" size="sm" variant="outline" disabled={loading} onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+    </div>
 
     {error && <ErrorState title="Lifecycle clearance unavailable" description={error} onRetry={refresh} />}
     {loading && <TableSkeleton rows={5} columns={6} label="Loading clearance and permits" />}

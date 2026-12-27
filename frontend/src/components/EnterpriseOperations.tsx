@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { confirmAction } from '../lib/alerts'
-import { CalendarDays, Download, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { CalendarDays, Download, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   admissionsApi,
   type ApiEnterpriseConvocation,
@@ -19,6 +19,7 @@ import { useAppContext } from '../app-context'
 import { enterpriseItems } from '../data'
 import { EnterpriseRecruitment } from './EnterpriseRecruitment'
 import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
+import { ModalShell } from './ModuleWorkspace'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, TableEmptyRow } from './ui'
 
 const regulatoryPacks: Array<{ value: ApiEnterpriseRegulatoryExportPack; label: string }> = [
@@ -136,17 +137,17 @@ export function EnterpriseOperations({ path }: { path: string }) {
   const refresh = () => setReloadKey((key) => key + 1)
 
   return <div className="enterprise-operations">
-    <header className="live-module-heading live-module-heading-actions-only">
+    <div className="live-module-tabbar enterprise-operations-tabbar">
+      <nav className="live-module-tabs" aria-label="Enterprise operations">
+        {enterpriseItems.filter((item) => !item.permission || can(item.permission)).map((item) => <NavLink key={item.href} end={item.href === '/enterprise'} to={item.href}
+          className={({ isActive }) => isActive ? 'live-module-tab active' : 'live-module-tab'}>
+          <item.icon size={15} />{item.label}
+        </NavLink>)}
+      </nav>
       <Button type="button" variant="outline" size="sm" disabled={loading || attendeeLoading} onClick={refresh}>
         <RefreshCw size={14} /> Refresh
       </Button>
-    </header>
-    <nav className="student-learning-tabs" aria-label="Enterprise operations">
-      {enterpriseItems.filter((item) => !item.permission || can(item.permission)).map((item) => <NavLink key={item.href} end={item.href === '/enterprise'} to={item.href}
-        className={({ isActive }) => isActive ? 'active' : ''}>
-        <item.icon size={15} />{item.label}
-      </NavLink>)}
-    </nav>
+    </div>
 
     {section === 'overview' ? <Overview /> :
       section === 'recruitment' ? <EnterpriseRecruitment /> :
@@ -154,7 +155,7 @@ export function EnterpriseOperations({ path }: { path: string }) {
         ? <PermissionMessage /> : loading
           ? <Card><ContentSkeleton label="Loading accounting reference data" /></Card>
           : error ? <ErrorState title="Accounting data unavailable" description={error} onRetry={refresh} />
-            : <FinancePanel accounts={accounts} rates={rates} canWrite={canWriteFinance} onRefresh={refresh}
+            : <FinancePanel accounts={accounts} rates={rates} canWrite={canWriteFinance}
               onAccount={(account) => setAccounts((rows) => [account, ...rows])}
               onRate={(rate) => setRates((rows) => [rate, ...rows])} />
         : section === 'convocations' ? !can('graduation.view')
@@ -213,10 +214,11 @@ function Panel({ title, description, children }: { title: string; description: s
   return <Card className="live-table-card"><div className="live-form-heading"><div><h2>{title}</h2><p>{description}</p></div></div>{children}</Card>
 }
 
-function FinancePanel({ accounts, rates, canWrite, onRefresh, onAccount, onRate }: {
-  accounts: ApiEnterpriseGlAccount[]; rates: ApiEnterpriseFxRate[]; canWrite: boolean; onRefresh: () => void
+function FinancePanel({ accounts, rates, canWrite, onAccount, onRate }: {
+  accounts: ApiEnterpriseGlAccount[]; rates: ApiEnterpriseFxRate[]; canWrite: boolean
   onAccount: (row: ApiEnterpriseGlAccount) => void; onRate: (row: ApiEnterpriseFxRate) => void
 }) {
+  const [dialog, setDialog] = useState<'account' | 'rate' | null>(null)
   const createAccount = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -230,7 +232,7 @@ function FinancePanel({ accounts, rates, canWrite, onRefresh, onAccount, onRate 
         balance: Number(form.get('balance') || 0),
       })
       onAccount(row)
-      formElement.reset()
+      setDialog(null)
       toast.success('General-ledger account created.')
     } catch (caught) { toast.error(messageOf(caught, 'Account could not be created.')) }
   }
@@ -246,53 +248,60 @@ function FinancePanel({ accounts, rates, canWrite, onRefresh, onAccount, onRate 
         effectiveDate: String(form.get('effectiveDate')),
       })
       onRate(row)
-      formElement.reset()
+      setDialog(null)
       toast.success('Foreign-exchange rate recorded.')
     } catch (caught) { toast.error(messageOf(caught, 'Exchange rate could not be recorded.')) }
   }
-  return <div className="student-learning-cards">
-    {canWrite && <>
-      <Panel title="Add general-ledger account" description="Create an institution-scoped chart-of-accounts reference.">
-        <form className="live-form-grid" onSubmit={(event) => void createAccount(event)}>
-          <label>Account code<input name="accountCode" required maxLength={40} /></label>
-          <label>Account name<input name="accountName" required maxLength={160} /></label>
-          <label>Account type<select name="accountType" required defaultValue=""><option value="" disabled>Select type</option>
-            {['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'].map((type) => <option key={type}>{type}</option>)}</select></label>
-          <label>Currency<input name="currency" defaultValue="UGX" maxLength={3} /></label>
-          <label>Opening balance<input name="balance" type="number" step="0.01" defaultValue="0" /></label>
-          <div className="live-form-actions"><Button type="submit">Create account</Button></div>
-        </form>
+  return <>
+    {canWrite && <div className="live-module-action-row finance-reference-actions">
+      <Button type="button" onClick={() => setDialog('account')}><Plus size={14} /> Add GL account</Button>
+      <Button type="button" variant="outline" onClick={() => setDialog('rate')}><Plus size={14} /> Record FX rate</Button>
+    </div>}
+    <div className="student-learning-cards">
+      <Panel title="General-ledger accounts" description={`${accounts.length} records · account references are separate from transactional finance ledgers.`}>
+        <Table>
+          <thead><tr><th>Code</th><th>Account</th><th>Type</th><th>Currency</th><th>Balance</th><th>Status</th></tr></thead>
+          <tbody>{accounts.length ? accounts.map((row) => <tr key={row.id}><td>{row.accountCode}</td><td>{row.accountName}</td>
+            <td>{row.accountType}</td><td>{row.currency}</td><td>{Number(row.balance).toLocaleString()}</td>
+            <td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>)
+            : <TableEmptyRow colSpan={6} message="No general-ledger accounts found." />}</tbody>
+        </Table>
       </Panel>
-      <Panel title="Record FX rate" description="Store a dated base-to-quote currency conversion rate.">
-        <form className="live-form-grid" onSubmit={(event) => void createRate(event)}>
-          <label>Base currency<input name="baseCurrency" required maxLength={3} placeholder="UGX" /></label>
-          <label>Quote currency<input name="quoteCurrency" required maxLength={3} placeholder="USD" /></label>
-          <label>Rate<input name="rate" type="number" min="0.000001" step="any" required /></label>
-          <label>Effective date<input name="effectiveDate" type="date" defaultValue={today()} required /></label>
-          <div className="live-form-actions"><Button type="submit">Save FX rate</Button></div>
-        </form>
+      <Panel title="Foreign-exchange rates" description={`${rates.length} dated conversion rates.`}>
+        <Table>
+          <thead><tr><th>Currency pair</th><th>Rate</th><th>Effective date</th><th>Status</th></tr></thead>
+          <tbody>{rates.length ? rates.map((row) => <tr key={row.id}><td>{row.baseCurrency} / {row.quoteCurrency}</td>
+            <td>{Number(row.rate).toLocaleString(undefined, { maximumFractionDigits: 8 })}</td><td>{row.effectiveDate}</td>
+            <td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>)
+            : <TableEmptyRow colSpan={4} message="No FX rates found." />}</tbody>
+        </Table>
       </Panel>
-    </>}
-    <Panel title="General-ledger accounts" description={`${accounts.length} records · account references are separate from transactional finance ledgers.`}>
-      <Table>
-        <thead><tr><th>Code</th><th>Account</th><th>Type</th><th>Currency</th><th>Balance</th><th>Status</th></tr></thead>
-        <tbody>{accounts.length ? accounts.map((row) => <tr key={row.id}><td>{row.accountCode}</td><td>{row.accountName}</td>
-          <td>{row.accountType}</td><td>{row.currency}</td><td>{Number(row.balance).toLocaleString()}</td>
-          <td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>)
-          : <TableEmptyRow colSpan={6} message="No general-ledger accounts found." />}</tbody>
-      </Table>
-    </Panel>
-    <Panel title="Foreign-exchange rates" description={`${rates.length} dated conversion rates.`}>
-      <Table>
-        <thead><tr><th>Currency pair</th><th>Rate</th><th>Effective date</th><th>Status</th></tr></thead>
-        <tbody>{rates.length ? rates.map((row) => <tr key={row.id}><td>{row.baseCurrency} / {row.quoteCurrency}</td>
-          <td>{Number(row.rate).toLocaleString(undefined, { maximumFractionDigits: 8 })}</td><td>{row.effectiveDate}</td>
-          <td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>)
-          : <TableEmptyRow colSpan={4} message="No FX rates found." />}</tbody>
-      </Table>
-    </Panel>
-    <Button type="button" variant="outline" onClick={onRefresh}><RefreshCw size={14} /> Refresh accounting data</Button>
-  </div>
+    </div>
+    {dialog === 'account' && <ModalShell title="Add general-ledger account" description="Create an institution-scoped chart-of-accounts reference." onClose={() => setDialog(null)} footer={<>
+      <Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button>
+      <Button type="submit" form="enterprise-gl-account">Create account</Button>
+    </>}>
+      <form id="enterprise-gl-account" className="live-form-grid" onSubmit={(event) => void createAccount(event)}>
+        <label>Account code<input name="accountCode" required maxLength={40} /></label>
+        <label>Account name<input name="accountName" required maxLength={160} /></label>
+        <label>Account type<select name="accountType" required defaultValue=""><option value="" disabled>Select type</option>
+          {['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'].map((type) => <option key={type}>{type}</option>)}</select></label>
+        <label>Currency<input name="currency" defaultValue="UGX" maxLength={3} /></label>
+        <label>Opening balance<input name="balance" type="number" step="0.01" defaultValue="0" /></label>
+      </form>
+    </ModalShell>}
+    {dialog === 'rate' && <ModalShell title="Record foreign-exchange rate" description="Store a dated base-to-quote currency conversion rate." onClose={() => setDialog(null)} footer={<>
+      <Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button>
+      <Button type="submit" form="enterprise-fx-rate">Save FX rate</Button>
+    </>}>
+      <form id="enterprise-fx-rate" className="live-form-grid" onSubmit={(event) => void createRate(event)}>
+        <label>Base currency<input name="baseCurrency" required maxLength={3} placeholder="UGX" /></label>
+        <label>Quote currency<input name="quoteCurrency" required maxLength={3} placeholder="USD" /></label>
+        <label>Rate<input name="rate" type="number" min="0.000001" step="any" required /></label>
+        <label>Effective date<input name="effectiveDate" type="date" defaultValue={today()} required /></label>
+      </form>
+    </ModalShell>}
+  </>
 }
 
 function ConvocationPanel({ events, candidates, selectedEvent, eventId, onEventChange, attendees, attendeeLoading,

@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, Copy, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Pencil, Power, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
+import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, Copy, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Pencil, Power, RefreshCw, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
 import {
@@ -37,8 +37,25 @@ import { StaffPromotionTransfersPanel } from './StaffPromotionTransfersPanel'
 import { StaffDisciplinaryPanel } from './StaffDisciplinaryPanel'
 
 type StaffSection = 'directory' | 'contracts' | 'leave' | 'workload' | 'hiring' | 'payroll' | 'appraisals' | 'training' | 'disciplinary'
+type PayrollTab = 'runs' | 'periods' | 'items'
 type StaffProfileTab = 'profile' | 'leadership' | 'contracts' | 'credentials' | 'leave' | 'workload' | 'history'
 type StaffRoute = { staffId?: string; section: StaffSection; profileTab?: 'contracts' | 'workload' }
+const payrollTabs: PayrollTab[] = ['runs', 'periods', 'items']
+
+function handlePayrollTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, active: PayrollTab, setActive: (tab: PayrollTab) => void) {
+  const index = payrollTabs.indexOf(active)
+  let nextIndex = index
+  if (event.key === 'ArrowRight') nextIndex = (index + 1) % payrollTabs.length
+  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + payrollTabs.length) % payrollTabs.length
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = payrollTabs.length - 1
+  else return
+  event.preventDefault()
+  const next = payrollTabs[nextIndex]
+  if (!next) return
+  setActive(next)
+  document.getElementById(`staff-payroll-${next}-tab`)?.focus()
+}
 
 const staffNavigation: Array<{ section: StaffSection; label: string; href: string; icon: LucideIcon }> = [
   { section: 'directory', label: 'Staff directory', href: '/staff/directory', icon: UsersRound },
@@ -1662,6 +1679,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
 }) {
   const [runs, setRuns] = useState<ApiPayrollRun[]>([])
   const [payrollPeriods, setPayrollPeriods] = useState<ApiPayrollPeriod[]>([])
+  const [payrollTab, setPayrollTab] = useState<PayrollTab>('runs')
   const [selectedRunId, setSelectedRunId] = useState('')
   const [items, setItems] = useState<ApiPayrollItem[]>([])
   const [appraisals, setAppraisals] = useState<ApiStaffAppraisal[]>([])
@@ -1793,9 +1811,17 @@ function StaffHrOperationsView({ canManage, section, units }: {
 
   return <div className="staff-profile-workspace module-workspace staff-hr-workspace">
     {section === 'payroll' && <>
-    <div className="reports-schedule-grid">
-      <Card className="module-table-card student-directory-card staff-hr-table-card">
-        <div className="table-card-head"><div><h3>Payroll runs ({runs.length})</h3><p>Manage monthly payroll periods, payslip items, and approval status.</p></div>{canManage&&<Button type="button" onClick={()=>setPayrollRunOpen(true)}><Plus size={14}/>Create payroll run</Button>}</div>
+    <div className="live-module-tabbar staff-payroll-tabbar">
+      <nav className="live-module-tabs" role="tablist" aria-label="Payroll sections">
+        <button type="button" role="tab" id="staff-payroll-runs-tab" aria-controls="staff-payroll-panel" aria-selected={payrollTab === 'runs'} tabIndex={payrollTab === 'runs' ? 0 : -1} className={payrollTab === 'runs' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setPayrollTab('runs')} onKeyDown={(event) => handlePayrollTabKeyDown(event, payrollTab, setPayrollTab)}><CreditCard size={15} /> Payroll runs ({runs.length})</button>
+        <button type="button" role="tab" id="staff-payroll-periods-tab" aria-controls="staff-payroll-panel" aria-selected={payrollTab === 'periods'} tabIndex={payrollTab === 'periods' ? 0 : -1} className={payrollTab === 'periods' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setPayrollTab('periods')} onKeyDown={(event) => handlePayrollTabKeyDown(event, payrollTab, setPayrollTab)}><CalendarDays size={15} /> Periods & disbursement ({payrollPeriods.length})</button>
+        <button type="button" role="tab" id="staff-payroll-items-tab" aria-controls="staff-payroll-panel" aria-selected={payrollTab === 'items'} tabIndex={payrollTab === 'items' ? 0 : -1} className={payrollTab === 'items' ? 'live-module-tab active' : 'live-module-tab'} onClick={() => setPayrollTab('items')} onKeyDown={(event) => handlePayrollTabKeyDown(event, payrollTab, setPayrollTab)}><ListTree size={15} /> Payslip items {selectedRunId ? `(${items.length})` : ''}</button>
+      </nav>
+      <Button type="button" size="sm" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
+    </div>
+    <section id="staff-payroll-panel" role="tabpanel" aria-labelledby={`staff-payroll-${payrollTab}-tab`}>
+    {payrollTab === 'runs' && <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h4>Payroll runs ({runs.length})</h4><p>Manage monthly payroll periods, payslip items, and approval status.</p></div>{canManage&&<Button type="button" onClick={()=>setPayrollRunOpen(true)}><Plus size={14}/>Create payroll run</Button>}</div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Period</th><th>Pay date</th><th>Net total</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{runs.length ? runs.map((r) => <tr key={r.id}>
@@ -1804,7 +1830,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td><Badge tone={r.status === 'PAID' ? 'success' : r.status === 'APPROVED' ? 'info' : 'warning'}>{r.status}</Badge></td>
             <td><TableRowActions actions={[
               { label: 'View payroll run', icon: Eye, onClick: () => setDetailRecord({ title: 'Payroll run', subtitle: r.periodLabel, rows: [['Period', r.periodLabel], ['Pay date', r.payDate], ['Net total', `${r.totalNet.toLocaleString()} ${r.currency}`], ['Status', r.status]] }) },
-              { label: 'View payslip items', icon: ListTree, tone: 'info', onClick: () => setSelectedRunId(r.id) },
+              { label: 'View payslip items', icon: ListTree, tone: 'info', onClick: () => { setSelectedRunId(r.id); setPayrollTab('items') } },
               { label: 'Download my payslip PDF', icon: Download, onClick: () => void admissionsApi.downloadMyStaffPayslipPdf(r.id).then((blob) => {
                 const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `payslip-${r.periodLabel.replace(/\s+/g, '-')}.pdf`; a.click(); URL.revokeObjectURL(url); toast.success('Payslip PDF downloaded.')
               }).catch((err) => toast.error(err instanceof Error ? err.message : 'No payslip found for your account in this run.')) },
@@ -1824,9 +1850,9 @@ function StaffHrOperationsView({ canManage, section, units }: {
             ]} /></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll runs created yet." />}</tbody>
         </table></div>
-      </Card>
-      <Card className="module-table-card student-directory-card staff-hr-table-card">
-        <div className="table-card-head"><div><h3>Payroll periods &amp; disbursement ({payrollPeriods.length})</h3><p>Period lifecycle: draft → calculated → approved → disbursed (bank payment reference recorded on disbursement).</p></div></div>
+      </Card>}
+      {payrollTab === 'periods' && <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h4>Payroll periods &amp; disbursement ({payrollPeriods.length})</h4><p>Period lifecycle: draft → calculated → approved → disbursed (bank payment reference recorded on disbursement).</p></div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Period</th><th>Pay date</th><th>Status</th><th>Disbursement</th><th>Action</th></tr></thead>
           <tbody>{payrollPeriods.length ? payrollPeriods.map((period) => <tr key={period.id}>
@@ -1846,8 +1872,8 @@ function StaffHrOperationsView({ canManage, section, units }: {
             ]} /> : '—'}</td>
           </tr>) : <TableEmptyRow colSpan={5} message="No payroll periods have been created." />}</tbody>
         </table></div>
-      </Card>
-      {payrollRunOpen&&<Modal title="Create payroll run" description="Set the payroll period, pay date, and currency." onClose={()=>setPayrollRunOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayrollRunOpen(false)}>Cancel</Button><Button type="submit" form="create-payroll-run">Create payroll run</Button></>}>
+      </Card>}
+      {payrollRunOpen&&payrollTab === 'runs'&&<Modal title="Create payroll run" description="Set the payroll period, pay date, and currency." onClose={()=>setPayrollRunOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayrollRunOpen(false)}>Cancel</Button><Button type="submit" form="create-payroll-run">Create payroll run</Button></>}>
         <form id="create-payroll-run" className="modal-form-grid" onSubmit={(event)=>void createPayrollRun(event)}>
           <label>Period label<input name="periodLabel" required placeholder="e.g. December 2026"/></label>
           <label>Pay date<input name="payDate" type="date" required/></label>
@@ -1855,8 +1881,11 @@ function StaffHrOperationsView({ canManage, section, units }: {
         </form>
       </Modal>}
 
-      <Card className="module-table-card student-directory-card staff-hr-table-card">
-        <div className="table-card-head"><div><h3>Payslip items {selectedRunId ? `(${items.length})` : ''}</h3><p>Add staff earnings and deductions to the selected payroll run.</p></div>{canManage&&selectedRunId&&<Button type="button" onClick={()=>setPayslipOpen(true)}><Plus size={14}/>Add payslip item</Button>}</div>
+      {payrollTab === 'items' && <Card className="module-table-card student-directory-card staff-hr-table-card">
+        <div className="table-card-head"><div><h4>Payslip items {selectedRunId ? `(${items.length})` : ''}</h4><p>Add staff earnings and deductions to the selected payroll run.</p></div><div className="staff-payroll-item-actions">
+          <label>Payroll run<select value={selectedRunId} onChange={(event) => setSelectedRunId(event.target.value)}><option value="">Select run</option>{runs.map((run) => <option key={run.id} value={run.id}>{run.periodLabel} · {run.status}</option>)}</select></label>
+          {canManage&&selectedRunId&&<Button type="button" onClick={()=>setPayslipOpen(true)}><Plus size={14}/>Add payslip item</Button>}
+        </div></div>
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><th>Staff</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net pay</th></tr></thead>
           <tbody>{items.length ? items.map((i) => <tr key={i.id}>
@@ -1865,7 +1894,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
             <td>{i.deductions.toLocaleString()}</td><td><strong>{i.netPay.toLocaleString()}</strong></td>
           </tr>) : <TableEmptyRow colSpan={5} message={selectedRunId ? 'No payslip items in this run.' : 'Select a payroll run.'} />}</tbody>
         </table></div>
-      </Card>
+      </Card>}
       {payslipOpen&&selectedRunId&&<Modal title="Add payslip item" description="Add earnings and deductions for a staff member in the selected payroll run." onClose={()=>setPayslipOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setPayslipOpen(false)}>Cancel</Button><Button type="submit" form="add-payslip-item">Add payslip item</Button></>}>
         <form id="add-payslip-item" className="modal-form-grid" onSubmit={(event)=>void createPayslipItem(event)}>
           <label className="modal-form-wide">Staff member<select name="staffAccountId" required><option value="">Select staff member</option>{staffDirectory.map((staff)=><option key={staff.accountId} value={staff.accountId}>{staff.employeeNumber} · {staff.firstName} {staff.lastName}</option>)}</select></label>
@@ -1874,7 +1903,7 @@ function StaffHrOperationsView({ canManage, section, units }: {
           <label>Deductions<input name="deductions" type="number" step="0.01" min="0" defaultValue="0"/></label>
         </form>
       </Modal>}
-    </div>
+    </section>
     </>}
 
     {section === 'appraisals' && <>

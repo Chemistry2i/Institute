@@ -445,6 +445,12 @@ export function LiveFinance({ path }: { path: string }) {
   }
 
   const navigation=financeItems.filter(item=>!item.permission||can(item.permission))
+  const navigationGroups=[
+    {label:'Overview',items:navigation.filter(item=>item.href==='/finance')},
+    {label:'Collections',items:navigation.filter(item=>['/finance/billing','/finance/reconciliation','/finance/accounts','/finance/refunds'].includes(item.href))},
+    {label:'Controls & planning',items:navigation.filter(item=>['/finance/clearance','/finance/budgets','/enterprise/finance'].includes(item.href))},
+    {label:'People costs',items:navigation.filter(item=>item.href==='/staff/payroll')},
+  ].filter(group=>group.items.length>0)
   const billingTab=searchParams.get('billingTab')==='invoices'?'invoices':'schedules'
   const reconciliationTabValue=searchParams.get('reconciliationTab')
   const reconciliationTab=reconciliationTabValue==='allocations'||reconciliationTabValue==='imports'
@@ -454,10 +460,17 @@ export function LiveFinance({ path }: { path: string }) {
     :'receipts'
   const refundsTab=searchParams.get('refundsTab')==='adjustments'?'adjustments':'refunds'
   return <section className="live-finance-page">
-    <header className="live-module-heading live-module-heading-actions-only"><Button variant="outline" onClick={refresh}>Refresh</Button></header>
-    <nav className="live-module-tabs finance-module-tabs" aria-label="Finance workflows">
-      {navigation.map(({label,href,icon:Icon})=><Link key={href} to={href} aria-current={path===href?'page':undefined} className={path===href?'live-module-tab active':'live-module-tab'}><Icon size={15}/>{label}</Link>)}
-    </nav>
+    <div className="live-module-tabbar finance-module-tabbar">
+      <nav className="finance-module-tabs" aria-label="Finance workspaces">
+        {navigationGroups.map(group=><div className="finance-module-tab-group" key={group.label}>
+          <span className="finance-module-tab-group-label">{group.label}</span>
+          <div className="finance-module-tab-group-links">
+            {group.items.map(({label,href,icon:Icon})=><Link key={href} to={href} aria-current={path===href?'page':undefined} className={path===href?'live-module-tab active':'live-module-tab'}><Icon size={15}/>{label}</Link>)}
+          </div>
+        </div>)}
+      </nav>
+      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={refresh}><RotateCcw size={14}/>Refresh</Button>
+    </div>
     {loading?(path==='/finance'?<OverviewSkeleton label="Loading finance overview"/>:<TableSkeleton rows={5} columns={5} label="Loading finance records"/>):
       path==='/finance/billing'?<>
         <FinanceSubmoduleTabs label="Billing sections" active={billingTab} onNavigate={()=>setDialog(null)} tabs={[

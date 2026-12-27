@@ -18911,6 +18911,109 @@ button.settings-role-row {
   border-bottom: 0;
 }
 
+.finance-module-tabbar,
+.enterprise-operations-tabbar,
+.finance-clearance-tabbar,
+.staff-payroll-tabbar {
+  margin-bottom: 14px;
+}
+
+.finance-module-tabbar > .ui-button,
+.enterprise-operations-tabbar > .ui-button,
+.finance-clearance-tabbar > .ui-button,
+.staff-payroll-tabbar > .ui-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.finance-module-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.enterprise-operations-tabbar .live-module-tabs,
+.staff-payroll-tabbar .live-module-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.finance-module-tabbar .live-module-tab,
+.enterprise-operations-tabbar .live-module-tab,
+.staff-payroll-tabbar .live-module-tab {
+  white-space: nowrap;
+}
+
+.finance-module-tab-group,
+.finance-module-tab-group-links {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.finance-module-tab-group {
+  gap: 5px;
+  padding: 0 10px 0 4px;
+  border-right: 1px solid var(--border);
+}
+
+.finance-module-tab-group:last-child {
+  border-right: 0;
+}
+
+.finance-module-tab-group-label {
+  padding: 0 5px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.finance-module-tab-group-links {
+  gap: 2px;
+}
+
+.finance-clearance-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.finance-reference-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.staff-payroll-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.staff-payroll-item-actions label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.staff-payroll-item-actions select {
+  min-width: 180px;
+}
+
 .live-module-tabbar>.ui-button {
   flex: 0 0 auto;
   white-space: nowrap;
