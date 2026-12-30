@@ -3,11 +3,14 @@ import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
 import { CalendarDays, CheckCircle2, CircleAlert, MapPin, RefreshCw, Search, UserRound, UsersRound } from 'lucide-react'
 import { admissionsApi, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
+import { useAppContext } from '../app-context'
 import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 
 export function LiveTimetabling({ path }: { path: string }) {
+  const { can } = useAppContext()
+  const canAssignLecturers = can('teaching:assignment:manage')
   const pathPage = path.split('/').pop()
   const isSchedules = pathPage === 'schedules'
   const isVenues = pathPage === 'venues'
@@ -73,7 +76,7 @@ export function LiveTimetabling({ path }: { path: string }) {
       try {
         const needsOfferings = isSchedules || isLecturerAllocation || isConflicts || isVenues
         const [roomRows, periodRows, courseRows, programmeRows] = await Promise.all([
-          admissionsApi.teachingRooms(),
+          isLecturerAllocation ? Promise.resolve([]) : admissionsApi.teachingRooms(),
           needsOfferings ? admissionsApi.academicPeriods() : Promise.resolve([]),
           needsOfferings ? admissionsApi.academicCourses() : Promise.resolve([]),
           needsOfferings ? admissionsApi.academicProgrammes() : Promise.resolve([]),
@@ -89,7 +92,7 @@ export function LiveTimetabling({ path }: { path: string }) {
           const [offeringRows, utilRows, workloadRows] = await Promise.all([
             admissionsApi.teachingOfferings(selected),
             isVenues ? admissionsApi.roomUtilization(selected).catch(() => []) : Promise.resolve([]),
-            isLecturerAllocation ? admissionsApi.lecturerWorkload(selected).catch(() => []) : Promise.resolve([]),
+            isLecturerAllocation && can('timetabling.view') ? admissionsApi.lecturerWorkload(selected).catch(() => []) : Promise.resolve([]),
           ])
           if (!active) return
           setOfferings(offeringRows)
@@ -97,9 +100,13 @@ export function LiveTimetabling({ path }: { path: string }) {
           setWorkloads(workloadRows)
         }
         if (isLecturerAllocation || isSchedules || isConflicts) {
-          const staffRows = await admissionsApi.staff('', 0, 100)
+          const staffRows = await admissionsApi.staff('', 0, 100, isLecturerAllocation
+            ? { employmentStatus: 'ACTIVE', roleName: 'LECTURER' }
+            : undefined)
           if (!active) return
-          setStaff(staffRows.content)
+          setStaff(isLecturerAllocation
+            ? staffRows.content.filter((row) => row.accountActive && row.emailVerified && row.roles.includes('LECTURER'))
+            : staffRows.content)
         }
         if (isSchedules || isConflicts) {
           const sessionRows = await admissionsApi.teachingSessions(date)
@@ -113,7 +120,7 @@ export function LiveTimetabling({ path }: { path: string }) {
       }
     })()
     return () => { active = false }
-  }, [activePeriodId, date, isConflicts, isLecturerAllocation, isSchedules, isVenues, path, refreshKey])
+  }, [activePeriodId, can, date, isConflicts, isLecturerAllocation, isSchedules, isVenues, path, refreshKey])
 
   const offeringOptions = offerings.map((row) => {
     const course = courses.find((item) => item.id === row.courseUnitId)
@@ -424,7 +431,7 @@ export function LiveTimetabling({ path }: { path: string }) {
         {scheduleViewMode === 'table' && sortedSessions.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedSessions.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching session pages" />}
       </Card>}
       {isLecturerAllocation && <>
-        <Button onClick={() => setDialog('lecturer')}><UserRound size={14} /> Assign lecturer</Button>
+        {canAssignLecturers && <Button onClick={() => setDialog('lecturer')}><UserRound size={14} /> Assign lecturer</Button>}
         {dialog === 'lecturer' && <ModalShell title="Assign lecturer" description="Assign a staff member to a course offering for the active academic period." icon={<UserRound size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="assign-lecturer-form">Assign lecturer</Button></>}>
           <form id="assign-lecturer-form" onSubmit={assignLecturer}><div className="live-form-grid">
             <EntitySearchSelect label="Offering" name="offeringId" options={offeringOptions} required />

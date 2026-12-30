@@ -4,8 +4,6 @@ import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.enterprise.api.EnterpriseDtos;
 import com.server.TIMS.enterprise.domain.AlumniProfile;
 import com.server.TIMS.enterprise.repository.AlumniProfileRepository;
-import com.server.TIMS.identity.domain.UserAccount;
-import com.server.TIMS.identity.repository.UserAccountRepository;
 import com.server.TIMS.documents.domain.OfficialDocumentRequest;
 import com.server.TIMS.documents.repository.DocumentTemplateRepository;
 import com.server.TIMS.documents.repository.OfficialDocumentRequestRepository;
@@ -13,7 +11,10 @@ import com.server.TIMS.enterprise.domain.AlumniDonation;
 import com.server.TIMS.enterprise.domain.AlumniCareerOutcome;
 import com.server.TIMS.enterprise.repository.AlumniCareerOutcomeRepository;
 import com.server.TIMS.enterprise.repository.AlumniDonationRepository;
+import com.server.TIMS.student.domain.Student;
+import com.server.TIMS.student.repository.StudentRepository;
 import com.server.TIMS.security.TenantContext;
+import com.server.TIMS.security.TenantUserDetails;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,15 +31,15 @@ public class AlumniSelfService {
     private final AlumniCareerOutcomeRepository careerOutcomes;
     private final OfficialDocumentRequestRepository documentRequests;
     private final DocumentTemplateRepository documentTemplates;
-    private final UserAccountRepository users;
+    private final StudentRepository students;
     private final AuditService audit;
 
     public AlumniSelfService(AlumniProfileRepository alumniProfiles, AlumniDonationRepository donations,
                              AlumniCareerOutcomeRepository careerOutcomes,
                              OfficialDocumentRequestRepository documentRequests, DocumentTemplateRepository documentTemplates,
-                             UserAccountRepository users, AuditService audit) {
+                             StudentRepository students, AuditService audit) {
         this.alumniProfiles = alumniProfiles; this.donations = donations; this.careerOutcomes = careerOutcomes; this.documentRequests = documentRequests;
-        this.documentTemplates = documentTemplates; this.users = users; this.audit = audit;
+        this.documentTemplates = documentTemplates; this.students = students; this.audit = audit;
     }
 
     public record AlumniSelfUpdateRequest(String employer, String jobTitle, String email, String phone, boolean mentorshipOptIn) {}
@@ -57,10 +58,11 @@ public class AlumniSelfService {
         java.util.Set.of("EMPLOYED", "SELF_EMPLOYED", "FURTHER_STUDY", "UNEMPLOYED", "SEEKING", "OTHER");
 
     private AlumniProfile myProfile() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) throw new IllegalArgumentException("Alumni record not found for current user");
         UUID institutionId = TenantContext.requireInstitutionId();
-        return alumniProfiles.findByInstitutionIdAndEmailIgnoreCase(institutionId, auth.getName())
+        TenantUserDetails user = currentUser();
+        Student student = students.findByInstitutionIdAndAccountId(institutionId, user.getUserId())
+            .orElseThrow(() -> new IllegalArgumentException("Alumni record not found for current user"));
+        return alumniProfiles.findByInstitutionIdAndStudentId(institutionId, student.getId())
             .orElseThrow(() -> new IllegalArgumentException("Alumni record not found for current user"));
     }
 
@@ -69,14 +71,11 @@ public class AlumniSelfService {
 
     @Transactional
     public EnterpriseDtos.AlumniResponse updateMyProfile(AlumniSelfUpdateRequest request) {
-        UUID institutionId = TenantContext.requireInstitutionId();
         AlumniProfile profile = myProfile();
         profile.updateSelfServiceDetails(request.employer(), request.jobTitle(), request.email(), request.phone(), request.mentorshipOptIn());
         alumniProfiles.save(profile);
-        UUID actor = users.findByEmailIgnoreCaseAndInstitutionId(
-            SecurityContextHolder.getContext().getAuthentication().getName(), institutionId)
-            .map(UserAccount::getId).orElse(null);
-        audit.record(actor, "UPDATE", "ALUMNI_PROFILE", profile.getId().toString(), "Alumni self-service profile update");
+        audit.record(currentUser().getUserId(), "UPDATE", "ALUMNI_PROFILE", profile.getId().toString(),
+            "Alumni self-service profile update");
         return response(profile);
     }
 
@@ -182,9 +181,16 @@ public class AlumniSelfService {
     private String blank(String value) { return value == null || value.isBlank() ? null : value.trim(); }
 
     private UUID actorId() {
+        return currentUser().getUserId();
+    }
+
+    private TenantUserDetails currentUser() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) return null;
-        return users.findByEmailIgnoreCaseAndInstitutionId(auth.getName(), TenantContext.requireInstitutionId())
-            .map(UserAccount::getId).orElse(null);
+        if (auth == null || !auth.isAuthenticated()
+            || !(auth.getPrincipal() instanceof TenantUserDetails user)
+            || !user.getInstitutionId().equals(TenantContext.requireInstitutionId())) {
+            throw new IllegalArgumentException("A current institution user is required");
+        }
+        return user;
     }
 }

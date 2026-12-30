@@ -24,7 +24,7 @@ public class TeachingAssignmentController {
     }
 
     @PatchMapping("/offerings/{id}/lecturer")
-    @PreAuthorize("hasAuthority('timetabling:write')")
+    @PreAuthorize("hasAnyAuthority('timetabling:write', 'teaching:assignment:manage')")
     public TeachingDtos.OfferingResponse assignLecturer(
         @PathVariable UUID id, @Valid @RequestBody TeachingAssignmentDtos.LecturerAssignmentRequest request) {
         return assignments.assignLecturer(id, request);

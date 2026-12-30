@@ -112,7 +112,7 @@ public class GraduationService {
 
     private com.server.TIMS.enterprise.repository.AlumniProfileRepository enterpriseAlumniProfiles;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     public void setEnterpriseAlumniProfileRepository(
             com.server.TIMS.enterprise.repository.AlumniProfileRepository enterpriseAlumniProfiles) {
         this.enterpriseAlumniProfiles = enterpriseAlumniProfiles;
@@ -723,25 +723,23 @@ public class GraduationService {
 
     private void syncEnterpriseAlumniProfile(UUID institutionId, Student student,
                                              GraduationCeremony ceremony, AlumniProfile graduationAlumni) {
-        if (enterpriseAlumniProfiles == null) return;
-        try {
-            if (enterpriseAlumniProfiles.findByInstitutionIdAndStudentId(institutionId, student.getId()).isPresent()) {
-                return;
-            }
-            String programmeName = programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
-                .map(Programme::getName)
-                .orElse("Programme");
-            int graduationYear = ceremony != null && ceremony.getCeremonyDate() != null
-                ? ceremony.getCeremonyDate().getYear()
-                : graduationAlumni.getGraduatedOn().getYear();
-            var enterpriseProfile = new com.server.TIMS.enterprise.domain.AlumniProfile(
-                student.getId(), graduationYear, programmeName, null,
-                null, null, student.getEmail(), student.getPhone(), false);
-            enterpriseProfile.assignInstitutionId(institutionId);
-            enterpriseAlumniProfiles.save(enterpriseProfile);
-        } catch (RuntimeException ignored) {
-            // Keep graduation transaction resilient if optional enterprise module is unavailable.
+        if (enterpriseAlumniProfiles == null) {
+            throw new IllegalStateException("Enterprise alumni profile repository is unavailable");
         }
+        if (enterpriseAlumniProfiles.findByInstitutionIdAndStudentId(institutionId, student.getId()).isPresent()) {
+            return;
+        }
+        String programmeName = programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
+            .map(Programme::getName)
+            .orElse("Programme");
+        int graduationYear = ceremony != null && ceremony.getCeremonyDate() != null
+            ? ceremony.getCeremonyDate().getYear()
+            : graduationAlumni.getGraduatedOn().getYear();
+        var enterpriseProfile = new com.server.TIMS.enterprise.domain.AlumniProfile(
+            student.getId(), graduationYear, programmeName, null,
+            null, null, student.getEmail(), student.getPhone(), false);
+        enterpriseProfile.assignInstitutionId(institutionId);
+        enterpriseAlumniProfiles.save(enterpriseProfile);
     }
 
     private void queueStudentEmailSafely(UUID institutionId, Student student, String subject, String body) {

@@ -58,6 +58,7 @@ export type Permission =
   | 'registration.view'
   | 'registration.manage'
   | 'timetabling.view'
+  | 'teaching:assignment:manage'
   | 'attendance.view'
   | 'examinations.view'
   | 'examinations.manage'
@@ -260,6 +261,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Academic structure', href: '/academics', icon: BookOpen, permission: 'academics.view' },
   { label: 'Registration', href: '/registration', icon: GraduationCap, permission: 'registration.view', badge: '8' },
   { label: 'Timetabling', href: '/timetabling', icon: ClipboardList, permission: 'timetabling.view' },
+  { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, permission: 'teaching:assignment:manage' },
   { label: 'Attendance', href: '/attendance', icon: UsersRound, permission: 'attendance.view' },
   { label: 'Examinations', href: '/examinations', icon: ClipboardList, permission: 'examinations.view' },
   { label: 'My assigned marks', href: '/examinations/marks-entry', icon: ClipboardList, permission: 'teaching:lecturer:self:read' },
@@ -581,14 +583,14 @@ export const roles: RoleTemplate[] = [
     shortName: 'DN',
     description: 'School/Faculty academic oversight, department performance, accreditation, and approvals.',
     color: '#174A84',
-    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
   },
   {
     name: 'Head of Department',
     shortName: 'HD',
     description: 'Departmental teaching coordination, course coverage, advising, and results verification.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'hod.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'hod.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
   },
   {
     name: 'Deputy Dean',
@@ -651,7 +653,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'AR',
     description: 'Student records, registration, curricula, results, and academic reports.',
     color: '#B45309',
-    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'graduation.manage', 'reports.view'],
+    permissions: ['dashboard.view', 'admissions.view', 'students.view', 'students.manage', 'academics.view', 'registration.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'graduation.manage', 'reports.view', 'teaching:assignment:manage'],
   },
   {
     name: 'Student Registrar',
@@ -747,8 +749,8 @@ roles.push(
   { name: 'Sponsorship Officer', shortName: 'SP', description: 'Sponsor-funded awards, sponsor allocations, and disbursement tracking.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'student:sponsor:manage', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve'] },
   { name: 'Enrolment Officer', shortName: 'EN', description: 'Matriculation of admitted applicants and student registration confirmation.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'admissions.view', 'registration.view', 'registration.manage'] },
   { name: 'Registry Officer', shortName: 'RO', description: 'Registry records, registration confirmation, and official document issuance.', color: '#5B21B6', permissions: ['dashboard.view', 'students.view', 'registration.view', 'registration.manage', 'documents:read', 'documents:write', 'graduation.view'] },
-  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard'] },
-  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'dean.dashboard'] },
+  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard', 'teaching:assignment:manage'] },
+  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'dean.dashboard', 'teaching:assignment:manage'] },
 )
 
 export const students: StudentRecord[] = [
