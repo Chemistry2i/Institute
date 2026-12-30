@@ -11,12 +11,16 @@ import com.server.TIMS.identity.domain.StaffLeadershipPosition;
 import com.server.TIMS.identity.domain.UserAccount;
 import com.server.TIMS.identity.repository.StaffLeadershipAppointmentRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.governance.api.GovernanceDtos;
+import com.server.TIMS.governance.application.OrganisationalScopeService;
 import com.server.TIMS.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 import java.util.Optional;
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,7 +34,8 @@ class AcademicUnitServiceTest {
     private final AcademicUnitRepository units = mock(AcademicUnitRepository.class);
     private final AcademicUnitService service = new AcademicUnitService(
         units, mock(ProgrammeRepository.class), mock(AuditService.class),
-        mock(StaffLeadershipAppointmentRepository.class), mock(UserAccountRepository.class));
+        mock(StaffLeadershipAppointmentRepository.class), mock(UserAccountRepository.class),
+        unrestrictedScopeService());
 
     @AfterEach
     void clearTenant() {
@@ -131,7 +136,7 @@ class AcademicUnitServiceTest {
             .thenReturn(java.util.List.of(dean, hod));
 
         AcademicUnitService listService = new AcademicUnitService(unitRepository, mock(ProgrammeRepository.class),
-            mock(AuditService.class), appointmentRepository, userRepository);
+            mock(AuditService.class), appointmentRepository, userRepository, unrestrictedScopeService());
 
         var units = listService.list(null);
 
@@ -139,6 +144,13 @@ class AcademicUnitServiceTest {
             .containsExactly("Ada Dean", null);
         assertThat(units).extracting(AcademicDtos.AcademicUnitResponse::hodName)
             .containsExactly(null, "Sam Head");
+    }
+
+    private static OrganisationalScopeService unrestrictedScopeService() {
+        OrganisationalScopeService scope = mock(OrganisationalScopeService.class);
+        when(scope.currentScope()).thenReturn(new GovernanceDtos.ScopeSummaryResponse(
+            null, true, List.of(), List.of(), List.of(), Set.of()));
+        return scope;
     }
 
 }

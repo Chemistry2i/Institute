@@ -43,13 +43,13 @@ public class AcademicController {
     }
 
     @PostMapping("/programmes")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.ProgrammeResponse createProgramme(@Valid @RequestBody AcademicDtos.CreateProgrammeRequest request) {
         return academicService.createProgramme(request);
     }
 
     @PutMapping("/programmes/{id}")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.ProgrammeResponse updateProgramme(@PathVariable UUID id,
                                                            @Valid @RequestBody AcademicDtos.CreateProgrammeRequest request) {
         return academicService.updateProgramme(id, request);
@@ -62,27 +62,27 @@ public class AcademicController {
     }
 
     @PatchMapping("/programmes/{id}/status")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.ProgrammeResponse changeProgrammeStatus(@PathVariable UUID id,
             @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
         return academicService.changeProgrammeStatus(id, request.active());
     }
 
     @PostMapping("/courses")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.CourseResponse createCourse(@Valid @RequestBody AcademicDtos.CreateCourseRequest request) {
         return academicService.createCourse(request);
     }
 
     @PutMapping("/courses/{id}")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.CourseResponse updateCourse(@PathVariable UUID id,
             @Valid @RequestBody AcademicDtos.CreateCourseRequest request) {
         return academicService.updateCourse(id, request);
     }
 
     @PatchMapping("/courses/{id}/status")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.CourseResponse changeCourseStatus(@PathVariable UUID id,
             @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
         return academicService.changeCourseStatus(id, request.active());
@@ -120,21 +120,21 @@ public class AcademicController {
     }
 
     @PostMapping("/academic-units")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.AcademicUnitResponse createAcademicUnit(
         @Valid @RequestBody AcademicDtos.AcademicUnitRequest request) {
         return academicUnitService.create(request);
     }
 
     @PutMapping("/academic-units/{id}")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.AcademicUnitResponse updateAcademicUnit(
         @PathVariable UUID id, @Valid @RequestBody AcademicDtos.AcademicUnitUpdateRequest request) {
         return academicUnitService.update(id, request);
     }
 
     @PatchMapping("/academic-units/{id}/status")
-    @PreAuthorize("hasAuthority('academic:write')")
+    @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.AcademicUnitResponse changeAcademicUnitStatus(
         @PathVariable UUID id, @Valid @RequestBody AcademicDtos.AcademicUnitStatusRequest request) {
         return academicUnitService.changeStatus(id, request.active());

@@ -160,10 +160,7 @@ public class StaffHrService {
         UUID institutionId = TenantContext.requireInstitutionId();
         UUID actorId = actorId();
         requireStaff(accountId, institutionId);
-        if (request.awardedOn() != null && request.expiresOn() != null
-            && request.expiresOn().isBefore(request.awardedOn())) {
-            throw new IllegalArgumentException("Credential expiry cannot be before its award date");
-        }
+        validateQualificationDates(request);
         StaffQualification qualification = new StaffQualification(accountId, request.credential().trim(),
             request.awardingBody().trim(), clean(request.credentialReference()), request.awardedOn(),
             request.expiresOn(), actorId);
@@ -171,6 +168,25 @@ public class StaffHrService {
         qualifications.save(qualification);
         audit.record(actorId, "ADD_CREDENTIAL", "STAFF_QUALIFICATION", qualification.getId().toString(),
             "Qualification added for verification");
+        return qualificationResponse(qualification);
+    }
+
+    @Transactional
+    public StaffDtos.QualificationResponse updateQualification(
+        UUID accountId, UUID qualificationId, StaffDtos.QualificationRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        UUID actorId = actorId();
+        requireStaff(accountId, institutionId);
+        validateQualificationDates(request);
+        StaffQualification qualification = qualifications.findByIdAndInstitutionIdForUpdate(qualificationId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Staff qualification not found"));
+        if (!qualification.getAccountId().equals(accountId)) {
+            throw new IllegalArgumentException("Staff qualification does not belong to this staff account");
+        }
+        qualification.updateDetails(request.credential().trim(), request.awardingBody().trim(),
+            clean(request.credentialReference()), request.awardedOn(), request.expiresOn());
+        audit.record(actorId, "UPDATE_CREDENTIAL", "STAFF_QUALIFICATION", qualificationId.toString(),
+            "Pending qualification details updated");
         return qualificationResponse(qualification);
     }
 
@@ -184,6 +200,7 @@ public class StaffHrService {
         if (qualification.getVerificationStatus() != QualificationStatus.PENDING) {
             throw new IllegalArgumentException("Only pending credentials can be reviewed");
         }
+
         if (request.status() == QualificationStatus.REJECTED
             && (request.note() == null || request.note().isBlank())) {
             throw new IllegalArgumentException("A reason is required when rejecting a credential");
@@ -192,6 +209,13 @@ public class StaffHrService {
         audit.record(actorId, request.status().name() + "_CREDENTIAL", "STAFF_QUALIFICATION",
             qualificationId.toString(), clean(request.note()) == null ? "Credential verification decision recorded" : request.note().trim());
         return qualificationResponse(qualification);
+    }
+
+    private void validateQualificationDates(StaffDtos.QualificationRequest request) {
+        if (request.awardedOn() != null && request.expiresOn() != null
+            && request.expiresOn().isBefore(request.awardedOn())) {
+            throw new IllegalArgumentException("Credential expiry cannot be before its award date");
+        }
     }
 
     @Transactional

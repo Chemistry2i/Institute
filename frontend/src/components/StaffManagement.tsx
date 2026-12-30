@@ -24,6 +24,7 @@ import {
   type ApiStaffLeadershipPosition,
   type ApiStaffLeaveRequest,
   type ApiStaffMovementRequest,
+  type ApiStaffQualification,
 } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import defaultAvatar from '../assets/avatar.jpeg'
@@ -234,7 +235,7 @@ export function StaffManagement() {
   const [referencesLoading, setReferencesLoading] = useState(false)
   const [referencesReady, setReferencesReady] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [quickViewStaffId, setQuickViewStaffId] = useState<string | null>(null)
+  const [quickViewStaff, setQuickViewStaff] = useState<ApiStaff | null>(null)
   const [quickEditStaff, setQuickEditStaff] = useState<ApiStaff | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -604,7 +605,7 @@ export function StaffManagement() {
             </Badge></td>
             <td>{staff.roles.join(', ') || '—'}</td>
             <td><TableRowActions actions={[
-              { label: 'View staff profile', icon: Eye, onClick: () => setQuickViewStaffId(staff.id) },
+              { label: 'View staff profile', icon: Eye, onClick: () => setQuickViewStaff(staff) },
               { label: 'Edit staff profile', icon: Pencil, tone: 'info', onClick: () => setQuickEditStaff(staff) },
               { label: 'Send email', icon: Send, tone: 'info' as const, onClick: () => { window.location.href = `mailto:${staff.email}`; } },
               { label: staff.employmentStatus === 'ACTIVE' ? 'Deactivate staff' : 'Activate staff', icon: Power, tone: 'warning', onClick: () => void toggleStaffStatus(staff) },
@@ -634,12 +635,12 @@ export function StaffManagement() {
       onClose={() => setCreateOpen(false)}
       onCreated={() => { setCreateOpen(false); refresh() }}
     />}
-    {quickViewStaffId && <StaffQuickViewDrawer
-      staffId={quickViewStaffId}
+    {quickViewStaff && <StaffQuickViewDrawer
+      staff={quickViewStaff}
       canManage={can('staff.manage')}
-      onClose={() => setQuickViewStaffId(null)}
-      onEdit={(staff) => { setQuickViewStaffId(null); setQuickEditStaff(staff) }}
-      onOpenFullWorkspace={(staffId) => { setQuickViewStaffId(null); navigate(`/staff/profile/${encodeURIComponent(staffId)}`) }}
+      onClose={() => setQuickViewStaff(null)}
+      onEdit={(staff) => { setQuickViewStaff(null); setQuickEditStaff(staff) }}
+      onOpenFullWorkspace={(staffId) => { setQuickViewStaff(null); navigate(`/staff/profile/${encodeURIComponent(staffId)}`) }}
     />}
     {quickEditStaff && <StaffEditDrawer
       staff={quickEditStaff}
@@ -794,16 +795,19 @@ function StaffCreateModal({ units, accessRoles, unitsLoading, onClose, onCreated
   </Modal>
 }
 
-function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullWorkspace }: {
-  staffId: string; canManage: boolean; onClose: () => void
+function StaffQuickViewDrawer({ staff: initialStaff, canManage, onClose, onEdit, onOpenFullWorkspace }: {
+  staff: ApiStaff; canManage: boolean; onClose: () => void
   onEdit: (staff: ApiStaff) => void; onOpenFullWorkspace: (staffId: string) => void
 }) {
   const [detail, setDetail] = useState<ApiStaffDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const staffId = initialStaff.id
 
   useEffect(() => {
     let active = true
+    setDetail(null)
     setLoading(true)
     setError('')
     void admissionsApi.staffDetail(staffId).then((res) => {
@@ -814,74 +818,74 @@ function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullW
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [staffId])
+  }, [staffId, reloadKey])
 
-  const staff = detail?.profile
+  const staff = detail?.profile ?? initialStaff
   const activeAppointments = (detail?.leadershipAppointments ?? []).filter((appointment) => appointment.active)
   return <ModalShell
     variant="drawer"
     className="staff-details-drawer"
-    title={staff ? `${staff.firstName} ${staff.lastName}` : 'Staff profile'}
-    description={staff ? `${staff.employeeNumber} · ${staff.jobTitle}` : 'Loading staff HR & access record'}
+    title={`${staff.firstName} ${staff.lastName}`}
+    description={`${staff.employeeNumber} · ${staff.jobTitle}`}
     icon={<UserRound size={20} />}
     onClose={onClose}
     footer={<>
       <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
       <Button type="button" variant="outline" onClick={() => onOpenFullWorkspace(staffId)}>Open full HR workspace</Button>
-      {canManage && staff && <Button type="button" onClick={() => onEdit(staff)}><Pencil size={14} />Edit staff</Button>}
+      {canManage && <Button type="button" onClick={() => onEdit(staff)}><Pencil size={14} />Edit staff</Button>}
     </>}
   >
-    {loading ? <OverviewSkeleton label="Loading staff profile" /> : error ? <ErrorState title="Could not load staff" description={error} /> : detail && staff && (
-      <div className="application-details">
-        <section className="application-details-hero">
-          <img className="table-user-avatar" style={{ width: 52, height: 52 }} src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} />
-          <div className="application-details-hero-copy">
-            <h3>{staff.firstName} {staff.lastName}</h3>
-            <span>{staff.email}{staff.phone ? ` · ${staff.phone}` : ''}</span>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-              <Badge tone={staff.employmentStatus === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge>
-              <Badge tone={staff.accountInvitationStatus === 'ACTIVE' ? 'success' : staff.accountInvitationStatus === 'INVITATION_PENDING' ? 'warning' : 'neutral'}>
-                {staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}
-              </Badge>
-              <span className="application-details-reference">{staff.employeeNumber}</span>
-            </div>
+    <div className="application-details">
+      {error && <ErrorState title="Additional HR details unavailable" description={error} onRetry={() => setReloadKey((key) => key + 1)} />}
+      <section className="application-details-hero">
+        <img className="table-user-avatar" style={{ width: 52, height: 52 }} src={defaultAvatar} alt={`${staff.firstName} ${staff.lastName}`} />
+        <div className="application-details-hero-copy">
+          <h3>{staff.firstName} {staff.lastName}</h3>
+          <span>{staff.email}{staff.phone ? ` · ${staff.phone}` : ''}</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+            <Badge tone={staff.employmentStatus === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(staff.employmentStatus)}</Badge>
+            <Badge tone={staff.accountInvitationStatus === 'ACTIVE' ? 'success' : staff.accountInvitationStatus === 'INVITATION_PENDING' ? 'warning' : 'neutral'}>
+              {staff.accountInvitationStatus.replace(/_/g, ' ').toLowerCase()}
+            </Badge>
+            <span className="application-details-reference">{staff.employeeNumber}</span>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <section className="application-details-section">
-          <div className="student-section-heading"><BriefcaseBusiness size={15} /><h3>Identity &amp; employment</h3></div>
-          <dl className="application-details-grid">
-            <div className="application-detail-field"><dt>Employee number</dt><dd>{staff.employeeNumber}</dd></div>
-            <div className="application-detail-field"><dt>Job title</dt><dd>{staff.jobTitle}</dd></div>
-            <div className="application-detail-field"><dt>Academic unit</dt><dd>{staff.primaryAcademicUnitName ?? staff.department ?? 'Not assigned'}</dd></div>
-            <div className="application-detail-field"><dt>Employment type</dt><dd>{staff.employmentType.replace(/_/g, ' ').toLowerCase()}</dd></div>
-            <div className="application-detail-field"><dt>Start date</dt><dd>{formatDate(staff.startDate)}</dd></div>
-            <div className="application-detail-field"><dt>End date</dt><dd>{formatDate(staff.endDate)}</dd></div>
-            <div className="application-detail-field"><dt>Phone</dt><dd>{staff.phone || 'Not provided'}</dd></div>
-            <div className="application-detail-field"><dt>Email verified</dt><dd>{staff.emailVerified ? 'Verified' : 'Pending verification'}</dd></div>
-          </dl>
-        </section>
+      <section className="application-details-section">
+        <div className="student-section-heading"><BriefcaseBusiness size={15} /><h3>Identity &amp; employment</h3></div>
+        <dl className="application-details-grid">
+          <div className="application-detail-field"><dt>Employee number</dt><dd>{staff.employeeNumber}</dd></div>
+          <div className="application-detail-field"><dt>Job title</dt><dd>{staff.jobTitle}</dd></div>
+          <div className="application-detail-field"><dt>Academic unit</dt><dd>{staff.primaryAcademicUnitName ?? staff.department ?? 'Not assigned'}</dd></div>
+          <div className="application-detail-field"><dt>Employment type</dt><dd>{staff.employmentType.replace(/_/g, ' ').toLowerCase()}</dd></div>
+          <div className="application-detail-field"><dt>Start date</dt><dd>{formatDate(staff.startDate)}</dd></div>
+          <div className="application-detail-field"><dt>End date</dt><dd>{formatDate(staff.endDate)}</dd></div>
+          <div className="application-detail-field"><dt>Phone</dt><dd>{staff.phone || 'Not provided'}</dd></div>
+          <div className="application-detail-field"><dt>Email verified</dt><dd>{staff.emailVerified ? 'Verified' : 'Pending verification'}</dd></div>
+        </dl>
+      </section>
 
-        <section className="application-details-section">
-          <div className="student-section-heading"><ShieldCheck size={15} /><h3>System access roles ({staff.roles.length})</h3></div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {(staff.roles ?? []).length ? (staff.roles ?? []).map((r) => <Badge key={r} tone="info">{r}</Badge>) : <span className="text-muted">No roles assigned</span>}
-          </div>
-        </section>
+      <section className="application-details-section">
+        <div className="student-section-heading"><ShieldCheck size={15} /><h3>System access roles ({staff.roles.length})</h3></div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {(staff.roles ?? []).length ? (staff.roles ?? []).map((r) => <Badge key={r} tone="info">{r}</Badge>) : <span className="text-muted">No roles assigned</span>}
+        </div>
+      </section>
 
-        <section className="application-details-section">
-          <div className="student-section-heading"><ListTree size={15} /><h3>HR &amp; workload summary</h3></div>
-          <dl className="application-details-grid">
-            <div className="application-detail-field"><dt>Leadership appointments</dt><dd>{(detail.leadershipAppointments ?? []).filter((a) => a.active).length} active · {(detail.leadershipAppointments ?? []).length} total</dd></div>
-            <div className="application-detail-field"><dt>Contracts</dt><dd>{(detail.contracts ?? []).filter((c) => c.status === 'ACTIVE').length} active · {(detail.contracts ?? []).length} total</dd></div>
-            <div className="application-detail-field"><dt>Qualifications</dt><dd>{(detail.qualifications ?? []).filter((q) => q.verificationStatus === 'VERIFIED').length} verified · {(detail.qualifications ?? []).length} total</dd></div>
-            <div className="application-detail-field"><dt>Planned workload</dt><dd>{(detail.workloadSummary?.totalPlannedHours ?? 0)} hrs ({(detail.workloadSummary?.activeCourseOfferingCount ?? 0)} active courses)</dd></div>
-          </dl>
-        </section>
+      <section className="application-details-section">
+        <div className="student-section-heading"><ListTree size={15} /><h3>HR &amp; workload summary</h3></div>
+        <dl className="application-details-grid">
+          <div className="application-detail-field"><dt>Leadership appointments</dt><dd>{detail ? `${activeAppointments.length} active · ${detail.leadershipAppointments.length} total` : loading ? 'Loading…' : 'Unavailable'}</dd></div>
+          <div className="application-detail-field"><dt>Contracts</dt><dd>{detail ? `${detail.contracts.filter((c) => c.status === 'ACTIVE').length} active · ${detail.contracts.length} total` : loading ? 'Loading…' : 'Unavailable'}</dd></div>
+          <div className="application-detail-field"><dt>Qualifications</dt><dd>{detail ? `${detail.qualifications.filter((q) => q.verificationStatus === 'VERIFIED').length} verified · ${detail.qualifications.length} total` : loading ? 'Loading…' : 'Unavailable'}</dd></div>
+          <div className="application-detail-field"><dt>Planned workload</dt><dd>{detail ? `${detail.workloadSummary.totalPlannedHours} hrs (${detail.workloadSummary.activeCourseOfferingCount} active courses)` : loading ? 'Loading…' : 'Unavailable'}</dd></div>
+        </dl>
+      </section>
 
-        <section className="application-details-section">
-          <div className="student-section-heading"><BriefcaseBusiness size={15} /><h3>Active leadership appointments ({activeAppointments.length})</h3></div>
-          {activeAppointments.length ? <div className="application-details-document-list">
+      <section className="application-details-section">
+        <div className="student-section-heading"><BriefcaseBusiness size={15} /><h3>Active leadership appointments ({activeAppointments.length})</h3></div>
+        {detail && activeAppointments.length ? <div className="application-details-document-list">
             {activeAppointments.map((appointment) => {
               const scope = appointment.scopeType === 'ACADEMIC_UNIT'
                 ? `${appointment.academicUnitType?.toLowerCase() ?? 'academic unit'} · ${appointment.academicUnitName ?? 'Unassigned academic unit'}`
@@ -897,10 +901,10 @@ function StaffQuickViewDrawer({ staffId, canManage, onClose, onEdit, onOpenFullW
                 <Badge tone="success">Active</Badge>
               </div>
             })}
-          </div> : <p className="settings-muted-copy">No active leadership appointments are recorded.</p>}
-        </section>
-      </div>
-    )}
+        </div> : detail ? <p className="settings-muted-copy">No active leadership appointments are recorded.</p>
+          : <p className="settings-muted-copy">{loading ? 'Loading HR details…' : 'HR details are unavailable.'}</p>}
+      </section>
+    </div>
   </ModalShell>
 }
 
@@ -1392,20 +1396,28 @@ function ContractsSection({ detail, canManage, onRefresh, onView }: {
 function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaffDetail; canManage: boolean; onRefresh: () => void }) {
   const [saving, setSaving] = useState(false)
   const [credentialOpen, setCredentialOpen] = useState(false)
+  const [editingCredential, setEditingCredential] = useState<ApiStaffQualification | null>(null)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     setSaving(true)
     try {
-      await admissionsApi.addStaffQualification(detail.profile.id, {
+      const payload = {
         credential: String(form.get('credential')).trim(),
         awardingBody: String(form.get('awardingBody')).trim(),
         credentialReference: String(form.get('credentialReference')).trim() || undefined,
         awardedOn: String(form.get('awardedOn')) || undefined,
         expiresOn: String(form.get('expiresOn')) || undefined,
-      })
-      toast.success('Credential added for verification.')
+      }
+      if (editingCredential) {
+        await admissionsApi.updateStaffQualification(detail.profile.id, editingCredential.id, payload)
+        toast.success('Qualification updated.')
+      } else {
+        await admissionsApi.addStaffQualification(detail.profile.id, payload)
+        toast.success('Credential added for verification.')
+      }
       setCredentialOpen(false)
+      setEditingCredential(null)
       onRefresh()
     } catch (error) {
       toast.error(errorMessage(error, 'Credential could not be saved.'))
@@ -1423,22 +1435,23 @@ function CredentialsSection({ detail, canManage, onRefresh }: { detail: ApiStaff
     }
   }
   return <div className="staff-profile-grid">
-    <Card><div className="table-card-head"><div><h4>Qualifications and verification</h4><p>{(detail.qualifications ?? []).length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>setCredentialOpen(true)}><Plus size={14}/>Add qualification</Button>}</div>
+    <Card><div className="table-card-head"><div><h4>Qualifications and verification</h4><p>{(detail.qualifications ?? []).length} credentials</p></div>{canManage&&<Button type="button" onClick={()=>{setEditingCredential(null);setCredentialOpen(true)}}><Plus size={14}/>Add qualification</Button>}</div>
       {(detail.qualifications ?? []).length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Credential</th><th>Awarding body</th><th>Validity</th><th>Verification</th><th /></tr></thead><tbody>
         {(detail.qualifications ?? []).map((credential) => <tr key={credential.id}><td><strong>{credential.credential}</strong><small>{credential.credentialReference ?? 'No reference'}</small></td><td>{credential.awardingBody}</td><td>{formatDate(credential.awardedOn)} – {formatDate(credential.expiresOn)}</td><td><Badge tone={credential.verificationStatus === 'VERIFIED' ? 'success' : credential.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>{credential.verificationStatus.toLowerCase()}</Badge>{credential.verificationNote && <small>{credential.verificationNote}</small>}</td><td>
           {canManage && credential.verificationStatus === 'PENDING' && <TableRowActions actions={[
+            { label: 'Edit qualification', icon: Pencil, tone: 'info', onClick: () => { setEditingCredential(credential); setCredentialOpen(true) } },
             { label: 'Verify qualification', icon: Check, tone: 'success', onClick: () => void decide(credential.id, 'VERIFIED', 'Verified by authorized staff') },
             { label: 'Reject qualification', icon: X, tone: 'danger', onClick: () => { void promptInput({ title: 'Reject qualification', label: 'Rejection reason', placeholder: 'e.g. Certificate scan is illegible or expired', confirmText: 'Reject credential', tone: 'danger' }).then((note) => { if (note) void decide(credential.id, 'REJECTED', note) }) } },
           ]} />}
         </td></tr>)}</tbody></table></div> : <Empty>No qualifications recorded yet.</Empty>}
     </Card>
-    {credentialOpen&&<Modal title="Add qualification" description="Credentials remain pending until an authorized reviewer verifies them." onClose={()=>setCredentialOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setCredentialOpen(false)}>Cancel</Button><Button type="submit" form="add-staff-qualification" loading={saving}>Add credential</Button></>}>
-      <form id="add-staff-qualification" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
-        <label>Credential<input name="credential" maxLength={150} required placeholder="Degree, license, certificate"/></label>
-        <label>Awarding body<input name="awardingBody" maxLength={150} placeholder="e.g. Makerere University" required/></label>
-        <label>Credential reference<input name="credentialReference" maxLength={100} placeholder="e.g. CERT-2021-8842"/></label>
-        <label>Awarded on<input name="awardedOn" type="date"/></label>
-        <label>Expires on<input name="expiresOn" type="date"/></label>
+    {credentialOpen&&<Modal title={editingCredential ? 'Edit qualification' : 'Add qualification'} description="Only pending qualifications can be edited; verified records retain their review history." onClose={()=>{setCredentialOpen(false);setEditingCredential(null)}} footer={<><Button type="button" variant="ghost" onClick={()=>{setCredentialOpen(false);setEditingCredential(null)}}>Cancel</Button><Button type="submit" form="staff-qualification-form" loading={saving}>{editingCredential ? 'Save changes' : 'Add credential'}</Button></>}>
+      <form id="staff-qualification-form" className="modal-form-grid" onSubmit={(event)=>void submit(event)}>
+        <label>Credential<input name="credential" maxLength={150} required placeholder="Degree, license, certificate" defaultValue={editingCredential?.credential ?? ''}/></label>
+        <label>Awarding body<input name="awardingBody" maxLength={150} placeholder="e.g. Makerere University" required defaultValue={editingCredential?.awardingBody ?? ''}/></label>
+        <label>Credential reference<input name="credentialReference" maxLength={100} placeholder="e.g. CERT-2021-8842" defaultValue={editingCredential?.credentialReference ?? ''}/></label>
+        <label>Awarded on<input name="awardedOn" type="date" defaultValue={editingCredential?.awardedOn ?? ''}/></label>
+        <label>Expires on<input name="expiresOn" type="date" defaultValue={editingCredential?.expiresOn ?? ''}/></label>
       </form>
     </Modal>}
   </div>

@@ -10,7 +10,10 @@ import com.server.TIMS.identity.domain.StaffLeadershipAppointment;
 import com.server.TIMS.identity.domain.StaffLeadershipPosition;
 import com.server.TIMS.identity.repository.StaffLeadershipAppointmentRepository;
 import com.server.TIMS.identity.repository.UserAccountRepository;
+import com.server.TIMS.governance.api.GovernanceDtos;
+import com.server.TIMS.governance.application.OrganisationalScopeService;
 import com.server.TIMS.security.TenantContext;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,15 +31,17 @@ public class AcademicUnitService {
     private final AuditService auditService;
     private final StaffLeadershipAppointmentRepository leadershipAppointments;
     private final UserAccountRepository userAccounts;
+    private final OrganisationalScopeService scopeService;
 
     public AcademicUnitService(AcademicUnitRepository units, ProgrammeRepository programmes, AuditService auditService,
                               StaffLeadershipAppointmentRepository leadershipAppointments,
-                              UserAccountRepository userAccounts) {
+                              UserAccountRepository userAccounts, OrganisationalScopeService scopeService) {
         this.units = units;
         this.programmes = programmes;
         this.auditService = auditService;
         this.leadershipAppointments = leadershipAppointments;
         this.userAccounts = userAccounts;
+        this.scopeService = scopeService;
     }
 
     @Transactional(readOnly = true)
@@ -83,6 +88,15 @@ public class AcademicUnitService {
             throw new IllegalArgumentException("Academic unit code is already in use for this unit type");
         }
         validateParent(institutionId, request.type(), request.parentUnitId(), null);
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        if (!scope.unrestricted()) {
+            boolean deanOwnsParent = request.type() == AcademicUnitType.DEPARTMENT
+                && request.parentUnitId() != null
+                && scope.deanUnits().stream().anyMatch(unit -> unit.id().equals(request.parentUnitId()));
+            if (!deanOwnsParent) {
+                throw new AccessDeniedException("Only a Dean may create a department directly under an assigned faculty or school");
+            }
+        }
         AcademicUnit unit = new AcademicUnit(request.type(), code, request.name().trim(), request.parentUnitId());
         unit.assignCampus(request.campusId());
         unit.assignInstitutionId(institutionId);
@@ -97,6 +111,16 @@ public class AcademicUnitService {
         UUID institutionId = TenantContext.requireInstitutionId();
         AcademicUnit unit = units.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Academic unit not found"));
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        if (!scope.unrestricted()) {
+            assertUnitInScope(scope, id);
+            if (request.parentUnitId() == null && unit.getParentUnitId() != null) {
+                throw new AccessDeniedException("A scoped leader cannot detach an academic unit from its parent");
+            }
+            if (request.parentUnitId() != null && !request.parentUnitId().equals(unit.getParentUnitId())) {
+                assertUnitInScope(scope, request.parentUnitId());
+            }
+        }
         validateParent(institutionId, unit.getType(), request.parentUnitId(), id);
         unit.update(request.name().trim(), request.parentUnitId());
         unit.assignCampus(request.campusId());
@@ -109,6 +133,7 @@ public class AcademicUnitService {
         UUID institutionId = TenantContext.requireInstitutionId();
         AcademicUnit unit = units.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Academic unit not found"));
+        assertUnitInScope(scopeService.currentScope(), id);
         if (unit.isActive() == active) return toResponse(unit);
         if (active && unit.getParentUnitId() != null) {
             AcademicUnit parent = findUnit(institutionId, unit.getParentUnitId());
@@ -132,6 +157,7 @@ public class AcademicUnitService {
             if (parentId != null) throw new IllegalArgumentException("A faculty cannot have a parent academic unit");
             return;
         }
+
         if (type == AcademicUnitType.DEPARTMENT && parentId == null) return;
         if (parentId == null || parentId.equals(unitId)) {
             throw new IllegalArgumentException("A school must have a valid parent unit");
@@ -142,6 +168,13 @@ public class AcademicUnitService {
             ? parent.getType() == AcademicUnitType.FACULTY
             : parent.getType() == AcademicUnitType.FACULTY || parent.getType() == AcademicUnitType.SCHOOL;
         if (!validParent) throw new IllegalArgumentException("The selected parent is not valid for this academic unit type");
+    }
+
+    private void assertUnitInScope(GovernanceDtos.ScopeSummaryResponse scope, UUID unitId) {
+        if (!scope.unrestricted()
+            && scope.accessibleUnits().stream().noneMatch(unit -> unit.id().equals(unitId))) {
+            throw new AccessDeniedException("Your leadership appointment does not include this academic unit");
+        }
     }
 
     private AcademicUnit findUnit(UUID institutionId, UUID id) {

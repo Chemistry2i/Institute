@@ -71,6 +71,13 @@ public class StaffHrController {
         return service.addQualification(accountId, request);
     }
 
+    @PutMapping("/{accountId}/qualifications/{qualificationId}")
+    @PreAuthorize("hasAuthority('staff:write')")
+    public StaffDtos.QualificationResponse updateQualification(@PathVariable UUID accountId,
+        @PathVariable UUID qualificationId, @Valid @RequestBody StaffDtos.QualificationRequest request) {
+        return service.updateQualification(accountId, qualificationId, request);
+    }
+
     @PatchMapping("/qualifications/{qualificationId}/decision")
     @PreAuthorize("hasAuthority('staff:write')")
     public StaffDtos.QualificationResponse decideQualification(@PathVariable UUID qualificationId,

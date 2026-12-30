@@ -2846,6 +2846,10 @@ export const admissionsApi = {
   addStaffQualification(id:string,payload:{credential:string;awardingBody:string;credentialReference?:string;awardedOn?:string;expiresOn?:string}) {
     return request<ApiStaffQualification>(`/staff/${encodeURIComponent(id)}/qualifications`,{method:'POST',body:JSON.stringify(payload)})
   },
+  updateStaffQualification(id:string,qualificationId:string,payload:{credential:string;awardingBody:string;credentialReference?:string;awardedOn?:string;expiresOn?:string}) {
+    return request<ApiStaffQualification>(`/staff/${encodeURIComponent(id)}/qualifications/${encodeURIComponent(qualificationId)}`,
+      {method:'PUT',body:JSON.stringify(payload)})
+  },
   decideStaffQualification(id:string,status:'VERIFIED'|'REJECTED',note:string) {
     return request<ApiStaffQualification>(`/staff/qualifications/${encodeURIComponent(id)}/decision`,
       {method:'PATCH',body:JSON.stringify({status,note})})

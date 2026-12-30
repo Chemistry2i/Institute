@@ -72,6 +72,18 @@ public class StaffQualification extends InstitutionScopedEntity {
     public UUID getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }
 
+    public void updateDetails(String credential, String awardingBody, String credentialReference,
+                              LocalDate awardedOn, LocalDate expiresOn) {
+        if (verificationStatus != QualificationStatus.PENDING) {
+            throw new IllegalArgumentException("Only pending credentials can be edited");
+        }
+        this.credential = credential;
+        this.awardingBody = awardingBody;
+        this.credentialReference = credentialReference;
+        this.awardedOn = awardedOn;
+        this.expiresOn = expiresOn;
+    }
+
     public void verify(QualificationStatus status, String note, UUID actorId) {
         if (status == QualificationStatus.PENDING) {
             throw new IllegalArgumentException("Qualification review must be verified or rejected");

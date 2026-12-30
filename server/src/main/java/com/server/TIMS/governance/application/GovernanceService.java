@@ -178,6 +178,18 @@ public class GovernanceService {
         long totalStudents = 0;
         long totalProgrammes = 0;
         long totalOpenResReqs = 0;
+        Set<UUID> departmentIds = deptUnits.stream().map(AcademicUnit::getId).collect(Collectors.toSet());
+        List<Programme> scopedProgrammes = allProgrammes.stream()
+            .filter(programme -> departmentIds.contains(programme.getDepartmentId()))
+            .toList();
+        Map<UUID, List<Programme>> programmesByDepartment = scopedProgrammes.stream()
+            .collect(Collectors.groupingBy(Programme::getDepartmentId));
+        List<UUID> scopedProgrammeIds = scopedProgrammes.stream().map(Programme::getId).toList();
+        Map<UUID, Long> studentsByProgramme = countStudentsByProgrammes(institutionId, scopedProgrammeIds);
+        Map<UUID, Long> offeringsByProgramme =
+            countOfferingsByProgrammes(institutionId, scopedProgrammeIds, academicPeriodId);
+        Map<UUID, Long> resultsByProgramme = countResultsByProgrammesAndStatuses(
+            institutionId, scopedProgrammeIds, academicPeriodId, List.of("HOD_VERIFIED", "MODERATED"));
 
         for (AcademicUnit dept : deptUnits) {
             Set<UUID> deptSet = Set.of(dept.getId());
@@ -185,13 +197,11 @@ public class GovernanceService {
                 .filter(s -> s.getEmploymentStatus() == StaffEmploymentStatus.ACTIVE
                     && deptSet.contains(s.getPrimaryAcademicUnitId()))
                 .count();
-            List<UUID> deptProgrammeIds = allProgrammes.stream()
-                .filter(p -> deptSet.contains(p.getDepartmentId()))
+            List<UUID> deptProgrammeIds = programmesByDepartment.getOrDefault(dept.getId(), List.of()).stream()
                 .map(Programme::getId).toList();
-            long studentCount = countStudentsByProgrammes(institutionId, deptProgrammeIds);
-            long offeringCount = countOfferingsByProgrammes(institutionId, deptProgrammeIds, academicPeriodId);
-            long pendingResults = countResultsByProgrammesAndStatuses(
-                institutionId, deptProgrammeIds, academicPeriodId, List.of("HOD_VERIFIED", "MODERATED"));
+            long studentCount = sumCounts(studentsByProgramme, deptProgrammeIds);
+            long offeringCount = sumCounts(offeringsByProgramme, deptProgrammeIds);
+            long pendingResults = sumCounts(resultsByProgramme, deptProgrammeIds);
 
             List<CourseCoverageRecord> deptCoverage = allCoverage.stream()
                 .filter(c -> dept.getId().equals(c.getAcademicUnitId())).toList();
@@ -264,12 +274,14 @@ public class GovernanceService {
             .filter(p -> academicLevel == null || p.getDurationYears() >= academicLevel)
             .map(Programme::getId).toList();
 
-        long studentCount = countStudentsByProgrammes(institutionId, progIds);
-        long offeringCount = countOfferingsByProgrammes(institutionId, progIds, academicPeriodId);
-        long pendingVerification = countResultsByProgrammesAndStatuses(
-            institutionId, progIds, academicPeriodId, List.of("DRAFT", "SUBMITTED"));
-        long returnedCount = countResultsByProgrammesAndStatuses(
-            institutionId, progIds, academicPeriodId, List.of("RETURNED"));
+        Map<UUID, Long> studentsByProgramme = countStudentsByProgrammes(institutionId, progIds);
+        Map<UUID, Long> offeringsByProgramme = countOfferingsByProgrammes(institutionId, progIds, academicPeriodId);
+        long studentCount = sumCounts(studentsByProgramme, progIds);
+        long offeringCount = sumCounts(offeringsByProgramme, progIds);
+        long pendingVerification = sumCounts(countResultsByProgrammesAndStatuses(
+            institutionId, progIds, academicPeriodId, List.of("DRAFT", "SUBMITTED")), progIds);
+        long returnedCount = sumCounts(countResultsByProgrammesAndStatuses(
+            institutionId, progIds, academicPeriodId, List.of("RETURNED")), progIds);
 
         long openResReqs = resourceRequests.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId).stream()
             .filter(r -> scopedUnitIds.contains(r.getAcademicUnitId())
@@ -990,27 +1002,46 @@ public class GovernanceService {
                 && s.getPrimaryAcademicUnitId() != null
                 && scopedUnitIds.contains(s.getPrimaryAcademicUnitId()))
             .toList();
+        if (scopedStaff.isEmpty()) return List.of();
+        List<UUID> accountIds = scopedStaff.stream().map(StaffProfile::getAccountId).toList();
+        Map<UUID, BigDecimal> workloadByAccount = new LinkedHashMap<>();
+        entityManager.createQuery("""
+            select w.accountId, coalesce(sum(w.workloadHours), 0) from StaffWorkloadAssignment w
+            where w.institutionId = :institutionId and w.accountId in :accountIds and w.active = true
+            group by w.accountId
+            """, Object[].class)
+            .setParameter("institutionId", institutionId)
+            .setParameter("accountIds", accountIds)
+            .getResultList()
+            .forEach(row -> workloadByAccount.put((UUID) row[0], (BigDecimal) row[1]));
+        Map<UUID, Long> offeringsByAccount = new LinkedHashMap<>();
+        entityManager.createQuery("""
+            select o.assignedStaffId, count(o) from CourseOffering o
+            where o.institutionId = :institutionId and o.assignedStaffId in :accountIds and o.active = true
+            group by o.assignedStaffId
+            """, Object[].class)
+            .setParameter("institutionId", institutionId)
+            .setParameter("accountIds", accountIds)
+            .getResultList()
+            .forEach(row -> offeringsByAccount.put((UUID) row[0], ((Number) row[1]).longValue()));
+        Map<UUID, String> namesByAccount = new LinkedHashMap<>();
+        entityManager.createQuery("""
+            select u.id, u.firstName, u.lastName from UserAccount u
+            where u.institutionId = :institutionId and u.id in :accountIds
+            """, Object[].class)
+            .setParameter("institutionId", institutionId)
+            .setParameter("accountIds", accountIds)
+            .getResultList()
+            .forEach(row -> namesByAccount.put((UUID) row[0], row[1] + " " + row[2]));
         List<GovernanceDtos.WorkloadAlertRow> rows = new ArrayList<>();
         for (StaffProfile profile : scopedStaff) {
-            BigDecimal hours = entityManager.createQuery("""
-                select coalesce(sum(w.workloadHours), 0) from StaffWorkloadAssignment w
-                where w.institutionId = :institutionId and w.accountId = :accountId and w.active = true
-                """, BigDecimal.class)
-                .setParameter("institutionId", institutionId)
-                .setParameter("accountId", profile.getAccountId())
-                .getSingleResult();
-            Long offerings = entityManager.createQuery("""
-                select count(o) from CourseOffering o
-                where o.institutionId = :institutionId and o.assignedStaffId = :accountId and o.active = true
-                """, Long.class)
-                .setParameter("institutionId", institutionId)
-                .setParameter("accountId", profile.getAccountId())
-                .getSingleResult();
+            BigDecimal hours = workloadByAccount.getOrDefault(profile.getAccountId(), BigDecimal.ZERO);
+            long offerings = offeringsByAccount.getOrDefault(profile.getAccountId(), 0L);
             String flag = hours.compareTo(new BigDecimal("18")) > 0 || offerings > 4
                 ? "OVERLOADED"
                 : (hours.compareTo(new BigDecimal("4")) < 0 && offerings == 0 ? "UNDERUTILISED" : "BALANCED");
             rows.add(new GovernanceDtos.WorkloadAlertRow(
-                profile.getAccountId(), userName(institutionId, profile.getAccountId()),
+                profile.getAccountId(), namesByAccount.getOrDefault(profile.getAccountId(), profile.getAccountId().toString()),
                 profile.getEmployeeNumber(),
                 unitNames.getOrDefault(profile.getPrimaryAcademicUnitId(), ""),
                 hours, offerings, flag));
@@ -1018,47 +1049,60 @@ public class GovernanceService {
         return rows;
     }
 
-    private long countStudentsByProgrammes(UUID institutionId, List<UUID> programmeIds) {
-        if (programmeIds.isEmpty()) return 0;
-        return entityManager.createQuery("""
-            select count(s) from Student s
+    private Map<UUID, Long> countStudentsByProgrammes(UUID institutionId, List<UUID> programmeIds) {
+        if (programmeIds.isEmpty()) return Map.of();
+        return countMap(entityManager.createQuery("""
+            select s.programmeId, count(s) from Student s
             where s.institutionId = :institutionId and s.programmeId in :programmeIds
-            """, Long.class)
+            group by s.programmeId
+            """, Object[].class)
             .setParameter("institutionId", institutionId)
             .setParameter("programmeIds", programmeIds)
-            .getSingleResult();
+            .getResultList());
     }
 
-    private long countOfferingsByProgrammes(UUID institutionId, List<UUID> programmeIds, UUID academicPeriodId) {
-        if (programmeIds.isEmpty()) return 0;
-        return entityManager.createQuery("""
-            select count(o) from CourseOffering o
+    private Map<UUID, Long> countOfferingsByProgrammes(UUID institutionId, List<UUID> programmeIds, UUID academicPeriodId) {
+        if (programmeIds.isEmpty()) return Map.of();
+        return countMap(entityManager.createQuery("""
+            select o.programmeId, count(o) from CourseOffering o
             where o.institutionId = :institutionId and o.programmeId in :programmeIds and o.active = true
               and (:periodId is null or o.academicPeriodId = :periodId)
-            """, Long.class)
+            group by o.programmeId
+            """, Object[].class)
             .setParameter("institutionId", institutionId)
             .setParameter("programmeIds", programmeIds)
             .setParameter("periodId", academicPeriodId)
-            .getSingleResult();
+            .getResultList());
     }
 
-    private long countResultsByProgrammesAndStatuses(
+    private Map<UUID, Long> countResultsByProgrammesAndStatuses(
             UUID institutionId, List<UUID> programmeIds, UUID academicPeriodId, List<String> statuses) {
-        if (programmeIds.isEmpty()) return 0;
+        if (programmeIds.isEmpty()) return Map.of();
         List<com.server.TIMS.examinations.domain.ResultStatus> enumStatuses = statuses.stream()
             .map(com.server.TIMS.examinations.domain.ResultStatus::valueOf).toList();
-        return entityManager.createQuery("""
-            select count(r) from CourseResult r, CourseOffering o
+        return countMap(entityManager.createQuery("""
+            select o.programmeId, count(r) from CourseResult r, CourseOffering o
             where r.institutionId = :institutionId and o.institutionId = :institutionId
               and r.offeringId = o.id and o.programmeId in :programmeIds
               and (:periodId is null or o.academicPeriodId = :periodId)
               and r.status in :statuses
-            """, Long.class)
+            group by o.programmeId
+            """, Object[].class)
             .setParameter("institutionId", institutionId)
             .setParameter("programmeIds", programmeIds)
             .setParameter("periodId", academicPeriodId)
             .setParameter("statuses", enumStatuses)
-            .getSingleResult();
+            .getResultList());
+    }
+
+    private Map<UUID, Long> countMap(List<Object[]> rows) {
+        Map<UUID, Long> counts = new LinkedHashMap<>();
+        rows.forEach(row -> counts.put((UUID) row[0], ((Number) row[1]).longValue()));
+        return counts;
+    }
+
+    private long sumCounts(Map<UUID, Long> counts, List<UUID> programmeIds) {
+        return programmeIds.stream().mapToLong(id -> counts.getOrDefault(id, 0L)).sum();
     }
 
     private String offeringLabel(UUID institutionId, UUID offeringId) {
