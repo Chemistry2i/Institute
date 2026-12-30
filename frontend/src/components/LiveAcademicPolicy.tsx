@@ -20,6 +20,7 @@ import {
   type ApiAcademicCourse,
   type ApiAcademicUnit,
   type ApiCampus,
+  type ApiInstitutionAcademicOverview,
   type ApiCurriculum,
   type ApiGradingScale,
 } from '../admissions-api'
@@ -61,13 +62,15 @@ export function LiveAcademicPolicy({ path }: { path: string }) {
     void (async () => {
       try {
         if (path === '/academics/institutions') {
-          const [campusRows, unitRows] = await Promise.all([
+          const [campusRows, unitRows, programmeRows] = await Promise.all([
             admissionsApi.campuses(),
             admissionsApi.academicUnits(),
+            admissionsApi.academicProgrammes(),
           ])
           if (active) {
             setCampuses(campusRows)
             setUnits(unitRows)
+            setProgrammes(programmeRows)
           }
         } else if (path === '/academics/curricula') {
           const [programmeRows, courseRows, curriculumRows] = await Promise.all([
@@ -102,18 +105,26 @@ export function LiveAcademicPolicy({ path }: { path: string }) {
       <Button variant="outline" size="sm" onClick={refresh}><RefreshCw size={15} /> Refresh</Button>
     </div>
     {error ? <ErrorState title="Academic policy could not be loaded" description={error} onRetry={refresh} /> :
-      path === '/academics/institutions' ? <CampusPage campuses={campuses} units={units} loading={loading} onChanged={refresh} /> :
+      path === '/academics/institutions' ? <CampusPage campuses={campuses} units={units} programmes={programmes} loading={loading} onChanged={refresh} /> :
         path === '/academics/curricula' ? <CurriculumPage programmes={programmes} courses={courses} curricula={curricula} loading={loading} onChanged={refresh} /> :
           <GradingPage scales={grading} loading={loading} onChanged={refresh} />}
   </section>
 }
 
-function CampusPage({ campuses, units, loading, onChanged }: { campuses: ApiCampus[]; units: ApiAcademicUnit[]; loading: boolean; onChanged: () => void }) {
+function CampusPage({ campuses, units, programmes, loading, onChanged }: {
+  campuses: ApiCampus[]
+  units: ApiAcademicUnit[]
+  programmes: ApiAcademicProgramme[]
+  loading: boolean
+  onChanged: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [viewCampusId, setViewCampusId] = useState<string | null>(null)
+  const [institutionOverview, setInstitutionOverview] = useState<ApiInstitutionAcademicOverview | null>(null)
+  const [overviewLoading, setOverviewLoading] = useState(false)
   const [editingCampus, setEditingCampus] = useState<ApiCampus | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
@@ -183,12 +194,23 @@ function CampusPage({ campuses, units, loading, onChanged }: { campuses: ApiCamp
     finally { setBusy(false) }
   }
   const closeView = () => setViewCampusId(null)
+  const openInstitutionOverview = async () => {
+    setOverviewLoading(true)
+    try {
+      setInstitutionOverview(await admissionsApi.academicInstitutionOverview())
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Institution overview could not be loaded.')
+    } finally {
+      setOverviewLoading(false)
+    }
+  }
   return <>
     <div className="staff-directory-controls admissions-workflow-toolbar">
       <ToolbarSearch value={query} onChange={(value) => { setQuery(value); setPage(0) }} placeholder="Name, code, or location" ariaLabel="Search campuses" />
       <select className="live-field" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
       {(status !== 'ALL' || query) && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatus('ALL'); setQuery(''); setPage(0) }}><X size={13} />Clear filters</Button>}
       <div className="staff-directory-actions">
+        <Button type="button" variant="outline" size="sm" loading={overviewLoading} disabled={overviewLoading} onClick={() => void openInstitutionOverview()}><Eye size={14} />View institution</Button>
         <Button type="button" variant="outline" size="sm" exportFormat="csv" disabled={loading || visible.length === 0} onClick={() => {
           downloadCsv(
             'campuses.csv',
@@ -214,7 +236,8 @@ function CampusPage({ campuses, units, loading, onChanged }: { campuses: ApiCamp
         <label className="live-field"><span>Location</span><input name="location" maxLength={200} defaultValue={editingCampus?.location ?? ''} /></label>
       </div>{error && <p className="live-form-error" role="alert">{error}</p>}</form>
     </ModalShell>}
-    {viewCampusId && <AcademicRecordViewModal recordType="campus" record={campuses.find((c) => c.id === viewCampusId)!} units={units} onClose={closeView} />}
+    {viewCampusId && <AcademicRecordViewModal recordType="campus" record={campuses.find((c) => c.id === viewCampusId)!} campuses={campuses} units={units} programmes={programmes} onClose={closeView} />}
+    {institutionOverview && <AcademicRecordViewModal recordType="institution" record={institutionOverview} campuses={campuses} units={units} programmes={programmes} onClose={() => setInstitutionOverview(null)} />}
     {loading ? <TableSkeleton rows={4} columns={5} label="Loading campuses" /> : <Card className="live-table-card">
       <div className="table-card-head">
         <div><h4>Campuses</h4><p>{visible.length} matching · {campuses.length} total</p></div>

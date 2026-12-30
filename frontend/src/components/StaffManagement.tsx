@@ -1292,14 +1292,14 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
         })}</tbody>
       </table></div> : <Empty>No leadership appointments recorded.</Empty>}
     </Card>
-    {appointmentOpen&&<Modal title="Record leadership appointment" description="This appointment is an HR record and does not grant system permissions." onClose={()=>setAppointmentOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setAppointmentOpen(false)}>Cancel</Button><Button type="submit" form="record-leadership-appointment" loading={saving}>Record appointment</Button></>}>
+    {appointmentOpen&&<Modal title="Record leadership appointment" description="This HR appointment is separate from system access. To open the Dean workspace, also assign the Dean of Faculty / School system role. A Dean appointment must be scoped to a faculty or school, not a department." onClose={()=>setAppointmentOpen(false)} footer={<><Button type="button" variant="ghost" onClick={()=>setAppointmentOpen(false)}>Cancel</Button><Button type="submit" form="record-leadership-appointment" loading={saving}>Record appointment</Button></>}>
       <form id="record-leadership-appointment" className="modal-form-grid" onSubmit={(event)=>void createAppointment(event)}>
         <label>Office<select name="position" value={position} onChange={(event) => setPosition(event.target.value as ApiStaffLeadershipPosition)}>
           <option value="DEAN_OF_FACULTY">Dean of Faculty / School</option>
           <option value="HEAD_OF_DEPARTMENT">Head of Department</option>
           <option value="DEAN_OF_STUDENTS">Dean of Students</option>
         </select></label>
-        {position !== 'DEAN_OF_STUDENTS' ? <label>Faculty, school, or department
+        {position !== 'DEAN_OF_STUDENTS' ? <label>{position === 'HEAD_OF_DEPARTMENT' ? 'Department' : 'Faculty or school'}
           <select key={position} name="academicUnitId" defaultValue="" required>
             <option value="">Select an academic unit</option>
             {academicUnitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}

@@ -85,6 +85,10 @@ export type ApiAcademicPeriod = {
   registrationClosesOn: string | null
 }
 export type ApiCampus = { id: string; code: string; name: string; location: string | null; active: boolean }
+export type ApiInstitutionAcademicOverview = {
+  institutionName: string; institutionCode: string; students: number; campuses: number
+  faculties: number; departments: number; programmes: number; courseUnits: number
+}
 export type ApiInstitution = {
   id:string; name:string; code:string; timezone:string; currency:string; active:boolean
   shortName:string|null; location:string|null; email:string|null; phone:string|null
@@ -1010,6 +1014,7 @@ export type ApiInstitutionReport = {
   students:number; activeStudents:number; applications:number; invoices:number; overdueLoans:number
   queuedNotifications:number; failedNotifications:number; sentNotifications:number
   staff:number; registeredStudents:number; publishedResults:number
+  campuses:number; faculties:number; departments:number; programmes:number; courseUnits:number
   admissionsByStage:Record<string, number>
   changes:Record<string, {currentPeriod:number;previousPeriod:number}>
   academicPeriodId:string|null; currency:string; invoicedAmount:number; ledgerBalance:number
@@ -1506,7 +1511,7 @@ async function request<T>(path: string, init: RequestInit = {}, options: { appli
     ? AbortSignal.timeout(30_000)
     : undefined
   let response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
-  if (response.status === 401 && method === 'GET' && !options.applicantToken && !options.omitStaffToken
+  if (response.status === 401 && !options.applicantToken && !options.omitStaffToken
     && !path.startsWith('/auth/') && hasStaffToken()) {
     await refreshStaffSessionOnce()
     response = await fetchApi(path, { ...init, headers, signal: init.signal ?? timeoutSignal })
@@ -1701,6 +1706,9 @@ export const admissionsApi = {
     if (type) params.set('type', type)
     const query = params.toString()
     return request<ApiAcademicUnit[]>(`/academics/academic-units${query ? `?${query}` : ''}`)
+  },
+  academicInstitutionOverview() {
+    return request<ApiInstitutionAcademicOverview>('/academics/overview')
   },
   createAcademicUnit(payload: { type: ApiAcademicUnitType; code: string; name: string; parentUnitId?: string; campusId?: string }) {
     return request<ApiAcademicUnit>('/academics/academic-units', { method: 'POST', body: JSON.stringify(payload) })

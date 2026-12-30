@@ -20,6 +20,7 @@ public interface ProgrammeRepository extends JpaRepository<Programme, UUID> {
     Optional<Programme> findByIdAndInstitutionIdForUpdate(
         @Param("id") UUID id, @Param("institutionId") UUID institutionId);
     List<Programme> findAllByInstitutionId(UUID institutionId);
+    long countByInstitutionId(UUID institutionId);
     List<Programme> findAllByInstitutionIdOrderByCodeAsc(UUID institutionId);
     List<Programme> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     @org.springframework.data.jpa.repository.Query("""

@@ -18,6 +18,10 @@ import java.util.UUID;
 public final class AcademicDtos {
     private AcademicDtos() {}
 
+    public record InstitutionOverviewResponse(String institutionName, String institutionCode, long students,
+                                              long campuses, long faculties, long departments,
+                                              long programmes, long courseUnits) {}
+
     public record CreateProgrammeRequest(@NotBlank @Size(max = 20) String code, @NotBlank @Size(max = 150) String name,
                                          @Size(max = 100) String faculty, @Positive int durationYears,
                                          @Positive int totalCredits, UUID departmentId) {}

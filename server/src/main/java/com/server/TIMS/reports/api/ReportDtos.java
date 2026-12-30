@@ -37,7 +37,8 @@ public final class ReportDtos {
                           BigDecimal invoicedAmount, BigDecimal ledgerBalance,
                           List<FacultyTotal> facultyTotals, List<TrendPoint> trends,
                           List<AcademicPeriodGpa> academicPeriodGpas,
-                          long progressionEligibleStudents, long progressionIneligibleStudents) {}
+                          long progressionEligibleStudents, long progressionIneligibleStudents,
+                          long campuses, long faculties, long departments, long programmes, long courseUnits) {}
 
     public enum ReportType {
         FINANCE, ACADEMIC_OUTCOMES, REGISTRATION, ATTENDANCE, ADMISSIONS, STAFF_WORKLOAD, LIBRARY_CLEARANCE

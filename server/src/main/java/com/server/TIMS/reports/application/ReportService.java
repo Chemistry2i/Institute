@@ -1,7 +1,9 @@
 package com.server.TIMS.reports.application;
 
 import com.server.TIMS.academic.domain.AcademicPeriod;
+import com.server.TIMS.academic.api.AcademicDtos;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.academic.application.AcademicOverviewService;
 import com.server.TIMS.admissions.domain.AdmissionStage;
 import com.server.TIMS.admissions.repository.AdmissionApplicationRepository;
 import com.server.TIMS.audit.repository.AuditEventRepository;
@@ -62,6 +64,7 @@ public class ReportService {
     private final InstitutionRepository institutions;
     private final AttendanceRecordRepository attendanceRecords;
     private final StaffWorkloadAssignmentRepository staffWorkloads;
+    private final AcademicOverviewService academicOverview;
 
     public ReportService(StudentRepository students, AdmissionApplicationRepository applications,
                          InvoiceRepository invoices, LedgerEntryRepository ledger, LibraryLoanRepository loans,
@@ -70,7 +73,8 @@ public class ReportService {
                          StudentStatusHistoryRepository studentStatusHistory, AuditEventRepository auditEvents,
                          AcademicPeriodRepository academicPeriods, InstitutionRepository institutions,
                          AttendanceRecordRepository attendanceRecords,
-                         StaffWorkloadAssignmentRepository staffWorkloads) {
+                         StaffWorkloadAssignmentRepository staffWorkloads,
+                         AcademicOverviewService academicOverview) {
         this.students = students;
         this.applications = applications;
         this.invoices = invoices;
@@ -86,6 +90,7 @@ public class ReportService {
         this.institutions = institutions;
         this.attendanceRecords = attendanceRecords;
         this.staffWorkloads = staffWorkloads;
+        this.academicOverview = academicOverview;
     }
 
     @Transactional(readOnly = true)
@@ -164,8 +169,9 @@ public class ReportService {
         List<ReportDtos.TrendPoint> trends = monthlyTrends(institutionId, reportZone);
         long progressionEligibleStudents = courseResults.countProgressionEligibleStudents(institutionId);
         long progressionStudents = courseResults.countStudentsWithPublishedResults(institutionId);
+        AcademicDtos.InstitutionOverviewResponse overview = academicOverview.currentInstitutionOverview();
         return new ReportDtos.Summary(
-            students.countByInstitutionId(institutionId),
+            overview.students(),
             students.findAllByInstitutionIdAndStatus(institutionId, StudentStatus.ACTIVE,
                 org.springframework.data.domain.Pageable.ofSize(1)).getTotalElements(),
             applications.countByInstitutionId(institutionId),
@@ -189,7 +195,12 @@ public class ReportService {
             trends,
             academicPeriodGpas(institutionId),
             progressionEligibleStudents,
-            Math.max(0, progressionStudents - progressionEligibleStudents));
+            Math.max(0, progressionStudents - progressionEligibleStudents),
+            overview.campuses(),
+            overview.faculties(),
+            overview.departments(),
+            overview.programmes(),
+            overview.courseUnits());
     }
 
     private List<ReportDtos.AcademicPeriodGpa> academicPeriodGpas(UUID institutionId) {

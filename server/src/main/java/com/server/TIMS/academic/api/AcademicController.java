@@ -3,6 +3,7 @@ package com.server.TIMS.academic.api;
 import com.server.TIMS.academic.application.AcademicService;
 import com.server.TIMS.academic.application.AcademicUnitService;
 import com.server.TIMS.academic.application.AcademicPolicyService;
+import com.server.TIMS.academic.application.AcademicOverviewService;
 import com.server.TIMS.academic.domain.AcademicUnitType;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,12 +26,20 @@ public class AcademicController {
     private final AcademicService academicService;
     private final AcademicUnitService academicUnitService;
     private final AcademicPolicyService academicPolicyService;
+    private final AcademicOverviewService academicOverviewService;
 
     public AcademicController(AcademicService academicService, AcademicUnitService academicUnitService,
-                              AcademicPolicyService academicPolicyService) {
+                              AcademicPolicyService academicPolicyService, AcademicOverviewService academicOverviewService) {
         this.academicService = academicService;
         this.academicUnitService = academicUnitService;
         this.academicPolicyService = academicPolicyService;
+        this.academicOverviewService = academicOverviewService;
+    }
+
+    @GetMapping("/overview")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public AcademicDtos.InstitutionOverviewResponse institutionOverview() {
+        return academicOverviewService.currentInstitutionOverview();
     }
 
     @PostMapping("/programmes")

@@ -188,9 +188,20 @@ function ClientSessionProvider({ children }: { children: React.ReactNode }) {
   return <ClientSessionContext.Provider value={sessionPresent}>{children}</ClientSessionContext.Provider>
 }
 
+const roleCodeAliases: Partial<Record<string, RoleName>> = {
+  DEAN: 'Dean of Faculty / School',
+  DEAN_OF_FACULTY: 'Dean of Faculty / School',
+}
+
+function resolveRoleName(roleCode: string): RoleName | undefined {
+  const normalizedRoleCode = roleCode.toUpperCase().replace(/[ /]+/g, '_')
+  return roleCodeAliases[normalizedRoleCode]
+    ?? roles.find((item) => normalizedRoleCode === item.name.toUpperCase().replace(/[ /]+/g, '_'))?.name
+}
+
 function resolveActiveRole(roleCodes: string[]): RoleName | undefined {
   const assignedRoles = roleCodes
-    .map((roleCode) => roles.find((item) => roleCode === item.name.toUpperCase().replace(/[ /]+/g, '_'))?.name)
+    .map(resolveRoleName)
     .filter((value): value is RoleName => Boolean(value))
   return assignedRoles.find((roleName) => roleName === 'Super Administrator') ?? assignedRoles[0]
 }
@@ -819,7 +830,9 @@ function HeaderProfileMenu({ currentUser, onLogout }: { currentUser: ApiCurrentU
   const initials = currentUser ? `${currentUser.firstName[0] ?? ''}${currentUser.lastName[0] ?? ''}`.toUpperCase() : '…'
   const roleName = currentUser?.roles.length ? currentUser.roles.map(displayRoleName).join(' · ') : 'Staff account'
   const switchableRoles = currentUser
-    ? roles.filter((item) => currentUser.roles.includes(item.name.toUpperCase().replace(/[ /]+/g, '_')))
+    ? [...new Set(currentUser.roles.map(resolveRoleName).filter((name): name is RoleName => Boolean(name)))]
+      .map((name) => roles.find((item) => item.name === name))
+      .filter((item): item is (typeof roles)[number] => item !== undefined)
     : []
 
   useEffect(() => {
@@ -879,6 +892,8 @@ function displayRoleName(role: string) {
     SUPER_ADMINISTRATOR: 'Super Administrator',
     ICT_ADMINISTRATOR: 'ICT Administrator',
     ADMISSIONS_OFFICER: 'Admissions Officer',
+    DEAN: 'Dean of Faculty / School',
+    DEAN_OF_FACULTY: 'Dean of Faculty / School',
   }
   return knownRoles[role] ?? role.split('_').map((part) => part[0] + part.slice(1).toLowerCase()).join(' ')
 }

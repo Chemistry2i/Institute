@@ -259,14 +259,22 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
           <div><h4>{kind === 'department' ? 'Departments' : 'Faculties & schools'}</h4><p>{visibleRows.length} matching · {rows.length} total</p></div>
         </div>
         <div className="table-responsive"><table className="data-table live-data-table">
-        <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
-        <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={9} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
-          visibleRows.length === 0 ? <TableEmptyRow colSpan={9} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
-          visibleRows.map((unit) => <tr key={unit.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${unit.name}`} /></td><td><span className="copyable-id"><span>{unit.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${unit.code}`} aria-label={`Copy ${unit.code}`} onClick={() => void copyToClipboard(unit.code, unit.code)}><Copy size={12} /></button></span></td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewUnitId(unit.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>)}</tbody>
+        <thead><tr><th scope="col" className="bulk-select-cell"><input type="checkbox" checked={false} onChange={() => {}} aria-label="Select all" /></th><SortableTableHeader label="Code" sortKey="code" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Name" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="type" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Parent" sortKey="parent" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Campus</th>{kind === 'department' ? <th>Head of Department</th> : <th>Dean</th>}<th>Programme count</th><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Action</th></tr></thead>
+        <tbody>{rows.length === 0 ? <TableEmptyRow colSpan={10} message={`No ${kind === 'department' ? 'departments' : 'faculties or schools'} are configured yet.`} /> :
+          visibleRows.length === 0 ? <TableEmptyRow colSpan={10} message="No academic units match these filters." actionLabel="Clear filters" onAction={() => { setQuery(''); setStatusFilter('ALL'); setPage(0) }} /> :
+          visibleRows.map((unit) => {
+            const directChildIds = units.filter((candidate) => candidate.parentUnitId === unit.id).map((candidate) => candidate.id)
+            const programmeCount = kind === 'department'
+              ? programmes.filter((programme) => programme.departmentId === unit.id).length
+              : programmes.filter((programme) => programme.faculty === unit.name
+                || units.some((candidate) => candidate.id === programme.departmentId
+                  && (candidate.parentUnitId === unit.id || directChildIds.includes(candidate.parentUnitId ?? '')))).length
+            return <tr key={unit.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${unit.name}`} /></td><td><span className="copyable-id"><span>{unit.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${unit.code}`} aria-label={`Copy ${unit.code}`} onClick={() => void copyToClipboard(unit.code, unit.code)}><Copy size={12} /></button></span></td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td>{programmeCount}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewUnitId(unit.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>
+          })}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
       </Card>}
-  </>
+  </>}
 }
 
 function ProgrammePage({ units, programmes, loading, onChanged }: {
@@ -393,7 +401,7 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedProgrammes.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Programmes pages" />
       </Card>}
-  </>
+  </>}
 }
 
 function ProgrammeRow({ programme, departments, onChanged, onEdit, onStatus, onView }: {
@@ -693,9 +701,9 @@ function messageOf(reason: unknown) {
 }
 
 type AcademicRecordViewModalProps = {
-  recordType: 'unit' | 'department' | 'programme' | 'course' | 'campus' | 'period' | 'curriculum' | 'scale'
+  recordType: 'unit' | 'department' | 'programme' | 'course' | 'campus' | 'institution' | 'period' | 'curriculum' | 'scale'
   record: any
-  campuses?: ApiStaffLeadershipCampus[]
+  campuses?: Array<{ id: string; code: string; name: string; location?: string | null; active?: boolean }>
   units?: ApiAcademicUnit[]
   programmes?: ApiAcademicProgramme[]
   courses?: ApiAcademicCourse[]
@@ -748,19 +756,45 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
   let details: Array<{ label: string; value: string }> = []
   let title = ''
   let subtitle = ''
-  let badgeText = record.active === false ? 'Inactive' : 'Active'
-  let badgeTone: 'success' | 'neutral' | 'info' | 'warning' = record.active === false ? 'neutral' : 'success'
+  let badgeText = record.active === false ? 'Inactive' : record.active === true ? 'Active' : 'Overview'
+  let badgeTone: 'success' | 'neutral' | 'info' | 'warning' = record.active === false ? 'neutral' : record.active === true ? 'success' : 'info'
   let icon: React.ReactNode = <Building2 size={20} />
+  const childUnits = units?.filter((unit) => unit.parentUnitId === record.id) ?? []
+  const childUnitIds = childUnits.map((unit) => unit.id)
+  const descendantUnitIds = new Set([
+    record.id,
+    ...childUnits.map((unit) => unit.id),
+    ...(units?.filter((unit) => unit.parentUnitId && childUnitIds.includes(unit.parentUnitId)).map((unit) => unit.id) ?? []),
+  ])
+  const unitById = new Map((units ?? []).map((unit) => [unit.id, unit]))
+  const campusUnitIds = new Set((units ?? []).filter((unit) => {
+    let current: ApiAcademicUnit | undefined = unit
+    while (current) {
+      if (current.campusId === record.id) return true
+      current = current.parentUnitId ? unitById.get(current.parentUnitId) : undefined
+    }
+    return false
+  }).map((unit) => unit.id))
   const relatedUnits = recordType === 'campus'
-    ? units?.filter((unit) => unit.campusId === record.id) ?? []
+    ? units?.filter((unit) => campusUnitIds.has(unit.id)) ?? []
+    : recordType === 'institution'
+      ? units ?? []
     : recordType === 'unit' || recordType === 'department'
-      ? units?.filter((unit) => unit.parentUnitId === record.id) ?? []
+      ? childUnits
       : []
   const relatedProgrammes = recordType === 'department'
     ? programmes?.filter((programme) => programme.departmentId === record.id) ?? []
     : recordType === 'unit'
-      ? programmes?.filter((programme) => programme.faculty === record.name) ?? []
-      : []
+      ? programmes?.filter((programme) =>
+          programme.faculty === record.name
+          || (programme.departmentId !== null
+            && units?.some((unit) => unit.id === programme.departmentId && descendantUnitIds.has(unit.id))) === true
+        ) ?? []
+      : recordType === 'campus'
+        ? programmes?.filter((programme) => programme.departmentId !== null && campusUnitIds.has(programme.departmentId)) ?? []
+        : recordType === 'institution'
+          ? programmes ?? []
+        : []
 
   if (recordType === 'unit' || recordType === 'department') {
     title = record.name ?? (recordType === 'department' ? 'Department' : 'Academic Unit')
@@ -787,6 +821,20 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
       { label: 'Campus name', value: record.name },
       { label: 'Location', value: record.location || 'Not specified' },
       { label: 'Status', value: record.active ? 'Active' : 'Inactive' },
+    ]
+  } else if (recordType === 'institution') {
+    title = record.institutionName
+    subtitle = `${record.institutionCode} · Institution-wide academic overview`
+    icon = <Building2 size={20} />
+    details = [
+      { label: 'Institution', value: record.institutionName },
+      { label: 'Institution code', value: record.institutionCode },
+      { label: 'Total students', value: record.students.toLocaleString() },
+      { label: 'Campuses', value: record.campuses.toLocaleString() },
+      { label: 'Faculties and schools', value: record.faculties.toLocaleString() },
+      { label: 'Departments', value: record.departments.toLocaleString() },
+      { label: 'Programmes', value: record.programmes.toLocaleString() },
+      { label: 'Course units', value: record.courseUnits.toLocaleString() },
     ]
   } else if (recordType === 'programme') {
     title = record.name ?? 'Programme'
@@ -886,34 +934,50 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
 
       {recordType === 'course' && <CoursePrerequisiteDetails courseId={record.id} courses={courses ?? []} />}
 
-      {(recordType === 'campus' || recordType === 'unit' || recordType === 'department') && (
+      {(recordType === 'institution' || recordType === 'campus' || recordType === 'unit' || recordType === 'department') && (
         <section className="application-details-section">
-          <div className="student-section-heading"><Building2 size={15} /><h3>{recordType === 'campus' ? 'Academic units on this campus' : 'Child academic units'} ({relatedUnits.length})</h3></div>
+          {recordType === 'institution' && <>
+            <div className="student-section-heading"><Building2 size={15} /><h3>Campuses ({campuses?.length ?? 0})</h3></div>
+            {campuses?.length ? <div className="application-results-table-wrap" role="region" aria-label="Institution campuses" tabIndex={0}>
+              <table className="application-results-table">
+                <thead><tr><th>Code</th><th>Campus</th><th>Location</th><th>Status</th></tr></thead>
+                <tbody>{campuses.map((campus) => <tr key={campus.id}>
+                  <td className="reference-code">{campus.code}</td><td>{campus.name}</td>
+                  <td>{campus.location || '—'}</td><td>{campus.active === undefined ? '—' : campus.active ? 'Active' : 'Inactive'}</td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <p className="settings-muted-copy">No campuses are configured.</p>}
+          </>}
+          <div className="student-section-heading"><Building2 size={15} /><h3>{recordType === 'institution' ? 'Academic units' : recordType === 'campus' ? 'Academic units on this campus' : 'Child academic units'} ({relatedUnits.length})</h3></div>
           {relatedUnits.length > 0 ? <div className="application-results-table-wrap" role="region" aria-label="Related academic units" tabIndex={0}>
             <table className="application-results-table">
-              <thead><tr><th>Code</th><th>Academic unit</th><th>Type</th><th>Status</th></tr></thead>
+              <thead><tr><th>Code</th><th>Academic unit</th><th>Type</th><th>Parent</th><th>Campus</th><th>Status</th></tr></thead>
               <tbody>{relatedUnits.map((unit) => <tr key={unit.id}>
                 <td className="reference-code">{unit.code}</td>
                 <td>{unit.name}</td>
                 <td>{unit.type.toLowerCase()}</td>
+                <td>{unit.parentName ?? '—'}</td>
+                <td>{campuses?.find((campus) => campus.id === unit.campusId)?.name ?? '—'}</td>
                 <td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td>
               </tr>)}</tbody>
             </table>
           </div> : <p className="settings-muted-copy">No academic units are currently linked.</p>}
-          {recordType !== 'campus' && <>
+          {recordType === 'institution' || recordType === 'campus' || recordType === 'unit' || recordType === 'department' ? <>
             <div className="student-section-heading" style={{ marginTop: 16 }}><GraduationCap size={15} /><h3>Associated programmes ({relatedProgrammes.length})</h3></div>
             {relatedProgrammes.length > 0 ? <div className="application-results-table-wrap" role="region" aria-label="Associated programmes" tabIndex={0}>
               <table className="application-results-table">
-                <thead><tr><th>Code</th><th>Programme</th><th>Duration</th><th>Status</th></tr></thead>
+                <thead><tr><th>Code</th><th>Programme</th><th>Faculty / school</th><th>Department</th><th>Duration</th><th>Status</th></tr></thead>
                 <tbody>{relatedProgrammes.map((programme) => <tr key={programme.id}>
                   <td className="reference-code">{programme.code}</td>
                   <td>{programme.name}</td>
+                  <td>{programme.faculty || '—'}</td>
+                  <td>{programme.departmentId ? unitById.get(programme.departmentId)?.name ?? '—' : '—'}</td>
                   <td>{programme.durationYears} years</td>
                   <td><Badge tone={programme.active ? 'success' : 'neutral'}>{programme.active ? 'Active' : 'Inactive'}</Badge></td>
                 </tr>)}</tbody>
               </table>
             </div> : <p className="settings-muted-copy">No programmes are currently associated.</p>}
-          </>}
+          </> : null}
         </section>
       )}
 

@@ -2,7 +2,7 @@ import { startTransition, useEffect, useState } from 'react'
 import { Badge, Button, Card, EmptyNotice, KpiCard, KpiSkeleton, Skeleton } from './ui'
 import { useAppContext } from '../app-context'
 import { adminNavigationItems, navigationItems, type Permission, type RoleName } from '../data'
-import { Bell, BookOpen as BookOpenIcon, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen as BookOpenIcon, Building2, CalendarDays as CalendarDaysIcon, ChevronRight, ClipboardList, CreditCard, Database, Download, ExternalLink, FileText as FileTextIcon, GraduationCap, RefreshCw, ShieldCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiAuditEvent, type ApiDashboardBreakdown, type ApiInstitutionReport, type ApiReportDashboardOptions, type ApiSystemHealth } from '../admissions-api'
 
@@ -990,7 +990,7 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
     {reportOptionsError && <div className="dashboard-empty-state" role="alert">Report filters could not be loaded: {reportOptionsError}</div>}
     {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
     {institutionReportLoading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
-      {Array.from({ length: 8 }, (_, index) => <KpiSkeleton key={index} />)}
+      {Array.from({ length: 10 }, (_, index) => <KpiSkeleton key={index} />)}
     </section> : <section className="stats-grid">
       <KpiCard label="Total students" value={currentReport ? `${currentReport.students.toLocaleString()}` : '—'} detail={`${currentReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound}
         change={studentChange?.value} changeDirection={studentChange?.direction} changeContext="new student records vs previous 30 days" />
@@ -1000,6 +1000,10 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
         change={applicationChange?.value} changeDirection={applicationChange?.direction} changeContext="applications vs previous 30 days" />
       <KpiCard label="Registered students" value={currentReport ? `${currentReport.registeredStudents.toLocaleString()}` : '—'} detail={reportScope === 'academic-period' ? 'With active registrations in the selected period' : 'With active course registrations in any period'} tone="amber" icon={GraduationCap}
         change={registrationChange?.value} changeDirection={registrationChange?.direction} changeContext="institution-wide course registration actions vs previous 30 days" />
+      <KpiCard label="Campuses" value={currentReport ? `${currentReport.campuses.toLocaleString()}` : '—'} detail="Configured institution locations" tone="blue" icon={Building2} />
+      <KpiCard label="Faculties / schools" value={currentReport ? `${currentReport.faculties.toLocaleString()}` : '—'} detail="Configured academic organisation units" tone="teal" icon={Building2} />
+      <KpiCard label="Departments" value={currentReport ? `${currentReport.departments.toLocaleString()}` : '—'} detail="Academic departments" tone="purple" icon={Building2} />
+      <KpiCard label="Programmes" value={currentReport ? `${currentReport.programmes.toLocaleString()}` : '—'} detail={`${currentReport?.courseUnits.toLocaleString() ?? '—'} course units`} tone="amber" icon={GraduationCap} />
       <KpiCard label="Application cohort conversion" value={cohortConversion === null ? '—' : `${cohortConversion}%`}
         detail={`${enrolledCohortApplications.toLocaleString()} of ${cohortApplications.toLocaleString()} last-12-month applications enrolled`} tone="purple" icon={ClipboardList} />
       <KpiCard label="Published pass rate" value={passRate === null ? '—' : `${passRate}%`}
