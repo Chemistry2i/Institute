@@ -13,7 +13,7 @@ class StaffLeadershipAppointmentTest {
     void appointmentIsActiveOnlyWithinItsEffectiveDates() {
         LocalDate startsOn = LocalDate.of(2026, 1, 1);
         StaffLeadershipAppointment appointment = new StaffLeadershipAppointment(UUID.randomUUID(),
-            StaffLeadershipPosition.HEAD_OF_DEPARTMENT, UUID.randomUUID(), null, startsOn,
+            StaffLeadershipPosition.HEAD_OF_DEPARTMENT, UUID.randomUUID(), null, null, startsOn,
             false, "Appointment approved", null, UUID.randomUUID());
 
         assertThat(appointment.isActiveOn(startsOn.minusDays(1))).isFalse();
@@ -26,7 +26,7 @@ class StaffLeadershipAppointmentTest {
         LocalDate startsOn = LocalDate.of(2026, 1, 1);
         UUID actorId = UUID.randomUUID();
         StaffLeadershipAppointment appointment = new StaffLeadershipAppointment(UUID.randomUUID(),
-            StaffLeadershipPosition.DEAN_OF_STUDENTS, null, null, startsOn,
+            StaffLeadershipPosition.DEAN_OF_STUDENTS, null, null, null, startsOn,
             true, "Appointment approved", "MIN-2026-01", UUID.randomUUID());
 
         assertThatThrownBy(() -> appointment.end(startsOn.minusDays(1), "End", actorId))

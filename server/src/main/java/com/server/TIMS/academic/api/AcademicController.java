@@ -42,6 +42,13 @@ public class AcademicController {
         return academicOverviewService.currentInstitutionOverview();
     }
 
+    @GetMapping("/records/{type}/{id}/student-count")
+    @PreAuthorize("hasAuthority('academic:read')")
+    public AcademicDtos.AcademicRecordStudentCountResponse academicRecordStudentCount(
+            @PathVariable String type, @PathVariable UUID id) {
+        return academicOverviewService.studentCount(type, id);
+    }
+
     @PostMapping("/programmes")
     @PreAuthorize("hasAnyAuthority('academic:write', 'dean:dashboard', 'hod:dashboard')")
     public AcademicDtos.ProgrammeResponse createProgramme(@Valid @RequestBody AcademicDtos.CreateProgrammeRequest request) {

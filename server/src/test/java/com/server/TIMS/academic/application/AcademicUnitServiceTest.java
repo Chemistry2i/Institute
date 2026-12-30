@@ -149,7 +149,7 @@ class AcademicUnitServiceTest {
     private static OrganisationalScopeService unrestrictedScopeService() {
         OrganisationalScopeService scope = mock(OrganisationalScopeService.class);
         when(scope.currentScope()).thenReturn(new GovernanceDtos.ScopeSummaryResponse(
-            null, true, List.of(), List.of(), List.of(), Set.of()));
+            null, true, List.of(), Set.of(), List.of(), List.of(), Set.of()));
         return scope;
     }
 

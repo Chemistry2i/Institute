@@ -7,6 +7,7 @@ import { useAppContext } from '../app-context'
 import {
   admissionsApi,
   type ApiAcademicCourse,
+  type ApiAcademicRecordStudentCount,
   type ApiAcademicPeriod,
   type ApiAcademicProgramme,
   type ApiAcademicUnit,
@@ -61,7 +62,9 @@ export function LiveAcademicStructure({ path }: Props) {
           ])
           if (active) { setUnits(unitRows); setCampuses(campusRows); setProgrammes(programmeRows) }
         } else if (path === '/academics/programmes') {
-          const [unitRows, programmeRows] = await Promise.all([admissionsApi.academicUnits(), admissionsApi.academicProgrammes()])
+          const [unitRows, programmeRows] = await Promise.all([
+            admissionsApi.academicUnits(), admissionsApi.academicProgrammes(),
+          ])
           if (active) { setUnits(unitRows); setProgrammes(programmeRows) }
         } else if (path === '/academics/courses') {
           const [unitRows, programmeRows, courseRows] = await Promise.all([
@@ -751,6 +754,60 @@ function CoursePrerequisiteDetails({ courseId, courses }: { courseId: string; co
 }
 
 export function AcademicRecordViewModal({ recordType, record, campuses, units, programmes, courses, onClose }: AcademicRecordViewModalProps) {
+  const studentCountType = recordType === 'campus' ? 'CAMPUS'
+    : recordType === 'unit' ? 'UNIT'
+      : recordType === 'department' ? 'DEPARTMENT'
+        : recordType === 'programme' ? 'PROGRAMME' : null
+  const recordId = record?.id ?? ''
+  const [studentCount, setStudentCount] = useState<ApiAcademicRecordStudentCount | null>(null)
+  const [studentCountLoading, setStudentCountLoading] = useState(false)
+  const [studentCountError, setStudentCountError] = useState('')
+  const [programmeCourses, setProgrammeCourses] = useState<ApiAcademicCourse[]>([])
+  const [programmeCoursesLoading, setProgrammeCoursesLoading] = useState(false)
+  const [programmeCoursesError, setProgrammeCoursesError] = useState('')
+
+  useEffect(() => {
+    if (!studentCountType || !recordId) {
+      setStudentCount(null)
+      setStudentCountError('')
+      setStudentCountLoading(false)
+      return
+    }
+    let active = true
+    setStudentCount(null)
+    setStudentCountError('')
+    setStudentCountLoading(true)
+    void admissionsApi.academicRecordStudentCount(studentCountType, recordId).then((result) => {
+      if (active) setStudentCount(result)
+    }).catch((reason) => {
+      if (active) setStudentCountError(messageOf(reason))
+    }).finally(() => {
+      if (active) setStudentCountLoading(false)
+    })
+    return () => { active = false }
+  }, [recordId, studentCountType])
+
+  useEffect(() => {
+    if (recordType !== 'programme' || !recordId) {
+      setProgrammeCourses([])
+      setProgrammeCoursesError('')
+      setProgrammeCoursesLoading(false)
+      return
+    }
+    let active = true
+    setProgrammeCourses([])
+    setProgrammeCoursesError('')
+    setProgrammeCoursesLoading(true)
+    void admissionsApi.academicCourses(recordId).then((result) => {
+      if (active) setProgrammeCourses(result)
+    }).catch((reason) => {
+      if (active) setProgrammeCoursesError(messageOf(reason))
+    }).finally(() => {
+      if (active) setProgrammeCoursesLoading(false)
+    })
+    return () => { active = false }
+  }, [recordId, recordType])
+
   if (!record) return null
   const closeModal = () => onClose()
   let details: Array<{ label: string; value: string }> = []
@@ -780,7 +837,7 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
     : recordType === 'institution'
       ? units ?? []
     : recordType === 'unit' || recordType === 'department'
-      ? childUnits
+      ? units?.filter((unit) => unit.id !== record.id && descendantUnitIds.has(unit.id)) ?? []
       : []
   const relatedProgrammes = recordType === 'department'
     ? programmes?.filter((programme) => programme.departmentId === record.id) ?? []
@@ -795,6 +852,9 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
         : recordType === 'institution'
           ? programmes ?? []
         : []
+  const relatedCourses = recordType === 'programme'
+    ? courses?.filter((course) => course.programmeId === record.id) ?? programmeCourses
+    : []
 
   if (recordType === 'unit' || recordType === 'department') {
     title = record.name ?? (recordType === 'department' ? 'Department' : 'Academic Unit')
@@ -932,7 +992,31 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
         </dl>
       </section>
 
+      {studentCountType && <section className="application-details-section">
+        <div className="student-section-heading"><GraduationCap size={15} /><h3>Student headcount</h3></div>
+        {studentCountLoading ? <p className="settings-muted-copy" role="status">Loading students in this scope…</p>
+          : studentCountError ? <p className="live-form-error" role="alert">{studentCountError}</p>
+            : <dl className="application-details-grid">
+              <div className="application-detail-field"><dt>Total students</dt><dd>{studentCount?.studentCount.toLocaleString() ?? '—'}</dd></div>
+            </dl>}
+      </section>}
+
       {recordType === 'course' && <CoursePrerequisiteDetails courseId={record.id} courses={courses ?? []} />}
+
+      {recordType === 'programme' && <section className="application-details-section">
+        <div className="student-section-heading"><BookOpenText size={15} /><h3>Course units ({relatedCourses.length})</h3></div>
+        {programmeCoursesLoading ? <p className="settings-muted-copy" role="status">Loading programme course units…</p>
+          : programmeCoursesError ? <p className="live-form-error" role="alert">{programmeCoursesError}</p>
+            : relatedCourses.length ? <div className="application-results-table-wrap" role="region" aria-label="Programme course units" tabIndex={0}>
+          <table className="application-results-table">
+            <thead><tr><th>Code</th><th>Course unit</th><th>Credits</th><th>Status</th></tr></thead>
+            <tbody>{relatedCourses.map((course) => <tr key={course.id}>
+              <td className="reference-code">{course.code}</td><td>{course.title}</td><td>{course.creditUnits}</td>
+              <td><Badge tone={course.active ? 'success' : 'neutral'}>{course.active ? 'Active' : 'Inactive'}</Badge></td>
+            </tr>)}</tbody>
+          </table>
+          </div> : <p className="settings-muted-copy">No course units are currently assigned to this programme.</p>}
+      </section>}
 
       {(recordType === 'institution' || recordType === 'campus' || recordType === 'unit' || recordType === 'department') && (
         <section className="application-details-section">

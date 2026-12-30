@@ -98,6 +98,7 @@ public class StudentService {
         if (programmes.findByIdAndInstitutionId(request.programmeId(), institutionId).isEmpty()) {
             throw new IllegalArgumentException("Programme not found");
         }
+        assertProgrammeInScope(request.programmeId());
         UUID actorId = actorId();
         Student student = new Student(request.studentNumber().trim(), request.firstName().trim(),
             request.lastName().trim(), request.email().trim().toLowerCase(), request.programmeId(), request.admissionYear());
@@ -126,17 +127,17 @@ public class StudentService {
                                              UUID campusId, Integer admissionYear, Pageable pageable) {
         UUID institutionId = TenantContext.requireInstitutionId();
         String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
-        var scopedUnits = scopeService == null
+        var scopedProgrammes = scopeService == null
             ? java.util.Optional.<Set<UUID>>empty()
-            : scopeService.scopedUnitIdsIfRestricted();
+            : scopeService.scopedProgrammeIdsIfRestricted();
         boolean fullTextQuery = searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(normalizedQuery);
         boolean supportedSort = pageable.getSort().isUnsorted()
             || pageable.getSort().stream().allMatch(order ->
                 order.getProperty().equals("studentNumber") && order.isAscending());
         if (fullTextQuery && supportedSort) {
-            boolean restricted = scopedUnits.isPresent();
+            boolean restricted = scopedProgrammes.isPresent();
             List<UUID> allowedProgrammes = restricted
-                ? programmes.findIdsByInstitutionIdAndDepartmentIdIn(institutionId, scopedUnits.get())
+                ? List.copyOf(scopedProgrammes.get())
                 : List.of(new UUID(0, 0));
             if (restricted && allowedProgrammes.isEmpty()) return Page.empty(pageable);
             List<String> allowedProgrammeIds = allowedProgrammes.stream().map(UUID::toString).toList();
@@ -148,12 +149,8 @@ public class StudentService {
             return result.map(this::toResponse);
         }
         if (scopeService != null) {
-            if (scopedUnits.isPresent()) {
-                java.util.Set<UUID> allowedUnits = scopedUnits.get();
-                if (allowedUnits.isEmpty()) {
-                    return Page.empty(pageable);
-                }
-                List<UUID> allowedProgrammes = programmes.findIdsByInstitutionIdAndDepartmentIdIn(institutionId, allowedUnits);
+            if (scopedProgrammes.isPresent()) {
+                Set<UUID> allowedProgrammes = scopedProgrammes.get();
                 if (allowedProgrammes.isEmpty()) {
                     return Page.empty(pageable);
                 }
@@ -178,11 +175,9 @@ public class StudentService {
         List<Student> result;
         boolean fullTextQuery = searchDatabaseSupport != null && searchDatabaseSupport.supportsFullText(normalizedQuery);
         if (scopeService != null) {
-            var scopedUnits = scopeService.scopedUnitIdsIfRestricted();
-            if (scopedUnits.isPresent()) {
-                Set<UUID> allowedUnits = scopedUnits.get();
-                if (allowedUnits.isEmpty()) return new com.server.TIMS.common.api.CursorPageResponse<>(List.of(), null, false);
-                List<UUID> allowedProgrammes = programmes.findIdsByInstitutionIdAndDepartmentIdIn(institutionId, allowedUnits);
+            var scopedProgrammes = scopeService.scopedProgrammeIdsIfRestricted();
+            if (scopedProgrammes.isPresent()) {
+                Set<UUID> allowedProgrammes = scopedProgrammes.get();
                 if (allowedProgrammes.isEmpty()) return new com.server.TIMS.common.api.CursorPageResponse<>(List.of(), null, false);
                 if (fullTextQuery) {
                     result = students.searchFilteredCursorFullText(
@@ -255,6 +250,23 @@ public class StudentService {
     @Transactional(readOnly = true)
     public StudentDtos.OverviewResponse overview() {
         UUID institutionId = TenantContext.requireInstitutionId();
+        var scopedProgrammes = restrictedProgrammeIds();
+        if (scopedProgrammes.isPresent()) {
+            Set<UUID> programmeIds = scopedProgrammes.get();
+            if (programmeIds.isEmpty()) return new StudentDtos.OverviewResponse(0, List.of(), 0, 0, 0);
+            List<StudentDtos.StatusCount> scopedStatusCounts =
+                students.countStatusesByInstitutionIdAndProgrammeIdIn(institutionId, programmeIds).stream()
+                    .map(count -> new StudentDtos.StatusCount(count.getStatus(), count.getTotal()))
+                    .toList();
+            return new StudentDtos.OverviewResponse(
+                scopedStatusCounts.stream().mapToLong(StudentDtos.StatusCount::total).sum(),
+                scopedStatusCounts,
+                students.countUnlinkedByInstitutionIdAndProgrammeIdIn(institutionId, programmeIds),
+                studentDocuments.countByInstitutionIdAndStatusAndProgrammeIdIn(
+                    institutionId, StudentDocumentStatus.RECEIVED, programmeIds),
+                lifecycleRequests.countByInstitutionIdAndProgrammeIdInAndStatus(
+                    institutionId, programmeIds, StudentLifecycleStatus.PENDING));
+        }
         List<StudentDtos.StatusCount> statusCounts = students.countStatusesByInstitutionId(institutionId).stream()
             .map(count -> new StudentDtos.StatusCount(count.getStatus(), count.getTotal()))
             .toList();
@@ -276,6 +288,7 @@ public class StudentService {
             .orElseThrow(() -> new IllegalArgumentException("Select an active campus in this institution"));
         Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         if (!campusId.equals(student.getCampusId())) {
             student.assignCampus(campusId);
             auditService.record(actorId(), "STUDENT_CAMPUS_ASSIGNED", "STUDENT", student.getId().toString(),
@@ -290,6 +303,7 @@ public class StudentService {
         UUID actorId = actorId();
         Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         if (status != StudentStatus.ACTIVE && status != StudentStatus.ON_HOLD) {
             throw new IllegalArgumentException("Graduation, withdrawal, completion, deferment, and transfer must use the lifecycle approval workflow");
         }
@@ -315,6 +329,7 @@ public class StudentService {
         UUID institutionId = TenantContext.requireInstitutionId();
         Student student = students.findByIdAndInstitutionId(studentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         if (student.getAccountId() != null) return List.of();
         return userAccounts.findByEmailIgnoreCaseAndInstitutionId(student.getEmail(), institutionId)
             .filter(account -> account.isActive() && account.isEmailVerified())
@@ -330,6 +345,7 @@ public class StudentService {
         UUID actorId = actorId();
         Student student = students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         UserAccount account = userAccounts.findByIdAndInstitutionId(request.accountId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Account not found in this institution"));
         if (student.getAccountId() != null) {
@@ -356,6 +372,7 @@ public class StudentService {
         UUID actorId = actorId();
         Student student = students.findByIdAndInstitutionIdForUpdate(studentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         UUID accountId = student.getAccountId();
         if (accountId == null) throw new IllegalArgumentException("Student has no linked account");
         student.unlinkAccount();
@@ -369,6 +386,7 @@ public class StudentService {
         UUID institutionId = TenantContext.requireInstitutionId();
         Student student = students.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         return toProfileResponse(student);
     }
 
@@ -387,6 +405,7 @@ public class StudentService {
         UUID actorId = actorId();
         Student student = students.findByIdAndInstitutionIdForUpdate(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         return updateProfile(student, request, actorId);
     }
 
@@ -412,8 +431,9 @@ public class StudentService {
     @Transactional(readOnly = true)
     public List<StudentDtos.StatusHistoryResponse> statusHistory(UUID studentId) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        students.findByIdAndInstitutionId(studentId, institutionId)
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         return statusHistory.findAllByInstitutionIdAndStudentIdOrderByChangedAtDesc(institutionId, studentId)
             .stream()
             .map(row -> new StudentDtos.StatusHistoryResponse(row.getId(), row.getPreviousStatus(),
@@ -429,6 +449,8 @@ public class StudentService {
         String idempotencyKey = request.idempotencyKey().trim();
         Student student = students.findByStudentNumberIgnoreCaseAndInstitutionId(request.studentNumber().trim(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
+        if (request.targetProgrammeId() != null) assertProgrammeInScope(request.targetProgrammeId());
         StudentLifecycleRequest existing = lifecycleRequests
             .findByInstitutionIdAndIdempotencyKey(institutionId, idempotencyKey).orElse(null);
         if (existing != null) {
@@ -459,10 +481,27 @@ public class StudentService {
     @Transactional(readOnly = true)
     public List<StudentDtos.LifecycleResponse> lifecycleRequests(StudentLifecycleStatus status) {
         UUID institutionId = TenantContext.requireInstitutionId();
-        List<StudentLifecycleRequest> rows = status == null
-            ? lifecycleRequests.findAllByInstitutionIdOrderByRequestedAtDesc(institutionId)
-            : lifecycleRequests.findAllByInstitutionIdAndStatusOrderByRequestedAtDesc(institutionId, status);
-        return rows.stream().map(row -> lifecycleResponse(row, institutionId)).toList();
+        var scopedProgrammes = restrictedProgrammeIds();
+        List<StudentLifecycleRequest> rows;
+        if (scopedProgrammes.isPresent()) {
+            if (scopedProgrammes.get().isEmpty()) return List.of();
+            rows = lifecycleRequests.findAllByInstitutionIdAndProgrammeIdInAndStatus(
+                institutionId, scopedProgrammes.get(), status);
+        } else {
+            rows = status == null
+                ? lifecycleRequests.findAllByInstitutionIdOrderByRequestedAtDesc(institutionId)
+                : lifecycleRequests.findAllByInstitutionIdAndStatusOrderByRequestedAtDesc(institutionId, status);
+        }
+        Set<UUID> studentIds = rows.stream().map(StudentLifecycleRequest::getStudentId)
+            .collect(java.util.stream.Collectors.toSet());
+        var studentsById = studentIds.isEmpty() ? java.util.Map.<UUID, Student>of()
+            : students.findAllByInstitutionIdAndIdIn(institutionId, studentIds).stream()
+                .collect(java.util.stream.Collectors.toMap(Student::getId, student -> student));
+        return rows.stream().map(row -> {
+            Student student = studentsById.get(row.getStudentId());
+            if (student == null) throw new IllegalStateException("Lifecycle request references a missing student");
+            return lifecycleResponse(row, student);
+        }).toList();
     }
 
     @Transactional
@@ -473,6 +512,7 @@ public class StudentService {
             .orElseThrow(() -> new IllegalArgumentException("Lifecycle request not found"));
         Student student = students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        assertStudentInScope(student);
         StudentLifecycleRequest row = lifecycleRequests.findByIdAndInstitutionIdForUpdate(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Lifecycle request not found"));
         if (row.getStatus() != StudentLifecycleStatus.PENDING) {
@@ -486,6 +526,7 @@ public class StudentService {
         }
         StudentStatus previousStatus = student.getStatus();
         if (approved) {
+            if (row.getTargetProgrammeId() != null) assertProgrammeInScope(row.getTargetProgrammeId());
             validateLifecycleRequest(student, row.getRequestType(), row.getTargetProgrammeId(),
                 row.getEffectiveOn(), institutionId);
             if (row.getRequestType() == StudentLifecycleType.COMPLETION) {
@@ -600,10 +641,28 @@ public class StudentService {
     private StudentDtos.LifecycleResponse lifecycleResponse(StudentLifecycleRequest row, UUID institutionId) {
         Student student = students.findByIdAndInstitutionId(row.getStudentId(), institutionId)
             .orElseThrow(() -> new IllegalStateException("Lifecycle request references a missing student"));
+        return lifecycleResponse(row, student);
+    }
+
+    private StudentDtos.LifecycleResponse lifecycleResponse(StudentLifecycleRequest row, Student student) {
         return new StudentDtos.LifecycleResponse(row.getId(), student.getId(), student.getStudentNumber(),
             student.getFirstName() + " " + student.getLastName(), row.getRequestType(), row.getTargetProgrammeId(),
             row.getEffectiveOn(), row.getReason(), row.getStatus(), row.getRequestedAt(), row.getRequestedBy(),
             row.getReviewedAt(), row.getReviewedBy(), row.getDecisionNote());
+    }
+
+    private java.util.Optional<Set<UUID>> restrictedProgrammeIds() {
+        return scopeService == null
+            ? java.util.Optional.empty()
+            : scopeService.scopedProgrammeIdsIfRestricted();
+    }
+
+    private void assertProgrammeInScope(UUID programmeId) {
+        if (scopeService != null) scopeService.assertCanAccessProgramme(programmeId);
+    }
+
+    private void assertStudentInScope(Student student) {
+        assertProgrammeInScope(student.getProgrammeId());
     }
 
     private StudentDtos.ProfileResponse toProfileResponse(Student student) {

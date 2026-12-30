@@ -15,6 +15,19 @@ import java.util.UUID;
 
 public interface StudentDocumentRepository extends JpaRepository<StudentDocument, UUID> {
     long countByInstitutionIdAndStatus(UUID institutionId, StudentDocumentStatus status);
+    @Query("""
+        select count(document) from StudentDocument document
+        where document.institutionId = :institutionId and document.status = :status
+          and exists (
+              select student.id from Student student
+              where student.id = document.studentId and student.institutionId = :institutionId
+                and student.programmeId in :programmeIds
+          )
+        """)
+    long countByInstitutionIdAndStatusAndProgrammeIdIn(
+        @Param("institutionId") UUID institutionId,
+        @Param("status") StudentDocumentStatus status,
+        @Param("programmeIds") java.util.Collection<UUID> programmeIds);
 
     @Query(value = """
         select document.id as id, document.studentId as studentId,

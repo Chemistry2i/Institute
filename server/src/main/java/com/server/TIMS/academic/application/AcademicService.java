@@ -65,8 +65,16 @@ public class AcademicService {
         Programme programme = programmes.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
-        assertDepartmentInScope(scope, programme.getDepartmentId());
-        assertDepartmentInScope(scope, request.departmentId());
+        assertProgrammeInScope(scope, programme);
+        boolean programmeOnlyScope = scope.accessibleProgrammes().contains(programme.getId())
+            && scope.accessibleUnits().stream().noneMatch(unit -> unit.id().equals(programme.getDepartmentId()));
+        if (!scope.unrestricted() && programmeOnlyScope
+            && !java.util.Objects.equals(programme.getDepartmentId(), request.departmentId())) {
+            throw new AccessDeniedException("A programme-scoped coordinator cannot move the programme to another department");
+        }
+        if (!(programmeOnlyScope && java.util.Objects.equals(programme.getDepartmentId(), request.departmentId()))) {
+            assertDepartmentInScope(scope, request.departmentId());
+        }
         if (!programme.getCode().equalsIgnoreCase(request.code().trim())) {
             throw new IllegalArgumentException("Programme codes cannot be changed");
         }
@@ -81,7 +89,7 @@ public class AcademicService {
         UUID institutionId = TenantContext.requireInstitutionId();
         Programme programme = programmes.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
-        assertDepartmentInScope(scopeService.currentScope(), programme.getDepartmentId());
+        assertProgrammeInScope(scopeService.currentScope(), programme);
         programme.changeStatus(active);
         auditService.record(null, active ? "ACTIVATE" : "DEACTIVATE", "PROGRAMME", id.toString(),
             "Programme status changed");
@@ -90,7 +98,13 @@ public class AcademicService {
 
     @Transactional(readOnly = true)
     public List<AcademicDtos.ProgrammeResponse> programmes() {
-        return programmes.findAllByInstitutionId(TenantContext.requireInstitutionId()).stream().map(this::toResponse).toList();
+        UUID institutionId = TenantContext.requireInstitutionId();
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        List<Programme> rows = scope.unrestricted()
+            ? programmes.findAllByInstitutionId(institutionId)
+            : scope.accessibleProgrammes().isEmpty() ? List.of()
+                : programmes.findAllByInstitutionIdAndIdIn(institutionId, scope.accessibleProgrammes());
+        return rows.stream().map(this::toResponse).toList();
     }
 
     @Transactional
@@ -102,7 +116,7 @@ public class AcademicService {
         }
         Programme programme = programmes.findByIdAndInstitutionId(request.programmeId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
-        assertDepartmentInScope(scopeService.currentScope(), programme.getDepartmentId());
+        scopeService.assertCanAccessProgramme(programme.getId());
         if (!programme.isActive()) throw new IllegalArgumentException("Programme is inactive");
         CourseUnit course = new CourseUnit(code, request.title().trim(), request.creditUnits(), request.programmeId());
         course.assignInstitutionId(institutionId);
@@ -122,11 +136,11 @@ public class AcademicService {
         Programme programme = programmes.findByIdAndInstitutionId(request.programmeId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
-        assertDepartmentInScope(scope, programme.getDepartmentId());
-        if (!scope.unrestricted() && !course.getProgrammeId().equals(programme.getId())) {
+        assertProgrammeInScope(scope, programme);
+        if (!course.getProgrammeId().equals(programme.getId())) {
             Programme currentProgramme = programmes.findByIdAndInstitutionId(course.getProgrammeId(), institutionId)
                 .orElseThrow(() -> new IllegalArgumentException("Course unit programme not found"));
-            assertDepartmentInScope(scope, currentProgramme.getDepartmentId());
+            assertProgrammeInScope(scope, currentProgramme);
         }
         if (!programme.isActive()) throw new IllegalArgumentException("Programme is inactive");
         course.update(request.title().trim(), request.creditUnits(), request.programmeId());
@@ -139,12 +153,9 @@ public class AcademicService {
         UUID institutionId = TenantContext.requireInstitutionId();
         CourseUnit course = courses.findByIdAndInstitutionId(id, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
-        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
-        if (!scope.unrestricted()) {
-            Programme programme = programmes.findByIdAndInstitutionId(course.getProgrammeId(), institutionId)
-                .orElseThrow(() -> new IllegalArgumentException("Course unit programme not found"));
-            assertDepartmentInScope(scope, programme.getDepartmentId());
-        }
+        Programme programme = programmes.findByIdAndInstitutionId(course.getProgrammeId(), institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Course unit programme not found"));
+        assertProgrammeInScope(scopeService.currentScope(), programme);
         course.changeStatus(active);
         auditService.record(null, active ? "ACTIVATE" : "DEACTIVATE", "COURSE_UNIT", id.toString(),
             "Course unit status changed");
@@ -153,10 +164,22 @@ public class AcademicService {
 
     @Transactional(readOnly = true)
     public List<AcademicDtos.CourseResponse> courses(UUID programmeId) {
-        var institutionId = TenantContext.requireInstitutionId();
-        return courses.findAllByInstitutionId(institutionId).stream()
-            .filter(course -> programmeId == null || programmeId.equals(course.getProgrammeId()))
-            .map(this::toResponse).toList();
+        UUID institutionId = TenantContext.requireInstitutionId();
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        if (scope.unrestricted()) {
+            List<CourseUnit> rows = programmeId == null
+                ? courses.findAllByInstitutionId(institutionId)
+                : courses.findAllByInstitutionIdAndProgrammeIdIn(institutionId, List.of(programmeId));
+            return rows.stream().map(this::toResponse).toList();
+        }
+        if (programmeId != null) {
+            scopeService.assertCanAccessProgramme(programmeId);
+            return courses.findAllByInstitutionIdAndProgrammeIdIn(institutionId, List.of(programmeId))
+                .stream().map(this::toResponse).toList();
+        }
+        if (scope.accessibleProgrammes().isEmpty()) return List.of();
+        return courses.findAllByInstitutionIdAndProgrammeIdIn(institutionId, scope.accessibleProgrammes())
+            .stream().map(this::toResponse).toList();
     }
 
     @Transactional
@@ -220,11 +243,13 @@ public class AcademicService {
         }
         AcademicUnit parent = units.findByIdAndInstitutionId(department.getParentUnitId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Department parent not found"));
-        if (parent.getType() == AcademicUnitType.FACULTY) return parent.getName();
-        return units.findByIdAndInstitutionId(parent.getParentUnitId(), institutionId)
-            .filter(unit -> unit.getType() == AcademicUnitType.FACULTY && unit.isActive())
-            .map(AcademicUnit::getName)
-            .orElseThrow(() -> new IllegalArgumentException("Department must belong to an active faculty or school"));
+        if (parent.getType() == AcademicUnitType.FACULTY || parent.getType() == AcademicUnitType.SCHOOL) {
+            if (!parent.isActive()) {
+                throw new IllegalArgumentException("Department must belong to an active faculty or school");
+            }
+            return parent.getName();
+        }
+        throw new IllegalArgumentException("Department must belong to an active faculty or school");
     }
 
     private void assertDepartmentInScope(GovernanceDtos.ScopeSummaryResponse scope, UUID departmentId) {
@@ -233,5 +258,10 @@ public class AcademicService {
                 || scope.accessibleUnits().stream().noneMatch(unit -> unit.id().equals(departmentId)))) {
             throw new AccessDeniedException("Your leadership appointment does not include this department");
         }
+    }
+
+    private void assertProgrammeInScope(GovernanceDtos.ScopeSummaryResponse scope, Programme programme) {
+        if (scope.unrestricted() || scope.accessibleProgrammes().contains(programme.getId())) return;
+        assertDepartmentInScope(scope, programme.getDepartmentId());
     }
 }

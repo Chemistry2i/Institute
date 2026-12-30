@@ -39,6 +39,7 @@ public class ExaminationService {
  private final AcademicPeriodRepository periods;
  private final AuditService audit;
  private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
+ private com.server.TIMS.governance.application.ApprovalEngineService approvalEngine;
  private com.server.TIMS.academic.repository.ProgrammeRepository programmes;
  private CourseUnitRepository courses;
  private CourseRegistrationRepository registrations;
@@ -55,10 +56,26 @@ public class ExaminationService {
   this.components=components;this.marks=marks;this.results=results;this.corrections=corrections;this.offerings=offerings;
   this.students=students;this.scales=scales;this.bands=bands;this.periods=periods;this.audit=audit;
  }
+ private void assertAssignedOfferingWriter(com.server.TIMS.teaching.domain.CourseOffering offering, UUID actorId) {
+  if (offering.getAssignedStaffId() == null || !offering.getAssignedStaffId().equals(actorId)) {
+   if (!hasExamOversightAuthority()) {
+    throw new org.springframework.security.access.AccessDeniedException(
+     "Only the lecturer assigned to this course offering may enter or submit marks");
+   }
+  }
+ }
+ private boolean hasAuthority(String expected) {
+  var auth = SecurityContextHolder.getContext().getAuthentication();
+  return auth != null && auth.getAuthorities().stream().anyMatch(authority -> expected.equals(authority.getAuthority()));
+ }
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setGovernanceDependencies(com.server.TIMS.governance.application.OrganisationalScopeService scopeService,
                                        com.server.TIMS.academic.repository.ProgrammeRepository programmes){
   this.scopeService=scopeService;this.programmes=programmes;
+ }
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setApprovalEngine(com.server.TIMS.governance.application.ApprovalEngineService approvalEngine){
+  this.approvalEngine=approvalEngine;
  }
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setReportingAndPolicyDependencies(CourseUnitRepository courses,
@@ -103,9 +120,10 @@ public class ExaminationService {
    progressionEligible,
    Math.max(0,studentsWithPublishedResults-progressionEligible));
  }
- @Transactional(readOnly=true) public List<ExaminationDtos.ComponentResponse> components(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return components.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::component).toList();}
+ @Transactional(readOnly=true) public List<ExaminationDtos.ComponentResponse> components(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();assertOfferingScope(offeringId);return components.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::component).toList();}
  @Transactional public ExaminationDtos.ComponentResponse createComponent(ExaminationDtos.ComponentRequest request){
   UUID institution=TenantContext.requireInstitutionId();
+  assertOfferingScope(request.offeringId());
   offerings.findByIdAndInstitutionId(request.offeringId(),institution).filter(r->r.isActive()).orElseThrow(()->new IllegalArgumentException("Active course offering not found"));
   if(request.weight().compareTo(BigDecimal.ZERO)<=0||request.maximumScore().compareTo(BigDecimal.ZERO)<=0)throw new IllegalArgumentException("Weight and maximum score must be positive");
   if(components.existsByInstitutionIdAndOfferingIdAndCodeIgnoreCase(institution,request.offeringId(),request.code().trim()))throw new IllegalArgumentException("Assessment component code is already in use");
@@ -117,12 +135,12 @@ public class ExaminationService {
  @Transactional public ExaminationDtos.MarkResponse recordMark(UUID componentId,ExaminationDtos.MarkRequest request){
   UUID institution=TenantContext.requireInstitutionId();
   AssessmentComponent component=components.findByIdAndInstitutionIdForUpdate(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  assertOfferingScope(component.getOfferingId());
   if(component.getStatus()!=AssessmentStatus.DRAFT)throw new IllegalArgumentException("Marks can only be entered for draft assessment components");
-  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(component.getOfferingId(),institution).orElse(null);
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(component.getOfferingId(),institution)
+   .orElseThrow(()->new IllegalArgumentException("Course offering not found"));
   UUID actor=actorId();
-  if(offering!=null&&actor!=null&&offering.getAssignedStaffId()!=null&&!offering.getAssignedStaffId().equals(actor)&&!hasExamOversightAuthority()){
-   throw new org.springframework.security.access.AccessDeniedException("Lecturers can only enter marks for their assigned course offerings");
-  }
+  assertAssignedOfferingWriter(offering, actor);
   if(request.score().compareTo(BigDecimal.ZERO)<0||request.score().compareTo(component.getMaximumScore())>0)throw new IllegalArgumentException("Mark is outside the component maximum");
   students.findByIdAndInstitutionId(request.studentId(),institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
   AssessmentMark row=marks.findByInstitutionIdAndComponentIdAndStudentIdForUpdate(institution,componentId,request.studentId()).orElse(null);
@@ -130,12 +148,16 @@ public class ExaminationService {
   else row.setScore(request.score());
   audit.record(null,"RECORD","ASSESSMENT_MARK",row.getId().toString(),"Assessment mark recorded");return mark(row);
  }
- @Transactional(readOnly=true) public List<ExaminationDtos.MarkResponse> marks(UUID componentId){UUID institution=TenantContext.requireInstitutionId();return marks.findAllByInstitutionIdAndComponentId(institution,componentId).stream().map(this::mark).toList();}
+ @Transactional(readOnly=true) public List<ExaminationDtos.MarkResponse> marks(UUID componentId){UUID institution=TenantContext.requireInstitutionId();assertOfferingScope(componentRequired(componentId,institution).getOfferingId());return marks.findAllByInstitutionIdAndComponentId(institution,componentId).stream().map(this::mark).toList();}
  @Transactional public ExaminationDtos.MarkResponse submitMark(UUID markId){
   UUID institution=TenantContext.requireInstitutionId();
   AssessmentMark initial=marks.findByIdAndInstitutionId(markId,institution).orElseThrow(()->new IllegalArgumentException("Assessment mark not found"));
   AssessmentComponent component=components.findByIdAndInstitutionIdForUpdate(initial.getComponentId(),institution)
    .orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  assertOfferingScope(component.getOfferingId());
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(component.getOfferingId(),institution)
+   .orElseThrow(()->new IllegalArgumentException("Course offering not found"));
+  assertAssignedOfferingWriter(offering, actorId());
   if(component.getStatus()!=AssessmentStatus.DRAFT)throw new IllegalArgumentException("Only draft assessment components accept mark submissions");
   AssessmentMark row=marks.findByIdAndInstitutionIdForUpdate(markId,institution).orElseThrow(()->new IllegalArgumentException("Assessment mark not found"));row.submit();
   audit.record(null,"SUBMIT","ASSESSMENT_MARK",markId.toString(),"Assessment mark submitted");return mark(row);
@@ -143,11 +165,16 @@ public class ExaminationService {
  @Transactional public ExaminationDtos.ComponentResponse submitComponent(UUID componentId){
   UUID institution=TenantContext.requireInstitutionId();
   AssessmentComponent row=components.findByIdAndInstitutionIdForUpdate(componentId,institution).orElseThrow(()->new IllegalArgumentException("Assessment component not found"));
+  assertOfferingScope(row.getOfferingId());
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(row.getOfferingId(),institution)
+   .orElseThrow(()->new IllegalArgumentException("Course offering not found"));
+  assertAssignedOfferingWriter(offering, actorId());
   row.submit();audit.record(null,"SUBMIT","ASSESSMENT_COMPONENT",componentId.toString(),"Assessment component submitted");
   return component(row);
  }
  @Transactional public ExaminationDtos.ResultResponse calculateResult(ExaminationDtos.ResultRequest request){
   UUID institution=TenantContext.requireInstitutionId();
+  assertOfferingScope(request.offeringId());
   com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(request.offeringId(),institution).filter(r->r.isActive()).orElseThrow(()->new IllegalArgumentException("Course offering not found"));
   students.findByIdAndInstitutionId(request.studentId(),institution).orElseThrow(()->new IllegalArgumentException("Student not found"));
   GradingScale scale=scales.findByIdAndInstitutionId(request.gradingScaleId(),institution).filter(GradingScale::isActive).orElseThrow(()->new IllegalArgumentException("Active grading scale not found"));
@@ -188,20 +215,58 @@ public class ExaminationService {
  }
  @Transactional public ExaminationDtos.ResultResponse submitResult(UUID id){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(row.getOfferingId(),institution)
+   .orElseThrow(()->new IllegalArgumentException("Course offering not found"));
+  UUID actor=actorId();
+  assertAssignedOfferingWriter(offering,actor);
+  if (approvalEngine == null || scopeService == null) {
+   throw new IllegalStateException("Examination approval workflow is unavailable");
+  }
+  UUID departmentId = departmentIdForOffering(offering, institution);
+  UUID facultyOrSchoolId = scopeService.approvalUnitForProgramme(offering.getProgrammeId());
+  approvalEngine.submitCourseResult(id, departmentId, facultyOrSchoolId,
+   "Course result " + id + " for offering " + offering.getId());
   row.submit();
-  audit.record(actorId(),"SUBMIT_RESULT","COURSE_RESULT",id.toString(),"Course result submitted for HOD verification");
+  audit.record(actor,"SUBMIT_RESULT","COURSE_RESULT",id.toString(),"Course result submitted for HOD verification");
   return result(row);
  }
  @Transactional public ExaminationDtos.ResultResponse hodVerify(UUID id,ExaminationDtos.ApprovalDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
   assertOfferingUnitScope(row.getOfferingId(),institution);
+  scopeService.assertAppointmentForOffering(com.server.TIMS.identity.domain.StaffLeadershipPosition.HEAD_OF_DEPARTMENT,row.getOfferingId());
+  actOnResultApproval(id, 1, "APPROVE", decision.note().trim());
   row.hodVerify(actorId(),decision.note().trim());
   audit.record(actorId(),"HOD_VERIFY","COURSE_RESULT",id.toString(),"Course result verified by HOD: "+decision.note().trim());
   return result(row);
  }
  @Transactional public ExaminationDtos.ResultResponse returnForCorrection(UUID id,ExaminationDtos.ApprovalDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
-  assertOfferingUnitScope(row.getOfferingId(),institution);
+  int stepOrder = switch (row.getStatus()) {
+   case SUBMITTED -> {
+    scopeService.assertAppointmentForOffering(
+     com.server.TIMS.identity.domain.StaffLeadershipPosition.HEAD_OF_DEPARTMENT,row.getOfferingId());
+    yield 1;
+   }
+   case HOD_VERIFIED -> {
+    scopeService.assertAppointmentForOffering(
+     com.server.TIMS.identity.domain.StaffLeadershipPosition.EXAMINATION_COORDINATOR,row.getOfferingId());
+    yield 2;
+   }
+   case MODERATED -> {
+    scopeService.assertAppointmentForOffering(
+     com.server.TIMS.identity.domain.StaffLeadershipPosition.DEAN_OF_FACULTY,row.getOfferingId());
+    yield 3;
+   }
+   case DEAN_REVIEWED -> {
+    if (!hasExamOversightAuthority()) {
+     throw new org.springframework.security.access.AccessDeniedException(
+      "Central examinations authority is required to return Dean-reviewed results");
+    }
+    yield 4;
+   }
+   default -> throw new IllegalArgumentException("Course result is not awaiting an approval decision");
+  };
+  actOnResultApproval(id, stepOrder, "RETURN", decision.note().trim());
   row.returnForCorrection(actorId(),decision.note().trim());
   audit.record(actorId(),"RETURN_FOR_CORRECTION","COURSE_RESULT",id.toString(),"Course result returned for correction: "+decision.note().trim());
   return result(row);
@@ -209,37 +274,70 @@ public class ExaminationService {
  @Transactional public ExaminationDtos.ResultResponse deanReview(UUID id,ExaminationDtos.ApprovalDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
   assertOfferingUnitScope(row.getOfferingId(),institution);
+  scopeService.assertAppointmentForOffering(com.server.TIMS.identity.domain.StaffLeadershipPosition.DEAN_OF_FACULTY,row.getOfferingId());
+  actOnResultApproval(id, 3, "APPROVE", decision.note().trim());
   row.deanReview(actorId(),decision.note().trim());
   audit.record(actorId(),"DEAN_REVIEW","COURSE_RESULT",id.toString(),"Course result reviewed by Dean: "+decision.note().trim());
   return result(row);
  }
  private void assertOfferingUnitScope(UUID offeringId,UUID institution){
-  if(scopeService==null||programmes==null)return;
-  com.server.TIMS.teaching.domain.CourseOffering offering=offerings.findByIdAndInstitutionId(offeringId,institution).orElse(null);
-  if(offering==null)return;
-  programmes.findByIdAndInstitutionId(offering.getProgrammeId(),institution)
-   .ifPresent(prog->scopeService.assertCanAccessUnit(prog.getDepartmentId()));
+  assertOfferingScope(offeringId);
+ }
+ private void assertOfferingScope(UUID offeringId) {
+  if (scopeService == null) {
+   throw new IllegalStateException("Organisational scope service is unavailable");
+  }
+  scopeService.assertCanAccessOffering(offeringId);
+ }
+ private AssessmentComponent componentRequired(UUID componentId, UUID institution) {
+  return components.findByIdAndInstitutionId(componentId, institution)
+   .orElseThrow(() -> new IllegalArgumentException("Assessment component not found"));
  }
  private boolean hasExamOversightAuthority(){
   var auth=SecurityContextHolder.getContext().getAuthentication();
   if(auth==null)return false;
-  return auth.getAuthorities().stream().anyMatch(a->Set.of("examinations:moderate","examinations:approve","administration:manage","ROLE_SUPER_ADMINISTRATOR").contains(a.getAuthority()));
+  return auth.getAuthorities().stream().anyMatch(a->Set.of("examinations:institution:manage","administration:manage","ROLE_SUPER_ADMINISTRATOR").contains(a.getAuthority()));
  }
  @Transactional public ExaminationDtos.ResultResponse moderate(UUID id,ExaminationDtos.ModerationDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  scopeService.assertAppointmentForOffering(com.server.TIMS.identity.domain.StaffLeadershipPosition.EXAMINATION_COORDINATOR,row.getOfferingId());
+  actOnResultApproval(id, 2, decision.approved() ? "APPROVE" : "RETURN", decision.note().trim());
   row.moderate(actorId(),decision.note().trim(),decision.approved());
   audit.record(actorId(),decision.approved()?"MODERATE":"RETURN_MODERATION","COURSE_RESULT",id.toString(),
    "Course result moderation decision: "+decision.note().trim());return result(row);
  }
  @Transactional public ExaminationDtos.ResultResponse approve(UUID id,ExaminationDtos.ApprovalDecision decision){
   UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  if (!hasExamOversightAuthority()) {
+   throw new org.springframework.security.access.AccessDeniedException("Central examinations authority is required to approve results");
+  }
+  actOnResultApproval(id, 4, "APPROVE", decision.note().trim());
   row.approve(actorId(),decision.note().trim());
   audit.record(actorId(),"APPROVE","COURSE_RESULT",id.toString(),"Course result approved: "+decision.note().trim());return result(row);
  }
  @Transactional public ExaminationDtos.ResultResponse publish(UUID id){
-  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);row.publish();audit.record(null,"PUBLISH","COURSE_RESULT",id.toString(),"Course result published");return result(row);
+  UUID institution=TenantContext.requireInstitutionId();CourseResult row=resultRequired(id,institution);
+  if (!hasAuthority("examinations:publish") && !hasAuthority("administration:manage")
+      && !hasAuthority("ROLE_SUPER_ADMINISTRATOR")) {
+   throw new org.springframework.security.access.AccessDeniedException("Registrar publication authority is required");
+  }
+  actOnResultApproval(id, 5, "APPROVE", "Published by Registrar");
+  row.publish();audit.record(actorId(),"PUBLISH","COURSE_RESULT",id.toString(),"Course result published");return result(row);
  }
- @Transactional(readOnly=true) public List<ExaminationDtos.ResultResponse> offeringResults(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();return results.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::result).toList();}
+ private void actOnResultApproval(UUID id, int stepOrder, String decision, String note) {
+  if (approvalEngine == null) {
+   throw new IllegalStateException("Examination approval workflow is unavailable");
+  }
+  approvalEngine.actOnCourseResult(id, stepOrder, decision, note);
+ }
+ private UUID departmentIdForOffering(CourseOffering offering, UUID institution) {
+  if (programmes == null) throw new IllegalStateException("Programme repository is unavailable");
+  return programmes.findByIdAndInstitutionId(offering.getProgrammeId(), institution)
+   .map(com.server.TIMS.academic.domain.Programme::getDepartmentId)
+   .filter(Objects::nonNull)
+   .orElseThrow(() -> new IllegalArgumentException("Course offering programme must be assigned to a department"));
+ }
+ @Transactional(readOnly=true) public List<ExaminationDtos.ResultResponse> offeringResults(UUID offeringId){UUID institution=TenantContext.requireInstitutionId();assertOfferingScope(offeringId);return results.findAllByInstitutionIdAndOfferingId(institution,offeringId).stream().map(this::result).toList();}
  private com.server.TIMS.studentworkflows.repository.AcademicProbationRecordRepository probationRecords;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setProbationRecords(com.server.TIMS.studentworkflows.repository.AcademicProbationRecordRepository probationRecords){this.probationRecords=probationRecords;}
@@ -652,7 +750,7 @@ public class ExaminationService {
   audit.record(reviewer,decision.approved()?"APPROVE_CORRECTION":"REJECT_CORRECTION","COURSE_RESULT",correction.getCourseResultId().toString(),
    "Published result correction reviewed: "+decision.note().trim());return correction(correction);
  }
- private CourseResult resultRequired(UUID id,UUID institution){return results.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Course result not found"));}
+ private CourseResult resultRequired(UUID id,UUID institution){CourseResult result=results.findByIdAndInstitutionId(id,institution).orElseThrow(()->new IllegalArgumentException("Course result not found"));assertOfferingScope(result.getOfferingId());return result;}
  private ExaminationDtos.ComponentResponse component(AssessmentComponent r){return new ExaminationDtos.ComponentResponse(r.getId(),r.getOfferingId(),r.getCode(),r.getName(),r.getWeight(),r.getMaximumScore(),r.getStatus());}
  private ExaminationDtos.MarkResponse mark(AssessmentMark r){return new ExaminationDtos.MarkResponse(r.getId(),r.getComponentId(),r.getStudentId(),r.getScore(),r.getStatus());}
  private ExaminationDtos.ResultResponse result(CourseResult r){return new ExaminationDtos.ResultResponse(r.getId(),r.getOfferingId(),r.getStudentId(),r.getGradingScaleId(),r.getCourseworkMark(),r.getExamMark(),r.getTotalScore(),r.getGrade(),r.getGradePoints(),r.isPassStatus(),r.getStatus(),r.getModeratedBy(),r.getModeratedAt(),r.getModerationApproved(),r.getModerationNote(),r.getApprovedBy(),r.getApprovedAt(),r.getApprovalNote());}

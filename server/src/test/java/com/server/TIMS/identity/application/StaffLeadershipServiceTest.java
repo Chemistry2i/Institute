@@ -3,6 +3,7 @@ package com.server.TIMS.identity.application;
 import com.server.TIMS.academic.domain.AcademicUnit;
 import com.server.TIMS.academic.domain.AcademicUnitType;
 import com.server.TIMS.academic.repository.AcademicUnitRepository;
+import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.api.StaffLeadershipDtos;
 import com.server.TIMS.identity.domain.StaffLeadershipPosition;
@@ -57,10 +58,11 @@ class StaffLeadershipServiceTest {
         when(profiles.findByAccountIdAndInstitutionId(staffId, institutionId)).thenReturn(Optional.of(profile));
         when(academicUnits.findByIdAndInstitutionId(departmentId, institutionId)).thenReturn(Optional.of(department));
         StaffLeadershipService service = new StaffLeadershipService(appointments, profiles, academicUnits,
+            mock(ProgrammeRepository.class),
             mock(CampusRepository.class), mock(UserAccountRepository.class), mock(AuditService.class));
 
         assertThatThrownBy(() -> service.appoint(staffId, new StaffLeadershipDtos.CreateRequest(
-            StaffLeadershipPosition.DEAN_OF_FACULTY, departmentId, null, LocalDate.now(), false,
+            StaffLeadershipPosition.DEAN_OF_FACULTY, departmentId, null, null, LocalDate.now(), false,
             "Appointment approved", null)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("A Dean of Faculty appointment must be scoped to a faculty or school");

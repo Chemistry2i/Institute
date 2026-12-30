@@ -66,7 +66,12 @@ public class ApprovalEngineService {
     @Transactional(readOnly = true)
     public List<GovernanceDtos.ApprovalWorkflowResponse> listWorkflows() {
         UUID institutionId = TenantContext.requireInstitutionId();
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
         return workflows.findAllByInstitutionIdOrderByNameAsc(institutionId).stream()
+            .filter(workflow -> scope.unrestricted()
+                || (workflow.getAcademicUnitId() != null
+                    && scope.accessibleUnits().stream().anyMatch(unit -> unit.id().equals(workflow.getAcademicUnitId())))
+                || ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey()) && hasCentralExaminationsAuthority()))
             .map(workflow -> toWorkflowResponse(workflow, institutionId))
             .toList();
     }
@@ -74,13 +79,28 @@ public class ApprovalEngineService {
     @Transactional
     public GovernanceDtos.ApprovalWorkflowResponse createWorkflow(GovernanceDtos.ApprovalWorkflowRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        String scopeLevel = request.scopeLevel().trim().toUpperCase();
+        if (!Set.of("INSTITUTION", "FACULTY", "SCHOOL", "DEPARTMENT").contains(scopeLevel)) {
+            throw new IllegalArgumentException("Unsupported approval workflow scope level: " + scopeLevel);
+        }
+        String moduleKey = request.moduleKey().trim().toUpperCase();
+        AcademicUnit scopeUnit = validateWorkflowUnit(scopeLevel, request.academicUnitId(), moduleKey);
         String code = request.code().trim().toUpperCase();
         if (workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, code).isPresent()) {
             throw new IllegalArgumentException("Approval workflow code already exists: " + code);
         }
+        if (scopeUnit != null && workflows.existsByInstitutionIdAndModuleKeyIgnoreCaseAndAcademicUnitId(
+            institutionId, moduleKey, scopeUnit.getId())) {
+            throw new IllegalArgumentException("A workflow already exists for this module and academic unit");
+        }
+        if ("EXAMINATIONS".equals(moduleKey) && (scopeLevel.equals("INSTITUTION")
+            || request.steps().size() != 5 || !request.sequential())) {
+            throw new IllegalArgumentException(
+                "Examination result workflows must be sequential and define five approval stages at faculty or school scope");
+        }
         ApprovalWorkflow workflow = new ApprovalWorkflow(
-            code, request.name().trim(), request.moduleKey().trim().toUpperCase(),
-            request.scopeLevel().trim().toUpperCase(), request.sequential());
+            code, request.name().trim(), moduleKey, scopeLevel,
+            scopeUnit == null ? null : scopeUnit.getId(), request.sequential());
         workflow.assignInstitutionId(institutionId);
         ApprovalWorkflow saved = workflows.save(workflow);
 
@@ -116,10 +136,14 @@ public class ApprovalEngineService {
 
         return instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId).stream()
             .filter(inst -> status == null || status.isBlank() || inst.getStatus().equalsIgnoreCase(status.trim()))
-            .filter(inst -> scope.unrestricted()
-                || inst.getAcademicUnitId() == null
-                || allowedUnits.contains(inst.getAcademicUnitId())
-                || inst.getRequestedBy().equals(scope.accountId()))
+            .filter(inst -> {
+                ApprovalWorkflow workflow = wfMap.get(inst.getWorkflowId());
+                boolean centralExaminations = hasCentralExaminationsAuthority()
+                    && workflow != null && "EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey());
+                return scope.unrestricted() || centralExaminations
+                    || (inst.getAcademicUnitId() != null && allowedUnits.contains(inst.getAcademicUnitId()))
+                    || inst.getRequestedBy().equals(scope.accountId());
+            })
             .map(inst -> toInstanceResponse(inst, wfMap.get(inst.getWorkflowId()), unitMap, institutionId))
             .toList();
     }
@@ -134,6 +158,11 @@ public class ApprovalEngineService {
         if (!workflow.isActive()) {
             throw new IllegalArgumentException("Approval workflow is inactive");
         }
+        if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())
+            && "COURSE_RESULT".equalsIgnoreCase(request.entityType())) {
+            throw new AccessDeniedException("Submit course results through the examination result workflow");
+        }
+        assertWorkflowScope(workflow, request.academicUnitId(), scopeService.currentScope());
         ApprovalInstance instance = new ApprovalInstance(
             workflow.getId(),
             request.entityType().trim().toUpperCase(),
@@ -179,13 +208,67 @@ public class ApprovalEngineService {
 
     @Transactional
     public GovernanceDtos.ApprovalInstanceResponse act(UUID instanceId, GovernanceDtos.ApprovalDecisionRequest request) {
+        return actInternal(instanceId, request, false);
+    }
+
+    @Transactional
+    public void submitCourseResult(UUID resultId, UUID departmentId, UUID facultyOrSchoolId, String title) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ApprovalWorkflow workflow = workflows
+            .findFirstByInstitutionIdAndModuleKeyIgnoreCaseAndAcademicUnitId(
+                institutionId, "EXAMINATIONS", facultyOrSchoolId)
+            .filter(ApprovalWorkflow::isActive)
+            .orElseThrow(() -> new IllegalStateException(
+                "Configure an active examination approval workflow for this faculty or school before submitting results"));
+        if (!isDepartmentWithinScope(departmentId, facultyOrSchoolId)) {
+            throw new AccessDeniedException("Result department is outside the configured approval workflow scope");
+        }
+        List<ApprovalWorkflowStep> workflowSteps = steps
+            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
+        boolean validSequence = workflow.isSequential() && workflowSteps.size() == 5;
+        for (int index = 0; validSequence && index < workflowSteps.size(); index++) {
+            validSequence = workflowSteps.get(index).getStepOrder() == index + 1;
+        }
+        if (!validSequence) {
+            throw new IllegalStateException("Examination approval workflow must contain five ordered sequential steps");
+        }
+        ApprovalInstance latest = instances.findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
+            institutionId, "COURSE_RESULT", resultId.toString()).orElse(null);
+        if (latest != null && !"RETURNED".equals(latest.getStatus())) {
+            throw new IllegalArgumentException("Course result already has an active or finalized approval workflow");
+        }
+        UUID actorId = scopeService.currentScope().accountId();
+        ApprovalInstance instance = new ApprovalInstance(workflow.getId(), "COURSE_RESULT",
+            resultId.toString(), departmentId, title, "Submitted for sequential academic result approval", actorId);
+        instance.assignInstitutionId(institutionId);
+        instances.save(instance);
+        audit.record(actorId, "SUBMIT_APPROVAL", "COURSE_RESULT", resultId.toString(),
+            "Course result submitted to workflow " + workflow.getCode());
+    }
+
+    @Transactional
+    public void actOnCourseResult(UUID resultId, int expectedStepOrder, String decision, String comment) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        ApprovalInstance instance = instances
+            .findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
+                institutionId, "COURSE_RESULT", resultId.toString())
+            .orElseThrow(() -> new IllegalStateException("Course result approval workflow is missing"));
+        ApprovalWorkflow workflow = workflows.findByIdAndInstitutionId(instance.getWorkflowId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Course result approval workflow is missing"));
+        if (!"EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())
+            || !workflow.isActive() || instance.getCurrentStepOrder() != expectedStepOrder) {
+            throw new IllegalArgumentException("Course result is not waiting at the expected approval step");
+        }
+        actInternal(instance.getId(), new GovernanceDtos.ApprovalDecisionRequest(decision, comment), true);
+    }
+
+    private GovernanceDtos.ApprovalInstanceResponse actInternal(
+            UUID instanceId, GovernanceDtos.ApprovalDecisionRequest request, boolean resultTransition) {
         UUID institutionId = TenantContext.requireInstitutionId();
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
         UUID actorId = scope.accountId();
         ApprovalInstance instance = instances.findByIdAndInstitutionId(instanceId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Approval instance not found"));
-        scopeService.assertCanAccessUnit(instance.getAcademicUnitId());
-
         if (instance.getRequestedBy().equals(actorId)) {
             throw new AccessDeniedException("Segregation of duties prevents approving or rejecting your own request");
         }
@@ -195,6 +278,11 @@ public class ApprovalEngineService {
 
         ApprovalWorkflow workflow = workflows.findByIdAndInstitutionId(instance.getWorkflowId(), institutionId)
             .orElseThrow(() -> new IllegalStateException("Workflow missing"));
+        if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())
+            && "COURSE_RESULT".equalsIgnoreCase(instance.getEntityType()) && !resultTransition) {
+            throw new AccessDeniedException("Course result approvals must use the examination result review actions");
+        }
+        assertWorkflowScope(workflow, instance.getAcademicUnitId(), scope, resultTransition);
         List<ApprovalWorkflowStep> wfSteps = steps
             .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
         ApprovalWorkflowStep currentApprovalStep = wfSteps.stream()
@@ -246,6 +334,15 @@ public class ApprovalEngineService {
         return toInstanceResponse(instance, workflow, unitMap, institutionId);
     }
 
+    private boolean isDepartmentWithinScope(UUID departmentId, UUID facultyOrSchoolId) {
+        AcademicUnit department = academicUnits.findByIdAndInstitutionId(
+            departmentId, TenantContext.requireInstitutionId()).orElse(null);
+        if (department == null || department.getType() != com.server.TIMS.academic.domain.AcademicUnitType.DEPARTMENT) {
+            return false;
+        }
+        return isDescendantOf(department, facultyOrSchoolId);
+    }
+
     private GovernanceDtos.ApprovalWorkflowResponse toWorkflowResponse(ApprovalWorkflow workflow, UUID institutionId) {
         List<GovernanceDtos.ApprovalWorkflowStepResponse> stepResponses = steps
             .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId()).stream()
@@ -255,7 +352,8 @@ public class ApprovalEngineService {
             .toList();
         return new GovernanceDtos.ApprovalWorkflowResponse(
             workflow.getId(), workflow.getCode(), workflow.getName(), workflow.getModuleKey(),
-            workflow.getScopeLevel(), workflow.isSequential(), workflow.isActive(), stepResponses);
+            workflow.getScopeLevel(), workflow.getAcademicUnitId(),
+            workflow.isSequential(), workflow.isActive(), stepResponses);
     }
 
     private GovernanceDtos.ApprovalInstanceResponse toInstanceResponse(
@@ -352,7 +450,7 @@ public class ApprovalEngineService {
         ApprovalWorkflow workflow = workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, workflowCode)
             .orElseGet(() -> {
                 ApprovalWorkflow created = new ApprovalWorkflow(
-                    workflowCode, workflowName, moduleKey, "INSTITUTION", true);
+                    workflowCode, workflowName, moduleKey, "INSTITUTION", null, true);
                 created.assignInstitutionId(institutionId);
                 ApprovalWorkflow savedWf = workflows.save(created);
                 ApprovalWorkflowStep step = new ApprovalWorkflowStep(
@@ -361,6 +459,7 @@ public class ApprovalEngineService {
                 steps.save(step);
                 return savedWf;
             });
+        assertWorkflowScope(workflow, academicUnitId, scopeService.currentScope());
         List<ApprovalWorkflowStep> workflowSteps = steps
             .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
         if (workflowSteps.isEmpty()) {
@@ -418,6 +517,113 @@ public class ApprovalEngineService {
             normalizedDecision, comment != null && !comment.isBlank() ? comment.trim() : normalizedDecision);
         action.assignInstitutionId(institutionId);
         actions.save(action);
+    }
+
+    private void assertWorkflowScope(ApprovalWorkflow workflow, UUID academicUnitId,
+                                     GovernanceDtos.ScopeSummaryResponse scope) {
+        assertWorkflowScope(workflow, academicUnitId, scope, false);
+    }
+
+    private void assertWorkflowScope(ApprovalWorkflow workflow, UUID academicUnitId,
+                                     GovernanceDtos.ScopeSummaryResponse scope, boolean resultTransition) {
+        if (!Set.of("EXAMINATIONS", "CURRICULUM", "GOVERNANCE", "ACADEMICS")
+            .contains(workflow.getModuleKey().toUpperCase())) {
+            return;
+        }
+        if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())
+            && hasCentralExaminationsAuthority() && !resultTransition) {
+            return;
+        }
+        String scopeLevel = workflow.getScopeLevel().toUpperCase();
+        if ("INSTITUTION".equals(scopeLevel)) {
+            if (!scope.unrestricted()) {
+                throw new AccessDeniedException("Institution-wide approval workflows require institution-wide authority");
+            }
+            return;
+        }
+        if (academicUnitId == null) {
+            throw new AccessDeniedException("This approval workflow requires an academic-unit scope");
+        }
+        AcademicUnit unit = academicUnits.findByIdAndInstitutionId(academicUnitId, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Approval academic unit not found"));
+        if (workflow.getAcademicUnitId() != null) {
+            if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())) {
+                if (unit.getType() != com.server.TIMS.academic.domain.AcademicUnitType.DEPARTMENT
+                    || !isDescendantOf(unit, workflow.getAcademicUnitId())) {
+                    throw new AccessDeniedException(
+                        "Result approval department is outside the workflow faculty or school");
+                }
+            } else if (!workflow.getAcademicUnitId().equals(academicUnitId)) {
+                throw new AccessDeniedException(
+                    "Approval unit does not match the workflow's configured academic unit");
+            }
+        } else if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())) {
+            throw new AccessDeniedException("Examination result workflow must be bound to a faculty or school");
+        }
+        boolean matchingLevel = switch (scopeLevel) {
+            case "FACULTY" -> unit.getType().name().equals("FACULTY");
+            case "SCHOOL" -> unit.getType().name().equals("SCHOOL");
+            case "DEPARTMENT" -> unit.getType().name().equals("DEPARTMENT");
+            default -> false;
+        };
+        if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())) matchingLevel = true;
+        if (!matchingLevel) {
+            throw new IllegalArgumentException("Approval academic unit does not match the workflow scope level");
+        }
+        if (!resultTransition) {
+            scopeService.assertCanAccessUnit(academicUnitId);
+        }
+    }
+
+    private AcademicUnit validateWorkflowUnit(String scopeLevel, UUID academicUnitId, String moduleKey) {
+        if ("INSTITUTION".equals(scopeLevel)) {
+            if (academicUnitId != null) {
+                throw new IllegalArgumentException("Institution-wide workflows cannot be bound to an academic unit");
+            }
+            return null;
+        }
+        if (academicUnitId == null) {
+            throw new IllegalArgumentException("Select the academic unit this workflow applies to");
+        }
+        AcademicUnit unit = academicUnits.findByIdAndInstitutionId(
+            academicUnitId, TenantContext.requireInstitutionId())
+            .orElseThrow(() -> new IllegalArgumentException("Approval academic unit not found"));
+        boolean matchingType = switch (scopeLevel) {
+            case "FACULTY" -> unit.getType().name().equals("FACULTY");
+            case "SCHOOL" -> unit.getType().name().equals("SCHOOL");
+            case "DEPARTMENT" -> unit.getType().name().equals("DEPARTMENT");
+            default -> false;
+        };
+        if (!matchingType) {
+            throw new IllegalArgumentException("Approval academic unit does not match the selected scope level");
+        }
+        if ("EXAMINATIONS".equals(moduleKey) && !Set.of("FACULTY", "SCHOOL").contains(scopeLevel)) {
+            throw new IllegalArgumentException("Examination result workflows must be scoped to a faculty or school");
+        }
+        scopeService.assertCanAccessUnit(academicUnitId);
+        return unit;
+    }
+
+    private boolean isDescendantOf(AcademicUnit unit, UUID ancestorId) {
+        Map<UUID, AcademicUnit> unitMap = academicUnits
+            .findAllByInstitutionIdOrderByTypeAscCodeAsc(TenantContext.requireInstitutionId()).stream()
+            .collect(Collectors.toMap(AcademicUnit::getId, value -> value));
+        UUID parentId = unit.getParentUnitId();
+        Set<UUID> visited = new java.util.HashSet<>();
+        while (parentId != null && visited.add(parentId)) {
+            if (parentId.equals(ancestorId)) return true;
+            AcademicUnit parent = unitMap.get(parentId);
+            parentId = parent == null ? null : parent.getParentUnitId();
+        }
+        return false;
+    }
+
+    private boolean hasCentralExaminationsAuthority() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder
+            .getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+            .anyMatch(authority -> Set.of("examinations:institution:manage", "examinations:publish")
+                .contains(authority.getAuthority()));
     }
 
     @Transactional

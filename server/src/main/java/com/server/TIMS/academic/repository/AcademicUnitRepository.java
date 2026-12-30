@@ -15,5 +15,6 @@ public interface AcademicUnitRepository extends JpaRepository<AcademicUnit, UUID
     long countByInstitutionIdAndTypeIn(UUID institutionId, java.util.Collection<AcademicUnitType> types);
     Optional<AcademicUnit> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<AcademicUnit> findAllByInstitutionIdOrderByTypeAscCodeAsc(UUID institutionId);
+    List<AcademicUnit> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     List<AcademicUnit> findAllByInstitutionIdAndTypeOrderByCodeAsc(UUID institutionId, AcademicUnitType type);
 }

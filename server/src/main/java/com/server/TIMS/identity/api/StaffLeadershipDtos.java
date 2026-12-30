@@ -14,6 +14,7 @@ public final class StaffLeadershipDtos {
 
     public record CreateRequest(@NotNull StaffLeadershipPosition position,
                                 UUID academicUnitId,
+                                UUID programmeId,
                                 UUID campusId,
                                 @NotNull LocalDate startsOn,
                                 boolean acting,
@@ -31,6 +32,8 @@ public final class StaffLeadershipDtos {
                            UUID academicUnitId,
                            String academicUnitName,
                            String academicUnitType,
+                           UUID programmeId,
+                           String programmeName,
                            UUID campusId,
                            String campusName,
                            LocalDate startsOn,

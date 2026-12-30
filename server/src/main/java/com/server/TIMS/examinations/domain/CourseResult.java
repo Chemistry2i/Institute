@@ -44,7 +44,7 @@ public class CourseResult extends InstitutionScopedEntity {
         status=ResultStatus.SUBMITTED;
     }
     public void hodVerify(UUID reviewer,String note){
-        if(status!=ResultStatus.DRAFT&&status!=ResultStatus.SUBMITTED)throw new IllegalArgumentException("Only draft or submitted results can be HOD-verified");
+        if(status!=ResultStatus.SUBMITTED)throw new IllegalArgumentException("Only submitted results can be HOD-verified");
         moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=true;moderationNote=note;
         status=ResultStatus.HOD_VERIFIED;
     }
@@ -55,18 +55,18 @@ public class CourseResult extends InstitutionScopedEntity {
         status=ResultStatus.RETURNED;
     }
     public void deanReview(UUID reviewer,String note){
-        if(status!=ResultStatus.HOD_VERIFIED&&status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only HOD-verified or moderated results can be reviewed by the Dean");
+        if(status!=ResultStatus.MODERATED)throw new IllegalArgumentException("Only examination-coordinator-reviewed results can be reviewed by the Dean");
         moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=true;moderationNote=note;
         status=ResultStatus.DEAN_REVIEWED;
     }
     public void moderate(UUID reviewer,String note,boolean approved){
-        if(status!=ResultStatus.DRAFT&&status!=ResultStatus.SUBMITTED&&status!=ResultStatus.HOD_VERIFIED)throw new IllegalArgumentException("Only draft, submitted, or HOD-verified results can be moderated");
+        if(status!=ResultStatus.HOD_VERIFIED)throw new IllegalArgumentException("Only HOD-verified results can be moderated");
         moderatedBy=reviewer;moderatedAt=LocalDateTime.now();moderationApproved=approved;moderationNote=note;
         status=approved?ResultStatus.MODERATED:ResultStatus.RETURNED;
     }
     public void approve(UUID reviewer,String note){
-        if(status!=ResultStatus.MODERATED&&status!=ResultStatus.HOD_VERIFIED&&status!=ResultStatus.DEAN_REVIEWED)
-            throw new IllegalArgumentException("Only moderated, HOD-verified, or Dean-reviewed results can be approved");
+        if(status!=ResultStatus.DEAN_REVIEWED)
+            throw new IllegalArgumentException("Only Dean-reviewed results can be approved by central examinations");
         status=ResultStatus.APPROVED;approvedBy=reviewer;approvedAt=LocalDateTime.now();approvalNote=note;
     }
     public void publish(){if(status!=ResultStatus.APPROVED)throw new IllegalArgumentException("Only approved results can be published");status=ResultStatus.PUBLISHED;publishedAt=LocalDateTime.now();}

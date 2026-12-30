@@ -11,5 +11,6 @@ public interface CampusRepository extends JpaRepository<Campus, UUID> {
     boolean existsByInstitutionIdAndCodeIgnoreCase(UUID institutionId, String code);
     Optional<Campus> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<Campus> findAllByInstitutionId(UUID institutionId);
+    List<Campus> findAllByInstitutionIdAndIdIn(UUID institutionId, java.util.Collection<UUID> ids);
     long countByInstitutionId(UUID institutionId);
 }

@@ -19,6 +19,7 @@ public final class GovernanceDtos {
         UUID accountId,
         boolean unrestricted,
         List<UnitOption> accessibleUnits,
+        Set<UUID> accessibleProgrammes,
         List<UnitOption> deanUnits,
         List<UnitOption> hodUnits,
         Set<String> delegatedPermissions
@@ -126,6 +127,7 @@ public final class GovernanceDtos {
         @NotBlank @Size(max = 140) String name,
         @NotBlank @Size(max = 40) String moduleKey,
         @NotBlank @Size(max = 30) String scopeLevel,
+        UUID academicUnitId,
         boolean sequential,
         @NotEmpty List<ApprovalStepRequest> steps
     ) {}
@@ -136,7 +138,7 @@ public final class GovernanceDtos {
     ) {}
 
     public record ApprovalWorkflowResponse(
-        UUID id, String code, String name, String moduleKey, String scopeLevel,
+        UUID id, String code, String name, String moduleKey, String scopeLevel, UUID academicUnitId,
         boolean sequential, boolean active, List<ApprovalWorkflowStepResponse> steps
     ) {}
 

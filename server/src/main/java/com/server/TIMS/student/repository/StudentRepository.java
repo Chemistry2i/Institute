@@ -49,6 +49,44 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
     List<Student> findAllByInstitutionIdAndIdInAndProgrammeId(
         UUID institutionId, java.util.Collection<UUID> ids, UUID programmeId);
     long countByInstitutionId(UUID institutionId);
+    long countByInstitutionIdAndCampusId(UUID institutionId, UUID campusId);
+    long countByInstitutionIdAndProgrammeId(UUID institutionId, UUID programmeId);
+    @Query("""
+        select count(student) from Student student
+        where student.institutionId = :institutionId and student.programmeId in :programmeIds
+        """)
+    long countByInstitutionIdAndProgrammeIdIn(
+        @Param("institutionId") UUID institutionId, @Param("programmeIds") java.util.Collection<UUID> programmeIds);
+    @Query("""
+        select student.status as status, count(student) as total
+        from Student student
+        where student.institutionId = :institutionId and student.programmeId in :programmeIds
+        group by student.status
+        """)
+    List<StatusCountProjection> countStatusesByInstitutionIdAndProgrammeIdIn(
+        @Param("institutionId") UUID institutionId, @Param("programmeIds") java.util.Collection<UUID> programmeIds);
+    @Query("""
+        select count(student) from Student student
+        where student.institutionId = :institutionId and student.accountId is null
+          and student.programmeId in :programmeIds
+        """)
+    long countUnlinkedByInstitutionIdAndProgrammeIdIn(
+        @Param("institutionId") UUID institutionId, @Param("programmeIds") java.util.Collection<UUID> programmeIds);
+    @Query("""
+        select count(student) from Student student
+        where student.institutionId = :institutionId and student.campusId = :campusId
+          and student.programmeId in :programmeIds
+        """)
+    long countByInstitutionIdAndCampusIdAndProgrammeIdIn(
+        @Param("institutionId") UUID institutionId, @Param("campusId") UUID campusId,
+        @Param("programmeIds") java.util.Collection<UUID> programmeIds);
+    @Query("""
+        select count(distinct student.campusId) from Student student
+        where student.institutionId = :institutionId and student.campusId is not null
+          and student.programmeId in :programmeIds
+        """)
+    long countDistinctCampusesByInstitutionIdAndProgrammeIdIn(
+        @Param("institutionId") UUID institutionId, @Param("programmeIds") java.util.Collection<UUID> programmeIds);
     long countByInstitutionIdAndAccountIdIsNull(UUID institutionId);
     List<Student> findAllByInstitutionId(UUID institutionId);
     @Query("""

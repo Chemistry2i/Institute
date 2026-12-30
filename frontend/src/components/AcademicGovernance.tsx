@@ -54,6 +54,18 @@ import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, T
 
 type GovernanceTab = 'dean' | 'dean-students' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
 
+const examinationApprovalStages = [
+  { stepName: 'HOD Verification', approverRole: 'HEAD_OF_DEPARTMENT', requiredPermission: 'examinations:moderate' },
+  { stepName: 'Faculty/School Examination Coordination', approverRole: 'EXAMINATION_COORDINATOR', requiredPermission: 'examinations:moderate' },
+  { stepName: 'Dean Review', approverRole: 'DEAN', requiredPermission: 'examinations:moderate' },
+  { stepName: 'Central Examinations Approval', approverRole: 'EXAMINATION_OFFICER', requiredPermission: 'examinations:approve' },
+  { stepName: 'Registrar Publication', approverRole: 'ACADEMIC_REGISTRAR', requiredPermission: 'examinations:publish' },
+] as const
+const genericApprovalStages = [
+  { stepName: 'HOD Verification', approverRole: 'HEAD_OF_DEPARTMENT', requiredPermission: undefined },
+  { stepName: 'Dean Review', approverRole: 'DEAN', requiredPermission: undefined },
+]
+
 function tabFromPath(pathname: string): GovernanceTab {
   if (pathname.startsWith('/governance/dean-students')) return 'dean-students'
   if (pathname.startsWith('/governance/hod')) return 'hod'
@@ -71,6 +83,8 @@ export function AcademicGovernance() {
   const tab = tabFromPath(pathname)
 
   const [scope, setScope] = useState<ApiGovernanceScope | null>(null)
+  const [workflowScopeLevel, setWorkflowScopeLevel] = useState('SCHOOL')
+  const [workflowModuleKey, setWorkflowModuleKey] = useState('EXAMINATIONS')
   const [selectedDeanUnitId, setSelectedDeanUnitId] = useState('')
   const [selectedHodUnitId, setSelectedHodUnitId] = useState('')
   const [selectedCampusId, setSelectedCampusId] = useState('')
@@ -242,6 +256,7 @@ export function AcademicGovernance() {
 
   const refresh = () => setReloadKey((k) => k + 1)
   const units = scope?.accessibleUnits ?? []
+  const workflowUnitOptions = units.filter((unit) => unit.type === workflowScopeLevel)
 
   const submitCoverage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -313,28 +328,28 @@ export function AcademicGovernance() {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     try {
+      const moduleKey = String(form.get('moduleKey'))
+      const scopeLevel = String(form.get('scopeLevel'))
+      const defaultSteps = moduleKey === 'EXAMINATIONS'
+        ? examinationApprovalStages
+        : genericApprovalStages
       await admissionsApi.createApprovalWorkflow({
         code: String(form.get('code')).trim(),
         name: String(form.get('name')).trim(),
-        moduleKey: String(form.get('moduleKey')),
-        scopeLevel: String(form.get('scopeLevel')),
+        moduleKey,
+        scopeLevel,
+        ...(scopeLevel === 'INSTITUTION' ? {} : { academicUnitId: String(form.get('academicUnitId')) }),
         sequential: true,
-        steps: [
-          {
-            stepOrder: 1,
-            stepName: String(form.get('step1Name')).trim() || 'HOD Verification',
-            approverRole: String(form.get('step1Role')).trim() || 'HEAD_OF_DEPARTMENT',
-            allowReturn: true,
-            allowDelegate: true,
-          },
-          {
-            stepOrder: 2,
-            stepName: String(form.get('step2Name')).trim() || 'Dean Review',
-            approverRole: String(form.get('step2Role')).trim() || 'DEAN',
-            allowReturn: true,
-            allowDelegate: true,
-          },
-        ],
+        steps: defaultSteps.map((step, index) => ({
+          stepOrder: index + 1,
+          stepName: String(form.get(`step${index + 1}Name`)).trim() || step.stepName,
+          approverRole: String(form.get(`step${index + 1}Role`)).trim() || step.approverRole,
+          requiredPermission: String(form.get(`step${index + 1}Permission`) ?? '').trim()
+            || step.requiredPermission || undefined,
+          allowReturn: true,
+          allowDelegate: true,
+          ...(moduleKey === 'EXAMINATIONS' ? { slaHours: 48 } : {}),
+        })),
       })
       toast.success('Approval workflow created.')
       event.currentTarget.reset()
@@ -513,7 +528,7 @@ export function AcademicGovernance() {
   return <>
     <div className="admissions-page-actions-only">
       <div className="toolbar-actions">
-        {scope && <Badge tone={scope.unrestricted ? 'info' : 'success'}>{scope.unrestricted ? 'Institution-wide oversight' : `Scoped to ${scope.accessibleUnits.length} unit(s)`}</Badge>}
+        {scope && <Badge tone={scope.unrestricted ? 'info' : 'success'}>{scope.unrestricted ? 'Institution-wide oversight' : `Scoped to ${scope.accessibleUnits.length} unit(s) and ${scope.accessibleProgrammes.length} programme(s)`}</Badge>}
         <Button type="button" variant="outline" onClick={refresh}><RefreshCw size={14} /> Refresh</Button>
       </div>
     </div>
@@ -798,18 +813,45 @@ export function AcademicGovernance() {
     {!loading && !error && tab === 'approvals' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h4>Configure reusable approval workflow</h4><p>Define multi-step sequential approval chains (HOD → Dean → Registrar/Finance).</p></div></div>
+          <div className="table-card-head"><div><h4>Configure reusable approval workflow</h4><p>Bind each chain to an academic unit. Examination results require HOD → examination coordinator → Dean → central examinations → Registrar.</p></div></div>
           <form className="modal-form-grid" onSubmit={(e) => void submitWorkflow(e)}>
             <label>Workflow code<input name="code" placeholder="e.g. RESULTS_APPROVAL" required /></label>
-            <label>Name<input name="name" placeholder="Departmental to Dean Results Review" required /></label>
-            <label>Module<select name="moduleKey"><option value="EXAMINATIONS">Examinations</option><option value="CURRICULUM">Curriculum</option><option value="FINANCE">Finance / Budget</option><option value="HR">Staff / Recruitment</option><option value="GOVERNANCE">Governance</option></select></label>
-            <label>Scope level<select name="scopeLevel"><option value="DEPARTMENT">Department</option><option value="FACULTY">Faculty / School</option><option value="INSTITUTION">Institution</option></select></label>
-            <label>Step 1 name<input name="step1Name" defaultValue="HOD Verification" /></label>
-            <label>Step 1 role<input name="step1Role" defaultValue="HEAD_OF_DEPARTMENT" /></label>
-            <label>Step 2 name<input name="step2Name" defaultValue="Dean Review" /></label>
-            <label>Step 2 role<input name="step2Role" defaultValue="DEAN" /></label>
+            <label>Name<input name="name" placeholder="School of Computing Results Approval" required /></label>
+            <label>Module<select name="moduleKey" value={workflowModuleKey} onChange={(event) => {
+              const value = event.target.value
+              setWorkflowModuleKey(value)
+              if (value === 'EXAMINATIONS' && workflowScopeLevel === 'DEPARTMENT') setWorkflowScopeLevel('SCHOOL')
+            }}>
+              <option value="EXAMINATIONS">Examinations</option><option value="CURRICULUM">Curriculum</option>
+              <option value="FINANCE">Finance / Budget</option><option value="HR">Staff / Recruitment</option>
+              <option value="GOVERNANCE">Governance</option>
+            </select></label>
+            <label>Scope level<select name="scopeLevel" value={workflowScopeLevel} onChange={(event) => setWorkflowScopeLevel(event.target.value)}>
+              <option value="FACULTY">Faculty</option><option value="SCHOOL">School</option>
+              {workflowModuleKey !== 'EXAMINATIONS' && <option value="DEPARTMENT">Department</option>}
+              {workflowModuleKey !== 'EXAMINATIONS' && <option value="INSTITUTION">Institution</option>}
+            </select></label>
+            {workflowScopeLevel !== 'INSTITUTION' && <label>Academic unit<select name="academicUnitId" required>
+              <option value="">Select {workflowScopeLevel.toLowerCase()}</option>
+              {workflowUnitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}
+            </select></label>}
+            {(workflowModuleKey === 'EXAMINATIONS' ? examinationApprovalStages : genericApprovalStages).map((stage, index) => <div className="modal-form-wide modal-form-grid" key={`${workflowModuleKey}-${index}`}>
+              <label>Step {index + 1} name<input name={`step${index + 1}Name`} defaultValue={stage.stepName} /></label>
+              <label>Step {index + 1} role<input name={`step${index + 1}Role`} defaultValue={stage.approverRole} /></label>
+              <label>Step {index + 1} permission<input name={`step${index + 1}Permission`} defaultValue={stage.requiredPermission ?? ''} /></label>
+            </div>)}
             <div className="modal-form-wide"><Button type="submit">Create workflow</Button></div>
           </form>
+          {workflows.map((workflow) => {
+            const unit = units.find((candidate) => candidate.id === workflow.academicUnitId)
+            const unitLabel = workflow.academicUnitId
+              ? unit ? `${unit.code} · ${unit.name}` : `${workflow.scopeLevel} (${workflow.academicUnitId})`
+              : 'Institution-wide'
+            return <div className="role-approval-item" key={workflow.id}>
+              <div><strong>{workflow.name}</strong> <Badge tone={workflow.active ? 'success' : 'warning'}>{workflow.active ? 'Active' : 'Inactive'}</Badge></div>
+              <small>{workflow.moduleKey} · {unitLabel} · {workflow.steps.length} steps</small>
+            </div>
+          })}
         </Card>
         <Card className="live-table-card">
           <div className="table-card-head"><div><h4>Temporary authority delegation</h4><p>Delegate unit-scoped permissions with mandatory start/end dates.</p></div></div>

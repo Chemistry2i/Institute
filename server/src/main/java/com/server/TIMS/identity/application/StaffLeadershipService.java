@@ -2,6 +2,8 @@ package com.server.TIMS.identity.application;
 
 import com.server.TIMS.academic.domain.AcademicUnit;
 import com.server.TIMS.academic.domain.AcademicUnitType;
+import com.server.TIMS.academic.domain.Programme;
+import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.academic.repository.AcademicUnitRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.identity.api.StaffLeadershipDtos;
@@ -21,14 +23,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class StaffLeadershipService {
     private final StaffLeadershipAppointmentRepository appointments;
     private final StaffProfileRepository profiles;
     private final AcademicUnitRepository academicUnits;
+    private final ProgrammeRepository programmes;
     private final CampusRepository campuses;
     private final UserAccountRepository users;
     private final AuditService audit;
@@ -36,12 +42,14 @@ public class StaffLeadershipService {
     public StaffLeadershipService(StaffLeadershipAppointmentRepository appointments,
                                   StaffProfileRepository profiles,
                                   AcademicUnitRepository academicUnits,
+                                  ProgrammeRepository programmes,
                                   CampusRepository campuses,
                                   UserAccountRepository users,
                                   AuditService audit) {
         this.appointments = appointments;
         this.profiles = profiles;
         this.academicUnits = academicUnits;
+        this.programmes = programmes;
         this.campuses = campuses;
         this.users = users;
         this.audit = audit;
@@ -52,8 +60,7 @@ public class StaffLeadershipService {
         UUID institutionId = TenantContext.requireInstitutionId();
         var profile = profiles.findByAccountIdAndInstitutionId(accountId, institutionId);
         if (profile.isEmpty()) return List.of();
-        return appointments.findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(institutionId, accountId)
-            .stream().map(this::toResponse).toList();
+        return toResponses(appointments.findAllByInstitutionIdAndAccountIdOrderByStartsOnDesc(institutionId, accountId));
     }
 
     @Transactional(readOnly = true)
@@ -75,17 +82,16 @@ public class StaffLeadershipService {
             throw new IllegalArgumentException("A terminated staff member cannot receive a leadership appointment");
         }
 
-        AcademicUnit unit = validateScope(request.position(), request.academicUnitId(),
-            request.campusId(), institutionId);
-        Campus campus = request.campusId() == null ? null : findActiveCampus(request.campusId(), institutionId);
+        AppointmentScope scope = validateScope(request, institutionId);
         StaffLeadershipAppointment appointment = new StaffLeadershipAppointment(accountId, request.position(),
-            unit == null ? null : unit.getId(), campus == null ? null : campus.getId(), request.startsOn(),
+            scope.unit() == null ? null : scope.unit().getId(), scope.programmeId(),
+            scope.campus() == null ? null : scope.campus().getId(), request.startsOn(),
             request.acting(), request.appointmentReason().trim(), clean(request.appointmentReference()), actorId);
         appointment.assignInstitutionId(institutionId);
         appointments.save(appointment);
         audit.record(actorId, "CREATE", "STAFF_LEADERSHIP_APPOINTMENT", appointment.getId().toString(),
             "Leadership appointment " + request.position() + " recorded for staff account " + accountId);
-        return toResponse(appointment);
+        return toResponses(List.of(appointment)).get(0);
     }
 
     @Transactional
@@ -100,19 +106,54 @@ public class StaffLeadershipService {
         appointment.end(request.endsOn(), request.reason().trim(), actorId);
         audit.record(actorId, "END", "STAFF_LEADERSHIP_APPOINTMENT", appointmentId.toString(),
             "Leadership appointment ended for staff account " + accountId + ": " + request.reason().trim());
-        return toResponse(appointment);
+        return toResponses(List.of(appointment)).get(0);
     }
 
-    private AcademicUnit validateScope(StaffLeadershipPosition position, UUID unitId,
-                                       UUID campusId, UUID institutionId) {
+    private AppointmentScope validateScope(StaffLeadershipDtos.CreateRequest request, UUID institutionId) {
+        StaffLeadershipPosition position = request.position();
+        UUID unitId = request.academicUnitId();
+        UUID programmeId = request.programmeId();
+        UUID campusId = request.campusId();
         if (position == StaffLeadershipPosition.DEAN_OF_STUDENTS) {
-            if (unitId != null) {
+            if (unitId != null || programmeId != null) {
                 throw new IllegalArgumentException("Dean of Students appointments use institution or campus scope");
             }
-            return null;
+            return new AppointmentScope(null, null,
+                campusId == null ? null : findActiveCampus(campusId, institutionId));
+        }
+        if (position != StaffLeadershipPosition.DEAN_OF_FACULTY
+            && position != StaffLeadershipPosition.DEPUTY_DEAN
+            && position != StaffLeadershipPosition.HEAD_OF_DEPARTMENT
+            && position != StaffLeadershipPosition.PROGRAMME_COORDINATOR
+            && position != StaffLeadershipPosition.EXAMINATION_COORDINATOR
+            && position != StaffLeadershipPosition.TIMETABLE_COORDINATOR) {
+            throw new IllegalArgumentException("This leadership position cannot be appointed through academic scope");
         }
         if (campusId != null) {
-            throw new IllegalArgumentException("Academic leadership appointments must use an academic-unit scope");
+            throw new IllegalArgumentException("Academic leadership appointments cannot use a campus scope");
+        }
+        if (position == StaffLeadershipPosition.PROGRAMME_COORDINATOR) {
+            if (unitId != null || programmeId == null) {
+                throw new IllegalArgumentException("Programme Coordinator appointments require exactly one programme");
+            }
+            var programme = programmes.findByIdAndInstitutionId(programmeId, institutionId)
+                .filter(com.server.TIMS.academic.domain.Programme::isActive)
+                .orElseThrow(() -> new IllegalArgumentException("Programme is unavailable"));
+            return new AppointmentScope(null, programme.getId(), null);
+        }
+        boolean flexibleCoordinator = position == StaffLeadershipPosition.EXAMINATION_COORDINATOR
+            || position == StaffLeadershipPosition.TIMETABLE_COORDINATOR;
+        if (flexibleCoordinator && ((unitId == null) == (programmeId == null))) {
+            throw new IllegalArgumentException("Coordinator appointments require exactly one academic unit or programme");
+        }
+        if (programmeId != null) {
+            if (!flexibleCoordinator) {
+                throw new IllegalArgumentException("This appointment must use an academic-unit scope");
+            }
+            var programme = programmes.findByIdAndInstitutionId(programmeId, institutionId)
+                .filter(com.server.TIMS.academic.domain.Programme::isActive)
+                .orElseThrow(() -> new IllegalArgumentException("Programme is unavailable"));
+            return new AppointmentScope(null, programme.getId(), null);
         }
         if (unitId == null) {
             throw new IllegalArgumentException("An academic unit is required for this leadership appointment");
@@ -122,14 +163,21 @@ public class StaffLeadershipService {
             .orElseThrow(() -> new IllegalArgumentException("Academic unit is unavailable"));
         boolean validType = position == StaffLeadershipPosition.HEAD_OF_DEPARTMENT
             ? unit.getType() == AcademicUnitType.DEPARTMENT
-            : unit.getType() == AcademicUnitType.FACULTY || unit.getType() == AcademicUnitType.SCHOOL;
+            : flexibleCoordinator
+                ? unit.getType() == AcademicUnitType.FACULTY || unit.getType() == AcademicUnitType.SCHOOL
+                    || unit.getType() == AcademicUnitType.DEPARTMENT
+                : unit.getType() == AcademicUnitType.FACULTY || unit.getType() == AcademicUnitType.SCHOOL;
         if (!validType) {
             throw new IllegalArgumentException(position == StaffLeadershipPosition.HEAD_OF_DEPARTMENT
                 ? "A Head of Department appointment must be scoped to a department"
-                : "A Dean of Faculty appointment must be scoped to a faculty or school");
+                : flexibleCoordinator
+                    ? "Coordinator appointments must be scoped to a faculty, school, department, or programme"
+                    : "A Dean of Faculty appointment must be scoped to a faculty or school");
         }
-        return unit;
+        return new AppointmentScope(unit, null, null);
     }
+
+    private record AppointmentScope(AcademicUnit unit, UUID programmeId, Campus campus) {}
 
     private Campus findActiveCampus(UUID campusId, UUID institutionId) {
         return campuses.findByIdAndInstitutionId(campusId, institutionId)
@@ -137,25 +185,52 @@ public class StaffLeadershipService {
             .orElseThrow(() -> new IllegalArgumentException("Campus is unavailable"));
     }
 
-    private StaffLeadershipDtos.Response toResponse(StaffLeadershipAppointment row) {
-        UUID institutionId = row.getInstitutionId();
-        AcademicUnit unit = row.getAcademicUnitId() == null ? null
-            : academicUnits.findByIdAndInstitutionId(row.getAcademicUnitId(), institutionId).orElse(null);
-        Campus campus = row.getCampusId() == null ? null
-            : campuses.findByIdAndInstitutionId(row.getCampusId(), institutionId).orElse(null);
-        String scopeType = unit != null ? "ACADEMIC_UNIT" : campus != null ? "CAMPUS" : "INSTITUTION";
-        String appointedByName = users.findByIdAndInstitutionId(row.getAppointedBy(), institutionId)
-            .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(null);
-        String endedByName = row.getEndedBy() == null ? null
-            : users.findByIdAndInstitutionId(row.getEndedBy(), institutionId)
-                .map(user -> user.getFirstName() + " " + user.getLastName()).orElse(null);
+    private List<StaffLeadershipDtos.Response> toResponses(List<StaffLeadershipAppointment> rows) {
+        if (rows.isEmpty()) return List.of();
+        UUID institutionId = rows.get(0).getInstitutionId();
+        Set<UUID> unitIds = rows.stream().map(StaffLeadershipAppointment::getAcademicUnitId)
+            .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> programmeIds = rows.stream().map(StaffLeadershipAppointment::getProgrammeId)
+            .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> campusIds = rows.stream().map(StaffLeadershipAppointment::getCampusId)
+            .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, AcademicUnit> unitsById = unitIds.isEmpty() ? Map.of()
+            : academicUnits.findAllByInstitutionIdAndIdIn(institutionId, unitIds).stream()
+                .collect(Collectors.toMap(AcademicUnit::getId, unit -> unit));
+        Map<UUID, Programme> programmesById = programmeIds.isEmpty() ? Map.of()
+            : programmes.findAllByInstitutionIdAndIdIn(institutionId, programmeIds).stream()
+                .collect(Collectors.toMap(Programme::getId, programme -> programme));
+        Map<UUID, Campus> campusesById = campusIds.isEmpty() ? Map.of()
+            : campuses.findAllByInstitutionIdAndIdIn(institutionId, campusIds).stream()
+                .collect(Collectors.toMap(Campus::getId, campus -> campus));
+        Set<UUID> actorIds = rows.stream().flatMap(row -> java.util.stream.Stream.of(row.getAppointedBy(), row.getEndedBy()))
+            .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, String> actorNames = users.findAllByInstitutionIdAndIdIn(institutionId, actorIds).stream()
+            .collect(Collectors.toMap(user -> user.getId(),
+                user -> user.getFirstName() + " " + user.getLastName()));
+        return rows.stream().map(row -> toResponse(row, unitsById, programmesById, campusesById, actorNames)).toList();
+    }
+
+    private StaffLeadershipDtos.Response toResponse(
+            StaffLeadershipAppointment row,
+            Map<UUID, AcademicUnit> unitsById,
+            Map<UUID, Programme> programmesById,
+            Map<UUID, Campus> campusesById,
+            Map<UUID, String> actorNames) {
+        AcademicUnit unit = row.getAcademicUnitId() == null ? null : unitsById.get(row.getAcademicUnitId());
+        var programme = row.getProgrammeId() == null ? null : programmesById.get(row.getProgrammeId());
+        Campus campus = row.getCampusId() == null ? null : campusesById.get(row.getCampusId());
+        String scopeType = unit != null ? "ACADEMIC_UNIT"
+            : programme != null ? "PROGRAMME" : campus != null ? "CAMPUS" : "INSTITUTION";
         return new StaffLeadershipDtos.Response(row.getId(), row.getPosition(), scopeType,
             row.getAcademicUnitId(), unit == null ? null : unit.getName(),
-            unit == null ? null : unit.getType().name(), row.getCampusId(),
+            unit == null ? null : unit.getType().name(),
+            row.getProgrammeId(), programme == null ? null : programme.getName(), row.getCampusId(),
             campus == null ? null : campus.getName(), row.getStartsOn(), row.getEndsOn(),
             row.isActing(), row.isActiveOn(LocalDate.now()), row.getAppointmentReason(),
-            row.getAppointmentReference(), row.getAppointedBy(), appointedByName, row.getAppointedAt(),
-            row.getEndedBy(), endedByName, row.getEndedAt(), row.getEndReason());
+            row.getAppointmentReference(), row.getAppointedBy(), actorNames.get(row.getAppointedBy()), row.getAppointedAt(),
+            row.getEndedBy(), row.getEndedBy() == null ? null : actorNames.get(row.getEndedBy()),
+            row.getEndedAt(), row.getEndReason());
     }
 
     private StaffProfile requireStaff(UUID accountId, UUID institutionId) {

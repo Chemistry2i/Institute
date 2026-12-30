@@ -28,6 +28,10 @@ public class StaffLeadershipAppointment extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID academicUnitId;
 
+    @Column(name = "programme_id", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID programmeId;
+
     @Column(name = "campus_id", length = 36)
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID campusId;
@@ -67,11 +71,12 @@ public class StaffLeadershipAppointment extends InstitutionScopedEntity {
     protected StaffLeadershipAppointment() {}
 
     public StaffLeadershipAppointment(UUID accountId, StaffLeadershipPosition position, UUID academicUnitId,
-                                      UUID campusId, LocalDate startsOn, boolean acting,
+                                      UUID programmeId, UUID campusId, LocalDate startsOn, boolean acting,
                                       String appointmentReason, String appointmentReference, UUID appointedBy) {
         this.accountId = accountId;
         this.position = position;
         this.academicUnitId = academicUnitId;
+        this.programmeId = programmeId;
         this.campusId = campusId;
         this.startsOn = startsOn;
         this.acting = acting;
@@ -83,6 +88,7 @@ public class StaffLeadershipAppointment extends InstitutionScopedEntity {
     public UUID getAccountId() { return accountId; }
     public StaffLeadershipPosition getPosition() { return position; }
     public UUID getAcademicUnitId() { return academicUnitId; }
+    public UUID getProgrammeId() { return programmeId; }
     public UUID getCampusId() { return campusId; }
     public LocalDate getStartsOn() { return startsOn; }
     public LocalDate getEndsOn() { return endsOn; }

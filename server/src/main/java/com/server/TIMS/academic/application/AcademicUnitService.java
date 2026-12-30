@@ -47,6 +47,9 @@ public class AcademicUnitService {
     @Transactional(readOnly = true)
     public List<AcademicDtos.AcademicUnitResponse> list(AcademicUnitType type) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        java.util.Set<UUID> accessibleIds = scope.accessibleUnits().stream()
+            .map(GovernanceDtos.UnitOption::id).collect(Collectors.toSet());
         List<AcademicUnit> allUnits = units.findAllByInstitutionIdOrderByTypeAscCodeAsc(institutionId);
         Map<UUID, String> namesById = allUnits.stream()
             .collect(Collectors.toMap(AcademicUnit::getId, AcademicUnit::getName));
@@ -73,6 +76,7 @@ public class AcademicUnitService {
             .collect(Collectors.toMap(account -> account.getId(),
                 account -> account.getFirstName() + " " + account.getLastName()));
         return allUnits.stream()
+            .filter(unit -> scope.unrestricted() || accessibleIds.contains(unit.getId()))
             .filter(unit -> type == null || unit.getType() == type)
             .map(unit -> toResponse(unit, namesById.get(unit.getParentUnitId()),
                 leaderName(deanAppointments, leaderNames, unit.getId()),

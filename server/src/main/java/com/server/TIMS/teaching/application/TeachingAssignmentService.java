@@ -40,6 +40,7 @@ public class TeachingAssignmentService {
     private final StudentRepository students;
     private final CourseRegistrationRepository registrations;
     private final TeachingStaffAuthorization staffAuthorization;
+    private com.server.TIMS.governance.application.OrganisationalScopeService scopeService;
     private final AuditService audit;
 
     public TeachingAssignmentService(CourseOfferingRepository offerings, TeachingSessionRepository sessions,
@@ -56,6 +57,12 @@ public class TeachingAssignmentService {
         this.registrations = registrations;
         this.staffAuthorization = staffAuthorization;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setOrganisationalScopeService(
+            com.server.TIMS.governance.application.OrganisationalScopeService scopeService) {
+        this.scopeService = scopeService;
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +149,10 @@ public class TeachingAssignmentService {
         TenantUserDetails actor = staffAuthorization.currentUser(institutionId);
         CourseOffering offering = offerings.findByIdAndInstitutionIdForUpdate(offeringId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Course offering not found"));
+        if (scopeService == null) {
+            throw new IllegalStateException("Organisational scope service is unavailable");
+        }
+        scopeService.assertCanAccessProgramme(offering.getProgrammeId());
         if (!offering.isActive()) {
             throw new IllegalArgumentException("Inactive course offerings cannot be assigned");
         }

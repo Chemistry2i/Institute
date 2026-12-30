@@ -116,7 +116,7 @@ class AcademicServiceTest {
         when(scope.currentScope()).thenReturn(new GovernanceDtos.ScopeSummaryResponse(
             UUID.randomUUID(), false,
             List.of(new GovernanceDtos.UnitOption(accessibleDepartmentId, "SCI", "Science", "DEPARTMENT", null)),
-            List.of(), List.of(), Set.of()));
+            Set.of(), List.of(), List.of(), Set.of()));
         AcademicService service = new AcademicService(programmes, courses, mock(AcademicPeriodRepository.class),
             mock(AcademicUnitRepository.class), mock(AuditService.class), scope);
 
@@ -133,7 +133,7 @@ class AcademicServiceTest {
     private static OrganisationalScopeService unrestrictedScopeService() {
         OrganisationalScopeService scope = mock(OrganisationalScopeService.class);
         when(scope.currentScope()).thenReturn(new GovernanceDtos.ScopeSummaryResponse(
-            null, true, List.of(), List.of(), List.of(), Set.of()));
+            null, true, List.of(), Set.of(), List.of(), List.of(), Set.of()));
         return scope;
     }
 }

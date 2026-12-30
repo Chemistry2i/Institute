@@ -8,6 +8,7 @@ import {
   admissionsApi,
   type ApiAcademicCourse,
   type ApiAcademicPeriod,
+  type ApiAcademicProgramme,
   type ApiAcademicUnit,
   type ApiPayrollItem,
   type ApiPayrollPeriod,
@@ -115,6 +116,9 @@ function statusLabel(status: ApiStaffEmploymentStatus) {
 function leadershipPositionLabel(position: ApiStaffLeadershipPosition) {
   if (position === 'DEAN_OF_FACULTY') return 'Dean of Faculty / School'
   if (position === 'HEAD_OF_DEPARTMENT') return 'Head of Department'
+  if (position === 'PROGRAMME_COORDINATOR') return 'Programme Coordinator'
+  if (position === 'EXAMINATION_COORDINATOR') return 'Examination Coordinator'
+  if (position === 'TIMETABLE_COORDINATOR') return 'Timetable Coordinator'
   return 'Dean of Students'
 }
 
@@ -228,6 +232,7 @@ export function StaffManagement() {
       ? current.filter((id) => !rows.some((staff) => staff.id === id))
       : [...new Set([...current, ...rows.map((staff) => staff.id)])])
   const [units, setUnits] = useState<ApiAcademicUnit[]>([])
+  const [programmes, setProgrammes] = useState<ApiAcademicProgramme[]>([])
   const [campuses, setCampuses] = useState<ApiStaffLeadershipCampus[]>([])
   const [accessRoles, setAccessRoles] = useState<ApiStaffAccessRole[]>([])
   const [courses, setCourses] = useState<ApiAcademicCourse[]>([])
@@ -327,12 +332,14 @@ export function StaffManagement() {
       admissionsApi.academicUnits().catch(() => [] as ApiAcademicUnit[]),
       loadStaffRoles(),
       canManage ? admissionsApi.academicCourses().catch(() => [] as ApiAcademicCourse[]) : Promise.resolve([] as ApiAcademicCourse[]),
+      canManage ? admissionsApi.academicProgrammes().catch(() => [] as ApiAcademicProgramme[]) : Promise.resolve([] as ApiAcademicProgramme[]),
       canManage ? admissionsApi.academicPeriods().catch(() => [] as ApiAcademicPeriod[]) : Promise.resolve([] as ApiAcademicPeriod[]),
       canManage ? admissionsApi.staffLeadershipCampuses().catch(() => [] as ApiStaffLeadershipCampus[]) : Promise.resolve([] as ApiStaffLeadershipCampus[]),
-    ]).then(([unitRows, roleRows, courseRows, periodRows, campusRows]) => {
+    ]).then(([unitRows, roleRows, courseRows, programmeRows, periodRows, campusRows]) => {
       setUnits(unitRows.filter((unit) => unit.active))
       setAccessRoles(roleRows)
       setCourses(courseRows.filter((course) => course.active))
+      setProgrammes(programmeRows.filter((programme) => programme.active))
       setPeriods(periodRows.filter((period) => period.active))
       setCampuses(campusRows)
       setReferencesReady(true)
@@ -367,6 +374,7 @@ export function StaffManagement() {
         key={`${route.staffId}-${route.profileTab ?? 'profile'}`}
         staffId={route.staffId}
         units={units}
+        programmes={programmes}
         campuses={campuses}
         accessRoles={accessRoles}
         courses={courses}
@@ -1008,8 +1016,9 @@ function StaffEditDrawer({ staff, units, accessRoles, referencesReady, reference
   </ModalShell>
 }
 
-function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, periods, referencesReady, referencesLoading, canManage, initialSection, onBack }: {
-  staffId: string; units: ApiAcademicUnit[]; campuses: ApiStaffLeadershipCampus[]; accessRoles: ApiStaffAccessRole[]
+function StaffProfilePage({ staffId, units, programmes, campuses, accessRoles, courses, periods, referencesReady, referencesLoading, canManage, initialSection, onBack }: {
+  staffId: string; units: ApiAcademicUnit[]; programmes: ApiAcademicProgramme[]
+  campuses: ApiStaffLeadershipCampus[]; accessRoles: ApiStaffAccessRole[]
   courses: ApiAcademicCourse[]; periods: ApiAcademicPeriod[]; initialSection: StaffProfileTab
   referencesReady: boolean; referencesLoading: boolean; canManage: boolean; onBack: () => void
 }) {
@@ -1094,7 +1103,7 @@ function StaffProfilePage({ staffId, units, campuses, accessRoles, courses, peri
       {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" className={section === key ? 'active' : ''} onClick={() => setSection(key)}><Icon size={15} />{label}</button>)}
     </nav>
     {section === 'profile' && <ProfileSection detail={detail} units={units} accessRoles={accessRoles} referencesReady={referencesReady} referencesLoading={referencesLoading} canManage={canManage} onRefresh={refresh} />}
-    {section === 'leadership' && <LeadershipSection detail={detail} units={units} campuses={campuses} canManage={canManage} onRefresh={refresh} />}
+    {section === 'leadership' && <LeadershipSection detail={detail} units={units} programmes={programmes} campuses={campuses} canManage={canManage} onRefresh={refresh} />}
     {section === 'contracts' && <ContractsSection detail={detail} canManage={canManage} onRefresh={refresh} onView={(record) => setRecordDetail(record)} />}
     {section === 'credentials' && <CredentialsSection detail={detail} canManage={canManage} onRefresh={refresh} />}
     {section === 'leave' && <StaffLeaveSection detail={detail} canManage={canManage} onRefresh={refresh} onView={(record) => setRecordDetail(record)} />}
@@ -1210,19 +1219,24 @@ function ProfileSection({ detail, units, accessRoles, referencesReady, reference
   </div>
 }
 
-function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
-  detail: ApiStaffDetail; units: ApiAcademicUnit[]; campuses: ApiStaffLeadershipCampus[]
+function LeadershipSection({ detail, units, programmes, campuses, canManage, onRefresh }: {
+  detail: ApiStaffDetail; units: ApiAcademicUnit[]; programmes: ApiAcademicProgramme[]; campuses: ApiStaffLeadershipCampus[]
   canManage: boolean; onRefresh: () => void
 }) {
   const [position, setPosition] = useState<ApiStaffLeadershipPosition>('HEAD_OF_DEPARTMENT')
+  const [scopeKind, setScopeKind] = useState<'UNIT'|'PROGRAMME'>('UNIT')
   const [saving, setSaving] = useState(false)
   const [appointmentOpen, setAppointmentOpen] = useState(false)
   const [endingAppointment, setEndingAppointment] = useState<ApiStaffLeadershipAppointment | null>(null)
   const [ending, setEnding] = useState(false)
   const staff = detail.profile
+  const usesProgrammeScope = position === 'PROGRAMME_COORDINATOR'
+    || ((position === 'EXAMINATION_COORDINATOR' || position === 'TIMETABLE_COORDINATOR') && scopeKind === 'PROGRAMME')
   const academicUnitOptions = units.filter((unit) => position === 'HEAD_OF_DEPARTMENT'
     ? unit.type === 'DEPARTMENT'
-    : unit.type === 'FACULTY' || unit.type === 'SCHOOL')
+    : position === 'EXAMINATION_COORDINATOR' || position === 'TIMETABLE_COORDINATOR'
+      ? unit.type === 'DEPARTMENT' || unit.type === 'FACULTY' || unit.type === 'SCHOOL'
+      : unit.type === 'FACULTY' || unit.type === 'SCHOOL')
 
   const createAppointment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -1230,6 +1244,7 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
     const form = new FormData(formElement)
     const selectedPosition = String(form.get('position')) as ApiStaffLeadershipPosition
     const campusId = String(form.get('campusId') ?? '')
+    const selectedScopeKind = selectedPosition === 'PROGRAMME_COORDINATOR' ? 'PROGRAMME' : scopeKind
     setSaving(true)
     try {
       await admissionsApi.appointStaffLeadership(staff.id, {
@@ -1240,7 +1255,9 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
         appointmentReference: String(form.get('appointmentReference')).trim() || undefined,
         ...(selectedPosition === 'DEAN_OF_STUDENTS'
           ? (campusId ? { campusId } : {})
-          : { academicUnitId: String(form.get('academicUnitId')) }),
+          : selectedScopeKind === 'PROGRAMME'
+            ? { programmeId: String(form.get('programmeId')) }
+            : { academicUnitId: String(form.get('academicUnitId')) }),
       })
       toast.success('Leadership appointment recorded. System permissions were not changed.')
       formElement.reset()
@@ -1281,6 +1298,7 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
         <tbody>{(detail.leadershipAppointments ?? []).map((appointment) => {
           const scope = appointment.scopeType === 'ACADEMIC_UNIT'
             ? `${appointment.academicUnitType?.toLowerCase()} · ${appointment.academicUnitName}`
+            : appointment.scopeType === 'PROGRAMME' ? `Programme · ${appointment.programmeName}`
             : appointment.scopeType === 'CAMPUS' ? `Campus · ${appointment.campusName}` : 'Whole institution'
           const appointmentStatus = appointment.active ? 'current'
             : appointment.startsOn > new Date().toISOString().slice(0, 10) ? 'scheduled' : 'historical'
@@ -1301,12 +1319,23 @@ function LeadershipSection({ detail, units, campuses, canManage, onRefresh }: {
         <label>Office<select name="position" value={position} onChange={(event) => setPosition(event.target.value as ApiStaffLeadershipPosition)}>
           <option value="DEAN_OF_FACULTY">Dean of Faculty / School</option>
           <option value="HEAD_OF_DEPARTMENT">Head of Department</option>
+          <option value="PROGRAMME_COORDINATOR">Programme Coordinator</option>
+          <option value="EXAMINATION_COORDINATOR">Examination Coordinator</option>
+          <option value="TIMETABLE_COORDINATOR">Timetable Coordinator</option>
           <option value="DEAN_OF_STUDENTS">Dean of Students</option>
         </select></label>
-        {position !== 'DEAN_OF_STUDENTS' ? <label>{position === 'HEAD_OF_DEPARTMENT' ? 'Department' : 'Faculty or school'}
+        {(position === 'EXAMINATION_COORDINATOR' || position === 'TIMETABLE_COORDINATOR') && <label>Coordinator scope<select name="scopeKind" value={scopeKind} onChange={(event) => setScopeKind(event.target.value as 'UNIT'|'PROGRAMME')}>
+          <option value="UNIT">Faculty, school, or department</option><option value="PROGRAMME">Programme</option>
+        </select></label>}
+        {position !== 'DEAN_OF_STUDENTS' && !usesProgrammeScope ? <label>{position === 'HEAD_OF_DEPARTMENT' ? 'Department' : 'Faculty, school, or department'}
           <select key={position} name="academicUnitId" defaultValue="" required>
             <option value="">Select an academic unit</option>
             {academicUnitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}
+          </select>
+        </label> : usesProgrammeScope ? <label>Programme
+          <select key={position} name="programmeId" defaultValue="" required>
+            <option value="">Select a programme</option>
+            {programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}
           </select>
         </label> : <label>Appointment scope
           <select name="campusId" defaultValue="">

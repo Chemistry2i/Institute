@@ -11,4 +11,8 @@ public interface ApprovalWorkflowRepository extends JpaRepository<ApprovalWorkfl
     List<ApprovalWorkflow> findAllByInstitutionIdOrderByNameAsc(UUID institutionId);
     Optional<ApprovalWorkflow> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<ApprovalWorkflow> findByInstitutionIdAndCodeIgnoreCase(UUID institutionId, String code);
+    Optional<ApprovalWorkflow> findFirstByInstitutionIdAndModuleKeyIgnoreCaseAndAcademicUnitId(
+        UUID institutionId, String moduleKey, UUID academicUnitId);
+    boolean existsByInstitutionIdAndModuleKeyIgnoreCaseAndAcademicUnitId(
+        UUID institutionId, String moduleKey, UUID academicUnitId);
 }

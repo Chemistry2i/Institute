@@ -89,6 +89,7 @@ export type ApiInstitutionAcademicOverview = {
   institutionName: string; institutionCode: string; students: number; campuses: number
   faculties: number; departments: number; programmes: number; courseUnits: number
 }
+export type ApiAcademicRecordStudentCount = { studentCount: number }
 export type ApiInstitution = {
   id:string; name:string; code:string; timezone:string; currency:string; active:boolean
   shortName:string|null; location:string|null; email:string|null; phone:string|null
@@ -338,11 +339,14 @@ export type ApiEnterpriseJobApplicant = {
 export type ApiEnterpriseHireConversion = {
   applicant:ApiEnterpriseJobApplicant;staffAccountId:string;alreadyConverted:boolean
 }
-export type ApiStaffLeadershipPosition = 'DEAN_OF_FACULTY'|'HEAD_OF_DEPARTMENT'|'DEAN_OF_STUDENTS'
+export type ApiStaffLeadershipPosition =
+  | 'DEAN_OF_FACULTY'|'HEAD_OF_DEPARTMENT'|'DEAN_OF_STUDENTS'|'PROGRAMME_COORDINATOR'
+  | 'EXAMINATION_COORDINATOR'|'TIMETABLE_COORDINATOR'
 export type ApiStaffLeadershipAppointment = {
   id:string; position:ApiStaffLeadershipPosition
-  scopeType:'ACADEMIC_UNIT'|'CAMPUS'|'INSTITUTION'
+  scopeType:'ACADEMIC_UNIT'|'PROGRAMME'|'CAMPUS'|'INSTITUTION'
   academicUnitId:string|null; academicUnitName:string|null; academicUnitType:ApiAcademicUnitType|null
+  programmeId:string|null; programmeName:string|null
   campusId:string|null; campusName:string|null; startsOn:string; endsOn:string|null
   acting:boolean; active:boolean; appointmentReason:string; appointmentReference:string|null
   appointedBy:string; appointedByName:string|null; appointedAt:string
@@ -1710,6 +1714,10 @@ export const admissionsApi = {
   academicInstitutionOverview() {
     return request<ApiInstitutionAcademicOverview>('/academics/overview')
   },
+  academicRecordStudentCount(type:'CAMPUS'|'UNIT'|'DEPARTMENT'|'PROGRAMME',id:string) {
+    return request<ApiAcademicRecordStudentCount>(
+      `/academics/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/student-count`)
+  },
   createAcademicUnit(payload: { type: ApiAcademicUnitType; code: string; name: string; parentUnitId?: string; campusId?: string }) {
     return request<ApiAcademicUnit>('/academics/academic-units', { method: 'POST', body: JSON.stringify(payload) })
   },
@@ -1743,8 +1751,9 @@ export const admissionsApi = {
       return result
     })
   },
-  academicCourses() {
-    return request<ApiAcademicCourse[]>('/academics/courses')
+  academicCourses(programmeId?:string) {
+    const query = programmeId ? `?programmeId=${encodeURIComponent(programmeId)}` : ''
+    return request<ApiAcademicCourse[]>(`/academics/courses${query}`)
   },
   courseUnits() {
     return request<ApiCourseUnit[]>('/academics/courses')
@@ -2823,7 +2832,7 @@ export const admissionsApi = {
     return request<ApiStaffDetail>(`/staff/${encodeURIComponent(id)}/detail`)
   },
   appointStaffLeadership(id:string,payload:{
-    position:ApiStaffLeadershipPosition; academicUnitId?:string; campusId?:string
+    position:ApiStaffLeadershipPosition; academicUnitId?:string; programmeId?:string; campusId?:string
     startsOn:string; acting:boolean; appointmentReason:string; appointmentReference?:string
   }) {
     return request<ApiStaffLeadershipAppointment>(`/staff/${encodeURIComponent(id)}/leadership-appointments`,
@@ -4790,7 +4799,7 @@ export const admissionsApi = {
     return request<ApiApprovalWorkflow[]>('/governance/approvals/workflows')
   },
   createApprovalWorkflow(payload: {
-    code: string; name: string; moduleKey: string; scopeLevel: string; sequential: boolean
+    code: string; name: string; moduleKey: string; scopeLevel: string; academicUnitId?: string; sequential: boolean
     steps: Array<{ stepOrder: number; stepName: string; approverRole: string; requiredPermission?: string; allowReturn: boolean; allowDelegate: boolean; slaHours?: number }>
   }) {
     return request<ApiApprovalWorkflow>('/governance/approvals/workflows', { method: 'POST', body: JSON.stringify(payload) })
@@ -5442,7 +5451,7 @@ export const admissionsApi = {
 export type ApiGovernanceUnitOption = { id: string; code: string; name: string; type: string; parentUnitId: string | null }
 export type ApiGovernanceScope = {
   accountId: string; unrestricted: boolean
-  accessibleUnits: ApiGovernanceUnitOption[]; deanUnits: ApiGovernanceUnitOption[]
+  accessibleUnits: ApiGovernanceUnitOption[]; accessibleProgrammes: string[]; deanUnits: ApiGovernanceUnitOption[]
   hodUnits: ApiGovernanceUnitOption[]; delegatedPermissions: string[]
 }
 export type ApiDepartmentComparisonRow = {
@@ -5480,7 +5489,7 @@ export type ApiApprovalWorkflowStep = {
   requiredPermission: string | null; allowReturn: boolean; allowDelegate: boolean; slaHours: number | null
 }
 export type ApiApprovalWorkflow = {
-  id: string; code: string; name: string; moduleKey: string; scopeLevel: string
+  id: string; code: string; name: string; moduleKey: string; scopeLevel: string; academicUnitId: string | null
   sequential: boolean; active: boolean; steps: ApiApprovalWorkflowStep[]
 }
 export type ApiApprovalAction = {

@@ -37,6 +37,7 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
         @Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
 
     Optional<AttendanceRecord> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    List<AttendanceRecord> findAllByInstitutionId(UUID institutionId);
     Optional<AttendanceRecord> findByInstitutionIdAndTeachingSessionIdAndStudentId(
         UUID institutionId, UUID sessionId, UUID studentId);
     List<AttendanceRecord> findAllByInstitutionIdAndTeachingSessionId(UUID institutionId, UUID sessionId);

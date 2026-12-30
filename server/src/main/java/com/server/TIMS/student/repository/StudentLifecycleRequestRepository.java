@@ -15,6 +15,35 @@ import java.util.UUID;
 
 public interface StudentLifecycleRequestRepository extends JpaRepository<StudentLifecycleRequest, UUID> {
     long countByInstitutionIdAndStatus(UUID institutionId, StudentLifecycleStatus status);
+    @Query("""
+        select request from StudentLifecycleRequest request
+        where request.institutionId = :institutionId
+          and (:status is null or request.status = :status)
+          and exists (
+              select student.id from Student student
+              where student.id = request.studentId and student.institutionId = :institutionId
+                and student.programmeId in :programmeIds
+          )
+        order by request.requestedAt desc
+        """)
+    List<StudentLifecycleRequest> findAllByInstitutionIdAndProgrammeIdInAndStatus(
+        @Param("institutionId") UUID institutionId,
+        @Param("programmeIds") java.util.Collection<UUID> programmeIds,
+        @Param("status") StudentLifecycleStatus status);
+
+    @Query("""
+        select count(request) from StudentLifecycleRequest request
+        where request.institutionId = :institutionId and request.status = :status
+          and exists (
+              select student.id from Student student
+              where student.id = request.studentId and student.institutionId = :institutionId
+                and student.programmeId in :programmeIds
+          )
+        """)
+    long countByInstitutionIdAndProgrammeIdInAndStatus(
+        @Param("institutionId") UUID institutionId,
+        @Param("programmeIds") java.util.Collection<UUID> programmeIds,
+        @Param("status") StudentLifecycleStatus status);
 
     Optional<StudentLifecycleRequest> findByIdAndInstitutionId(UUID id, UUID institutionId);
     Optional<StudentLifecycleRequest> findByInstitutionIdAndIdempotencyKey(UUID institutionId, String idempotencyKey);
