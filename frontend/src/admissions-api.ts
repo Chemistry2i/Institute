@@ -199,6 +199,10 @@ export type ApiAttendance = { id: string; teachingSessionId: string; studentId: 
 export type ApiAttendanceCorrection = { id: string; attendanceRecordId: string; requestedStatus: 'PRESENT'|'ABSENT'|'EXCUSED'|'LATE'; reason: string; status: 'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiAssessmentComponent = { id: string; offeringId: string; code: string; name: string; weight: number; maximumScore: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'PUBLISHED'|'ARCHIVED' }
 export type ApiAssessmentMark = { id: string; componentId: string; studentId: string; score: number; status: 'DRAFT'|'SUBMITTED'|'APPROVED'|'REJECTED' }
+export type ApiLecturerOffering = {
+  id: string; courseCode: string; courseTitle: string; academicYear: string; semester: string; cohort: string | null
+}
+export type ApiAssignedStudent = { id: string; studentNumber: string; firstName: string; lastName: string }
 export type ApiCourseResult = { id: string; offeringId: string; studentId: string; gradingScaleId: string; courseworkMark?: number|null; examMark?: number|null; totalScore: number; grade: string; gradePoints: number|null; passStatus: boolean; status:'DRAFT'|'SUBMITTED'|'RETURNED'|'HOD_VERIFIED'|'MODERATED'|'DEAN_REVIEWED'|'APPROVED'|'PUBLISHED'; moderatedBy:string|null; moderatedAt:string|null; moderationApproved:boolean|null; moderationNote:string|null; approvedBy:string|null; approvedAt:string|null; approvalNote:string|null }
 export type ApiResultCorrection = { id:string; courseResultId:string; reason:string; previousTotal:number; newTotal:number; status:'PENDING'|'APPROVED'|'REJECTED'; reviewedBy:string|null; reviewedAt:string|null; reviewNote:string|null }
 export type ApiTranscript = { studentId:string; gpa:number; cgpa:number; progression:string; publishedResults:ApiCourseResult[] }
@@ -1929,6 +1933,26 @@ export const admissionsApi = {
   },
   lecturerAssessmentComponents(offeringId: string) {
     return request<ApiAssessmentComponent[]>(`/examinations/me/offerings/${encodeURIComponent(offeringId)}/components`)
+  },
+  lecturerExaminationOfferings() {
+    return request<ApiLecturerOffering[]>('/examinations/me/offerings')
+  },
+  lecturerAssessmentRoster(offeringId: string) {
+    return request<ApiAssignedStudent[]>(`/examinations/me/offerings/${encodeURIComponent(offeringId)}/roster`)
+  },
+  lecturerAssessmentMarks(componentId: string) {
+    return request<ApiAssessmentMark[]>(`/examinations/me/components/${encodeURIComponent(componentId)}/marks`)
+  },
+  recordLecturerAssessmentMark(componentId: string, studentId: string, score: number) {
+    return request<ApiAssessmentMark>(`/examinations/me/components/${encodeURIComponent(componentId)}/marks`, {
+      method: 'POST',
+      body: JSON.stringify({ studentId, score }),
+    })
+  },
+  submitLecturerAssessmentMark(markId: string) {
+    return request<ApiAssessmentMark>(`/examinations/me/marks/${encodeURIComponent(markId)}/submit`, {
+      method: 'POST',
+    })
   },
   tutorAssignments() {
     return request<ApiTutorAssignment[]>('/teaching/me/tutor-assignments')

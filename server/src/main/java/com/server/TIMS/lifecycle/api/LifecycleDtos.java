@@ -3,6 +3,9 @@ package com.server.TIMS.lifecycle.api;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +18,8 @@ public final class LifecycleDtos {
 
     public record ClearancePolicyRequest(
         @NotBlank String activityType,
-        @NotNull BigDecimal minPaymentPercent,
+        @NotNull @DecimalMin("0.00") @DecimalMax("100.00") @Digits(integer = 3, fraction = 2)
+        BigDecimal minPaymentPercent,
         boolean allowApprovedPaymentPlan,
         boolean requireNoFinancialHold,
         BigDecimal minAttendancePercent,

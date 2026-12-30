@@ -262,6 +262,7 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Timetabling', href: '/timetabling', icon: ClipboardList, permission: 'timetabling.view' },
   { label: 'Attendance', href: '/attendance', icon: UsersRound, permission: 'attendance.view' },
   { label: 'Examinations', href: '/examinations', icon: ClipboardList, permission: 'examinations.view' },
+  { label: 'My assigned marks', href: '/examinations/marks-entry', icon: ClipboardList, permission: 'teaching:lecturer:self:read' },
   { label: 'Finance', href: '/finance', icon: CreditCard, permission: 'finance.view' },
   { label: 'Scholarships', href: '/scholarships', icon: GraduationCap, permission: 'scholarships.view' },
   { label: 'Learning resources', href: '/learning', icon: BookOpen, permission: 'learning.view' },
@@ -699,7 +700,7 @@ export const roles: RoleTemplate[] = [
     shortName: 'LC',
     description: 'Assigned course delivery, attendance, assessment, and results workflows.',
     color: '#0369A1',
-    permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view', 'teaching:lecturer:self:read', 'teaching:lecturer:self:write', 'learning.view', 'learning.write', 'learning.grade', 'internship.view', 'internship.review', 'internship.supervise'],
+    permissions: ['dashboard.view', 'teaching:lecturer:self:read', 'teaching:lecturer:self:write', 'learning.view', 'learning.write', 'learning.grade', 'internship.view', 'internship.review', 'internship.supervise'],
   },
   {
     name: 'Student',

@@ -126,7 +126,7 @@ export function StudentRegistrationsPage() {
           <span className="settings-preview-mark"><BookOpen size={18} /></span>
         </div>
       </div>
-      {can('student:self:registration:write') && options.length === 0 && <EmptyNotice>No open course offerings are currently available for your programme and registration history.</EmptyNotice>}
+      {can('student:self:registration:write') && options.length === 0 && <EmptyNotice>No courses currently meet your programme, registration window, financial clearance, prerequisite, and credit-load rules.</EmptyNotice>}
       {!can('student:self:registration:write') && <div className="settings-footnote">
         <ClipboardList size={15} aria-hidden="true" />
         <span>Your role can view registrations but cannot submit add or drop requests.</span>
@@ -188,7 +188,7 @@ export function StudentRegistrationsPage() {
             </select>
           </label>
           <p className="settings-footnote">Eligibility, prerequisites, credit load, and capacity are checked by the registration service. Drop requests require staff review.</p>
-        </div> : <EmptyNotice>No open course offerings are currently available for your programme and registration history.</EmptyNotice>}
+        </div> : <EmptyNotice>No courses currently meet your programme, registration window, financial clearance, prerequisite, and credit-load rules.</EmptyNotice>}
         {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
       </form>
     </ModalShell>}

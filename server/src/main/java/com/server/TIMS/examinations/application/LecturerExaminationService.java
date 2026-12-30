@@ -1,5 +1,9 @@
 package com.server.TIMS.examinations.application;
 
+import com.server.TIMS.academic.domain.AcademicPeriod;
+import com.server.TIMS.academic.domain.CourseUnit;
+import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.examinations.api.ExaminationDtos;
 import com.server.TIMS.examinations.domain.AssessmentComponent;
@@ -23,7 +27,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -36,6 +42,8 @@ public class LecturerExaminationService {
     private final CourseRegistrationRepository registrations;
     private final TeachingStaffAuthorization staffAuthorization;
     private final AuditService audit;
+    private CourseUnitRepository courseUnits;
+    private AcademicPeriodRepository periods;
 
     public LecturerExaminationService(AssessmentComponentRepository components, AssessmentMarkRepository marks,
                                       CourseOfferingRepository offerings, CourseResultRepository results,
@@ -50,6 +58,43 @@ public class LecturerExaminationService {
         this.registrations = registrations;
         this.staffAuthorization = staffAuthorization;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOfferingLabelRepositories(
+        CourseUnitRepository courseUnits, AcademicPeriodRepository periods) {
+        this.courseUnits = courseUnits;
+        this.periods = periods;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExaminationDtos.LecturerOfferingResponse> offerings() {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        TenantUserDetails lecturer = currentLecturer(institutionId);
+        List<CourseOffering> assignedOfferings = offerings
+            .findAllByInstitutionIdAndAssignedStaffIdAndActiveTrue(institutionId, lecturer.getUserId());
+        if (assignedOfferings.isEmpty()) return List.of();
+        if (courseUnits == null || periods == null) {
+            throw new IllegalStateException("Course offering details are not configured");
+        }
+        Map<UUID, CourseUnit> coursesById = new HashMap<>();
+        courseUnits.findAllByInstitutionIdAndIdIn(institutionId, assignedOfferings.stream()
+            .map(CourseOffering::getCourseUnitId).distinct().toList())
+            .forEach(course -> coursesById.put(course.getId(), course));
+        Map<UUID, AcademicPeriod> periodsById = new HashMap<>();
+        periods.findAllByInstitutionIdAndIdIn(institutionId, assignedOfferings.stream()
+            .map(CourseOffering::getAcademicPeriodId).distinct().toList())
+            .forEach(period -> periodsById.put(period.getId(), period));
+        return assignedOfferings.stream().map(offering -> {
+            CourseUnit course = coursesById.get(offering.getCourseUnitId());
+            AcademicPeriod period = periodsById.get(offering.getAcademicPeriodId());
+            if (course == null || period == null) {
+                throw new IllegalStateException("An assigned course offering has incomplete academic details");
+            }
+            return new ExaminationDtos.LecturerOfferingResponse(
+                offering.getId(), course.getCode(), course.getTitle(), period.getAcademicYear(),
+                period.getSemester().name(), offering.getCohort());
+        }).toList();
     }
 
     @Transactional(readOnly = true)

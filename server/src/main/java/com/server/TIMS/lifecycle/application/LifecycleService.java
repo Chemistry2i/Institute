@@ -74,6 +74,7 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.time.Instant;
 import java.util.stream.Collectors;
@@ -320,6 +321,26 @@ public class LifecycleService {
         UUID institutionId = TenantContext.requireInstitutionId();
         students.findByIdAndInstitutionId(studentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        ClearanceEvaluation evaluation = calculateFinancialClearance(
+            institutionId, studentId, academicPeriodId, activityType);
+        FinancialClearanceRecord record = new FinancialClearanceRecord(
+            studentId, academicPeriodId, evaluation.assessed(), evaluation.paid(), evaluation.outstanding(),
+            evaluation.status(), actorId(institutionId), evaluation.notes());
+        record.assignInstitutionId(institutionId);
+        FinancialClearanceRecord saved = clearances.save(record);
+        return toClearanceResponse(saved, institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean registrationFinanciallyEligible(UUID studentId, UUID academicPeriodId) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        return calculateFinancialClearance(institutionId, studentId, academicPeriodId, "REGISTRATION").eligible();
+    }
+
+    private ClearanceEvaluation calculateFinancialClearance(
+            UUID institutionId, UUID studentId, UUID academicPeriodId, String activityType) {
         String activity = activityType.trim().toUpperCase();
         InstitutionClearancePolicy policy = policies
             .findByInstitutionIdAndActivityTypeIgnoreCase(institutionId, activity)
@@ -334,10 +355,21 @@ public class LifecycleService {
         BigDecimal assessed = studentInvoices.stream()
             .map(Invoice::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal paid = receipts.findAllByInstitutionIdAndStudentId(institutionId, studentId).stream()
-            .filter(r -> !r.isReversed())
-            .map(PaymentReceipt::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Set<UUID> invoiceIds = studentInvoices.stream().map(Invoice::getId).collect(java.util.stream.Collectors.toSet());
+        if (!invoiceIds.isEmpty() && paymentAllocations == null) {
+            throw new IllegalStateException("Payment allocation records are not configured");
+        }
+        Map<UUID, PaymentReceipt> studentReceipts = receipts
+            .findAllByInstitutionIdAndStudentId(institutionId, studentId).stream()
+            .collect(java.util.stream.Collectors.toMap(PaymentReceipt::getId, receipt -> receipt));
+        BigDecimal paid = invoiceIds.isEmpty() ? BigDecimal.ZERO
+            : paymentAllocations.findAllByInstitutionIdAndInvoiceIdIn(institutionId, invoiceIds).stream()
+                .filter(allocation -> {
+                    PaymentReceipt receipt = studentReceipts.get(allocation.getPaymentId());
+                    return receipt != null && !receipt.isReversed();
+                })
+                .map(PaymentAllocation::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal outstanding = assessed.subtract(paid).max(BigDecimal.ZERO);
 
         boolean hasPlan = academicPeriodId != null && !paymentPlans
@@ -373,12 +405,14 @@ public class LifecycleService {
             }
         }
 
-        FinancialClearanceRecord record = new FinancialClearanceRecord(
-            studentId, academicPeriodId, activity, assessed, paid, outstanding,
-            status, actorId(institutionId), notes);
-        record.assignInstitutionId(institutionId);
-        FinancialClearanceRecord saved = clearances.save(record);
-        return toClearanceResponse(saved, institutionId);
+        return new ClearanceEvaluation(assessed, paid, outstanding, status, notes);
+    }
+
+    private record ClearanceEvaluation(
+        BigDecimal assessed, BigDecimal paid, BigDecimal outstanding, String status, String notes) {
+        private boolean eligible() {
+            return "FINANCIALLY_CLEARED".equals(status) || "FINANCIALLY_ELIGIBLE".equals(status);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -1499,5 +1533,13 @@ public class LifecycleService {
                     financeService.postLateRegistrationPenalty(studentId, academicPeriodId, amount);
                 }
             });
+    }
+
+    @Transactional
+    public void applyLateRegistrationPenaltyForCourseRegistration(UUID studentId, UUID academicPeriodId) {
+            UUID institutionId = TenantContext.requireInstitutionId();
+            students.findByIdAndInstitutionId(studentId, institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+            applyLateRegistrationPenalty(institutionId, studentId, academicPeriodId);
     }
 }

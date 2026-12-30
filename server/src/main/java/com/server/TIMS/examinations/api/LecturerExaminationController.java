@@ -28,6 +28,12 @@ public class LecturerExaminationController {
         return examinations.dashboardSummary();
     }
 
+    @GetMapping("/offerings")
+    @PreAuthorize("hasAuthority('teaching:lecturer:self:read')")
+    public List<ExaminationDtos.LecturerOfferingResponse> offerings() {
+        return examinations.offerings();
+    }
+
     @GetMapping("/offerings/{offeringId}/components")
     @PreAuthorize("hasAuthority('teaching:lecturer:self:read')")
     public List<ExaminationDtos.ComponentResponse> components(@PathVariable UUID offeringId) {

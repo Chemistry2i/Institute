@@ -50,8 +50,7 @@ const roleWorkspaces: Partial<Record<RoleName, RoleWorkspaceConfig>> = {
     metrics: [],
     queue: [],
     actions: [
-      { label: 'Review assessments', href: '/examinations/marks-entry', permission: 'examinations.view', icon: ClipboardList },
-      { label: 'View academic structure', href: '/academics/courses', permission: 'academics.view', icon: BookOpenIcon },
+      { label: 'Review assigned marks', href: '/examinations/marks-entry', permission: 'teaching:lecturer:self:read', icon: ClipboardList },
     ],
   },
   'Class Tutor': {

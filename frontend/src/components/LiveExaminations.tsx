@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { CalendarDays, ClipboardList, FileText, Plus } from 'lucide-react'
-import { admissionsApi, type ApiAcademicPeriod, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiCourseResult, type ApiCourseUnit, type ApiExamPaper, type ApiExamTimetable, type ApiGradingScale, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
+import { admissionsApi, type ApiAcademicPeriod, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiAssignedStudent, type ApiCourseResult, type ApiCourseUnit, type ApiExamPaper, type ApiExamTimetable, type ApiGradingScale, type ApiLecturerOffering, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
+import { useAppContext } from '../app-context'
 import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
@@ -14,6 +15,232 @@ function examStatusTone(status:string): 'neutral'|'success'|'warning'|'danger'|'
 }
 
 export function LiveExaminations({ path }: { path:string }) {
+  const { can } = useAppContext()
+  if (path.endsWith('/marks-entry') && can('teaching:lecturer:self:read') && !can('examinations.manage')) {
+    return <LecturerMarksEntry canWrite={can('teaching:lecturer:self:write')} />
+  }
+  return <ExaminationOperations path={path} />
+}
+
+function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
+  const [offerings, setOfferings] = useState<ApiLecturerOffering[]>([])
+  const [roster, setRoster] = useState<ApiAssignedStudent[]>([])
+  const [components, setComponents] = useState<ApiAssessmentComponent[]>([])
+  const [marks, setMarks] = useState<ApiAssessmentMark[]>([])
+  const [offeringId, setOfferingId] = useState('')
+  const [componentId, setComponentId] = useState('')
+  const [selectedStudentId, setSelectedStudentId] = useState('')
+  const [score, setScore] = useState('')
+  const [offeringsLoading, setOfferingsLoading] = useState(true)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [marksLoading, setMarksLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [recordDialogOpen, setRecordDialogOpen] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setOfferingsLoading(true)
+    setError('')
+    void admissionsApi.lecturerExaminationOfferings()
+      .then(rows => {
+        if (!active) return
+        setOfferings(rows)
+        setOfferingId(current => rows.some(row => row.id === current) ? current : rows[0]?.id ?? '')
+      })
+      .catch(reason => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Assigned course offerings could not be loaded.')
+      })
+      .finally(() => { if (active) setOfferingsLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    if (!offeringId) {
+      setComponents([])
+      setRoster([])
+      setComponentId('')
+      setDetailsLoading(false)
+      return () => { active = false }
+    }
+    setDetailsLoading(true)
+    setError('')
+    void Promise.all([
+      admissionsApi.lecturerAssessmentComponents(offeringId),
+      admissionsApi.lecturerAssessmentRoster(offeringId),
+    ])
+      .then(([componentRows, rosterRows]) => {
+        if (!active) return
+        setComponents(componentRows)
+        setRoster(rosterRows)
+        setComponentId(current => componentRows.some(row => row.id === current) ? current : componentRows[0]?.id ?? '')
+      })
+      .catch(reason => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Assigned assessment data could not be loaded.')
+      })
+      .finally(() => { if (active) setDetailsLoading(false) })
+    return () => { active = false }
+  }, [offeringId, refreshKey])
+
+  useEffect(() => {
+    let active = true
+    if (!componentId) {
+      setMarks([])
+      setMarksLoading(false)
+      return () => { active = false }
+    }
+    setMarksLoading(true)
+    void admissionsApi.lecturerAssessmentMarks(componentId)
+      .then(rows => { if (active) setMarks(rows) })
+      .catch(reason => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Assessment marks could not be loaded.')
+      })
+      .finally(() => { if (active) setMarksLoading(false) })
+    return () => { active = false }
+  }, [componentId, refreshKey])
+
+  const marksByStudentId = new Map(marks.map(mark => [mark.studentId, mark]))
+  const selectedComponent = components.find(component => component.id === componentId)
+  const selectedOffering = offerings.find(offering => offering.id === offeringId)
+  const editableRoster = roster.filter(student => {
+    const mark = marksByStudentId.get(student.id)
+    return !mark || mark.status === 'DRAFT'
+  })
+  const loading = offeringsLoading || detailsLoading || marksLoading
+
+  const openRecordDialog = (student: ApiAssignedStudent) => {
+    const existing = marksByStudentId.get(student.id)
+    setSelectedStudentId(student.id)
+    setScore(existing ? String(existing.score) : '')
+    setActionError('')
+    setRecordDialogOpen(true)
+  }
+
+  const recordMark = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!componentId || !selectedStudentId || !selectedComponent) return
+    const numericScore = Number(score)
+    if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > selectedComponent.maximumScore) {
+      setActionError(`Enter a score from 0 to ${selectedComponent.maximumScore}.`)
+      return
+    }
+    try {
+      await admissionsApi.recordLecturerAssessmentMark(componentId, selectedStudentId, numericScore)
+      setRecordDialogOpen(false)
+      setActionError('')
+      setRefreshKey(value => value + 1)
+      toast.success('Mark saved for your assigned course.')
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : 'Mark could not be saved.')
+    }
+  }
+
+  const submitMark = async (markId: string) => {
+    try {
+      await admissionsApi.submitLecturerAssessmentMark(markId)
+      setRefreshKey(value => value + 1)
+      toast.success('Mark submitted for review.')
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Mark could not be submitted.')
+    }
+  }
+
+  return <section className="live-academic-page">
+    <Card className="live-form-card">
+      <div className="table-card-head"><div><h4>Assigned course marks</h4>
+        <p>Record and submit marks only for students enrolled in your assigned offerings.</p></div></div>
+      <div className="live-form-grid">
+        <label className="live-field"><span>Course offering</span>
+          <select value={offeringId} onChange={event => { setOfferingId(event.target.value); setComponentId('') }}>
+            <option value="">Select an assigned course</option>
+            {offerings.map(offering => <option key={offering.id} value={offering.id}>
+              {offering.courseCode} · {offering.courseTitle} · {offering.academicYear} {offering.semester.replace(/_/g, ' ')}
+              {offering.cohort ? ` · ${offering.cohort}` : ''}
+            </option>)}
+          </select>
+        </label>
+        <label className="live-field"><span>Assessment component</span>
+          <select value={componentId} onChange={event => setComponentId(event.target.value)} disabled={!components.length}>
+            <option value="">Select a component</option>
+            {components.map(component => <option key={component.id} value={component.id}>
+              {component.code} · {component.name} (max {component.maximumScore})
+            </option>)}
+          </select>
+        </label>
+      </div>
+    </Card>
+    {error && <ErrorState title="Assigned marks unavailable" description={error} onRetry={() => setRefreshKey(value => value + 1)} />}
+    {loading ? <TableSkeleton rows={6} columns={4} label="Loading assigned students and marks" /> : <>
+      {selectedOffering && <p className="settings-footnote">
+        {selectedOffering.courseCode} · {selectedOffering.courseTitle} — {selectedOffering.academicYear} {selectedOffering.semester.replace(/_/g, ' ')}
+        {selectedComponent ? ` · ${selectedComponent.name} (maximum ${selectedComponent.maximumScore})` : ''}
+      </p>}
+      {selectedComponent && selectedComponent.status !== 'DRAFT' && <p className="settings-footnote">
+        This component is {selectedComponent.status.toLowerCase()}; its marks are locked for entry.
+      </p>}
+      {!canWrite && <p className="settings-footnote">Your role can view assigned marks but cannot record or submit them.</p>}
+      <Card className="live-table-card">
+        <div className="live-form-heading"><strong>Assigned student roster</strong><small>{roster.length} students · {marks.length} marks</small></div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Student number</th><th>Student</th><th>Score</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            {!offeringId ? <TableEmptyRow colSpan={5} message="Select one of your assigned course offerings." />
+              : roster.length === 0 ? <TableEmptyRow colSpan={5} message="No registered students are assigned to this offering." />
+                : roster.map(student => {
+                  const mark = marksByStudentId.get(student.id)
+                  return <tr key={student.id}>
+                    <td>{student.studentNumber}</td>
+                    <td>{student.firstName} {student.lastName}</td>
+                    <td>{mark?.score ?? '—'}</td>
+                    <td>{mark ? <Badge tone={examStatusTone(mark.status)}>{mark.status}</Badge> : <Badge tone="neutral">Not entered</Badge>}</td>
+                    <td>{canWrite && selectedComponent?.status === 'DRAFT' && (!mark || mark.status === 'DRAFT') && <Button type="button" size="sm" variant="outline"
+                      onClick={() => openRecordDialog(student)}>{mark ? 'Edit draft' : 'Record mark'}</Button>}
+                      {canWrite && selectedComponent?.status === 'DRAFT' && mark?.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void submitMark(mark.id)}>Submit</Button>}
+                    </td>
+                  </tr>
+                })}
+          </tbody>
+        </table></div>
+      </Card>
+    </>}
+    {recordDialogOpen && selectedComponent && <ModalShell
+      title="Record assessment mark"
+      description={`Enter a mark for ${selectedComponent.name}. Submitted marks cannot be edited here.`}
+      icon={<ClipboardList size={20} />}
+      onClose={() => setRecordDialogOpen(false)}
+      footer={<>
+        <Button type="button" variant="ghost" onClick={() => setRecordDialogOpen(false)}>Cancel</Button>
+        <Button type="submit" form="lecturer-record-mark">Save mark</Button>
+      </>}
+    >
+      <form id="lecturer-record-mark" onSubmit={event => void recordMark(event)}>
+        <div className="live-form-grid">
+          <label className="live-field"><span>Student</span>
+            <select value={selectedStudentId} onChange={event => {
+              const nextStudentId = event.target.value
+              setSelectedStudentId(nextStudentId)
+              setScore(String(marksByStudentId.get(nextStudentId)?.score ?? ''))
+            }} required>
+              <option value="">Select a student</option>
+              {editableRoster.map(student => <option key={student.id} value={student.id}>
+                {student.studentNumber} · {student.firstName} {student.lastName}
+              </option>)}
+            </select>
+          </label>
+          <label className="live-field"><span>Score (max {selectedComponent.maximumScore})</span>
+            <input type="number" min="0" max={selectedComponent.maximumScore} step="0.001" value={score}
+              onChange={event => setScore(event.target.value)} required />
+          </label>
+        </div>
+        {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
+      </form>
+    </ModalShell>}
+  </section>
+}
+
+function ExaminationOperations({ path }: { path:string }) {
   const page=path.split('/').pop()
   const isSetup=page==='assessment-setup'
   const isExamPapers=page==='exam-papers'

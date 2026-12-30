@@ -62,6 +62,7 @@ export function LifecycleClearancePage() {
   const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
   const [dashboard, setDashboard] = useState<ApiInstitutionalLifecycleDashboard | null>(null)
   const [policies, setPolicies] = useState<ApiClearancePolicy[]>([])
+  const [policyActivity, setPolicyActivity] = useState('REGISTRATION')
   const [holds, setHolds] = useState<ApiFinancialHold[]>([])
   const [plans, setPlans] = useState<ApiStudentPaymentPlan[]>([])
   const [selectedPlanId, setSelectedPlanId] = useState('')
@@ -83,6 +84,8 @@ export function LifecycleClearancePage() {
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [detailRecord, setDetailRecord] = useState<{ title: string; subtitle: string; rows: Array<[string, string]> } | null>(null)
+  const selectedPolicy = policies.find(policy => policy.activityType === policyActivity)
+  const policyFormKey = `${policyActivity}:${selectedPolicy?.updatedAt ?? 'new'}`
 
   const refresh = () => setReloadKey((k) => k + 1)
   const recordInstalmentPayment = async (instalment: ApiPaymentPlanInstalment) => {
@@ -185,7 +188,7 @@ export function LifecycleClearancePage() {
         minPaymentPercent: Number(form.get('minPaymentPercent')),
         allowApprovedPaymentPlan: form.get('allowApprovedPaymentPlan') === 'on',
         requireNoFinancialHold: form.get('requireNoFinancialHold') === 'on',
-        active: true,
+        active: form.get('active') === 'on',
       })
       toast.success('Clearance policy saved.')
       refresh()
@@ -300,11 +303,12 @@ export function LifecycleClearancePage() {
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
           <div className="table-card-head"><div><h4>Configure clearance policy</h4><p>Set per-activity payment thresholds without hardcoding rules.</p></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => void savePolicy(e)}>
-            <label>Activity<select name="activityType"><option value="ENROLMENT">Initial enrolment</option><option value="REGISTRATION">Semester registration</option><option value="EXAM_PERMIT">Examination permit</option><option value="GRADUATION">Graduation clearance</option></select></label>
-            <label>Min payment %<input name="minPaymentPercent" type="number" min="0" max="100" step="0.01" defaultValue="50" required /></label>
-            <label className="settings-inline-toggle"><input name="allowApprovedPaymentPlan" type="checkbox" defaultChecked /> Allow approved payment plan</label>
-            <label className="settings-inline-toggle"><input name="requireNoFinancialHold" type="checkbox" defaultChecked /> Require no active financial hold</label>
+          <form key={policyFormKey} className="modal-form-grid" onSubmit={(e) => void savePolicy(e)}>
+            <label>Activity<select name="activityType" value={policyActivity} onChange={event => setPolicyActivity(event.target.value)}><option value="ENROLMENT">Initial enrolment</option><option value="REGISTRATION">Semester registration</option><option value="EXAM_PERMIT">Examination permit</option><option value="GRADUATION">Graduation clearance</option></select></label>
+            <label>Min payment %<input name="minPaymentPercent" type="number" min="0" max="100" step="0.01" defaultValue={selectedPolicy?.minPaymentPercent ?? 100} required /></label>
+            <label className="settings-inline-toggle"><input name="allowApprovedPaymentPlan" type="checkbox" defaultChecked={selectedPolicy?.allowApprovedPaymentPlan ?? true} /> Allow approved payment plan</label>
+            <label className="settings-inline-toggle"><input name="requireNoFinancialHold" type="checkbox" defaultChecked={selectedPolicy?.requireNoFinancialHold ?? true} /> Require no active financial hold</label>
+            <label className="settings-inline-toggle"><input name="active" type="checkbox" defaultChecked={selectedPolicy?.active ?? true} /> Policy active</label>
             <div className="modal-form-wide"><Button type="submit">Save policy</Button></div>
           </form>
           {policies.length > 0 && <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Activity</th><th>Min %</th><th>Payment plan</th><th>Hold check</th></tr></thead><tbody>

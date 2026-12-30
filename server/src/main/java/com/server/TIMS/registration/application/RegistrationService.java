@@ -164,12 +164,20 @@ public class RegistrationService {
         if (student.getStatus() != StudentStatus.ACTIVE) {
             throw new IllegalArgumentException("Only active students may register courses");
         }
-        if (registrationRequirements != null && enrolmentVerifications != null) {
-            boolean requireVerified = registrationRequirements
-                .findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId())
-                .map(com.server.TIMS.lifecycle.domain.RegistrationRequirement::isRequireEnrolmentVerified)
-                .orElse(false);
+        var requirement = registrationRequirements == null
+            ? java.util.Optional.<com.server.TIMS.lifecycle.domain.RegistrationRequirement>empty()
+            : registrationRequirements.findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId());
+        if (requirement.isPresent()) {
+            var registrationRule = requirement.get();
+            if (registrationRule.getRegistrationDeadline() != null && !registrationRule.isLateRegistrationAllowed()
+                && LocalDate.now().isAfter(registrationRule.getRegistrationDeadline())) {
+                throw new IllegalArgumentException("Registration deadline has passed and late registration is not allowed");
+            }
+            boolean requireVerified = registrationRule.isRequireEnrolmentVerified();
             if (requireVerified) {
+                if (enrolmentVerifications == null) {
+                    throw new IllegalStateException("Enrolment verification is required but is not configured");
+                }
                 boolean verified = enrolmentVerifications
                     .findByInstitutionIdAndStudentId(institutionId, student.getId())
                     .map(v -> "VERIFIED".equals(v.getStatus())).orElse(false);
@@ -177,17 +185,23 @@ public class RegistrationService {
                     throw new IllegalArgumentException("Enrolment verification must be completed before registering courses");
                 }
             }
-            if (semesterRegistrations != null && registrationRequirements
-                    .findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId()).isPresent()) {
-                boolean hasSemesterReg = semesterRegistrations
-                    .findByInstitutionIdAndStudentIdAndAcademicPeriodId(institutionId, student.getId(), request.academicPeriodId())
-                    .isPresent();
-                if (!hasSemesterReg) {
-                    throw new IllegalArgumentException("Semester registration must be completed before registering courses for this period");
-                }
+            if (semesterRegistrations == null) {
+                throw new IllegalStateException("Semester registration enforcement is required but is not configured");
+            }
+            boolean hasSemesterReg = semesterRegistrations
+                .findByInstitutionIdAndStudentIdAndAcademicPeriodId(institutionId, student.getId(), request.academicPeriodId())
+                .isPresent();
+            if (!hasSemesterReg) {
+                throw new IllegalArgumentException("Semester registration must be completed before registering courses for this period");
             }
         }
-        if (lifecycleService != null) {
+        boolean requireFinancialClearance = requirement
+            .map(com.server.TIMS.lifecycle.domain.RegistrationRequirement::isRequireFinancialClearance)
+            .orElse(true);
+        if (requireFinancialClearance) {
+            if (lifecycleService == null) {
+                throw new IllegalStateException("Financial clearance is required but is not configured");
+            }
             var clearance = lifecycleService.evaluateFinancialClearance(
                 student.getId(), request.academicPeriodId(), "REGISTRATION");
             if (!clearance.eligible()) {
@@ -302,10 +316,7 @@ public class RegistrationService {
             .stream().mapToInt(registration -> courses.findByIdAndInstitutionId(registration.getCourseUnitId(), institutionId)
                 .map(CourseUnit::getCreditUnits)
                 .orElseThrow(() -> new IllegalStateException("A registered course unit is missing from this institution"))).sum();
-        int maxCredits = institutionalRules == null ? MAX_CREDIT_LOAD : institutionalRules
-            .findByInstitutionId(institutionId)
-            .map(com.server.TIMS.institutionalops.domain.InstitutionalRule::getMaxCreditsPerSemester)
-            .orElse(MAX_CREDIT_LOAD);
+        int maxCredits = maxCreditsPerSemester(institutionId);
         if (currentCredits + course.getCreditUnits() > maxCredits) {
             throw new IllegalArgumentException("Registration exceeds the " + maxCredits + "-credit semester limit");
         }
@@ -313,9 +324,20 @@ public class RegistrationService {
             request.academicPeriodId(), offering == null ? null : offering.getId());
         registration.assignInstitutionId(institutionId);
         registrations.save(registration);
+        if (lifecycleService != null) {
+            lifecycleService.applyLateRegistrationPenaltyForCourseRegistration(
+                student.getId(), request.academicPeriodId());
+        }
         issueSlip(institutionId, registration, actorId);
         auditService.record(actorId, "REGISTER", "COURSE_REGISTRATION", registration.getId().toString(), "Course unit registered");
         return toResponse(registration);
+    }
+
+    private int maxCreditsPerSemester(UUID institutionId) {
+        return institutionalRules == null ? MAX_CREDIT_LOAD : institutionalRules
+            .findByInstitutionId(institutionId)
+            .map(com.server.TIMS.institutionalops.domain.InstitutionalRule::getMaxCreditsPerSemester)
+            .orElse(MAX_CREDIT_LOAD);
     }
 
     @Transactional(readOnly = true)
@@ -349,10 +371,31 @@ public class RegistrationService {
                 .orElseThrow(() -> new IllegalStateException("A registered course unit is missing from this institution"));
             creditsByPeriod.merge(registration.getAcademicPeriodId(), registeredCourse.getCreditUnits(), Integer::sum);
         }
+        int maxCredits = maxCreditsPerSemester(institutionId);
 
         List<RegistrationDtos.StudentOfferingOption> options = new ArrayList<>();
         for (AcademicPeriod period : periods.findAllByInstitutionIdAndActiveTrue(institutionId)) {
             if (!registrationWindowOpen(institutionId, period, today)) continue;
+            var requirement = registrationRequirements == null
+                ? java.util.Optional.<com.server.TIMS.lifecycle.domain.RegistrationRequirement>empty()
+                : registrationRequirements.findByInstitutionIdAndAcademicPeriodId(institutionId, period.getId());
+            if (requirement.isPresent()) {
+                var rule = requirement.get();
+                if (rule.getRegistrationDeadline() != null && !rule.isLateRegistrationAllowed()
+                    && today.isAfter(rule.getRegistrationDeadline())) continue;
+                if (rule.isRequireEnrolmentVerified()
+                    && (enrolmentVerifications == null || !enrolmentVerifications
+                        .findByInstitutionIdAndStudentId(institutionId, studentId)
+                        .map(v -> "VERIFIED".equals(v.getStatus())).orElse(false))) continue;
+                if (semesterRegistrations == null || semesterRegistrations
+                    .findByInstitutionIdAndStudentIdAndAcademicPeriodId(institutionId, studentId, period.getId())
+                    .isEmpty()) continue;
+            }
+            if (requirement.map(com.server.TIMS.lifecycle.domain.RegistrationRequirement::isRequireFinancialClearance)
+                    .orElse(true)
+                && (lifecycleService == null || !lifecycleService.registrationFinanciallyEligible(studentId, period.getId()))) {
+                continue;
+            }
             for (CourseOffering offering : offerings.findAllByInstitutionIdAndAcademicPeriodId(institutionId, period.getId())) {
                 if (!offering.isActive() || !offering.getProgrammeId().equals(student.getProgrammeId())
                     || existingCoursePeriods.contains(registrationKey(period.getId(), offering.getCourseUnitId()))) {
@@ -360,7 +403,7 @@ public class RegistrationService {
                 }
                 CourseUnit course = courses.findByIdAndInstitutionId(offering.getCourseUnitId(), institutionId)
                     .filter(CourseUnit::isActive).orElse(null);
-                if (course == null || creditsByPeriod.getOrDefault(period.getId(), 0) + course.getCreditUnits() > MAX_CREDIT_LOAD) {
+                if (course == null || creditsByPeriod.getOrDefault(period.getId(), 0) + course.getCreditUnits() > maxCredits) {
                     continue;
                 }
                 boolean prerequisitesMet = prerequisites.findAllByInstitutionIdAndCourseUnitId(institutionId, course.getId())
