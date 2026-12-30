@@ -16,6 +16,9 @@ public class ApprovalWorkflowStep extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID workflowId;
 
+    @Column(name = "workflow_version", nullable = false)
+    private int workflowVersion = 1;
+
     @Column(name = "step_order", nullable = false)
     private int stepOrder;
 
@@ -39,9 +42,10 @@ public class ApprovalWorkflowStep extends InstitutionScopedEntity {
 
     protected ApprovalWorkflowStep() {}
 
-    public ApprovalWorkflowStep(UUID workflowId, int stepOrder, String stepName, String approverRole,
+    public ApprovalWorkflowStep(UUID workflowId, int workflowVersion, int stepOrder, String stepName, String approverRole,
                                 String requiredPermission, boolean allowReturn, boolean allowDelegate, Integer slaHours) {
         this.workflowId = workflowId;
+        this.workflowVersion = workflowVersion;
         this.stepOrder = stepOrder;
         this.stepName = stepName;
         this.approverRole = approverRole;
@@ -52,6 +56,7 @@ public class ApprovalWorkflowStep extends InstitutionScopedEntity {
     }
 
     public UUID getWorkflowId() { return workflowId; }
+    public int getWorkflowVersion() { return workflowVersion; }
     public int getStepOrder() { return stepOrder; }
     public String getStepName() { return stepName; }
     public String getApproverRole() { return approverRole; }

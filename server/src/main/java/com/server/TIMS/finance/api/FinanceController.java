@@ -100,7 +100,7 @@ public class FinanceController {
     public List<FinanceDtos.AdjustmentResponse> pendingAdjustments(){return service.pendingAdjustments();}
     @GetMapping("/adjustments") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.AdjustmentResponse> adjustments(){return service.adjustments();}
-    @PostMapping("/adjustments/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
+    @PostMapping("/adjustments/{id}/decision") @PreAuthorize("hasAnyAuthority('finance:approve','approval:act')")
     public FinanceDtos.AdjustmentResponse decideAdjustment(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.AdjustmentDecision decision){return service.decideAdjustment(id,decision);}
     @PostMapping("/refunds") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.RefundResponse requestRefund(@Valid @RequestBody FinanceDtos.RefundRequestDto request){return service.requestRefund(request);}
@@ -108,7 +108,7 @@ public class FinanceController {
     public List<FinanceDtos.RefundResponse> pendingRefunds(){return service.pendingRefunds();}
     @GetMapping("/refunds") @PreAuthorize("hasAuthority('finance:read')")
     public List<FinanceDtos.RefundResponse> refunds(){return service.refunds();}
-    @PostMapping("/refunds/{id}/decision") @PreAuthorize("hasAuthority('finance:approve')")
+    @PostMapping("/refunds/{id}/decision") @PreAuthorize("hasAnyAuthority('finance:approve','approval:act')")
     public FinanceDtos.RefundResponse decideRefund(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundDecision decision){return service.decideRefund(id,decision);}
     @PostMapping("/refunds/{id}/payout") @PreAuthorize("hasAuthority('finance:write')")
     public FinanceDtos.RefundResponse recordRefundPayout(@PathVariable UUID id,@Valid @RequestBody FinanceDtos.RefundPayoutRequest request){return service.recordRefundPayout(id,request);}

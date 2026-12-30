@@ -100,11 +100,12 @@ function StaffWorkspaceNav({ active }: { active: StaffSection }) {
   const { pathname } = useLocation()
   const { can } = useAppContext()
   const canReadStaff = can('staff.view') || can('staff.manage')
+  const canApproveLeave = can('staff.manage') || can('approval.act')
   const canViewPayroll = can('staff.manage') || can('finance.view') || can('finance.manage')
   return <nav className="staff-workspace-nav staff-hr-primary-nav" aria-label="Staff HR sections">
     {canReadStaff && <Link to="/staff" className={pathname === '/staff' ? 'active' : ''}><UsersRound size={15} />Overview</Link>}
     {staffNavigation.map(({ section, label, href, icon: Icon }) =>
-      (section !== 'payroll' || canViewPayroll) && (canReadStaff || section === 'payroll') &&
+      (section !== 'payroll' || canViewPayroll) && (canReadStaff || (section === 'leave' && canApproveLeave) || section === 'payroll') &&
         <Link key={section} to={href} className={active === section ? 'active' : ''}><Icon size={15} />{label}</Link>)}
   </nav>
 }
@@ -145,6 +146,7 @@ function StaffOverview() {
   const { can } = useAppContext()
   const canManage = can('staff.manage')
   const canReadStaff = can('staff.view') || canManage
+  const canApproveLeave = canManage || can('approval.act')
   const canViewPayroll = canManage || can('finance.view') || can('finance.manage')
   const [total, setTotal] = useState<number | null>(null)
   const [active, setActive] = useState<number | null>(null)
@@ -360,7 +362,8 @@ export function StaffManagement() {
   }, [createOpen, accessRoles.length, units.length, referencesLoading])
 
   const canViewPayroll = can('staff.manage') || can('finance.view') || can('finance.manage')
-  if (!can('staff.view') && !(route.section === 'payroll' && canViewPayroll)) {
+  if (!can('staff.view') && !(route.section === 'payroll' && canViewPayroll)
+    && !(route.section === 'leave' && canApproveLeave)) {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have staff directory access.</p></Card>
   }
 
@@ -411,7 +414,7 @@ export function StaffManagement() {
   if (route.section === 'leave') {
     return <>
       <StaffWorkspaceNav active="leave" />
-      <LeaveApprovals canManage={can('staff.manage')} />
+      <LeaveApprovals canManage={canApproveLeave} />
     </>
   }
 

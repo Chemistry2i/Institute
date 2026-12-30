@@ -38,6 +38,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -298,8 +299,29 @@ public class StaffHrService {
         if (leaveRequest.getStatus() != LeaveRequestStatus.PENDING) {
             throw new IllegalArgumentException("Only pending leave requests can be decided");
         }
+        if (request.status() == LeaveRequestStatus.PENDING) {
+            throw new IllegalArgumentException("Leave decision must be approved or rejected");
+        }
         if (leaveRequest.getRequestedBy().equals(actorId)) {
             throw new IllegalArgumentException("A leave request cannot be approved by its requester");
+        }
+        if (approvalEngine != null) {
+            var progress = approvalEngine.advanceConfiguredWorkflow(
+                "STAFF_LEAVE", "STAFF_LEAVE_REQUEST", requestId,
+                request.status() == LeaveRequestStatus.APPROVED ? "APPROVE" : "REJECT",
+                request.decisionNote().trim());
+            if (progress.isPresent()) {
+                if ("PENDING".equals(progress.get().status())) {
+                    return leaveRequestResponse(leaveRequest);
+                }
+                if (!request.status().name().equals(progress.get().status())) {
+                    throw new IllegalArgumentException("Decision does not match the completed approval workflow");
+                }
+            } else {
+                requireDecisionAuthority("staff:write");
+            }
+        } else {
+            requireDecisionAuthority("staff:write");
         }
         if (request.status() == LeaveRequestStatus.APPROVED) {
             if (profile.getEmploymentStatus() == StaffEmploymentStatus.TERMINATED) {
@@ -318,21 +340,43 @@ public class StaffHrService {
         leaveRequest.decide(request.status(), request.decisionNote().trim(), actorId);
         audit.record(actorId, request.status().name() + "_LEAVE", "STAFF_LEAVE_REQUEST",
             requestId.toString(), request.decisionNote().trim());
-        if (approvalEngine != null) {
-            approvalEngine.recordExternalApproval(
-                "STAFF_LEAVE", "Staff Leave Approval", "HR",
-                "STAFF_LEAVE_REQUEST", requestId.toString(), profile.getPrimaryAcademicUnitId(),
-                "Leave request (" + leaveRequest.getLeaveType() + ")",
-                leaveRequest.getRequestedBy(), actorId, request.status().name(), request.decisionNote().trim());
-        }
         return leaveRequestResponse(leaveRequest);
+    }
+
+    private void requireDecisionAuthority(String authority) {
+        if (!hasAuthority(authority)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                "The configured approval workflow is unavailable and a module approver authority is required");
+        }
+    }
+
+    private boolean hasAuthority(String authority) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+            .anyMatch(granted -> authority.equals(granted.getAuthority()));
     }
 
     @Transactional(readOnly = true)
     public List<StaffDtos.LeaveRequestResponse> pendingLeaveRequests() {
         UUID institutionId = TenantContext.requireInstitutionId();
-        return leaveRequests.findAllByInstitutionIdAndStatusOrderByRequestedAtAsc(
-                institutionId, LeaveRequestStatus.PENDING).stream().map(this::leaveRequestResponse).toList();
+        List<StaffLeaveRequest> pending = leaveRequests.findAllByInstitutionIdAndStatusOrderByRequestedAtAsc(
+            institutionId, LeaveRequestStatus.PENDING);
+        if (hasAuthority("staff:write")) {
+            return pending.stream().map(this::leaveRequestResponse).toList();
+        }
+        if (approvalEngine == null || !hasAuthority("approval:act")) {
+            return List.of();
+        }
+        UUID actorId = actorId();
+        Set<String> assignedRequestIds = approvalEngine.listInstances("PENDING").stream()
+            .filter(instance -> "STAFF_LEAVE_REQUEST".equalsIgnoreCase(instance.entityType()))
+            .filter(instance -> !actorId.equals(instance.requestedBy()))
+            .map(com.server.TIMS.governance.api.GovernanceDtos.ApprovalInstanceResponse::entityId)
+            .collect(java.util.stream.Collectors.toSet());
+        return pending.stream()
+            .filter(request -> assignedRequestIds.contains(request.getId().toString()))
+            .map(this::leaveRequestResponse)
+            .toList();
     }
 
     @Transactional

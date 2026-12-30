@@ -112,7 +112,7 @@ export function ProcurementManagement() {
   const section = sectionFor(pathname)
   const canRead = can('procurement.view')
   const canManage = can('procurement.manage')
-  const canApprove = can('procurement.approve')
+  const canApprove = can('procurement.approve') || can('approval.act')
   const canReceive = can('procurement.receive')
   const canMoveStock = can('procurement.stock')
   const canManageAssets = can('procurement.assets')

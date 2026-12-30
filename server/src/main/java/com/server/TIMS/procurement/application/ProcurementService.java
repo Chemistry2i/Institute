@@ -278,6 +278,23 @@ public class ProcurementService {
         if (requisition.getRequestedBy().equals(actorId)) {
             throw new IllegalArgumentException("A requester cannot approve or reject their own requisition");
         }
+        if (approvalEngine != null) {
+            var progress = approvalEngine.advanceConfiguredWorkflow(
+                "PROCUREMENT_REQUISITION", "PROCUREMENT_REQUISITION", requisitionId,
+                request.approved() ? "APPROVE" : "REJECT", cleanOrEmpty(request.note()));
+            if (progress.isPresent()) {
+                if ("PENDING".equals(progress.get().status())) {
+                    return requisitionResponse(requisition, institutionId);
+                }
+                if (request.approved() != "APPROVED".equals(progress.get().status())) {
+                    throw new IllegalArgumentException("Decision does not match the completed approval workflow");
+                }
+            } else {
+                requireDecisionAuthority("procurement:approve");
+            }
+        } else {
+            requireDecisionAuthority("procurement:approve");
+        }
         if (request.approved()) {
             UUID budgetId = request.budgetId();
             if (budgetId == null) throw new IllegalArgumentException("An approved requisition must be encumbered against a budget");
@@ -302,15 +319,16 @@ public class ProcurementService {
         audit.record(actorId, request.approved() ? "APPROVE" : "REJECT",
             "PROCUREMENT_REQUISITION", requisitionId.toString(),
             "Requisition decision recorded: " + request.approved());
-        if (approvalEngine != null) {
-            approvalEngine.recordExternalApproval(
-                "PROCUREMENT_REQUISITION", "Procurement Requisition Approval", "PROCUREMENT",
-                "PROCUREMENT_REQUISITION", requisitionId.toString(), null,
-                "Requisition " + requisition.getRequisitionNumber(),
-                requisition.getRequestedBy(), actorId,
-                request.approved() ? "APPROVE" : "REJECT", cleanOrEmpty(request.note()));
-        }
         return requisitionResponse(requisition, institutionId);
+    }
+
+    private void requireDecisionAuthority(String authority) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+            .noneMatch(granted -> authority.equals(granted.getAuthority()))) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                "The configured approval workflow is unavailable and a module approver authority is required");
+        }
     }
 
     @Transactional(readOnly = true)

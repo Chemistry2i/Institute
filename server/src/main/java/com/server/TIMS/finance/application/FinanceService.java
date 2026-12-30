@@ -912,18 +912,34 @@ public class FinanceService {
         students.findByIdAndInstitutionIdForUpdate(row.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
         row=adjustments.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Adjustment not found"));
         UUID reviewer=actorId();
+        if (approvalEngine != null) {
+            var progress = approvalEngine.advanceConfiguredWorkflow(
+                "FINANCE_ADJUSTMENT", "FINANCE_ADJUSTMENT", id,
+                decision.approved() ? "APPROVE" : "REJECT", decision.note().trim());
+            if (progress.isPresent()) {
+                if ("APPROVED".equals(progress.get().status())) {
+                    row.approve(reviewer, decision.note().trim());
+                    LedgerEntryType type = row.getAdjustmentType() == AdjustmentType.CREDIT
+                        ? LedgerEntryType.CREDIT : LedgerEntryType.DEBIT;
+                    postLedger(row.getStudentId(), row.getCurrency(), row.getAmount(), type,
+                        "ADJUSTMENT", row.getId(), row.getReason());
+                    audit.record(reviewer, "APPROVE_ADJUSTMENT", "FINANCE_ADJUSTMENT", id.toString(),
+                        "Student account adjustment approved: " + decision.note().trim());
+                } else if ("REJECTED".equals(progress.get().status())) {
+                    row.reject(reviewer, decision.note().trim());
+                    audit.record(reviewer, "REJECT_ADJUSTMENT", "FINANCE_ADJUSTMENT", id.toString(),
+                        "Student account adjustment rejected: " + decision.note().trim());
+                }
+                return adjustment(row);
+            }
+        }
+        requireDecisionAuthority("finance:approve");
         if(decision.approved()){
             row.approve(reviewer,decision.note().trim());
             LedgerEntryType type=row.getAdjustmentType()==AdjustmentType.CREDIT?LedgerEntryType.CREDIT:LedgerEntryType.DEBIT;
             postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),type,"ADJUSTMENT",row.getId(),row.getReason());
         }else row.reject(reviewer,decision.note().trim());
         audit.record(reviewer,decision.approved()?"APPROVE_ADJUSTMENT":"REJECT_ADJUSTMENT","FINANCE_ADJUSTMENT",id.toString(),"Student account adjustment reviewed: "+decision.note().trim());
-        if(approvalEngine!=null){
-            approvalEngine.recordExternalApproval(
-                "FINANCE_ADJUSTMENT","Finance Adjustment Approval","FINANCE",
-                "FINANCE_ADJUSTMENT",id.toString(),null,"Adjustment "+row.getAdjustmentType()+" "+row.getAmount()+" "+row.getCurrency(),
-                reviewer,reviewer,decision.approved()?"APPROVE":"REJECT",decision.note().trim());
-        }
         return adjustment(row);
     }
 
@@ -1013,6 +1029,32 @@ public class FinanceService {
         students.findByIdAndInstitutionIdForUpdate(initial.getStudentId(),tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
         RefundRequest row=refunds.findByIdAndInstitutionId(id,tenant).orElseThrow(()->new IllegalArgumentException("Refund request not found"));
         UUID reviewer=actorId();
+        if (approvalEngine != null) {
+            var progress = approvalEngine.advanceConfiguredWorkflow(
+                "FINANCE_REFUND", "REFUND", id,
+                decision.approved() ? "APPROVE" : "REJECT", decision.note().trim());
+            if (progress.isPresent()) {
+                if ("APPROVED".equals(progress.get().status())) {
+                    BigDecimal balance=balance(row.getStudentId(),row.getCurrency(),tenant);
+                    BigDecimal pending=refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream()
+                        .filter(candidate->candidate.getStudentId().equals(row.getStudentId())&&candidate.getCurrency().equals(row.getCurrency()))
+                        .map(RefundRequest::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+                    if(row.getAmount().compareTo(balance.negate().subtract(pending.subtract(row.getAmount())))>0)
+                        throw new IllegalArgumentException("Refund exceeds the student's available credit");
+                    row.approve(reviewer,decision.note().trim());
+                    postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),LedgerEntryType.DEBIT,
+                        "REFUND",row.getId(),"Refund approved: "+row.getReason());
+                    audit.record(reviewer, "APPROVE_REFUND", "REFUND", id.toString(),
+                        "Refund approved: " + decision.note().trim());
+                } else if ("REJECTED".equals(progress.get().status())) {
+                    row.reject(reviewer,decision.note().trim());
+                    audit.record(reviewer, "REJECT_REFUND", "REFUND", id.toString(),
+                        "Refund rejected: " + decision.note().trim());
+                }
+                return refund(row);
+            }
+        }
+        requireDecisionAuthority("finance:approve");
         if(decision.approved()){
             BigDecimal balance=balance(row.getStudentId(),row.getCurrency(),tenant);
             BigDecimal pending=refunds.findAllByInstitutionIdAndStatus(tenant,RefundStatus.PENDING).stream()
@@ -1024,12 +1066,6 @@ public class FinanceService {
             postLedger(row.getStudentId(),row.getCurrency(),row.getAmount(),LedgerEntryType.DEBIT,"REFUND",row.getId(),"Refund approved: "+row.getReason());
         }else row.reject(reviewer,decision.note().trim());
         audit.record(reviewer,decision.approved()?"APPROVE_REFUND":"REJECT_REFUND","REFUND",id.toString(),"Refund request reviewed: "+decision.note().trim());
-        if(approvalEngine!=null){
-            approvalEngine.recordExternalApproval(
-                "FINANCE_REFUND","Finance Refund Approval","FINANCE",
-                "REFUND",id.toString(),null,"Refund "+row.getAmount()+" "+row.getCurrency(),
-                reviewer,reviewer,decision.approved()?"APPROVE":"REJECT",decision.note().trim());
-        }
         return refund(row);
     }
 
@@ -1447,6 +1483,14 @@ public class FinanceService {
         Object principal=SecurityContextHolder.getContext().getAuthentication()==null?null:SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         if(principal instanceof TenantUserDetails user)return user.getUserId();
         throw new IllegalStateException("Authenticated finance actor is required for audit logging");
+    }
+    private void requireDecisionAuthority(String authority) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+            .noneMatch(granted -> authority.equals(granted.getAuthority()))) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                "The configured approval workflow is unavailable and a module approver authority is required");
+        }
     }
     private FinanceDtos.ReconciliationBatchResponse reconciliationBatch(ReconciliationBatch batch,UUID tenant){
         List<FinanceDtos.ReconciliationItemResponse> items=reconciliationItems.findAllByInstitutionIdAndBatchId(tenant,batch.getId()).stream()

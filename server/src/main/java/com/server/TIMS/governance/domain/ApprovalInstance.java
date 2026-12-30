@@ -17,6 +17,9 @@ public class ApprovalInstance extends InstitutionScopedEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID workflowId;
 
+    @Column(name = "workflow_version", nullable = false)
+    private int workflowVersion = 1;
+
     @Column(name = "entity_type", nullable = false, length = 60)
     private String entityType;
 
@@ -54,9 +57,10 @@ public class ApprovalInstance extends InstitutionScopedEntity {
 
     protected ApprovalInstance() {}
 
-    public ApprovalInstance(UUID workflowId, String entityType, String entityId, UUID academicUnitId,
+    public ApprovalInstance(UUID workflowId, int workflowVersion, String entityType, String entityId, UUID academicUnitId,
                             String title, String summary, UUID requestedBy) {
         this.workflowId = workflowId;
+        this.workflowVersion = workflowVersion;
         this.entityType = entityType;
         this.entityId = entityId;
         this.academicUnitId = academicUnitId;
@@ -66,6 +70,7 @@ public class ApprovalInstance extends InstitutionScopedEntity {
     }
 
     public UUID getWorkflowId() { return workflowId; }
+    public int getWorkflowVersion() { return workflowVersion; }
     public String getEntityType() { return entityType; }
     public String getEntityId() { return entityId; }
     public UUID getAcademicUnitId() { return academicUnitId; }

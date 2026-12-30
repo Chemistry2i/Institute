@@ -4804,6 +4804,12 @@ export const admissionsApi = {
   }) {
     return request<ApiApprovalWorkflow>('/governance/approvals/workflows', { method: 'POST', body: JSON.stringify(payload) })
   },
+  reviseApprovalWorkflow(id: string, payload: {
+    name: string; sequential: boolean
+    steps: Array<{ stepOrder: number; stepName: string; approverRole: string; requiredPermission?: string; allowReturn: boolean; allowDelegate: boolean; slaHours?: number }>
+  }) {
+    return request<ApiApprovalWorkflow>(`/governance/approvals/workflows/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
   approvalInstances(status?: string) {
     const q = status ? `?status=${encodeURIComponent(status)}` : ''
     return request<ApiApprovalInstance[]>(`/governance/approvals/instances${q}`)
@@ -5490,7 +5496,7 @@ export type ApiApprovalWorkflowStep = {
 }
 export type ApiApprovalWorkflow = {
   id: string; code: string; name: string; moduleKey: string; scopeLevel: string; academicUnitId: string | null
-  sequential: boolean; active: boolean; steps: ApiApprovalWorkflowStep[]
+  sequential: boolean; active: boolean; version: number; steps: ApiApprovalWorkflowStep[]
 }
 export type ApiApprovalAction = {
   id: string; stepOrder: number; actorUserId: string; actorName: string; decision: string; comment: string; actedAt: string
@@ -5499,7 +5505,7 @@ export type ApiApprovalAttachment = {
   id: string; fileName: string; contentType: string; size: number; uploadedBy: string; uploadedAt: string
 }
 export type ApiApprovalInstance = {
-  id: string; workflowId: string; workflowCode: string; workflowName: string
+  id: string; workflowId: string; workflowVersion: number; workflowCode: string; workflowName: string
   entityType: string; entityId: string; academicUnitId: string | null; unitName: string | null
   title: string; summary: string | null; requestedBy: string; requesterName: string
   currentStepOrder: number; currentStepName: string; status: string

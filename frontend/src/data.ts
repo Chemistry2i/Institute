@@ -126,6 +126,7 @@ export type Permission =
   | 'governance.write'
   | 'governance.approve'
   | 'approval.act'
+  | 'approval.configure'
   | 'dean.dashboard'
   | 'hod.dashboard'
 
@@ -571,6 +572,7 @@ export const roles: RoleTemplate[] = [
         'communications.read', 'communications.write', 'communications.approve', 'administration.read', 'accommodation.write', 'accommodation.manage',
         'procurement.manage', 'procurement.approve', 'procurement.receive', 'procurement.stock', 'procurement.assets',
         'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act',
+        'approval.configure',
         'dean.dashboard', 'hod.dashboard'),
   },
   {

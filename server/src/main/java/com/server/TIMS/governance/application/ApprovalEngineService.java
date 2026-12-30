@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.time.LocalDate;
@@ -79,24 +80,24 @@ public class ApprovalEngineService {
     @Transactional
     public GovernanceDtos.ApprovalWorkflowResponse createWorkflow(GovernanceDtos.ApprovalWorkflowRequest request) {
         UUID institutionId = TenantContext.requireInstitutionId();
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        if (!scope.unrestricted()) {
+            throw new AccessDeniedException("Only institution-wide administrators may configure approval workflows");
+        }
         String scopeLevel = request.scopeLevel().trim().toUpperCase();
         if (!Set.of("INSTITUTION", "FACULTY", "SCHOOL", "DEPARTMENT").contains(scopeLevel)) {
             throw new IllegalArgumentException("Unsupported approval workflow scope level: " + scopeLevel);
         }
         String moduleKey = request.moduleKey().trim().toUpperCase();
-        AcademicUnit scopeUnit = validateWorkflowUnit(scopeLevel, request.academicUnitId(), moduleKey);
         String code = request.code().trim().toUpperCase();
+        validateWorkflowSteps(moduleKey, code, request.sequential(), request.steps());
+        AcademicUnit scopeUnit = validateWorkflowUnit(scopeLevel, request.academicUnitId(), moduleKey);
         if (workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, code).isPresent()) {
             throw new IllegalArgumentException("Approval workflow code already exists: " + code);
         }
         if (scopeUnit != null && workflows.existsByInstitutionIdAndModuleKeyIgnoreCaseAndAcademicUnitId(
             institutionId, moduleKey, scopeUnit.getId())) {
             throw new IllegalArgumentException("A workflow already exists for this module and academic unit");
-        }
-        if ("EXAMINATIONS".equals(moduleKey) && (scopeLevel.equals("INSTITUTION")
-            || request.steps().size() != 5 || !request.sequential())) {
-            throw new IllegalArgumentException(
-                "Examination result workflows must be sequential and define five approval stages at faculty or school scope");
         }
         ApprovalWorkflow workflow = new ApprovalWorkflow(
             code, request.name().trim(), moduleKey, scopeLevel,
@@ -108,6 +109,7 @@ public class ApprovalEngineService {
         for (GovernanceDtos.ApprovalStepRequest stepReq : request.steps()) {
             ApprovalWorkflowStep step = new ApprovalWorkflowStep(
                 saved.getId(),
+                saved.getVersion(),
                 stepReq.stepOrder() > 0 ? stepReq.stepOrder() : order,
                 stepReq.stepName().trim(),
                 stepReq.approverRole().trim().toUpperCase(),
@@ -124,6 +126,57 @@ public class ApprovalEngineService {
         return toWorkflowResponse(saved, institutionId);
     }
 
+    @Transactional
+    public GovernanceDtos.ApprovalWorkflowResponse reviseWorkflow(
+            UUID workflowId, GovernanceDtos.ApprovalWorkflowRevisionRequest request) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
+        if (!scope.unrestricted()) {
+            throw new AccessDeniedException("Only institution-wide administrators may configure approval workflows");
+        }
+        ApprovalWorkflow workflow = workflows.findByIdAndInstitutionId(workflowId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Approval workflow not found"));
+        if (!workflow.isActive()) {
+            throw new IllegalArgumentException("Inactive approval workflows cannot be revised");
+        }
+        validateWorkflowSteps(workflow.getModuleKey(), workflow.getCode(), request.sequential(), request.steps());
+        int nextVersion = workflow.revise(request.name().trim(), request.sequential());
+        workflows.save(workflow);
+        for (GovernanceDtos.ApprovalStepRequest stepReq : request.steps()) {
+            ApprovalWorkflowStep step = new ApprovalWorkflowStep(
+                workflow.getId(), nextVersion, stepReq.stepOrder(), stepReq.stepName().trim(),
+                stepReq.approverRole().trim().toUpperCase(), stepReq.requiredPermission(),
+                stepReq.allowReturn(), stepReq.allowDelegate(), stepReq.slaHours());
+            step.assignInstitutionId(institutionId);
+            steps.save(step);
+        }
+        audit.record(scope.accountId(), "REVISE_APPROVAL_WORKFLOW", "APPROVAL_WORKFLOW",
+            workflow.getId().toString(), "Created workflow version " + nextVersion);
+        return toWorkflowResponse(workflow, institutionId);
+    }
+
+    private void validateWorkflowSteps(
+            String moduleKey, String code, boolean sequential,
+            List<GovernanceDtos.ApprovalStepRequest> workflowSteps) {
+        if (!sequential) {
+            throw new IllegalArgumentException("Approval workflows currently require sequential steps");
+        }
+        for (int index = 0; index < workflowSteps.size(); index++) {
+            if (workflowSteps.get(index).stepOrder() != index + 1) {
+                throw new IllegalArgumentException("Approval steps must be ordered consecutively from 1");
+            }
+        }
+        if ("EXAMINATIONS".equalsIgnoreCase(moduleKey) && workflowSteps.size() != 5) {
+            throw new IllegalArgumentException(
+                "Examination result workflows must define five ordered approval stages");
+        }
+        if (Set.of("FINANCE_ADJUSTMENT", "FINANCE_REFUND", "PROCUREMENT_REQUISITION", "STAFF_LEAVE")
+            .contains(code.toUpperCase()) && workflowSteps.stream().anyMatch(GovernanceDtos.ApprovalStepRequest::allowReturn)) {
+            throw new IllegalArgumentException(
+                "This module does not support returned requests; disable return on every approval step");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<GovernanceDtos.ApprovalInstanceResponse> listInstances(String status) {
         UUID institutionId = TenantContext.requireInstitutionId();
@@ -133,16 +186,28 @@ public class ApprovalEngineService {
             .stream().collect(Collectors.toMap(AcademicUnit::getId, u -> u));
         Map<UUID, ApprovalWorkflow> wfMap = workflows.findAllByInstitutionIdOrderByNameAsc(institutionId)
             .stream().collect(Collectors.toMap(ApprovalWorkflow::getId, w -> w));
+        UserAccount actor = users.findByIdAndInstitutionId(scope.accountId(), institutionId)
+            .orElseThrow(() -> new AccessDeniedException("Approver account not found"));
+        Map<WorkflowStepKey, ApprovalWorkflowStep> stepMap = steps.findAllByInstitutionId(institutionId).stream()
+            .collect(Collectors.toMap(
+                step -> new WorkflowStepKey(step.getWorkflowId(), step.getWorkflowVersion(), step.getStepOrder()),
+                step -> step, (first, ignored) -> first));
 
         return instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId).stream()
             .filter(inst -> status == null || status.isBlank() || inst.getStatus().equalsIgnoreCase(status.trim()))
             .filter(inst -> {
                 ApprovalWorkflow workflow = wfMap.get(inst.getWorkflowId());
-                boolean centralExaminations = hasCentralExaminationsAuthority()
-                    && workflow != null && "EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey());
-                return scope.unrestricted() || centralExaminations
+                boolean workflowUnitAccessible = workflow == null || workflow.getAcademicUnitId() == null
+                    || scope.unrestricted() || allowedUnits.contains(workflow.getAcademicUnitId());
+                ApprovalWorkflowStep currentStep = stepMap.get(new WorkflowStepKey(
+                    inst.getWorkflowId(), inst.getWorkflowVersion(), inst.getCurrentStepOrder()));
+                boolean assignedApprover = "PENDING".equals(inst.getStatus())
+                    && !inst.getRequestedBy().equals(scope.accountId()) && workflowUnitAccessible
+                    && currentStep != null
+                    && isAuthorizedForStep(actor, currentStep, inst.getAcademicUnitId(), institutionId);
+                return scope.unrestricted()
                     || (inst.getAcademicUnitId() != null && allowedUnits.contains(inst.getAcademicUnitId()))
-                    || inst.getRequestedBy().equals(scope.accountId());
+                    || inst.getRequestedBy().equals(scope.accountId()) || assignedApprover;
             })
             .map(inst -> toInstanceResponse(inst, wfMap.get(inst.getWorkflowId()), unitMap, institutionId))
             .toList();
@@ -165,6 +230,7 @@ public class ApprovalEngineService {
         assertWorkflowScope(workflow, request.academicUnitId(), scopeService.currentScope());
         ApprovalInstance instance = new ApprovalInstance(
             workflow.getId(),
+            workflow.getVersion(),
             request.entityType().trim().toUpperCase(),
             request.entityId().trim(),
             request.academicUnitId(),
@@ -208,7 +274,34 @@ public class ApprovalEngineService {
 
     @Transactional
     public GovernanceDtos.ApprovalInstanceResponse act(UUID instanceId, GovernanceDtos.ApprovalDecisionRequest request) {
-        return actInternal(instanceId, request, false);
+        return actInternal(instanceId, request, false, false);
+    }
+
+    @Transactional
+    public Optional<GovernanceDtos.ApprovalInstanceResponse> advanceConfiguredWorkflow(
+            String workflowCode, String entityType, UUID entityId, String decision, String comment) {
+        UUID institutionId = TenantContext.requireInstitutionId();
+        if (isDomainApproval(entityType) && "RETURN".equalsIgnoreCase(decision)) {
+            throw new IllegalArgumentException("Returning this request for correction is not supported by its module");
+        }
+        ApprovalWorkflow configuredWorkflow = workflows.findByInstitutionIdAndCodeIgnoreCase(
+            institutionId, workflowCode).orElse(null);
+        ApprovalInstance instance = instances.findFirstByInstitutionIdAndEntityTypeAndEntityIdOrderByUpdatedAtDesc(
+            institutionId, entityType.trim().toUpperCase(), entityId.toString()).orElse(null);
+        if (instance == null) {
+            if (configuredWorkflow != null && configuredWorkflow.isActive()) {
+                throw new IllegalStateException(
+                    "This pending request has no approval instance for its configured workflow; resubmission is required");
+            }
+            return Optional.empty();
+        }
+        ApprovalWorkflow workflow = workflows.findByIdAndInstitutionId(instance.getWorkflowId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Approval workflow is missing"));
+        if (!workflow.getCode().equalsIgnoreCase(workflowCode)) {
+            throw new IllegalStateException("This request is assigned to a different approval workflow");
+        }
+        return Optional.of(actInternal(instance.getId(),
+            new GovernanceDtos.ApprovalDecisionRequest(decision, comment), true, false));
     }
 
     @Transactional
@@ -224,7 +317,8 @@ public class ApprovalEngineService {
             throw new AccessDeniedException("Result department is outside the configured approval workflow scope");
         }
         List<ApprovalWorkflowStep> workflowSteps = steps
-            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
+            .findAllByInstitutionIdAndWorkflowIdAndWorkflowVersionOrderByStepOrderAsc(
+                institutionId, workflow.getId(), workflow.getVersion());
         boolean validSequence = workflow.isSequential() && workflowSteps.size() == 5;
         for (int index = 0; validSequence && index < workflowSteps.size(); index++) {
             validSequence = workflowSteps.get(index).getStepOrder() == index + 1;
@@ -238,7 +332,7 @@ public class ApprovalEngineService {
             throw new IllegalArgumentException("Course result already has an active or finalized approval workflow");
         }
         UUID actorId = scopeService.currentScope().accountId();
-        ApprovalInstance instance = new ApprovalInstance(workflow.getId(), "COURSE_RESULT",
+        ApprovalInstance instance = new ApprovalInstance(workflow.getId(), workflow.getVersion(), "COURSE_RESULT",
             resultId.toString(), departmentId, title, "Submitted for sequential academic result approval", actorId);
         instance.assignInstitutionId(institutionId);
         instances.save(instance);
@@ -259,11 +353,12 @@ public class ApprovalEngineService {
             || !workflow.isActive() || instance.getCurrentStepOrder() != expectedStepOrder) {
             throw new IllegalArgumentException("Course result is not waiting at the expected approval step");
         }
-        actInternal(instance.getId(), new GovernanceDtos.ApprovalDecisionRequest(decision, comment), true);
+        actInternal(instance.getId(), new GovernanceDtos.ApprovalDecisionRequest(decision, comment), true, true);
     }
 
     private GovernanceDtos.ApprovalInstanceResponse actInternal(
-            UUID instanceId, GovernanceDtos.ApprovalDecisionRequest request, boolean resultTransition) {
+            UUID instanceId, GovernanceDtos.ApprovalDecisionRequest request,
+            boolean domainTransition, boolean resultTransition) {
         UUID institutionId = TenantContext.requireInstitutionId();
         GovernanceDtos.ScopeSummaryResponse scope = scopeService.currentScope();
         UUID actorId = scope.accountId();
@@ -278,13 +373,13 @@ public class ApprovalEngineService {
 
         ApprovalWorkflow workflow = workflows.findByIdAndInstitutionId(instance.getWorkflowId(), institutionId)
             .orElseThrow(() -> new IllegalStateException("Workflow missing"));
-        if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())
-            && "COURSE_RESULT".equalsIgnoreCase(instance.getEntityType()) && !resultTransition) {
-            throw new AccessDeniedException("Course result approvals must use the examination result review actions");
+        if (isDomainApproval(instance.getEntityType()) && !domainTransition) {
+            throw new AccessDeniedException("This approval must use its module-specific decision workflow");
         }
         assertWorkflowScope(workflow, instance.getAcademicUnitId(), scope, resultTransition);
         List<ApprovalWorkflowStep> wfSteps = steps
-            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
+            .findAllByInstitutionIdAndWorkflowIdAndWorkflowVersionOrderByStepOrderAsc(
+                institutionId, workflow.getId(), instance.getWorkflowVersion());
         ApprovalWorkflowStep currentApprovalStep = wfSteps.stream()
             .filter(step -> step.getStepOrder() == instance.getCurrentStepOrder())
             .findFirst()
@@ -334,6 +429,12 @@ public class ApprovalEngineService {
         return toInstanceResponse(instance, workflow, unitMap, institutionId);
     }
 
+    private boolean isDomainApproval(String entityType) {
+        return Set.of("COURSE_RESULT", "FINANCE_ADJUSTMENT", "REFUND",
+            "PROCUREMENT_REQUISITION", "STAFF_LEAVE_REQUEST")
+            .contains(entityType.toUpperCase());
+    }
+
     private boolean isDepartmentWithinScope(UUID departmentId, UUID facultyOrSchoolId) {
         AcademicUnit department = academicUnits.findByIdAndInstitutionId(
             departmentId, TenantContext.requireInstitutionId()).orElse(null);
@@ -345,7 +446,8 @@ public class ApprovalEngineService {
 
     private GovernanceDtos.ApprovalWorkflowResponse toWorkflowResponse(ApprovalWorkflow workflow, UUID institutionId) {
         List<GovernanceDtos.ApprovalWorkflowStepResponse> stepResponses = steps
-            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId()).stream()
+            .findAllByInstitutionIdAndWorkflowIdAndWorkflowVersionOrderByStepOrderAsc(
+                institutionId, workflow.getId(), workflow.getVersion()).stream()
             .map(s -> new GovernanceDtos.ApprovalWorkflowStepResponse(
                 s.getId(), s.getStepOrder(), s.getStepName(), s.getApproverRole(),
                 s.getRequiredPermission(), s.isAllowReturn(), s.isAllowDelegate(), s.getSlaHours()))
@@ -353,14 +455,15 @@ public class ApprovalEngineService {
         return new GovernanceDtos.ApprovalWorkflowResponse(
             workflow.getId(), workflow.getCode(), workflow.getName(), workflow.getModuleKey(),
             workflow.getScopeLevel(), workflow.getAcademicUnitId(),
-            workflow.isSequential(), workflow.isActive(), stepResponses);
+            workflow.isSequential(), workflow.isActive(), workflow.getVersion(), stepResponses);
     }
 
     private GovernanceDtos.ApprovalInstanceResponse toInstanceResponse(
             ApprovalInstance instance, ApprovalWorkflow workflow,
             Map<UUID, AcademicUnit> unitMap, UUID institutionId) {
         String stepName = workflow == null ? "Step " + instance.getCurrentStepOrder() : steps
-            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId()).stream()
+            .findAllByInstitutionIdAndWorkflowIdAndWorkflowVersionOrderByStepOrderAsc(
+                institutionId, workflow.getId(), instance.getWorkflowVersion()).stream()
             .filter(s -> s.getStepOrder() == instance.getCurrentStepOrder())
             .map(ApprovalWorkflowStep::getStepName)
             .findFirst()
@@ -374,6 +477,7 @@ public class ApprovalEngineService {
         AcademicUnit unit = instance.getAcademicUnitId() == null ? null : unitMap.get(instance.getAcademicUnitId());
         return new GovernanceDtos.ApprovalInstanceResponse(
             instance.getId(), instance.getWorkflowId(),
+            instance.getWorkflowVersion(),
             workflow != null ? workflow.getCode() : "",
             workflow != null ? workflow.getName() : "",
             instance.getEntityType(), instance.getEntityId(), instance.getAcademicUnitId(),
@@ -438,87 +542,6 @@ public class ApprovalEngineService {
             || delegatedPermissions.contains("*");
     }
 
-    @Transactional
-    public void recordExternalApproval(
-            String workflowCode, String workflowName, String moduleKey,
-            String entityType, String entityId, UUID academicUnitId, String title,
-            UUID requestedBy, UUID actorId, String decision, String comment) {
-        UUID institutionId = TenantContext.requireInstitutionId();
-        if (actorId == null) {
-            throw new AccessDeniedException("An authenticated approver is required");
-        }
-        ApprovalWorkflow workflow = workflows.findByInstitutionIdAndCodeIgnoreCase(institutionId, workflowCode)
-            .orElseGet(() -> {
-                ApprovalWorkflow created = new ApprovalWorkflow(
-                    workflowCode, workflowName, moduleKey, "INSTITUTION", null, true);
-                created.assignInstitutionId(institutionId);
-                ApprovalWorkflow savedWf = workflows.save(created);
-                ApprovalWorkflowStep step = new ApprovalWorkflowStep(
-                    savedWf.getId(), 1, workflowName + " Review", "APPROVER", null, true, true, 48);
-                step.assignInstitutionId(institutionId);
-                steps.save(step);
-                return savedWf;
-            });
-        assertWorkflowScope(workflow, academicUnitId, scopeService.currentScope());
-        List<ApprovalWorkflowStep> workflowSteps = steps
-            .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, workflow.getId());
-        if (workflowSteps.isEmpty()) {
-            throw new IllegalStateException("Approval workflow has no configured steps");
-        }
-
-        ApprovalInstance instance = instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId).stream()
-            .filter(i -> i.getEntityType().equalsIgnoreCase(entityType) && i.getEntityId().equals(entityId))
-            .findFirst()
-            .orElseGet(() -> {
-                ApprovalInstance created = new ApprovalInstance(
-                    workflow.getId(), entityType, entityId, academicUnitId, title, comment,
-                    requestedBy != null ? requestedBy : actorId);
-                created.assignInstitutionId(institutionId);
-                return instances.save(created);
-            });
-
-        String normalizedDecision = decision.trim().toUpperCase();
-        String targetStatus = switch (normalizedDecision) {
-            case "APPROVE", "APPROVED" -> "APPROVED";
-            case "RETURN", "RETURNED" -> "RETURNED";
-            case "REJECT", "REJECTED" -> "REJECTED";
-            default -> throw new IllegalArgumentException("Unsupported approval decision: " + decision);
-        };
-        if ("PENDING".equals(instance.getStatus()) || "RETURNED".equals(instance.getStatus())) {
-            if (workflowSteps.size() != 1) {
-                throw new IllegalArgumentException(
-                    "This request must complete its configured approval workflow before the module decision can be recorded");
-            }
-            if (instance.getRequestedBy().equals(actorId)) {
-                throw new AccessDeniedException("Segregation of duties prevents deciding your own request");
-            }
-            ApprovalWorkflowStep step = workflowSteps.getFirst();
-            UserAccount actor = users.findByIdAndInstitutionId(actorId, institutionId)
-                .orElseThrow(() -> new AccessDeniedException("Approver account not found"));
-            if (!isAuthorizedForStep(actor, step, instance.getAcademicUnitId(), institutionId)) {
-                throw new AccessDeniedException("You do not have the configured role or permission for this approval step");
-            }
-        } else if (!targetStatus.equals(instance.getStatus())) {
-            throw new IllegalArgumentException("The module decision does not match the finalized approval outcome");
-        }
-        if (!"PENDING".equals(instance.getStatus()) && !"RETURNED".equals(instance.getStatus())) {
-            ApprovalAction externalAction = new ApprovalAction(
-                instance.getId(), instance.getCurrentStepOrder(), actorId, normalizedDecision,
-                comment != null && !comment.isBlank() ? comment.trim() : normalizedDecision);
-            externalAction.assignInstitutionId(institutionId);
-            actions.save(externalAction);
-            return;
-        }
-        instance.markStatus(
-            targetStatus);
-        ApprovalAction action = new ApprovalAction(
-            instance.getId(), instance.getCurrentStepOrder(),
-            actorId != null ? actorId : instance.getRequestedBy(),
-            normalizedDecision, comment != null && !comment.isBlank() ? comment.trim() : normalizedDecision);
-        action.assignInstitutionId(institutionId);
-        actions.save(action);
-    }
-
     private void assertWorkflowScope(ApprovalWorkflow workflow, UUID academicUnitId,
                                      GovernanceDtos.ScopeSummaryResponse scope) {
         assertWorkflowScope(workflow, academicUnitId, scope, false);
@@ -526,8 +549,9 @@ public class ApprovalEngineService {
 
     private void assertWorkflowScope(ApprovalWorkflow workflow, UUID academicUnitId,
                                      GovernanceDtos.ScopeSummaryResponse scope, boolean resultTransition) {
-        if (!Set.of("EXAMINATIONS", "CURRICULUM", "GOVERNANCE", "ACADEMICS")
-            .contains(workflow.getModuleKey().toUpperCase())) {
+        boolean academicScopeModule = Set.of("EXAMINATIONS", "CURRICULUM", "GOVERNANCE", "ACADEMICS")
+            .contains(workflow.getModuleKey().toUpperCase());
+        if (!academicScopeModule && workflow.getAcademicUnitId() == null) {
             return;
         }
         if ("EXAMINATIONS".equalsIgnoreCase(workflow.getModuleKey())
@@ -536,7 +560,7 @@ public class ApprovalEngineService {
         }
         String scopeLevel = workflow.getScopeLevel().toUpperCase();
         if ("INSTITUTION".equals(scopeLevel)) {
-            if (!scope.unrestricted()) {
+            if (academicScopeModule && !scope.unrestricted()) {
                 throw new AccessDeniedException("Institution-wide approval workflows require institution-wide authority");
             }
             return;
@@ -633,7 +657,8 @@ public class ApprovalEngineService {
         for (ApprovalInstance instance : instances.findAllByInstitutionIdOrderByUpdatedAtDesc(institutionId)) {
             if (!"PENDING".equals(instance.getStatus())) continue;
             List<ApprovalWorkflowStep> wfSteps = steps
-                .findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(institutionId, instance.getWorkflowId());
+                .findAllByInstitutionIdAndWorkflowIdAndWorkflowVersionOrderByStepOrderAsc(
+                    institutionId, instance.getWorkflowId(), instance.getWorkflowVersion());
             ApprovalWorkflowStep current = wfSteps.stream()
                 .filter(s -> s.getStepOrder() == instance.getCurrentStepOrder())
                 .findFirst().orElse(null);
@@ -656,4 +681,6 @@ public class ApprovalEngineService {
             .map(u -> u.getFirstName() + " " + u.getLastName())
             .orElse(accountId.toString());
     }
+
+    private record WorkflowStepKey(UUID workflowId, int workflowVersion, int stepOrder) {}
 }

@@ -8,4 +8,7 @@ import java.util.UUID;
 
 public interface ApprovalWorkflowStepRepository extends JpaRepository<ApprovalWorkflowStep, UUID> {
     List<ApprovalWorkflowStep> findAllByInstitutionIdAndWorkflowIdOrderByStepOrderAsc(UUID institutionId, UUID workflowId);
+    List<ApprovalWorkflowStep> findAllByInstitutionId(UUID institutionId);
+    List<ApprovalWorkflowStep> findAllByInstitutionIdAndWorkflowIdAndWorkflowVersionOrderByStepOrderAsc(
+        UUID institutionId, UUID workflowId, int workflowVersion);
 }

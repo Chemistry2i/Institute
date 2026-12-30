@@ -54,17 +54,42 @@ import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, TableEmptyRow, T
 
 type GovernanceTab = 'dean' | 'dean-students' | 'hod' | 'coverage' | 'meetings' | 'approvals' | 'planning' | 'research-advising'
 
+type ApprovalStepDraft = {
+  stepName: string
+  approverRole: string
+  requiredPermission: string
+  allowReturn: boolean
+  allowDelegate: boolean
+  slaHours: number
+}
+
 const examinationApprovalStages = [
-  { stepName: 'HOD Verification', approverRole: 'HEAD_OF_DEPARTMENT', requiredPermission: 'examinations:moderate' },
-  { stepName: 'Faculty/School Examination Coordination', approverRole: 'EXAMINATION_COORDINATOR', requiredPermission: 'examinations:moderate' },
-  { stepName: 'Dean Review', approverRole: 'DEAN', requiredPermission: 'examinations:moderate' },
-  { stepName: 'Central Examinations Approval', approverRole: 'EXAMINATION_OFFICER', requiredPermission: 'examinations:approve' },
-  { stepName: 'Registrar Publication', approverRole: 'ACADEMIC_REGISTRAR', requiredPermission: 'examinations:publish' },
-] as const
+  { stepName: 'HOD Verification', approverRole: 'HEAD_OF_DEPARTMENT', requiredPermission: 'examinations:moderate', allowReturn: true, allowDelegate: true, slaHours: 48 },
+  { stepName: 'Faculty/School Examination Coordination', approverRole: 'EXAMINATION_COORDINATOR', requiredPermission: 'examinations:moderate', allowReturn: true, allowDelegate: true, slaHours: 48 },
+  { stepName: 'Dean Review', approverRole: 'DEAN', requiredPermission: 'examinations:moderate', allowReturn: true, allowDelegate: true, slaHours: 48 },
+  { stepName: 'Central Examinations Approval', approverRole: 'EXAMINATION_OFFICER', requiredPermission: 'examinations:approve', allowReturn: true, allowDelegate: true, slaHours: 48 },
+  { stepName: 'Registrar Publication', approverRole: 'ACADEMIC_REGISTRAR', requiredPermission: 'examinations:publish', allowReturn: true, allowDelegate: true, slaHours: 48 },
+] satisfies ApprovalStepDraft[]
 const genericApprovalStages = [
-  { stepName: 'HOD Verification', approverRole: 'HEAD_OF_DEPARTMENT', requiredPermission: undefined },
-  { stepName: 'Dean Review', approverRole: 'DEAN', requiredPermission: undefined },
+  { stepName: 'HOD Verification', approverRole: 'HEAD_OF_DEPARTMENT', requiredPermission: '', allowReturn: true, allowDelegate: true, slaHours: 48 },
+  { stepName: 'Dean Review', approverRole: 'DEAN', requiredPermission: '', allowReturn: true, allowDelegate: true, slaHours: 48 },
+] satisfies ApprovalStepDraft[]
+const workflowPresets = [
+  { code: 'EXAMINATIONS', label: 'Course result approvals', moduleKey: 'EXAMINATIONS', scopeLevel: 'SCHOOL', name: 'Examination Results Approval', steps: examinationApprovalStages },
+  { code: 'FINANCE_ADJUSTMENT', label: 'Finance adjustments', moduleKey: 'FINANCE', scopeLevel: 'INSTITUTION', name: 'Finance Adjustment Approval', steps: [{ stepName: 'Finance Controller Review', approverRole: 'FINANCE_CONTROLLER', requiredPermission: 'finance:approve', allowReturn: false, allowDelegate: true, slaHours: 48 }] },
+  { code: 'FINANCE_REFUND', label: 'Finance refunds', moduleKey: 'FINANCE', scopeLevel: 'INSTITUTION', name: 'Finance Refund Approval', steps: [{ stepName: 'Finance Controller Review', approverRole: 'FINANCE_CONTROLLER', requiredPermission: 'finance:approve', allowReturn: false, allowDelegate: true, slaHours: 48 }] },
+  { code: 'PROCUREMENT_REQUISITION', label: 'Procurement requisitions', moduleKey: 'PROCUREMENT', scopeLevel: 'INSTITUTION', name: 'Procurement Requisition Approval', steps: [{ stepName: 'Procurement Review', approverRole: 'PROCUREMENT_APPROVER', requiredPermission: 'procurement:approve', allowReturn: false, allowDelegate: true, slaHours: 48 }] },
+  { code: 'STAFF_LEAVE', label: 'Staff leave requests', moduleKey: 'HR', scopeLevel: 'INSTITUTION', name: 'Staff Leave Approval', steps: [{ stepName: 'Human Resources Review', approverRole: 'HUMAN_RESOURCES_OFFICER', requiredPermission: 'staff:write', allowReturn: false, allowDelegate: true, slaHours: 48 }] },
+  { code: 'CUSTOM_GOVERNANCE', label: 'Custom governance process', moduleKey: 'GOVERNANCE', scopeLevel: 'INSTITUTION', name: 'Governance Approval', steps: genericApprovalStages },
 ]
+
+const moduleApprovalDestinations: Record<string, { label: string; href: string }> = {
+  COURSE_RESULT: { label: 'Examinations workspace', href: '/examinations/moderation' },
+  FINANCE_ADJUSTMENT: { label: 'Finance workspace', href: '/finance/refunds' },
+  REFUND: { label: 'Finance workspace', href: '/finance/refunds' },
+  PROCUREMENT_REQUISITION: { label: 'Procurement workspace', href: '/procurement/requisitions' },
+  STAFF_LEAVE_REQUEST: { label: 'Staff leave workspace', href: '/staff/leave' },
+}
 
 function tabFromPath(pathname: string): GovernanceTab {
   if (pathname.startsWith('/governance/dean-students')) return 'dean-students'
@@ -83,6 +108,12 @@ export function AcademicGovernance() {
   const tab = tabFromPath(pathname)
 
   const [scope, setScope] = useState<ApiGovernanceScope | null>(null)
+  const [workflowPreset, setWorkflowPreset] = useState('EXAMINATIONS')
+  const [workflowCode, setWorkflowCode] = useState('RESULTS_APPROVAL')
+  const [workflowName, setWorkflowName] = useState('Examination Results Approval')
+  const [workflowUnitId, setWorkflowUnitId] = useState('')
+  const [workflowSteps, setWorkflowSteps] = useState<ApprovalStepDraft[]>(examinationApprovalStages.map((step) => ({ ...step })))
+  const [editingWorkflow, setEditingWorkflow] = useState<ApiApprovalWorkflow | null>(null)
   const [workflowScopeLevel, setWorkflowScopeLevel] = useState('SCHOOL')
   const [workflowModuleKey, setWorkflowModuleKey] = useState('EXAMINATIONS')
   const [selectedDeanUnitId, setSelectedDeanUnitId] = useState('')
@@ -326,38 +357,100 @@ export function AcademicGovernance() {
 
   const submitWorkflow = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
     try {
-      const moduleKey = String(form.get('moduleKey'))
-      const scopeLevel = String(form.get('scopeLevel'))
-      const defaultSteps = moduleKey === 'EXAMINATIONS'
-        ? examinationApprovalStages
-        : genericApprovalStages
-      await admissionsApi.createApprovalWorkflow({
-        code: String(form.get('code')).trim(),
-        name: String(form.get('name')).trim(),
-        moduleKey,
-        scopeLevel,
-        ...(scopeLevel === 'INSTITUTION' ? {} : { academicUnitId: String(form.get('academicUnitId')) }),
-        sequential: true,
-        steps: defaultSteps.map((step, index) => ({
-          stepOrder: index + 1,
-          stepName: String(form.get(`step${index + 1}Name`)).trim() || step.stepName,
-          approverRole: String(form.get(`step${index + 1}Role`)).trim() || step.approverRole,
-          requiredPermission: String(form.get(`step${index + 1}Permission`) ?? '').trim()
-            || step.requiredPermission || undefined,
-          allowReturn: true,
-          allowDelegate: true,
-          ...(moduleKey === 'EXAMINATIONS' ? { slaHours: 48 } : {}),
-        })),
-      })
-      toast.success('Approval workflow created.')
-      event.currentTarget.reset()
+      const steps = workflowSteps.map((step, index) => ({
+        stepOrder: index + 1,
+        stepName: step.stepName.trim(),
+        approverRole: step.approverRole.trim(),
+        requiredPermission: step.requiredPermission.trim() || undefined,
+        allowReturn: step.allowReturn,
+        allowDelegate: step.allowDelegate,
+        slaHours: step.slaHours,
+      }))
+      if (editingWorkflow) {
+        await admissionsApi.reviseApprovalWorkflow(editingWorkflow.id, {
+          name: workflowName.trim(),
+          sequential: true,
+          steps,
+        })
+        toast.success(`Approval workflow saved as version ${editingWorkflow.version + 1}.`)
+      } else {
+        await admissionsApi.createApprovalWorkflow({
+          code: workflowCode.trim(),
+          name: workflowName.trim(),
+          moduleKey: workflowModuleKey,
+          scopeLevel: workflowScopeLevel,
+          ...(workflowScopeLevel === 'INSTITUTION' ? {} : { academicUnitId: workflowUnitId }),
+          sequential: true,
+          steps,
+        })
+        toast.success('Approval workflow created.')
+      }
+      selectWorkflowPreset('EXAMINATIONS')
       refresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not create approval workflow.')
     }
   }
+
+  const selectWorkflowPreset = (code: string) => {
+    const preset = workflowPresets.find((candidate) => candidate.code === code) ?? workflowPresets[0]
+    setEditingWorkflow(null)
+    setWorkflowPreset(preset.code)
+    setWorkflowCode(preset.code === 'EXAMINATIONS' ? 'RESULTS_APPROVAL' : preset.code)
+    setWorkflowName(preset.name)
+    setWorkflowModuleKey(preset.moduleKey)
+    setWorkflowScopeLevel(preset.scopeLevel)
+    setWorkflowUnitId('')
+    setWorkflowSteps(preset.steps.map((step) => ({ ...step })))
+  }
+
+  const editWorkflow = (workflow: ApiApprovalWorkflow) => {
+    const preset = workflowPresets.find((candidate) => candidate.code === workflow.code)
+      ?? (workflow.moduleKey === 'EXAMINATIONS' ? workflowPresets[0] : workflowPresets[workflowPresets.length - 1])
+    const isExternalModuleFlow = ['FINANCE_ADJUSTMENT', 'FINANCE_REFUND', 'PROCUREMENT_REQUISITION', 'STAFF_LEAVE']
+      .includes(workflow.code)
+    setEditingWorkflow(workflow)
+    setWorkflowPreset(preset.code)
+    setWorkflowCode(workflow.code)
+    setWorkflowName(workflow.name)
+    setWorkflowModuleKey(workflow.moduleKey)
+    setWorkflowScopeLevel(workflow.scopeLevel)
+    setWorkflowUnitId(workflow.academicUnitId ?? '')
+    setWorkflowSteps(workflow.steps.map((step) => ({
+      stepName: step.stepName,
+      approverRole: step.approverRole,
+      requiredPermission: step.requiredPermission ?? '',
+      allowReturn: isExternalModuleFlow ? false : step.allowReturn,
+      allowDelegate: step.allowDelegate,
+      slaHours: step.slaHours ?? 48,
+    })))
+  }
+
+  const updateWorkflowStep = <K extends keyof ApprovalStepDraft>(
+    index: number, field: K, value: ApprovalStepDraft[K],
+  ) => setWorkflowSteps((current) => current.map((step, stepIndex) =>
+    stepIndex === index ? { ...step, [field]: value } : step))
+
+  const addWorkflowStep = () => setWorkflowSteps((current) => [...current, {
+    stepName: `Approval Step ${current.length + 1}`,
+    approverRole: 'APPROVER',
+    requiredPermission: 'approval:act',
+    allowReturn: workflowPreset === 'CUSTOM_GOVERNANCE',
+    allowDelegate: true,
+    slaHours: 48,
+  }])
+
+  const removeWorkflowStep = (index: number) => setWorkflowSteps((current) =>
+    current.length > 1 ? current.filter((_, stepIndex) => stepIndex !== index) : current)
+
+  const moveWorkflowStep = (index: number, offset: -1 | 1) => setWorkflowSteps((current) => {
+    const target = index + offset
+    if (target < 0 || target >= current.length) return current
+    const reordered = [...current]
+    ;[reordered[index], reordered[target]] = [reordered[target], reordered[index]]
+    return reordered
+  })
 
   const decideInstance = async (instance: ApiApprovalInstance, decision: 'APPROVE' | 'REJECT' | 'RETURN') => {
     const comment = approvalNotes[instance.id]?.trim()
@@ -813,35 +906,53 @@ export function AcademicGovernance() {
     {!loading && !error && tab === 'approvals' && <>
       <div className="reports-schedule-grid">
         <Card className="live-table-card">
-          <div className="table-card-head"><div><h4>Configure reusable approval workflow</h4><p>Bind each chain to an academic unit. Examination results require HOD → examination coordinator → Dean → central examinations → Registrar.</p></div></div>
-          <form className="modal-form-grid" onSubmit={(e) => void submitWorkflow(e)}>
-            <label>Workflow code<input name="code" placeholder="e.g. RESULTS_APPROVAL" required /></label>
-            <label>Name<input name="name" placeholder="School of Computing Results Approval" required /></label>
-            <label>Module<select name="moduleKey" value={workflowModuleKey} onChange={(event) => {
-              const value = event.target.value
-              setWorkflowModuleKey(value)
-              if (value === 'EXAMINATIONS' && workflowScopeLevel === 'DEPARTMENT') setWorkflowScopeLevel('SCHOOL')
+          <div className="table-card-head"><div><h4>Central SOP workflow configuration</h4><p>Use module starting templates, edit sequential stages, and bind academic workflows to a unit. Revisions apply to new requests; in-progress requests retain their original version.</p></div></div>
+          {(can('administration.manage') || can('approval.configure')) ? <form className="modal-form-grid" onSubmit={(event) => void submitWorkflow(event)}>
+            <label>SOP template<select value={workflowPreset} disabled={Boolean(editingWorkflow)} onChange={(event) => selectWorkflowPreset(event.target.value)}>
+              {workflowPresets.map((preset) => <option key={preset.code} value={preset.code}>{preset.label}</option>)}
+            </select></label>
+            <label>Workflow code<input value={workflowCode} onChange={(event) => setWorkflowCode(event.target.value)} readOnly={Boolean(editingWorkflow) || !['EXAMINATIONS', 'CUSTOM_GOVERNANCE'].includes(workflowPreset)} required /></label>
+            <label>Name<input value={workflowName} onChange={(event) => setWorkflowName(event.target.value)} required /></label>
+            <label>Module<input value={workflowModuleKey} readOnly /></label>
+            <label>Scope level<select value={workflowScopeLevel} disabled={Boolean(editingWorkflow) || !['EXAMINATIONS', 'CUSTOM_GOVERNANCE'].includes(workflowPreset)} onChange={(event) => {
+              setWorkflowScopeLevel(event.target.value)
+              setWorkflowUnitId('')
             }}>
-              <option value="EXAMINATIONS">Examinations</option><option value="CURRICULUM">Curriculum</option>
-              <option value="FINANCE">Finance / Budget</option><option value="HR">Staff / Recruitment</option>
-              <option value="GOVERNANCE">Governance</option>
+              {workflowPreset === 'EXAMINATIONS'
+                ? <><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option></>
+                : <><option value="INSTITUTION">Institution</option><option value="FACULTY">Faculty</option><option value="SCHOOL">School</option><option value="DEPARTMENT">Department</option></>}
             </select></label>
-            <label>Scope level<select name="scopeLevel" value={workflowScopeLevel} onChange={(event) => setWorkflowScopeLevel(event.target.value)}>
-              <option value="FACULTY">Faculty</option><option value="SCHOOL">School</option>
-              {workflowModuleKey !== 'EXAMINATIONS' && <option value="DEPARTMENT">Department</option>}
-              {workflowModuleKey !== 'EXAMINATIONS' && <option value="INSTITUTION">Institution</option>}
-            </select></label>
-            {workflowScopeLevel !== 'INSTITUTION' && <label>Academic unit<select name="academicUnitId" required>
+            {workflowScopeLevel !== 'INSTITUTION' && <label>Academic unit<select value={workflowUnitId} disabled={Boolean(editingWorkflow)} required onChange={(event) => {
+              const unitId = event.target.value
+              setWorkflowUnitId(unitId)
+              if (workflowPreset === 'EXAMINATIONS' && unitId) {
+                const unit = workflowUnitOptions.find((candidate) => candidate.id === unitId)
+                if (unit) setWorkflowCode(`RESULTS_${unit.code.replace(/[^A-Za-z0-9]+/g, '_')}`.slice(0, 60).toUpperCase())
+              }
+            }}>
               <option value="">Select {workflowScopeLevel.toLowerCase()}</option>
               {workflowUnitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}
             </select></label>}
-            {(workflowModuleKey === 'EXAMINATIONS' ? examinationApprovalStages : genericApprovalStages).map((stage, index) => <div className="modal-form-wide modal-form-grid" key={`${workflowModuleKey}-${index}`}>
-              <label>Step {index + 1} name<input name={`step${index + 1}Name`} defaultValue={stage.stepName} /></label>
-              <label>Step {index + 1} role<input name={`step${index + 1}Role`} defaultValue={stage.approverRole} /></label>
-              <label>Step {index + 1} permission<input name={`step${index + 1}Permission`} defaultValue={stage.requiredPermission ?? ''} /></label>
-            </div>)}
-            <div className="modal-form-wide"><Button type="submit">Create workflow</Button></div>
-          </form>
+            {workflowSteps.map((step, index) => <fieldset className="modal-form-wide modal-form-grid" key={`${editingWorkflow?.version ?? 'draft'}-${index}`}>
+              <legend>Step {index + 1}</legend>
+              <label>Step name<input value={step.stepName} onChange={(event) => updateWorkflowStep(index, 'stepName', event.target.value)} required /></label>
+              <label>Approver role code<input value={step.approverRole} onChange={(event) => updateWorkflowStep(index, 'approverRole', event.target.value.toUpperCase())} required /></label>
+              <label>Required permission<input value={step.requiredPermission} onChange={(event) => updateWorkflowStep(index, 'requiredPermission', event.target.value)} placeholder="Optional if role alone is sufficient" /></label>
+              <label>SLA hours<input type="number" min="1" value={step.slaHours} onChange={(event) => updateWorkflowStep(index, 'slaHours', Number(event.target.value))} required /></label>
+              <label>Allow return<input type="checkbox" checked={step.allowReturn} disabled={['FINANCE_ADJUSTMENT', 'FINANCE_REFUND', 'PROCUREMENT_REQUISITION', 'STAFF_LEAVE'].includes(workflowPreset)} onChange={(event) => updateWorkflowStep(index, 'allowReturn', event.target.checked)} /></label>
+              <label>Allow delegation<input type="checkbox" checked={step.allowDelegate} onChange={(event) => updateWorkflowStep(index, 'allowDelegate', event.target.checked)} /></label>
+              {workflowPreset !== 'EXAMINATIONS' && <div className="modal-form-wide">
+                <Button type="button" variant="outline" disabled={index === 0} onClick={() => moveWorkflowStep(index, -1)}>Move up</Button>
+                <Button type="button" variant="outline" disabled={index === workflowSteps.length - 1} onClick={() => moveWorkflowStep(index, 1)}>Move down</Button>
+                <Button type="button" variant="outline" disabled={workflowSteps.length === 1} onClick={() => removeWorkflowStep(index)}>Remove step</Button>
+              </div>}
+            </fieldset>)}
+            {workflowPreset !== 'EXAMINATIONS' && <div className="modal-form-wide"><Button type="button" variant="outline" onClick={addWorkflowStep}>Add approval step</Button></div>}
+            <div className="modal-form-wide">
+              <Button type="submit">{editingWorkflow ? `Save version ${editingWorkflow.version + 1}` : 'Create workflow'}</Button>
+              {editingWorkflow && <Button type="button" variant="outline" onClick={() => selectWorkflowPreset('EXAMINATIONS')}>Cancel revision</Button>}
+            </div>
+          </form> : <p className="application-details-empty">Workflow configuration is restricted to institution-wide administrators. You can review workflows available to your scope below.</p>}
           {workflows.map((workflow) => {
             const unit = units.find((candidate) => candidate.id === workflow.academicUnitId)
             const unitLabel = workflow.academicUnitId
@@ -849,7 +960,8 @@ export function AcademicGovernance() {
               : 'Institution-wide'
             return <div className="role-approval-item" key={workflow.id}>
               <div><strong>{workflow.name}</strong> <Badge tone={workflow.active ? 'success' : 'warning'}>{workflow.active ? 'Active' : 'Inactive'}</Badge></div>
-              <small>{workflow.moduleKey} · {unitLabel} · {workflow.steps.length} steps</small>
+              <small>{workflow.moduleKey} · {unitLabel} · {workflow.steps.length} steps · Version {workflow.version}</small>
+              {(can('administration.manage') || can('approval.configure')) && workflow.active && <Button type="button" variant="outline" size="sm" onClick={() => editWorkflow(workflow)}>Revise for future requests</Button>}
             </div>
           })}
         </Card>
@@ -873,7 +985,7 @@ export function AcademicGovernance() {
         {instances.length ? instances.map((inst) => <div className="role-approval-item" key={inst.id}>
           <div><strong>{inst.title}</strong> <Badge tone={inst.status === 'APPROVED' ? 'success' : inst.status === 'REJECTED' ? 'danger' : 'warning'}>{inst.status}</Badge>
             {inst.slaEscalatedAt && inst.status === 'PENDING' && <Badge tone="danger">SLA breached</Badge>}</div>
-          <small>{inst.workflowName} · Step {inst.currentStepOrder}: {inst.currentStepName} · Requested by {inst.requesterName} {inst.unitName ? `· ${inst.unitName}` : ''}</small>
+          <small>{inst.workflowName} · Version {inst.workflowVersion} · Step {inst.currentStepOrder}: {inst.currentStepName} · Requested by {inst.requesterName} {inst.unitName ? `· ${inst.unitName}` : ''}</small>
           {inst.summary && <small>{inst.summary}</small>}
           <div className="toolbar-actions">
             <Button type="button" size="sm" variant="outline" onClick={() => void toggleApprovalDetails(inst)}>
@@ -902,14 +1014,18 @@ export function AcademicGovernance() {
               }} />
             </label>}
           </div>}
-          {inst.status === 'PENDING' && <div className="staff-decision-controls">
-            <input placeholder="Decision comment" value={approvalNotes[inst.id] ?? ''} onChange={(e) => setApprovalNotes((prev) => ({ ...prev, [inst.id]: e.target.value }))} />
-            <div className="toolbar-actions">
-              <Button type="button" size="sm" onClick={() => void decideInstance(inst, 'APPROVE')}>Approve</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void decideInstance(inst, 'RETURN')}>Return</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => void decideInstance(inst, 'REJECT')}>Reject</Button>
+          {inst.status === 'PENDING' && (moduleApprovalDestinations[inst.entityType]
+            ? <div className="staff-decision-controls"><small>Use the module workspace so its business record and approval stage stay in sync.</small>
+              <Link className="ui-button ui-button-outline ui-button-sm" to={moduleApprovalDestinations[inst.entityType].href}>Open {moduleApprovalDestinations[inst.entityType].label}</Link>
             </div>
-          </div>}
+            : <div className="staff-decision-controls">
+              <input placeholder="Decision comment" value={approvalNotes[inst.id] ?? ''} onChange={(e) => setApprovalNotes((prev) => ({ ...prev, [inst.id]: e.target.value }))} />
+              <div className="toolbar-actions">
+                <Button type="button" size="sm" onClick={() => void decideInstance(inst, 'APPROVE')}>Approve</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => void decideInstance(inst, 'RETURN')}>Return</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => void decideInstance(inst, 'REJECT')}>Reject</Button>
+              </div>
+            </div>)}
         </div>) : <EmptyNotice>No approval requests in queue.</EmptyNotice>}
       </Card>
 

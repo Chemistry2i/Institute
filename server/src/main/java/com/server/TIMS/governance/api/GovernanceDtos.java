@@ -139,7 +139,13 @@ public final class GovernanceDtos {
 
     public record ApprovalWorkflowResponse(
         UUID id, String code, String name, String moduleKey, String scopeLevel, UUID academicUnitId,
-        boolean sequential, boolean active, List<ApprovalWorkflowStepResponse> steps
+        boolean sequential, boolean active, int version, List<ApprovalWorkflowStepResponse> steps
+    ) {}
+
+    public record ApprovalWorkflowRevisionRequest(
+        @NotBlank @Size(max = 140) String name,
+        boolean sequential,
+        @NotEmpty List<ApprovalStepRequest> steps
     ) {}
 
     public record ApprovalSubmitRequest(
@@ -166,7 +172,7 @@ public final class GovernanceDtos {
     ) {}
 
     public record ApprovalInstanceResponse(
-        UUID id, UUID workflowId, String workflowCode, String workflowName,
+        UUID id, UUID workflowId, int workflowVersion, String workflowCode, String workflowName,
         String entityType, String entityId, UUID academicUnitId, String unitName,
         String title, String summary, UUID requestedBy, String requesterName,
         int currentStepOrder, String currentStepName, String status,

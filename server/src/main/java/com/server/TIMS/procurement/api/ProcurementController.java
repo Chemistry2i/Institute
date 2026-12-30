@@ -83,7 +83,7 @@ public class ProcurementController {
     }
 
     @PostMapping("/requisitions/{requisitionId}/decision")
-    @PreAuthorize("hasAuthority('procurement:approve')")
+    @PreAuthorize("hasAnyAuthority('procurement:approve', 'approval:act')")
     public ProcurementDtos.RequisitionResponse decideRequisition(@PathVariable UUID requisitionId,
         @Valid @RequestBody ProcurementDtos.RequisitionDecisionRequest request) {
         return service.decideRequisition(requisitionId, request);

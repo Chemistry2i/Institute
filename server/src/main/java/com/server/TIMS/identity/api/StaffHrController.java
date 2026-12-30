@@ -100,13 +100,13 @@ public class StaffHrController {
     }
 
     @GetMapping("/leave-requests/pending")
-    @PreAuthorize("hasAuthority('staff:read')")
+    @PreAuthorize("hasAnyAuthority('staff:read', 'approval:act')")
     public List<StaffDtos.LeaveRequestResponse> pendingLeaveRequests() {
         return service.pendingLeaveRequests();
     }
 
     @PatchMapping("/leave-requests/{requestId}/decision")
-    @PreAuthorize("hasAuthority('staff:write')")
+    @PreAuthorize("hasAnyAuthority('staff:write', 'approval:act')")
     public StaffDtos.LeaveRequestResponse decideLeaveRequest(@PathVariable UUID requestId,
         @Valid @RequestBody StaffDtos.LeaveDecisionRequest request) {
         return service.decideLeaveRequest(requestId, request);
