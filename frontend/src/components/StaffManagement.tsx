@@ -220,6 +220,7 @@ function StaffOverview() {
 
 export function StaffManagement() {
   const { can } = useAppContext()
+  const canApproveLeave = can('staff.manage') || can('approval.act')
   const location = useLocation()
   const navigate = useNavigate()
   const route = routeFromPath(location.pathname, location.search)
