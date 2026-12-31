@@ -72,4 +72,9 @@ public class StudentSemesterRegistration extends InstitutionScopedEntity {
     public String getConfirmationReference() { return confirmationReference; }
     public Instant getRegisteredAt() { return registeredAt; }
     public UUID getApprovedBy() { return approvedBy; }
+
+    public void updateYearOfStudy(int yearOfStudy) {
+        if (yearOfStudy < 1) throw new IllegalArgumentException("Year of study must be positive");
+        this.yearOfStudy = yearOfStudy;
+    }
 }

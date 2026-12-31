@@ -108,6 +108,7 @@ const AdmissionsIntakePlanningPage = lazyNamed(() => import('./components/Admiss
 const AdmissionsOverview = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsOverview')
 const AdmissionsReportsPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsReportsPage')
 const AdmissionsWorkflowPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'AdmissionsWorkflowPage')
+const AdmissionCriteriaWorkspacePage = lazyNamed(() => import('./components/AdmissionCriteriaWorkspace'), 'AdmissionCriteriaWorkspacePage')
 const OnlineApplicationPage = lazyNamed(() => import('./components/AdmissionsWorkflow'), 'OnlineApplicationPage')
 const ApplicantAccountPortal = lazyNamed(() => import('./components/ApplicantAccountPortal'), 'ApplicantAccountPortal')
 const CentralRegistrationPage = lazyNamed(() => import('./components/CentralRegistrationPage'), 'CentralRegistrationPage')
@@ -132,6 +133,7 @@ const ConfigurationBaselinePage = lazyNamed(() => import('./components/Configura
 const LiveAttendance = lazyNamed(() => import('./components/LiveTeachingOperations'), 'LiveAttendance')
 const LiveRegistrationControls = lazyNamed(() => import('./components/LiveTeachingOperations'), 'LiveRegistrationControls')
 const LiveTimetabling = lazyNamed(() => import('./components/LiveTeachingOperations'), 'LiveTimetabling')
+const ScopedTeachingOverview = lazyNamed(() => import('./components/LiveTeachingOperations'), 'ScopedTeachingOverview')
 const StaffManagement = lazyNamed(() => import('./components/StaffManagement'), 'StaffManagement')
 const StaffOfferAcceptancePage = lazyNamed(() => import('./components/StaffOfferAcceptancePage'), 'StaffOfferAcceptancePage')
 const StaffCareersPage = lazyNamed(() => import('./components/StaffCareersPage'), 'StaffCareersPage')
@@ -913,6 +915,7 @@ function AdmissionsRoute() {
     return staffSessionPresent ? <OnlineApplicationPage /> : <ApplicantAccountPortal />
   }
   if (!staffSessionPresent) return <SafeNavigate to="/login" state={{ from: pathname }} replace />
+  if (pathname === '/admissions/criteria') return <AdmissionCriteriaWorkspacePage />
   if (pathname === '/admissions') return <AdmissionsOverview />
   if (pathname === '/admissions/governance') return <AdmissionsGovernancePage />
   if (pathname === '/admissions/intake-planning') return <AdmissionsIntakePlanningPage />
@@ -1006,6 +1009,8 @@ function RoutesOutlet({ currentUser, profileError }: { currentUser: ApiCurrentUs
     <Route path="/enterprise/*" element={<EnterpriseOperations path={pathname} />} />
     <Route path="/timetabling/*" element={pathname === '/timetabling'
       ? <OperationalModuleRoute basePath="/timetabling" items={timetablingItems} />
+      : pathname === '/timetabling/scoped-overview'
+        ? <ScopedTeachingOverview />
       : ['/timetabling/schedules', '/timetabling/venues', '/timetabling/lecturer-allocation', '/timetabling/conflicts'].includes(pathname)
         ? <LiveTimetabling path={pathname} />
         : <SafeNavigate to="/timetabling" replace />} />

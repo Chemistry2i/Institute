@@ -425,13 +425,11 @@ export function LifecycleClearancePage() {
             void admissionsApi.generateFeeAssessment({
               studentId: String(form.get('studentId')),
               academicPeriodId: String(form.get('academicPeriodId')),
-              yearOfStudy: Number(form.get('yearOfStudy')),
             }).then((a) => { toast.success(`Assessed: ${a.currency} ${a.totalAssessed.toLocaleString()}`); refresh() })
               .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not generate assessment.'))
           }}>
             <StudentSearchSelect label="Student" name="studentId" required />
             <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
-            <label>Year of study<input name="yearOfStudy" type="number" min="1" max="7" defaultValue="1" required /></label>
             <div className="modal-form-wide"><Button type="submit">Auto-generate fee assessment</Button></div>
           </form>
         </Card>
@@ -541,13 +539,11 @@ export function LifecycleClearancePage() {
             void admissionsApi.registerSemester({
               studentId: String(form.get('studentId')),
               academicPeriodId: String(form.get('academicPeriodId')),
-              yearOfStudy: Number(form.get('yearOfStudy')),
             }).then((res) => { toast.success(`Registered: ${res.confirmationReference}`); refresh() })
               .catch((err) => toast.error(err instanceof Error ? err.message : 'Semester registration failed.'))
           }}>
             <StudentSearchSelect label="Student" name="studentId" required />
             <label>Academic period<select name="academicPeriodId" required><option value="">Select period</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester.replace(/_/g, ' ')}</option>)}</select></label>
-            <label>Year of study<input name="yearOfStudy" type="number" min="1" max="7" defaultValue="1" required /></label>
             <div className="modal-form-wide"><Button type="submit">Confirm semester registration</Button></div>
           </form>
         </Card>

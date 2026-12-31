@@ -304,6 +304,7 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
   const matchingCourses = courses.filter((course) =>
     (!programmeId || course.programmeId === programmeId) &&
     `${course.code} ${course.title}`.toLocaleLowerCase().includes(courseSearch.trim().toLocaleLowerCase()))
+  const selectedProgramme = programmes.find((programme) => programme.id === programmeId)
   const filteredCurricula = curricula.filter((curriculum) =>
     (!listQuery.trim() || `${curriculum.code} ${curriculum.name} ${curriculum.programmeCode} ${curriculum.programmeName} ${curriculum.academicYear}`.toLowerCase().includes(listQuery.trim().toLowerCase())) &&
     (listStatus === 'ALL' || curriculum.status === listStatus))
@@ -368,7 +369,7 @@ function CurriculumPage({ programmes, courses, curricula, loading, onChanged }: 
       <label className="live-field"><span>Name / version</span><input name="name" required maxLength={150} /></label>
       <EntitySearchSelect label="Programme" name="programmeId" value={programmeId} options={programmes.map((programme) => ({ value: programme.id, label: `${programme.code} — ${programme.name}`, detail: `${programme.durationYears} years` }))} onChange={(value) => { setProgrammeId(value); setSelectedCourseIds([]) }} required emptyMessage="No programmes are available." />
       <label className="live-field"><span>Academic year</span><input name="academicYear" required maxLength={9} placeholder="2026/27" /></label>
-      <label className="live-field"><span>Year level</span><input name="yearLevel" type="number" min="1" defaultValue="1" required /></label>
+      <label className="live-field"><span>Year level</span><select name="yearLevel" defaultValue="" required disabled={!selectedProgramme}><option value="" disabled>Select year</option>{Array.from({ length: selectedProgramme?.durationYears ?? 0 }, (_, index) => index + 1).map((year) => <option key={year} value={year}>Year {year}</option>)}</select></label>
       <label className="live-field"><span>Semester</span><select name="semester"><option value="SEMESTER_ONE">Semester I</option><option value="SEMESTER_TWO">Semester II</option><option value="SUMMER">Summer</option></select></label>
       <label className="live-field"><span>Requirement</span><select name="requirementType"><option value="REQUIRED">Required</option><option value="ELECTIVE">Elective</option></select></label>
       <div className="live-field live-field-full curriculum-course-picker">

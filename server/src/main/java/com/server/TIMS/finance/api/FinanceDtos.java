@@ -31,7 +31,7 @@ public final class FinanceDtos {
                                   BigDecimal totalAmount,BigDecimal outstanding,InvoiceStatus status,LocalDate dueOn,List<InvoiceLineResponse> lines){}
     public record StudentLookupResponse(UUID id,String studentNumber,String firstName,String lastName){}
     public record AcademicPeriodLookupResponse(UUID id,String academicYear,String semester,LocalDate startsOn,LocalDate endsOn){}
-    public record ProgrammeLookupResponse(UUID id,String code,String name,String faculty){}
+    public record ProgrammeLookupResponse(UUID id,String code,String name,String faculty,int durationYears){}
     public record AcademicYearLookupResponse(UUID id,String code,String name){}
     public record SemesterLookupResponse(UUID id,UUID academicYearId,String code,String name){}
     public record ProgrammeVersionLookupResponse(UUID id,UUID programmeId,String code,String name){}

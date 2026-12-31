@@ -1,6 +1,7 @@
 package com.server.TIMS.academic.repository;
 
 import com.server.TIMS.academic.domain.CurriculumVersion;
+import com.server.TIMS.academic.domain.CurriculumStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -11,4 +12,6 @@ public interface CurriculumVersionRepository extends JpaRepository<CurriculumVer
     boolean existsByInstitutionIdAndCodeIgnoreCase(UUID institutionId, String code);
     Optional<CurriculumVersion> findByIdAndInstitutionId(UUID id, UUID institutionId);
     List<CurriculumVersion> findAllByInstitutionId(UUID institutionId);
+    Optional<CurriculumVersion> findFirstByInstitutionIdAndProgrammeIdAndStatusOrderByLockedAtDesc(
+        UUID institutionId, UUID programmeId, CurriculumStatus status);
 }

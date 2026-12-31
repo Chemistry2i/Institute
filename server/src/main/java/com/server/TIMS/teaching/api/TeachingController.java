@@ -30,7 +30,7 @@ public class TeachingController {
     @PostMapping("/rooms/bulk") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.BulkRoomResponse createRoomsBulk(@Valid @RequestBody TeachingDtos.BulkRoomRequest request){return service.createRoomsBulk(request);}
     @GetMapping("/offerings") @PreAuthorize("hasAnyAuthority('timetabling:read', 'teaching:assignment:manage')") public List<TeachingDtos.OfferingResponse> offerings(@RequestParam UUID academicPeriodId){return service.offerings(academicPeriodId);}
     @PostMapping("/offerings") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.OfferingResponse createOffering(@Valid @RequestBody TeachingDtos.OfferingRequest request){return service.createOffering(request);}
-    @GetMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:read')") public List<TeachingDtos.SessionResponse> sessions(@RequestParam LocalDate date){return service.sessions(date);}
+    @GetMapping("/sessions") @PreAuthorize("hasAnyAuthority('timetabling:read', 'teaching:scope:read')") public List<TeachingDtos.SessionResponse> sessions(@RequestParam LocalDate date){return service.sessions(date);}
     @PostMapping("/sessions") @PreAuthorize("hasAuthority('timetabling:write')") public TeachingDtos.SessionResponse createSession(@Valid @RequestBody TeachingDtos.SessionRequest request){return service.createSession(request);}
     @PostMapping("/timetable/solve")
     @PreAuthorize("hasAuthority('timetabling:write')")
@@ -42,7 +42,7 @@ public class TeachingController {
                                                            com.server.TIMS.teaching.domain.TeachingSessionType sessionType) {
         return service.solveTimetable(academicPeriodId, date, startsAt, endsAt, sessionType);
     }
-    @GetMapping("/analytics/lecturer-workload") @PreAuthorize("hasAuthority('timetabling:read')")
+    @GetMapping("/analytics/lecturer-workload") @PreAuthorize("hasAnyAuthority('timetabling:read', 'teaching:scope:read')")
     public List<TeachingDtos.LecturerWorkloadResponse> lecturerWorkload(@RequestParam UUID academicPeriodId){return service.lecturerWorkload(academicPeriodId);}
     @PutMapping("/analytics/lecturer-workload/contractual-target")
     @PreAuthorize("hasAuthority('timetabling:write')")

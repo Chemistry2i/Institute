@@ -70,8 +70,7 @@ public final class LifecycleDtos {
 
     public record SemesterRegistrationRequest(
         @NotNull UUID studentId,
-        @NotNull UUID academicPeriodId,
-        int yearOfStudy
+        @NotNull UUID academicPeriodId
     ) {}
 
     public record SemesterRegistrationResponse(
@@ -142,8 +141,7 @@ public final class LifecycleDtos {
 
     public record FeeAssessmentRequest(
         @NotNull UUID studentId,
-        @NotNull UUID academicPeriodId,
-        int yearOfStudy
+        @NotNull UUID academicPeriodId
     ) {}
 
     public record FeeAssessmentResponse(

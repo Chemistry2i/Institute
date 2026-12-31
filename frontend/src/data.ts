@@ -59,6 +59,9 @@ export type Permission =
   | 'registration.manage'
   | 'timetabling.view'
   | 'teaching:assignment:manage'
+  | 'teaching:scope:read'
+  | 'admissions:criteria:propose'
+  | 'admissions:criteria:review'
   | 'attendance.view'
   | 'examinations.view'
   | 'examinations.manage'
@@ -256,11 +259,14 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
   { label: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
   { label: 'Admissions', href: '/admissions', icon: ClipboardList, permission: 'admissions.view', badge: '24' },
+  { label: 'Entry criteria proposals', href: '/admissions/criteria', icon: ShieldCheck, permission: 'admissions:criteria:propose' },
+  { label: 'Admission criteria review', href: '/admissions/criteria', icon: ShieldCheck, permission: 'admissions:criteria:review' },
   { label: 'Central registration', href: '/central-registration', icon: ShieldCheck, permission: 'registration.view' },
   { label: 'Student management', href: '/students', icon: UsersRound, permission: 'students.view' },
   { label: 'Academic structure', href: '/academics', icon: BookOpen, permission: 'academics.view' },
   { label: 'Registration', href: '/registration', icon: GraduationCap, permission: 'registration.view', badge: '8' },
   { label: 'Timetabling', href: '/timetabling', icon: ClipboardList, permission: 'timetabling.view' },
+  { label: 'Scoped timetable & workload', href: '/timetabling/scoped-overview', icon: ClipboardList, permission: 'teaching:scope:read' },
   { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, permission: 'teaching:assignment:manage' },
   { label: 'Attendance', href: '/attendance', icon: UsersRound, permission: 'attendance.view' },
   { label: 'Examinations', href: '/examinations', icon: ClipboardList, permission: 'examinations.view' },
@@ -402,6 +408,7 @@ export const financeItems: Array<{ label: string; href: string; icon: LucideIcon
 
 export const timetablingItems = [
   { label: 'Overview', href: '/timetabling', icon: LayoutDashboard, description: 'Review schedule readiness, venue use, lecturer allocation, and conflicts.' },
+  { label: 'Scoped timetable & workload', href: '/timetabling/scoped-overview', icon: ClipboardList, description: 'Review sessions and lecturer workload only within your active academic leadership appointment.', permission: 'teaching:scope:read' },
   { label: 'Weekly schedules', href: '/timetabling/schedules', icon: CalendarDays, description: 'Review teaching sessions by course, group, day, and time.' },
   { label: 'Rooms & venues', href: '/timetabling/venues', icon: Building2, description: 'Track venue capacity, utilization, and room availability.' },
   { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, description: 'Balance teaching assignments and lecturer availability.' },
@@ -583,21 +590,21 @@ export const roles: RoleTemplate[] = [
     shortName: 'DN',
     description: 'School/Faculty academic oversight, department performance, accreditation, and approvals.',
     color: '#174A84',
-    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
   },
   {
     name: 'Head of Department',
     shortName: 'HD',
     description: 'Departmental teaching coordination, course coverage, advising, and results verification.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'hod.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'hod.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
   },
   {
     name: 'Deputy Dean',
     shortName: 'DD',
     description: 'Assists the Dean and acts under delegated School-level authority.',
     color: '#1D4ED8',
-    permissions: ['dashboard.view', 'dean.dashboard', 'governance.view', 'governance.manage', 'governance.write', 'approval.act', 'academics.view', 'examinations.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'approval.act', 'academics.view', 'examinations.view', 'reports.view'],
   },
   {
     name: 'Course Coordinator',
@@ -724,7 +731,7 @@ roles.push(
   { name: 'Academic Director', shortName: 'AD', description: 'Institution-wide academic operations and approval oversight.', color: '#5B21B6', permissions: ['dashboard.view', 'academics.view', 'registration.view', 'timetabling.view', 'attendance.view', 'examinations.view', 'learning.view', 'learning.manage', 'learning.grade', 'graduation.view', 'reports.view'] },
   { name: 'Deputy Registrar', shortName: 'DR', description: 'Academic records, registration, and student progression support.', color: '#7C3AED', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'academics.view', 'registration.view', 'examinations.view', 'graduation.view', 'reports.view'] },
   { name: 'Faculty Registrar', shortName: 'FR', description: 'Faculty-level records, applications, registrations, and reports.', color: '#8B5CF6', permissions: ['dashboard.view', 'admissions.view', 'students.view', 'registration.view', 'examinations.view', 'reports.view'] },
-  { name: 'Admissions Officer', shortName: 'AO', description: 'Application review, missing documents, decisions, and offers.', color: '#0E7490', permissions: ['dashboard.view', 'admissions.view'] },
+  { name: 'Admissions Officer', shortName: 'AO', description: 'Application review, missing documents, decisions, and offers.', color: '#0E7490', permissions: ['dashboard.view', 'admissions.view', 'admissions:criteria:review'] },
   { name: 'Programme Coordinator', shortName: 'PC', description: 'Programme curriculum, course delivery, and student progression.', color: '#0891B2', permissions: ['dashboard.view', 'students.view', 'academics.view', 'registration.view', 'timetabling.view', 'examinations.view', 'reports.view'] },
   { name: 'Examination Officer', shortName: 'EO', description: 'Assessment processing, moderation, approvals, and publication readiness.', color: '#155E75', permissions: ['dashboard.view', 'students.view', 'academics.view', 'examinations.view', 'examinations.manage', 'reports.view'] },
   { name: 'Accounts Officer', shortName: 'AC', description: 'Payment entry, receipts, reconciliations, and student accounts.', color: '#166534', permissions: ['dashboard.view', 'students.view', 'finance.view', 'scholarships.view', 'reports.view'] },
@@ -749,8 +756,8 @@ roles.push(
   { name: 'Sponsorship Officer', shortName: 'SP', description: 'Sponsor-funded awards, sponsor allocations, and disbursement tracking.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'student:sponsor:manage', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve'] },
   { name: 'Enrolment Officer', shortName: 'EN', description: 'Matriculation of admitted applicants and student registration confirmation.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'admissions.view', 'registration.view', 'registration.manage'] },
   { name: 'Registry Officer', shortName: 'RO', description: 'Registry records, registration confirmation, and official document issuance.', color: '#5B21B6', permissions: ['dashboard.view', 'students.view', 'registration.view', 'registration.manage', 'documents:read', 'documents:write', 'graduation.view'] },
-  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard', 'teaching:assignment:manage'] },
-  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'dean.dashboard', 'teaching:assignment:manage'] },
+  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'teaching:assignment:manage'] },
+  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'teaching:assignment:manage'] },
 )
 
 export const students: StudentRecord[] = [
@@ -905,6 +912,7 @@ export const pageMeta: Record<string, { eyebrow: string; title: string; descript
   '/notifications/preferences': { eyebrow: 'My account', title: 'Notification preferences', description: 'Choose which channels and notification categories may reach your account.' },
   '/admissions': { eyebrow: 'Admissions office', title: 'Keep every application moving', description: 'Review intake activity, missing documents, and decision queues from one place.' },
   '/admissions/online-application': { eyebrow: 'Applicant portal', title: 'Apply to Peculiar Metropolitan Institute', description: 'Submit an application or track progress using your application reference.' },
+  '/admissions/criteria': { eyebrow: 'Admissions governance', title: 'Programme entry criteria', description: 'Draft, endorse, and approve programme admission requirements.' },
   '/admissions/application-pipeline': { eyebrow: 'Admissions office', title: 'Application pipeline', description: 'Follow applicants from submission through review and decision stages.' },
   '/admissions/applicant-review': { eyebrow: 'Admissions office', title: 'Applicant review', description: 'Review shortlist quality, programme fit, and faculty-level decision readiness.' },
   '/admissions/document-verification': { eyebrow: 'Admissions office', title: 'Document verification', description: 'Monitor required documents, missing files, and verification completion.' },
@@ -1040,6 +1048,7 @@ export const moduleIcons: Record<string, LucideIcon> = {
   '/admissions/document-verification': FileText,
   '/admissions/offers-decisions': ShieldCheck,
   '/admissions/matriculation': GraduationCap,
+  '/admissions/criteria': ShieldCheck,
   '/admissions/intake-planning': CalendarDays,
   '/admissions/reports': ChartNoAxesCombined,
   '/students': UserRound,

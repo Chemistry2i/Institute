@@ -12,4 +12,5 @@ public interface ApplicationEvaluationRepository extends JpaRepository<Applicati
         UUID institutionId, UUID applicationId);
     Optional<ApplicationEvaluation> findByInstitutionIdAndApplicationIdAndProgrammeChoiceId(
         UUID institutionId, UUID applicationId, UUID programmeChoiceId);
+    List<ApplicationEvaluation> findAllByInstitutionIdAndApplicationIdIn(UUID institutionId, List<UUID> applicationIds);
 }

@@ -51,6 +51,12 @@ public class AdmissionsController {
         return admissionsService.publicIntakes();
     }
 
+    @GetMapping("/catalog/eligibility-criteria")
+    public List<AdmissionsDtos.PublicEligibilityCriteriaResponse> publicEligibilityCriteria(
+        @RequestParam String intake, @RequestParam String admissionScheme) {
+        return admissionsService.publicEligibilityCriteria(intake, admissionScheme);
+    }
+
     @GetMapping("/catalog/institution")
     public AdmissionsDtos.PublicInstitutionProfile publicInstitutionProfile() {
         return admissionsService.publicInstitutionProfile();
@@ -300,7 +306,7 @@ public class AdmissionsController {
     }
 
     @GetMapping("/eligibility-criteria")
-    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'admissions:criteria:propose', 'admissions:criteria:review', 'administration:manage')")
     public AdmissionsDtos.EligibilityCriteriaResponse getEligibilityCriteria(
         @RequestParam String intake, @RequestParam UUID programmeId,
         @RequestParam(required = false) String admissionScheme) {
@@ -310,13 +316,45 @@ public class AdmissionsController {
     @PostMapping("/eligibility-criteria")
     @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
     public ResponseEntity<Void> setEligibilityCriteria(
-        @Valid @RequestBody AdmissionsDtos.EligibilityCriteriaRequest request) {
-        admissionsService.setEligibilityCriteria(request);
+        @Valid @RequestBody AdmissionsDtos.EligibilityCriteriaRequest request,
+        @RequestParam(defaultValue = "ADMISSIONS") String proposalRole, java.security.Principal principal) {
+        admissionsService.setEligibilityCriteria(request, proposalRole, principal.getName());
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/eligibility-criteria/proposals")
+    @PreAuthorize("hasAnyAuthority('admissions:criteria:propose', 'admissions:criteria:review', 'administration:manage')")
+    public List<AdmissionsDtos.EligibilityCriteriaResponse> eligibilityCriteriaProposals(@RequestParam String intake) {
+        return admissionsService.eligibilityCriteriaProposals(intake);
+    }
+
+    @PostMapping("/eligibility-criteria/proposals")
+    @PreAuthorize("hasAuthority('admissions:criteria:propose')")
+    public AdmissionsDtos.EligibilityCriteriaResponse saveEligibilityCriteriaProposal(
+        @RequestParam String proposalRole,
+        @Valid @RequestBody AdmissionsDtos.EligibilityCriteriaRequest request,
+        java.security.Principal principal) {
+        return admissionsService.toEligibilityCriteriaResponse(
+            admissionsService.setEligibilityCriteria(request, proposalRole, principal.getName()));
+    }
+
+    @PostMapping("/eligibility-criteria/proposals/{id}/submit")
+    @PreAuthorize("hasAnyAuthority('admissions:criteria:propose', 'admissions:intake:manage', 'administration:manage')")
+    public AdmissionsDtos.EligibilityCriteriaResponse submitEligibilityCriteriaProposal(
+        @PathVariable UUID id, java.security.Principal principal) {
+        return admissionsService.submitEligibilityCriteriaProposal(id, principal.getName());
+    }
+
+    @PostMapping("/eligibility-criteria/proposals/{id}/decision")
+    @PreAuthorize("hasAnyAuthority('admissions:criteria:propose', 'admissions:criteria:review', 'administration:manage')")
+    public AdmissionsDtos.EligibilityCriteriaResponse decideEligibilityCriteriaProposal(
+        @PathVariable UUID id, @Valid @RequestBody AdmissionsDtos.EligibilityCriteriaDecisionRequest request,
+        java.security.Principal principal) {
+        return admissionsService.decideEligibilityCriteriaProposal(id, request, principal.getName());
+    }
+
     @PostMapping("/eligibility/approve")
-    @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage')")
+    @PreAuthorize("hasAnyAuthority('admissions:criteria:review', 'administration:manage')")
     public ResponseEntity<Void> approveEligibilityCriteria(
         @RequestParam String intake, @RequestParam UUID programmeId,
         @RequestParam(required = false) String admissionScheme) {
@@ -437,8 +475,9 @@ public class AdmissionsController {
 
     @PostMapping("/eligibility/rank")
     @PreAuthorize("hasAnyAuthority('admissions:intake:manage', 'administration:manage', 'admissions:offer')")
-    public ResponseEntity<Void> rankEligibleApplicants(@RequestParam String intake, @RequestParam UUID programmeId) {
-        admissionsService.rankEligibleApplicants(intake, programmeId);
+    public ResponseEntity<Void> rankEligibleApplicants(@RequestParam String intake, @RequestParam UUID programmeId,
+        @RequestParam(defaultValue = "UACE_DIRECT") String admissionScheme) {
+        admissionsService.rankEligibleApplicants(intake, programmeId, admissionScheme);
         return ResponseEntity.noContent().build();
     }
 

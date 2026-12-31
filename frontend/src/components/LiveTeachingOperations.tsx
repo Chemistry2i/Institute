@@ -2,11 +2,122 @@ import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
 import { CalendarDays, CheckCircle2, CircleAlert, MapPin, RefreshCw, Search, UserRound, UsersRound } from 'lucide-react'
-import { admissionsApi, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
+import { admissionsApi, type ApiAcademicPeriod, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
 import { useAppContext } from '../app-context'
 import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
 import { Badge, Button, Card, ErrorState, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+
+export function ScopedTeachingOverview() {
+  const { can } = useAppContext()
+  const [periods, setPeriods] = useState<ApiAcademicPeriod[]>([])
+  const [periodId, setPeriodId] = useState('')
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [offerings, setOfferings] = useState<ApiOffering[]>([])
+  const [courses, setCourses] = useState<Awaited<ReturnType<typeof admissionsApi.academicCourses>>>([])
+  const [programmes, setProgrammes] = useState<Awaited<ReturnType<typeof admissionsApi.academicProgrammes>>>([])
+  const [sessions, setSessions] = useState<ApiTeachingSession[]>([])
+  const [workloads, setWorkloads] = useState<Array<{ lecturerId: string; scheduledContactHours: number; contractualHours: number | null; allocationStatus: string }>>([])
+  const [staff, setStaff] = useState<Awaited<ReturnType<typeof admissionsApi.staff>>['content']>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    if (!can('teaching:scope:read')) return
+    let active = true
+    setLoading(true)
+    setError('')
+    void (async () => {
+      try {
+        const periodRows = await admissionsApi.academicPeriods()
+        const selectedPeriodId = periodId || periodRows.find((period) => period.active)?.id || periodRows[0]?.id || ''
+        if (!active) return
+        setPeriods(periodRows)
+        setPeriodId(selectedPeriodId)
+        if (!selectedPeriodId) {
+          setOfferings([])
+          setSessions([])
+          setWorkloads([])
+          setCourses([])
+          setProgrammes([])
+          setStaff([])
+          return
+        }
+        const [offeringRows, courseRows, programmeRows, sessionRows, workloadRows, staffRows] = await Promise.all([
+          admissionsApi.teachingOfferings(selectedPeriodId),
+          admissionsApi.academicCourses(),
+          admissionsApi.academicProgrammes(),
+          admissionsApi.teachingSessions(date),
+          admissionsApi.lecturerWorkload(selectedPeriodId),
+          admissionsApi.staff('', 0, 100, { employmentStatus: 'ACTIVE', roleName: 'LECTURER' }),
+        ])
+        if (!active) return
+        setOfferings(offeringRows)
+        setCourses(courseRows)
+        setProgrammes(programmeRows)
+        setSessions(sessionRows)
+        setWorkloads(workloadRows)
+        setStaff(staffRows.content)
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : 'Scoped teaching data could not be loaded.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    })()
+    return () => { active = false }
+  }, [can, date, periodId, reload])
+
+  if (!can('teaching:scope:read')) {
+    return <Card className="permission-empty"><h2>Permission required</h2><p>Scoped timetable access is not assigned to your role.</p></Card>
+  }
+
+  const courseById = new Map(courses.map((course) => [course.id, course]))
+  const programmeById = new Map(programmes.map((programme) => [programme.id, programme]))
+  const offeringById = new Map(offerings.map((offering) => [offering.id, offering]))
+  const staffById = new Map(staff.map((person) => [person.id, `${person.firstName} ${person.lastName}`.trim()]))
+
+  return <div className="module-page-content">
+    <div className="page-section-heading"><div><div className="eyebrow">Academic leadership scope</div>
+      <h2>Timetable &amp; lecturer workload</h2><p>Sessions and workload are limited to programmes in your active Dean or HOD appointment.</p></div>
+      <Button type="button" variant="outline" disabled={loading} onClick={() => setReload((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
+    </div>
+    <Card className="admissions-criteria-toolbar">
+      <label>Academic period<select value={periodId} onChange={(event) => setPeriodId(event.target.value)}>
+        {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')}</option>)}
+      </select></label>
+      <label>Session date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+    </Card>
+    {error && <ErrorState title="Scoped teaching data unavailable" description={error} onRetry={() => setReload((current) => current + 1)} />}
+    {loading && <Card><TableSkeleton rows={4} columns={5} label="Loading scoped timetable and workload" /></Card>}
+    {!loading && !error && <>
+      <Card><h3>Sessions on {date}</h3>
+        {sessions.length === 0 ? <p className="settings-muted-copy">No sessions are scheduled in your scope for this date.</p>
+          : <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Course</th><th>Programme</th><th>Lecturer</th><th>Status</th></tr></thead>
+            <tbody>{sessions.map((session) => {
+              const offering = offeringById.get(session.offeringId)
+              const course = offering ? courseById.get(offering.courseUnitId) : undefined
+              const programme = offering ? programmeById.get(offering.programmeId) : undefined
+              return <tr key={session.id}><td>{session.startsAt}–{session.endsAt}</td>
+                <td>{course ? `${course.code} · ${course.title}` : 'Course offering'}</td>
+                <td>{programme?.name ?? 'Programme'}</td>
+                <td>{session.lecturerId ? staffById.get(session.lecturerId) ?? session.lecturerId : 'Unassigned'}</td>
+                <td><Badge tone={session.status === 'CANCELLED' ? 'danger' : 'info'}>{session.status.replace(/_/g, ' ')}</Badge></td></tr>
+            })}</tbody></table></div>}
+      </Card>
+      <Card><h3>Lecturer workload</h3>
+        {workloads.length === 0 ? <p className="settings-muted-copy">No lecturer workload is recorded in your scope for this period.</p>
+          : <div className="table-responsive"><table className="data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Allocation</th></tr></thead>
+            <tbody>{workloads.map((row) => <tr key={row.lecturerId}>
+              <td>{staffById.get(row.lecturerId) ?? row.lecturerId}</td>
+              <td>{row.scheduledContactHours.toFixed(2)}</td>
+              <td>{row.contractualHours == null ? 'Not set' : row.contractualHours.toFixed(2)}</td>
+              <td><Badge tone={row.allocationStatus === 'OVER_ALLOCATED' ? 'warning' : row.allocationStatus === 'UNDER_ALLOCATED' ? 'info' : 'success'}>{row.allocationStatus.replace(/_/g, ' ')}</Badge></td>
+            </tr>)}</tbody></table></div>}
+      </Card>
+    </>}
+  </div>
+}
 
 export function LiveTimetabling({ path }: { path: string }) {
   const { can } = useAppContext()

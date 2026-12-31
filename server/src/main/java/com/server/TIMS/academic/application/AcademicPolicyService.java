@@ -70,6 +70,9 @@ public class AcademicPolicyService {
             .orElseThrow(() -> new IllegalArgumentException("Programme not found"));
         if (!programme.isActive()) throw new IllegalArgumentException("Programme is inactive");
         if (request.items() == null || request.items().isEmpty()) throw new IllegalArgumentException("A curriculum must contain at least one course unit");
+        if (request.items().stream().anyMatch(item -> item.yearLevel() > programme.getDurationYears())) {
+            throw new IllegalArgumentException("Curriculum year cannot exceed the programme duration");
+        }
 
         CurriculumVersion curriculum = new CurriculumVersion(request.programmeId(), request.code().trim(),
             request.name().trim(), request.academicYear().trim());

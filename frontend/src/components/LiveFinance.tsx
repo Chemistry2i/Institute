@@ -223,6 +223,13 @@ export function LiveFinance({ path }: { path: string }) {
 
   if(!can('finance.view'))return <Card className="permission-empty"><h2>Permission required</h2><p>Your role does not have access to finance records.</p></Card>
   const refresh=()=>setRefreshKey(value=>value+1)
+  const selectedFeeDurations=selectedFeeProgrammes
+    .map(id=>programmes.find(programme=>programme.id===id)?.durationYears)
+    .filter((duration):duration is number=>typeof duration==='number'&&duration>0)
+  const feeScheduleYearLimit=selectedFeeProgrammes.length
+    ?selectedFeeDurations.length===selectedFeeProgrammes.length?Math.min(...selectedFeeDurations):0
+    :Math.max(0,...programmes.map(programme=>programme.durationYears))
+  const feeScheduleYears=Array.from({length:feeScheduleYearLimit},(_,index)=>index+1)
   const createSchedule=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const form=new FormData(event.currentTarget)
     const codes=form.getAll('itemCode').map(value=>String(value).trim())
@@ -517,7 +524,7 @@ export function LiveFinance({ path }: { path: string }) {
             <label className="live-field"><span>Semester (optional)</span><select name="semesterId" defaultValue=""><option value="">Any</option>{semesters.filter(semester=>!feeAcademicYearId||semester.academicYearId===feeAcademicYearId).map(semester=><option key={semester.id} value={semester.id}>{semester.name}{feeAcademicYearId?'':` · ${academicYears.find(year=>year.id===semester.academicYearId)?.name??''}`}</option>)}</select></label>
             <label className="live-field"><span>Faculty / school (optional)</span><select name="facultyId" defaultValue=""><option value="">Any</option>{academicUnits.filter(unit=>unit.type==='FACULTY'||unit.type==='SCHOOL').map(unit=><option key={unit.id} value={unit.id}>{unit.code} · {unit.name}</option>)}</select></label>
             <label className="live-field"><span>Department (optional)</span><select name="departmentId" defaultValue=""><option value="">Any</option>{academicUnits.filter(unit=>unit.type==='DEPARTMENT').map(unit=><option key={unit.id} value={unit.id}>{unit.code} · {unit.name}{unit.parentName?` · ${unit.parentName}`:''}</option>)}</select></label>
-            <label className="live-field"><span>Year of study</span><input name="yearOfStudy" type="number" min="1" max="12" /></label>
+            <label className="live-field"><span>Year of study</span><select name="yearOfStudy" defaultValue=""><option value="">Any</option>{feeScheduleYears.map(year=><option key={year} value={year}>Year {year}</option>)}</select></label>
             <label className="live-field"><span>Study mode</span><select name="studyMode" defaultValue=""><option value="">Any</option><option>FULL_TIME</option><option>PART_TIME</option><option>DISTANCE</option><option>ONLINE</option><option>BLOCK</option></select></label>
             <label className="live-field"><span>Student category</span><select name="studentCategory" defaultValue=""><option value="">Any</option><option>GOVERNMENT</option><option>PRIVATE</option><option>INTERNATIONAL</option><option>STAFF</option><option>ALUMNI</option></select></label>
             <label className="live-field"><span>Campus (optional)</span><select name="campusId" defaultValue=""><option value="">Any</option>{campuses.map(campus=><option key={campus.id} value={campus.id}>{campus.code} · {campus.name}</option>)}</select></label>

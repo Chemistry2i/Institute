@@ -126,7 +126,7 @@ export function StudentRegistrationsPage() {
           <span className="settings-preview-mark"><BookOpen size={18} /></span>
         </div>
       </div>
-      {can('student:self:registration:write') && options.length === 0 && <EmptyNotice>No courses currently meet your programme, registration window, financial clearance, prerequisite, and credit-load rules.</EmptyNotice>}
+      {can('student:self:registration:write') && options.length === 0 && <EmptyNotice>No available offerings match your published programme Year/semester curriculum or the registration, financial clearance, prerequisite, capacity, and credit-load rules.</EmptyNotice>}
       {!can('student:self:registration:write') && <div className="settings-footnote">
         <ClipboardList size={15} aria-hidden="true" />
         <span>Your role can view registrations but cannot submit add or drop requests.</span>
@@ -182,7 +182,7 @@ export function StudentRegistrationsPage() {
             <select value={selectedOfferingId} onChange={(event) => setSelectedOfferingId(event.target.value)} required>
               <option value="" disabled>Select a course</option>
               {options.map((option) => <option key={option.offeringId} value={option.offeringId}>
-                {option.courseCode} · {option.courseTitle} · {option.academicYear} {semesterLabel(option.semester)}
+                {option.courseCode} · {option.courseTitle} · Year {option.yearOfStudy} · {option.academicYear} {semesterLabel(option.semester)}
                 {option.cohort ? ` · ${option.cohort}` : ''}
               </option>)}
             </select>

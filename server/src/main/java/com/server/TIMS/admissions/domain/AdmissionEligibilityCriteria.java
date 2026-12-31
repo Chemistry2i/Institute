@@ -85,6 +85,29 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
     private LocalDate effectiveTo;
     @Column(name = "approved", nullable = false)
     private boolean approved = false;
+    @Column(name = "workflow_status", nullable = false, length = 24)
+    private String workflowStatus = "DRAFT";
+    @Column(name = "proposal_role", length = 24)
+    private String proposalRole;
+    @Column(name = "proposed_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID proposedBy;
+    @Column(name = "proposed_at")
+    private Instant proposedAt;
+    @Column(name = "endorsed_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID endorsedBy;
+    @Column(name = "endorsed_at")
+    private Instant endorsedAt;
+    @Column(name = "reviewed_by", length = 36)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID reviewedBy;
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+    @Column(name = "review_note", length = 1000)
+    private String reviewNote;
+    @Column(name = "requirement_notes", length = 3000)
+    private String requirementNotes;
     @Column(name = "version", nullable = false)
     private int version = 1;
     @Column(name = "updated_at", nullable = false)
@@ -152,6 +175,11 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
         if (availablePlaces < 0) {
             throw new IllegalArgumentException("Available places cannot be negative");
         }
+        String normalizedSelectionMethod = selectionMethod == null || selectionMethod.isBlank()
+            ? "MERIT_RANKING" : selectionMethod.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of("MERIT_RANKING", "FIRST_COME").contains(normalizedSelectionMethod)) {
+            throw new IllegalArgumentException("Selection method must be MERIT_RANKING or FIRST_COME");
+        }
         this.minimumUcePasses = minimumUcePasses;
         this.minimumUacePrincipalPasses = minimumUacePrincipalPasses;
         this.sameSittingRequired = sameSittingRequired;
@@ -167,7 +195,7 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
             .collect(java.util.stream.Collectors.toUnmodifiableMap(
                 entry -> entry.getKey().trim().toUpperCase(java.util.Locale.ROOT), Map.Entry::getValue));
         this.availablePlaces = availablePlaces;
-        this.selectionMethod = selectionMethod == null || selectionMethod.isBlank() ? "MERIT_RANKING" : selectionMethod.trim();
+        this.selectionMethod = normalizedSelectionMethod;
         this.tieBreaking = tieBreaking;
         this.schemeAdjustments = schemeAdjustments == null ? new LinkedHashMap<>() : new LinkedHashMap<>(schemeAdjustments);
         this.effectiveFrom = effectiveFrom;
@@ -215,6 +243,63 @@ public class AdmissionEligibilityCriteria extends InstitutionScopedEntity {
     public LocalDate getEffectiveFrom() { return effectiveFrom; }
     public LocalDate getEffectiveTo() { return effectiveTo; }
     public boolean isApproved() { return approved; }
-    public void setApproved(boolean approved) { this.approved = approved; }
+    public void setApproved(boolean approved) {
+        this.approved = approved;
+        this.workflowStatus = approved ? "APPROVED" : "DRAFT";
+    }
     public int getVersion() { return version; }
+    public String getWorkflowStatus() { return workflowStatus; }
+    public String getProposalRole() { return proposalRole; }
+    public UUID getProposedBy() { return proposedBy; }
+    public Instant getProposedAt() { return proposedAt; }
+    public UUID getEndorsedBy() { return endorsedBy; }
+    public Instant getEndorsedAt() { return endorsedAt; }
+    public UUID getReviewedBy() { return reviewedBy; }
+    public Instant getReviewedAt() { return reviewedAt; }
+    public String getReviewNote() { return reviewNote; }
+    public String getRequirementNotes() { return requirementNotes; }
+    public void setRequirementNotes(String requirementNotes) {
+        if (requirementNotes != null && requirementNotes.length() > 3000) {
+            throw new IllegalArgumentException("Requirement notes cannot exceed 3000 characters");
+        }
+        this.requirementNotes = requirementNotes == null || requirementNotes.isBlank()
+            ? null : requirementNotes.trim();
+    }
+
+    public void startProposal(String proposalRole, UUID proposedBy, int version) {
+        this.approved = false;
+        this.workflowStatus = "DRAFT";
+        this.proposalRole = proposalRole;
+        this.proposedBy = proposedBy;
+        this.proposedAt = Instant.now();
+        this.endorsedBy = null;
+        this.endorsedAt = null;
+        this.reviewedBy = null;
+        this.reviewedAt = null;
+        this.reviewNote = null;
+        this.version = Math.max(1, version);
+    }
+
+    public void submitProposal() {
+        this.workflowStatus = "HOD".equals(proposalRole) ? "PENDING_DEAN" : "PENDING_ADMISSIONS";
+        this.reviewNote = null;
+        this.updatedAt = Instant.now();
+    }
+
+    public void decideProposal(String status, UUID reviewerId, String note) {
+        this.workflowStatus = status;
+        this.approved = "APPROVED".equals(status);
+        this.reviewedBy = reviewerId;
+        this.reviewedAt = Instant.now();
+        this.reviewNote = note;
+        this.updatedAt = Instant.now();
+    }
+
+    public void endorseProposal(UUID deanId, String note) {
+        this.endorsedBy = deanId;
+        this.endorsedAt = Instant.now();
+        this.workflowStatus = "PENDING_ADMISSIONS";
+        this.reviewNote = note;
+        this.updatedAt = Instant.now();
+    }
 }

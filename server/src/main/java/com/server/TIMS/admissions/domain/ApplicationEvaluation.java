@@ -44,6 +44,10 @@ public class ApplicationEvaluation extends InstitutionScopedEntity {
     private Integer criteriaVersion;
     @Column(name = "summary_note", length = 500)
     private String summaryNote;
+    @Column(name = "programme_rank")
+    private Integer programmeRank;
+    @Column(name = "selection_status", nullable = false, length = 32)
+    private String selectionStatus = "NOT_RANKED";
     @Column(name = "evaluated_at", nullable = false)
     private Instant evaluatedAt = Instant.now();
 
@@ -69,7 +73,14 @@ public class ApplicationEvaluation extends InstitutionScopedEntity {
         this.schemeAdjustment = schemeAdjustment;
         this.criteriaVersion = criteriaVersion;
         this.summaryNote = summaryNote;
+        this.programmeRank = null;
+        this.selectionStatus = "NOT_RANKED";
         this.evaluatedAt = Instant.now();
+    }
+
+    public void recordSelection(int rank, String selectionStatus) {
+        this.programmeRank = rank;
+        this.selectionStatus = selectionStatus;
     }
 
     public UUID getApplicationId() { return applicationId; }
@@ -86,5 +97,7 @@ public class ApplicationEvaluation extends InstitutionScopedEntity {
     public BigDecimal getSchemeAdjustment() { return schemeAdjustment; }
     public Integer getCriteriaVersion() { return criteriaVersion; }
     public String getSummaryNote() { return summaryNote; }
+    public Integer getProgrammeRank() { return programmeRank; }
+    public String getSelectionStatus() { return selectionStatus; }
     public Instant getEvaluatedAt() { return evaluatedAt; }
 }

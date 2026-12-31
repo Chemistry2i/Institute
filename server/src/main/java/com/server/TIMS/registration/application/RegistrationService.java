@@ -2,10 +2,19 @@ package com.server.TIMS.registration.application;
 
 import com.server.TIMS.academic.domain.CourseUnit;
 import com.server.TIMS.academic.domain.AcademicPeriod;
+import com.server.TIMS.academic.domain.CurriculumItem;
+import com.server.TIMS.academic.domain.CurriculumStatus;
+import com.server.TIMS.academic.domain.CurriculumVersion;
+import com.server.TIMS.academic.domain.Programme;
+import com.server.TIMS.academic.domain.Semester;
+import com.server.TIMS.academic.application.StudyYearCalculator;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
+import com.server.TIMS.academic.repository.CurriculumItemRepository;
+import com.server.TIMS.academic.repository.CurriculumVersionRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.academic.repository.CoursePrerequisiteRepository;
 import com.server.TIMS.academic.domain.CoursePrerequisite;
+import com.server.TIMS.academic.repository.ProgrammeRepository;
 import com.server.TIMS.examinations.domain.CourseResult;
 import com.server.TIMS.examinations.domain.ResultStatus;
 import com.server.TIMS.examinations.repository.CourseResultRepository;
@@ -18,6 +27,7 @@ import com.server.TIMS.registration.domain.RegistrationStatus;
 import com.server.TIMS.registration.repository.CourseRegistrationRepository;
 import com.server.TIMS.documents.domain.CourseRegistrationSlip;
 import com.server.TIMS.documents.repository.CourseRegistrationSlipRepository;
+import com.server.TIMS.lifecycle.domain.StudentSemesterRegistration;
 import com.server.TIMS.security.TenantContext;
 import com.server.TIMS.security.TenantUserDetails;
 import com.server.TIMS.student.domain.Student;
@@ -35,6 +45,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -107,6 +118,9 @@ public class RegistrationService {
     private com.server.TIMS.lifecycle.repository.EnrolmentVerificationRepository enrolmentVerifications;
     private com.server.TIMS.lifecycle.repository.RegistrationRequirementRepository registrationRequirements;
     private com.server.TIMS.lifecycle.repository.StudentSemesterRegistrationRepository semesterRegistrations;
+    private ProgrammeRepository programmes;
+    private CurriculumVersionRepository curriculumVersions;
+    private CurriculumItemRepository curriculumItems;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setLifecycleService(com.server.TIMS.lifecycle.application.LifecycleService lifecycleService) {
@@ -125,9 +139,19 @@ public class RegistrationService {
         this.semesterRegistrations = semesterRegistrations;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAcademicStructureRepositories(
+            ProgrammeRepository programmes,
+            CurriculumVersionRepository curriculumVersions,
+            CurriculumItemRepository curriculumItems) {
+        this.programmes = programmes;
+        this.curriculumVersions = curriculumVersions;
+        this.curriculumItems = curriculumItems;
+    }
+
     @Transactional
     public RegistrationDtos.Response register(RegistrationDtos.CreateRequest request) {
-        return register(request, null, Set.of());
+        return register(request, null, Set.of(), null);
     }
 
     @Transactional
@@ -143,7 +167,12 @@ public class RegistrationService {
             .collect(Collectors.toSet());
         if (courseIds.size() != requests.size()) throw new IllegalArgumentException("A course may only appear once in a batch");
         UUID actorId = authenticatedActorId();
-        return requests.stream().map(row -> register(row, actorId, courseIds)).toList();
+        UUID institutionId = TenantContext.requireInstitutionId();
+        Student student = students.findByIdAndInstitutionId(studentId, institutionId)
+            .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        Map<CurriculumPlacement, Set<UUID>> publishedCurriculum =
+            publishedCurriculumCourses(institutionId, student.getProgrammeId());
+        return requests.stream().map(row -> register(row, actorId, courseIds, publishedCurriculum)).toList();
     }
 
     @Transactional
@@ -153,11 +182,12 @@ public class RegistrationService {
             .filter(CourseOffering::isActive)
             .orElseThrow(() -> new IllegalArgumentException("Course offering not found or inactive"));
         return register(new RegistrationDtos.CreateRequest(studentId, offering.getCourseUnitId(),
-            offering.getAcademicPeriodId(), offeringId), authenticatedActorId(), Set.of());
+            offering.getAcademicPeriodId(), offeringId), authenticatedActorId(), Set.of(), null);
     }
 
     private RegistrationDtos.Response register(RegistrationDtos.CreateRequest request, UUID actorId,
-                                                  Set<UUID> batchCourseIds) {
+                                                  Set<UUID> batchCourseIds,
+                                                  Map<CurriculumPlacement, Set<UUID>> selectedCurriculum) {
         var institutionId = TenantContext.requireInstitutionId();
         Student student = students.findByIdAndInstitutionId(request.studentId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
@@ -167,6 +197,8 @@ public class RegistrationService {
         var requirement = registrationRequirements == null
             ? java.util.Optional.<com.server.TIMS.lifecycle.domain.RegistrationRequirement>empty()
             : registrationRequirements.findByInstitutionIdAndAcademicPeriodId(institutionId, request.academicPeriodId());
+        java.util.Optional<com.server.TIMS.lifecycle.domain.StudentSemesterRegistration> semesterRegistration =
+            java.util.Optional.empty();
         if (requirement.isPresent()) {
             var registrationRule = requirement.get();
             if (registrationRule.getRegistrationDeadline() != null && !registrationRule.isLateRegistrationAllowed()
@@ -188,10 +220,10 @@ public class RegistrationService {
             if (semesterRegistrations == null) {
                 throw new IllegalStateException("Semester registration enforcement is required but is not configured");
             }
-            boolean hasSemesterReg = semesterRegistrations
-                .findByInstitutionIdAndStudentIdAndAcademicPeriodId(institutionId, student.getId(), request.academicPeriodId())
-                .isPresent();
-            if (!hasSemesterReg) {
+            semesterRegistration = semesterRegistrations
+                .findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                    institutionId, student.getId(), request.academicPeriodId());
+            if (semesterRegistration.isEmpty()) {
                 throw new IllegalArgumentException("Semester registration must be completed before registering courses for this period");
             }
         }
@@ -213,9 +245,23 @@ public class RegistrationService {
             .orElseThrow(() -> new IllegalArgumentException("Course unit not found"));
         AcademicPeriod period = periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        Programme programme = requireProgramme(student.getProgrammeId(), institutionId);
+        int studyYear = StudyYearCalculator.requireForPeriod(student, period, programme);
+        if (semesterRegistration.isEmpty() && semesterRegistrations != null) {
+            semesterRegistration = semesterRegistrations
+                .findByInstitutionIdAndStudentIdAndAcademicPeriodId(
+                    institutionId, student.getId(), request.academicPeriodId());
+        }
+        if (semesterRegistration.isPresent()
+            && semesterRegistration.get().getYearOfStudy() != studyYear) {
+            throw new IllegalArgumentException("Semester registration year does not match the student's programme year");
+        }
         if (!period.isActive() || !course.isActive()) {
             throw new IllegalArgumentException("Course registration is closed for this academic period");
         }
+        Map<CurriculumPlacement, Set<UUID>> publishedCurriculum = selectedCurriculum == null
+            ? publishedCurriculumCourses(institutionId, student.getProgrammeId())
+            : selectedCurriculum;
         LocalDate today = LocalDate.now();
         var configuredWindow = registrationPeriods == null ? java.util.Optional.<com.server.TIMS.lifecycle.domain.RegistrationPeriod>empty()
             : registrationPeriods.findFirstByInstitutionIdAndAcademicPeriodId(institutionId, period.getId());
@@ -238,13 +284,14 @@ public class RegistrationService {
             throw new IllegalArgumentException("Course is not eligible for the student's programme");
         }
         Set<UUID> passedCourseIds = new HashSet<>();
+        Set<UUID> failedCourseIds = new HashSet<>();
         if (courseResults != null) {
             for (CourseResult result : courseResults.findAllByInstitutionIdAndStudentIdAndStatus(
                 institutionId, request.studentId(), ResultStatus.PUBLISHED)) {
-                if (result.isPassStatus()) {
-                    offerings.findByIdAndInstitutionId(result.getOfferingId(), institutionId)
-                        .ifPresent(resultOffering -> passedCourseIds.add(resultOffering.getCourseUnitId()));
-                }
+                offerings.findByIdAndInstitutionId(result.getOfferingId(), institutionId).ifPresent(resultOffering -> {
+                    if (result.isPassStatus()) passedCourseIds.add(resultOffering.getCourseUnitId());
+                    else failedCourseIds.add(resultOffering.getCourseUnitId());
+                });
             }
         }
         if (creditExemptions != null) {
@@ -252,6 +299,13 @@ public class RegistrationService {
                 .filter(row -> row.getProgrammeId().equals(student.getProgrammeId()))
                 .map(com.server.TIMS.studentworkflows.domain.StudentCreditExemption::getCourseUnitId)
                 .forEach(passedCourseIds::add);
+        }
+        failedCourseIds.removeAll(passedCourseIds);
+        if (!isCurriculumEligible(publishedCurriculum, studyYear, period.getSemester(),
+                course.getId(), failedCourseIds)) {
+            throw new IllegalArgumentException("Course is not in the published curriculum for Year "
+                + studyYear + " " + period.getSemester().name().replace('_', ' ')
+                + " and has no prior failed attempt eligible for retake");
         }
         for (CoursePrerequisite relation : prerequisites.findAllByInstitutionIdAndCourseUnitId(
             institutionId, course.getId())) {
@@ -317,6 +371,12 @@ public class RegistrationService {
                 .map(CourseUnit::getCreditUnits)
                 .orElseThrow(() -> new IllegalStateException("A registered course unit is missing from this institution"))).sum();
         int maxCredits = maxCreditsPerSemester(institutionId);
+        Map<UUID, StudentSemesterRegistration> semesterRegistrationByPeriod =
+            semesterRegistrations == null ? Map.of()
+                : semesterRegistrations.findAllByInstitutionIdAndStudentIdOrderByRegisteredAtDesc(
+                    institutionId, studentId).stream().collect(Collectors.toMap(
+                        StudentSemesterRegistration::getAcademicPeriodId, registration -> registration,
+                        (first, ignored) -> first));
         if (currentCredits + course.getCreditUnits() > maxCredits) {
             throw new IllegalArgumentException("Registration exceeds the " + maxCredits + "-credit semester limit");
         }
@@ -346,6 +406,9 @@ public class RegistrationService {
         Student student = students.findByIdAndInstitutionId(studentId, institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
         if (student.getStatus() != StudentStatus.ACTIVE) return List.of();
+        Programme programme = requireProgramme(student.getProgrammeId(), institutionId);
+        Map<CurriculumPlacement, Set<UUID>> publishedCurriculum =
+            publishedCurriculumCourses(institutionId, student.getProgrammeId());
 
         LocalDate today = LocalDate.now();
         List<CourseRegistration> studentRegistrations =
@@ -355,15 +418,23 @@ public class RegistrationService {
             .map(registration -> registrationKey(registration.getAcademicPeriodId(), registration.getCourseUnitId()))
             .collect(Collectors.toSet());
         Set<UUID> passedCourseIds = new HashSet<>();
+        Set<UUID> failedCourseIds = new HashSet<>();
         if (courseResults != null) {
             for (CourseResult result : courseResults.findAllByInstitutionIdAndStudentIdAndStatus(
                 institutionId, studentId, ResultStatus.PUBLISHED)) {
-                if (result.isPassStatus()) {
-                    offerings.findByIdAndInstitutionId(result.getOfferingId(), institutionId)
-                        .ifPresent(row -> passedCourseIds.add(row.getCourseUnitId()));
-                }
+                offerings.findByIdAndInstitutionId(result.getOfferingId(), institutionId).ifPresent(row -> {
+                    if (result.isPassStatus()) passedCourseIds.add(row.getCourseUnitId());
+                    else failedCourseIds.add(row.getCourseUnitId());
+                });
             }
         }
+        if (creditExemptions != null) {
+            creditExemptions.findAllByInstitutionIdAndStudentId(institutionId, studentId).stream()
+                .filter(row -> row.getProgrammeId().equals(student.getProgrammeId()))
+                .map(com.server.TIMS.studentworkflows.domain.StudentCreditExemption::getCourseUnitId)
+                .forEach(passedCourseIds::add);
+        }
+        failedCourseIds.removeAll(passedCourseIds);
         Map<UUID, Integer> creditsByPeriod = new HashMap<>();
         for (CourseRegistration registration : studentRegistrations) {
             if (registration.getStatus() != RegistrationStatus.REGISTERED) continue;
@@ -372,10 +443,18 @@ public class RegistrationService {
             creditsByPeriod.merge(registration.getAcademicPeriodId(), registeredCourse.getCreditUnits(), Integer::sum);
         }
         int maxCredits = maxCreditsPerSemester(institutionId);
+        Map<UUID, StudentSemesterRegistration> semesterRegistrationByPeriod =
+            semesterRegistrations == null ? Map.of()
+                : semesterRegistrations.findAllByInstitutionIdAndStudentIdOrderByRegisteredAtDesc(
+                    institutionId, studentId).stream().collect(Collectors.toMap(
+                        StudentSemesterRegistration::getAcademicPeriodId, registration -> registration,
+                        (first, ignored) -> first));
 
         List<RegistrationDtos.StudentOfferingOption> options = new ArrayList<>();
         for (AcademicPeriod period : periods.findAllByInstitutionIdAndActiveTrue(institutionId)) {
             if (!registrationWindowOpen(institutionId, period, today)) continue;
+            java.util.OptionalInt studyYear = StudyYearCalculator.forPeriod(student, period, programme);
+            if (studyYear.isEmpty()) continue;
             var requirement = registrationRequirements == null
                 ? java.util.Optional.<com.server.TIMS.lifecycle.domain.RegistrationRequirement>empty()
                 : registrationRequirements.findByInstitutionIdAndAcademicPeriodId(institutionId, period.getId());
@@ -387,10 +466,10 @@ public class RegistrationService {
                     && (enrolmentVerifications == null || !enrolmentVerifications
                         .findByInstitutionIdAndStudentId(institutionId, studentId)
                         .map(v -> "VERIFIED".equals(v.getStatus())).orElse(false))) continue;
-                if (semesterRegistrations == null || semesterRegistrations
-                    .findByInstitutionIdAndStudentIdAndAcademicPeriodId(institutionId, studentId, period.getId())
-                    .isEmpty()) continue;
             }
+            StudentSemesterRegistration semesterRegistration = semesterRegistrationByPeriod.get(period.getId());
+            if (requirement.isPresent() && semesterRegistration == null) continue;
+            if (semesterRegistration != null && semesterRegistration.getYearOfStudy() != studyYear.getAsInt()) continue;
             if (requirement.map(com.server.TIMS.lifecycle.domain.RegistrationRequirement::isRequireFinancialClearance)
                     .orElse(true)
                 && (lifecycleService == null || !lifecycleService.registrationFinanciallyEligible(studentId, period.getId()))) {
@@ -398,7 +477,9 @@ public class RegistrationService {
             }
             for (CourseOffering offering : offerings.findAllByInstitutionIdAndAcademicPeriodId(institutionId, period.getId())) {
                 if (!offering.isActive() || !offering.getProgrammeId().equals(student.getProgrammeId())
-                    || existingCoursePeriods.contains(registrationKey(period.getId(), offering.getCourseUnitId()))) {
+                    || existingCoursePeriods.contains(registrationKey(period.getId(), offering.getCourseUnitId()))
+                    || !isCurriculumEligible(publishedCurriculum, studyYear.getAsInt(),
+                        period.getSemester(), offering.getCourseUnitId(), failedCourseIds)) {
                     continue;
                 }
                 CourseUnit course = courses.findByIdAndInstitutionId(offering.getCourseUnitId(), institutionId)
@@ -417,7 +498,8 @@ public class RegistrationService {
                 if (enrolled >= offering.getCapacity()) continue;
                 options.add(new RegistrationDtos.StudentOfferingOption(
                     offering.getId(), course.getId(), course.getCode(), course.getTitle(), course.getCreditUnits(),
-                    period.getId(), period.getAcademicYear(), period.getSemester().name(), offering.getCohort()));
+                    period.getId(), studyYear.getAsInt(), period.getAcademicYear(),
+                    period.getSemester().name(), offering.getCohort()));
             }
         }
         return options.stream()
@@ -428,6 +510,46 @@ public class RegistrationService {
                 .thenComparing(option -> option.cohort() == null ? "" : option.cohort()))
             .toList();
     }
+
+    private Programme requireProgramme(UUID programmeId, UUID institutionId) {
+        if (programmes == null) {
+            throw new IllegalStateException("Programme repository is unavailable");
+        }
+        return programmes.findByIdAndInstitutionId(programmeId, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Student programme is unavailable"));
+    }
+
+    private Map<CurriculumPlacement, Set<UUID>> publishedCurriculumCourses(
+            UUID institutionId, UUID programmeId) {
+        if (curriculumVersions == null || curriculumItems == null) {
+            throw new IllegalStateException("Curriculum repositories are unavailable");
+        }
+        Optional<CurriculumVersion> curriculum = curriculumVersions
+            .findFirstByInstitutionIdAndProgrammeIdAndStatusOrderByLockedAtDesc(
+                institutionId, programmeId, CurriculumStatus.PUBLISHED);
+        CurriculumVersion published = curriculum.orElseThrow(
+            () -> new IllegalArgumentException("Publish a curriculum for the student's programme before registration"));
+
+        Map<CurriculumPlacement, Set<UUID>> coursesByPlacement = new HashMap<>();
+        for (CurriculumItem item : curriculumItems.findAllByInstitutionIdAndCurriculumId(
+                institutionId, published.getId())) {
+            coursesByPlacement.computeIfAbsent(
+                new CurriculumPlacement(item.getYearLevel(), item.getSemester()), ignored -> new HashSet<>())
+                .add(item.getCourseUnitId());
+        }
+        return coursesByPlacement;
+    }
+
+    private boolean isCurriculumEligible(
+            Map<CurriculumPlacement, Set<UUID>> curriculum,
+            int studyYear, Semester semester, UUID courseUnitId, Set<UUID> failedCourseIds) {
+        if (curriculum.getOrDefault(new CurriculumPlacement(studyYear, semester), Set.of())
+                .contains(courseUnitId)) return true;
+        return failedCourseIds.contains(courseUnitId)
+            && curriculum.values().stream().anyMatch(courseIds -> courseIds.contains(courseUnitId));
+    }
+
+    private record CurriculumPlacement(int studyYear, Semester semester) {}
 
     @Transactional(readOnly = true)
     public java.util.List<RegistrationDtos.Response> studentRegistrations(UUID studentId, UUID academicPeriodId) {

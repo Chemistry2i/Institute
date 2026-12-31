@@ -3,6 +3,7 @@ package com.server.TIMS.lifecycle.application;
 import com.server.TIMS.academic.domain.AcademicPeriod;
 import com.server.TIMS.academic.domain.CourseUnit;
 import com.server.TIMS.academic.domain.Programme;
+import com.server.TIMS.academic.application.StudyYearCalculator;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
@@ -432,12 +433,21 @@ public class LifecycleService {
         if (student.getStatus() != StudentStatus.ACTIVE) {
             throw new IllegalArgumentException("Only active students can complete semester registration");
         }
-        periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
+        AcademicPeriod period = periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        Programme programme = programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Student programme is unavailable"));
+        int studyYear = StudyYearCalculator.requireForPeriod(student, period, programme);
 
         var existing = semesterRegistrations.findByInstitutionIdAndStudentIdAndAcademicPeriodId(
             institutionId, request.studentId(), request.academicPeriodId());
         if (existing.isPresent()) {
+            if (existing.get().getYearOfStudy() != studyYear) {
+                existing.get().updateYearOfStudy(studyYear);
+                semesterRegistrations.save(existing.get());
+                audit.record(actorId(institutionId), "SYNC_STUDY_YEAR", "SEMESTER_REGISTRATION",
+                    existing.get().getId().toString(), "Synchronized with programme duration and admission year");
+            }
             if (financeService != null) {
                 financeService.billSemesterRegistration(student.getId(), request.academicPeriodId());
                 applyLateRegistrationPenalty(institutionId, student.getId(), request.academicPeriodId());
@@ -483,7 +493,7 @@ public class LifecycleService {
         String ref = "REG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         StudentSemesterRegistration reg = new StudentSemesterRegistration(
             request.studentId(), request.academicPeriodId(), student.getProgrammeId(),
-            Math.max(1, request.yearOfStudy()), true, clearance.status(), ref, actorId(institutionId));
+            studyYear, true, clearance.status(), ref, actorId(institutionId));
         reg.assignInstitutionId(institutionId);
         StudentSemesterRegistration saved = semesterRegistrations.save(reg);
         if (financeService != null) {
@@ -509,7 +519,7 @@ public class LifecycleService {
         if (request.endsOn().isBefore(request.startsOn())) {
             throw new IllegalArgumentException("Session end date must be on or after start date");
         }
-        periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
+        AcademicPeriod period = periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
         ExaminationSession session = new ExaminationSession(
             request.academicPeriodId(), request.code().trim().toUpperCase(),
@@ -706,8 +716,11 @@ public class LifecycleService {
         UUID institutionId = TenantContext.requireInstitutionId();
         Student student = students.findByIdAndInstitutionId(request.studentId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
-        periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
+        AcademicPeriod period = periods.findByIdAndInstitutionId(request.academicPeriodId(), institutionId)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        Programme programme = programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Student programme is unavailable"));
+        int studyYear = StudyYearCalculator.requireForPeriod(student, period, programme);
 
         BigDecimal tuition = BigDecimal.ZERO;
         BigDecimal compulsory = BigDecimal.ZERO;
@@ -719,13 +732,15 @@ public class LifecycleService {
                 from FeeScheduleItem item, FeeSchedule schedule
                 where item.institutionId = :institutionId and schedule.institutionId = :institutionId
                   and item.feeScheduleId = schedule.id
-                  and schedule.programmeId = :programmeId
+                  and (schedule.programmeId is null or schedule.programmeId = :programmeId)
                   and schedule.academicPeriodId = :periodId
+                  and (schedule.yearOfStudy is null or schedule.yearOfStudy = :yearOfStudy)
                   and schedule.active = true
                 """, Object[].class)
                 .setParameter("institutionId", institutionId)
                 .setParameter("programmeId", student.getProgrammeId())
                 .setParameter("periodId", request.academicPeriodId())
+                .setParameter("yearOfStudy", studyYear)
                 .getResultList();
             for (Object[] row : items) {
                 String desc = String.valueOf(row[0]).toLowerCase();
@@ -762,7 +777,7 @@ public class LifecycleService {
         BigDecimal total = tuition.add(compulsory).add(previousBalance).subtract(scholarshipDiscount).max(BigDecimal.ZERO);
         StudentFeeAssessment assessment = new StudentFeeAssessment(
             student.getId(), request.academicPeriodId(), student.getProgrammeId(),
-            Math.max(1, request.yearOfStudy()), tuition, compulsory, BigDecimal.ZERO,
+            studyYear, tuition, compulsory, BigDecimal.ZERO,
             previousBalance, scholarshipDiscount, total, currency, actorId(institutionId));
         assessment.assignInstitutionId(institutionId);
         return toFeeAssessmentResponse(feeAssessments.save(assessment), institutionId);
@@ -1374,7 +1389,8 @@ public class LifecycleService {
             String regRef = "REG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
             StudentSemesterRegistration entryReg = new StudentSemesterRegistration(
                 student.getId(), ev.getAcademicPeriodId(), student.getProgrammeId(),
-                1, true, "FINANCIALLY_CLEARED", regRef, actor);
+                entryStudyYear(student, ev.getAcademicPeriodId(), institutionId),
+                true, "FINANCIALLY_CLEARED", regRef, actor);
             entryReg.assignInstitutionId(institutionId);
             semesterRegistrations.save(entryReg);
         }
@@ -1386,6 +1402,14 @@ public class LifecycleService {
         application.changeStage(AdmissionStage.ENROLLED);
         application.record("Central registration completed as " + student.getStudentNumber(), "STAFF", actor);
         admissionApplications.save(application);
+    }
+
+    private int entryStudyYear(Student student, UUID academicPeriodId, UUID institutionId) {
+        AcademicPeriod period = periods.findByIdAndInstitutionId(academicPeriodId, institutionId)
+            .orElseThrow(() -> new IllegalStateException("Entry academic period is unavailable"));
+        Programme programme = programmes.findByIdAndInstitutionId(student.getProgrammeId(), institutionId)
+            .orElseThrow(() -> new IllegalStateException("Student programme is unavailable"));
+        return StudyYearCalculator.requireForPeriod(student, period, programme);
     }
 
     @Transactional
@@ -1433,7 +1457,7 @@ public class LifecycleService {
             for (Student s : activeStudents) {
                 try {
                     registerSemester(new LifecycleDtos.SemesterRegistrationRequest(
-                        s.getId(), request.academicPeriodId(), 1));
+                        s.getId(), request.academicPeriodId()));
                     generated++;
                 } catch (RuntimeException ex) {
                     skippedReasons.add(s.getStudentNumber() + ": " + ex.getMessage());

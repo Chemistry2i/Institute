@@ -223,7 +223,7 @@ export type ApiFeeSchedule = {
   items:Array<{id:string;code:string;description:string;amount:number}>
 }
 export type ApiFinanceAcademicPeriodLookup = { id:string; academicYear:string; semester:string; startsOn:string; endsOn:string }
-export type ApiFinanceProgrammeLookup = { id:string; code:string; name:string; faculty:string }
+export type ApiFinanceProgrammeLookup = { id:string; code:string; name:string; faculty:string; durationYears:number }
 export type ApiInvoice = { id:string; invoiceNumber:string; studentId:string; academicPeriodId:string; currency:string; totalAmount:number; outstanding:number; status:'DRAFT'|'POSTED'|'VOID'; dueOn:string; lines:Array<{id:string;description:string;quantity:number;unitAmount:number;lineAmount:number}> }
 export type ApiPayment = { id:string; paymentReference:string; studentId:string; currency:string; amount:number; paymentMethod:string; unappliedAmount:number; reversed:boolean; receivedAt:string }
 export type ApiPaymentAllocation = { id:string; paymentId:string; invoiceId:string; amount:number; allocatedAt:string }
@@ -422,7 +422,7 @@ export type ApiCourseRegistrationSlip = {
 }
 export type ApiStudentRegistrationOption = {
   offeringId: string; courseUnitId: string; courseCode: string; courseTitle: string; creditUnits: number
-  academicPeriodId: string; academicYear: string; semester: 'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'
+  academicPeriodId: string; yearOfStudy: number; academicYear: string; semester: 'SEMESTER_ONE'|'SEMESTER_TWO'|'SUMMER'
   cohort: string|null
 }
 export type ApiIntake = {
@@ -435,6 +435,70 @@ export type ApiIntake = {
   academicPeriodId: string | null
   campusId?: string | null
   programmeCapacities: Array<{ programmeId: string; programmeCode: string; programmeName: string; seatCapacity: number; applications: number }>
+}
+export type ApiEligibilityCriteria = {
+  id: string
+  intake: string
+  programmeId: string
+  minimumScore: number
+  borderlineScore: number
+  minimumSubjects: number
+  minimumUcePasses: number
+  minimumUacePrincipalPasses: number
+  sameSittingRequired: boolean
+  essentialSubjects: string[]
+  relevantSubjects: string[]
+  desirableSubjects: string[]
+  subsidiarySubjects: string[]
+  maxPrincipalSubjects: number
+  maxEssentialSubjects: number
+  thirdBestEssentialWeight: number
+  olevelGradeWeights: Record<string, number>
+  subjectWeights: Record<string, number> | null
+  availablePlaces: number
+  selectionMethod: string
+  tieBreaking: string | null
+  schemeAdjustments: Record<string, number>
+  effectiveFrom: string | null
+  effectiveTo: string | null
+  approved: boolean
+  version: number
+  admissionScheme: string
+  minimumMatureAge: number
+  matureExamValidityYears: number
+  workflowStatus: string
+  proposalRole: string
+  proposedBy: string | null
+  proposedAt: string | null
+  endorsedBy: string | null
+  endorsedAt: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
+  reviewNote: string | null
+  requirementNotes: string | null
+}
+export type ApiEligibilityCriteriaPayload = Omit<ApiEligibilityCriteria,
+  'id' | 'approved' | 'version' | 'workflowStatus' | 'proposalRole' | 'proposedBy' | 'proposedAt'
+  | 'endorsedBy' | 'endorsedAt' | 'reviewedBy' | 'reviewedAt' | 'reviewNote'>
+export type ApiPublicEligibilityCriteria = {
+  programmeId: string
+  programmeName: string
+  admissionScheme: string
+  version: number
+  minimumScore: number
+  borderlineScore: number
+  minimumSubjects: number
+  minimumUcePasses: number
+  minimumUacePrincipalPasses: number
+  sameSittingRequired: boolean
+  essentialSubjects: string[]
+  availablePlaces: number
+  selectionMethod: string
+  effectiveFrom: string | null
+  effectiveTo: string | null
+  minimumMatureAge: number
+  matureExamValidityYears: number
+  requirementNotes: string | null
 }
 export type ApiApplication = {
   id: string
@@ -2225,15 +2289,37 @@ export const admissionsApi = {
     return request<{ id: string; invoiceId: string; paymentId: string; sourceCurrency: string; sourceAmount: number; targetCurrency: string; targetAmount: number; conversionRate: number; realizedGainLossUgx: number; idempotencyKey: string; settledAt: string }>(
       '/finance/fx-settlements', { method: 'POST', body: JSON.stringify(payload) })
   },
-  saveEligibilityCriteria(payload: { intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses?: number; minimumUacePrincipalPasses?: number; sameSittingRequired?: boolean; essentialSubjects?: string[]; relevantSubjects?: string[]; desirableSubjects?: string[]; subsidiarySubjects?: string[]; maxPrincipalSubjects?: number; maxEssentialSubjects?: number; thirdBestEssentialWeight?: number; olevelGradeWeights?: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces?: number; selectionMethod?: string; tieBreaking?: string; schemeAdjustments?: Record<string, number>; effectiveFrom?: string; effectiveTo?: string; admissionScheme?: string; minimumMatureAge?: number; matureExamValidityYears?: number }) {
-    return request<unknown>('/admissions/eligibility-criteria', { method: 'POST', body: JSON.stringify(payload) })
+  saveEligibilityCriteria(payload: ApiEligibilityCriteriaPayload, proposalRole = 'ADMISSIONS') {
+    return request<ApiEligibilityCriteria>(`/admissions/eligibility-criteria?proposalRole=${encodeURIComponent(proposalRole)}`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  publicEligibilityCriteria(intake: string, admissionScheme: string) {
+    return request<ApiPublicEligibilityCriteria[]>(
+      `/admissions/catalog/eligibility-criteria?intake=${encodeURIComponent(intake)}&admissionScheme=${encodeURIComponent(admissionScheme)}`)
+  },
+  eligibilityCriteriaProposals(intake: string) {
+    return request<ApiEligibilityCriteria[]>(
+      `/admissions/eligibility-criteria/proposals?intake=${encodeURIComponent(intake)}`)
+  },
+  saveEligibilityCriteriaProposal(payload: ApiEligibilityCriteriaPayload, proposalRole: 'DEAN' | 'HOD') {
+    return request<ApiEligibilityCriteria>(
+      `/admissions/eligibility-criteria/proposals?proposalRole=${encodeURIComponent(proposalRole)}`,
+      { method: 'POST', body: JSON.stringify(payload) })
+  },
+  submitEligibilityCriteriaProposal(id: string) {
+    return request<ApiEligibilityCriteria>(
+      `/admissions/eligibility-criteria/proposals/${encodeURIComponent(id)}/submit`, { method: 'POST' })
+  },
+  decideEligibilityCriteriaProposal(id: string, action: 'ENDORSE' | 'APPROVE' | 'RETURN' | 'REJECT', note?: string) {
+    return request<ApiEligibilityCriteria>(
+      `/admissions/eligibility-criteria/proposals/${encodeURIComponent(id)}/decision`,
+      { method: 'POST', body: JSON.stringify({ action, note }) })
   },
   withdrawApplication(id: string, reason?: string) {
     return request<unknown>(`/admissions/applications/${id}/withdraw${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`, { method: 'POST' })
   },
   getEligibilityCriteria(intake: string, programmeId: string, admissionScheme?: string) {
     const scheme = admissionScheme ? `&admissionScheme=${encodeURIComponent(admissionScheme)}` : ''
-    return request<{ intake: string; programmeId: string; minimumScore: number; borderlineScore: number; minimumSubjects: number; minimumUcePasses: number; minimumUacePrincipalPasses: number; sameSittingRequired: boolean; essentialSubjects: string[]; relevantSubjects: string[]; desirableSubjects: string[]; subsidiarySubjects: string[]; maxPrincipalSubjects: number; maxEssentialSubjects: number; thirdBestEssentialWeight: number; olevelGradeWeights: Record<string, number>; subjectWeights?: Record<string, number>; availablePlaces: number; selectionMethod: string; tieBreaking?: string; schemeAdjustments: Record<string, number>; effectiveFrom?: string; effectiveTo?: string; approved: boolean; version: number; admissionScheme: string; minimumMatureAge: number; matureExamValidityYears: number }>(
+    return request<ApiEligibilityCriteria>(
       `/admissions/eligibility-criteria?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}${scheme}`)
   },
   approveEligibilityCriteria(intake: string, programmeId: string, admissionScheme?: string) {
@@ -2241,7 +2327,7 @@ export const admissionsApi = {
     return request<void>(`/admissions/eligibility/approve?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}${scheme}`, { method: 'POST' })
   },
   applicationEvaluations(id: string) {
-    return request<Array<{ id: string; programmeChoiceId: string; programmeName: string; admissionScheme: string; eligibilityStatus: string; score: number | null; uceStatus: string | null; uaceStatus: string | null; essentialsMet: boolean; aLevelWeight: number | null; oLevelWeight: number | null; schemeAdjustment: number | null; criteriaVersion: number | null; summaryNote: string | null; evaluatedAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/evaluations`)
+    return request<Array<{ id: string; programmeChoiceId: string; programmeName: string; admissionScheme: string; eligibilityStatus: string; score: number | null; uceStatus: string | null; uaceStatus: string | null; essentialsMet: boolean; aLevelWeight: number | null; oLevelWeight: number | null; schemeAdjustment: number | null; criteriaVersion: number | null; summaryNote: string | null; evaluatedAt: string; programmeRank: number | null; selectionStatus: string }>>(`/admissions/applications/${encodeURIComponent(id)}/evaluations`)
   },
   researchProposals(id: string) {
     return request<Array<{ id: string; applicationId: string; title: string; researchArea: string | null; conceptSummary: string | null; status: string; createdAt: string }>>(`/admissions/applications/${encodeURIComponent(id)}/proposals`)
@@ -2285,8 +2371,8 @@ export const admissionsApi = {
   decideStaffStudyApplication(id: string, studyId: string, payload: { status: string; note?: string }) {
     return request<{ id: string; applicationId: string; staffNumber: string | null; jobTitle: string | null; department: string | null; requestsStudyLeave: boolean; requestsFinancialSupport: boolean; status: string; createdAt: string }>(`/admissions/applications/${encodeURIComponent(id)}/staff-study/${encodeURIComponent(studyId)}/decision`, { method: 'POST', body: JSON.stringify(payload) })
   },
-  rankEligibleApplicants(intake: string, programmeId: string) {
-    return request<void>(`/admissions/eligibility/rank?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}`, { method: 'POST' })
+  rankEligibleApplicants(intake: string, programmeId: string, admissionScheme = 'UACE_DIRECT') {
+    return request<void>(`/admissions/eligibility/rank?intake=${encodeURIComponent(intake)}&programmeId=${encodeURIComponent(programmeId)}&admissionScheme=${encodeURIComponent(admissionScheme)}`, { method: 'POST' })
   },
   batchIssueOffers(payload: { intake: string; programmeId: string; expiresOn: string; maximumOffers: number }) {
     return request<{ offersIssued: number; waitlisted: number; approvalPending: number; applicationIds: string[] }>(
@@ -3241,10 +3327,10 @@ export const admissionsApi = {
   applicantEvaluations(reference: string, token: string) {
     return request<Array<{
       id: string; programmeChoiceId: string; programmeName: string; eligibilityStatus: string
-      eligibilityScore: number | null; uceStatus: string | null; uaceStatus: string | null
+      score: number | null; uceStatus: string | null; uaceStatus: string | null
       essentialsMet: boolean; aLevelWeight: number | null; oLevelWeight: number | null
       schemeAdjustment: number | null; criteriaVersion: number | null; summaryNote: string | null
-      evaluatedAt: string
+      evaluatedAt: string; programmeRank: number | null; selectionStatus: string
     }>>(`/admissions/portal/application/evaluations?reference=${encodeURIComponent(reference)}`,
       {}, { applicantToken: token, omitStaffToken: true })
   },
@@ -5055,7 +5141,7 @@ export const admissionsApi = {
   semesterRegistrations() {
     return request<ApiSemesterRegistration[]>('/lifecycle/semester-registrations')
   },
-  registerSemester(payload: { studentId: string; academicPeriodId: string; yearOfStudy: number }) {
+  registerSemester(payload: { studentId: string; academicPeriodId: string }) {
     return request<ApiSemesterRegistration>('/lifecycle/semester-registrations', { method: 'POST', body: JSON.stringify(payload) })
   },
   examSessions() {
@@ -5091,7 +5177,7 @@ export const admissionsApi = {
   feeAssessments() {
     return request<ApiFeeAssessment[]>('/lifecycle/fee-assessments')
   },
-  generateFeeAssessment(payload: { studentId: string; academicPeriodId: string; yearOfStudy: number }) {
+  generateFeeAssessment(payload: { studentId: string; academicPeriodId: string }) {
     return request<ApiFeeAssessment>('/lifecycle/fee-assessments/generate', { method: 'POST', body: JSON.stringify(payload) })
   },
   paymentPlanInstalments(planId: string) {

@@ -14,7 +14,7 @@ import { ugandanDistricts } from '../uganda-districts'
 import { ugandanSecondarySubjects } from '../uganda-subjects'
 import { downloadCsv } from '../csv'
 import { getCachedInstitutionBranding } from '../pdf-branding'
-import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, MultiSelectPicker, OverviewSkeleton, RowActionsMenu, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, CursorPagination, EmptyNotice, ErrorState, ExportMenu, KpiCard, KpiSkeleton, OverviewSkeleton, RowActionsMenu, Skeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { confirmAction } from '../lib/alerts'
 import { ModalShell, SlideOver } from './ModuleWorkspace'
 import { PhoneNumberInput, phoneCountries, splitPhoneNumber } from './PhoneNumberInput'
@@ -838,27 +838,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
   const [selectedApplicationIds, setSelectedApplicationIds] = useState<string[]>([])
   const [bulkReviewStage, setBulkReviewStage] = useState<ApplicationStage>('Faculty review')
   const [bulkReviewing, setBulkReviewing] = useState(false)
-  const [criteriaModalOpen, setCriteriaModalOpen] = useState(false)
-  const [criteriaIntake, setCriteriaIntake] = useState('')
-  const [criteriaProgrammeId, setCriteriaProgrammeId] = useState('')
-  const [criteriaMinimum, setCriteriaMinimum] = useState('60')
-  const [criteriaBorderline, setCriteriaBorderline] = useState('45')
-  const [criteriaSubjects, setCriteriaSubjects] = useState('5')
-  const [criteriaUcePasses, setCriteriaUcePasses] = useState('5')
-  const [criteriaUacePasses, setCriteriaUacePasses] = useState('2')
-  const [criteriaSameSitting, setCriteriaSameSitting] = useState(true)
-  const [criteriaEssential, setCriteriaEssential] = useState<string[]>([])
-  const [criteriaRelevant, setCriteriaRelevant] = useState<string[]>([])
-  const [criteriaDesirable, setCriteriaDesirable] = useState<string[]>([])
-  const [criteriaSubsidiary, setCriteriaSubsidiary] = useState<string[]>(['General Paper', 'Subsidiary Mathematics', 'Computer Studies'])
-  const [criteriaAvailablePlaces, setCriteriaAvailablePlaces] = useState('50')
-  const [criteriaSelectionMethod, setCriteriaSelectionMethod] = useState('MERIT_RANKING')
-  const [criteriaScheme, setCriteriaScheme] = useState('UACE_DIRECT')
-  const [criteriaMinimumMatureAge, setCriteriaMinimumMatureAge] = useState('22')
-  const [criteriaMatureExamValidityYears, setCriteriaMatureExamValidityYears] = useState('2')
-  const [criteriaVersion, setCriteriaVersion] = useState<number | null>(null)
-  const [criteriaApproved, setCriteriaApproved] = useState(false)
-  const [criteriaLoading, setCriteriaLoading] = useState(false)
   const [batchOfferModalOpen, setBatchOfferModalOpen] = useState(false)
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [documentsOpen, setDocumentsOpen] = useState<Application | null>(null)
@@ -937,39 +916,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     })
     return () => { active = false }
   }, [catalogProgrammes, cursorStack, intakeFilter, page, pageSize, path, programmeFilter, reloadKey, searchTerm, stageFilter])
-
-  useEffect(() => {
-    if (!criteriaModalOpen || !criteriaIntake || !criteriaProgrammeId) return
-    let active = true
-    setCriteriaLoading(true)
-    void admissionsApi.getEligibilityCriteria(criteriaIntake, criteriaProgrammeId, criteriaScheme)
-      .then((criteria) => {
-        if (!active) return
-        setCriteriaMinimum(String(criteria.minimumScore))
-        setCriteriaBorderline(String(criteria.borderlineScore))
-        setCriteriaSubjects(String(criteria.minimumSubjects))
-        setCriteriaUcePasses(String(criteria.minimumUcePasses ?? 5))
-        setCriteriaUacePasses(String(criteria.minimumUacePrincipalPasses ?? 2))
-        setCriteriaSameSitting(criteria.sameSittingRequired ?? true)
-        setCriteriaEssential(criteria.essentialSubjects ?? [])
-        setCriteriaRelevant(criteria.relevantSubjects ?? [])
-        setCriteriaDesirable(criteria.desirableSubjects ?? [])
-        setCriteriaSubsidiary(criteria.subsidiarySubjects ?? [])
-        setCriteriaAvailablePlaces(String(criteria.availablePlaces ?? 0))
-        setCriteriaSelectionMethod(criteria.selectionMethod ?? 'MERIT_RANKING')
-        setCriteriaMinimumMatureAge(String(criteria.minimumMatureAge ?? 22))
-        setCriteriaMatureExamValidityYears(String(criteria.matureExamValidityYears ?? 2))
-        setCriteriaVersion(criteria.version ?? 1)
-        setCriteriaApproved(Boolean(criteria.approved))
-      })
-      .catch(() => {
-        if (!active) return
-        setCriteriaVersion(null)
-        setCriteriaApproved(false)
-      })
-      .finally(() => { if (active) setCriteriaLoading(false) })
-    return () => { active = false }
-  }, [criteriaModalOpen, criteriaIntake, criteriaProgrammeId, criteriaScheme])
 
   useEffect(() => {
     setCatalogError('')
@@ -1291,20 +1237,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     ? catalogProgrammes.find((programme) => programme.name === programmeFilter)?.id ?? ''
     : ''
   const criteriaIntakeId = intakeFilter !== 'All' ? intakeFilter : ''
-  const openEligibilityCriteria = () => {
-    setCriteriaIntake('')
-    setCriteriaProgrammeId('')
-    setCriteriaMinimum('60')
-    setCriteriaBorderline('45')
-    setCriteriaSubjects('5')
-    setCriteriaModalOpen(true)
-  }
-  const approveEligibilityCriteria = () => {
-    if (!selectedCriteriaProgrammeId || !criteriaIntakeId) return
-    void admissionsApi.approveEligibilityCriteria(criteriaIntakeId, selectedCriteriaProgrammeId)
-      .then(() => { toast.success('Eligibility criteria approved.'); setReloadKey((key) => key + 1) })
-      .catch((error) => toast.error(error instanceof Error ? error.message : 'Approval failed.'))
-  }
   const rankEligibleApplicants = () => {
     if (!selectedCriteriaProgrammeId || !criteriaIntakeId) return
     void admissionsApi.rankEligibleApplicants(criteriaIntakeId, selectedCriteriaProgrammeId)
@@ -1317,8 +1249,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
       <>
         {path === '/admissions/applicant-review' && <Button type="button" size="sm" disabled={!nextActionApplication} onClick={() => nextActionApplication && setSelected(nextActionApplication)}><ClipboardCheck size={14} />Review next</Button>}
         {path === '/admissions/applicant-review' && <RowActionsMenu actions={[
-          { label: 'Eligibility rules', icon: ShieldCheck, onClick: openEligibilityCriteria },
-          { label: 'Approve criteria', icon: ShieldCheck, disabled: !selectedCriteriaProgrammeId || !criteriaIntakeId, onClick: approveEligibilityCriteria },
           { label: 'Rank eligible applicants', icon: ShieldCheck, disabled: !selectedCriteriaProgrammeId || !criteriaIntakeId, onClick: rankEligibleApplicants },
         ]} />}
         {path === '/admissions/document-verification' && <Button type="button" size="sm" disabled={!filtered[0]} onClick={() => filtered[0] && setDocumentsOpen(filtered[0])}><FileText size={14} />Verify next</Button>}
@@ -1427,64 +1357,6 @@ export function AdmissionsWorkflowPage({ path }: { path: string }) {
     <AnimatePresence>
     {selected && <ApplicationActionDialog key={`application-${selected.id}`} application={selected} path={path} onClose={() => setSelected(null)} onDownloadFormPdf={() => void downloadStaffApplicationPdf(selected)} onStageChange={(stage, history, choiceId, expiresOn) => changeWorkflowStage(selected, stage, history, choiceId, expiresOn)} onMatriculate={() => matriculate(selected)} onClearanceChange={(updated) => setSelected(updated)} />}
     {editDrawerOpen && <EditApplicationDrawer key={`edit-application-${editDrawerOpen.id}`} application={editDrawerOpen} onClose={() => setEditDrawerOpen(null)} onSave={handleEditSave} />}
-    {criteriaModalOpen && <ModalShell className="eligibility-criteria-modal" title="Configure eligibility cut-off" description="Set minimum and borderline eligibility scores per intake, programme, and admission scheme." onClose={() => setCriteriaModalOpen(false)} footer={<><Button type="button" variant="ghost" onClick={() => setCriteriaModalOpen(false)}>Cancel</Button>{criteriaIntake && criteriaProgrammeId && <><Button type="button" variant="outline" onClick={() => void admissionsApi.approveEligibilityCriteria(criteriaIntake, criteriaProgrammeId, criteriaScheme).then(() => { toast.success('Eligibility criteria approved.'); setCriteriaApproved(true); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Approval failed.'))}><ShieldCheck size={14} />Approve rules</Button><Button type="button" variant="outline" onClick={() => void admissionsApi.rankEligibleApplicants(criteriaIntake, criteriaProgrammeId).then(() => { toast.success('Eligible applicants ranked against available places.'); setReloadKey((k) => k + 1) }).catch((err) => toast.error(err instanceof Error ? err.message : 'Ranking failed.'))}><Award size={14} />Rank applicants</Button></>}<Button type="submit" form="admissions-criteria-form">Save criteria</Button></>}>
-      <form id="admissions-criteria-form" className="modal-form-grid" onSubmit={(e) => {
-        e.preventDefault()
-        void admissionsApi.saveEligibilityCriteria({
-          intake: criteriaIntake,
-          programmeId: criteriaProgrammeId,
-          admissionScheme: criteriaScheme,
-          minimumMatureAge: Number(criteriaMinimumMatureAge),
-          matureExamValidityYears: Number(criteriaMatureExamValidityYears),
-          minimumScore: Number(criteriaMinimum),
-          borderlineScore: Number(criteriaBorderline),
-          minimumSubjects: Number(criteriaSubjects),
-          minimumUcePasses: Number(criteriaUcePasses),
-          minimumUacePrincipalPasses: Number(criteriaUacePasses),
-          sameSittingRequired: criteriaSameSitting,
-          essentialSubjects: criteriaEssential,
-          relevantSubjects: criteriaRelevant,
-          desirableSubjects: criteriaDesirable,
-          subsidiarySubjects: criteriaSubsidiary,
-          availablePlaces: Number(criteriaAvailablePlaces),
-          selectionMethod: criteriaSelectionMethod,
-        }).then(() => { toast.success('Eligibility criteria saved as draft. Approve to activate.'); setCriteriaModalOpen(false) })
-          .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not save criteria.'))
-      }}>
-        <label>Intake<select name="intake" required value={criteriaIntake} onChange={(event) => setCriteriaIntake(event.target.value)}><option value="" disabled>Select intake</option>{catalogIntakes.map((i) => <option key={i.id} value={i.name}>{i.name}</option>)}</select></label>
-        <label>Programme<select name="programmeId" required value={criteriaProgrammeId} onChange={(event) => setCriteriaProgrammeId(event.target.value)}><option value="" disabled>Select programme</option>{catalogProgrammes.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
-        <label>Admission scheme<select value={criteriaScheme} onChange={(event) => setCriteriaScheme(event.target.value)}>
-          <option value="UACE_DIRECT">UACE Direct Entry</option>
-          <option value="DIPLOMA_ENTRY">Diploma Holders Entry</option>
-          <option value="HEC_ENTRY">Higher Education Certificate (HEC)</option>
-          <option value="MATURE_AGE_ENTRY">Mature Age Entry</option>
-          <option value="INTERNATIONAL_ENTRY">International / Equivalent</option>
-          <option value="DEGREE_HOLDERS_ENTRY">Degree Holders Entry</option>
-          <option value="MASTERS_ENTRY">Master's Entry</option>
-          <option value="PHD_ENTRY">PhD / Doctoral Entry</option>
-        </select></label>
-        {criteriaVersion !== null && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Badge tone={criteriaApproved ? 'success' : 'warning'}>Version {criteriaVersion} · {criteriaApproved ? 'Approved & active' : 'Draft awaiting approval'}</Badge>
-        </div>}
-        {criteriaScheme === 'MATURE_AGE_ENTRY' && <>
-          <label>Minimum mature age (years)<input type="number" min="16" max="80" value={criteriaMinimumMatureAge} onChange={(e) => setCriteriaMinimumMatureAge(e.target.value)} /></label>
-          <label>Exam validity (years)<input type="number" min="1" max="10" value={criteriaMatureExamValidityYears} onChange={(e) => setCriteriaMatureExamValidityYears(e.target.value)} /></label>
-        </>}
-        <label>Minimum score<input name="minimumScore" type="number" step="0.01" min="0" required value={criteriaMinimum} onChange={(event) => setCriteriaMinimum(event.target.value)} /></label>
-        <label>Borderline score<input name="borderlineScore" type="number" step="0.01" min="0" required value={criteriaBorderline} onChange={(event) => setCriteriaBorderline(event.target.value)} /></label>
-        <label>Minimum subjects<input name="minimumSubjects" type="number" min="1" max="30" required value={criteriaSubjects} onChange={(event) => setCriteriaSubjects(event.target.value)} /></label>
-        <label>Minimum UCE passes<input name="minimumUcePasses" type="number" min="1" max="12" required value={criteriaUcePasses} onChange={(event) => setCriteriaUcePasses(event.target.value)} /></label>
-        <label>Minimum UACE principal passes<input name="minimumUacePrincipalPasses" type="number" min="1" max="5" required value={criteriaUacePasses} onChange={(event) => setCriteriaUacePasses(event.target.value)} /></label>
-        <label className="modal-checkbox"><input type="checkbox" checked={criteriaSameSitting} onChange={(event) => setCriteriaSameSitting(event.target.checked)} /> Same sitting required</label>
-        <MultiSelectPicker label="Essential subjects" value={criteriaEssential} options={ugandanSecondarySubjects.UACE} onChange={setCriteriaEssential} />
-        <MultiSelectPicker label="Relevant subjects" value={criteriaRelevant} options={ugandanSecondarySubjects.UACE} onChange={setCriteriaRelevant} />
-        <MultiSelectPicker label="Desirable subjects" value={criteriaDesirable} options={ugandanSecondarySubjects.UACE} onChange={setCriteriaDesirable} />
-        <MultiSelectPicker label="Subsidiary subjects" value={criteriaSubsidiary} options={ugandanSecondarySubjects.UACE} onChange={setCriteriaSubsidiary} />
-        <label>Available places<input type="number" min="0" value={criteriaAvailablePlaces} onChange={(event) => setCriteriaAvailablePlaces(event.target.value)} /></label>
-        <label>Selection method<select value={criteriaSelectionMethod} onChange={(event) => setCriteriaSelectionMethod(event.target.value)}><option value="MERIT_RANKING">Merit ranking</option><option value="FIRST_COME">First come</option></select></label>
-        {criteriaLoading && <p className="modal-info">Loading saved eligibility rules…</p>}
-      </form>
-    </ModalShell>}
     {importModalOpen && (
       <AdmissionsImportModal
         onClose={() => setImportModalOpen(false)}
@@ -1863,6 +1735,8 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
   const [accessToken, setAccessToken] = useState(() => accountToken ?? '')
   const [createdAccessToken, setCreatedAccessToken] = useState('')
   const [tracked, setTracked] = useState<Application | null>(null)
+  const [trackedEvaluations, setTrackedEvaluations] = useState<Awaited<ReturnType<typeof admissionsApi.applicantEvaluations>>>([])
+  const [trackedEvaluationsError, setTrackedEvaluationsError] = useState('')
   const [centralRegistrationStatus, setCentralRegistrationStatus] = useState<ApiApplicantCentralRegistrationStatus | null>(null)
   const [mode, setMode] = useState<'apply' | 'track'>(initialReference || legacyTrackingOnly ? 'track' : 'apply')
   const [submitting, setSubmitting] = useState(false)
@@ -1921,6 +1795,23 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
       .catch((error: unknown) => {
         if (active) toast.error(error instanceof Error ? error.message : 'Central registration status could not be loaded.')
       })
+    return () => { active = false }
+  }, [accessToken, tracked])
+  useEffect(() => {
+    if (!tracked || !accessToken) {
+      setTrackedEvaluations([])
+      setTrackedEvaluationsError('')
+      return
+    }
+    let active = true
+    setTrackedEvaluationsError('')
+    void admissionsApi.applicantEvaluations(tracked.id, accessToken).then((rows) => {
+      if (active) setTrackedEvaluations(rows)
+    }).catch((error: unknown) => {
+      if (!active) return
+      setTrackedEvaluations([])
+      setTrackedEvaluationsError(error instanceof Error ? error.message : 'Eligibility details could not be loaded.')
+    })
     return () => { active = false }
   }, [accessToken, tracked])
   useEffect(() => {
@@ -2331,6 +2222,19 @@ export function OnlineApplicationPage({ accountToken, initialReference, legacyTr
             </div>
           )
         })()}
+        {trackedEvaluationsError && <p className="modal-info" role="alert">{trackedEvaluationsError}</p>}
+        {trackedEvaluations.length > 0 && <div className="application-results-table-wrap" role="region" aria-label="Programme eligibility results" tabIndex={0}>
+          <table className="application-results-table"><caption className="visually-hidden">Eligibility and selection results for each chosen programme</caption>
+            <thead><tr><th>Programme</th><th>Eligibility</th><th>Score</th><th>Rank / selection</th><th>Reason</th></tr></thead>
+            <tbody>{trackedEvaluations.map((evaluation) => <tr key={evaluation.id}>
+              <td>{evaluation.programmeName}</td>
+              <td><Badge tone={evaluation.eligibilityStatus === 'ELIGIBLE' ? 'success' : evaluation.eligibilityStatus === 'BORDERLINE' ? 'warning' : 'danger'}>{evaluation.eligibilityStatus}</Badge></td>
+              <td>{evaluation.score ?? '—'}</td>
+              <td>{evaluation.programmeRank == null ? 'Not ranked' : `#${evaluation.programmeRank} · ${evaluation.selectionStatus.replace(/_/g, ' ')}`}</td>
+              <td>{evaluation.summaryNote || 'No additional reason recorded.'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
         {tracked.applicationFeeAmount > 0 && <div className={`online-payment-status${tracked.applicationFeeVerified ? ' is-paid' : ''}`}><div><strong>{tracked.applicationFeeVerified ? 'Application fee paid' : 'Application fee pending'}</strong><p>{tracked.applicationFeeVerified
           ? `Verified: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}`
           : `Due: ${formatApplicationFee(tracked.applicationFeeAmount, tracked.applicationFeeCurrency)}. Choose card or MTN/Airtel Mobile Money in Flutterwave checkout.`}</p></div>
@@ -2389,6 +2293,9 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
 }) {
   const [step, setStep] = useState(0)
   const [declarationAccepted, setDeclarationAccepted] = useState(false)
+  const [publishedCriteria, setPublishedCriteria] = useState<Awaited<ReturnType<typeof admissionsApi.publicEligibilityCriteria>>>([])
+  const [publishedCriteriaError, setPublishedCriteriaError] = useState('')
+  const [publishedCriteriaLoading, setPublishedCriteriaLoading] = useState(false)
   const [documentFiles, setDocumentFiles] = useState<Map<string, File>>(new Map())
   const formRef = useRef<HTMLFormElement>(null)
   const [draft, setDraft] = useState<ApplicationDraft>({
@@ -2453,6 +2360,24 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
   const selectedIntake = intakes.find((intake) => intake.name === draft.intake)
   const intakeCapacities = selectedIntake?.programmeCapacities ?? []
   const availableProgrammes = programmes.filter((programme) => intakeCapacities.some((capacity) => capacity.programmeId === programme.id))
+  useEffect(() => {
+    if (!draft.intake) {
+      setPublishedCriteria([])
+      setPublishedCriteriaError('')
+      return
+    }
+    let active = true
+    setPublishedCriteriaLoading(true)
+    setPublishedCriteriaError('')
+    void admissionsApi.publicEligibilityCriteria(draft.intake, draft.admissionRoute).then((rows) => {
+      if (active) setPublishedCriteria(rows)
+    }).catch((error: unknown) => {
+      if (!active) return
+      setPublishedCriteria([])
+      setPublishedCriteriaError(error instanceof Error ? error.message : 'Published entry requirements could not be loaded.')
+    }).finally(() => { if (active) setPublishedCriteriaLoading(false) })
+    return () => { active = false }
+  }, [draft.admissionRoute, draft.intake])
   const changeIntake = (name: string) => {
     update('intake', name)
     const availableIds = new Set(intakes.find((intake) => intake.name === name)?.programmeCapacities.map((capacity) => capacity.programmeId) ?? [])
@@ -2690,6 +2615,30 @@ function OnlineApplicationWizard({ programmes, intakes, catalogLoading, submitti
             <button type="button" className="application-remove-result" aria-label={`Remove programme choice ${index + 1}`} onClick={() => removeProgrammeChoice(index)}><Trash2 size={14} /></button>
           </div>
         })}
+        <section className="application-field-wide">
+          <div className="application-section-heading"><h3>Published entry requirements</h3>
+            <p>Only approved rules are shown. Applicants can view them before submitting.</p></div>
+          {publishedCriteriaLoading && <p role="status">Loading approved requirements…</p>}
+          {publishedCriteriaError && <p className="modal-info" role="alert">{publishedCriteriaError}</p>}
+          {!publishedCriteriaLoading && !publishedCriteriaError && draft.programmeChoices.filter(Boolean).length === 0
+            && <p className="settings-muted-copy">Choose a programme to view its active entry requirements.</p>}
+          {!publishedCriteriaLoading && !publishedCriteriaError && draft.programmeChoices.filter(Boolean).map((programmeId, index) => {
+            const programme = programmes.find((item) => item.id === programmeId)
+            const rules = publishedCriteria.find((item) => item.programmeId === programmeId)
+            return <div className="online-application-info" key={`${programmeId}-${index}`}>
+              <ShieldCheck size={14} />
+              <span><strong>{programme?.name ?? `Choice ${index + 1}`}: </strong>
+                {rules
+                  ? rules.admissionScheme === 'UACE_DIRECT'
+                    ? `Minimum score ${rules.minimumScore}; ${rules.minimumSubjects} distinct graded subjects, ${rules.minimumUcePasses} UCE passes, and ${rules.minimumUacePrincipalPasses} UACE principal passes${rules.essentialSubjects.length ? `; essential subjects: ${rules.essentialSubjects.join(', ')}` : ''}. ${rules.sameSittingRequired ? 'UACE results must be from one sitting. ' : ''}Selection is ${rules.selectionMethod === 'FIRST_COME' ? 'first come' : 'merit ranked'}; approved criteria v${rules.version}.${rules.requirementNotes ? ` Additional requirements: ${rules.requirementNotes}` : ''}`
+                    : rules.admissionScheme === 'MATURE_AGE_ENTRY'
+                      ? `Mature-age exam pass required; minimum age ${rules.minimumMatureAge}, exam validity ${rules.matureExamValidityYears} year(s). Approved criteria v${rules.version}.${rules.requirementNotes ? ` Additional requirements: ${rules.requirementNotes}` : ''}`
+                      : `${rules.requirementNotes || "Admissions will review this route's qualification and supporting evidence against the approved policy."} Approved criteria v${rules.version}.`
+                  : 'No approved programme-specific rules are currently published for this route. Admissions will assess your submitted qualifications under the applicable route policy.'}
+              </span>
+            </div>
+          })}
+        </section>
         {intakes.length === 0 && !catalogLoading && <EmptyNotice>There are no open intakes at this time.</EmptyNotice>}
       </section>}
       {step === 3 && <section className="application-step-content">

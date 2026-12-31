@@ -2,6 +2,7 @@ package com.server.TIMS.finance.application;
 
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.ProgrammeRepository;
+import com.server.TIMS.academic.application.StudyYearCalculator;
 import com.server.TIMS.audit.application.AuditService;
 import com.server.TIMS.finance.api.FinanceDtos;
 import com.server.TIMS.finance.domain.*;
@@ -105,6 +106,13 @@ public class FinanceService {
             .map(id -> programmes.findByIdAndInstitutionId(id, tenant)
                 .orElseThrow(() -> new IllegalArgumentException("Programme not found: " + id)))
             .toList();
+        if (request.yearOfStudy() != null && request.yearOfStudy() < 1) {
+            throw new IllegalArgumentException("Fee schedule year of study must be positive");
+        }
+        if (request.yearOfStudy() != null && selectedProgrammes.stream()
+            .anyMatch(programme -> request.yearOfStudy() > programme.getDurationYears())) {
+            throw new IllegalArgumentException("Fee schedule year cannot exceed the selected programme duration");
+        }
         String baseCode = request.code().trim();
         FeeScheduleResponseHolder first = new FeeScheduleResponseHolder();
         for (int index = 0; index < Math.max(1, selectedProgrammes.size()); index++) {
@@ -205,7 +213,8 @@ public class FinanceService {
     public List<FinanceDtos.ProgrammeLookupResponse> programmeLookups(){
         UUID tenant=TenantContext.requireInstitutionId();
         return programmes.findAllByInstitutionId(tenant).stream()
-            .map(row->new FinanceDtos.ProgrammeLookupResponse(row.getId(),row.getCode(),row.getName(),row.getFaculty()))
+            .map(row->new FinanceDtos.ProgrammeLookupResponse(
+                row.getId(), row.getCode(), row.getName(), row.getFaculty(), row.getDurationYears()))
             .toList();
     }
 
@@ -276,10 +285,14 @@ public class FinanceService {
             .orElseThrow(() -> new IllegalArgumentException("Student not found"));
         var period = periods.findByIdAndInstitutionId(academicPeriodId, tenant)
             .orElseThrow(() -> new IllegalArgumentException("Academic period not found"));
+        var programme = programmes.findByIdAndInstitutionId(student.getProgrammeId(), tenant)
+            .orElseThrow(() -> new IllegalStateException("Student programme is unavailable"));
+        int studyYear = StudyYearCalculator.requireForPeriod(student, period, programme);
         List<FeeSchedule> applicableSchedules = feeSchedules.findAllByInstitutionId(tenant).stream()
             .filter(FeeSchedule::isActive)
             .filter(row -> row.getAcademicPeriodId().equals(academicPeriodId))
             .filter(row -> row.getProgrammeId() == null || row.getProgrammeId().equals(student.getProgrammeId()))
+            .filter(row -> row.getYearOfStudy() == null || row.getYearOfStudy() == studyYear)
             .toList();
         List<FinanceDtos.InvoiceResponse> posted = new java.util.ArrayList<>();
         for (FeeSchedule schedule : applicableSchedules) {

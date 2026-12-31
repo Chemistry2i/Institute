@@ -321,13 +321,14 @@ public final class AdmissionsDtos {
         Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod,
         String tieBreaking, Map<String, BigDecimal> schemeAdjustments,
         java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo,
-        @Size(max = 60) String admissionScheme, Integer minimumMatureAge, Integer matureExamValidityYears) {
+        @Size(max = 60) String admissionScheme, Integer minimumMatureAge, Integer matureExamValidityYears,
+        @Size(max = 3000) String requirementNotes) {
         public EligibilityCriteriaRequest(String intake, UUID programmeId, BigDecimal minimumScore,
                 BigDecimal borderlineScore, int minimumSubjects) {
             this(intake, programmeId, minimumScore, borderlineScore, minimumSubjects, 5, 2, true,
                 java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), 3, 2, 2,
                 java.util.Map.of(), null, 0, "MERIT_RANKING", null, java.util.Map.of(), null, null,
-                "UACE_DIRECT", 22, 2);
+                "UACE_DIRECT", 22, 2, null);
         }
     }
     public record EligibilityCriteriaResponse(String intake, UUID programmeId, BigDecimal minimumScore,
@@ -337,11 +338,23 @@ public final class AdmissionsDtos {
         int maxEssentialSubjects, int thirdBestEssentialWeight, Map<String, BigDecimal> olevelGradeWeights,
         Map<String, BigDecimal> subjectWeights, int availablePlaces, String selectionMethod, String tieBreaking,
         Map<String, BigDecimal> schemeAdjustments, java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo,
-        boolean approved, int version, String admissionScheme, int minimumMatureAge, int matureExamValidityYears) {}
+        boolean approved, int version, String admissionScheme, int minimumMatureAge, int matureExamValidityYears,
+        UUID id, String workflowStatus, String proposalRole, UUID proposedBy, Instant proposedAt,
+        UUID endorsedBy, Instant endorsedAt, UUID reviewedBy, Instant reviewedAt, String reviewNote,
+        String requirementNotes) {}
+    public record PublicEligibilityCriteriaResponse(UUID programmeId, String programmeName,
+        String admissionScheme, int version, BigDecimal minimumScore, BigDecimal borderlineScore,
+        int minimumSubjects, int minimumUcePasses, int minimumUacePrincipalPasses,
+        boolean sameSittingRequired, Set<String> essentialSubjects, int availablePlaces,
+        String selectionMethod, java.time.LocalDate effectiveFrom, java.time.LocalDate effectiveTo,
+        int minimumMatureAge, int matureExamValidityYears, String requirementNotes) {}
+    public record EligibilityCriteriaDecisionRequest(@NotBlank @Size(max = 20) String action,
+        @Size(max = 1000) String note) {}
     public record ApplicationEvaluationResponse(UUID id, UUID programmeChoiceId, String programmeName,
         String admissionScheme, String eligibilityStatus, BigDecimal score, String uceStatus, String uaceStatus,
         boolean essentialsMet, BigDecimal aLevelWeight, BigDecimal oLevelWeight, BigDecimal schemeAdjustment,
-        Integer criteriaVersion, String summaryNote, Instant evaluatedAt) {}
+        Integer criteriaVersion, String summaryNote, Instant evaluatedAt, Integer programmeRank,
+        String selectionStatus) {}
     public record ResearchProposalRequest(@NotBlank @Size(max = 300) String title,
         @Size(max = 200) String researchArea, @Size(max = 4000) String conceptSummary,
         @Size(max = 30) String status) {}
