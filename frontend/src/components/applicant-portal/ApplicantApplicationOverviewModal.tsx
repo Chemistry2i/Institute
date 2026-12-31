@@ -230,13 +230,16 @@ export function ApplicantApplicationOverviewModal({
     let active = true
     setLoading(true)
     Promise.all([
-      admissionsApi.applicantEvaluations(application.reference, sessionToken).catch(() => [] as EvaluationRow[]),
+      admissionsApi.applicantEvaluations(application.reference, sessionToken).catch(() => []),
       admissionsApi.applicantAppeals(application.reference, sessionToken).catch(() => [] as RequestRow[]),
       admissionsApi.applicantDeferments(application.reference, sessionToken).catch(() => [] as RequestRow[]),
     ])
       .then(([evalRows, appealRows, deferRows]) => {
         if (!active) return
-        setEvaluations(evalRows)
+        setEvaluations(evalRows.map(({ score, ...evaluation }) => ({
+          ...evaluation,
+          eligibilityScore: score,
+        })))
         setAppeals(appealRows)
         setDeferments(deferRows)
       })
