@@ -371,12 +371,6 @@ public class RegistrationService {
                 .map(CourseUnit::getCreditUnits)
                 .orElseThrow(() -> new IllegalStateException("A registered course unit is missing from this institution"))).sum();
         int maxCredits = maxCreditsPerSemester(institutionId);
-        Map<UUID, StudentSemesterRegistration> semesterRegistrationByPeriod =
-            semesterRegistrations == null ? Map.of()
-                : semesterRegistrations.findAllByInstitutionIdAndStudentIdOrderByRegisteredAtDesc(
-                    institutionId, studentId).stream().collect(Collectors.toMap(
-                        StudentSemesterRegistration::getAcademicPeriodId, registration -> registration,
-                        (first, ignored) -> first));
         if (currentCredits + course.getCreditUnits() > maxCredits) {
             throw new IllegalArgumentException("Registration exceeds the " + maxCredits + "-credit semester limit");
         }
