@@ -324,7 +324,7 @@ public class LifecycleService {
         ClearanceEvaluation evaluation = calculateFinancialClearance(
             institutionId, studentId, academicPeriodId, activityType);
         FinancialClearanceRecord record = new FinancialClearanceRecord(
-            studentId, academicPeriodId, evaluation.assessed(), evaluation.paid(), evaluation.outstanding(),
+            studentId, academicPeriodId, activityType, evaluation.assessed(), evaluation.paid(), evaluation.outstanding(),
             evaluation.status(), actorId(institutionId), evaluation.notes());
         record.assignInstitutionId(institutionId);
         FinancialClearanceRecord saved = clearances.save(record);

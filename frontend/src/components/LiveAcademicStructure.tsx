@@ -278,7 +278,6 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
       </Card>}
   </>}
-}
 
 function ProgrammePage({ units, programmes, loading, onChanged }: {
   units: ApiAcademicUnit[]
@@ -405,7 +404,6 @@ function ProgrammePage({ units, programmes, loading, onChanged }: {
       <TablePagination page={activePage} pageSize={pageSize} total={sortedProgrammes.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Programmes pages" />
       </Card>}
   </>}
-}
 
 function ProgrammeRow({ programme, departments, onChanged, onEdit, onStatus, onView }: {
   programme: ApiAcademicProgramme
