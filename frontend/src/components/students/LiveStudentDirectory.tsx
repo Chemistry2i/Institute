@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { Copy, CreditCard, Download, Eye, FileSpreadsheet, FileText, GraduationCap, History, KeyRound, Link2, Pencil, Plus, Power, Receipt, ShieldCheck, Trash2, Unlink, Upload, UserRound, UsersRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import { useAppContext } from '../../app-context'
 import defaultAvatar from '../../assets/avatar.jpeg'
 import { admissionsApi, type ApiAccountStatement, type ApiAcademicPeriod, type ApiCampus, type ApiCourseRegistration, type ApiInvoice, type ApiPayment, type ApiProgramme, type ApiSponsorRelationship, type ApiStudent, type ApiStudentAccountCandidate, type ApiStudentImportBatch, type ApiStudentLifecycleType, type ApiStudentProfile, type ApiStudentStatus, type ApiStudentStatusHistory, type ApiTranscript } from '../../admissions-api'
@@ -608,7 +609,7 @@ export function LiveStudentDirectory() {
       {(importPreview.status === 'FAILED' || importPreview.status === 'PARTIALLY_IMPORTED') && importPreview.failedRows > 0 && <Button type="button" disabled={importing} onClick={() => void commitImport()}>{importing ? 'Retrying…' : `Retry ${importPreview.failedRows} failed rows`}</Button>}
     </>}>
       <p role="status">{importPreview.createdRows} student records created; {importPreview.skippedRows} duplicates skipped; {importPreview.rejectedRows} rejected; {importPreview.failedRows} failed.</p>
-      <p>{importPreview.sourceFileName} · Batch {importPreview.id.slice(0, 8)} · {importPreview.status.toLowerCase()}</p>
+      <p>{importPreview.sourceFileName} · Batch {maskDatabaseId(importPreview.id)} · {importPreview.status.toLowerCase()}</p>
       {importPreview.items.filter((item) => item.status !== 'PENDING' && item.status !== 'CREATED').length > 0 && <div className="import-validation-errors" role="alert"><strong>Rows requiring attention</strong><ul>{importPreview.items.filter((item) => item.status !== 'PENDING' && item.status !== 'CREATED').slice(0, 30).map((item) => <li key={item.id}>Row {item.rowNumber}: {item.errorMessage ?? item.status}</li>)}</ul></div>}
       {importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 0 && <div className="table-responsive"><table className="data-table"><thead><tr><th>Row</th><th>Student number</th><th>Name</th><th>Email</th><th>Programme</th><th>Year</th><th>Status</th></tr></thead><tbody>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').slice(0, 8).map((item) => <tr key={item.id}><td>{item.rowNumber}</td><td>{item.studentNumber}</td><td>{item.firstName} {item.lastName}</td><td>{item.email}</td><td>{item.programmeCode}</td><td>{item.admissionYear}</td><td>{item.status.toLowerCase()}</td></tr>)}</tbody></table>{importPreview.items.filter((item) => item.status === 'PENDING' || item.status === 'CREATED').length > 8 && <small>Showing the first 8 processable rows.</small>}</div>}
       {importPreview.status === 'PREVIEWED' && <p className="settings-muted-copy">The importer requires studentNumber, firstName, lastName, email, programmeCode, and admissionYear columns. Use the downloadable CSV template.</p>}
@@ -767,7 +768,7 @@ function StudentDirectoryActionModal({ student, action, onClose, onCompleted }: 
         {transcript.publishedResults.length > 0 && <div className="table-responsive"><table className="data-table">
           <thead><tr><th>Course</th><th>Grade</th><th>Total</th><th>Status</th></tr></thead>
           <tbody>{transcript.publishedResults.slice(0, 8).map((result) => <tr key={result.id}>
-            <td>{result.offeringId}</td><td>{result.grade}</td><td>{result.totalScore}</td><td>{result.status}</td>
+            <td>{maskDatabaseId(result.offeringId)}</td><td>{result.grade}</td><td>{result.totalScore}</td><td>{result.status}</td>
           </tr>)}</tbody>
         </table></div>}
       </section>}
@@ -776,7 +777,7 @@ function StudentDirectoryActionModal({ student, action, onClose, onCompleted }: 
         {period ? <p>{period.academicYear} · {period.semester.replace(/_/g, ' ').toLowerCase()}</p> : <EmptyNotice>No active academic period is configured.</EmptyNotice>}
         {period && (registrations.length ? <ul className="admissions-history">
           {registrations.slice(0, 10).map((registration) => <li key={registration.id}>
-            <strong>{registration.courseUnitId}</strong> — {registration.status.replace(/_/g, ' ').toLowerCase()}
+            <strong>{maskDatabaseId(registration.courseUnitId)}</strong> — {registration.status.replace(/_/g, ' ').toLowerCase()}
           </li>)}
         </ul> : <EmptyNotice>No registrations found for the active period.</EmptyNotice>)}
       </section>
@@ -950,7 +951,7 @@ function StudentQuickViewDrawer({ student, programmeName, campusName, canManage,
                   <strong>{h.previousStatus ? `${statusLabel(h.previousStatus)} → ` : ''}{statusLabel(h.newStatus)}</strong>
                   {' — '}{h.reason || 'No reason recorded'}
                   <small> · {new Date(h.changedAt).toLocaleString()}</small>
-                  {h.lifecycleRequestId && <small> · Request {h.lifecycleRequestId.slice(0, 8)}</small>}
+                  {h.lifecycleRequestId && <small> · Request {maskDatabaseId(h.lifecycleRequestId)}</small>}
                 </li>
               ))}
             </ol>

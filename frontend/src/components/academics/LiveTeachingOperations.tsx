@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import { CalendarDays, CheckCircle2, CircleAlert, MapPin, RefreshCw, Search, UserRound, UsersRound, X } from 'lucide-react'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
@@ -199,7 +200,7 @@ export function ScopedTeachingOverview() {
               return <tr key={session.id}><td>{session.startsAt}–{session.endsAt}</td>
                 <td>{course ? `${course.code} · ${course.title}` : 'Course offering'}</td>
                 <td>{programme?.name ?? 'Programme'}</td>
-                <td>{session.lecturerId ? staffById.get(session.lecturerId) ?? session.lecturerId : 'Unassigned'}</td>
+                <td>{session.lecturerId ? staffById.get(session.lecturerId) ?? maskDatabaseId(session.lecturerId) : 'Unassigned'}</td>
                 <td><Badge tone={session.status === 'CANCELLED' ? 'danger' : 'info'}>{session.status.replace(/_/g, ' ')}</Badge></td></tr>
             })}</tbody></table></div>
           <TablePagination page={sessionPage} pageSize={pageSize} total={filteredSessions.length} pageSizeOptions={[10, 25, 50]}
@@ -213,7 +214,7 @@ export function ScopedTeachingOverview() {
           <div className="table-card-head"><div><h4>Lecturer workload</h4><p>{filteredWorkloads.length} matching · {workloads.length} total for this period</p></div></div>
           <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Allocation</th></tr></thead>
             <tbody>{visibleWorkloads.map((row) => <tr key={row.lecturerId}>
-              <td>{staffById.get(row.lecturerId) ?? row.lecturerId}</td>
+              <td>{staffById.get(row.lecturerId) ?? maskDatabaseId(row.lecturerId)}</td>
               <td>{row.scheduledContactHours.toFixed(2)}</td>
               <td>{row.contractualHours == null ? 'Not set' : row.contractualHours.toFixed(2)}</td>
               <td><Badge tone={row.allocationStatus === 'OVER_ALLOCATED' ? 'warning' : row.allocationStatus === 'UNDER_ALLOCATED' ? 'info' : 'success'}>{row.allocationStatus.replace(/_/g, ' ')}</Badge></td>
@@ -921,7 +922,7 @@ export function LiveAttendance({ path }: { path: string }) {
 </div>
 <EntitySearchSelect label="Teaching session" name="registerSession" value={sessionId} options={sessionOptions} onChange={(value) => { setSessionId(value); setPageNumber(0) }} />
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Session register</strong><small>{filteredRecords.length} matching · {records.length} total</small></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>{records.length === 0 ? <TableEmptyRow colSpan={2} message="No attendance records for this session." /> : visibleRecords.length === 0 ? <TableEmptyRow colSpan={2} message="No attendance records match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setStatusFilter('ALL'); setPageNumber(0) }} /> : visibleRecords.map((row) => <tr key={row.id}><td>{row.studentId}</td><td><Badge tone={row.status === 'PRESENT' || row.status === 'LATE' ? 'success' : 'warning'}>{row.status}</Badge></td></tr>)}</tbody></table></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>{records.length === 0 ? <TableEmptyRow colSpan={2} message="No attendance records for this session." /> : visibleRecords.length === 0 ? <TableEmptyRow colSpan={2} message="No attendance records match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setStatusFilter('ALL'); setPageNumber(0) }} /> : visibleRecords.map((row) => <tr key={row.id}><td>{maskDatabaseId(row.studentId)}</td><td><Badge tone={row.status === 'PRESENT' || row.status === 'LATE' ? 'success' : 'warning'}>{row.status}</Badge></td></tr>)}</tbody></table></div>
         {filteredRecords.length > 0 && <TablePagination page={pageNumber} pageSize={pageSize} total={filteredRecords.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(0) }} label="Session register pages" />}
       </Card></>}
       {isAlerts && <><div className="table-filter-row">
@@ -931,7 +932,7 @@ export function LiveAttendance({ path }: { path: string }) {
 </div>
 <EntitySearchSelect label="Teaching session" name="alertSession" value={sessionId} options={sessionOptions} onChange={(value) => { setSessionId(value); setPageNumber(0) }} />
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Absence and lateness follow-up</strong><small>{alertRecords.length} matching · {records.filter((row) => row.status === 'ABSENT' || row.status === 'LATE').length} flagged</small></div><p>Alerts are limited to absences and late arrivals in the selected session; cohort-level threshold alerts are not available from the current API.</p>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>{alertRecords.length === 0 ? <TableEmptyRow colSpan={2} message="No absences or late arrivals match these filters." /> : visibleAlerts.map((row) => <tr key={row.id}><td>{row.studentId}</td><td><Badge tone="warning">{row.status}</Badge></td></tr>)}</tbody></table></div>
+        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>{alertRecords.length === 0 ? <TableEmptyRow colSpan={2} message="No absences or late arrivals match these filters." /> : visibleAlerts.map((row) => <tr key={row.id}><td>{maskDatabaseId(row.studentId)}</td><td><Badge tone="warning">{row.status}</Badge></td></tr>)}</tbody></table></div>
         {alertRecords.length > 0 && <TablePagination page={pageNumber} pageSize={pageSize} total={alertRecords.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(0) }} label="Attendance alert pages" />}
       </Card></>}
       {isReports && <><div className="table-filter-row">
@@ -943,7 +944,7 @@ export function LiveAttendance({ path }: { path: string }) {
 <label className="live-field"><span>Queue status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(0) }}><option value="ALL">All statuses ({corrections.length})</option><option value="PENDING">Pending ({pendingCorrectionCount})</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></label>
 </div>
 </div><Card className="live-table-card"><div className="live-form-heading"><strong>Attendance correction decisions</strong><small>{filteredCorrections.length} matching · {corrections.length} total ({pendingCorrectionCount} pending)</small></div>
-        <label className="live-field decision-reason-form"><span>Decision reason (required)</span><textarea value={correctionDecisionNote} onChange={(event)=>setCorrectionDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Record</th><th>Requested status</th><th>Request reason</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{corrections.length === 0 ? <TableEmptyRow colSpan={5} message="No attendance corrections." /> : visibleCorrections.length === 0 ? <TableEmptyRow colSpan={5} message="No corrections match these filters." actionLabel="Show all" onAction={() => { setListQuery(''); setStatusFilter('ALL'); setPageNumber(0) }} /> : visibleCorrections.map((row) => <tr key={row.id}><td>{row.attendanceRecordId}</td><td>{row.requestedStatus}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{row.reviewedBy ?? 'Reviewer'} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.reviewNote&&<small>{row.reviewNote}</small>}{row.status==='APPROVED'&&<small>Next: register updated.</small>}{row.status==='REJECTED'&&<small>Next: existing attendance remains unchanged.</small>}{row.status==='PENDING'&&<small>Next: awaiting decision.</small>}</td><td>{row.status==='PENDING'&&<><Button size="sm" onClick={() => void decide(row.id, true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={() => void decide(row.id, false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
+        <label className="live-field decision-reason-form"><span>Decision reason (required)</span><textarea value={correctionDecisionNote} onChange={(event)=>setCorrectionDecisionNote(event.target.value)} maxLength={500} required placeholder="Explain approval or rejection and the next step"/></label><div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Record</th><th>Requested status</th><th>Request reason</th><th>Outcome / review</th><th>Action</th></tr></thead><tbody>{corrections.length === 0 ? <TableEmptyRow colSpan={5} message="No attendance corrections." /> : visibleCorrections.length === 0 ? <TableEmptyRow colSpan={5} message="No corrections match these filters." actionLabel="Show all" onAction={() => { setListQuery(''); setStatusFilter('ALL'); setPageNumber(0) }} /> : visibleCorrections.map((row) => <tr key={row.id}><td>{maskDatabaseId(row.attendanceRecordId)}</td><td>{row.requestedStatus}</td><td>{row.reason}</td><td><Badge tone={row.status==='APPROVED'?'success':row.status==='REJECTED'?'warning':'neutral'}>{row.status}</Badge>{row.reviewedAt&&<small>{maskDatabaseId(row.reviewedBy ?? 'Reviewer')} · {new Date(row.reviewedAt).toLocaleString()}</small>}{row.reviewNote&&<small>{row.reviewNote}</small>}{row.status==='APPROVED'&&<small>Next: register updated.</small>}{row.status==='REJECTED'&&<small>Next: existing attendance remains unchanged.</small>}{row.status==='PENDING'&&<small>Next: awaiting decision.</small>}</td><td>{row.status==='PENDING'&&<><Button size="sm" onClick={() => void decide(row.id, true)}>Approve</Button>{' '}<Button size="sm" variant="outline" onClick={() => void decide(row.id, false)}>Reject</Button></>}</td></tr>)}</tbody></table></div>
         {filteredCorrections.length > 0 && <TablePagination page={pageNumber} pageSize={pageSize} total={filteredCorrections.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(0) }} label="Attendance correction pages" />}
       </Card></>}
     </>}
@@ -1171,7 +1172,7 @@ export function LiveRegistrationControls({ path }: { path: string }) {
           <tbody>{loading || error || visibleCreditLoadRows.length === 0
             ? <TableEmptyRow colSpan={4} message={error ? 'Credit-load registrations could not be loaded.' : loading ? 'Loading credit-load report…' : !hasLoaded ? 'Select an academic period to load registrations.' : 'No students match this report filter.'} />
             : visibleCreditLoadRows.map((row) => <tr key={row.studentId}>
-              <td>{row.studentId}</td>
+              <td>{maskDatabaseId(row.studentId)}</td>
               <td>{row.activeCourses}{row.pendingDrops > 0 && <small className="registration-credit-note">{row.pendingDrops} pending drop{row.pendingDrops === 1 ? '' : 's'} still count until approved</small>}</td>
               <td>{row.creditUnits}{row.unknownCredits > 0 && <small className="registration-credit-note">{row.unknownCredits} course{row.unknownCredits === 1 ? '' : 's'} missing credit data</small>}</td>
               <td><Badge tone={row.compliance === 'WITHIN' ? 'success' : row.compliance === 'OVER' ? 'danger' : 'warning'}>{row.compliance === 'WITHIN' ? 'Within cap' : row.compliance === 'OVER' ? 'Over 30 credits' : 'Needs review'}</Badge></td>
@@ -1200,7 +1201,7 @@ export function LiveRegistrationControls({ path }: { path: string }) {
         {filteredRegistrations.length === 0
           ? <TableEmptyRow colSpan={5} message={loading ? 'Loading registration records…' : !hasLoaded ? 'Select an academic period to load records.' : isApprovals ? 'No pending course-drop approvals for this filter.' : 'No registrations match these filters.'} />
           : visibleRegistrations.map((row) => <tr key={row.id}>
-            <td>{courseName(row.courseUnitId)}</td><td>{row.studentId}</td><td>{periodName(row.academicPeriodId)}</td><td><Badge tone={row.status === 'REGISTERED' ? 'success' : row.status === 'PENDING_DROP' ? 'warning' : 'neutral'}>{row.status}</Badge></td>
+            <td>{courseName(row.courseUnitId)}</td><td>{maskDatabaseId(row.studentId)}</td><td>{periodName(row.academicPeriodId)}</td><td><Badge tone={row.status === 'REGISTERED' ? 'success' : row.status === 'PENDING_DROP' ? 'warning' : 'neutral'}>{row.status}</Badge></td>
             <td>{isApprovals
               ? <Button size="sm" onClick={() => setRegistrationAction({ type: 'approve', registration: row })}>Approve drop</Button>
               : row.status === 'REGISTERED' && <Button size="sm" variant="outline" onClick={() => setRegistrationAction({ type: 'drop', registration: row })}>Request drop</Button>}</td>

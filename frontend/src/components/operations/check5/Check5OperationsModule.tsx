@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import toast from 'react-hot-toast'
 import { Download, Plus, RefreshCw } from 'lucide-react'
 import { admissionsApi, type ApiCheck5Field, type ApiCheck5ReferenceOption, type ApiCheck5TableSchema } from '../../../admissions-api'
+import { maskDatabaseId } from '../../../lib/formatters'
 import { EntitySearchSelect } from '../../shared/EntitySearchSelect'
 import { Button, Card, EmptyNotice, ErrorState, SortableTableHeader, TablePagination, TableSkeleton } from '../../shared/ui'
 
@@ -152,7 +153,7 @@ function Check5RelatedReference({ area, table, field, value }: {
 
   return <span>
     {loading ? 'Loading related record...' : label ?? error}
-    <small>Reference ID: {value}</small>
+    <small>Reference ID: {maskDatabaseId(value)}</small>
   </span>
 }
 
@@ -530,7 +531,7 @@ export function Check5OperationsModule({ staffDevelopmentOnly = false, canManage
           const selected = statusValues[id] && transitions.includes(statusValues[id])
             ? statusValues[id] : transitions[0] ?? ''
           return <tr key={id}>
-            <td>{id.slice(0, 8)}</td><td>{currentState.replace(/_/g, ' ')}</td>
+            <td>{maskDatabaseId(id)}</td><td>{currentState.replace(/_/g, ' ')}</td>
             <td><select aria-label={`Next state for ${id}`} value={selected}
               disabled={!transitions.length}
               onChange={(event) => setStatusValues((values) => ({ ...values, [id]: event.target.value }))}>

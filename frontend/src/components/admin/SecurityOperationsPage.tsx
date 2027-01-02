@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { confirmAction } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import {
   admissionsApi,
   type ApiCurrentUser,
@@ -278,7 +279,7 @@ export function SecurityOperationsPage() {
             <td>{event.accountLabel ?? '—'}</td>
             <td><strong>{event.summary}</strong>{event.details ? <small>{event.details}</small> : null}</td>
             <td><Badge tone={event.outcome === 'FAILURE' || event.summary === 'LOGIN FAILED' ? 'danger' : event.outcome === 'REQUESTED' ? 'warning' : 'success'}>{event.outcome ?? 'INFO'}</Badge></td>
-            <td>{event.relatedRecordId ? <code>{event.relatedRecordId}</code> : '—'}</td>
+            <td>{event.relatedRecordId ? <code>{maskDatabaseId(event.relatedRecordId)}</code> : '—'}</td>
           </tr>) : <TableEmptyRow colSpan={5} message="No security events match these filters."
             description="Adjust the time window, type, outcome, or account filter." />}</tbody>
         </table></div>}
@@ -363,9 +364,9 @@ export function SecurityOperationsPage() {
             const target = accounts.find((account) => account.id === item.targetAccountId)
             const canDecide = item.status === 'PENDING' && currentUser?.id !== item.requestedBy
             return <tr key={item.id}>
-              <td><strong>{target ? `${target.firstName} ${target.lastName}` : item.targetAccountId}</strong>
+              <td><strong>{target ? `${target.firstName} ${target.lastName}` : maskDatabaseId(item.targetAccountId)}</strong>
                 {target && <small>{target.email}</small>}</td>
-              <td>{item.reason}<small>Requested {new Date(item.requestedAt).toLocaleString()} by {item.requestedBy}</small>
+              <td>{item.reason}<small>Requested {new Date(item.requestedAt).toLocaleString()} by {maskDatabaseId(item.requestedBy)}</small>
                 {item.decisionReason && <small>Decision: {item.decisionReason}</small>}</td>
               <td><Badge tone={item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'warning'}>{item.status}</Badge></td>
               <td>{canDecide
@@ -381,7 +382,7 @@ export function SecurityOperationsPage() {
         </table></div> : <p className="system-admin-muted">No MFA recovery requests are pending or recorded.</p>}
       </div>}
       {selectedAccountId && <div className="system-admin-session-detail">
-        <div className="card-header"><div><h3>Sessions · {selectedAccount ? `${selectedAccount.firstName} ${selectedAccount.lastName}` : selectedAccountId}</h3>
+        <div className="card-header"><div><h3>Sessions · {selectedAccount ? `${selectedAccount.firstName} ${selectedAccount.lastName}` : maskDatabaseId(selectedAccountId)}</h3>
           <p>Session list is limited to the latest 50 records for this account.</p></div>
           <Button type="button" size="sm" variant="outline" disabled={!selectedAccount?.activeSessions}
             onClick={() => void revokeAllSessions()}>Revoke all active</Button></div>

@@ -179,6 +179,7 @@ public final class LifecycleDtos {
         boolean studentNumberAssigned, boolean enrolmentApproved, boolean initialFinanceCleared,
         String status, Instant verifiedAt, String notes,
         UUID admissionApplicationId, UUID academicPeriodId,
+        String academicPeriodLabel,
         boolean profileConfirmed, boolean offerConditionsSatisfied,
         String applicationReference, String applicantName, String programmeLabel,
         String intakeLabel, boolean offerConditional, String offerConditions,
@@ -190,7 +191,7 @@ public final class LifecycleDtos {
                 String status, Instant verifiedAt, String notes) {
             this(id, studentId, studentLabel, offerAccepted, identityVerified, documentsVerified,
                 studentNumberAssigned, enrolmentApproved, initialFinanceCleared, status, verifiedAt, notes,
-                null, null, false, true, null, null, null, null, false, null, List.of());
+                null, null, null, false, true, null, null, null, null, false, null, List.of());
         }
     }
 

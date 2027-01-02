@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import { ModalShell } from '../shared/ModuleWorkspace'
 import { Activity, AlertTriangle, BookOpen, CalendarDays, Check, ClipboardList, CreditCard, DoorOpen, FileWarning, GraduationCap, RotateCcw, Send, UsersRound, X } from 'lucide-react'
 import { admissionsApi, type ApiAttendance, type ApiExaminationDashboardSummary, type ApiRegistrationDashboardSummary, type ApiTeachingSession } from '../../admissions-api'
@@ -190,7 +191,7 @@ function Check5ExaminationOpsPanel() {
         <tbody>
           {papers.map((pv) => <tr key={`pv-${pv.id}`}>
             <td><Badge tone="info">PAPER v{pv.versionNumber}</Badge></td>
-            <td><strong>{pv.title}</strong></td><td>Course {pv.courseUnitId.slice(0, 8)}</td>
+            <td><strong>{pv.title}</strong></td><td>Course {maskDatabaseId(pv.courseUnitId)}</td>
             <td><Badge tone={pv.status === 'APPROVED' ? 'success' : pv.status === 'REJECTED' ? 'danger' : 'warning'}>{pv.status}</Badge></td>
             <td><TableRowActions actions={[
               ...(pv.status === 'DRAFT' ? [{ label: 'Submit paper version', icon: Send, tone: 'info' as const, onClick: () => void admissionsApi.decideExamPaperVersion(pv.id, 'submit').then(() => { toast.success('Paper submitted.'); refresh() }) }] : []),
@@ -202,7 +203,7 @@ function Check5ExaminationOpsPanel() {
           </tr>)}
           {moderations.map((m) => <tr key={`mod-${m.id}`}>
             <td><Badge tone="purple">MODERATION</Badge></td>
-            <td><strong>{m.moderatorName}</strong></td><td>Paper {m.paperVersionId.slice(0, 8)}</td>
+            <td><strong>{m.moderatorName}</strong></td><td>Paper {maskDatabaseId(m.paperVersionId)}</td>
             <td><Badge tone={m.status === 'APPROVED' ? 'success' : m.status === 'REJECTED' ? 'danger' : 'warning'}>{m.status}</Badge></td>
             <td>{m.status === 'PENDING' && <TableRowActions actions={[
               { label: 'Approve moderation', icon: Check, tone: 'success', onClick: () => void admissionsApi.decideExamModeration(m.id, { status: 'APPROVED', comments: 'Moderated and cleared' }).then(() => { toast.success('Moderation approved.'); refresh() }) },
@@ -211,7 +212,7 @@ function Check5ExaminationOpsPanel() {
           </tr>)}
           {invigilations.map((inv) => <tr key={`inv-${inv.id}`}>
             <td><Badge tone="info">INVIGILATION</Badge></td>
-            <td><strong>{inv.venue}</strong></td><td>Staff {inv.staffId.slice(0, 8)}</td>
+            <td><strong>{inv.venue}</strong></td><td>Staff {maskDatabaseId(inv.staffId)}</td>
             <td><Badge tone="info">{inv.status}</Badge></td><td>—</td>
           </tr>)}
           {papers.length === 0 && moderations.length === 0 && invigilations.length === 0 && (
@@ -234,7 +235,7 @@ function Check5ExaminationOpsPanel() {
         }}>
           <select aria-label="Invigilation assignment" required value={claimAssignmentId} onChange={(e) => setClaimAssignmentId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
             <option value="">Select assignment</option>
-            {invigilations.map((inv) => <option key={inv.id} value={inv.id}>{inv.venue} · staff {inv.staffId.slice(0, 8)}</option>)}
+            {invigilations.map((inv) => <option key={inv.id} value={inv.id}>{inv.venue} · staff {maskDatabaseId(inv.staffId)}</option>)}
           </select>
           <input aria-label="Sessions invigilated" type="number" min="1" required value={claimSessions} onChange={(e) => setClaimSessions(e.target.value)} style={{ width: 90, height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }} />
           <input aria-label="Claim amount" type="number" min="1" step="0.01" required value={claimAmount} onChange={(e) => setClaimAmount(e.target.value)} placeholder="Amount" style={{ width: 130, height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }} />
@@ -245,7 +246,7 @@ function Check5ExaminationOpsPanel() {
         <thead><tr><th>Reference</th><th>Assignment</th><th>Sessions</th><th>Amount</th><th>Status</th><th>Decision</th></tr></thead>
         <tbody>{claims.map((c) => <tr key={c.id}>
           <td className="reference-code">{c.claimReference}</td>
-          <td>Assignment {c.invigilationAssignmentId.slice(0, 8)}</td>
+          <td>Assignment {maskDatabaseId(c.invigilationAssignmentId)}</td>
           <td>{c.sessionsClaimed}</td>
           <td>{c.amount.toLocaleString()}</td>
           <td><Badge tone={c.status === 'PAID' ? 'success' : c.status === 'APPROVED' ? 'info' : c.status === 'REJECTED' ? 'danger' : 'warning'}>{c.status}</Badge></td>

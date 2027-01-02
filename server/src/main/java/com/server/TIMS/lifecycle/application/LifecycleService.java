@@ -3,6 +3,7 @@ package com.server.TIMS.lifecycle.application;
 import com.server.TIMS.academic.domain.AcademicPeriod;
 import com.server.TIMS.academic.domain.CourseUnit;
 import com.server.TIMS.academic.domain.Programme;
+import com.server.TIMS.academic.domain.Semester;
 import com.server.TIMS.academic.application.StudyYearCalculator;
 import com.server.TIMS.academic.repository.AcademicPeriodRepository;
 import com.server.TIMS.academic.repository.CourseUnitRepository;
@@ -860,8 +861,17 @@ public class LifecycleService {
     @Transactional(readOnly = true)
     public List<LifecycleDtos.EnrolmentVerificationResponse> listEnrolmentVerifications() {
         UUID institutionId = TenantContext.requireInstitutionId();
-        return enrolmentVerifications.findAllByInstitutionIdOrderByStudentIdAsc(institutionId).stream()
-            .map(v -> toEnrolmentVerificationResponse(v, institutionId)).toList();
+        List<EnrolmentVerification> records = enrolmentVerifications
+            .findAllByInstitutionIdOrderByStudentIdAsc(institutionId);
+        Set<UUID> periodIds = records.stream().map(EnrolmentVerification::getAcademicPeriodId)
+            .filter(id -> id != null).collect(Collectors.toSet());
+        Map<UUID, String> periodLabels = periodIds.isEmpty() ? Map.of()
+            : periods.findAllByInstitutionIdAndIdIn(institutionId, periodIds).stream()
+                .collect(Collectors.toMap(AcademicPeriod::getId, this::academicPeriodLabel));
+        return records.stream()
+            .map(v -> toEnrolmentVerificationResponse(v, institutionId, v.getAcademicPeriodId() == null
+                ? null : periodLabels.get(v.getAcademicPeriodId())))
+            .toList();
     }
 
     @Transactional
@@ -1067,6 +1077,14 @@ public class LifecycleService {
 
     private LifecycleDtos.EnrolmentVerificationResponse toEnrolmentVerificationResponse(
             EnrolmentVerification v, UUID institutionId) {
+        String academicPeriodLabel = v.getAcademicPeriodId() == null ? null
+            : periods.findByIdAndInstitutionId(v.getAcademicPeriodId(), institutionId)
+                .map(this::academicPeriodLabel).orElse(null);
+        return toEnrolmentVerificationResponse(v, institutionId, academicPeriodLabel);
+    }
+
+    private LifecycleDtos.EnrolmentVerificationResponse toEnrolmentVerificationResponse(
+            EnrolmentVerification v, UUID institutionId, String academicPeriodLabel) {
         AdmissionApplication application = centralApplication(v, institutionId).orElse(null);
         String applicantName = application == null ? null
             : String.join(" ", application.getFirstName(),
@@ -1077,7 +1095,7 @@ public class LifecycleService {
             v.isOfferAccepted(), v.isIdentityVerified(), v.isDocumentsVerified(),
             v.isStudentNumberAssigned(), v.isEnrolmentApproved(), v.isInitialFinanceCleared(),
             v.getStatus(), v.getVerifiedAt(), v.getNotes(), v.getAdmissionApplicationId(),
-            v.getAcademicPeriodId(), v.isProfileConfirmed(), v.areOfferConditionsSatisfied(),
+            v.getAcademicPeriodId(), academicPeriodLabel, v.isProfileConfirmed(), v.areOfferConditionsSatisfied(),
             application == null ? null : application.getReference(), applicantName,
             application == null || application.getOfferedChoice() == null
                 ? null : application.getOfferedChoice().getProgramme().getName(),
@@ -1088,6 +1106,15 @@ public class LifecycleService {
                 .map(document -> new LifecycleDtos.EnrolmentDocumentResponse(document.getId(),
                     document.getName(), document.getStatus().name(), document.isRequired(),
                     document.getFileName())).toList());
+    }
+
+    private String academicPeriodLabel(AcademicPeriod period) {
+        String semester = switch (period.getSemester()) {
+            case SEMESTER_ONE -> "Semester I";
+            case SEMESTER_TWO -> "Semester II";
+            case SUMMER -> "Summer";
+        };
+        return period.getAcademicYear() + " · " + semester;
     }
 
     private java.util.Optional<AdmissionApplication> centralApplication(EnrolmentVerification verification,

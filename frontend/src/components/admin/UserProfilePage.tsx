@@ -16,6 +16,7 @@ import {
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiCurrentUser, type MfaStatus } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import { roles } from '../../data'
 import { confirmAction } from '../../lib/alerts'
 import { Badge, Button, Card, Skeleton } from '../shared/ui'
@@ -255,7 +256,7 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
             <div>
               <dt>Account ID</dt>
               <dd style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'monospace', fontSize: 13 }}>
-                {user.id}
+                {maskDatabaseId(user.id)}
                 <Button type="button" size="sm" variant="ghost" onClick={() => void copyText(user.id, 'Account ID')}>
                   <Copy size={13} />
                 </Button>
@@ -263,7 +264,7 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
             </div>
             <div>
               <dt>Institution ID</dt>
-              <dd style={{ fontFamily: 'monospace', fontSize: 13 }}>{user.institutionId ?? 'Not assigned'}</dd>
+              <dd style={{ fontFamily: 'monospace', fontSize: 13 }}>{maskDatabaseId(user.institutionId ?? 'Not assigned')}</dd>
             </div>
           </dl>
 
@@ -356,7 +357,7 @@ export function UserProfilePage({ user, error }: { user: ApiCurrentUser | null; 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Badge tone={s.active ? 'success' : 'neutral'}>{s.active ? 'Active' : s.revokedAt ? 'Revoked' : 'Expired'}</Badge>
-                        <small style={{ fontFamily: 'monospace', color: 'var(--text-muted, #64748b)' }}>{s.id.slice(0, 8)}…</small>
+                        <small style={{ fontFamily: 'monospace', color: 'var(--text-muted, #64748b)' }}>{maskDatabaseId(s.id)}</small>
                       </div>
                       <small style={{ color: 'var(--text-muted, #64748b)' }}>
                         Signed in {new Date(s.issuedAt).toLocaleString()} · Expires {new Date(s.expiresAt).toLocaleString()}

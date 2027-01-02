@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Check, Download, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { Check, Download, Eye, FileCheck2, FileText, GraduationCap, Image, RefreshCw, ShieldCheck, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { confirmAction, promptInput } from '../../lib/alerts'
 import { admissionsApi, type ApiEnrolmentVerification } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
 import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TableSkeleton, sortTableRows, type TableSortDirection } from '../shared/ui'
+import { ModalShell } from '../shared/ModuleWorkspace'
 
 function downloadFile(file: Blob, fileName: string) {
   const url = URL.createObjectURL(file)
@@ -15,6 +16,15 @@ function downloadFile(file: Blob, fileName: string) {
   URL.revokeObjectURL(url)
 }
 
+function evidenceDocumentIcon(name: string): LucideIcon {
+  const documentName = name.toLowerCase()
+  if (/identity|passport|id document/.test(documentName)) return ShieldCheck
+  if (/photo|image/.test(documentName)) return Image
+  if (/transcript|certificate|qualification|result/.test(documentName)) return GraduationCap
+  if (/admission|offer|letter/.test(documentName)) return FileCheck2
+  return FileText
+}
+
 export function CentralRegistrationPage() {
   const { can } = useAppContext()
   const canManage = can('registration.manage')
@@ -22,6 +32,7 @@ export function CentralRegistrationPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [evidenceRecord, setEvidenceRecord] = useState<ApiEnrolmentVerification | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [sortKey, setSortKey] = useState<'applicant' | 'programme' | 'period' | 'documents' | 'status'>('applicant')
   const [sortDirection, setSortDirection] = useState<TableSortDirection>('ascending')
@@ -44,7 +55,7 @@ export function CentralRegistrationPage() {
   const sortedRecords = sortTableRows(records, (record) => {
     if (sortKey === 'applicant') return record.applicantName ?? record.studentLabel
     if (sortKey === 'programme') return `${record.programmeLabel ?? ''} ${record.intakeLabel ?? ''}`
-    if (sortKey === 'period') return record.academicPeriodId
+    if (sortKey === 'period') return record.academicPeriodLabel ?? ''
     if (sortKey === 'documents') return record.documents.filter((document) => document.required).length
     return record.status
   }, sortDirection)
@@ -160,15 +171,23 @@ export function CentralRegistrationPage() {
               <td>{record.programmeLabel ?? 'Programme not available'}<br /><small>{record.intakeLabel ?? 'Intake not available'}{record.offerConditional ? ' · Conditional offer' : ''}</small>
                 {record.offerConditional && record.offerConditions && <small className="application-field-wide">{record.offerConditions}</small>}
               </td>
-              <td><code>{record.academicPeriodId ?? 'Not assigned'}</code></td>
+              <td>{record.academicPeriodLabel ?? (record.academicPeriodId ? 'Academic period unavailable' : 'Not assigned')}</td>
               <td>
-                <details>
-                  <summary>{requiredDocuments.length} required · {requiredDocuments.filter((document) => document.status === 'VERIFIED').length} verified</summary>
-                  <ul>{record.documents.map((document) => <li key={document.id}>
-                    {document.name}{document.required ? ' · Required' : ' · Optional'} · {document.status}
-                    {canManage && document.fileName && <Button type="button" size="sm" variant="ghost" onClick={() => void downloadDocument(record, document.id, document.fileName!)}><Download size={12} />View file</Button>}
-                  </li>)}</ul>
-                </details>
+                <div className="central-registration-evidence-summary">
+                  <Badge tone={allRequiredDocumentsVerified ? 'success' : 'warning'}>
+                    {requiredDocuments.filter((document) => document.status === 'VERIFIED').length}/{requiredDocuments.length} required verified
+                  </Badge>
+                  <small>{record.documents.filter((document) => !document.required).length} optional · {record.documents.filter((document) => document.fileName).length} files attached</small>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Review evidence for ${record.applicantName ?? record.studentLabel}`}
+                    onClick={() => setEvidenceRecord(record)}
+                  >
+                    <Eye size={13} />Review evidence
+                  </Button>
+                </div>
               </td>
               <td><Badge tone={isVerified ? 'success' : record.status === 'REJECTED' ? 'danger' : 'warning'}>
                 {isVerified ? 'ENROLLED' : record.status === 'REJECTED' ? 'FOLLOW-UP' : 'PENDING REGISTRY'}
@@ -197,5 +216,50 @@ export function CentralRegistrationPage() {
         </table>
       </div>
     </Card>}
+    {evidenceRecord && <ModalShell
+      variant="drawer"
+      className="central-registration-evidence-modal"
+      title="Applicant evidence"
+      description={`${evidenceRecord.applicantName ?? evidenceRecord.studentLabel} · ${evidenceRecord.applicationReference ?? evidenceRecord.studentLabel}`}
+      icon={<FileText size={20} />}
+      onClose={() => setEvidenceRecord(null)}
+      footer={<Button type="button" variant="ghost" onClick={() => setEvidenceRecord(null)}>Close</Button>}
+    >
+      <div className="central-registration-evidence-content">
+        {(['Required', 'Optional'] as const).map((group) => {
+          const documents = evidenceRecord.documents.filter((document) => document.required === (group === 'Required'))
+          if (!documents.length) return null
+          return <section className="central-registration-evidence-group" key={group}>
+            <div className="central-registration-evidence-group-head">
+              <h3>{group} documents</h3>
+              <small>{group === 'Required'
+                ? `${documents.filter((document) => document.status === 'VERIFIED').length} of ${documents.length} verified`
+                : `${documents.length} document${documents.length === 1 ? '' : 's'}`}</small>
+            </div>
+            <ul className="central-registration-evidence-list">
+              {documents.map((document) => {
+                const DocumentIcon = evidenceDocumentIcon(document.name)
+                return <li key={document.id}>
+                  <div className="central-registration-evidence-copy">
+                    <div className="central-registration-evidence-document-title">
+                      <span className="central-registration-evidence-icon"><DocumentIcon size={15} aria-hidden="true" /></span>
+                      <strong>{document.name}</strong>
+                    </div>
+                    <small>{document.fileName ?? 'No file uploaded'}</small>
+                  </div>
+                  <Badge tone={document.status === 'VERIFIED' ? 'success' : document.status === 'REJECTED' || document.status === 'MISSING' ? 'danger' : 'warning'}>
+                    {document.status.replace(/_/g, ' ')}
+                  </Badge>
+                  {canManage && document.fileName && <Button type="button" size="sm" variant="outline" onClick={() => void downloadDocument(evidenceRecord, document.id, document.fileName!)}>
+                    <Download size={13} />View file
+                  </Button>}
+                </li>
+              })}
+            </ul>
+          </section>
+        })}
+        {!evidenceRecord.documents.length && <p className="central-registration-evidence-empty">No evidence documents are attached to this registration.</p>}
+      </div>
+    </ModalShell>}
   </>
 }

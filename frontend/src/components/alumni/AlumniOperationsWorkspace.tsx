@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Briefcase, Check, CheckCircle2, HeartHandshake, RefreshCw, X } from 'lucide-react'
 import { admissionsApi, type ApiEnterpriseAlumniProfile, type ApiStudent } from '../../admissions-api'
+import { maskDatabaseId } from '../../lib/formatters'
 import { Badge, Button, Card, ErrorState, TableEmptyRow, TableRowActions } from '../shared/ui'
 
 export function AlumniOperationsWorkspace() {
@@ -49,7 +50,7 @@ export function AlumniOperationsWorkspace() {
 
   const alumniLabel = (id: unknown) => {
     const found = alumniProfiles.find((a) => a.id === String(id))
-    return found ? `${found.programmeName} (${found.graduationYear}) · ${found.employer ?? found.email ?? found.id.slice(0, 8)}` : String(id ?? '—')
+    return found ? `${found.programmeName} (${found.graduationYear}) · ${found.employer ?? found.email ?? maskDatabaseId(found.id)}` : maskDatabaseId(String(id ?? ''))
   }
 
   const studentLabel = (id: unknown) => {
@@ -132,7 +133,7 @@ export function AlumniOperationsWorkspace() {
             <label className="live-field"><span>Alumni mentor</span>
               <select value={alumniId} onChange={(event) => setAlumniId(event.target.value)} required>
                 <option value="">Select alumni mentor</option>
-                {alumniProfiles.map((a) => <option key={a.id} value={a.id}>{a.programmeName} ({a.graduationYear}) · {a.employer ?? a.email ?? a.id.slice(0, 8)}{a.mentorshipOptIn ? ' [Mentor]' : ''}</option>)}
+                {alumniProfiles.map((a) => <option key={a.id} value={a.id}>{a.programmeName} ({a.graduationYear}) · {a.employer ?? a.email ?? maskDatabaseId(a.id)}{a.mentorshipOptIn ? ' [Mentor]' : ''}</option>)}
               </select>
             </label>
             <label className="live-field"><span>Student</span>
@@ -155,7 +156,7 @@ export function AlumniOperationsWorkspace() {
             <label className="live-field"><span>Alumni member</span>
               <select value={donationAlumniId} onChange={(event) => setDonationAlumniId(event.target.value)} required>
                 <option value="">Select alumni member</option>
-                {alumniProfiles.map((a) => <option key={a.id} value={a.id}>{a.programmeName} ({a.graduationYear}) · {a.employer ?? a.email ?? a.id.slice(0, 8)}</option>)}
+                {alumniProfiles.map((a) => <option key={a.id} value={a.id}>{a.programmeName} ({a.graduationYear}) · {a.employer ?? a.email ?? maskDatabaseId(a.id)}</option>)}
               </select>
             </label>
             <label className="live-field"><span>Purpose</span><input value={purpose} onChange={(event) => setPurpose(event.target.value)} required /></label>
@@ -175,7 +176,7 @@ export function AlumniOperationsWorkspace() {
           <label className="live-field"><span>Alumni member</span>
             <select value={outcomeAlumniId} onChange={(event) => setOutcomeAlumniId(event.target.value)} required>
               <option value="">Select alumni member</option>
-              {alumniProfiles.map((a) => <option key={a.id} value={a.id}>{a.programmeName} ({a.graduationYear}) · {a.employer ?? a.email ?? a.id.slice(0, 8)}</option>)}
+              {alumniProfiles.map((a) => <option key={a.id} value={a.id}>{a.programmeName} ({a.graduationYear}) · {a.employer ?? a.email ?? maskDatabaseId(a.id)}</option>)}
             </select>
           </label>
           <label className="live-field"><span>Status</span>

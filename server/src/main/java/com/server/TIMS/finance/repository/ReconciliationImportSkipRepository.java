@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface ReconciliationImportSkipRepository extends JpaRepository<ReconciliationImportSkip, UUID> {
     List<ReconciliationImportSkip> findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(
         UUID institutionId, UUID batchId);
+    List<ReconciliationImportSkip> findAllByInstitutionIdAndBatchIdInOrderByRowNumberAsc(
+        UUID institutionId, List<UUID> batchIds);
 }

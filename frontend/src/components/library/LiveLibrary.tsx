@@ -7,6 +7,7 @@ import { ArrowDownToLine, Ban, BookOpen, CheckCircle2, FilePlus2, FileText, Libr
 import { admissionsApi, type ApiDigitalLoan, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage, type ApiRepositoryItem } from '../../admissions-api'
 import { downloadCsv, normalizeExportCell } from '../../csv'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from '../shared/ui'
 import { useAppContext } from '../../app-context'
 import { ModalShell } from '../shared/ModuleWorkspace'
@@ -647,7 +648,7 @@ function DigitalLoansPanel() {
     <h3>Active loans ({activeLoans.length})</h3>
     {activeLoans.length ? <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Borrower</th><th>Borrowed</th><th>Due</th><th>Action</th></tr></thead>
       <tbody>{activeLoans.map((loan) => <tr key={loan.id}>
-        <td><strong>{loan.title}</strong></td><td>{loan.borrowerLabel ?? loan.borrowerAccountId.slice(0, 8)}</td>
+        <td><strong>{loan.title}</strong></td><td>{loan.borrowerLabel ?? maskDatabaseId(loan.borrowerAccountId)}</td>
         <td>{loan.borrowedAt ? new Date(loan.borrowedAt).toLocaleDateString() : '—'}</td>
         <td>{loan.dueAt ? new Date(loan.dueAt).toLocaleDateString() : '—'}</td>
         <td><Button size="sm" variant="outline" disabled={busyId === loan.id} onClick={() => returnLoan(loan)}>Record return</Button></td>
@@ -657,7 +658,7 @@ function DigitalLoansPanel() {
       <h3>Returned loans ({returnedLoans.length})</h3>
       <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Title</th><th>Borrower</th><th>Returned</th><th>Status</th></tr></thead>
         <tbody>{returnedLoans.map((loan) => <tr key={loan.id}>
-          <td><strong>{loan.title}</strong></td><td>{loan.borrowerLabel ?? loan.borrowerAccountId.slice(0, 8)}</td>
+          <td><strong>{loan.title}</strong></td><td>{loan.borrowerLabel ?? maskDatabaseId(loan.borrowerAccountId)}</td>
           <td>{loan.returnedAt ? new Date(loan.returnedAt).toLocaleDateString() : '—'}</td>
           <td><Badge tone="neutral">{loan.status}</Badge></td>
         </tr>)}</tbody></table></div>
@@ -869,7 +870,7 @@ export function OfficialDocumentTemplates() {
           <label className="live-field">Institution branding image (PNG or JPEG, max 2 MB)
             <input type="file" accept="image/png,image/jpeg" disabled={!templateEditable || brandingBusy}
               onChange={(event) => void uploadBranding(event.target.files?.[0])} />
-            {editing.logoAssetId && <small>Saved asset attached: {editing.logoAssetId}</small>}
+            {editing.logoAssetId && <small>Saved asset attached: {maskDatabaseId(editing.logoAssetId)}</small>}
           </label>
           <label className="document-body-label">Document body<textarea value={editing.bodyText ?? ''} disabled={!templateEditable} onChange={(event) => setEditing((current) => ({ ...current, bodyText: event.target.value }))} rows={8} required maxLength={10000} /></label>
           <div className="document-editor-actions">
@@ -921,7 +922,7 @@ export function OfficialDocumentTemplates() {
           <td>{new Date(document.issuedAt).toLocaleString()}</td>
           <td><Badge tone={document.status === 'ACTIVE' ? 'success' : 'danger'}>{document.status}</Badge>
             {document.revocationReason && <small>{document.revocationReason}</small>}
-            {document.reissuedDocumentId && <small>Replacement record: {document.reissuedDocumentId}</small>}
+            {document.reissuedDocumentId && <small>Replacement record: {maskDatabaseId(document.reissuedDocumentId)}</small>}
           </td>
           <td>{verification
             ? <><Badge tone={verification.integrityStatus === 'VERIFIED' ? 'success' : 'danger'}>{verification.integrityStatus}</Badge>

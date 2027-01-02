@@ -5,4 +5,5 @@ import java.util.*;
 public interface PaymentReversalRepository extends JpaRepository<PaymentReversal,UUID>{
  Optional<PaymentReversal> findByInstitutionIdAndIdempotencyKey(UUID institutionId,String key);
  Optional<PaymentReversal> findByInstitutionIdAndPaymentId(UUID institutionId,UUID paymentId);
+ List<PaymentReversal> findAllByInstitutionIdAndPaymentIdIn(UUID institutionId,Collection<UUID> paymentIds);
 }

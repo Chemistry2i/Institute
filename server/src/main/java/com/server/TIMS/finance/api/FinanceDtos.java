@@ -126,10 +126,13 @@ public final class FinanceDtos {
     public record GeneralLedgerReport(String reportType,LocalDate from,LocalDate to,
                                       List<GeneralLedgerReportLine> lines,BigDecimal totalDebit,
                                       BigDecimal totalCredit,boolean balanced){}
+    public record InvoiceCurrencySummary(String currency,BigDecimal billedAmount,BigDecimal outstandingAmount,
+                                         BigDecimal overdueAmount,long overdueCount){}
     public record DashboardSummaryResponse(long invoiceCount,long invoicesWithOutstandingBalance,
                                            List<LedgerCurrencyBalance> ledgerBalances,long reconciliationBatches,
                                            long matchedItems,long unappliedItems,long unmatchedItems,
-                                           long pendingAdjustments,long pendingRefunds){}
+                                           long pendingAdjustments,long pendingRefunds,
+                                           List<InvoiceCurrencySummary> invoiceTotals){}
     public record PaymentTrendMonth(String month,String currency,BigDecimal amount,long receiptCount){}
     public record PaymentsReceivedTrend(List<PaymentTrendMonth> months){}
 }

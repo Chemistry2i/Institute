@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import {
   admissionsApi,
   type ApiAcademicPeriod,
@@ -521,11 +522,11 @@ export function LifecycleClearancePage() {
         <div className="table-responsive"><table className="data-table live-data-table">
           <thead><tr><SortableTableHeader label="Student" sortKey="student" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Application" sortKey="application" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Entry period" sortKey="period" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><SortableTableHeader label="Verified at" sortKey="verifiedAt" activeSortKey={sortKey} direction={sortDirection} onSort={sortBy} /><th>Action</th></tr></thead>
           <tbody>{verifications.filter((v) => v.status === 'VERIFIED').length ? sortLifecycleRows(verifications.filter((v) => v.status === 'VERIFIED'), sortKey, sortDirection, (row) => ({
-            student: row.studentLabel, application: row.applicationReference, period: row.academicPeriodId, verifiedAt: row.verifiedAt,
+            student: row.studentLabel, application: row.applicationReference, period: row.academicPeriodLabel ?? '', verifiedAt: row.verifiedAt,
           })).map((v) => <tr key={v.id}>
             <td><strong>{v.studentLabel}</strong></td><td>{v.applicationReference ?? 'Legacy enrolment'}</td>
-            <td>{v.academicPeriodId ?? '—'}</td><td>{v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—'}</td>
-            <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Enrolment verification', subtitle: v.studentLabel, rows: [['Student', v.studentLabel], ['Application reference', v.applicationReference ?? 'Legacy enrolment'], ['Academic period ID', v.academicPeriodId ?? '—'], ['Status', v.status], ['Verified at', v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—']] })}><Eye size={13} /> View</Button></td>
+            <td>{v.academicPeriodLabel ?? maskDatabaseId(v.academicPeriodId)}</td><td>{v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—'}</td>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => setDetailRecord({ title: 'Enrolment verification', subtitle: v.studentLabel, rows: [['Student', v.studentLabel], ['Application reference', v.applicationReference ?? 'Legacy enrolment'], ['Academic period', v.academicPeriodLabel ?? maskDatabaseId(v.academicPeriodId)], ['Status', v.status], ['Verified at', v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : '—']] })}><Eye size={13} /> View</Button></td>
           </tr>) : <TableEmptyRow colSpan={5} message="No verified enrolment records yet." />}</tbody>
         </table></div>
       </Card>

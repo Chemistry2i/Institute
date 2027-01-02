@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Archive, Boxes, Building2, ClipboardCheck, ClipboardList, Copy, CreditCard, FileText, History, LayoutDashboard, PackageCheck, Pencil, Power, Plus, RefreshCw, Send, ShieldCheck, Truck, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 
 async function copyToClipboard(value: string, label: string) {
   try {
@@ -478,7 +479,7 @@ function AssetsTable({ rows, campuses, departments, staff, assignments, canManag
   onStatus: (row: ApiProcurementAsset, status: ApiProcurementAssetStatus) => void
 }) {
   const assetById = new Map(rows.map((row) => [row.id, row]))
-  const custodianName = (id: string | null) => staff.find((person) => person.accountId === id)?.name ?? (id ? `Custodian ${id.slice(0, 8)}` : 'Unassigned')
+  const custodianName = (id: string | null) => staff.find((person) => person.accountId === id)?.name ?? (id ? `Custodian ${maskDatabaseId(id)}` : 'Unassigned')
   const assetSorting = useSortedRows(rows, 'assetTag', (row, key) => ({
     assetTag: row.assetTag, name: row.name, department: departments.find((unit) => unit.id === row.departmentId)?.name,
     campus: campuses.find((campus) => campus.id === row.campusId)?.name, acquiredOn: row.acquiredOn,
@@ -510,7 +511,7 @@ function AssetsTable({ rows, campuses, departments, staff, assignments, canManag
   </SectionCard>
   <SectionCard title="Custody assignments">
     <div className="table-responsive"><table className="data-table"><thead><tr><SortableTableHeader label="Asset" sortKey="asset" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Custodian" sortKey="custodian" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Department" sortKey="department" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Assigned" sortKey="assigned" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Returned" sortKey="returned" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={assignmentSorting.sortKey} direction={assignmentSorting.direction} onSort={assignmentSorting.sortBy} />{canManage && <th>Actions</th>}</tr></thead><tbody>
-      {assignmentSorting.sorted.map((row) => <tr key={row.id}><td><strong className="reference-code">{assetById.get(row.assetId)?.assetTag ?? row.assetId.slice(0, 8)}</strong><small>{assetById.get(row.assetId)?.name ?? 'Asset'}</small></td>
+      {assignmentSorting.sorted.map((row) => <tr key={row.id}><td><strong className="reference-code">{assetById.get(row.assetId)?.assetTag ?? maskDatabaseId(row.assetId)}</strong><small>{assetById.get(row.assetId)?.name ?? 'Asset'}</small></td>
         <td>{custodianName(row.custodianId)}</td>
         <td>{row.departmentId ? departments.find((unit) => unit.id === row.departmentId)?.name ?? 'Department' : '—'}</td>
         <td>{row.assignedAt ? new Date(row.assignedAt).toLocaleDateString() : '—'}</td>
@@ -605,7 +606,7 @@ function QuotationComparison({ row, close }: {
           <thead><tr><th>Rank</th><th>Supplier</th><th>Reference</th><th>Amount</th><th>Valid until</th><th>Status</th><th>Premium over lowest</th></tr></thead>
           <tbody>{comparison.rows.map((quote) => <tr key={quote.quotationId}>
             <td>{quote.rank}{quote.lowest ? ' · Lowest' : ''}</td>
-            <td>{quote.supplierId.slice(0, 8)}</td><td>{quote.quotationReference}</td>
+            <td>{maskDatabaseId(quote.supplierId)}</td><td>{quote.quotationReference}</td>
             <td>{quote.amount.toLocaleString()} {quote.currency}</td>
             <td>{quote.validityDate ?? '—'}</td>
             <td><StatusBadge status={quote.status} /></td>
@@ -955,7 +956,7 @@ function ProcurementPlanningAndPaymentsPanel({ departments, currency, canManage,
       </div>,
     })),
     ...payments.map((payment) => ({
-      id: `sp-${payment.id}`, type: 'SUPPLIER PAYMENT', supplierReference: `PO ${payment.purchaseOrderId.slice(0, 8)}`,
+      id: `sp-${payment.id}`, type: 'SUPPLIER PAYMENT', supplierReference: `PO ${maskDatabaseId(payment.purchaseOrderId)}`,
       detail: payment.paymentReference ?? 'Awaiting payment', amount: payment.amount,
       currency: payment.currency, status: payment.status,
       action: canManage && payment.status !== 'PAID' && <Button type="button" size="sm" onClick={() => {

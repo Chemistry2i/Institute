@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ExternalLink, Film, RefreshCw, Video, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import { admissionsApi, type ApiLearningCourseSpace, type ApiVideoConferenceSession } from '../../admissions-api'
 import { Badge, Button, Card, SortableTableHeader, TableEmptyRow, TableRowActions, sortTableRows, type TableSortDirection } from '../shared/ui'
 
@@ -116,7 +117,7 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
         <th>Actions</th>
       </tr></thead>
       <tbody>{sortedVisible.length ? sortedVisible.map((s) => <tr key={s.id}>
-        <td><strong>{s.title}</strong><small className="reference-code">{s.meetingId}</small></td>
+        <td><strong>{s.title}</strong><small className="reference-code">{maskDatabaseId(s.meetingId)}</small></td>
         <td>{offeringLabel(s.offeringId)}</td>
         <td><Badge tone="info">{s.provider}</Badge></td>
         <td>{new Date(s.scheduledStart).toLocaleString()}</td>

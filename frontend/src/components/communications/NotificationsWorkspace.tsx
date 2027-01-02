@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Bell, CalendarClock, CheckCircle2, FileText, RefreshCw, Send, ShieldCheck } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
+import { maskDatabaseId } from '../../lib/formatters'
 import { useAppContext } from '../../app-context'
 import {
   admissionsApi,
@@ -422,7 +423,7 @@ export function NotificationsWorkspace() {
             <SortableTableHeader label="Status" sortKey="active" activeSortKey={scheduleSortKey} direction={scheduleSortDirection} onSort={sortSchedulesBy} />
             <th /></tr></thead>
           <tbody>{sortedSchedules.map((schedule) => <tr key={schedule.id}>
-            <td>{templates.find((template) => template.id === schedule.templateId)?.name ?? schedule.templateId}</td>
+            <td>{templates.find((template) => template.id === schedule.templateId)?.name ?? maskDatabaseId(schedule.templateId)}</td>
             <td>{schedule.recipientEmail ?? schedule.recipientPhone ?? '—'}</td>
             <td>{[schedule.emailEnabled && 'Email', schedule.smsEnabled && 'SMS'].filter(Boolean).join(' + ')}</td>
             <td>{schedule.frequency}</td><td>{new Date(schedule.nextRunAt).toLocaleString()}</td>

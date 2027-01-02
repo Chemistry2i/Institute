@@ -11,5 +11,6 @@ public interface ReconciliationItemRepository extends JpaRepository<Reconciliati
     Optional<ReconciliationItem> findByInstitutionIdAndExternalReference(UUID institutionId,String reference);
     Optional<ReconciliationItem> findByInstitutionIdAndExternalReferenceIgnoreCase(UUID institutionId,String reference);
     List<ReconciliationItem> findAllByInstitutionIdAndBatchId(UUID institutionId,UUID batchId);
+    List<ReconciliationItem> findAllByInstitutionIdAndBatchIdIn(UUID institutionId,List<UUID> batchIds);
     long countByInstitutionIdAndStatus(UUID institutionId, ReconciliationItemStatus status);
 }

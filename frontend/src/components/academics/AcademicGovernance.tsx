@@ -49,6 +49,7 @@ import {
   type ApiUnitResourceRequest,
 } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import { StudentSearchSelect } from '../shared/EntitySearchSelect'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, SortableTableHeader, sortTableRows, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, type TableSortDirection } from '../shared/ui'
 
@@ -1026,7 +1027,7 @@ export function AcademicGovernance() {
           {sortGovernanceRows(workflows, 'name', 'ascending', (row) => ({ name: row.name })).map((workflow) => {
             const unit = units.find((candidate) => candidate.id === workflow.academicUnitId)
             const unitLabel = workflow.academicUnitId
-              ? unit ? `${unit.code} · ${unit.name}` : `${workflow.scopeLevel} (${workflow.academicUnitId})`
+              ? unit ? `${unit.code} · ${unit.name}` : `${workflow.scopeLevel} (${maskDatabaseId(workflow.academicUnitId)})`
               : 'Institution-wide'
             return <div className="role-approval-item" key={workflow.id}>
               <div><strong>{workflow.name}</strong> <Badge tone={workflow.active ? 'success' : 'warning'}>{workflow.active ? 'Active' : 'Inactive'}</Badge></div>

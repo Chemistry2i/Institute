@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { admissionsApi, type ApiAuditEvent, type ApiBackgroundJob, type ApiInstitutionReport, type ApiIntegrationProbe, type ApiNotificationSchedule, type ApiOperationalSummary, type ApiStudentImportBatch, type ApiSystemHealth, type ApiSystemIntegration } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
 import { downloadCsv } from '../../csv'
+import { maskDatabaseId } from '../../lib/formatters'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, EmptyState, ErrorState, KpiCard, KpiSkeleton, TableEmptyRow, TableSkeleton } from '../shared/ui'
 import { ModalShell } from '../shared/ModuleWorkspace'
 import { ImportFilePicker, type ImportProgress } from '../shared/ImportFilePicker'
@@ -393,7 +394,7 @@ export function SystemJobsWorkspace() {
             : jobs.data?.length ? <div className="table-responsive"><table className="data-table">
               <thead><tr><th>Job</th><th>State</th><th>Attempts</th><th>Next retry</th><th>Action</th></tr></thead>
               <tbody>{jobs.data.slice(0, 12).map((job) => <tr key={job.id}>
-                <td><strong>{job.jobType.replace(/_/g, ' ')}</strong><small>{job.referenceId ?? 'No reference'}</small></td>
+                <td><strong>{job.jobType.replace(/_/g, ' ')}</strong><small>{maskDatabaseId(job.referenceId ?? 'No reference')}</small></td>
                 <td><Badge tone={job.status === 'SUCCEEDED' ? 'success' : job.status === 'FAILED' || job.status === 'DEAD_LETTER' ? 'danger' : job.status === 'RUNNING' ? 'info' : 'warning'}>{job.status.replace(/_/g, ' ')}</Badge></td>
                 <td>{job.attemptCount} / {job.maxAttempts}</td>
                 <td>{job.nextRetryAt ? new Date(job.nextRetryAt).toLocaleString() : '—'}</td>
@@ -607,7 +608,7 @@ export function SystemDataOperationsWorkspace() {
           : batches.length ? <div className="table-responsive"><table className="data-table">
             <thead><tr><th>Source</th><th>Created</th><th>Rows</th><th>Results</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>{batches.map((batch) => <tr key={batch.id}>
-              <td><strong>{batch.sourceFileName}</strong><small>{batch.id.slice(0, 8)}</small></td>
+              <td><strong>{batch.sourceFileName}</strong><small>{maskDatabaseId(batch.id)}</small></td>
               <td>{new Date(batch.createdAt).toLocaleString()}</td>
               <td>{batch.totalRows}</td>
               <td>{batch.createdRows} imported · {batch.skippedRows} duplicates skipped · {batch.rejectedRows} rejected · {batch.failedRows} failed</td>
@@ -629,7 +630,7 @@ export function SystemDataOperationsWorkspace() {
           : timeline.data?.length ? <div className="system-admin-audit-list">{timeline.data.map((event) =>
             <div key={event.id}>
               <span><strong>{event.action.replace(/_/g, ' ')}</strong>
-                <small>{event.resource} · {(event.resourceId ?? '—').slice(0, 8)} · {event.actorName}</small></span>
+                <small>{event.resource} · {maskDatabaseId(event.resourceId)} · {event.actorName}</small></span>
               <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString()}</time>
             </div>)}</div>
             : <EmptyState title="No operation audit events" description="Import previews, commits, retries, and notification actions will appear here." />}

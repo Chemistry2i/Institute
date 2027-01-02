@@ -184,6 +184,13 @@ export type ApiRegistrationDashboardSummary = {
 export type ApiFinanceDashboardSummary = {
   invoiceCount: number
   invoicesWithOutstandingBalance: number
+  invoiceTotals: Array<{
+    currency: string
+    billedAmount: number
+    outstandingAmount: number
+    overdueAmount: number
+    overdueCount: number
+  }>
   ledgerBalances: Array<{ currency: string; balance: number }>
   reconciliationBatches: number
   matchedItems: number
@@ -2213,8 +2220,9 @@ export const admissionsApi = {
     const query=studentId?`?studentId=${encodeURIComponent(studentId)}`:''
     return request<ApiInvoice[]>(`/finance/invoices${query}`)
   },
-  financeDashboardSummary() {
-    return request<ApiFinanceDashboardSummary>('/finance/dashboard-summary')
+  financeDashboardSummary(includeInvoiceTotals = false) {
+    const query = includeInvoiceTotals ? '?includeInvoiceTotals=true' : ''
+    return request<ApiFinanceDashboardSummary>(`/finance/dashboard-summary${query}`)
   },
   financePaymentsReceivedTrend() {
     return request<ApiPaymentsReceivedTrend>('/finance/payments-received-trend')
@@ -5815,7 +5823,7 @@ export type ApiEnrolmentVerification = {
   offerAccepted: boolean; identityVerified: boolean; documentsVerified: boolean
   studentNumberAssigned: boolean; enrolmentApproved: boolean; initialFinanceCleared: boolean
   status: string; verifiedAt: string | null; notes: string | null
-  admissionApplicationId: string | null; academicPeriodId: string | null
+  admissionApplicationId: string | null; academicPeriodId: string | null; academicPeriodLabel: string | null
   profileConfirmed: boolean; offerConditionsSatisfied: boolean
   applicationReference: string | null; applicantName: string | null
   programmeLabel: string | null; intakeLabel: string | null

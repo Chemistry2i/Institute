@@ -3,6 +3,7 @@ import { Activity, ArrowRight, Clock3, Eye, Hash, Monitor, ShieldCheck, SlidersH
 import toast from 'react-hot-toast'
 import { admissionsApi, type ApiAuditEvent, type ApiAuditFilterOptions } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import { ModalShell } from '../shared/ModuleWorkspace'
 import { Badge, Button, Card, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, type TableSortDirection } from '../shared/ui'
 
@@ -235,7 +236,7 @@ export function AuditLogPage() {
           <tbody>{auditRows.length ? auditRows.map((event) => <tr key={event.id}>
             <td>{new Date(event.occurredAt).toLocaleString()}</td>
             <td><Badge tone="info">{event.action}</Badge></td>
-            <td><strong>{event.resource}</strong><small>{event.resourceId ?? '—'}</small></td>
+            <td><strong>{event.resource}</strong><small>{maskDatabaseId(event.resourceId)}</small></td>
             <td>{event.details}</td>
             <td>{event.actorName || 'Unknown user'}</td>
             <td><strong>{event.deviceType || 'Unknown device'}</strong>
@@ -249,13 +250,13 @@ export function AuditLogPage() {
     </Card>
     {selectedEvent && <ModalShell
       title={selectedEvent.action.replace(/_/g, ' ')}
-      description={`${selectedEvent.resource}${selectedEvent.resourceId ? ` · ${selectedEvent.resourceId}` : ''}`}
+      description={`${selectedEvent.resource}${selectedEvent.resourceId ? ` · ${maskDatabaseId(selectedEvent.resourceId)}` : ''}`}
       onClose={() => setSelectedEvent(null)}
       className="audit-event-modal"
       eyebrow="AUDIT EVENT"
       icon={<ShieldCheck size={20} />}
       footer={<>
-        <span className="audit-event-modal-id"><Hash size={13} />{selectedEvent.id}</span>
+        <span className="audit-event-modal-id"><Hash size={13} />{maskDatabaseId(selectedEvent.id)}</span>
         <Button type="button" variant="outline" onClick={() => setSelectedEvent(null)}>Close record</Button>
       </>}
     >
@@ -274,7 +275,7 @@ export function AuditLogPage() {
           <div>
             <span className="audit-event-fact-label">Performed by</span>
             <strong>{selectedEvent.actorName || 'Unknown user'}</strong>
-            <small>{selectedEvent.actorUserId || 'System or external actor'}</small>
+            <small>{maskDatabaseId(selectedEvent.actorUserId ?? 'System or external actor')}</small>
           </div>
         </article>
         <article className="audit-event-fact">
@@ -290,7 +291,7 @@ export function AuditLogPage() {
           <div>
             <span className="audit-event-fact-label">Resource</span>
             <strong>{selectedEvent.resource}</strong>
-            <small>{selectedEvent.resourceId || 'No resource ID'}</small>
+            <small>{maskDatabaseId(selectedEvent.resourceId ?? 'No resource ID')}</small>
           </div>
         </article>
         <article className="audit-event-fact">

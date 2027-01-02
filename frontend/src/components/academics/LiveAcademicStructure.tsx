@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { BookOpenText, Building2, CalendarDays, Copy, Eye, GraduationCap, Pencil, Plus, Power, RefreshCw, X } from 'lucide-react'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import {
   admissionsApi,
   type ApiAcademicCourse,
@@ -760,7 +761,7 @@ function CoursePrerequisiteDetails({ courseId, courses }: { courseId: string; co
               <strong>{prerequisite ? `${prerequisite.code} · ${prerequisite.title}` : 'Course record unavailable'}</strong>
               {prerequisite
                 ? <small> · {prerequisite.creditUnits} credit units · {prerequisite.active ? 'Active' : 'Inactive'}</small>
-                : <small> · Course ID {id}</small>}
+                : <small> · Course ID {maskDatabaseId(id)}</small>}
             </li>
           })}
         </ul> : <p className="settings-muted-copy">No prerequisites are recorded for this course unit.</p>}

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Award, BriefcaseBusiness, Calculator, CalendarDays, Check, Copy, CreditCard, Download, Eye, FileText, Gavel, GraduationCap, History, ListTree, Plus, Pencil, Power, RefreshCw, Send, ShieldCheck, Upload, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../../lib/alerts'
+import { maskDatabaseId } from '../../lib/formatters'
 import {
   admissionsApi,
   type ApiAcademicCourse,
@@ -1696,7 +1697,7 @@ function WorkloadSection({ detail, units, courses, periods, referencesReady, ref
     </Modal>}
     <Card><div className="table-card-head"><div><h4>Current course-offering assignments</h4><p>{detail.courseAssignments.filter((a) => a.active).length} active · {detail.courseAssignments.length} total course offerings assigned to this staff account</p></div></div>
       {detail.courseAssignments.length ? <div className="table-responsive"><table className="data-table"><thead><tr><th>Course</th><th>Academic period</th><th>Programme</th><th>Cohort</th><th>Status</th></tr></thead><tbody>
-        {detail.courseAssignments.map((assignment) => <tr key={assignment.offeringId}><td><strong>{assignment.courseCode}</strong><small>{assignment.courseTitle}</small></td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{assignment.programmeId}</td><td>{assignment.cohort ?? '—'}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'inactive'}</Badge></td></tr>)}</tbody></table></div> : <Empty>No existing course offerings are assigned to this staff account.</Empty>}
+        {detail.courseAssignments.map((assignment) => <tr key={assignment.offeringId}><td><strong>{assignment.courseCode}</strong><small>{assignment.courseTitle}</small></td><td>{periods.find((period) => period.id === assignment.academicPeriodId)?.academicYear ?? '—'}</td><td>{maskDatabaseId(assignment.programmeId)}</td><td>{assignment.cohort ?? '—'}</td><td><Badge tone={assignment.active ? 'success' : 'neutral'}>{assignment.active ? 'active' : 'inactive'}</Badge></td></tr>)}</tbody></table></div> : <Empty>No existing course offerings are assigned to this staff account.</Empty>}
     </Card>
   </div>
 }

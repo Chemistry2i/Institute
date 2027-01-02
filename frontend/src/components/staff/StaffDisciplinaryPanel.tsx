@@ -10,6 +10,7 @@ import {
   type ApiStaffDisciplinaryHearing,
 } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import { ModalShell } from '../shared/ModuleWorkspace'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, SortableTableHeader, TableEmptyRow, sortTableRows, type TableSortDirection } from '../shared/ui'
 
@@ -55,7 +56,7 @@ export function StaffDisciplinaryPanel() {
 
   const staffName = (accountId: string | null | undefined) => {
     const match = staff.find((person) => person.accountId === accountId)
-    return match ? `${match.firstName} ${match.lastName}` : (accountId ? `Staff ${accountId.slice(0, 8)}` : '—')
+    return match ? `${match.firstName} ${match.lastName}` : (accountId ? `Staff ${maskDatabaseId(accountId)}` : '—')
   }
   const sortedCases = sortTableRows(cases, (row) => {
     if (sortKey === 'staff') return staffName(row.staffAccountId)

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowLeftRight, Ban, BookOpen, CalendarDays, Check, CheckCircle2, ClipboardCheck, Eye, FileCheck2, Lock, RefreshCw, RotateCcw, ShieldAlert, UserRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { maskDatabaseId } from '../../lib/formatters'
 import {
   admissionsApi,
   type ApiAcademicPeriod,
@@ -642,7 +643,7 @@ function Check5StudentWorkflowDecisionPanel({ area, reloadKey, refresh }: { area
         <tbody>
           {rows.map((row) => <tr key={row.id}>
             <td><Badge tone={row.tone}>{row.type}</Badge></td>
-            <td className="reference-code">{row.studentId.slice(0, 8)}</td>
+            <td className="reference-code">{maskDatabaseId(row.studentId)}</td>
             <td>{row.details}</td>
             <td><Badge tone={statusTone(row.status)}>{row.status}</Badge></td>
             <td>{row.action}</td>

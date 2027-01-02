@@ -11,6 +11,7 @@ import {
   type ApiStudent,
 } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, sortTableRows, TableRowActions, type TableSortDirection } from '../shared/ui'
 import { ModalShell } from '../shared/ModuleWorkspace'
 
@@ -309,7 +310,7 @@ function SponsorAllocations({ programs }: { programs: ApiScholarshipProgram[] })
         allocations.length ? <div className="table-responsive"><table className="data-table">
           <thead><tr><SortableTableHeader label="Student" sortKey="studentId" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Allocated" sortKey="allocated" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Disbursed" sortKey="paid" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Outstanding" sortKey="outstanding" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} /><SortableTableHeader label="Last disbursement" sortKey="lastDisbursement" activeSortKey={allocationSorting.sortKey} direction={allocationSorting.direction} onSort={allocationSorting.sortBy} />{canDisburse && <th>Action</th>}</tr></thead>
           <tbody>{allocationSorting.sorted.map((row) => <tr key={row.id}>
-            <td><strong className="reference-code">{row.studentId.slice(0, 8)}</strong><small>Sponsorship {row.sponsorshipId.slice(0, 8)}</small></td>
+            <td><strong className="reference-code">{maskDatabaseId(row.studentId)}</strong><small>Sponsorship {maskDatabaseId(row.sponsorshipId)}</small></td>
             <td>{money(row.allocatedAmount, currency)}</td>
             <td>{money(row.paidAmount, currency)}</td>
             <td><strong>{money(row.outstandingAmount, currency)}</strong></td>
@@ -322,7 +323,7 @@ function SponsorAllocations({ programs }: { programs: ApiScholarshipProgram[] })
         </table></div> : <EmptyNotice>No sponsorship allocations have been recorded yet. Approved sponsor allocations will appear here with allocated versus disbursed tracking.</EmptyNotice>}
     </Card>
     {disbursing && <ModalShell title="Record sponsor disbursement"
-      description={`Record funds received from the sponsor for allocation ${disbursing.id.slice(0, 8)}. Outstanding: ${money(disbursing.outstandingAmount, currency)}.`}
+      description={`Record funds received from the sponsor for allocation ${maskDatabaseId(disbursing.id)}. Outstanding: ${money(disbursing.outstandingAmount, currency)}.`}
       icon={<HandCoins size={20} />} onClose={() => setDisbursing(null)}
       footer={<><Button type="button" variant="ghost" onClick={() => setDisbursing(null)}>Cancel</Button>
         <Button type="submit" form="record-sponsorship-disbursement">Record disbursement</Button></>}>

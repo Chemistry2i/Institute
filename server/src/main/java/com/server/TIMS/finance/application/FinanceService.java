@@ -38,10 +38,13 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 @Service
 public class FinanceService {
@@ -200,7 +203,14 @@ public class FinanceService {
 
     @Transactional(readOnly=true)
     public List<FinanceDtos.FeeScheduleResponse> feeSchedules(){
-        UUID tenant=TenantContext.requireInstitutionId();return feeSchedules.findAllByInstitutionId(tenant).stream().map(row->feeSchedule(row,tenant)).toList();
+        UUID tenant=TenantContext.requireInstitutionId();
+        List<FeeSchedule> rows=feeSchedules.findAllByInstitutionId(tenant);
+        if(rows.isEmpty())return List.of();
+        List<UUID> scheduleIds=rows.stream().map(FeeSchedule::getId).toList();
+        Map<UUID,List<FeeScheduleItem>> itemsBySchedule=feeItems
+            .findAllByInstitutionIdAndFeeScheduleIdIn(tenant,scheduleIds).stream()
+            .collect(Collectors.groupingBy(FeeScheduleItem::getFeeScheduleId));
+        return rows.stream().map(row->feeSchedule(row,itemsBySchedule.getOrDefault(row.getId(),List.of()))).toList();
     }
 
     @Transactional(readOnly=true)
@@ -366,7 +376,17 @@ public class FinanceService {
     public List<FinanceDtos.InvoiceResponse> invoices(UUID studentId){
         UUID tenant=TenantContext.requireInstitutionId();
         List<Invoice> rows=studentId==null?invoices.findAllByInstitutionId(tenant):invoices.findAllByInstitutionIdAndStudentId(tenant,studentId);
-        return rows.stream().map(row->invoice(row,tenant)).toList();
+        if(rows.isEmpty())return List.of();
+        List<UUID> invoiceIds=rows.stream().map(Invoice::getId).toList();
+        Map<UUID,List<InvoiceLine>> linesByInvoice=invoiceLines
+            .findAllByInstitutionIdAndInvoiceIdIn(tenant,invoiceIds).stream()
+            .collect(Collectors.groupingBy(InvoiceLine::getInvoiceId));
+        Map<UUID,BigDecimal> allocatedByInvoice=allocations.sumByInstitutionIdAndInvoiceIdIn(tenant,invoiceIds)
+            .stream().collect(Collectors.toMap(
+                PaymentAllocationRepository.InvoiceAllocatedAmount::getInvoiceId,
+                PaymentAllocationRepository.InvoiceAllocatedAmount::getAllocatedAmount));
+        return rows.stream().map(row->invoice(row,linesByInvoice.getOrDefault(row.getId(),List.of()),
+            allocatedByInvoice.getOrDefault(row.getId(),BigDecimal.ZERO))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -394,10 +414,32 @@ public class FinanceService {
 
     @Transactional(readOnly=true)
     public FinanceDtos.DashboardSummaryResponse dashboardSummary(){
+        return dashboardSummary(false);
+    }
+
+    @Transactional(readOnly=true)
+    public FinanceDtos.DashboardSummaryResponse dashboardSummary(boolean includeInvoiceTotals){
         UUID tenant=TenantContext.requireInstitutionId();
+        long invoiceCount;
+        long invoicesWithOutstandingBalance;
+        List<FinanceDtos.InvoiceCurrencySummary> invoiceTotals=List.of();
+        if(includeInvoiceTotals){
+            List<InvoiceRepository.CurrencyInvoiceSummary> totals=invoices
+                .summarizePostedBalancesByCurrency(tenant,LocalDate.now());
+            invoiceCount=totals.stream().mapToLong(InvoiceRepository.CurrencyInvoiceSummary::getInvoiceCount).sum();
+            invoicesWithOutstandingBalance=totals.stream()
+                .mapToLong(InvoiceRepository.CurrencyInvoiceSummary::getInvoicesWithOutstandingBalance).sum();
+            invoiceTotals=totals.stream().filter(row->row.getPostedInvoiceCount()>0)
+                .map(row->new FinanceDtos.InvoiceCurrencySummary(row.getCurrency(),row.getBilledAmount(),
+                    row.getOutstandingAmount(),row.getOverdueAmount(),row.getOverdueCount()))
+                .toList();
+        }else{
+            invoiceCount=invoices.countByInstitutionId(tenant);
+            invoicesWithOutstandingBalance=invoices.countPostedWithOutstandingBalance(tenant);
+        }
         return new FinanceDtos.DashboardSummaryResponse(
-            invoices.countByInstitutionId(tenant),
-            invoices.countPostedWithOutstandingBalance(tenant),
+            invoiceCount,
+            invoicesWithOutstandingBalance,
             ledger.dashboardBalances(tenant).stream()
                 .map(row->new FinanceDtos.LedgerCurrencyBalance(row.getCurrency(),row.getBalance())).toList(),
             batches.countByInstitutionId(tenant),
@@ -405,7 +447,8 @@ public class FinanceService {
             reconciliationItems.countByInstitutionIdAndStatus(tenant,ReconciliationItemStatus.UNAPPLIED),
             reconciliationItems.countByInstitutionIdAndStatus(tenant,ReconciliationItemStatus.UNMATCHED),
             adjustments.countByInstitutionIdAndStatus(tenant,AdjustmentStatus.PENDING),
-            refunds.countByInstitutionIdAndStatus(tenant,RefundStatus.PENDING));
+            refunds.countByInstitutionIdAndStatus(tenant,RefundStatus.PENDING),
+            invoiceTotals);
     }
 
     @Transactional(readOnly=true)
@@ -540,7 +583,7 @@ public class FinanceService {
     @Transactional(readOnly=true)
     public List<FinanceDtos.PaymentResponse> payments(){
         UUID tenant=TenantContext.requireInstitutionId();
-        return payments.findAllByInstitutionIdOrderByReceivedAtDesc(tenant).stream().map(row->payment(row,tenant)).toList();
+        return paymentResponses(payments.findAllByInstitutionIdOrderByReceivedAtDesc(tenant),tenant);
     }
 
     @Transactional(readOnly=true)
@@ -554,15 +597,25 @@ public class FinanceService {
     @Transactional(readOnly=true)
     public List<FinanceDtos.ReconciliationBatchResponse> reconciliationBatches(){
         UUID tenant=TenantContext.requireInstitutionId();
-        return batches.findAllByInstitutionIdOrderByCreatedAtDesc(tenant).stream()
-            .map(row->reconciliationBatch(row,tenant)).toList();
+        List<ReconciliationBatch> rows=batches.findAllByInstitutionIdOrderByCreatedAtDesc(tenant);
+        if(rows.isEmpty())return List.of();
+        List<UUID> batchIds=rows.stream().map(ReconciliationBatch::getId).toList();
+        Map<UUID,List<ReconciliationItem>> itemsByBatch=reconciliationItems
+            .findAllByInstitutionIdAndBatchIdIn(tenant,batchIds).stream()
+            .collect(Collectors.groupingBy(ReconciliationItem::getBatchId));
+        Map<UUID,List<ReconciliationImportSkip>> skipsByBatch=reconciliationImportSkips
+            .findAllByInstitutionIdAndBatchIdInOrderByRowNumberAsc(tenant,batchIds).stream()
+            .collect(Collectors.groupingBy(ReconciliationImportSkip::getBatchId));
+        return rows.stream().map(row->reconciliationBatch(row,
+            itemsByBatch.getOrDefault(row.getId(),List.of()),
+            skipsByBatch.getOrDefault(row.getId(),List.of()))).toList();
     }
 
     @Transactional(readOnly=true)
     public List<FinanceDtos.PaymentResponse> payments(UUID studentId){
         UUID tenant=TenantContext.requireInstitutionId();
         students.findByIdAndInstitutionId(studentId,tenant).orElseThrow(()->new IllegalArgumentException("Student not found"));
-        return payments.findAllByInstitutionIdAndStudentId(tenant,studentId).stream().map(row->payment(row,tenant)).toList();
+        return paymentResponses(payments.findAllByInstitutionIdAndStudentId(tenant,studentId),tenant);
     }
 
     @Transactional(readOnly=true)
@@ -1490,7 +1543,10 @@ public class FinanceService {
     }
     private BigDecimal money(BigDecimal value){return value.setScale(4,RoundingMode.HALF_UP);}
     private FinanceDtos.FeeScheduleResponse feeSchedule(FeeSchedule schedule,UUID tenant){
-        List<FinanceDtos.FeeItemResponse> items=feeItems.findAllByInstitutionIdAndFeeScheduleId(tenant,schedule.getId()).stream()
+        return feeSchedule(schedule,feeItems.findAllByInstitutionIdAndFeeScheduleId(tenant,schedule.getId()));
+    }
+    private FinanceDtos.FeeScheduleResponse feeSchedule(FeeSchedule schedule,List<FeeScheduleItem> rows){
+        List<FinanceDtos.FeeItemResponse> items=rows.stream()
             .map(row->new FinanceDtos.FeeItemResponse(row.getId(),row.getCode(),row.getDescription(),row.getAmount())).toList();
         return new FinanceDtos.FeeScheduleResponse(schedule.getId(),schedule.getCode(),schedule.getName(),
             schedule.getAcademicPeriodId(),schedule.getProgrammeId(),schedule.getFacultyId(),
@@ -1500,13 +1556,41 @@ public class FinanceService {
             schedule.getCurrency(),schedule.isActive(),items);
     }
     private FinanceDtos.InvoiceResponse invoice(Invoice row,UUID tenant){
-        List<FinanceDtos.InvoiceLineResponse> lines=invoiceLines.findAllByInstitutionIdAndInvoiceId(tenant,row.getId()).stream()
+        List<InvoiceLine> lines=invoiceLines.findAllByInstitutionIdAndInvoiceId(tenant,row.getId());
+        BigDecimal allocated=allocations.findAllByInstitutionIdAndInvoiceId(tenant,row.getId()).stream()
+            .map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        return invoice(row,lines,allocated);
+    }
+    private FinanceDtos.InvoiceResponse invoice(Invoice row,List<InvoiceLine> lineRows,BigDecimal allocated){
+        List<FinanceDtos.InvoiceLineResponse> lines=lineRows.stream()
             .map(line->new FinanceDtos.InvoiceLineResponse(line.getId(),line.getDescription(),line.getQuantity(),line.getUnitAmount(),line.getLineAmount())).toList();
-        BigDecimal due=row.getStatus()==InvoiceStatus.POSTED?outstanding(row,tenant):row.getTotalAmount();
+        BigDecimal due=row.getStatus()==InvoiceStatus.POSTED
+            ?money(row.getTotalAmount().subtract(allocated).max(BigDecimal.ZERO)):row.getTotalAmount();
         return new FinanceDtos.InvoiceResponse(row.getId(),row.getInvoiceNumber(),row.getStudentId(),row.getAcademicPeriodId(),row.getCurrency(),row.getTotalAmount(),due,row.getStatus(),row.getDueOn(),lines);
     }
     private FinanceDtos.PaymentResponse payment(PaymentReceipt row,UUID tenant){
-        return new FinanceDtos.PaymentResponse(row.getId(),row.getPaymentReference(),row.getStudentId(),row.getCurrency(),row.getAmount(),row.getPaymentMethod(),unapplied(row,tenant),reversals.findByInstitutionIdAndPaymentId(tenant,row.getId()).isPresent(),row.getReceivedAt());
+        BigDecimal allocated=allocations.findAllByInstitutionIdAndPaymentId(tenant,row.getId()).stream()
+            .map(PaymentAllocation::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        boolean reversed=reversals.findByInstitutionIdAndPaymentId(tenant,row.getId()).isPresent();
+        return payment(row,allocated,reversed);
+    }
+    private List<FinanceDtos.PaymentResponse> paymentResponses(List<PaymentReceipt> rows,UUID tenant){
+        if(rows.isEmpty())return List.of();
+        List<UUID> paymentIds=rows.stream().map(PaymentReceipt::getId).toList();
+        Map<UUID,BigDecimal> allocatedByPayment=allocations.sumByInstitutionIdAndPaymentIdIn(tenant,paymentIds)
+            .stream().collect(Collectors.toMap(
+                PaymentAllocationRepository.PaymentAllocatedAmount::getPaymentId,
+                PaymentAllocationRepository.PaymentAllocatedAmount::getAllocatedAmount));
+        Set<UUID> reversedPaymentIds=reversals.findAllByInstitutionIdAndPaymentIdIn(tenant,paymentIds).stream()
+            .map(PaymentReversal::getPaymentId).collect(Collectors.toSet());
+        return rows.stream().map(row->payment(row,
+            allocatedByPayment.getOrDefault(row.getId(),BigDecimal.ZERO),
+            reversedPaymentIds.contains(row.getId()))).toList();
+    }
+    private FinanceDtos.PaymentResponse payment(PaymentReceipt row,BigDecimal allocated,boolean reversed){
+        BigDecimal unappliedAmount=money(row.getAmount().subtract(allocated).max(BigDecimal.ZERO));
+        return new FinanceDtos.PaymentResponse(row.getId(),row.getPaymentReference(),row.getStudentId(),
+            row.getCurrency(),row.getAmount(),row.getPaymentMethod(),unappliedAmount,reversed,row.getReceivedAt());
     }
     private UUID sponsorPayerAccountId(String sponsorEmail,UUID tenant){
         if(sponsorEmail==null||sponsorEmail.isBlank())return null;
@@ -1551,12 +1635,18 @@ public class FinanceService {
         }
     }
     private FinanceDtos.ReconciliationBatchResponse reconciliationBatch(ReconciliationBatch batch,UUID tenant){
-        List<FinanceDtos.ReconciliationItemResponse> items=reconciliationItems.findAllByInstitutionIdAndBatchId(tenant,batch.getId()).stream()
+        List<ReconciliationItem> itemRows=reconciliationItems.findAllByInstitutionIdAndBatchId(tenant,batch.getId());
+        List<ReconciliationImportSkip> skipRows=reconciliationImportSkips
+            .findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(tenant,batch.getId());
+        return reconciliationBatch(batch,itemRows,skipRows);
+    }
+    private FinanceDtos.ReconciliationBatchResponse reconciliationBatch(ReconciliationBatch batch,
+            List<ReconciliationItem> itemRows,List<ReconciliationImportSkip> skipRows){
+        List<FinanceDtos.ReconciliationItemResponse> items=itemRows.stream()
             .map(row->new FinanceDtos.ReconciliationItemResponse(row.getExternalReference(),row.getStudentId(),row.getInvoiceNumber(),row.getAmount(),row.getStatus(),row.getPaymentId(),row.getMessage())).toList();
-        List<FinanceDtos.ReconciliationImportSkipResponse> skippedRows =
-            reconciliationImportSkips.findAllByInstitutionIdAndBatchIdOrderByRowNumberAsc(tenant, batch.getId()).stream()
-                .map(row -> new FinanceDtos.ReconciliationImportSkipResponse(
-                    row.getRowNumber(), row.getExternalReference(), row.getReason())).toList();
+        List<FinanceDtos.ReconciliationImportSkipResponse> skippedRows=skipRows.stream()
+            .map(row->new FinanceDtos.ReconciliationImportSkipResponse(
+                row.getRowNumber(),row.getExternalReference(),row.getReason())).toList();
         return new FinanceDtos.ReconciliationBatchResponse(
             batch.getId(), batch.getIdempotencyKey(), batch.getCurrency(), batch.getCreatedAt(), items, skippedRows);
     }

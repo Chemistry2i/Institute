@@ -18,6 +18,7 @@ import {
   type ApiStudent,
 } from '../../admissions-api'
 import { useAppContext } from '../../app-context'
+import { maskDatabaseId } from '../../lib/formatters'
 import { Badge, Button, Card, ContentSkeleton, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableRowActions, sortTableRows, type TableSortDirection } from '../shared/ui'
 import { ModalShell } from '../shared/ModuleWorkspace'
 import { PhoneNumberInput } from '../shared/PhoneNumberInput'
@@ -877,7 +878,7 @@ function AlumniChaptersPanel({ canManage }: { canManage: boolean }) {
   }[sortKey]), sortDirection)
   const profileLabel = (profileId: string) => {
     const profile = profiles.find((row) => row.id === profileId)
-    return profile ? `${profile.email ?? profile.studentId.slice(0, 8)} · ${profile.programmeName} (${profile.graduationYear})` : profileId.slice(0, 8)
+    return profile ? `${profile.email ?? maskDatabaseId(profile.studentId)} · ${profile.programmeName} (${profile.graduationYear})` : maskDatabaseId(profileId)
   }
 
   const createChapter = async (event: FormEvent<HTMLFormElement>) => {
