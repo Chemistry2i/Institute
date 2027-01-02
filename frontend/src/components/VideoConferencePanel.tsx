@@ -24,6 +24,7 @@ export function VideoConferencePanel({ offerings, canManage }: { offerings: ApiL
   }
   const sortedVisible = sortTableRows(visible, (session) => {
     if (sortKey === 'course') return offeringLabel(session.offeringId)
+    if (sortKey === 'duration') return session.durationMinutes
     return session[sortKey]
   }, sortDirection)
   const sortBy = (key: string) => {

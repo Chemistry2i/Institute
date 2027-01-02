@@ -1773,7 +1773,7 @@ function LeaveApprovals({ canManage }: { canManage: boolean }) {
     return matchesQuery && matchesType
   })
   const sortedRequests = sortTableRows(filteredRequests, (request) => ({
-    createdAt: request.createdAt, staff: `${request.staffLastName} ${request.staffFirstName}`,
+    createdAt: request.requestedAt, staff: `${request.staffLastName} ${request.staffFirstName}`,
     leaveType: request.leaveType, startsOn: request.startsOn, requestedDays: request.requestedDays,
   } as Record<string, string | number | null | undefined>)[sortKey], sortDirection)
   const pagedRequests = sortedRequests.slice(page * pageSize, page * pageSize + pageSize)

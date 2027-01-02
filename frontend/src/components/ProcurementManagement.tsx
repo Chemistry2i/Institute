@@ -296,7 +296,7 @@ function Overview({ overview, requisitions, orders, inventory, assets, suppliers
   const overdueSorting = useSortedRows(overdueOrders, 'expectedOn', (row, key) => ({
     orderNumber: row.orderNumber, expectedOn: row.expectedOn,
     supplier: suppliers.find((supplier) => supplier.id === row.supplierId)?.name, status: row.status,
-  } as Record<string, string | number | null | undefined>)[key], 'ascending')
+  } as Record<string, string | number | null | undefined>)[key])
   const commitmentTotals = new Map<string, number>()
   orders.filter((row) => ['ORDERED', 'PARTIALLY_RECEIVED'].includes(row.status)).forEach((order) => {
     const remaining = order.lines.reduce((total, line) =>

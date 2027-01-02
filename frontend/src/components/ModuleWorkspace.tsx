@@ -74,7 +74,7 @@ export function ModalShell({ title, description, children, onClose, footer, clas
         </div>
         <div className="workflow-modal-body">{children}</div>
         <div className="workflow-modal-foot">{footer}</div>
-      </div>
+      </motion.div>
     </motion.div>
     {minimized && importProgress && <aside className="import-background-progress" role="status" aria-live="polite">
       <div className="import-background-progress-heading">

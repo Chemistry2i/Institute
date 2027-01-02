@@ -42,6 +42,22 @@ export function MaintenanceWindowsPage() {
     return () => { active = false }
   }, [reloadKey])
 
+  const sortedWindows = sortTableRows(windows, (item) => {
+    if (sortKey === 'status') {
+      const currentTime = Date.now()
+      const active = !item.cancelledAt && new Date(item.startsAt).getTime() <= currentTime
+        && new Date(item.endsAt).getTime() > currentTime
+      const upcoming = !item.cancelledAt && new Date(item.startsAt).getTime() > currentTime
+      return item.cancelledAt ? 'Cancelled' : active ? 'In progress' : upcoming ? 'Scheduled' : 'Completed'
+    }
+    return item[sortKey]
+  }, sortDirection)
+  const sortBy = (key: string) => {
+    const nextKey = key as typeof sortKey
+    if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
+    else { setSortKey(nextKey); setSortDirection('ascending') }
+  }
+
   const createWindow = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const start = new Date(startsAt)
@@ -76,21 +92,6 @@ export function MaintenanceWindowsPage() {
     if (!cancelReason.trim()) {
       setError('Enter a cancellation reason before cancelling a window.')
       return
-    }
-    const sortedWindows = sortTableRows(windows, (item) => {
-      if (sortKey === 'status') {
-        const currentTime = Date.now()
-        const active = !item.cancelledAt && new Date(item.startsAt).getTime() <= currentTime
-          && new Date(item.endsAt).getTime() > currentTime
-        const upcoming = !item.cancelledAt && new Date(item.startsAt).getTime() > currentTime
-        return item.cancelledAt ? 'Cancelled' : active ? 'In progress' : upcoming ? 'Scheduled' : 'Completed'
-      }
-      return item[sortKey]
-    }, sortDirection)
-    const sortBy = (key: string) => {
-      const nextKey = key as typeof sortKey
-      if (sortKey === nextKey) setSortDirection((direction) => direction === 'ascending' ? 'descending' : 'ascending')
-      else { setSortKey(nextKey); setSortDirection('ascending') }
     }
     const ok = await confirmAction({
       title: `Cancel "${item.title}"?`,
