@@ -511,6 +511,10 @@ export function SystemDataOperationsWorkspace() {
 
   const downloadTemplate = () => downloadCsv('student-import-template.csv',
     ['studentNumber', 'firstName', 'lastName', 'email', 'programmeCode', 'admissionYear'], [])
+  const downloadSample = () => downloadCsv('student-import-sample.csv',
+    ['studentNumber', 'firstName', 'lastName', 'email', 'programmeCode', 'admissionYear'], [[
+      'SAMPLE-2027-002', 'Daniel', 'Sample', 'daniel.sample@example.org', 'SAMPLE-PROGRAMME', '2027',
+    ]])
   const downloadRows = async (batch: ApiStudentImportBatch) => {
     try {
       const blob = await admissionsApi.studentImportRowsExport(batch.id)
@@ -565,6 +569,7 @@ export function SystemDataOperationsWorkspace() {
     </>}>
       <ImportFilePicker accept=".csv,text/csv" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
         templateFileName="student-import-template.csv" onDownloadTemplate={downloadTemplate}
+        sampleFileName="student-import-sample.csv" onDownloadSample={downloadSample}
         progress={importProgress} disabled={busy}/>
     </ModalShell>}
     {preview && <Card className="system-admin-panel system-import-preview">

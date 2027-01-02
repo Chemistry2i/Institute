@@ -366,10 +366,24 @@ function generateApplicationFormPdf(
     } catch { /* ignore invalid image */ }
   }
 
+  const drawRepeatHeader = () => {
+    doc.setFont('times', 'bold')
+    doc.setFontSize(9)
+    doc.setTextColor(23, 74, 132)
+    doc.text(instName.toUpperCase(), marginX, 13)
+    doc.setFont('times', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(71, 85, 105)
+    doc.text(`OFFICIAL APPLICATION FORM · ${application.id}`, marginX, 18)
+    doc.setDrawColor(22, 133, 107)
+    doc.line(marginX, 21, pageWidth - marginX, 21)
+    y = 28
+  }
+
   const ensureSpace = (needed = 12) => {
     if (y + needed > pageHeight - 20) {
       doc.addPage()
-      y = 18
+      drawRepeatHeader()
     }
   }
 
@@ -378,24 +392,24 @@ function generateApplicationFormPdf(
     y += 3
     doc.setFillColor(240, 245, 249)
     doc.rect(marginX, y - 4.5, contentWidth, 7, 'F')
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('times', 'bold')
     doc.setFontSize(10)
     doc.setTextColor(15, 23, 42)
     doc.text(title.toUpperCase(), marginX + 2, y)
     y += 6
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     doc.setFontSize(9.5)
     doc.setTextColor(30, 41, 59)
   }
 
   const drawField = (label: string, value: string) => {
-    const safeValue = value?.trim() || 'Not provided'
+    const safeValue = value?.trim() || 'N/A'
     const lines = doc.splitTextToSize(`${label}: ${safeValue}`, contentWidth - 4) as string[]
     ensureSpace(lines.length * 5.2 + 2)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('times', 'bold')
     doc.text(`${label}:`, marginX + 2, y)
     const labelWidth = doc.getTextWidth(`${label}: `)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     if (labelWidth < 52) {
       const wrapped = doc.splitTextToSize(safeValue, contentWidth - labelWidth - 6) as string[]
       doc.text(wrapped, marginX + 2 + labelWidth, y)
@@ -428,7 +442,7 @@ function generateApplicationFormPdf(
     doc.setFillColor(236, 253, 245)
     doc.setDrawColor(13, 148, 136)
     doc.rect(marginX, y, contentWidth, boxHeight, 'FD')
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('times', 'bold')
     doc.setFontSize(8)
     doc.setTextColor(15, 118, 110)
     doc.text('OFFERED PROGRAMME', marginX + 5, y + 6)
@@ -436,7 +450,7 @@ function generateApplicationFormPdf(
     doc.setTextColor(15, 23, 42)
     doc.text(programmeLines, marginX + 5, y + 12)
     const detailsY = y + 12 + programmeLines.length * 5.5 + 2
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(51, 65, 85)
     doc.text(detailLines, marginX + 5, detailsY)
@@ -454,7 +468,7 @@ function generateApplicationFormPdf(
       doc.setFillColor(23, 74, 132)
       doc.setDrawColor(203, 213, 225)
       doc.rect(marginX, y, contentWidth, headerHeight, 'FD')
-      doc.setFont('helvetica', 'bold')
+      doc.setFont('times', 'bold')
       doc.setFontSize(6.5)
       doc.setTextColor(255, 255, 255)
       let x = marginX
@@ -464,7 +478,7 @@ function generateApplicationFormPdf(
         x += tableWidths[index]
       })
       y += headerHeight
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('times', 'normal')
       doc.setFontSize(7.5)
       doc.setTextColor(30, 41, 59)
     }
@@ -473,11 +487,11 @@ function generateApplicationFormPdf(
     drawHeader()
     rows.forEach((row, rowIndex) => {
       const wrapped = row.map((value, index) =>
-        doc.splitTextToSize(value?.trim() || '—', tableWidths[index] - rowPadding * 2) as string[])
+        doc.splitTextToSize(value?.trim() || 'N/A', tableWidths[index] - rowPadding * 2) as string[])
       const rowHeight = Math.max(7, Math.max(...wrapped.map((lines) => lines.length)) * lineHeight + rowPadding * 2)
       if (y + rowHeight > pageHeight - 20) {
         doc.addPage()
-        y = 18
+        drawRepeatHeader()
         drawHeader()
       }
       if (rowIndex % 2 === 0) doc.setFillColor(239, 246, 252)
@@ -520,21 +534,21 @@ function generateApplicationFormPdf(
       drawTable(
         ['Subject', 'Grade', 'Examination body'],
         record.academicResults.length
-          ? record.academicResults.map((result) => [result.subject, result.grade, result.examinationBody || 'Not provided'])
-          : [['No subjects recorded', '—', '—']],
+          ? record.academicResults.map((result) => [result.subject, result.grade, result.examinationBody || 'N/A'])
+          : [['No subjects recorded', 'N/A', 'N/A']],
         [0.46, 0.18, 0.36],
       )
     })
   }
 
   // Header
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('times', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(15, 23, 42)
   doc.text(instName.toUpperCase(), marginX, y)
   y += 5.5
   if (instAddress || instContact) {
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     doc.setFontSize(8.5)
     doc.setTextColor(71, 85, 105)
     if (instAddress) {
@@ -546,7 +560,7 @@ function generateApplicationFormPdf(
       y += 4.2
     }
   }
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('times', 'bold')
   doc.setFontSize(11)
   doc.setTextColor(13, 148, 136)
   doc.text('OFFICE OF ADMISSIONS · OFFICIAL APPLICATION FORM', marginX, y + 1)
@@ -555,7 +569,7 @@ function generateApplicationFormPdf(
   doc.line(marginX, y, pageWidth - marginX, y)
   y += 6
 
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('times', 'normal')
   doc.setFontSize(9.5)
   doc.setTextColor(30, 41, 59)
   drawField('Application Reference', application.id)
@@ -579,9 +593,9 @@ function generateApplicationFormPdf(
     drawTable(
       ['Priority', 'Programme', 'Code', 'Faculty', 'Duration', 'Intake', 'Mode'],
       application.programmeChoices.map((choice) => [
-        String(choice.priority), choice.name, choice.code, choice.faculty || 'Not provided',
-        choice.durationYears ? `${choice.durationYears} ${choice.durationYears === 1 ? 'year' : 'years'}` : 'Not provided',
-        application.intake, application.studyMode || 'Not provided',
+        String(choice.priority), choice.name, choice.code, choice.faculty || 'N/A',
+        choice.durationYears ? `${choice.durationYears} ${choice.durationYears === 1 ? 'year' : 'years'}` : 'N/A',
+        application.intake, application.studyMode || 'N/A',
       ]),
       [0.08, 0.25, 0.11, 0.19, 0.12, 0.13, 0.12],
     )
@@ -589,8 +603,8 @@ function generateApplicationFormPdf(
     drawTable(
       ['Priority', 'Programme', 'Code', 'Faculty', 'Duration', 'Intake', 'Mode'],
       [[
-        '1', application.programme || 'Not provided', '—', 'Not provided', 'Not provided',
-        application.intake, application.studyMode || 'Not provided',
+        '1', application.programme || 'N/A', 'N/A', 'N/A', 'N/A',
+        application.intake, application.studyMode || 'N/A',
       ]],
       [0.08, 0.25, 0.11, 0.19, 0.12, 0.13, 0.12],
     )
@@ -681,8 +695,8 @@ function generateApplicationFormPdf(
       drawTable(
         ['Qualification', 'Institution', 'Completion year'],
         otherEducation.map((education) => [
-          education.qualification || 'Not provided', education.institution || 'Not provided',
-          education.completionYear || '—',
+          education.qualification || 'N/A', education.institution || 'N/A',
+          education.completionYear || 'N/A',
         ]),
         [0.28, 0.52, 0.2],
       )
@@ -692,7 +706,7 @@ function generateApplicationFormPdf(
         ['Subject', 'Grade', 'Examination body'],
         unassignedResults.map((result) => [
           result.subject === otherSubjectOption ? result.subjectOther || result.subject : result.subject,
-          result.grade, result.examinationBody || 'Not provided',
+          result.grade, result.examinationBody || 'N/A',
         ]),
         [0.46, 0.18, 0.36],
       )
@@ -727,7 +741,7 @@ function generateApplicationFormPdf(
     doc.setPage(i)
     doc.setDrawColor(226, 232, 240)
     doc.line(marginX, pageHeight - 14, pageWidth - marginX, pageHeight - 14)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(100, 116, 139)
     doc.text(`${instName} · Official Application Form (${application.id})`, marginX, pageHeight - 9)

@@ -1,6 +1,7 @@
 import { FileSpreadsheet, UploadCloud, X } from 'lucide-react'
 import type { DragEvent } from 'react'
 import { Button, Card } from './ui'
+import './ImportFilePicker.css'
 
 export type ImportProgress = {
   percentage: number
@@ -46,6 +47,8 @@ export function ImportFilePicker({
   onFileChange,
   templateFileName,
   onDownloadTemplate,
+  sampleFileName,
+  onDownloadSample,
   progress,
   disabled = false,
 }: {
@@ -54,9 +57,15 @@ export function ImportFilePicker({
   onFileChange: (file: File | null) => void
   templateFileName?: string
   onDownloadTemplate?: () => void
+  sampleFileName?: string
+  onDownloadSample?: () => void
   progress?: ImportProgress | null
   disabled?: boolean
 }) {
+  const acceptedFormats = [...new Set(accept.split(',').map((item) => {
+    const format = item.trim().replace(/^\./, '').replace('text/', '').replace('application/', '').toUpperCase()
+    return format === 'PLAIN' ? 'TXT' : format
+  }).filter(Boolean))].join(', ')
   const dropFile = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault()
     if (disabled) return
@@ -64,10 +73,18 @@ export function ImportFilePicker({
   }
 
   return <div className="import-file-picker">
-    {onDownloadTemplate && <Card className="import-template-card">
+    {(onDownloadTemplate || onDownloadSample) && <Card className="import-template-card">
       <span className="import-template-icon"><FileSpreadsheet size={19} aria-hidden="true" /></span>
-      <div><strong>Start with the template</strong><small>{templateFileName ?? 'Download a file with the required columns and format.'}</small></div>
-      <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onDownloadTemplate}>Download template</Button>
+      <div className="import-template-copy">
+        <span className="import-step-label">STEP 1 · PREPARE YOUR FILE</span>
+        <strong>{onDownloadTemplate ? 'Use the import template' : 'Start with sample data'}</strong>
+        <small>{templateFileName ?? sampleFileName ?? 'Download the required columns and format.'}</small>
+        {onDownloadSample && <small className="import-sample-note">Sample records are fictional. Replace them before importing.</small>}
+      </div>
+      <div className="import-template-actions">
+        {onDownloadTemplate && <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onDownloadTemplate}>Blank template</Button>}
+        {onDownloadSample && <Button type="button" size="sm" disabled={disabled} onClick={onDownloadSample}>Sample data</Button>}
+      </div>
     </Card>}
     <label className={`import-dropzone${disabled ? ' is-disabled' : ''}`}
       onDragOver={(event) => event.preventDefault()}
@@ -79,10 +96,11 @@ export function ImportFilePicker({
           input.value = ''
           onFileChange(selectedFile)
         }} />
+      <span className="import-step-label">STEP 2 · UPLOAD YOUR FILE</span>
       <span className="import-dropzone-icon"><UploadCloud size={23} aria-hidden="true" /></span>
       <strong>{file ? file.name : 'Drop your file here'}</strong>
       <span>{file ? 'Choose a different file or drop another one' : 'or browse files from your device'}</span>
-      <small>Accepted formats: {accept.split(',').map((item) => item.replace(/^\./, '').replace('text/', '').replace('application/', '')).join(', ')}</small>
+      <small>Accepted formats: {acceptedFormats}</small>
     </label>
     {file && <div className="import-selected-file">
       <FileSpreadsheet size={16} aria-hidden="true" />

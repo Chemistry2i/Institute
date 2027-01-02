@@ -225,6 +225,17 @@ export function LiveStudentDirectory() {
     downloadCsv('student-import-template.csv', importHeaders, [])
   }
 
+  const downloadImportSample = () => {
+    downloadCsv('student-import-sample.csv', importHeaders, [[
+      'SAMPLE-2027-001',
+      'Amina',
+      'Example',
+      'amina.example@example.org',
+      'SAMPLE-PROGRAMME',
+      '2027',
+    ]])
+  }
+
   const prepareImport = async (file: File) => {
     if (!file) return
     setImporting(true)
@@ -587,6 +598,7 @@ export function LiveStudentDirectory() {
     </>}>
       <ImportFilePicker accept=".csv,text/csv" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
         templateFileName="student-import-template.csv" onDownloadTemplate={downloadImportTemplate}
+        sampleFileName="student-import-sample.csv" onDownloadSample={downloadImportSample}
         progress={importProgress} disabled={importing}/>
     </ModalShell>}
 

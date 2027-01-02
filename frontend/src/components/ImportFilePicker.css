@@ -1,0 +1,196 @@
+.import-file-picker {
+  display: grid;
+  gap: 14px;
+}
+
+.import-template-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #dce6ef;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #f7fbff 0%, #fff 72%);
+}
+
+.import-template-icon,
+.import-dropzone-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #155e75;
+  background: #e4f3f5;
+}
+
+.import-template-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.import-template-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.import-template-copy strong {
+  color: #16344e;
+  font-size: 14px;
+}
+
+.import-template-copy small {
+  overflow-wrap: anywhere;
+  color: #627487;
+  font-size: 12px;
+}
+
+.import-template-copy .import-sample-note {
+  color: #8a5b12;
+}
+
+.import-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.import-step-label {
+  color: #59738a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+}
+
+.import-dropzone {
+  display: flex;
+  min-height: 196px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 24px;
+  border: 1.5px dashed #9ab3c5;
+  border-radius: 16px;
+  background: #fbfdff;
+  color: #52687b;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.import-dropzone:hover,
+.import-dropzone:focus-within {
+  border-color: #16856b;
+  background: #f5fbf8;
+  box-shadow: 0 0 0 3px rgb(22 133 107 / 9%);
+}
+
+.import-dropzone.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.import-dropzone-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.import-dropzone > strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #183a55;
+  font-size: 15px;
+}
+
+.import-dropzone > span:not(.import-step-label):not(.import-dropzone-icon) {
+  font-size: 13px;
+}
+
+.import-dropzone > small {
+  color: #75879a;
+  font-size: 11px;
+}
+
+.import-selected-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dce6ef;
+  border-radius: 10px;
+  color: #155e75;
+  background: #f7fafc;
+}
+
+.import-selected-file > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.import-selected-file strong,
+.import-selected-file small {
+  overflow-wrap: anywhere;
+}
+
+.import-selected-file strong {
+  color: #183a55;
+  font-size: 12px;
+}
+
+.import-selected-file small {
+  color: #75879a;
+  font-size: 11px;
+}
+
+.import-progress {
+  display: grid;
+  gap: 6px;
+  color: #52687b;
+  font-size: 12px;
+}
+
+.import-progress-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-progress-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e6edf2;
+}
+
+.import-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #16856b, #2e9c84);
+  transition: width 180ms ease;
+}
+
+.import-progress > small {
+  color: #75879a;
+}
+
+@media (max-width: 620px) {
+  .import-template-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .import-template-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .import-dropzone {
+    min-height: 176px;
+  }
+}

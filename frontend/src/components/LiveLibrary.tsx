@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
 import { ArrowDownToLine, Ban, BookOpen, CheckCircle2, FilePlus2, FileText, Library, Printer, RefreshCw, RotateCcw, Search, Settings2, ShieldCheck } from 'lucide-react'
 import { admissionsApi, type ApiDigitalLoan, type ApiDocumentTemplate, type ApiDocumentTemplatePayload, type ApiDocumentVerification, type ApiIssuedDocument, type ApiLibraryCatalogue, type ApiLibraryClearance, type ApiLibraryCopy, type ApiLibraryLoan, type ApiLibraryPolicy, type ApiLibraryReservation, type ApiLibrarySummary, type ApiPage, type ApiRepositoryItem } from '../admissions-api'
-import { downloadCsv } from '../csv'
+import { downloadCsv, normalizeExportCell } from '../csv'
 import { promptInput } from '../lib/alerts'
 import { Badge, Button, Card, EmptyNotice, ErrorState, KpiCard, OverviewSkeleton, SortableTableHeader, TableEmptyRow, TablePagination, TableRowActions, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { useAppContext } from '../app-context'
@@ -222,6 +222,11 @@ function CataloguePage() {
     ? [] : sortedCatalogue.map((item) => item.id))
   const downloadImportTemplate = () => downloadCsv('library-catalogue-import-template.csv',
     ['title', 'author', 'isbn', 'publisher', 'subject', 'publicationYear', 'barcodes', 'location'], [])
+  const downloadImportSample = () => downloadCsv('library-catalogue-import-sample.csv',
+    ['title', 'author', 'isbn', 'publisher', 'subject', 'publicationYear', 'barcodes', 'location'], [[
+      'Example Learning in Practice', 'Amina Example', '9780000000002', 'Example Academic Press',
+      'Education', '2024', 'SAMPLE-COPY-001', 'Main Library',
+    ]])
   const runImport = async () => {
     if (!importFile || busy) return
     setBusy(true)
@@ -252,7 +257,10 @@ function CataloguePage() {
       }))
       if (format === 'csv') downloadCsv('library-catalogue.csv', Object.keys(rows[0] ?? { title: '', author: '', isbn: '', publisher: '', subject: '', publicationYear: '', availableCopies: '' }), rows.map((row) => Object.values(row)))
       else {
-        const sheet = XLSX.utils.json_to_sheet(rows)
+        const normalizedRows = rows.map((row) => Object.fromEntries(
+          Object.entries(row).map(([key, value]) => [key, normalizeExportCell(value)]),
+        ))
+        const sheet = XLSX.utils.json_to_sheet(normalizedRows)
         const workbook = XLSX.utils.book_new()
         XLSX.utils.book_append_sheet(workbook, sheet, 'Catalogue')
         XLSX.writeFile(workbook, 'library-catalogue.xlsx')
@@ -283,6 +291,7 @@ function CataloguePage() {
     </>}>
       <ImportFilePicker accept=".csv,.xlsx,.xls" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
         templateFileName="library-catalogue-import-template.csv" onDownloadTemplate={downloadImportTemplate}
+        sampleFileName="library-catalogue-import-sample.csv" onDownloadSample={downloadImportSample}
         progress={importProgress} disabled={busy}/>
     </ModalShell>}
     {showForm && <CatalogueCreateForm onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); setRefreshKey((value) => value + 1) }} />}

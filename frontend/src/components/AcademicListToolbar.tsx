@@ -3,7 +3,7 @@ import { Upload } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { createBrandedPdf } from '../pdf-branding'
 import toast from 'react-hot-toast'
-import { downloadCsv } from '../csv'
+import { downloadCsv, normalizeExportCell } from '../csv'
 import { Button, ExportMenu } from './ui'
 import { ModalShell } from './ModuleWorkspace'
 import { ImportFilePicker, readFileTextWithProgress, type ImportProgress } from './ImportFilePicker'
@@ -150,7 +150,8 @@ export function AcademicListToolbar<T>({
       const value = cell instanceof Date || typeof cell === 'string' || typeof cell === 'number' || typeof cell === 'boolean'
         ? cell
         : stringifyValue(cell) ?? ''
-      return typeof value === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(value) ? `'${value}` : value
+      const normalized = normalizeExportCell(value)
+      return typeof normalized === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(normalized) ? `'${normalized}` : normalized
     }))
     const worksheet = XLSX.utils.aoa_to_sheet(rows)
     const workbook = XLSX.utils.book_new()
@@ -167,7 +168,8 @@ export function AcademicListToolbar<T>({
     let y = startY
     doc.setFontSize(9)
     records.forEach((record, index) => {
-      const text = `${index + 1}. ${columns.map((column) => `${column.header}: ${stringifyValue(column.value(record)) || '—'}`).join(' · ')}`
+      const text = `${index + 1}. ${columns.map((column) =>
+        `${column.header}: ${normalizeExportCell(stringifyValue(column.value(record)))}`).join(' · ')}`
       const lines = doc.splitTextToSize(text, 180) as string[]
       for (const line of lines) {
         if (y > maxY) {
@@ -191,6 +193,25 @@ export function AcademicListToolbar<T>({
     const link = document.createElement('a')
     link.href = url
     link.download = `${filename}-import-template.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+  const downloadImportSample = () => {
+    const record = Object.fromEntries(templateKeys.map((key) => {
+      const value = (records[0] as Record<string, unknown>)[key]
+      if (typeof value === 'number') return [key, 1]
+      if (typeof value === 'boolean') return [key, true]
+      if (Array.isArray(value)) return [key, []]
+      if (value && typeof value === 'object') return [key, {}]
+      return [key, `SAMPLE-${key.toUpperCase()}`]
+    }))
+    const blob = new Blob([JSON.stringify({ records: [record] }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${filename}-import-sample.json`
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -256,6 +277,8 @@ export function AcademicListToolbar<T>({
       <ImportFilePicker accept="application/json,.json" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
         templateFileName={templateKeys.length ? `${filename}-import-template.json` : undefined}
         onDownloadTemplate={templateKeys.length ? downloadImportTemplate : undefined}
+        sampleFileName={templateKeys.length ? `${filename}-import-sample.json` : undefined}
+        onDownloadSample={templateKeys.length ? downloadImportSample : undefined}
         progress={importProgress} disabled={importing}/>
       {!templateKeys.length && <p className="settings-muted-copy">A template will be available after records have been loaded, so its field names match this module.</p>}
     </ModalShell>}

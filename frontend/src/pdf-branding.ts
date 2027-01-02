@@ -50,12 +50,12 @@ function drawHeaderOnPage(
     }
   }
   doc.setTextColor(23, 74, 132)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('times', 'bold')
   doc.setFontSize(13)
   doc.text(name.toUpperCase(), textX, 16)
 
   doc.setTextColor(55, 65, 81)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('times', 'bold')
   doc.setFontSize(10)
   doc.text(title, textX, 22)
 
@@ -66,7 +66,7 @@ function drawHeaderOnPage(
     branding?.phone,
   ].filter(Boolean)
   if (metaParts.length > 0) {
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(107, 114, 128)
     const metaLine = doc.splitTextToSize(metaParts.join(' · '), 196 - textX)[0] ?? ''
@@ -77,7 +77,7 @@ function drawHeaderOnPage(
   doc.setLineWidth(0.6)
   doc.line(14, 31, 196, 31)
   doc.setTextColor(17, 24, 39)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('times', 'normal')
 }
 
 export function createBrandedPdf({
@@ -108,7 +108,7 @@ export function createBrandedPdf({
       doc.setDrawColor(203, 213, 225)
       doc.setLineWidth(0.3)
       doc.line(14, 281, 196, 281)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('times', 'normal')
       doc.setFontSize(8)
       doc.setTextColor(100, 116, 139)
       doc.text(generatedText, 14, 286)

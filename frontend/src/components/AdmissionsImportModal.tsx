@@ -48,6 +48,27 @@ export function AdmissionsImportModal({
     toast.success('Application CSV template downloaded.')
   }
 
+  const downloadSample = () => {
+    downloadCsv('applications-import-sample.csv', APPLICATION_IMPORT_HEADERS, [[
+      'Amina',
+      'Example',
+      'amina.example@example.org',
+      '+256700000001',
+      '2005-04-12',
+      'Female',
+      'Ugandan',
+      '2027/2028',
+      'Full-time',
+      'SAMPLE-PROGRAMME',
+      'Kampala',
+      'Central',
+      'Example Secondary School',
+      'Uganda Advanced Certificate of Education',
+      '2025',
+    ]])
+    toast.success('Fictional application sample downloaded. Replace its values before importing.')
+  }
+
   const handleImport = async () => {
     if (!file || uploading) return
     if (file.size > 2_000_000) {
@@ -103,6 +124,8 @@ export function AdmissionsImportModal({
           onFileChange={(next) => { setFile(next); setResult(null) }}
           templateFileName="applications-import-template.csv"
           onDownloadTemplate={downloadTemplate}
+          sampleFileName="applications-import-sample.csv"
+          onDownloadSample={downloadSample}
           disabled={uploading}
         />
 

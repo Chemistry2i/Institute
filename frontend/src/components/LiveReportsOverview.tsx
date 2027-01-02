@@ -22,7 +22,7 @@ import {
   type ApiReportSchedule,
   type ApiReportType,
 } from '../admissions-api'
-import { downloadCsv } from '../csv'
+import { downloadCsv, normalizeExportCell } from '../csv'
 import { Badge, Button, Card, EmptyNotice, KpiCard, OverviewSkeleton, TableEmptyRow, TablePagination, TableSkeleton } from './ui'
 import { reportsItems } from '../data'
 import { ModalShell } from './ModuleWorkspace'
@@ -312,8 +312,8 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
     ['Reconciled', data.reconciled ? 'Yes' : 'No'],
     [],
     ['Status / category', 'Records', reportMeasureLabel(data)],
-    ...data.rows.map((row) => [row.label, row.count, row.amount ?? '']),
-    ...(data.gradeDistribution.length ? [[], ['Published grade distribution', '', ''], ...data.gradeDistribution.map((row) => [row.label, row.count, ''])] : []),
+    ...data.rows.map((row) => [row.label, row.count, row.amount ?? 'N/A']),
+    ...(data.gradeDistribution.length ? [[], ['Published grade distribution'], ...data.gradeDistribution.map((row) => [row.label, row.count, 'N/A'])] : []),
   ]
 
   const exportReportCsv = () => {
@@ -325,8 +325,10 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
   const exportReportXlsx = () => {
     if (!reportData) return
     const workbook = XLSX.utils.book_new()
-    const rows = exportRows(reportData).map((row) => row.map((cell) =>
-      typeof cell === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(cell) ? `'${cell}` : cell))
+    const rows = exportRows(reportData).map((row) => row.map((cell) => {
+      const normalized = normalizeExportCell(cell)
+      return typeof normalized === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(normalized) ? `'${normalized}` : normalized
+    }))
     const sheet = XLSX.utils.aoa_to_sheet(rows)
     XLSX.utils.book_append_sheet(workbook, sheet, 'Report')
     XLSX.writeFile(workbook, `${reportFilename()}.xlsx`)
@@ -349,7 +351,7 @@ export function LiveReportsOverview({ path = '/reports' }: { path?: string }) {
       ...(reportType === 'STAFF_WORKLOAD' ? [`Workload hours: ${reportData.amountTotal} · Source total: ${reportData.sourceAmountTotal}`] : []),
       '',
       `Category                                      Records                 ${reportMeasureLabel(reportData)}`,
-      ...reportData.rows.map((row) => `${row.label}                                      ${row.count}                 ${row.amount ?? '—'}`),
+      ...reportData.rows.map((row) => `${row.label}                                      ${row.count}                 ${normalizeExportCell(row.amount)}`),
     ]
     for (const line of lines) {
       const wrapped = doc.splitTextToSize(line, 180) as string[]

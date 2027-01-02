@@ -507,6 +507,11 @@ export function StaffManagement() {
     const template = 'employeeNumber,firstName,lastName,email,jobTitle,employmentType,startDate,roleNames,phone,academicUnitCode\n'
     downloadBlob(new Blob([template], { type: 'text/csv;charset=utf-8' }), 'staff-import-template.csv')
   }
+  const downloadImportSample = () => {
+    const sample = 'employeeNumber,firstName,lastName,email,jobTitle,employmentType,startDate,roleNames,phone,academicUnitCode\n' +
+      'SAMPLE-EMP-001,Amina,Example,amina.example@example.org,Sample Lecturer,FULL_TIME,2027-01-15,SAMPLE_ROLE,+256700000001,SAMPLE-UNIT\n'
+    downloadBlob(new Blob([sample], { type: 'text/csv;charset=utf-8' }), 'staff-import-sample.csv')
+  }
   const previewImport = async (file: File) => {
     setImportSubmitting(true)
     setImportProgress({ percentage: 0, label: 'Uploading staff file' })
@@ -685,6 +690,7 @@ export function StaffManagement() {
     {importModalOpen&&<Modal title="Import staff from CSV" description="Download the staff template, fill in each employee’s details and system role names, then upload it for row-by-row validation." onClose={()=>{if(!importSubmitting){setImportModalOpen(false);setImportFile(null);setImportProgress(null)}}} footer={<><Button type="button" variant="ghost" disabled={importSubmitting} onClick={()=>{setImportModalOpen(false);setImportFile(null);setImportProgress(null)}}>Cancel</Button><Button type="button" loading={importSubmitting} disabled={!importFile||importSubmitting} onClick={()=>importFile&&void previewImport(importFile)}>Validate file</Button></>}>
       <ImportFilePicker accept=".csv,text/csv" file={importFile} onFileChange={file=>{setImportFile(file);setImportProgress(null)}}
         templateFileName="staff-import-template.csv" onDownloadTemplate={downloadImportTemplate}
+        sampleFileName="staff-import-sample.csv" onDownloadSample={downloadImportSample}
         progress={importProgress} disabled={importSubmitting}/>
     </Modal>}
     {importBatch && <StaffImportReview batch={importBatch} submitting={importSubmitting}

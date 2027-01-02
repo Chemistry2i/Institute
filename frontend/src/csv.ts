@@ -1,6 +1,13 @@
+export function normalizeExportCell(value: unknown): unknown {
+  if (value === null || value === undefined) return 'N/A'
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  return !trimmed || ['-', '—', '–'].includes(trimmed) ? 'N/A' : value
+}
+
 export function downloadCsv(filename: string, headers: readonly string[], rows: readonly (readonly unknown[])[]) {
   const escapeCell = (value: unknown) => {
-    const text = String(value ?? '')
+    const text = String(normalizeExportCell(value))
     const safeText = typeof value === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(text) ? `'${text}` : text
     return `"${safeText.replace(/"/g, '""')}"`
   }

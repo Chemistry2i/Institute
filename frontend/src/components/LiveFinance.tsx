@@ -597,6 +597,10 @@ export function LiveFinance({ path }: { path: string }) {
         <ImportFilePicker accept=".csv,text/csv" file={reconciliationFile} onFileChange={file=>{setReconciliationFile(file);setReconciliationFileRows(null);setReconciliationProgress(null)}}
           templateFileName="finance-reconciliation-template.csv"
           onDownloadTemplate={()=>downloadCsv('finance-reconciliation-template.csv',['externalReference','studentId','invoiceNumber','amount','paymentMethod','sponsorEmail'],[])}
+          sampleFileName="finance-reconciliation-sample.csv"
+          onDownloadSample={()=>downloadCsv('finance-reconciliation-sample.csv',
+            ['externalReference','studentId','invoiceNumber','amount','paymentMethod','sponsorEmail'],
+            [['SAMPLE-PAYMENT-001','SAMPLE-STUDENT-ID','SAMPLE-INVOICE-001','125000','Bank transfer','sponsor.example@example.org']])}
           progress={reconciliationProgress} disabled={validatingReconciliationFile||importingReconciliation}/>
         {reconciliationFile&&!reconciliationFileRows&&<Button type="button" variant="outline" disabled={validatingReconciliationFile} loading={validatingReconciliationFile} onClick={()=>void validateReconciliationFile()}>Validate CSV</Button>}
         {reconciliationFileRows&&<div className="settings-muted-copy" role="status"><strong>{reconciliationFileRows.length} transaction rows validated</strong><p>Rows will be matched using the exact TIMS student record ID and optional invoice number.</p></div>}

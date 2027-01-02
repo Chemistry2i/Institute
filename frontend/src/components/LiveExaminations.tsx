@@ -468,6 +468,9 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
         onFileChange={file => void parseMarkImportFile(file)}
         templateFileName="Student number and Score columns"
         onDownloadTemplate={() => downloadCsv('assigned-marks-import-template.csv', ['Student number', 'Score'], [])}
+        sampleFileName="assigned-marks-import-sample.csv"
+        onDownloadSample={() => downloadCsv('assigned-marks-import-sample.csv',
+          ['Student number', 'Score'], [['SAMPLE-STUDENT-001', '82']])}
         progress={importProgress}
         disabled={importing}
       />

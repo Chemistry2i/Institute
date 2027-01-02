@@ -41,12 +41,12 @@ export function Mt940ImportWorkspace() {
     }
   }
 
-  const downloadStatementTemplate = () => {
+  const downloadStatementSample = () => {
     const sample = ':20:STATEMENT-REFERENCE\n:25:ACCOUNT-REFERENCE\n:28C:1/1\n:60F:C251205UGX0,00\n:61:2512051205C10000,00NTRF//BANK-REFERENCE-001\n:86:Payment description\n:62F:C251205UGX10000,00\n-\n'
     const url = URL.createObjectURL(new Blob([sample], { type: 'text/plain;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'mt940-bank-statement-template.mt940'
+    link.download = 'mt940-bank-statement-sample.mt940'
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -94,7 +94,7 @@ export function Mt940ImportWorkspace() {
     </>}>
       {error && <ErrorState title="Bank import failed" description={error} />}
       <ImportFilePicker accept=".mt940,.txt,.sta,text/plain" file={statementFile} onFileChange={(file) => void selectStatementFile(file)}
-        templateFileName="mt940-bank-statement-template.mt940" onDownloadTemplate={downloadStatementTemplate}
+        sampleFileName="mt940-bank-statement-sample.mt940" onDownloadSample={downloadStatementSample}
         progress={importProgress} disabled={busy}/>
       <form id="mt940-import-form" onSubmit={(event) => void importStatement(event)}>
         <div className="live-form-grid">

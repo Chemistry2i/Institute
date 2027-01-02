@@ -54,7 +54,7 @@ export function StudentPermitsClearancePage() {
       `Academic Status: ${permit.academicStatus}`,
       `Financial Status: ${permit.financialStatus}`,
       `Registered Courses: ${permit.courseCodes.join(', ') || 'See semester registration slip'}`,
-      `Issued At: ${permit.issuedAt ? new Date(permit.issuedAt).toLocaleString() : '—'}`,
+      `Issued At: ${permit.issuedAt ? new Date(permit.issuedAt).toLocaleString() : 'N/A'}`,
       '',
       'Present this permit with your Student ID at the examination venue.',
       `Verify online using code: ${permit.verificationCode}`,

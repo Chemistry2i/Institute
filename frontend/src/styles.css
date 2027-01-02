@@ -4789,6 +4789,21 @@ button.institution-switcher:hover {
 }
 
 @media print {
+  @page {
+    margin: 14mm 12mm 18mm;
+    @bottom-right {
+      content: "TIMS · Page " counter(page);
+      color: #64748b;
+      font: 9pt "Times New Roman", Times, serif;
+    }
+  }
+
+  *,
+  *::before,
+  *::after {
+    font-family: "Times New Roman", Times, serif !important;
+  }
+
   body {
     min-width: 0;
     background: #fff;
@@ -4826,6 +4841,38 @@ button.institution-switcher:hover {
     margin: 0 0 12px;
     border: 0;
     box-shadow: none;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  thead th {
+    color: #fff !important;
+    background: #174a84 !important;
+    border: 1px solid #315f90 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  tbody td {
+    border: 1px solid #dbe3ec !important;
+  }
+
+  tbody tr:nth-child(even) td {
+    background: #f2f6fa !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .live-academic-page .table-responsive,
