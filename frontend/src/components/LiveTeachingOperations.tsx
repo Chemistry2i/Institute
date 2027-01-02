@@ -1,12 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { promptInput } from '../lib/alerts'
-import { CalendarDays, CheckCircle2, CircleAlert, MapPin, RefreshCw, Search, UserRound, UsersRound } from 'lucide-react'
+import { CalendarDays, CheckCircle2, CircleAlert, MapPin, RefreshCw, Search, UserRound, UsersRound, X } from 'lucide-react'
 import { admissionsApi, type ApiAcademicPeriod, type ApiCourseRegistration, type ApiOffering, type ApiRoom, type ApiTeachingSession } from '../admissions-api'
 import { useAppContext } from '../app-context'
+import { downloadCsv } from '../csv'
 import { EntitySearchSelect, StudentSearchSelect } from './EntitySearchSelect'
-import { Badge, Button, Card, ErrorState, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, ExportMenu, KpiCard, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
 import { ModalShell } from './ModuleWorkspace'
+
+function downloadJson(filename: string, value: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+}
 
 export function ScopedTeachingOverview() {
   const { can } = useAppContext()
@@ -22,6 +34,11 @@ export function ScopedTeachingOverview() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [search, setSearch] = useState('')
+  const [sessionStatusFilter, setSessionStatusFilter] = useState('ALL')
+  const [sessionPage, setSessionPage] = useState(0)
+  const [workloadPage, setWorkloadPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
 
   useEffect(() => {
     if (!can('teaching:scope:read')) return
@@ -76,25 +93,106 @@ export function ScopedTeachingOverview() {
   const programmeById = new Map(programmes.map((programme) => [programme.id, programme]))
   const offeringById = new Map(offerings.map((offering) => [offering.id, offering]))
   const staffById = new Map(staff.map((person) => [person.id, `${person.firstName} ${person.lastName}`.trim()]))
+  const query = search.trim().toLowerCase()
+  const filteredSessions = sessions.filter((session) => {
+    const offering = offeringById.get(session.offeringId)
+    const course = offering ? courseById.get(offering.courseUnitId) : undefined
+    const programme = offering ? programmeById.get(offering.programmeId) : undefined
+    const lecturer = session.lecturerId ? staffById.get(session.lecturerId) ?? session.lecturerId : 'Unassigned'
+    return (!query || `${course?.code ?? ''} ${course?.title ?? ''} ${programme?.name ?? ''} ${lecturer} ${session.status}`.toLowerCase().includes(query))
+      && (sessionStatusFilter === 'ALL' || session.status === sessionStatusFilter)
+  })
+  const filteredWorkloads = workloads.filter((row) =>
+    !query || `${staffById.get(row.lecturerId) ?? row.lecturerId} ${row.allocationStatus}`.toLowerCase().includes(query))
+  const visibleSessions = filteredSessions.slice(sessionPage * pageSize, (sessionPage + 1) * pageSize)
+  const visibleWorkloads = filteredWorkloads.slice(workloadPage * pageSize, (workloadPage + 1) * pageSize)
+  const clearFilters = () => {
+    setSearch('')
+    setSessionStatusFilter('ALL')
+    setSessionPage(0)
+    setWorkloadPage(0)
+  }
+  const exportScopedData = (format: 'csv' | 'json') => {
+    const records = [
+      ...filteredSessions.map((session) => {
+        const offering = offeringById.get(session.offeringId)
+        const course = offering ? courseById.get(offering.courseUnitId) : undefined
+        const programme = offering ? programmeById.get(offering.programmeId) : undefined
+        return {
+          recordType: 'SESSION',
+          date,
+          lecturer: session.lecturerId ? staffById.get(session.lecturerId) ?? session.lecturerId : 'Unassigned',
+          course: course ? `${course.code} · ${course.title}` : 'Course offering',
+          programme: programme?.name ?? '',
+          details: `${session.startsAt}–${session.endsAt}`,
+          status: session.status,
+          scheduledHours: '',
+          contractualHours: '',
+        }
+      }),
+      ...filteredWorkloads.map((row) => ({
+        recordType: 'WORKLOAD',
+        date,
+        lecturer: staffById.get(row.lecturerId) ?? row.lecturerId,
+        course: '',
+        programme: '',
+        details: row.allocationStatus,
+        status: row.allocationStatus,
+        scheduledHours: row.scheduledContactHours,
+        contractualHours: row.contractualHours ?? '',
+      })),
+    ]
+    if (format === 'json') {
+      downloadJson('scoped-workload.json', records)
+      return
+    }
+    downloadCsv('scoped-workload.csv', ['Record type', 'Date', 'Lecturer', 'Course', 'Programme', 'Details', 'Status', 'Scheduled hours', 'Contractual hours'],
+      records.map((record) => [record.recordType, record.date, record.lecturer, record.course, record.programme, record.details, record.status, record.scheduledHours, record.contractualHours]))
+  }
 
   return <div className="module-page-content">
-    <div className="page-section-heading"><div><div className="eyebrow">Academic leadership scope</div>
-      <h2>Timetable &amp; lecturer workload</h2><p>Sessions and workload are limited to programmes in your active Dean or HOD appointment.</p></div>
-      <Button type="button" variant="outline" disabled={loading} onClick={() => setReload((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
-    </div>
-    <Card className="admissions-criteria-toolbar">
-      <label>Academic period<select value={periodId} onChange={(event) => setPeriodId(event.target.value)}>
+    <div className="staff-directory-controls academic-module-toolbar workload-controls">
+      <div className="academic-list-filters">
+        <ToolbarSearch value={search} onChange={(value) => { setSearch(value); setSessionPage(0); setWorkloadPage(0) }}
+          placeholder="Search lecturer, course, or programme" ariaLabel="Search scoped timetable and workload" />
+        <label className="live-field"><span>Academic period</span><select value={periodId} onChange={(event) => {
+          setPeriodId(event.target.value)
+          setSessionPage(0)
+          setWorkloadPage(0)
+        }}>
         {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')}</option>)}
-      </select></label>
-      <label>Session date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-    </Card>
+        </select></label>
+        <label className="live-field"><span>Session date</span><input type="date" value={date} onChange={(event) => {
+          setDate(event.target.value)
+          setSessionPage(0)
+        }} /></label>
+        <label className="live-field"><span>Session status</span><select value={sessionStatusFilter} onChange={(event) => {
+          setSessionStatusFilter(event.target.value)
+          setSessionPage(0)
+        }}>
+          <option value="ALL">All statuses</option>
+          <option value="SCHEDULED">Scheduled</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select></label>
+        {(search || sessionStatusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}><X size={13} />Clear filters</Button>}
+      </div>
+      <div className="staff-directory-actions">
+        <ExportMenu label="Export" disabled={loading || (!filteredSessions.length && !filteredWorkloads.length)} onExport={exportScopedData} />
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setReload((current) => current + 1)}><RefreshCw size={14} />Refresh</Button>
+      </div>
+    </div>
+    <p className="settings-footnote">Sessions and workload are limited to programmes in your active Dean or HOD appointment.</p>
     {error && <ErrorState title="Scoped teaching data unavailable" description={error} onRetry={() => setReload((current) => current + 1)} />}
-    {loading && <Card><TableSkeleton rows={4} columns={5} label="Loading scoped timetable and workload" /></Card>}
-    {!loading && !error && <>
-      <Card><h3>Sessions on {date}</h3>
-        {sessions.length === 0 ? <p className="settings-muted-copy">No sessions are scheduled in your scope for this date.</p>
-          : <div className="table-responsive"><table className="data-table"><thead><tr><th>Time</th><th>Course</th><th>Programme</th><th>Lecturer</th><th>Status</th></tr></thead>
-            <tbody>{sessions.map((session) => {
+    {error ? null : loading ? <TableSkeleton rows={5} columns={5} label="Loading scoped timetable and workload" /> : <>
+      {filteredSessions.length === 0
+        ? <EmptyState title={sessions.length ? 'No sessions match these filters' : 'No scoped sessions for this date'}
+          description={sessions.length ? 'Try another search or status, or clear the current filters.' : 'Sessions scheduled within your academic leadership scope will appear here.'}
+          actionLabel="Clear filters" onAction={sessions.length && (search || sessionStatusFilter !== 'ALL') ? clearFilters : undefined} icon={CalendarDays} />
+        : <Card className="live-table-card">
+          <div className="table-card-head"><div><h4>Sessions on {date}</h4><p>{filteredSessions.length} matching · {sessions.length} total</p></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Time</th><th>Course</th><th>Programme</th><th>Lecturer</th><th>Status</th></tr></thead>
+            <tbody>{visibleSessions.map((session) => {
               const offering = offeringById.get(session.offeringId)
               const course = offering ? courseById.get(offering.courseUnitId) : undefined
               const programme = offering ? programmeById.get(offering.programmeId) : undefined
@@ -103,18 +201,26 @@ export function ScopedTeachingOverview() {
                 <td>{programme?.name ?? 'Programme'}</td>
                 <td>{session.lecturerId ? staffById.get(session.lecturerId) ?? session.lecturerId : 'Unassigned'}</td>
                 <td><Badge tone={session.status === 'CANCELLED' ? 'danger' : 'info'}>{session.status.replace(/_/g, ' ')}</Badge></td></tr>
-            })}</tbody></table></div>}
-      </Card>
-      <Card><h3>Lecturer workload</h3>
-        {workloads.length === 0 ? <p className="settings-muted-copy">No lecturer workload is recorded in your scope for this period.</p>
-          : <div className="table-responsive"><table className="data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Allocation</th></tr></thead>
-            <tbody>{workloads.map((row) => <tr key={row.lecturerId}>
+            })}</tbody></table></div>
+          <TablePagination page={sessionPage} pageSize={pageSize} total={filteredSessions.length} pageSizeOptions={[10, 25, 50]}
+            onPageChange={setSessionPage} onPageSizeChange={(size) => { setPageSize(size); setSessionPage(0); setWorkloadPage(0) }} label="Scoped sessions pages" />
+        </Card>}
+      {filteredWorkloads.length === 0
+        ? <EmptyState title={workloads.length ? 'No workload matches this search' : 'No lecturer workload recorded'}
+          description={workloads.length ? 'Try a different lecturer or allocation status.' : 'Lecturer workload in your active academic scope will appear here.'}
+          actionLabel="Clear search" onAction={workloads.length && search ? clearFilters : undefined} icon={UsersRound} />
+        : <Card className="live-table-card">
+          <div className="table-card-head"><div><h4>Lecturer workload</h4><p>{filteredWorkloads.length} matching · {workloads.length} total for this period</p></div></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Allocation</th></tr></thead>
+            <tbody>{visibleWorkloads.map((row) => <tr key={row.lecturerId}>
               <td>{staffById.get(row.lecturerId) ?? row.lecturerId}</td>
               <td>{row.scheduledContactHours.toFixed(2)}</td>
               <td>{row.contractualHours == null ? 'Not set' : row.contractualHours.toFixed(2)}</td>
               <td><Badge tone={row.allocationStatus === 'OVER_ALLOCATED' ? 'warning' : row.allocationStatus === 'UNDER_ALLOCATED' ? 'info' : 'success'}>{row.allocationStatus.replace(/_/g, ' ')}</Badge></td>
-            </tr>)}</tbody></table></div>}
-      </Card>
+            </tr>)}</tbody></table></div>
+          <TablePagination page={workloadPage} pageSize={pageSize} total={filteredWorkloads.length} pageSizeOptions={[10, 25, 50]}
+            onPageChange={setWorkloadPage} onPageSizeChange={(size) => { setPageSize(size); setSessionPage(0); setWorkloadPage(0) }} label="Scoped workload pages" />
+        </Card>}
     </>}
   </div>
 }
@@ -351,13 +457,140 @@ export function LiveTimetabling({ path }: { path: string }) {
   const sortedOfferings = sortTableRows(filteredOfferings, (row) => offeringOptions.find((option) => option.value === row.id)?.label ?? '', sortDirection)
   const visibleOfferings = sortedOfferings.slice(page * pageSize, (page + 1) * pageSize)
 
+  const exportTimetablingData = (format: 'csv' | 'json') => {
+    if (isVenues) {
+      const records = sortedRooms.map((room) => ({
+        code: room.code,
+        name: room.name,
+        location: room.location ?? '',
+        capacity: room.capacity,
+        status: room.active ? 'ACTIVE' : 'INACTIVE',
+      }))
+      if (format === 'json') downloadJson('teaching-venues.json', records)
+      else downloadCsv('teaching-venues.csv', ['Code', 'Name', 'Location', 'Capacity', 'Status'],
+        records.map((room) => [room.code, room.name, room.location, room.capacity, room.status]))
+      return
+    }
+    if (isLecturerAllocation) {
+      const records = sortedOfferings.map((row) => {
+        const member = staff.find((item) => item.id === row.assignedStaffId)
+        return {
+          offering: offeringOptions.find((option) => option.value === row.id)?.label ?? 'Course offering',
+          programme: programmes.find((programme) => programme.id === row.programmeId)?.name ?? '',
+          cohort: row.cohort ?? '',
+          lecturer: member ? `${member.firstName} ${member.lastName}`.trim()
+            : row.assignedStaffId ? 'Assigned staff member' : 'Unassigned',
+          status: row.active ? 'ACTIVE' : 'INACTIVE',
+        }
+      })
+      if (format === 'json') downloadJson('lecturer-allocations.json', records)
+      else downloadCsv('lecturer-allocations.csv', ['Offering', 'Programme', 'Cohort', 'Lecturer', 'Status'],
+        records.map((row) => [row.offering, row.programme, row.cohort, row.lecturer, row.status]))
+      return
+    }
+    const records = sortedSessions.map((session) => ({
+      date: session.sessionDate,
+      time: `${session.startsAt}–${session.endsAt}`,
+      offering: offeringOptions.find((option) => option.value === session.offeringId)?.label ?? 'Course offering',
+      room: rooms.find((room) => room.id === session.roomId)?.name ?? 'Room',
+      type: session.sessionType,
+      status: session.status,
+      overlapping: conflictSessionIds.has(session.id),
+    }))
+    if (format === 'json') downloadJson('teaching-sessions.json', records)
+    else downloadCsv('teaching-sessions.csv', ['Date', 'Time', 'Offering', 'Room', 'Type', 'Status', 'Overlapping'],
+      records.map((row) => [row.date, row.time, row.offering, row.room, row.type, row.status, row.overlapping]))
+  }
+
+  const clearTimetablingFilters = () => {
+    setListQuery('')
+    setRoomStatusFilter('ALL')
+    setSessionTypeFilter('ALL')
+    setSessionStatusFilter('ALL')
+    setSessionRoomFilter('')
+    setConflictsOnly(false)
+    setProgrammeFilter('')
+    setAllocationFilter('ALL')
+    setPage(0)
+  }
+
   if (error) return <ErrorState title="Timetabling unavailable" description={error} onRetry={() => setRefreshKey((value) => value + 1)} />
   return <section className="live-academic-page">
-    {isVenues && <>
-      <div className="student-row-actions">
-        <Button onClick={() => setDialog('room')}><MapPin size={14} /> Add room</Button>
-        <Button variant="outline" onClick={() => setDialog('bulk-rooms')}><MapPin size={14} /> Bulk generate rooms</Button>
+    {isVenues && <div className="staff-directory-controls academic-module-toolbar timetabling-toolbar">
+      <div className="academic-list-filters">
+        <ToolbarSearch value={listQuery} onChange={(value) => { setListQuery(value); setPage(0) }}
+          placeholder="Search room, code, or location" ariaLabel="Search teaching venues" />
+        <label className="live-field"><span>Academic period</span><select value={activePeriodId} onChange={(event) => { setActivePeriodId(event.target.value); setPage(0) }}>
+          {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')}{period.active ? ' (Active)' : ''}</option>)}
+        </select></label>
+        <label className="live-field"><span>Status</span><select value={roomStatusFilter} onChange={(event) => {
+          setRoomStatusFilter(event.target.value as typeof roomStatusFilter)
+          setPage(0)
+        }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       </div>
+      <div className="staff-directory-actions">
+        <ExportMenu label={`Export (${sortedRooms.length})`} disabled={loading || !sortedRooms.length} onExport={exportTimetablingData} />
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setRefreshKey((value) => value + 1)}><RefreshCw size={14} />Refresh</Button>
+        <Button type="button" size="sm" onClick={() => setDialog('room')}><MapPin size={14} />Add room</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setDialog('bulk-rooms')}><MapPin size={14} />Bulk generate</Button>
+      </div>
+    </div>}
+    {(isSchedules || isConflicts) && <div className="staff-directory-controls academic-module-toolbar timetabling-toolbar">
+      <div className="academic-list-filters">
+        <ToolbarSearch value={listQuery} onChange={(value) => { setListQuery(value); setPage(0) }}
+          placeholder="Search offering, room, or type" ariaLabel="Search teaching sessions" />
+        <label className="live-field"><span>Academic period</span><select aria-label="Academic period" value={activePeriodId} onChange={(event) => { setActivePeriodId(event.target.value); setPage(0) }}>
+          {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')}{period.active ? ' (Active)' : ''}</option>)}
+        </select></label>
+        <label className="live-field"><span>Session date</span><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(0) }} /></label>
+        <label className="live-field"><span>Room</span><select value={sessionRoomFilter} onChange={(event) => { setSessionRoomFilter(event.target.value); setPage(0) }}>
+          <option value="">All rooms</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name} ({room.code})</option>)}
+        </select></label>
+        <label className="live-field"><span>Type</span><select value={sessionTypeFilter} onChange={(event) => { setSessionTypeFilter(event.target.value as typeof sessionTypeFilter); setPage(0) }}>
+          <option value="ALL">All types</option><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="SEMINAR">Seminar</option>
+        </select></label>
+        <label className="live-field"><span>Status</span><select value={sessionStatusFilter} onChange={(event) => { setSessionStatusFilter(event.target.value as typeof sessionStatusFilter); setPage(0) }}>
+          <option value="ALL">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
+        </select></label>
+        {isConflicts && <label className="live-checkbox"><input type="checkbox" checked={conflictsOnly} onChange={(event) => { setConflictsOnly(event.target.checked); setPage(0) }} />Overlapping only</label>}
+        {(listQuery || sessionRoomFilter || sessionTypeFilter !== 'ALL' || sessionStatusFilter !== 'ALL' || conflictsOnly) && <Button type="button" variant="ghost" size="sm" onClick={clearTimetablingFilters}><X size={13} />Clear filters</Button>}
+      </div>
+      <div className="staff-directory-actions">
+        <ExportMenu label={`Export (${sortedSessions.length})`} disabled={loading || !sortedSessions.length} onExport={exportTimetablingData} />
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setRefreshKey((value) => value + 1)}><RefreshCw size={14} />Refresh</Button>
+        <Button type="button" size="sm" onClick={() => setDialog('build-timetable')}><CalendarDays size={14} />Build timetable</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setDialog('session')}><CalendarDays size={14} />Add session</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setDialog('add-period')}><CalendarDays size={14} />Add period</Button>
+        {activePeriodId && !periods.find((period) => period.id === activePeriodId)?.active && (
+          <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.activateAcademicPeriod(activePeriodId).then(() => {
+            toast.success('Academic period activated.')
+            setRefreshKey((value) => value + 1)
+          })}><CheckCircle2 size={14} />Set active</Button>
+        )}
+      </div>
+    </div>}
+    {isLecturerAllocation && <div className="staff-directory-controls academic-module-toolbar timetabling-toolbar">
+      <div className="academic-list-filters">
+        <ToolbarSearch value={listQuery} onChange={(value) => { setListQuery(value); setPage(0) }}
+          placeholder="Search course, programme, or cohort" ariaLabel="Search lecturer allocations" />
+        <label className="live-field"><span>Academic period</span><select value={activePeriodId} onChange={(event) => { setActivePeriodId(event.target.value); setPage(0) }}>
+          {periods.map((period) => <option key={period.id} value={period.id}>{period.academicYear} · {period.semester.replace(/_/g, ' ')}{period.active ? ' (Active)' : ''}</option>)}
+        </select></label>
+        <label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}>
+          <option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}
+        </select></label>
+        <label className="live-field"><span>Assignment</span><select value={allocationFilter} onChange={(event) => { setAllocationFilter(event.target.value as typeof allocationFilter); setPage(0) }}>
+          <option value="ALL">All offerings</option><option value="ASSIGNED">Assigned</option><option value="UNASSIGNED">Unassigned</option>
+        </select></label>
+        {(listQuery || programmeFilter || allocationFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={clearTimetablingFilters}><X size={13} />Clear filters</Button>}
+      </div>
+      <div className="staff-directory-actions">
+        <ExportMenu label={`Export (${sortedOfferings.length})`} disabled={loading || !sortedOfferings.length} onExport={exportTimetablingData} />
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setRefreshKey((value) => value + 1)}><RefreshCw size={14} />Refresh</Button>
+        {canAssignLecturers && <Button type="button" size="sm" onClick={() => setDialog('lecturer')}><UserRound size={14} />Assign lecturer</Button>}
+      </div>
+    </div>}
+    {isVenues && <>
       {dialog === 'room' && <ModalShell title="Add teaching room" description="Add a venue with a code, location, and seating capacity." icon={<MapPin size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="create-room-form">Create room</Button></>}>
         <form id="create-room-form" onSubmit={createRoom}><div className="live-form-grid">
           <label className="live-field"><span>Code</span><input name="code" required maxLength={24} /></label>
@@ -393,16 +626,14 @@ export function LiveTimetabling({ path }: { path: string }) {
     </>
     }
     {loading ? <TableSkeleton rows={5} columns={5} label="Loading teaching operations" /> : <>
-      {isVenues && <><div className="table-filter-row">
-<div className="live-form-grid academic-list-filters">
-<label className="live-field"><span>Search rooms</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Code, name, or location" /></label>
-<label className="live-field"><span>Status</span><select value={roomStatusFilter} onChange={(event) => { setRoomStatusFilter(event.target.value as typeof roomStatusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-</div>
-</div><Card className="live-table-card">
-        <div className="live-form-heading"><strong>Teaching venues</strong><small>{sortedRooms.length} matching · {rooms.length} total</small></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Room" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Capacity" sortKey="capacity" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead><tbody>{rooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms configured." /> : visibleRooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setRoomStatusFilter('ALL'); setPage(0) }} /> : visibleRooms.map((room) => <tr key={room.id}><td><strong>{room.name}</strong><small>{room.code}</small></td><td>{room.location ?? '—'}</td><td>{room.capacity}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
-        {sortedRooms.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedRooms.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching venues pages" />}
-      </Card></>}
+      {isVenues && (rooms.length === 0
+        ? <EmptyState title="No teaching rooms configured" description="Add a room to start planning sessions and checking venue utilization."
+          actionLabel="Add room" onAction={() => setDialog('room')} icon={MapPin} />
+        : <Card className="live-table-card">
+          <div className="live-form-heading"><strong>Teaching venues</strong><small>{sortedRooms.length} matching · {rooms.length} total</small></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Room" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Location" sortKey="location" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Capacity" sortKey="capacity" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Status</th></tr></thead><tbody>{visibleRooms.length === 0 ? <TableEmptyRow colSpan={4} message="No rooms match these filters." actionLabel="Clear filters" onAction={clearTimetablingFilters} /> : visibleRooms.map((room) => <tr key={room.id}><td><strong>{room.name}</strong><small>{room.code}</small></td><td>{room.location ?? '—'}</td><td>{room.capacity}</td><td><Badge tone={room.active ? 'success' : 'neutral'}>{room.active ? 'Active' : 'Inactive'}</Badge></td></tr>)}</tbody></table></div>
+          {sortedRooms.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedRooms.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching venues pages" />}
+        </Card>)}
       {isVenues && roomUtils.length > 0 && <Card className="live-table-card">
         <div className="live-form-heading"><strong>Room utilization analytics</strong><small>Scheduled vs registered seat occupancy for the active period</small></div>
         <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Room</th><th>Capacity</th><th>Sessions</th><th>Scheduled seats</th><th>Registered seats</th><th>Utilization</th></tr></thead><tbody>
@@ -410,21 +641,6 @@ export function LiveTimetabling({ path }: { path: string }) {
         </tbody></table></div>
       </Card>}
       {(isSchedules || isConflicts) && <>
-        <div className="student-row-actions" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <Button onClick={() => setDialog('build-timetable')}><CalendarDays size={14} /> Build timetable</Button>
-          <Button variant="outline" onClick={() => setDialog('session')}><CalendarDays size={14} /> {isConflicts ? 'Schedule session' : 'Add session'}</Button>
-          <Button variant="outline" onClick={() => setDialog('add-period')}><CalendarDays size={14} /> Add period</Button>
-          {periods.length > 0 && (
-            <div className="student-row-actions" style={{ gap: 6 }}>
-              <select aria-label="Academic period" value={activePeriodId} onChange={(e) => setActivePeriodId(e.target.value)} style={{ height: 34, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}>
-                {periods.map((p) => <option key={p.id} value={p.id}>{p.academicYear} · {p.semester}{p.active ? ' (Active)' : ''}</option>)}
-              </select>
-              {activePeriodId && !periods.find((p) => p.id === activePeriodId)?.active && (
-                <Button type="button" size="sm" variant="outline" onClick={() => void admissionsApi.activateAcademicPeriod(activePeriodId).then(() => { toast.success('Academic period activated.'); setRefreshKey((v) => v + 1) })}>Set active</Button>
-              )}
-            </div>
-          )}
-        </div>
         {dialog === 'build-timetable' && <ModalShell title="Build clash-free timetable" description="Auto-schedule unscheduled offerings into available rooms and time slots for the selected period." icon={<CalendarDays size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="build-timetable-form">Build timetable</Button></>}>
           <form id="build-timetable-form" onSubmit={(e) => {
             e.preventDefault()
@@ -486,28 +702,24 @@ export function LiveTimetabling({ path }: { path: string }) {
         </ModalShell>}
       </>
       }
-      {(isSchedules || isConflicts) && <Card className="live-table-card">
-        <div className="live-form-heading">
-          <div><strong>{isConflicts ? `Sessions to review (${conflictSessionIds.size} overlapping)` : 'Teaching timetable'}</strong><small>{sortedSessions.length} matching · {sessions.length} total</small></div>
-          <div className="student-row-actions">
-            <Button type="button" size="sm" variant={scheduleViewMode === 'grid' ? 'primary' : 'outline'} onClick={() => setScheduleViewMode('grid')}>Grid view</Button>
-            <Button type="button" size="sm" variant={scheduleViewMode === 'table' ? 'primary' : 'outline'} onClick={() => setScheduleViewMode('table')}>Table view</Button>
-            <input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(0) }} aria-label="Session date" />
+      {(isSchedules || isConflicts) && (sortedSessions.length === 0
+        ? <EmptyState title={sessions.length ? 'No sessions match these filters' : 'No sessions scheduled'}
+          description={sessions.length ? 'Try another search, room, session type, or status.' : 'Build a timetable or add a session to populate this schedule.'}
+          actionLabel="Clear filters" onAction={sessions.length ? clearTimetablingFilters : undefined} icon={CalendarDays} />
+        : <Card className="live-table-card">
+          <div className="live-form-heading">
+            <div><strong>{isConflicts ? `Sessions to review (${conflictSessionIds.size} overlapping)` : 'Teaching timetable'}</strong><small>{sortedSessions.length} matching · {sessions.length} total</small></div>
+            <div className="student-row-actions">
+              <Button type="button" size="sm" variant={scheduleViewMode === 'grid' ? 'primary' : 'outline'} onClick={() => setScheduleViewMode('grid')}>Grid view</Button>
+              <Button type="button" size="sm" variant={scheduleViewMode === 'table' ? 'primary' : 'outline'} onClick={() => setScheduleViewMode('table')}>Table view</Button>
+            </div>
           </div>
-        </div>
-        {isConflicts && <p>The server checks room and lecturer conflicts on submission. Detected time overlaps on {date}: {conflictSessionIds.size} session(s).</p>}
-        <div className="live-form-grid academic-list-filters">
-          <label className="live-field"><span>Search sessions</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Offering, room, or type" /></label>
-          <label className="live-field"><span>Room</span><select value={sessionRoomFilter} onChange={(event) => { setSessionRoomFilter(event.target.value); setPage(0) }}><option value="">All rooms</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name} ({room.code})</option>)}</select></label>
-          <label className="live-field"><span>Type</span><select value={sessionTypeFilter} onChange={(event) => { setSessionTypeFilter(event.target.value as typeof sessionTypeFilter); setPage(0) }}><option value="ALL">All types</option><option value="LECTURE">Lecture</option><option value="TUTORIAL">Tutorial</option><option value="LAB">Lab</option><option value="SEMINAR">Seminar</option></select></label>
-          <label className="live-field"><span>Status</span><select value={sessionStatusFilter} onChange={(event) => { setSessionStatusFilter(event.target.value as typeof sessionStatusFilter); setPage(0) }}><option value="ALL">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label>
-          {isConflicts && <label className="live-checkbox"><input type="checkbox" checked={conflictsOnly} onChange={(event) => { setConflictsOnly(event.target.checked); setPage(0) }} /> Overlapping only ({conflictSessionIds.size})</label>}
-        </div>
-        {scheduleViewMode === 'grid' ? (() => {
+          {isConflicts && <p>The server checks room and lecturer conflicts on submission. Detected time overlaps on {date}: {conflictSessionIds.size} session(s).</p>}
+          {scheduleViewMode === 'grid' ? (() => {
           const slots = [...new Set(sortedSessions.map((s) => `${s.startsAt}–${s.endsAt}`))].sort()
           const activeRooms = rooms.filter((r) => sortedSessions.some((s) => s.roomId === r.id))
           if (slots.length === 0 || activeRooms.length === 0) {
-            return <div className="table-responsive"><table className="data-table live-data-table"><tbody><TableEmptyRow colSpan={4} message="No sessions scheduled for this date. Click Build timetable or Add session to populate the grid." /></tbody></table></div>
+            return <EmptyState title="Schedule grid unavailable" description="No visible rooms have sessions in this schedule. Review room assignments or switch to table view." icon={CalendarDays} />
           }
           return (
             <div className="table-responsive">
@@ -537,12 +749,11 @@ export function LiveTimetabling({ path }: { path: string }) {
             </div>
           )
         })() : (
-          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Room</th><SortableTableHeader label="Time" sortKey="startsAt" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="sessionType" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead><tbody>{sessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions scheduled for this date." /> : visibleSessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setSessionRoomFilter(''); setSessionTypeFilter('ALL'); setSessionStatusFilter('ALL'); setConflictsOnly(false); setPage(0) }} /> : visibleSessions.map((row) => <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.offeringId)?.label ?? 'Offering'}</td><td>{rooms.find((room) => room.id === row.roomId)?.name ?? 'Room'}</td><td>{row.startsAt}–{row.endsAt}</td><td>{row.sessionType}</td><td><Badge tone={conflictSessionIds.has(row.id) ? 'warning' : row.status === 'SCHEDULED' ? 'success' : 'neutral'}>{conflictSessionIds.has(row.id) ? `${row.status} · Overlap` : row.status}</Badge></td></tr>)}</tbody></table></div>
-        )}
-        {scheduleViewMode === 'table' && sortedSessions.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedSessions.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching session pages" />}
-      </Card>}
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Offering</th><th>Room</th><SortableTableHeader label="Time" sortKey="startsAt" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Type" sortKey="sessionType" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><SortableTableHeader label="Status" sortKey="status" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead><tbody>{visibleSessions.length === 0 ? <TableEmptyRow colSpan={5} message="No sessions to show on this page." /> : visibleSessions.map((row) => <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.offeringId)?.label ?? 'Offering'}</td><td>{rooms.find((room) => room.id === row.roomId)?.name ?? 'Room'}</td><td>{row.startsAt}–{row.endsAt}</td><td>{row.sessionType}</td><td><Badge tone={conflictSessionIds.has(row.id) ? 'warning' : row.status === 'SCHEDULED' ? 'success' : 'neutral'}>{conflictSessionIds.has(row.id) ? `${row.status} · Overlap` : row.status}</Badge></td></tr>)}</tbody></table></div>
+          )}
+          {scheduleViewMode === 'table' && sortedSessions.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedSessions.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Teaching session pages" />}
+        </Card>)}
       {isLecturerAllocation && <>
-        {canAssignLecturers && <Button onClick={() => setDialog('lecturer')}><UserRound size={14} /> Assign lecturer</Button>}
         {dialog === 'lecturer' && <ModalShell title="Assign lecturer" description="Assign a staff member to a course offering for the active academic period." icon={<UserRound size={20} />} onClose={() => setDialog(null)} footer={<><Button type="button" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" form="assign-lecturer-form">Assign lecturer</Button></>}>
           <form id="assign-lecturer-form" onSubmit={assignLecturer}><div className="live-form-grid">
             <EntitySearchSelect label="Offering" name="offeringId" options={offeringOptions} required />
@@ -550,23 +761,23 @@ export function LiveTimetabling({ path }: { path: string }) {
           </div></form>
         </ModalShell>}
       </>}
-      {isLecturerAllocation && <><div className="table-filter-row">
-<div className="live-form-grid academic-list-filters">
-<label className="live-field"><span>Search offerings</span><input type="search" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(0) }} placeholder="Course, programme, or cohort" /></label>
-<label className="live-field"><span>Programme</span><select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setPage(0) }}><option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
-<label className="live-field"><span>Assignment</span><select value={allocationFilter} onChange={(event) => { setAllocationFilter(event.target.value as typeof allocationFilter); setPage(0) }}><option value="ALL">All offerings</option><option value="ASSIGNED">Assigned</option><option value="UNASSIGNED">Unassigned</option></select></label>
-</div>
-</div><Card className="live-table-card">
-        <div className="live-form-heading"><strong>Current offering assignments</strong><small>{sortedOfferings.length} matching · {offerings.length} total ({offerings.filter((row) => !row.assignedStaffId).length} unassigned)</small></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Offering" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme</th><th>Cohort</th><th>Assigned staff</th><th>Status</th></tr></thead><tbody>{offerings.length === 0 ? <TableEmptyRow colSpan={5} message="No course offerings in the active academic period." /> : visibleOfferings.length === 0 ? <TableEmptyRow colSpan={5} message="No offerings match these filters." actionLabel="Clear filters" onAction={() => { setListQuery(''); setProgrammeFilter(''); setAllocationFilter('ALL'); setPage(0) }} /> : visibleOfferings.map((row) => {
-        const assignedStaff = staff.find((member) => member.id === row.assignedStaffId)
-        return <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.id)?.label ?? 'Course offering'}</td><td>{programmes.find((programme) => programme.id === row.programmeId)?.name ?? 'Programme'}</td><td>{row.cohort ?? '—'}</td><td>{assignedStaff ? `${assignedStaff.firstName} ${assignedStaff.lastName}` : row.assignedStaffId ? 'Assigned staff member' : 'Unassigned'}</td><td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>
-      })}</tbody></table></div>
-        {sortedOfferings.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedOfferings.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Lecturer allocation pages" />}
-      </Card></>}
-      {isLecturerAllocation && workloads.length > 0 && <Card className="live-table-card">
-        <div className="live-form-heading"><strong>Lecturer workload vs contractual target</strong><small>Scheduled contact hours for the active period</small></div>
-        <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Status</th><th>Action</th></tr></thead><tbody>
+      {isLecturerAllocation && (offerings.length === 0
+        ? <EmptyState title="No course offerings for this period" description="Course offerings will appear here when they are available for the selected academic period."
+          actionLabel="Refresh" onAction={() => setRefreshKey((value) => value + 1)} icon={UserRound} />
+        : <Card className="live-table-card">
+          <div className="live-form-heading"><strong>Current offering assignments</strong><small>{sortedOfferings.length} matching · {offerings.length} total ({offerings.filter((row) => !row.assignedStaffId).length} unassigned)</small></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><SortableTableHeader label="Offering" sortKey="name" activeSortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><th>Programme</th><th>Cohort</th><th>Assigned staff</th><th>Status</th></tr></thead><tbody>{visibleOfferings.length === 0 ? <TableEmptyRow colSpan={5} message="No offerings match these filters." actionLabel="Clear filters" onAction={clearTimetablingFilters} /> : visibleOfferings.map((row) => {
+            const assignedStaff = staff.find((member) => member.id === row.assignedStaffId)
+            return <tr key={row.id}><td>{offeringOptions.find((option) => option.value === row.id)?.label ?? 'Course offering'}</td><td>{programmes.find((programme) => programme.id === row.programmeId)?.name ?? 'Programme'}</td><td>{row.cohort ?? '—'}</td><td>{assignedStaff ? `${assignedStaff.firstName} ${assignedStaff.lastName}` : row.assignedStaffId ? 'Assigned staff member' : 'Unassigned'}</td><td><Badge tone={row.active ? 'success' : 'neutral'}>{row.active ? 'Active' : 'Inactive'}</Badge></td></tr>
+          })}</tbody></table></div>
+          {sortedOfferings.length > 0 && <TablePagination page={page} pageSize={pageSize} total={sortedOfferings.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Lecturer allocation pages" />}
+        </Card>)}
+      {isLecturerAllocation && offerings.length > 0 && (workloads.length === 0
+        ? <EmptyState title="No workload records" description="Workload totals will appear after teaching sessions have been scheduled."
+          actionLabel="Refresh" onAction={() => setRefreshKey((value) => value + 1)} icon={UsersRound} />
+        : <Card className="live-table-card">
+          <div className="live-form-heading"><strong>Lecturer workload vs contractual target</strong><small>Scheduled contact hours for the active period</small></div>
+          <div className="table-responsive"><table className="data-table live-data-table"><thead><tr><th>Lecturer</th><th>Scheduled hours</th><th>Contractual target</th><th>Status</th><th>Action</th></tr></thead><tbody>
           {workloads.map((w) => {
             const member = staff.find((s) => s.id === w.lecturerId)
             return <tr key={w.lecturerId}>
@@ -595,8 +806,8 @@ export function LiveTimetabling({ path }: { path: string }) {
               }}>Set target</Button>}</td>
             </tr>
           })}
-        </tbody></table></div>
-      </Card>}
+          </tbody></table></div>
+        </Card>)}
     </>}
   </section>
 }

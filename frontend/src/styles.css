@@ -5179,23 +5179,23 @@ button.institution-switcher:hover {
 }
 
 .ui-card.kpi-card-blue {
-  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
-  border-color: color-mix(in srgb, var(--primary) 18%, var(--border));
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
 }
 
 .ui-card.kpi-card-teal {
-  background: color-mix(in srgb, var(--secondary) 6%, var(--surface));
-  border-color: color-mix(in srgb, var(--secondary) 18%, var(--border));
+  background: color-mix(in srgb, var(--secondary) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--secondary) 30%, var(--border));
 }
 
 .ui-card.kpi-card-purple {
-  background: color-mix(in srgb, #7c3aed 6%, var(--surface));
-  border-color: color-mix(in srgb, #7c3aed 18%, var(--border));
+  background: color-mix(in srgb, #7c3aed 16%, var(--surface));
+  border-color: color-mix(in srgb, #7c3aed 30%, var(--border));
 }
 
 .ui-card.kpi-card-amber {
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
-  border-color: color-mix(in srgb, var(--warning) 18%, var(--border));
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--warning) 30%, var(--border));
 }
 
 .stat-card-heading {
@@ -5663,6 +5663,49 @@ button.institution-switcher:hover {
   font-size: 9px;
   font-weight: 600;
   text-align: right;
+}
+
+.dashboard-health-details {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.dashboard-health-details>summary {
+  padding: 10px 0;
+  color: var(--primary);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.dashboard-health-checks {
+  display: grid;
+}
+
+.dashboard-health-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+
+.dashboard-health-check>span {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.dashboard-health-check strong {
+  color: var(--ink);
+  font-size: 10px;
+}
+
+.dashboard-health-check small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
 }
 
 .dashboard-platform-value-skeleton {
@@ -8287,6 +8330,111 @@ button.settings-role-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+
+.admission-criteria-workspace {
+  position: relative;
+}
+
+.admissions-criteria-controls .academic-list-filters>.live-field,
+.workload-controls .academic-list-filters>.live-field,
+.timetabling-toolbar .academic-list-filters>.live-field {
+  flex: 1 1 150px;
+  min-width: 125px;
+}
+
+.assigned-marks-controls .academic-list-filters>.live-field {
+  flex: 1 1 165px;
+  min-width: 135px;
+}
+
+.admissions-criteria-scope {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  max-width: 520px;
+  color: var(--text-muted);
+}
+
+.admissions-criteria-scope svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--primary);
+}
+
+.admissions-criteria-scope span {
+  display: grid;
+  gap: 2px;
+}
+
+.admissions-criteria-scope strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.admissions-criteria-scope small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.admission-criteria-modal {
+  width: min(920px, calc(100vw - 32px));
+}
+
+.assessment-marks-import-modal {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.assessment-marks-import-preview {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.admission-criteria-modal-status {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
+.admission-criteria-decision {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.admission-criteria-decision label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .admissions-criteria-controls .staff-directory-actions,
+  .workload-controls .staff-directory-actions,
+  .timetabling-toolbar .staff-directory-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .admissions-criteria-controls .staff-directory-actions .ui-button,
+  .workload-controls .staff-directory-actions .ui-button,
+  .timetabling-toolbar .staff-directory-actions .ui-button {
+    flex: 1 1 100%;
+  }
+
+  .assigned-marks-controls .staff-directory-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .assigned-marks-controls .staff-directory-actions .ui-button {
+    flex: 1 1 100%;
+  }
 }
 
 .modal-form-grid label {

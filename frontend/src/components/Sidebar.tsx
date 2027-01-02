@@ -42,6 +42,7 @@ type SubNavigationItem = {
   href: string
   icon: LucideIcon
   permission?: Permission
+  anyPermission?: Permission[]
 }
 
 const groupedNavigationPaths = new Set([
@@ -85,7 +86,11 @@ export function Sidebar({ collapsed, mobileOpen, role, currentUser, onCollapsedC
       ? sponsorSelfServiceItems
       : navigationItems
   const visibleMain = selfServiceItems
-    .filter((item) => can(item.permission))
+    .filter((item) => can(item.permission)
+      || (item.anyPermission?.some((permission) => can(permission)) ?? false)
+      || (item.href === '/admissions' && (
+        can('admissions:criteria:propose') || can('admissions:criteria:review') || can('administration.manage')
+      )))
   const visibleAdmin = adminNavigationItems.filter((item) => can(item.permission))
   const activeGroup = [...visibleMain, ...visibleAdmin]
     .find((item) => groupedNavigationPaths.has(item.href) && isNavigationGroupActive(item.href, location.pathname))
@@ -253,10 +258,13 @@ function ModuleNavigationGroup({ item, items, collapsed, open, onOpenChange, onN
   const active = isNavigationGroupActive(item.href, location.pathname)
   const DisclosureIcon = open ? Minus : Plus
   const linksId = `${item.href.slice(1).replace(/\//g, '-')}-links`
-  const visibleItems = items.filter((subItem) => !subItem.permission || can(subItem.permission))
+  const visibleItems = items.filter((subItem) =>
+    (!subItem.permission || can(subItem.permission))
+    && (!subItem.anyPermission || subItem.anyPermission.some((permission) => can(permission))))
 
   if (collapsed) {
-    return <NavLink to={item.href} onClick={onNavigate} title={item.label} aria-label={item.label} className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
+    const collapsedTarget = can(item.permission) ? item.href : visibleItems[0]?.href ?? item.href
+    return <NavLink to={collapsedTarget} onClick={onNavigate} title={item.label} aria-label={item.label} className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
       <Icon size={18} strokeWidth={1.8} />
     </NavLink>
   }

@@ -190,6 +190,7 @@ export interface NavigationItem {
   href: string
   icon: LucideIcon
   permission: Permission
+  anyPermission?: Permission[]
   badge?: string
 }
 
@@ -259,18 +260,13 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, permission: 'dashboard.view' },
   { label: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
   { label: 'Admissions', href: '/admissions', icon: ClipboardList, permission: 'admissions.view', badge: '24' },
-  { label: 'Entry criteria proposals', href: '/admissions/criteria', icon: ShieldCheck, permission: 'admissions:criteria:propose' },
-  { label: 'Admission criteria review', href: '/admissions/criteria', icon: ShieldCheck, permission: 'admissions:criteria:review' },
   { label: 'Central registration', href: '/central-registration', icon: ShieldCheck, permission: 'registration.view' },
   { label: 'Student management', href: '/students', icon: UsersRound, permission: 'students.view' },
   { label: 'Academic structure', href: '/academics', icon: BookOpen, permission: 'academics.view' },
   { label: 'Registration', href: '/registration', icon: GraduationCap, permission: 'registration.view', badge: '8' },
-  { label: 'Timetabling', href: '/timetabling', icon: ClipboardList, permission: 'timetabling.view' },
-  { label: 'Scoped timetable & workload', href: '/timetabling/scoped-overview', icon: ClipboardList, permission: 'teaching:scope:read' },
-  { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, permission: 'teaching:assignment:manage' },
+  { label: 'Timetabling', href: '/timetabling', icon: ClipboardList, permission: 'timetabling.view', anyPermission: ['teaching:scope:read', 'teaching:assignment:manage'] },
   { label: 'Attendance', href: '/attendance', icon: UsersRound, permission: 'attendance.view' },
-  { label: 'Examinations', href: '/examinations', icon: ClipboardList, permission: 'examinations.view' },
-  { label: 'My assigned marks', href: '/examinations/marks-entry', icon: ClipboardList, permission: 'teaching:lecturer:self:read' },
+  { label: 'Examinations', href: '/examinations', icon: ClipboardList, permission: 'examinations.view', anyPermission: ['teaching:lecturer:self:read'] },
   { label: 'Finance', href: '/finance', icon: CreditCard, permission: 'finance.view' },
   { label: 'Scholarships', href: '/scholarships', icon: GraduationCap, permission: 'scholarships.view' },
   { label: 'Learning resources', href: '/learning', icon: BookOpen, permission: 'learning.view' },
@@ -360,9 +356,10 @@ export const admissionsItems = [
   { label: 'Offers & decisions', href: '/admissions/offers-decisions', icon: ShieldCheck, description: 'Issue offers, manage waitlists, acceptances, and release windows.' },
   { label: 'Enrollment & matriculation', href: '/admissions/matriculation', icon: GraduationCap, description: 'Convert accepted offers into verified, enrolled student records.' },
   { label: 'Intake planning', href: '/admissions/intake-planning', icon: CalendarDays, description: 'Align applicant volume, capacity, and enrolment planning by intake.' },
+  { label: 'Entry criteria', href: '/admissions/criteria', icon: ShieldCheck, anyPermission: ['admissions:criteria:propose', 'admissions:criteria:review', 'administration.manage'], description: 'Draft, endorse, review, and activate programme admission requirements.' },
   { label: 'Governance', href: '/admissions/governance', icon: Gavel, permission: 'admissions.manage', description: 'Configure district quotas, sponsorship schemes, and admission fee refunds.' },
   { label: 'Reports & trends', href: '/admissions/reports', icon: ChartNoAxesCombined, description: 'Measure conversion and performance across the admissions intake cycle.' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission; anyPermission?: Permission[] }>
 
 export const registrationItems = [
   { label: 'Overview', href: '/registration', icon: LayoutDashboard, description: 'Monitor registration progress, outstanding actions, and credit compliance.' },
@@ -374,16 +371,16 @@ export const registrationItems = [
 ] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string }>
 
 export const examinationItems = [
-  { label: 'Overview', href: '/examinations', icon: LayoutDashboard, description: 'See assessment readiness, marks progress, moderation, and publication queues.' },
-  { label: 'Assessment setup', href: '/examinations/assessment-setup', icon: ClipboardList, description: 'Coordinate assessment components, schedules, and course coverage.' },
-  { label: 'Exam papers', href: '/examinations/exam-papers', icon: FileText, description: 'Submit exam papers for moderation and review their status.' },
-  { label: 'Examination timetable', href: '/examinations/exam-timetable', icon: CalendarDays, description: 'Schedule examination sessions and review venues and invigilators.' },
-  { label: 'Student exam requests', href: '/examinations/student-requests', icon: FileCheck2, description: 'Review special exams, results remarks and appeals, and retakes.' },
-  { label: 'Marks entry', href: '/examinations/marks-entry', icon: FileText, description: 'Monitor marks submission and resolve missing result records.' },
-  { label: 'Moderation & approvals', href: '/examinations/moderation', icon: ShieldCheck, description: 'Review moderated results and approval readiness.' },
-  { label: 'Results publication', href: '/examinations/publication', icon: CalendarDays, description: 'Control approved result release and publication status.' },
+  { label: 'Overview', href: '/examinations', icon: LayoutDashboard, description: 'See assessment readiness, marks progress, moderation, and publication queues.', permission: 'examinations.view' },
+  { label: 'Assessment setup', href: '/examinations/assessment-setup', icon: ClipboardList, description: 'Coordinate assessment components, schedules, and course coverage.', permission: 'examinations.view' },
+  { label: 'Exam papers', href: '/examinations/exam-papers', icon: FileText, description: 'Submit exam papers for moderation and review their status.', permission: 'examinations.view' },
+  { label: 'Examination timetable', href: '/examinations/exam-timetable', icon: CalendarDays, description: 'Schedule examination sessions and review venues and invigilators.', permission: 'examinations.view' },
+  { label: 'Student exam requests', href: '/examinations/student-requests', icon: FileCheck2, description: 'Review special exams, results remarks and appeals, and retakes.', permission: 'examinations.view' },
+  { label: 'Marks entry', href: '/examinations/marks-entry', icon: FileText, description: 'Monitor marks submission and resolve missing result records.', anyPermission: ['examinations.view', 'teaching:lecturer:self:read'] },
+  { label: 'Moderation & approvals', href: '/examinations/moderation', icon: ShieldCheck, description: 'Review moderated results and approval readiness.', permission: 'examinations.view' },
+  { label: 'Results publication', href: '/examinations/publication', icon: CalendarDays, description: 'Control approved result release and publication status.', permission: 'examinations.view' },
   { label: 'Anonymous scripts', href: '/enterprise/exam-scripts', icon: FileCheck2, description: 'Issue anonymous examination scripts and record marks.', permission: 'examinations.view' },
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission; anyPermission?: Permission[] }>
 
 export const check4Items = [
   { label: 'Timetable optimization', href: '/check4/timetable', parentPath: '/timetabling', icon: CalendarDays, description: 'Build teaching schedules while checking room and lecturer conflicts.', permission: 'administration.manage' },
@@ -407,14 +404,14 @@ export const financeItems: Array<{ label: string; href: string; icon: LucideIcon
 ]
 
 export const timetablingItems = [
-  { label: 'Overview', href: '/timetabling', icon: LayoutDashboard, description: 'Review schedule readiness, venue use, lecturer allocation, and conflicts.' },
-  { label: 'Scoped timetable & workload', href: '/timetabling/scoped-overview', icon: ClipboardList, description: 'Review sessions and lecturer workload only within your active academic leadership appointment.', permission: 'teaching:scope:read' },
-  { label: 'Weekly schedules', href: '/timetabling/schedules', icon: CalendarDays, description: 'Review teaching sessions by course, group, day, and time.' },
-  { label: 'Rooms & venues', href: '/timetabling/venues', icon: Building2, description: 'Track venue capacity, utilization, and room availability.' },
-  { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, description: 'Balance teaching assignments and lecturer availability.' },
-  { label: 'Conflict resolution', href: '/timetabling/conflicts', icon: ShieldCheck, description: 'Resolve room, lecturer, and cohort scheduling clashes.' },
+  { label: 'Overview', href: '/timetabling', icon: LayoutDashboard, description: 'Review schedule readiness, venue use, lecturer allocation, and conflicts.', permission: 'timetabling.view' },
+  { label: 'Workload', href: '/timetabling/scoped-overview', icon: ClipboardList, description: 'Review sessions and lecturer workload within your active academic leadership appointment.', permission: 'teaching:scope:read' },
+  { label: 'Weekly schedules', href: '/timetabling/schedules', icon: CalendarDays, description: 'Review teaching sessions by course, group, day, and time.', permission: 'timetabling.view' },
+  { label: 'Rooms & venues', href: '/timetabling/venues', icon: Building2, description: 'Track venue capacity, utilization, and room availability.', permission: 'timetabling.view' },
+  { label: 'Lecturer allocation', href: '/timetabling/lecturer-allocation', icon: UserRound, description: 'Balance teaching assignments and lecturer availability.', anyPermission: ['timetabling.view', 'teaching:assignment:manage'] },
+  { label: 'Conflict resolution', href: '/timetabling/conflicts', icon: ShieldCheck, description: 'Resolve room, lecturer, and cohort scheduling clashes.', permission: 'timetabling.view' },
   ...check4Items.filter((item) => item.parentPath === '/timetabling'),
-] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission }>
+] satisfies Array<{ label: string; href: string; icon: LucideIcon; description: string; permission?: Permission; anyPermission?: Permission[] }>
 
 export const attendanceItems = [
   { label: 'Overview', href: '/attendance', icon: LayoutDashboard, description: 'Review attendance activity, thresholds, corrections, and participation trends.' },
@@ -590,21 +587,21 @@ export const roles: RoleTemplate[] = [
     shortName: 'DN',
     description: 'School/Faculty academic oversight, department performance, accreditation, and approvals.',
     color: '#174A84',
-    permissions: ['dashboard.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'admissions.view', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'examinations.view', 'quality.view', 'quality.review', 'internship.view', 'reports.view'],
   },
   {
     name: 'Head of Department',
     shortName: 'HD',
     description: 'Departmental teaching coordination, course coverage, advising, and results verification.',
     color: '#0F766E',
-    permissions: ['dashboard.view', 'hod.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
+    permissions: ['dashboard.view', 'hod.dashboard', 'admissions.view', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'governance.approve', 'approval.act', 'academics.view', 'students.view', 'staff.view', 'teaching:assignment:manage', 'attendance.view', 'examinations.view', 'registration.view', 'quality.view', 'internship.view', 'reports.view'],
   },
   {
     name: 'Deputy Dean',
     shortName: 'DD',
     description: 'Assists the Dean and acts under delegated School-level authority.',
     color: '#1D4ED8',
-    permissions: ['dashboard.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'approval.act', 'academics.view', 'examinations.view', 'reports.view'],
+    permissions: ['dashboard.view', 'dean.dashboard', 'admissions.view', 'admissions:criteria:propose', 'teaching:scope:read', 'governance.view', 'governance.manage', 'governance.write', 'approval.act', 'academics.view', 'examinations.view', 'reports.view'],
   },
   {
     name: 'Course Coordinator',
@@ -756,8 +753,8 @@ roles.push(
   { name: 'Sponsorship Officer', shortName: 'SP', description: 'Sponsor-funded awards, sponsor allocations, and disbursement tracking.', color: '#15803D', permissions: ['dashboard.view', 'students.view', 'student:sponsor:manage', 'finance.view', 'scholarships.view', 'scholarships.manage', 'scholarships.approve'] },
   { name: 'Enrolment Officer', shortName: 'EN', description: 'Matriculation of admitted applicants and student registration confirmation.', color: '#0F766E', permissions: ['dashboard.view', 'students.view', 'admissions.view', 'registration.view', 'registration.manage'] },
   { name: 'Registry Officer', shortName: 'RO', description: 'Registry records, registration confirmation, and official document issuance.', color: '#5B21B6', permissions: ['dashboard.view', 'students.view', 'registration.view', 'registration.manage', 'documents:read', 'documents:write', 'graduation.view'] },
-  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'hod.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'teaching:assignment:manage'] },
-  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'teaching:assignment:manage'] },
+  { name: 'Head of Department', shortName: 'HD', description: 'Departmental coordination: teaching assignments, approvals, registration confirmation, and academic oversight.', color: '#0369A1', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.write', 'examinations.view', 'quality.view', 'reports.view', 'admissions.view', 'hod.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'teaching:assignment:manage'] },
+  { name: 'Dean', shortName: 'DN', description: 'School-level oversight and approvals across academics, governance, quality, and examinations.', color: '#7C3AED', permissions: ['dashboard.view', 'students.view', 'academics.view', 'staff.view', 'governance.view', 'governance.approve', 'quality.view', 'quality.review', 'examinations.view', 'finance.view', 'reports.view', 'admissions.view', 'dean.dashboard', 'admissions:criteria:propose', 'teaching:scope:read', 'teaching:assignment:manage'] },
 )
 
 export const students: StudentRecord[] = [

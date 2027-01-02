@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import Papa from 'papaparse'
 import toast from 'react-hot-toast'
-import { CalendarDays, ClipboardList, FileText, Plus } from 'lucide-react'
+import { CalendarDays, ClipboardList, FileText, Plus, RefreshCw, Upload, X } from 'lucide-react'
 import { admissionsApi, type ApiAcademicPeriod, type ApiAssessmentComponent, type ApiAssessmentMark, type ApiAssignedStudent, type ApiCourseResult, type ApiCourseUnit, type ApiExamPaper, type ApiExamTimetable, type ApiGradingScale, type ApiLecturerOffering, type ApiOffering, type ApiResultCorrection } from '../admissions-api'
 import { useAppContext } from '../app-context'
+import { downloadCsv } from '../csv'
 import { EntitySearchSelect, StudentSearchSelect, type StudentSearchOption } from './EntitySearchSelect'
-import { Badge, Button, Card, ErrorState, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, sortTableRows, type TableSortDirection } from './ui'
+import { Badge, Button, Card, EmptyState, ErrorState, ExportMenu, SortableTableHeader, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch, sortTableRows, type TableSortDirection } from './ui'
+import { ImportFilePicker, type ImportProgress } from './ImportFilePicker'
 import { ModalShell } from './ModuleWorkspace'
 
 function examStatusTone(status:string): 'neutral'|'success'|'warning'|'danger'|'info' {
@@ -22,6 +25,15 @@ export function LiveExaminations({ path }: { path:string }) {
   return <ExaminationOperations path={path} />
 }
 
+type LecturerMarkImportRow = {
+  rowNumber: number
+  studentNumber: string
+  score: number | null
+  studentId: string | null
+  issue: string | null
+  imported?: boolean
+}
+
 function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
   const [offerings, setOfferings] = useState<ApiLecturerOffering[]>([])
   const [roster, setRoster] = useState<ApiAssignedStudent[]>([])
@@ -29,6 +41,10 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
   const [marks, setMarks] = useState<ApiAssessmentMark[]>([])
   const [offeringId, setOfferingId] = useState('')
   const [componentId, setComponentId] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
   const [selectedStudentId, setSelectedStudentId] = useState('')
   const [score, setScore] = useState('')
   const [offeringsLoading, setOfferingsLoading] = useState(true)
@@ -37,6 +53,13 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [recordDialogOpen, setRecordDialogOpen] = useState(false)
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importRows, setImportRows] = useState<LecturerMarkImportRow[]>([])
+  const [importError, setImportError] = useState('')
+  const [importMessage, setImportMessage] = useState('')
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
+  const [importing, setImporting] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
@@ -54,7 +77,7 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
       })
       .finally(() => { if (active) setOfferingsLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [refreshKey])
 
   useEffect(() => {
     let active = true
@@ -108,7 +131,17 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
     const mark = marksByStudentId.get(student.id)
     return !mark || mark.status === 'DRAFT'
   })
+  const filteredRoster = roster.filter(student => {
+    const mark = marksByStudentId.get(student.id)
+    const query = search.trim().toLowerCase()
+    const matchesSearch = !query || `${student.studentNumber} ${student.firstName} ${student.lastName}`.toLowerCase().includes(query)
+    const studentStatus = mark?.status ?? 'NOT_ENTERED'
+    return matchesSearch && (statusFilter === 'ALL' || studentStatus === statusFilter)
+  })
+  const visibleRoster = filteredRoster.slice(page * pageSize, (page + 1) * pageSize)
   const loading = offeringsLoading || detailsLoading || marksLoading
+  const readyImportCount = importRows.filter(row => row.studentId !== null && row.score !== null && !row.issue && !row.imported).length
+  const invalidImportCount = importRows.filter(row => row.issue && !row.imported).length
 
   const openRecordDialog = (student: ApiAssignedStudent) => {
     const existing = marksByStudentId.get(student.id)
@@ -116,6 +149,154 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
     setScore(existing ? String(existing.score) : '')
     setActionError('')
     setRecordDialogOpen(true)
+  }
+
+  const startRecordDialog = () => {
+    setSelectedStudentId('')
+    setScore('')
+    setActionError('')
+    setRecordDialogOpen(true)
+  }
+
+  const clearFilters = () => {
+    setSearch('')
+    setStatusFilter('ALL')
+    setPage(0)
+  }
+
+  const exportMarks = (format: 'csv' | 'json') => {
+    const records = filteredRoster.map(student => {
+      const mark = marksByStudentId.get(student.id)
+      return {
+        studentNumber: student.studentNumber,
+        student: `${student.firstName} ${student.lastName}`,
+        score: mark?.score ?? '',
+        status: mark?.status ?? 'NOT_ENTERED',
+        course: selectedOffering ? `${selectedOffering.courseCode} · ${selectedOffering.courseTitle}` : '',
+        component: selectedComponent?.name ?? '',
+      }
+    })
+    if (format === 'csv') {
+      downloadCsv('assigned-marks.csv', ['Student number', 'Student', 'Score', 'Status', 'Course', 'Assessment component'],
+        records.map(record => [record.studentNumber, record.student, record.score, record.status, record.course, record.component]))
+      toast.success(`${records.length} assigned mark record${records.length === 1 ? '' : 's'} exported.`)
+      return
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'assigned-marks.json'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    toast.success(`${records.length} assigned mark record${records.length === 1 ? '' : 's'} exported.`)
+  }
+
+  const parseMarkImportFile = async (file: File | null) => {
+    setImportFile(file)
+    setImportRows([])
+    setImportError('')
+    setImportMessage('')
+    if (!file) return
+    try {
+      if (!selectedComponent) throw new Error('Select an assessment component before importing marks.')
+      if (file.size > 2_000_000) throw new Error('Import files must be smaller than 2 MB.')
+      const parsedRows = await new Promise<Record<string, string>[]>((resolve, reject) => Papa.parse<Record<string, string>>(file, {
+        header: true,
+        skipEmptyLines: true,
+        transformHeader: header => header.replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''),
+        complete: result => result.errors.length ? reject(new Error(result.errors[0].message)) : resolve(result.data),
+      }))
+      if (!parsedRows.length || parsedRows.length > 500) {
+        throw new Error('Choose a CSV with 1 to 500 mark rows.')
+      }
+      if (!Object.prototype.hasOwnProperty.call(parsedRows[0], 'studentnumber')
+        || !Object.prototype.hasOwnProperty.call(parsedRows[0], 'score')) {
+        throw new Error('The CSV must include Student number and Score columns.')
+      }
+      const rosterByNumber = new Map(roster.map(student => [student.studentNumber.trim().toLowerCase(), student]))
+      const editableIds = new Set(editableRoster.map(student => student.id))
+      const numberCounts = new Map<string, number>()
+      parsedRows.forEach(record => {
+        const studentNumber = String(record.studentnumber ?? '').trim().toLowerCase()
+        if (studentNumber) numberCounts.set(studentNumber, (numberCounts.get(studentNumber) ?? 0) + 1)
+      })
+      const rows = parsedRows.map((record, index): LecturerMarkImportRow => {
+        const studentNumber = String(record.studentnumber ?? '').trim()
+        const normalizedNumber = studentNumber.toLowerCase()
+        const student = rosterByNumber.get(normalizedNumber)
+        const rawScore = String(record.score ?? '').trim()
+        const numericScore = rawScore ? Number(rawScore) : Number.NaN
+        let issue: string | null = null
+        if (!studentNumber) issue = 'Student number is required.'
+        else if ((numberCounts.get(normalizedNumber) ?? 0) > 1) issue = 'Student number appears more than once in the file.'
+        else if (!student) issue = 'Student is not in this assigned course roster.'
+        else if (!editableIds.has(student.id)) issue = 'Only unentered or draft marks can be imported.'
+        else if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > selectedComponent.maximumScore) {
+          issue = `Score must be from 0 to ${selectedComponent.maximumScore}.`
+        }
+        return {
+          rowNumber: index + 2,
+          studentNumber,
+          score: Number.isFinite(numericScore) ? numericScore : null,
+          studentId: student?.id ?? null,
+          issue,
+        }
+      })
+      setImportRows(rows)
+    } catch (reason) {
+      setImportError(reason instanceof Error ? reason.message : 'The marks CSV could not be read.')
+    }
+  }
+
+  const importValidMarks = async () => {
+    if (!componentId) return
+    const validRows = importRows.filter((row): row is LecturerMarkImportRow & { studentId: string; score: number } =>
+      row.studentId !== null && row.score !== null && !row.issue && !row.imported)
+    if (!validRows.length) return
+    setImporting(true)
+    setImportError('')
+    setImportMessage('')
+    setImportProgress({ percentage: 0, label: 'Importing marks', detail: `0 of ${validRows.length} valid rows processed` })
+    let imported = 0
+    const failures: string[] = []
+    const importedRowNumbers = new Set<number>()
+    for (const [index, row] of validRows.entries()) {
+      try {
+        await admissionsApi.recordLecturerAssessmentMark(componentId, row.studentId, row.score)
+        imported += 1
+        importedRowNumbers.add(row.rowNumber)
+      } catch (reason) {
+        failures.push(`Row ${row.rowNumber} (${row.studentNumber}): ${reason instanceof Error ? reason.message : 'Mark was rejected.'}`)
+      }
+      setImportProgress({
+        percentage: ((index + 1) / validRows.length) * 100,
+        label: 'Importing marks',
+        detail: `${index + 1} of ${validRows.length} valid rows processed`,
+      })
+    }
+    if (importedRowNumbers.size) {
+      setImportRows(rows => rows.map(row => importedRowNumbers.has(row.rowNumber) ? { ...row, imported: true } : row))
+    }
+    const skipped = importRows.filter(row => row.issue && !row.imported).length
+    if (imported > 0) setRefreshKey(value => value + 1)
+    if (failures.length || skipped) {
+      const summary = `${imported} imported, ${skipped} invalid rows skipped, ${failures.length} failed.`
+      setImportMessage([summary, ...failures.slice(0, 3)].join(' '))
+      toast.error(summary)
+    } else {
+      toast.success(`${imported} mark${imported === 1 ? '' : 's'} imported successfully.`)
+      setImportDialogOpen(false)
+    }
+    setImportProgress(null)
+    setImporting(false)
+  }
+
+  const openImportDialog = () => {
+    setImportFile(null)
+    setImportRows([])
+    setImportError('')
+    setImportMessage('')
+    setImportDialogOpen(true)
   }
 
   const recordMark = async (event: FormEvent<HTMLFormElement>) => {
@@ -148,12 +329,12 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
   }
 
   return <section className="live-academic-page">
-    <Card className="live-form-card">
-      <div className="table-card-head"><div><h4>Assigned course marks</h4>
-        <p>Record and submit marks only for students enrolled in your assigned offerings.</p></div></div>
-      <div className="live-form-grid">
+    <div className="staff-directory-controls academic-module-toolbar assigned-marks-controls">
+      <div className="academic-list-filters">
+        <ToolbarSearch value={search} onChange={value => { setSearch(value); setPage(0) }}
+          placeholder="Search student number or name" ariaLabel="Search assigned students" />
         <label className="live-field"><span>Course offering</span>
-          <select value={offeringId} onChange={event => { setOfferingId(event.target.value); setComponentId('') }}>
+          <select value={offeringId} onChange={event => { setOfferingId(event.target.value); setComponentId(''); setPage(0) }}>
             <option value="">Select an assigned course</option>
             {offerings.map(offering => <option key={offering.id} value={offering.id}>
               {offering.courseCode} · {offering.courseTitle} · {offering.academicYear} {offering.semester.replace(/_/g, ' ')}
@@ -162,17 +343,38 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
           </select>
         </label>
         <label className="live-field"><span>Assessment component</span>
-          <select value={componentId} onChange={event => setComponentId(event.target.value)} disabled={!components.length}>
+          <select value={componentId} onChange={event => { setComponentId(event.target.value); setPage(0) }} disabled={!components.length}>
             <option value="">Select a component</option>
             {components.map(component => <option key={component.id} value={component.id}>
               {component.code} · {component.name} (max {component.maximumScore})
             </option>)}
           </select>
         </label>
+        <label className="live-field"><span>Status</span>
+          <select value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setPage(0) }}>
+            <option value="ALL">All statuses</option>
+            <option value="NOT_ENTERED">Not entered</option>
+            <option value="DRAFT">Draft</option>
+            <option value="SUBMITTED">Submitted</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </label>
+        {(search || statusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}><X size={13} />Clear filters</Button>}
       </div>
-    </Card>
+      <div className="staff-directory-actions">
+        <ExportMenu label={`Export (${filteredRoster.length})`} disabled={loading || !selectedComponent || !filteredRoster.length} onExport={exportMarks} />
+        <Button type="button" variant="outline" size="sm" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}><RefreshCw size={14} />Refresh</Button>
+        {canWrite && <Button type="button" variant="outline" size="sm" onClick={openImportDialog}
+          disabled={!selectedComponent || selectedComponent.status !== 'DRAFT'}><Upload size={14} />Import marks</Button>}
+        {canWrite && <Button type="button" size="sm" onClick={startRecordDialog}
+          disabled={!selectedComponent || selectedComponent.status !== 'DRAFT' || editableRoster.length === 0}>
+          <Plus size={14} />Record mark
+        </Button>}
+      </div>
+    </div>
     {error && <ErrorState title="Assigned marks unavailable" description={error} onRetry={() => setRefreshKey(value => value + 1)} />}
-    {loading ? <TableSkeleton rows={6} columns={4} label="Loading assigned students and marks" /> : <>
+    {error ? null : loading ? <TableSkeleton rows={6} columns={4} label="Loading assigned students and marks" /> : <>
       {selectedOffering && <p className="settings-footnote">
         {selectedOffering.courseCode} · {selectedOffering.courseTitle} — {selectedOffering.academicYear} {selectedOffering.semester.replace(/_/g, ' ')}
         {selectedComponent ? ` · ${selectedComponent.name} (maximum ${selectedComponent.maximumScore})` : ''}
@@ -181,14 +383,20 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
         This component is {selectedComponent.status.toLowerCase()}; its marks are locked for entry.
       </p>}
       {!canWrite && <p className="settings-footnote">Your role can view assigned marks but cannot record or submit them.</p>}
-      <Card className="live-table-card">
-        <div className="live-form-heading"><strong>Assigned student roster</strong><small>{roster.length} students · {marks.length} marks</small></div>
-        <div className="table-responsive"><table className="data-table live-data-table">
-          <thead><tr><th>Student number</th><th>Student</th><th>Score</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            {!offeringId ? <TableEmptyRow colSpan={5} message="Select one of your assigned course offerings." />
-              : roster.length === 0 ? <TableEmptyRow colSpan={5} message="No registered students are assigned to this offering." />
-                : roster.map(student => {
+      {!offeringId ? <EmptyState title={offerings.length ? 'Select an assigned course' : 'No course offerings assigned'}
+        description={offerings.length ? 'Choose a course offering and assessment component to view or enter marks.' : 'Assigned course offerings will appear here when they are available to your account.'}
+        actionLabel="Refresh" onAction={() => setRefreshKey(value => value + 1)} icon={ClipboardList} />
+        : !componentId ? <EmptyState title={components.length ? 'Select an assessment component' : 'No assessment components available'}
+          description={components.length ? 'Choose an assessment component to view, export, or enter student marks.' : 'Assessment components must be set up for this offering before marks can be entered.'}
+          icon={ClipboardList} />
+          : roster.length === 0 ? <EmptyState title="No students in this offering"
+          description="There are no registered students assigned to the selected course offering." icon={ClipboardList} />
+          : <Card className="live-table-card">
+            <div className="live-form-heading"><strong>Assigned student roster</strong><small>{filteredRoster.length} matching · {roster.length} students · {marks.length} marks</small></div>
+            <div className="table-responsive"><table className="data-table live-data-table">
+              <thead><tr><th>Student number</th><th>Student</th><th>Score</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {visibleRoster.length ? visibleRoster.map(student => {
                   const mark = marksByStudentId.get(student.id)
                   return <tr key={student.id}>
                     <td>{student.studentNumber}</td>
@@ -200,10 +408,14 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
                       {canWrite && selectedComponent?.status === 'DRAFT' && mark?.status === 'DRAFT' && <Button type="button" size="sm" onClick={() => void submitMark(mark.id)}>Submit</Button>}
                     </td>
                   </tr>
-                })}
-          </tbody>
-        </table></div>
-      </Card>
+                }) : <TableEmptyRow colSpan={5} message="No students match these filters."
+                  description="Try another search or mark status." actionLabel="Clear filters" onAction={clearFilters} />}
+              </tbody>
+            </table></div>
+            {filteredRoster.length > 0 && <TablePagination page={page} pageSize={pageSize} total={filteredRoster.length}
+              pageSizeOptions={[10, 25, 50]} onPageChange={setPage}
+              onPageSizeChange={size => { setPageSize(size); setPage(0) }} label="Assigned marks pages" />}
+          </Card>}
     </>}
     {recordDialogOpen && selectedComponent && <ModalShell
       title="Record assessment mark"
@@ -236,6 +448,51 @@ function LecturerMarksEntry({ canWrite }: { canWrite: boolean }) {
         </div>
         {actionError && <p className="settings-form-message settings-form-error" role="alert">{actionError}</p>}
       </form>
+    </ModalShell>}
+    {importDialogOpen && selectedComponent && <ModalShell
+      className="assessment-marks-import-modal"
+      title="Import assigned marks"
+      description={`Upload a CSV for ${selectedComponent.name}. Only unentered or draft marks in this assigned course can be imported.`}
+      icon={<Upload size={20} />}
+      onClose={() => { if (!importing) setImportDialogOpen(false) }}
+      footer={<>
+        <Button type="button" variant="ghost" disabled={importing} onClick={() => setImportDialogOpen(false)}>Cancel</Button>
+        <Button type="button" loading={importing} disabled={!readyImportCount || importing} onClick={() => void importValidMarks()}>
+          Import {readyImportCount} mark{readyImportCount === 1 ? '' : 's'}
+        </Button>
+      </>}
+    >
+      <ImportFilePicker
+        accept=".csv,text/csv"
+        file={importFile}
+        onFileChange={file => void parseMarkImportFile(file)}
+        templateFileName="Student number and Score columns"
+        onDownloadTemplate={() => downloadCsv('assigned-marks-import-template.csv', ['Student number', 'Score'], [])}
+        progress={importProgress}
+        disabled={importing}
+      />
+      {importError && <p className="settings-form-message settings-form-error" role="alert">{importError}</p>}
+      {importMessage && <p className="settings-form-message settings-form-error" role="alert">{importMessage}</p>}
+      {importRows.length > 0 && <>
+        <p className="settings-footnote">
+          {readyImportCount} ready · {invalidImportCount} invalid · {importRows.filter(row => row.imported).length} imported
+        </p>
+        <div className="table-responsive assessment-marks-import-preview">
+          <table className="data-table live-data-table">
+            <thead><tr><th>CSV row</th><th>Student number</th><th>Score</th><th>Import status</th><th>Details</th></tr></thead>
+            <tbody>{importRows.slice(0, 20).map(row => <tr key={row.rowNumber}>
+              <td>{row.rowNumber}</td>
+              <td>{row.studentNumber || '—'}</td>
+              <td>{row.score ?? '—'}</td>
+              <td>{row.imported ? <Badge tone="success">Imported</Badge>
+                : row.issue ? <Badge tone="danger">Skipped</Badge>
+                  : <Badge tone="info">Ready</Badge>}</td>
+              <td>{row.imported ? 'Saved successfully.' : row.issue ?? 'Ready to import.'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        {importRows.length > 20 && <p className="settings-footnote">Showing the first 20 of {importRows.length} rows.</p>}
+      </>}
     </ModalShell>}
   </section>
 }

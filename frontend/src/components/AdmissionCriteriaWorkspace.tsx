@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { Check, ClipboardCheck, Plus, Send, ShieldCheck, X } from 'lucide-react'
-import { admissionsApi, type ApiEligibilityCriteria, type ApiEligibilityCriteriaPayload, type ApiIntake, type ApiProgramme } from '../admissions-api'
+import { Check, ClipboardCheck, Plus, RefreshCw, Send, ShieldCheck, X } from 'lucide-react'
+import { admissionsApi, type ApiEligibilityCriteria, type ApiEligibilityCriteriaPayload, type ApiGovernanceScope, type ApiIntake, type ApiProgramme } from '../admissions-api'
 import { useAppContext } from '../app-context'
-import { Badge, Button, Card, ErrorState } from './ui'
+import { downloadCsv } from '../csv'
+import { Badge, Button, Card, EmptyState, ErrorState, ExportMenu, TableEmptyRow, TablePagination, TableSkeleton, ToolbarSearch } from './ui'
+import { ModalShell } from './ModuleWorkspace'
 
 const schemes = [
   ['UACE_DIRECT', 'UACE Direct Entry'],
@@ -58,12 +60,20 @@ function criteriaPayload(criteria: ApiEligibilityCriteria): ApiEligibilityCriter
 
 export function AdmissionCriteriaWorkspacePage() {
   const { can } = useAppContext()
-  const canPropose = can('admissions:criteria:propose')
+  const canPropose = can('admissions:criteria:propose') || can('administration.manage')
   const canReview = can('admissions:criteria:review') || can('administration.manage')
-  const proposalRole: 'DEAN' | 'HOD' = can('dean.dashboard') ? 'DEAN' : 'HOD'
+  const proposalRole: 'ADMISSIONS' | 'DEAN' | 'HOD' = can('administration.manage')
+    ? 'ADMISSIONS'
+    : can('dean.dashboard') ? 'DEAN' : 'HOD'
   const [programmes, setProgrammes] = useState<ApiProgramme[]>([])
+  const [governanceScope, setGovernanceScope] = useState<ApiGovernanceScope | null>(null)
   const [intakes, setIntakes] = useState<ApiIntake[]>([])
   const [selectedIntake, setSelectedIntake] = useState('')
+  const [search, setSearch] = useState('')
+  const [selectedProgramme, setSelectedProgramme] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
   const [proposals, setProposals] = useState<ApiEligibilityCriteria[]>([])
   const [selected, setSelected] = useState<ApiEligibilityCriteria | null>(null)
   const [draft, setDraft] = useState<ApiEligibilityCriteriaPayload | null>(null)
@@ -76,17 +86,21 @@ export function AdmissionCriteriaWorkspacePage() {
   useEffect(() => {
     let active = true
     setLoading(true)
-    void admissionsApi.catalog().then(({ programmes: programmeRows, intakes: intakeRows }) => {
+    void Promise.all([
+      admissionsApi.catalog(),
+      canPropose && !can('administration.manage') ? admissionsApi.governanceScope() : Promise.resolve(null),
+    ]).then(([catalogue, scope]) => {
       if (!active) return
-      setProgrammes(programmeRows)
-      setIntakes(intakeRows)
-      setSelectedIntake((current) => current || intakeRows[0]?.name || '')
+      setProgrammes(catalogue.programmes)
+      setIntakes(catalogue.intakes)
+      setGovernanceScope(scope)
+      setSelectedIntake((current) => current || catalogue.intakes[0]?.name || '')
     }).catch((reason: unknown) => {
       if (!active) return
       setError(reason instanceof Error ? reason.message : 'Admissions catalogue could not be loaded.')
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [can, canPropose])
 
   useEffect(() => {
     if (!selectedIntake) {
@@ -108,9 +122,63 @@ export function AdmissionCriteriaWorkspacePage() {
   }, [reload, selectedIntake])
 
   const programmeById = useMemo(() => new Map(programmes.map((programme) => [programme.id, programme])), [programmes])
+  const configurableProgrammes = useMemo(() => {
+    if (!canPropose) return []
+    if (can('administration.manage') || governanceScope?.unrestricted) return programmes
+    if (!governanceScope) return []
+    const scopedIds = new Set(governanceScope.accessibleProgrammes)
+    return programmes.filter((programme) => scopedIds.has(programme.id))
+  }, [can, canPropose, governanceScope, programmes])
+  const filteredProposals = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return proposals.filter((proposal) => {
+      const programme = programmeById.get(proposal.programmeId)
+      const route = schemes.find(([value]) => value === proposal.admissionScheme)?.[1] ?? proposal.admissionScheme
+      const matchesSearch = !query || `${programme?.name ?? ''} ${programme?.code ?? ''} ${route} ${proposal.workflowStatus}`.toLowerCase().includes(query)
+      return matchesSearch
+        && (!selectedProgramme || proposal.programmeId === selectedProgramme)
+        && (statusFilter === 'ALL' || proposal.workflowStatus === statusFilter)
+    })
+  }, [programmeById, proposals, search, selectedProgramme, statusFilter])
+  const visibleProposals = filteredProposals.slice(page * pageSize, (page + 1) * pageSize)
+  const clearFilters = () => {
+    setSearch('')
+    setSelectedProgramme('')
+    setStatusFilter('ALL')
+    setPage(0)
+  }
+  const exportProposals = (format: 'csv' | 'json') => {
+    const records = filteredProposals.map((proposal) => ({
+      intake: proposal.intake,
+      programme: programmeById.get(proposal.programmeId)?.name ?? proposal.programmeId,
+      programmeCode: programmeById.get(proposal.programmeId)?.code ?? '',
+      route: schemes.find(([value]) => value === proposal.admissionScheme)?.[1] ?? proposal.admissionScheme,
+      version: proposal.version,
+      status: proposal.workflowStatus,
+      updated: proposal.proposedAt ? new Date(proposal.proposedAt).toLocaleDateString() : '',
+    }))
+    if (format === 'csv') {
+      downloadCsv('admission-entry-criteria.csv', ['Intake', 'Programme', 'Programme code', 'Route', 'Version', 'Status', 'Updated'],
+        records.map((record) => [record.intake, record.programme, record.programmeCode, record.route, record.version, record.status, record.updated]))
+      toast.success(`${records.length} criteria proposal${records.length === 1 ? '' : 's'} exported.`)
+      return
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'admission-entry-criteria.json'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    toast.success(`${records.length} criteria proposal${records.length === 1 ? '' : 's'} exported.`)
+  }
   const startDraft = () => {
     setSelected(null)
-    setDraft(blankCriteria(selectedIntake, programmes[0]?.id ?? '', 'UACE_DIRECT'))
+    setDraft(blankCriteria(selectedIntake, configurableProgrammes[0]?.id ?? '', 'UACE_DIRECT'))
+    setReviewNote('')
+  }
+  const closeEditor = () => {
+    setDraft(null)
+    setSelected(null)
     setReviewNote('')
   }
   const openProposal = (proposal: ApiEligibilityCriteria) => {
@@ -169,50 +237,106 @@ export function AdmissionCriteriaWorkspacePage() {
     return <Card className="permission-empty"><h2>Permission required</h2><p>Your role cannot propose or review admission criteria.</p></Card>
   }
 
-  const selectedProgramme = selected ? programmeById.get(selected.programmeId) : undefined
+  const selectedProgrammeRecord = selected ? programmeById.get(selected.programmeId) : undefined
   const isEditable = canPropose && (!selected || ['DRAFT', 'RETURNED'].includes(selected.workflowStatus))
   const isDeanQueue = selected?.workflowStatus === 'PENDING_DEAN' && can('dean.dashboard')
   const isAdmissionsQueue = selected?.workflowStatus === 'PENDING_ADMISSIONS' && canReview
-  const createForm = canPropose && draft !== null
+  const createForm = (canPropose || canReview) && draft !== null
+  const noProposalsDescription = !selectedIntake
+    ? 'Choose an intake to view its programme entry criteria and proposals.'
+    : canPropose && configurableProgrammes.length === 0
+      ? 'Your account has no assigned programmes available for criteria configuration.'
+      : 'There are no criteria proposals to review for this intake. Create a programme-specific proposal to begin the approval workflow.'
 
   return <div className="module-page-content admission-criteria-workspace">
-    <div className="page-section-heading">
-      <div><div className="eyebrow">Admissions governance</div><h2>Programme entry criteria</h2>
-        <p>School and department proposals are versioned; only Admissions-approved criteria are active and visible to applicants.</p></div>
-      {canPropose && <Button type="button" onClick={startDraft}><Plus size={14} />New proposal</Button>}
-    </div>
-    {error && <ErrorState title="Criteria workspace could not load" description={error} onRetry={() => setReload((current) => current + 1)} />}
-    <Card>
-      <div className="admissions-criteria-toolbar">
-        <label>Intake<select value={selectedIntake} onChange={(event) => { setSelectedIntake(event.target.value); setSelected(null); setDraft(null) }}>
+    <div className="staff-directory-controls admissions-workflow-toolbar academic-module-toolbar admissions-criteria-controls">
+      <div className="academic-list-filters">
+        <ToolbarSearch value={search} onChange={(value) => { setSearch(value); setPage(0) }}
+          placeholder="Search programme or route" ariaLabel="Search criteria proposals" />
+        <label className="live-field"><span>Intake</span><select value={selectedIntake} onChange={(event) => {
+          setSelectedIntake(event.target.value)
+          setPage(0)
+          setSelected(null)
+          setDraft(null)
+        }}>
           <option value="">Select intake</option>{intakes.map((intake) => <option key={intake.id} value={intake.name}>{intake.name}</option>)}
         </select></label>
-        <Button type="button" variant="outline" onClick={() => setReload((current) => current + 1)} disabled={!selectedIntake || loading}>Refresh queue</Button>
+        <label className="live-field"><span>Programme</span><select value={selectedProgramme} onChange={(event) => { setSelectedProgramme(event.target.value); setPage(0) }}>
+          <option value="">All programmes</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}
+        </select></label>
+        <label className="live-field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0) }}>
+          <option value="ALL">All statuses</option>
+          <option value="DRAFT">Draft</option>
+          <option value="PENDING_DEAN">Pending Dean</option>
+          <option value="PENDING_ADMISSIONS">Pending Admissions</option>
+          <option value="RETURNED">Returned</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="APPROVED">Approved</option>
+        </select></label>
+        {(search || selectedProgramme || statusFilter !== 'ALL') && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}><X size={13} />Clear filters</Button>}
       </div>
-      {loading && <p role="status">Loading criteria…</p>}
-      {!loading && proposals.length === 0 && <p className="settings-muted-copy">No proposals need action for this intake.</p>}
-      {proposals.length > 0 && <div className="table-responsive"><table className="data-table">
-        <thead><tr><th>Programme</th><th>Route</th><th>Version</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead>
-        <tbody>{proposals.map((proposal) => <tr key={proposal.id}>
-          <td>{programmeById.get(proposal.programmeId)?.name ?? proposal.programmeId}</td>
-          <td>{schemes.find(([value]) => value === proposal.admissionScheme)?.[1] ?? proposal.admissionScheme}</td>
-          <td>v{proposal.version}</td>
-          <td><Badge tone={proposal.workflowStatus === 'APPROVED' ? 'success' : proposal.workflowStatus.startsWith('PENDING') ? 'warning' : 'info'}>{proposal.workflowStatus.replace(/_/g, ' ')}</Badge></td>
-          <td>{proposal.proposedAt ? new Date(proposal.proposedAt).toLocaleDateString() : '—'}</td>
-          <td><Button type="button" size="sm" variant="outline" onClick={() => openProposal(proposal)}>Review</Button></td>
-        </tr>)}</tbody>
-      </table></div>}
-    </Card>
+      <div className="staff-directory-actions">
+        <ExportMenu label={`Export (${filteredProposals.length})`} disabled={!filteredProposals.length} onExport={exportProposals} />
+        <Button type="button" variant="outline" size="sm" onClick={() => setReload((current) => current + 1)} disabled={!selectedIntake || loading}><RefreshCw size={14} />Refresh</Button>
+        {canPropose && <Button type="button" size="sm" onClick={startDraft} disabled={!selectedIntake || !configurableProgrammes.length}><Plus size={14} />New criteria</Button>}
+      </div>
+    </div>
+    {error && <ErrorState title="Criteria workspace could not load" description={error} onRetry={() => setReload((current) => current + 1)} />}
+    {error ? null : loading ? <TableSkeleton rows={5} columns={6} label="Loading entry criteria proposals" />
+      : proposals.length === 0 ? <EmptyState
+        title={selectedIntake ? 'No criteria proposals yet' : 'Select an intake'}
+        description={noProposalsDescription}
+        actionLabel="Create criteria"
+        onAction={canPropose && selectedIntake && configurableProgrammes.length ? startDraft : undefined}
+        icon={ClipboardCheck} />
+      : <Card className="live-table-card">
+        <div className="table-card-head">
+          <div><h4>Programme entry criteria</h4>
+            <p>{filteredProposals.length} matching · {proposals.length} proposals · {selectedIntake}</p>
+            <div className="admissions-criteria-scope">
+              <ShieldCheck size={15} />
+              <span>{canPropose
+                ? can('administration.manage') || governanceScope?.unrestricted
+                  ? 'Institution-wide administration scope.'
+                  : `${configurableProgrammes.length} programme${configurableProgrammes.length === 1 ? '' : 's'} available within your Dean or HOD appointment scope.`
+                : 'Admissions proposals are approved before applicant-facing criteria become active.'}</span>
+            </div>
+          </div>
+        </div>
+        <div className="table-responsive"><table className="data-table live-data-table">
+          <thead><tr><th>Programme</th><th>Route</th><th>Version</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead>
+          <tbody>{visibleProposals.length ? visibleProposals.map((proposal) => <tr key={proposal.id}>
+            <td>{programmeById.get(proposal.programmeId)?.name ?? proposal.programmeId}</td>
+            <td>{schemes.find(([value]) => value === proposal.admissionScheme)?.[1] ?? proposal.admissionScheme}</td>
+            <td>v{proposal.version}</td>
+            <td><Badge tone={proposal.workflowStatus === 'APPROVED' ? 'success' : proposal.workflowStatus.startsWith('PENDING') ? 'warning' : 'info'}>{proposal.workflowStatus.replace(/_/g, ' ')}</Badge></td>
+            <td>{proposal.proposedAt ? new Date(proposal.proposedAt).toLocaleDateString() : '—'}</td>
+            <td><Button type="button" size="sm" variant="outline" onClick={() => openProposal(proposal)}>Review</Button></td>
+          </tr>) : <TableEmptyRow colSpan={6} message="No proposals match these filters."
+            description="Try a different search, programme, or status."
+            actionLabel="Clear filters" onAction={clearFilters} />}</tbody>
+        </table></div>
+        {filteredProposals.length > 0 && <TablePagination page={page} pageSize={pageSize} total={filteredProposals.length}
+          pageSizeOptions={[10, 25, 50]} onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(0) }} label="Entry criteria pages" />}
+      </Card>}
 
-    {draft && createForm && <Card className="admission-criteria-editor">
-      <div className="page-section-heading">
-        <div><h3>{selected ? `Criteria proposal · v${selected.version}` : 'Draft criteria proposal'}</h3>
-          <p>{selected ? `${selectedProgramme?.name ?? selected.programmeId} · ${selected.admissionScheme.replace(/_/g, ' ')}` : 'Configure the admission thresholds and selection method for one programme and route.'}</p></div>
-        {selected && <Badge tone={selected.approved ? 'success' : 'warning'}>{selected.workflowStatus.replace(/_/g, ' ')}</Badge>}
-      </div>
-      <form className="modal-form-grid" onSubmit={(event) => void saveDraft(event)}>
+    {draft && createForm && <ModalShell
+      className="admission-criteria-modal"
+      title={selected ? `Criteria proposal · v${selected.version}` : 'Draft criteria proposal'}
+      description={selected
+        ? `${selectedProgrammeRecord?.name ?? selected.programmeId} · ${selected.admissionScheme.replace(/_/g, ' ')}`
+        : 'Configure the admission thresholds and selection method for one programme and route.'}
+      icon={<ShieldCheck size={20} />}
+      onClose={closeEditor}
+      footer={<>
+        <Button type="button" variant="ghost" onClick={closeEditor}>Close</Button>
+        {isEditable && <Button type="submit" form="admission-criteria-form" loading={saving} disabled={!draft.programmeId || !draft.intake}><ShieldCheck size={14} />Save draft</Button>}
+      </>}>
+      {selected && <div className="admission-criteria-modal-status"><Badge tone={selected.approved ? 'success' : 'warning'}>{selected.workflowStatus.replace(/_/g, ' ')}</Badge></div>}
+      <form id="admission-criteria-form" className="modal-form-grid" onSubmit={(event) => void saveDraft(event)}>
         <label>Programme<select required value={draft.programmeId} disabled={!isEditable || Boolean(selected)} onChange={(event) => updateDraft('programmeId', event.target.value)}>
-          <option value="">Select programme</option>{programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}
+          <option value="">Select programme</option>{configurableProgrammes.map((programme) => <option key={programme.id} value={programme.id}>{programme.code} · {programme.name}</option>)}
         </select></label>
         <label>Admission route<select required value={draft.admissionScheme} disabled={!isEditable || Boolean(selected)} onChange={(event) => {
           const scheme = event.target.value
@@ -247,7 +371,6 @@ export function AdmissionCriteriaWorkspacePage() {
         </>}
         <label>Effective from<input type="date" value={draft.effectiveFrom ?? ''} disabled={!isEditable} onChange={(event) => updateDraft('effectiveFrom', event.target.value || null)} /></label>
         <label>Effective to<input type="date" value={draft.effectiveTo ?? ''} disabled={!isEditable} onChange={(event) => updateDraft('effectiveTo', event.target.value || null)} /></label>
-        {isEditable && <Button type="submit" disabled={saving || !draft.programmeId || !draft.intake}><ShieldCheck size={14} />{saving ? 'Saving…' : 'Save draft'}</Button>}
       </form>
       {selected?.reviewNote && <p className="modal-info">Reviewer note: {selected.reviewNote}</p>}
       {selected && selected.workflowStatus === 'DRAFT' && isEditable && <Button type="button" onClick={() => void submitDraft()}><Send size={14} />Submit proposal</Button>}
@@ -258,7 +381,7 @@ export function AdmissionCriteriaWorkspacePage() {
           ? <div className="button-row"><Button type="button" onClick={() => void decide('ENDORSE')}><Check size={14} />Endorse</Button><Button type="button" variant="outline" onClick={() => void decide('RETURN')}>Return</Button><Button type="button" variant="outline" onClick={() => void decide('REJECT')}><X size={14} />Reject</Button></div>
           : <div className="button-row"><Button type="button" onClick={() => void decide('APPROVE')}><Check size={14} />Approve and activate</Button><Button type="button" variant="outline" onClick={() => void decide('RETURN')}>Return</Button><Button type="button" variant="outline" onClick={() => void decide('REJECT')}><X size={14} />Reject</Button></div>}
       </div>}
-    </Card>}
+    </ModalShell>}
     {canReview && proposals.some((proposal) => proposal.workflowStatus === 'PENDING_ADMISSIONS') && <p className="admissions-inline-loading"><ClipboardCheck size={14} />Admissions decisions activate a new criteria version only after approval.</p>}
   </div>
 }

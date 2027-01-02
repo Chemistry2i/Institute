@@ -1343,6 +1343,8 @@ public class AdmissionsService {
         } else if ("DEAN".equals(normalizedRole)) {
             requireAuthority("dean:dashboard");
             requireProgrammeScope(request.programmeId());
+        } else if (!hasAuthority("admissions:intake:manage") && !hasAuthority("administration:manage")) {
+            throw new AccessDeniedException("Only admissions administrators can create institution-wide criteria");
         }
         if (intakes.findByInstitutionIdAndNameIgnoreCase(institutionId, intake).isEmpty()) {
             throw new IllegalArgumentException("Admissions intake not found");
@@ -1432,9 +1434,13 @@ public class AdmissionsService {
         List<AdmissionEligibilityCriteria> items = eligibilityCriteria
             .findAllByInstitutionIdAndIntakeOrderByVersionDesc(institutionId, intake.trim());
         UUID actor = actorId(currentPrincipalName());
-        boolean reviewer = hasAuthority("admissions:criteria:review") || hasAuthority("administration:manage");
+        boolean administrator = hasAuthority("administration:manage");
+        boolean reviewer = hasAuthority("admissions:criteria:review") || administrator;
         if (reviewer) {
-            return items.stream().filter(item -> "PENDING_ADMISSIONS".equals(item.getWorkflowStatus()))
+            return items.stream().filter(item -> "PENDING_ADMISSIONS".equals(item.getWorkflowStatus())
+                    || administrator && actor != null && actor.equals(item.getProposedBy())
+                        && item.getWorkflowStatus() != null
+                        && List.of("DRAFT", "RETURNED").contains(item.getWorkflowStatus()))
                 .map(this::toEligibilityCriteriaResponse).toList();
         }
         boolean dean = hasAuthority("dean:dashboard");

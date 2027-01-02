@@ -876,7 +876,7 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
   }, [refreshKey, role])
 
   useEffect(() => {
-    if (!can('audit.read') && !can('administration.manage')) {
+    if (role !== 'Super Administrator' || (!can('audit.read') && !can('administration.manage'))) {
       startTransition(() => {
         setRecentActivity([])
         setRecentActivityError('')
@@ -896,7 +896,7 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
       })
       .finally(() => { if (active) startTransition(() => setRecentActivityLoading(false)) })
     return () => { active = false }
-  }, [can, refreshKey])
+  }, [can, refreshKey, role])
 
   if (roleWorkspace) {
     const liveConfig = { ...roleWorkspace, ...roleDashboardData, error: roleDashboardError }
@@ -908,6 +908,9 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
   }
   const activePeriodId = reportOptions?.academicPeriods.find((period) => period.active)?.id
   const reportPeriodId = reportScope === 'academic-period' ? selectedAcademicPeriodId || activePeriodId || null : null
+  const reportPeriodLabel = reportScope === 'academic-period'
+    ? reportOptions?.academicPeriods.find((period) => period.id === reportPeriodId)?.label ?? 'Selected academic period'
+    : 'All academic periods'
   const reportCurrency = selectedCurrency || reportOptions?.defaultCurrency || institutionReport?.currency || ''
   const reportMatchesFilters = Boolean(institutionReport &&
     institutionReport.academicPeriodId === reportPeriodId &&
@@ -915,6 +918,8 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
   const currentReport = reportMatchesFilters ? institutionReport : null
   const reportIsStale = Boolean(reportUpdatedAt &&
     (reportRefreshFailed || dashboardClock - reportUpdatedAt.getTime() > 5 * 60 * 1000))
+  const systemHealthIsStale = Boolean(systemHealth &&
+    dashboardClock - new Date(systemHealth.checkedAt).getTime() > 5 * 60 * 1000)
   const totalStudents = currentReport?.students ?? 0
   const activeStudents = currentReport?.activeStudents ?? 0
   const registeredStudents = currentReport?.registeredStudents ?? 0
@@ -928,19 +933,6 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
     .sort((left, right) => right[1] - left[1])
   const facultyMaximum = Math.max(1, ...(currentReport?.facultyTotals.map((item) => item.students) ?? []))
   const trends = currentReport?.trends ?? []
-  const sumTrend = (read: (point: ApiInstitutionReport['trends'][number]) => number) =>
-    trends.reduce((total, point) => total + read(point), 0)
-  const publishedOutcomes = sumTrend((point) => point.publishedResults)
-  const passedOutcomes = sumTrend((point) => point.passedResults)
-  const countedAttendance = sumTrend((point) => point.countedAttendanceRecords)
-  const presentAttendance = sumTrend((point) => point.presentRecords)
-  const cohortApplications = sumTrend((point) => point.applications)
-  const enrolledCohortApplications = sumTrend((point) => point.enrolledApplications)
-  const passRate = publishedOutcomes > 0 ? Math.round(passedOutcomes / publishedOutcomes * 100) : null
-  const attendanceRate = countedAttendance > 0 ? Math.round(presentAttendance / countedAttendance * 100) : null
-  const cohortConversion = cohortApplications > 0
-    ? Math.round(enrolledCohortApplications / cohortApplications * 100) : null
-  const workloadHours = sumTrend((point) => point.workloadHours)
   const quickLinks = [
     { label: 'Student records', href: '/students', permission: 'students.view' as const, icon: UsersRound },
     { label: 'Application pipeline', href: '/admissions/application-pipeline', permission: 'admissions.view' as const, icon: ClipboardList },
@@ -989,7 +981,7 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
     {reportOptionsError && <div className="dashboard-empty-state" role="alert">Report filters could not be loaded: {reportOptionsError}</div>}
     {institutionReportError && <div className="dashboard-empty-state" role="alert">{institutionReportError}</div>}
     {institutionReportLoading ? <section className="stats-grid" role="status" aria-label="Loading dashboard statistics" aria-busy="true">
-      {Array.from({ length: 10 }, (_, index) => <KpiSkeleton key={index} />)}
+      {Array.from({ length: 6 }, (_, index) => <KpiSkeleton key={index} />)}
     </section> : <section className="stats-grid">
       <KpiCard label="Total students" value={currentReport ? `${currentReport.students.toLocaleString()}` : '—'} detail={`${currentReport?.activeStudents.toLocaleString() ?? '—'} active student records`} tone="blue" icon={UsersRound}
         change={studentChange?.value} changeDirection={studentChange?.direction} changeContext="new student records vs previous 30 days" />
@@ -1001,18 +993,6 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
         change={registrationChange?.value} changeDirection={registrationChange?.direction} changeContext="institution-wide course registration actions vs previous 30 days" />
       <KpiCard label="Campuses" value={currentReport ? `${currentReport.campuses.toLocaleString()}` : '—'} detail="Configured institution locations" tone="blue" icon={Building2} />
       <KpiCard label="Faculties / schools" value={currentReport ? `${currentReport.faculties.toLocaleString()}` : '—'} detail="Configured academic organisation units" tone="teal" icon={Building2} />
-      <KpiCard label="Departments" value={currentReport ? `${currentReport.departments.toLocaleString()}` : '—'} detail="Academic departments" tone="purple" icon={Building2} />
-      <KpiCard label="Programmes" value={currentReport ? `${currentReport.programmes.toLocaleString()}` : '—'} detail={`${currentReport?.courseUnits.toLocaleString() ?? '—'} course units`} tone="amber" icon={GraduationCap} />
-      <KpiCard label="Application cohort conversion" value={cohortConversion === null ? '—' : `${cohortConversion}%`}
-        detail={`${enrolledCohortApplications.toLocaleString()} of ${cohortApplications.toLocaleString()} last-12-month applications enrolled`} tone="purple" icon={ClipboardList} />
-      <KpiCard label="Published pass rate" value={passRate === null ? '—' : `${passRate}%`}
-        detail={`${passedOutcomes.toLocaleString()} of ${publishedOutcomes.toLocaleString()} published results · 12 months`} tone="teal" icon={GraduationCap} />
-      {/* <KpiCard label="Attendance rate" value={attendanceRate === null ? '—' : `${attendanceRate}%`}
-        detail={`${presentAttendance.toLocaleString()} present of ${countedAttendance.toLocaleString()} non-excused records · 12 months`} tone="blue" icon={CalendarDaysIcon} />
-      <KpiCard label="Workload hours assigned" value={workloadHours.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-        detail={`${sumTrend((point) => point.workloadAssignments).toLocaleString()} assignments started · 12 months`} tone="amber" icon={BookOpenIcon} /> */}
-      {/* <KpiCard label="Progression eligible" value={currentReport ? `${currentReport.progressionEligibleStudents.toLocaleString()}` : '—'}
-        detail={`${currentReport?.progressionIneligibleStudents.toLocaleString() ?? '—'} not eligible · ${((currentReport?.progressionEligibleStudents ?? 0) + (currentReport?.progressionIneligibleStudents ?? 0)).toLocaleString()} students with published results · current all-results rule`} tone="blue" icon={GraduationCap} /> */}
     </section>}
     <section className="dashboard-grid dashboard-grid-main">
       <Card className="chart-card enrolment-card dashboard-snapshot-card">
@@ -1093,7 +1073,7 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
         <div className="card-header"><div><h2>Report scope</h2><p>How the selected filters are applied</p></div><ShieldCheck size={18} className="header-icon" /></div>
         <ul className="dashboard-scope-list">
           <li>Institution is fixed to your authenticated tenant; cross-institution reporting is not available here.</li>
-          <li>Academic-period selection filters faculty enrollment, course registration counts, published results, and invoices.</li>
+          <li>Academic-period selection filters faculty enrollment, course registration counts, published results, graduation breakdowns by graduation date, and invoices.</li>
           <li>Currency filters invoices and ledger balances. Financial totals are never combined across currencies.</li>
           <li>GPA history always shows the latest 12 configured academic periods, independent of the selected period filter.</li>
           <li>Admission and student creation trends remain institution-wide because they are not tied to an academic period.</li>
@@ -1123,20 +1103,29 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
         </div>
         <div className="platform-health-list">
           <div className="platform-health-row"><span><strong>Notifications queued</strong><small>Durable notification queue</small></span><b>{institutionReportLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : institutionReport?.queuedNotifications ?? '—'}</b>
-            {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={institutionReport ? 'info' : 'neutral'}>{institutionReport ? 'Live' : 'Unavailable'}</Badge>}</div>
+            {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={!institutionReport ? 'neutral' : reportIsStale ? 'warning' : 'info'}>{!institutionReport ? 'Unavailable' : reportIsStale ? 'Stale' : 'Live'}</Badge>}</div>
           <div className="platform-health-row"><span><strong>Failed notifications</strong><small>Delivery retry queue</small></span><b>{institutionReportLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : institutionReport?.failedNotifications ?? '—'}</b>
-            {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={!institutionReport ? 'neutral' : institutionReport.failedNotifications ? 'danger' : 'success'}>{!institutionReport ? 'Unavailable' : institutionReport.failedNotifications ? 'Attention' : 'Healthy'}</Badge>}</div>
-          <div className="platform-health-row"><span><strong>Application health</strong><small>Backend health endpoint</small></span><b>{systemHealthLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : systemHealth?.status ?? '—'}</b>
-            {systemHealthLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={systemHealth?.status === 'UP' ? 'success' : systemHealth?.status === 'DOWN' || systemHealth?.status === 'OUT_OF_SERVICE' || systemHealthError ? 'danger' : 'neutral'}>
-              {systemHealth?.status ?? 'Unavailable'}
+            {institutionReportLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={!institutionReport ? 'neutral' : reportIsStale ? 'warning' : institutionReport.failedNotifications ? 'danger' : 'success'}>{!institutionReport ? 'Unavailable' : reportIsStale ? 'Stale' : institutionReport.failedNotifications ? 'Attention' : 'Healthy'}</Badge>}</div>
+          <div className="platform-health-row"><span><strong>Application health</strong><small>{systemHealth?.checkedAt ? `${systemHealthError || systemHealthIsStale ? 'Last checked' : 'Checked'} ${new Date(systemHealth.checkedAt).toLocaleString()}` : 'Backend health endpoint'}</small></span><b>{systemHealthLoading ? <Skeleton className="dashboard-platform-value-skeleton" /> : systemHealth?.status ?? '—'}</b>
+            {systemHealthLoading ? <Skeleton className="dashboard-platform-badge-skeleton" /> : <Badge tone={systemHealthError ? 'danger' : systemHealthIsStale ? 'warning' : systemHealthTone(systemHealth?.status)}>
+              {systemHealthError ? (systemHealth ? 'Refresh failed' : 'Unavailable') : systemHealthIsStale ? 'Stale' : systemHealth?.status ?? 'Unavailable'}
             </Badge>}</div>
         </div>
+        {systemHealth && <details className="dashboard-health-details">
+          <summary>View {systemHealthIsStale || systemHealthError ? 'last ' : ''}{systemHealth.checks.length} health checks</summary>
+          <div className="dashboard-health-checks">
+            {systemHealth.checks.map((check) => <div className="dashboard-health-check" key={check.key}>
+              <span><strong>{check.label}</strong><small>{check.detail}</small></span>
+              <Badge tone={systemHealthTone(check.status)}>{check.status.replace(/_/g, ' ')}</Badge>
+            </div>)}
+          </div>
+        </details>}
         {systemHealthError && <p className="dashboard-empty-state" role="alert">{systemHealthError}</p>}
         {can('administration.manage') && <Link className="platform-link" to="/administration">Open system administration <ChevronRight size={15} /></Link>}
       </Card>
     </section>
-    <DashboardBreakdowns />
-    {/* <section className="dashboard-grid dashboard-grid-bottom">
+    <DashboardBreakdowns academicPeriodId={reportPeriodId} periodLabel={reportPeriodLabel} />
+    <section className="dashboard-grid dashboard-grid-bottom">
       <Card className="activity-card"><div className="card-header"><div><h2>Recent activity</h2><p>Latest authorized audit events</p></div>{(can('audit.read') || can('administration.manage')) && <Link to="/administration/audit-log" className="ui-button ui-button-ghost ui-button-sm">View audit log <ExternalLink size={14} /></Link>}</div>
         <div className="dashboard-sr-only" role="status" aria-live="polite">
           {recentActivityLoading ? 'Loading recent audit activity.' : recentActivityError ? `Recent activity failed to load: ${recentActivityError}` : `${recentActivity.length} recent audit events loaded.`}
@@ -1152,7 +1141,7 @@ function DashboardForRole({ role, can }: { role: RoleName; can: (permission: Per
         {quickLinks.length ? <div className="quick-actions">{quickLinks.map((item) => <QuickAction key={item.href} label={item.label} href={item.href} icon={item.icon} />)}</div>
           : <EmptyNotice className="dashboard-empty-notice">No quick links are available for this role.</EmptyNotice>}
       </Card>
-    </section> */}
+    </section>
   </>
 }
 
@@ -1306,15 +1295,22 @@ function periodChange(change: { currentPeriod: number; previousPeriod: number } 
   return { value: `${difference > 0 ? '+' : ''}${difference}`, direction }
 }
 
+function systemHealthTone(status?: string): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (!status) return 'neutral'
+  if (status === 'UP' || status === 'CONFIGURED') return 'success'
+  if (['DOWN', 'OUT_OF_SERVICE', 'INSECURE_CONFIGURATION', 'MISSING', 'NOT_READY'].includes(status)) return 'danger'
+  return 'warning'
+}
+
 type BreakdownArea = 'registration' | 'examinations' | 'graduation'
 
-const breakdownAreas: Array<{ area: BreakdownArea; label: string; metricLabel: string }> = [
-  { area: 'registration', label: 'Registration', metricLabel: 'Registrations' },
-  { area: 'examinations', label: 'Examinations', metricLabel: 'Published results' },
-  { area: 'graduation', label: 'Graduation', metricLabel: 'Graduates' },
+const breakdownAreas: Array<{ area: BreakdownArea; label: string; metricLabel: string; emptyLabel: string }> = [
+  { area: 'registration', label: 'Registration', metricLabel: 'Registrations', emptyLabel: 'registration records' },
+  { area: 'examinations', label: 'Examinations', metricLabel: 'Published results', emptyLabel: 'published results' },
+  { area: 'graduation', label: 'Graduation', metricLabel: 'Graduates', emptyLabel: 'graduates' },
 ]
 
-function DashboardBreakdowns() {
+function DashboardBreakdowns({ academicPeriodId, periodLabel }: { academicPeriodId: string | null; periodLabel: string }) {
   const [area, setArea] = useState<BreakdownArea>('registration')
   const [data, setData] = useState<ApiDashboardBreakdown | null>(null)
   const [error, setError] = useState('')
@@ -1325,9 +1321,10 @@ function DashboardBreakdowns() {
     let active = true
     startTransition(() => {
       setLoading(true)
+      setData(null)
       setError('')
     })
-    void admissionsApi.dashboardBreakdown(area)
+    void admissionsApi.dashboardBreakdown(area, academicPeriodId)
       .then((result) => { if (active) startTransition(() => setData(result)) })
       .catch((caught: unknown) => {
         if (!active) return
@@ -1338,32 +1335,34 @@ function DashboardBreakdowns() {
       })
       .finally(() => { if (active) startTransition(() => setLoading(false)) })
     return () => { active = false }
-  }, [area, reloadKey])
+  }, [academicPeriodId, area, reloadKey])
 
   const rows = (items: ApiDashboardBreakdown['byProgramme']) =>
     items.map((item) => [item.label, item.count.toLocaleString()])
+  const selectedBreakdown = breakdownAreas.find((item) => item.area === area)
 
   return <Card className="dashboard-breakdowns-card">
     <div className="card-header">
       <div><h2>Breakdowns by programme, department &amp; faculty</h2>
-        <p>Counts for the selected academic area{data ? ` · total ${data.total.toLocaleString()}` : ''}.</p></div>
+        <p>{periodLabel} · {data ? `Total ${data.total.toLocaleString()}` : 'Counts by selected area'}.</p></div>
       <div className="student-row-actions">
-        <div role="tablist" aria-label="Breakdown area" className="student-row-actions">
+        <div role="group" aria-label="Breakdown area" className="student-row-actions">
           {breakdownAreas.map((item) => <Button key={item.area} type="button" size="sm"
-            variant={area === item.area ? 'primary' : 'outline'} role="tab" aria-selected={area === item.area}
+            variant={area === item.area ? 'primary' : 'outline'} aria-pressed={area === item.area}
             onClick={() => setArea(item.area)}>{item.label}</Button>)}
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Refresh</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((key) => key + 1)}><RefreshCw size={13} />Refresh</Button>
       </div>
     </div>
     {loading ? <p role="status">Loading {area} breakdowns…</p> :
       error ? <p role="alert">{error}</p> :
+      data?.total === 0 ? <EmptyNotice className="dashboard-empty-notice">No {selectedBreakdown?.emptyLabel ?? 'records'} are available for {periodLabel.toLowerCase()}.</EmptyNotice> :
       data ? <div className="dashboard-breakdown-grid">
-        <DashboardDataTable caption={`By programme (${area})`} headers={['Programme', breakdownAreas.find((item) => item.area === area)?.metricLabel ?? 'Count']}
+        <DashboardDataTable caption={`By programme (${area})`} headers={['Programme', selectedBreakdown?.metricLabel ?? 'Count']}
           rows={rows(data.byProgramme)} />
-        <DashboardDataTable caption={`By department (${area})`} headers={['Department', breakdownAreas.find((item) => item.area === area)?.metricLabel ?? 'Count']}
+        <DashboardDataTable caption={`By department (${area})`} headers={['Department', selectedBreakdown?.metricLabel ?? 'Count']}
           rows={rows(data.byDepartment)} />
-        <DashboardDataTable caption={`By faculty (${area})`} headers={['Faculty', breakdownAreas.find((item) => item.area === area)?.metricLabel ?? 'Count']}
+        <DashboardDataTable caption={`By faculty (${area})`} headers={['Faculty', selectedBreakdown?.metricLabel ?? 'Count']}
           rows={rows(data.byFaculty)} />
       </div> : <EmptyNotice className="dashboard-empty-notice">No breakdown data available.</EmptyNotice>}
   </Card>

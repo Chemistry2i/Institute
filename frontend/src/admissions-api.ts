@@ -2300,7 +2300,7 @@ export const admissionsApi = {
     return request<ApiEligibilityCriteria[]>(
       `/admissions/eligibility-criteria/proposals?intake=${encodeURIComponent(intake)}`)
   },
-  saveEligibilityCriteriaProposal(payload: ApiEligibilityCriteriaPayload, proposalRole: 'DEAN' | 'HOD') {
+  saveEligibilityCriteriaProposal(payload: ApiEligibilityCriteriaPayload, proposalRole: 'ADMISSIONS' | 'DEAN' | 'HOD') {
     return request<ApiEligibilityCriteria>(
       `/admissions/eligibility-criteria/proposals?proposalRole=${encodeURIComponent(proposalRole)}`,
       { method: 'POST', body: JSON.stringify(payload) })
@@ -2640,8 +2640,10 @@ export const admissionsApi = {
   payInvigilationClaim(id:string,paymentReference:string) {
     return request<ApiInvigilationClaim>(`/examinations/ops/invigilation/claims/${encodeURIComponent(id)}/pay`,{method:'POST',body:JSON.stringify({paymentReference})})
   },
-  dashboardBreakdown(area:'registration'|'examinations'|'graduation') {
-    return request<ApiDashboardBreakdown>(`/dashboard/breakdowns?area=${area}`)
+  dashboardBreakdown(area:'registration'|'examinations'|'graduation', academicPeriodId?:string|null) {
+    const params = new URLSearchParams({ area })
+    if (academicPeriodId) params.set('academicPeriodId', academicPeriodId)
+    return request<ApiDashboardBreakdown>(`/dashboard/breakdowns?${params}`)
   },
   // Typed Governance Check5
   governanceActionItems() {

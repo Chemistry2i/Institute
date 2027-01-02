@@ -329,7 +329,7 @@ public class AdmissionsController {
     }
 
     @PostMapping("/eligibility-criteria/proposals")
-    @PreAuthorize("hasAuthority('admissions:criteria:propose')")
+    @PreAuthorize("hasAnyAuthority('admissions:criteria:propose', 'administration:manage')")
     public AdmissionsDtos.EligibilityCriteriaResponse saveEligibilityCriteriaProposal(
         @RequestParam String proposalRole,
         @Valid @RequestBody AdmissionsDtos.EligibilityCriteriaRequest request,
