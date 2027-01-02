@@ -36,6 +36,19 @@ const academicTabs = [
   { label: 'Calendar', href: '/academics/calendar', icon: CalendarDays },
 ]
 
+function effectiveCampusId(unit: ApiAcademicUnit, unitsById: Map<string, ApiAcademicUnit>, visited = new Set<string>()): string | null {
+  if (unit.campusId) return unit.campusId
+  if (!unit.parentUnitId || visited.has(unit.id)) return null
+  visited.add(unit.id)
+  const parent = unitsById.get(unit.parentUnitId)
+  return parent ? effectiveCampusId(parent, unitsById, visited) : null
+}
+
+function campusLabel(unit: ApiAcademicUnit, unitsById: Map<string, ApiAcademicUnit>, campuses: Array<{ id: string; name: string }>) {
+  const campusId = effectiveCampusId(unit, unitsById)
+  return campusId === null ? 'All campuses' : campuses.find((campus) => campus.id === campusId)?.name ?? 'Campus unavailable'
+}
+
 type Props = { path: string }
 
 export function LiveAcademicStructure({ path }: Props) {
@@ -134,6 +147,7 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
   const rows = kind === 'faculty'
     ? units.filter((unit) => unit.type === 'FACULTY' || unit.type === 'SCHOOL')
     : units.filter((unit) => unit.type === 'DEPARTMENT')
+  const unitsById = new Map(units.map((unit) => [unit.id, unit]))
   const filteredRows = rows.filter((unit) =>
     (!query.trim() || `${unit.name} ${unit.code} ${unit.parentName ?? ''} ${unit.deanName ?? ''} ${unit.hodName ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())) &&
     (statusFilter === 'ALL' || (statusFilter === 'ACTIVE' ? unit.active : !unit.active)))
@@ -226,7 +240,7 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
         { header: 'Name', value: (unit) => unit.name },
         { header: 'Type', value: (unit) => unit.type },
         { header: 'Parent unit', value: (unit) => unit.parentName },
-        { header: 'Campus', value: (unit) => campuses.find((campus) => campus.id === unit.campusId)?.name ?? 'All campuses' },
+        { header: 'Campus', value: (unit) => campusLabel(unit, unitsById, campuses) },
         { header: kind === 'department' ? 'Head of Department' : 'Dean', value: (unit) => kind === 'department' ? unit.hodName : unit.deanName },
         { header: 'Status', value: (unit) => unit.active ? 'Active' : 'Inactive' },
       ]}
@@ -248,7 +262,7 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
           <label className="live-field"><span>Name</span><input name="name" required maxLength={120} placeholder={kind === 'department' ? 'e.g. Administration' : 'e.g. School of Computing'} defaultValue={editingUnit?.name ?? ''} /></label>
           {(kind === 'department' || editingUnit?.type === 'SCHOOL') && <label className="live-field"><span>{editingUnit?.type === 'SCHOOL' ? 'Parent faculty' : 'Faculty or school'}{kind === 'department' && editingUnit?.type !== 'SCHOOL' && <small> (optional)</small>}</span><select name="parentUnitId" required={editingUnit?.type === 'SCHOOL'} defaultValue={editingUnit?.parentUnitId ?? ''}><option value="" disabled={editingUnit?.type === 'SCHOOL'}>{kind === 'department' && editingUnit?.type !== 'SCHOOL' ? 'No parent (e.g. administration)' : 'Select a parent unit'}</option>{parentOptions.map((unit) => <option value={unit.id} key={unit.id}>{unit.type === 'SCHOOL' && unit.parentName ? `${unit.parentName} · ` : ''}{unit.name} ({unit.type.toLowerCase()})</option>)}</select></label>}
           {!editingUnit && kind === 'faculty' && <label className="live-field"><span>Parent faculty <small>(required for a school)</small></span><select name="parentUnitId" required={unitType === 'SCHOOL'} defaultValue=""><option value="">{unitType === 'SCHOOL' ? 'Select a parent faculty' : 'Not applicable'}</option>{units.filter((unit) => unit.type === 'FACULTY' && unit.active).map((unit) => <option value={unit.id} key={unit.id}>{unit.name}</option>)}</select></label>}
-          <label className="live-field"><span>Campus <small>(optional)</small></span><select name="campusId" defaultValue={editingUnit?.campusId ?? ''}><option value="">All / Main campus</option>{campuses.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</select></label>
+          <label className="live-field"><span>Campus <small>(optional)</small></span><select name="campusId" defaultValue={editingUnit?.campusId ?? ''}><option value="">All campuses / inherit parent</option>{campuses.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</select></label>
         </div>
         {kind === 'department' && parents.length === 0 && <p className="live-form-hint">A faculty or school is optional for departments such as Administration.</p>}
         {error && <p className="live-form-error" role="alert">{error}</p>}
@@ -272,7 +286,7 @@ function UnitPage({ kind, units, campuses, programmes, loading, onChanged }: {
               : programmes.filter((programme) => programme.faculty === unit.name
                 || units.some((candidate) => candidate.id === programme.departmentId
                   && (candidate.parentUnitId === unit.id || directChildIds.includes(candidate.parentUnitId ?? '')))).length
-            return <tr key={unit.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${unit.name}`} /></td><td><span className="copyable-id"><span>{unit.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${unit.code}`} aria-label={`Copy ${unit.code}`} onClick={() => void copyToClipboard(unit.code, unit.code)}><Copy size={12} /></button></span></td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campuses.find((c) => c.id === unit.campusId)?.name ?? 'All campuses'}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td>{programmeCount}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewUnitId(unit.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>
+            return <tr key={unit.id}><td className="bulk-select-cell"><input type="checkbox" aria-label={`Select ${unit.name}`} /></td><td><span className="copyable-id"><span>{unit.code}</span><button type="button" className="copyable-id-btn" title={`Copy ${unit.code}`} aria-label={`Copy ${unit.code}`} onClick={() => void copyToClipboard(unit.code, unit.code)}><Copy size={12} /></button></span></td><td>{unit.name}</td><td>{unit.type.toLowerCase()}</td><td>{unit.parentName ?? '—'}</td><td>{campusLabel(unit, unitsById, campuses)}</td><td>{kind === 'department' ? unit.hodName ?? 'Unassigned' : unit.deanName ?? 'Unassigned'}</td><td>{programmeCount}</td><td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td><td><TableRowActions actions={[{ label: 'View', icon: Eye, onClick: () => { setViewUnitId(unit.id) } }, { label: 'Edit', icon: Pencil, tone: 'info', onClick: () => editUnit(unit) }, { label: unit.active ? 'Deactivate' : 'Activate', icon: Power, tone: unit.active ? 'warning' : 'success', disabled: busy, confirmMessage: `Are you sure you want to ${unit.active ? 'deactivate' : 'activate'} ${unit.name}?`, onClick: () => void changeStatus(unit) }]} /></td></tr>
           })}</tbody>
       </table></div>
       <TablePagination page={activePage} pageSize={pageSize} total={sortedRows.length} pageSizeOptions={[10, 25, 50]} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(0) }} label="Academic units pages" />
@@ -823,13 +837,12 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
   ])
   const unitById = new Map((units ?? []).map((unit) => [unit.id, unit]))
   const campusUnitIds = new Set((units ?? []).filter((unit) => {
-    let current: ApiAcademicUnit | undefined = unit
-    while (current) {
-      if (current.campusId === record.id) return true
-      current = current.parentUnitId ? unitById.get(current.parentUnitId) : undefined
-    }
-    return false
+    const assignedCampusId = effectiveCampusId(unit, unitById)
+    return assignedCampusId === null || assignedCampusId === record.id
   }).map((unit) => unit.id))
+  const campusFacultyNames = new Set((units ?? [])
+    .filter((unit) => campusUnitIds.has(unit.id) && unit.type !== 'DEPARTMENT')
+    .map((unit) => unit.name.trim().toLowerCase()))
   const relatedUnits = recordType === 'campus'
     ? units?.filter((unit) => campusUnitIds.has(unit.id)) ?? []
     : recordType === 'institution'
@@ -846,7 +859,9 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
             && units?.some((unit) => unit.id === programme.departmentId && descendantUnitIds.has(unit.id))) === true
         ) ?? []
       : recordType === 'campus'
-        ? programmes?.filter((programme) => programme.departmentId !== null && campusUnitIds.has(programme.departmentId)) ?? []
+        ? programmes?.filter((programme) => programme.departmentId !== null
+          ? campusUnitIds.has(programme.departmentId)
+          : campusFacultyNames.has(programme.faculty.trim().toLowerCase())) ?? []
         : recordType === 'institution'
           ? programmes ?? []
         : []
@@ -858,7 +873,12 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
     title = record.name ?? (recordType === 'department' ? 'Department' : 'Academic Unit')
     subtitle = `${record.code} · ${record.type?.toLowerCase?.() ?? recordType}`
     icon = <Building2 size={20} />
-    const campusName = campuses?.find((c) => c.id === record.campusId)?.name ?? 'All campuses'
+    const campusId = unitById.has(record.id)
+      ? effectiveCampusId(unitById.get(record.id)!, unitById)
+      : record.campusId ?? null
+    const campusName = campusId === null
+      ? 'All campuses'
+      : campuses?.find((campus) => campus.id === campusId)?.name ?? 'Campus unavailable'
     const parentName = record.parentName ?? 'None'
     const headName = recordType === 'department' ? record.hodName : record.deanName
     details = [
@@ -1039,7 +1059,7 @@ export function AcademicRecordViewModal({ recordType, record, campuses, units, p
                 <td>{unit.name}</td>
                 <td>{unit.type.toLowerCase()}</td>
                 <td>{unit.parentName ?? '—'}</td>
-                <td>{campuses?.find((campus) => campus.id === unit.campusId)?.name ?? '—'}</td>
+                <td>{campusLabel(unit, unitById, campuses ?? [])}</td>
                 <td><Badge tone={unit.active ? 'success' : 'neutral'}>{unit.active ? 'Active' : 'Inactive'}</Badge></td>
               </tr>)}</tbody>
             </table>
